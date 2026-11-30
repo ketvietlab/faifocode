@@ -421,9 +421,10 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
             cleanVerdict =
                 task->reviewFindings ? !review_policy::blocks(*task->reviewFindings) : noFindings;
         }
-        // T-75 (ADR 0114 §7): every verdict is a line for the leader, so its next digest is
-        // due without waiting for another update that needs it. At the round limit the same
-        // line is the `round_limit` warning, so the leader reads it once.
+        // T-75 (ADR 0114 §7): every verdict is a line for the leader. At the round limit the
+        // same line is the `round_limit` warning, so the leader reads it once. Findings below
+        // the limit go straight back to the task's owner, who starts a turn for them: that
+        // line is context for the leader's next digest, not a reason to start one.
         const auto told = [&](const bool withFindings, const bool atLimit) {
             updates.append(
                 {.kind = atLimit ? QStringLiteral("round_limit") : QStringLiteral("verdict"),
@@ -437,7 +438,7 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                                              .reply = text,
                                              .language = team->language}),
                  .taskId = taskId,
-                 .actionable = true,
+                 .actionable = atLimit || !withFindings || task->owner.isEmpty(),
                  .data = {{QStringLiteral("verdict"), withFindings ? QStringLiteral("findings")
                                                                    : QStringLiteral("no_findings")},
                           {QStringLiteral("round"), round},

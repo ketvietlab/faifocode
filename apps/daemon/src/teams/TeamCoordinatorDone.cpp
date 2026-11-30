@@ -306,12 +306,22 @@ void TeamCoordinator::finishTask(Team& team, Task& task, const QString& actor,
     applyMove(team, task, state::done, actor, reason, updates);
     updates[stateUpdate].data.insert(QStringLiteral("completion"), kind);
     if (kind == QStringLiteral("merged")) {
-        // The state change is routine. The external observation is what wakes the leader.
+        // The state change is routine. The observation wakes the leader when the merge changes
+        // what it can do next: a task waited for this one, or no open task is left. Any other
+        // merge is a line in its next digest.
         updates[stateUpdate].actionable = false;
+        bool waitedFor = false;
+        bool openLeft = false;
+        for (const Task& other : team.tasks) {
+            if (other.id == task.id || other.state == state::done)
+                continue;
+            openLeft = true;
+            waitedFor = waitedFor || other.dependsOn.contains(task.id);
+        }
         updates.append({.kind = QStringLiteral("merge_observed"),
                         .text = QStringLiteral("%1: %2").arg(task.id, reason),
                         .taskId = task.id,
-                        .actionable = true,
+                        .actionable = waitedFor || !openLeft,
                         .actor = actor});
     }
     addHistory(task, actor, kind, reason, data);

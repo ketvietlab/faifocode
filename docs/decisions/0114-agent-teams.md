@@ -291,15 +291,16 @@ logged. Merging the integration branch onward always stays with the user.
 | assignment or handover | the new owner (`assignment` message) |
 | task enters `in_review` | the reviewer (`review`) |
 | review with findings | the owner (`review` reply) |
-| any review verdict | the leader, in its next `digest` (T-75) |
+| a verdict without findings, or at the round limit | the leader, in its next `digest` (T-75) |
 | decision answered | the leader and the blocked owner (`decision`) |
 | actionable updates | the leader, once, as a `digest` |
 | a member's work left open, or the whole team idle with work left (§8) | that member (`nudge`), then the leader (`stall`) |
 | anything else | nobody |
 
-Actionable updates: a task became `ready`, `blocked` or `done`, a review verdict, a
-review hit its round limit, a developer has no task
-left, a developer's question. When the leader's turn ends with actionable updates waiting, or after a quiet
+Actionable updates: a task became `ready`, `blocked` or `done`, a review verdict that
+does not go back to an owner, a review hit its round limit, a developer has no task
+left while one can be handed out, a merge another task waited for or that leaves no open
+task, a developer's question. When the leader's turn ends with actionable updates waiting, or after a quiet
 period of **20 s** while it is idle, the daemon sends one digest of every update since
 the last one, grouped by task. Other updates ride along in the next digest.
 
@@ -312,7 +313,24 @@ digest is added only after the team's budget has accepted the turn, it counts no
 its own, and it is not a leader wake that ends a developer's wait. A paused or quiesced
 team adds nothing. A user's own turn is unchanged: its end sends the digest as before.
 
-**Every verdict reaches the leader (T-75, decided 2026-11-13).** A findings verdict sends
+**Wakes that brought the leader nothing to do (decided 2026-11-30).** The local journals
+show which digests the leader answered with almost no output. Three kinds stood out, and
+each is now a line that rides along with the next digest instead of a reason for one:
+
+- a findings verdict below the round limit on a task with an owner. The owner is sent the
+  findings and starts a turn for them; the leader reads the line with its next digest. A
+  verdict without findings, a verdict at the limit and findings on a task without an
+  owner stay actionable;
+- a merge observation, unless a task that is not done depends on the merged task or the
+  merge leaves no open task. The freed developer is still covered by `idle_developer`;
+- `idle_developer`, unless a `todo` task nobody owns has all its dependencies done. A
+  blocked task of another member no longer counts: its own question already reached the
+  leader.
+
+The stall watchdog (§8) stays the backstop for a team that stops with work left.
+
+**Every verdict reaches the leader (T-75, decided 2026-11-13; narrowed 2026-11-30 as
+above).** A findings verdict sends
 the task back to its developer, so before T-75 it moved no task to an actionable state, and
 the leader heard of it only with a later actionable update or its own wait. Now each
 verdict adds one actionable `verdict` update. That makes the leader's next digest due
@@ -414,7 +432,7 @@ on an external event. To park a blocked task, the leader records a task-specific
 keeps the team active. The routine updates are `idle_developer`, `goal_reached`,
 and state transitions to done with `completion: merged`. They remain in the log
 and ride along with the next actionable digest. Merge observations have a
-separate actionable update. A non-merge completion retains its actionability.
+separate update, actionable when a task waited for the merge or none is left open. A non-merge completion retains its actionability.
 Quiescence suppresses digest and stall wakes. A direct user message to the team
 leader, new work, an actionable change such as a new block or review outcome, or
 the leader's wait ending reopens the team. Scheduled turns and direct messages
@@ -424,7 +442,8 @@ checks still apply. Team summaries expose `quiesced` and
 
 **Wakes the leader cannot use (T-12).** `idle_developer` is always recorded, but it
 is actionable only while a task exists that the leader can hand out: a `todo` task
-nobody owns, or a blocked task of another member. Otherwise it rides along with the
+nobody owns whose dependencies are done (until 2026-11-30 also a blocked task of another
+member). Otherwise it rides along with the
 next actionable digest like the other routine updates. A leader's own `team_wait`
 ends without a turn when any other turn (a digest, a developer's wait notice, a
 failed-message notice) was delivered to the leader after the wait was set. Only a

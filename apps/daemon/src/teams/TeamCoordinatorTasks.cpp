@@ -7,6 +7,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 
+#include <algorithm>
 #include <utility>
 
 namespace ketplus::daemon::teams {
@@ -428,11 +429,17 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
                             (other.state == state::todo || other.state == state::inProgress ||
                              other.state == state::blocked));
         // T-12: the line is always recorded, but it wakes the leader only when there is a task
-        // the leader can hand out: one nobody owns, or a blocked one of another member.
+        // the leader can hand out now: one nobody owns whose dependencies are done. A blocked
+        // task of another member already reached the leader with its own question.
         bool assignable = false;
         for (const Task& other : team.tasks)
-            assignable = assignable || (other.state == state::todo && other.owner.isEmpty()) ||
-                         (other.state == state::blocked && other.owner != task.owner);
+            assignable =
+                assignable || (other.state == state::todo && other.owner.isEmpty() &&
+                               std::all_of(other.dependsOn.cbegin(), other.dependsOn.cend(),
+                                           [&team](const QString& id) {
+                                               const Task* needed = team.task(id);
+                                               return !needed || needed->state == state::done;
+                                           }));
         if (!busy)
             updates.append(
                 {.kind = QStringLiteral("idle_developer"),

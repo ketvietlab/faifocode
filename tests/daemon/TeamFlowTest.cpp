@@ -211,16 +211,18 @@ class TeamFlowTest final : public QObject {
         host_.messages.clear();
         return id;
     }
-    QString verdictUpdate(const QString& id) {
+    QString verdictUpdate(const QString& id, const bool actionable = true) {
         for (const auto& update : journal_->teamUpdates(team_, false, 100))
             if ((update.kind == "verdict" || update.kind == "round_limit") && update.taskId == id)
-                return update.actionable ? update.text : QStringLiteral("not actionable");
+                return update.actionable == actionable ? update.text
+                                                       : QStringLiteral("other actionability");
         return {};
     }
 
-    // T-75: a findings verdict sends the task back to its developer, and the leader reads it
-    // in its next digest, with the round, the reviewer and the findings by severity.
-    void aFindingsVerdictMakesTheLeadersDigestDue() {
+    // T-75: a findings verdict below the limit sends the task back to its developer, who
+    // starts a turn for it. The leader's line, with the round, the reviewer and the findings
+    // by severity, starts no turn: it rides along with the next digest that has a reason.
+    void aFindingsVerdictBelowTheLimitWaitsForTheNextDigest() {
         start();
         const QString id = reviewed("Cart");
         QVERIFY(!id.isEmpty());
@@ -232,19 +234,26 @@ class TeamFlowTest final : public QObject {
                      "Verdict: findings",
                      false);
         QCOMPARE(team().task(id)->state, state::inProgress);
-        const QString line = verdictUpdate(id);
+        const QString line = verdictUpdate(id, false);
         QCOMPARE(line,
                  QStringLiteral("Verdict on %1 (PR https://example.test/pull/12), round 1 of 2 by "
                                 "Reviewer: findings (0 High, 0 Medium, 2 Low, 1 Nit). Back to its "
                                 "developer; decide on any finding outside the task's scope.")
                      .arg(id));
-        QTRY_COMPARE_WITH_TIMEOUT(host_.of("digest").size(), 1, 2000);
-        const TeamMessage digest = host_.of("digest").first();
-        QCOMPARE(digest.toSession, QStringLiteral("lead"));
-        QVERIFY(digest.body.contains(QStringLiteral("- [needs you] ") + line));
         // The developer gets the findings; nothing goes from member to member besides.
         QCOMPARE(host_.of("review").size(), 1);
         QCOMPARE(host_.of("review").first().toSession, QStringLiteral("dev1"));
+        settle();
+        teams_->memberTurnEnded("lead");
+        QVERIFY2(host_.of("digest").isEmpty(), "Findings the developer is fixing start no turn.");
+        // The developer's question is a reason: the verdict is listed with it, unmarked.
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which currency?").ok());
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("digest").size(), 1, 2000);
+        const TeamMessage digest = host_.of("digest").first();
+        QCOMPARE(digest.toSession, QStringLiteral("lead"));
+        QVERIFY2(digest.body.contains(line), qPrintable(digest.body));
+        QVERIFY(!digest.body.contains(QStringLiteral("[needs you] ") + line));
+        QVERIFY(digest.body.contains("Which currency?"));
     }
 
     void aPassVerdictMakesTheLeadersDigestDue() {
@@ -287,7 +296,7 @@ class TeamFlowTest final : public QObject {
         const QString id = reviewed("Cart");
         finishReview(*teams_, "rev", "- **L1, Low.** `web/cart.ts:4`: no total.\nVerdict: findings",
                      false);
-        const QString line = verdictUpdate(id);
+        const QString line = verdictUpdate(id, false);
         QVERIFY(line.contains("(0 High, 0 Medium, 1 Low, 0 Nit)"));
         const QJsonArray page = teams_->updatesJson(team_);
         const auto has = [&line](const QJsonArray& updates, bool* warning = nullptr) {
@@ -297,7 +306,8 @@ class TeamFlowTest final : public QObject {
                     continue;
                 if (warning)
                     *warning = update.value("warning").toBool();
-                return update.value("actionable").toBool();
+                // Below the limit the line is listed, not marked for the leader.
+                return !update.value("actionable").toBool();
             }
             return false;
         };
@@ -312,14 +322,14 @@ class TeamFlowTest final : public QObject {
         start();
         const QString id = reviewed("Cart");
         host_.setIdle("lead", false);
-        finishReview(*teams_, "rev", "Verdict: findings", false);
+        finishReview(*teams_, "rev", "Nothing to fix.\nVerdict: no findings", true);
         settle();
         QVERIFY(host_.of("digest").isEmpty());
         host_.setIdle("lead", true);
         teams_->memberTurnEnded("lead");
         QTRY_COMPARE_WITH_TIMEOUT(host_.of("digest").size(), 1, 2000);
         QVERIFY(host_.of("digest").first().body.contains(QStringLiteral("Verdict on %1").arg(id)));
-        QVERIFY(host_.of("digest").first().body.contains("severity not stated"));
+        QVERIFY(host_.of("digest").first().body.contains("Ready to merge"));
     }
 
     void severitiesAreCountedOncePerFinding() {
