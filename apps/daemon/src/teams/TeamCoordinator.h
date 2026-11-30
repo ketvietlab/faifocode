@@ -748,6 +748,15 @@ class TeamCoordinator : public QObject {
     // Leaves the developer's open tasks unassigned, with an entry in their history.
     void unassignTasksOf(Team& team, const QString& sessionId, const QString& actor,
                          const QString& reason, QList<Update>& updates);
+    // A counted review pass beyond the team's Max review passes is the user's to allow: raises
+    // one "review_pass" decision on the task (or names the open one) and refuses the leader's
+    // request with `user_decision_required`. The task stays blocked until the answer.
+    TeamResult askUserForReviewPass(Team& team, const QString& taskId, const QString& head,
+                                    const QString& reason, const QString& actor);
+    // The user's answer: the first choice sends the task to review for one pass; any other
+    // leaves it blocked for the leader to close or hand over.
+    void reviewPassAnswered(Team& team, Task& task, const QString& decisionId, bool allowed,
+                            QList<Update>& updates);
     Decision& raiseDecision(Team& team, const QString& kind, const QString& question,
                             const QString& context, const QStringList& choices,
                             const QString& recommended, const QString& taskId,

@@ -5,6 +5,9 @@ free-form manual acceptance, automatic retry after source-integrity failure and
 execution beyond two content rounds. Historical settings remain readable; further
 review requires explicit leader arbitration. The original decisions below describe
 the earlier contract where the amendment does not say otherwise.
+[The 2026-11-30 decision](2026-11-30-owner-review-pass-limit.md) makes Max review passes
+the owner's limit: the leader grants a further pass only below it, the user allows one
+beyond it, and the last allowed pass keeps minor findings on the task.
 
 Status: accepted (Jay, 2026-11-10 for the rules marked *decided*; the open points
 below were fixed in this ADR with the recommendation of epic #450). Implements
@@ -131,7 +134,10 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   before the leader decides."). A stored team with a value outside 1 to 5 reads as
   two. A change is logged in Updates as "Max review passes: N". With N passes, a task
   whose pass N ends with findings is `blocked` for the leader with the `round_limit`
-  update.
+  update. Since 2026-11-30 that holds for findings that block at the last pass only:
+  minor ones are kept on the task and it becomes Ready, and a pass beyond N needs the
+  user's answer to a `review_pass` decision
+  ([decision](2026-11-30-owner-review-pass-limit.md)).
 - A lowered limit applies from the **next review request**, never retroactively: a
   review in flight keeps its limit, and a task that already had as many passes as the
   team now allows is `blocked` with an actionable `round_limit` update when it next

@@ -140,6 +140,16 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
             lines << QStringLiteral("The diff was shortened to fit one message; read the rest "
                                     "in the worktree.");
     }
+    // The owner's limit is known to the reviewer, so its grading decides what the last pass does.
+    if (task.round >= team.maxRounds)
+        lines << QString{}
+              << QStringLiteral("This is the last review pass this team allows for the task "
+                                "(Max review passes: %1). Grade each finding exactly. A p0 or p1 "
+                                "finding, and any finding that breaks an acceptance criterion, a "
+                                "required check or a mandatory rule, blocks the task. A p2 or nit "
+                                "with behavior or preference impact and mandatory_rule false is "
+                                "kept on the task and does not send it back.")
+                     .arg(team.maxRounds);
     if (task.missingVerdicts > 0)
         lines << QString{}
               << QStringLiteral("Your last reply to this round had no verdict line, so it was "
@@ -421,6 +431,16 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
             cleanVerdict =
                 task->reviewFindings ? !review_policy::blocks(*task->reviewFindings) : noFindings;
         }
+        // The last pass the team's owner allows: findings that are p2 or nit and break no
+        // requirement, required check or mandatory rule are kept on the task instead of
+        // sending it around again. Anything else still blocks at the limit.
+        bool acceptedAtLimit = false;
+        if (!cleanVerdict && failure.isEmpty() && !noVerdict && task->reviewFindings &&
+            round >= team->maxRounds)
+            if (const auto accepted = review_policy::acceptedAtLimit(*task->reviewFindings)) {
+                task->reviewFindings = *accepted;
+                cleanVerdict = acceptedAtLimit = true;
+            }
         // T-75 (ADR 0114 §7): every verdict is a line for the leader. At the round limit the
         // same line is the `round_limit` warning, so the leader reads it once. Findings below
         // the limit go straight back to the task's owner, who starts a turn for them: that
@@ -435,6 +455,7 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                                              .reviewer = reviewerName,
                                              .findings = withFindings,
                                              .atLimit = atLimit,
+                                             .ready = cleanVerdict,
                                              .reply = text,
                                              .language = team->language}),
                  .taskId = taskId,
@@ -499,16 +520,24 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                 (noFindings
                      ? say(team->language, QT_TRANSLATE_NOOP("Team", "Round %1: no findings."))
                            .arg(round)
+                 : acceptedAtLimit
+                     ? say(team->language,
+                           QT_TRANSLATE_NOOP("Team", "Round %1: minor findings only, kept on the "
+                                                     "task at the last review pass."))
+                           .arg(round)
                      : say(team->language,
                            QT_TRANSLATE_NOOP("Team", "Round %1: nonblocking findings."))
                            .arg(round)) +
                     where(),
-                verdictData(noFindings ? QStringLiteral("no_findings")
-                                       : QStringLiteral("nonblocking_findings")));
+                verdictData(noFindings        ? QStringLiteral("no_findings")
+                            : acceptedAtLimit ? QStringLiteral("accepted_at_limit")
+                                              : QStringLiteral("nonblocking_findings")));
             applyMove(
                 *team, *task, state::ready, QStringLiteral("daemon"),
-                noFindings
-                    ? say(team->language, QT_TRANSLATE_NOOP("Team", "reviewed, no findings"))
+                noFindings ? say(team->language, QT_TRANSLATE_NOOP("Team", "reviewed, no findings"))
+                : acceptedAtLimit
+                    ? say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "last review pass, minor findings only"))
                     : say(team->language,
                           QT_TRANSLATE_NOOP("Team", "reviewed, nonblocking preferences only")),
                 updates);
