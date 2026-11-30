@@ -53,6 +53,13 @@ An owner who sets one pass wants the task to move. The setting has to mean that.
    its consequence known. The leader's instructions and the `team_review_accept` tool
    description say that the setting is the user's limit.
 
+5. **A pass keeps the limit it started with.** The task records the team's `max_rounds`
+   when a pass starts (`pass_limit`), beside the automatic `round_limit`. The review
+   request and the verdict of that pass both read it, so a setting changed while the
+   reviewer reads neither turns its findings into kept ones nor takes back what it was
+   told. A changed setting applies from the next review request, as ADR 0114 has it. A task
+   without the field (a pass an earlier build started) reads the team's current setting.
+
 ## What this does not change
 
 - No reviewer verdict is manufactured, and the leader still cannot close or defer a `p0`,
@@ -68,9 +75,10 @@ An owner who sets one pass wants the task to move. The setting has to mean that.
   of circling between the leader, the developer and the reviewer.
 - A user who wants more automatic leeway raises Max review passes; the leader then grants
   passes up to that number without asking.
-- A user's allowance that arrives after the task has left the `round_limit` block (its
-  developer moved it meanwhile) has no effect; the leader asks again when it is blocked
-  again.
+- The user's decision belongs to the block it was asked at. When the task leaves that
+  `round_limit` block (its developer moved it meanwhile), the open `review_pass` decision
+  is withdrawn, so its answer cannot grant a pass for work blocked later; the leader asks
+  again when the task is blocked again.
 - New English strings have no Vietnamese catalog entry, as the 2026-11-18 decision allows.
 
 ## Tests

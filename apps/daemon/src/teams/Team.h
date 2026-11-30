@@ -251,6 +251,10 @@ struct Task final {
     // change of the team's settings applies to tasks that enter review afterwards. The place
     // is the board for a task without a pull request. Zero and empty: never reviewed.
     int roundLimit{0};
+    // The team's Max review passes when this pass started: the reviewer was told it, so the
+    // verdict of the pass is read against it whatever the setting is by then. Zero: never
+    // reviewed, or reviewed by an earlier build.
+    int passLimit{0};
     // One explicit leader arbitration may authorize one further content round at this head.
     int arbitratedRound{0};
     QString arbitrationHead;

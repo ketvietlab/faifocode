@@ -386,8 +386,22 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
                                 const QString& reason, QList<Update>& updates) {
     const QString from = task.state;
     task.state = to;
-    if (to != state::blocked)
+    if (to != state::blocked) {
+        // A review pass the user was asked for belongs to the block it was asked at: once the
+        // task leaves it, an answer must not grant a pass for whatever is blocked later.
+        if (task.reviewBlock == QStringLiteral("round_limit"))
+            for (Decision& decision : team.decisions)
+                if (decision.kind == decision_kind::reviewPass && decision.taskId == task.id &&
+                    decision.state == QStringLiteral("open")) {
+                    decision.state = QStringLiteral("withdrawn");
+                    decision.reason =
+                        say(team.language,
+                            QT_TRANSLATE_NOOP("Team", "%1 left the review block it was asked at."))
+                            .arg(task.id);
+                    decision.answeredAt = nowIso();
+                }
         task.reviewBlock.clear();
+    }
     addHistory(task, actor, QStringLiteral("state"),
                QStringLiteral("%1 → %2%3")
                    .arg(stateName(team.language, from), stateName(team.language, to),

@@ -341,6 +341,60 @@ class TeamFindingResolutionTest final : public QObject {
     // With one pass, the first review is the last: a minor finding does not start a second.
     void aTeamWithOnePassIsReadyAfterItWhenOnlyMinorFindingsRemain() {
         QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        const QString other = secondTaskInReview();
+        QVERIFY(host_.of("review").last().body.contains("last review pass"));
+        finishReview(*teams_, "rev", findings(), false);
+        QCOMPARE(teams_->team(team_)->task(other)->round, 1);
+        QCOMPARE(teams_->team(team_)->task(other)->state, state::ready);
+    }
+
+    // The reviewer graded against the limit its pass started with: lowering the setting while
+    // it reads does not turn its findings into ones kept on the task.
+    void aLimitLoweredDuringAPassDoesNotAcceptItsFindings() {
+        const QString other = secondTaskInReview();
+        QVERIFY(!host_.of("review").last().body.contains("last review pass"));
+        QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        finishReview(*teams_, "rev", findings(), false);
+        const Task* quick = teams_->team(team_)->task(other);
+        QCOMPARE(quick->state, state::inProgress);
+        QCOMPARE(quick->reviewFindings->findings.first().status, QStringLiteral("open"));
+    }
+
+    // And raising it does not take back what the reviewer was told about its last pass.
+    void aLimitRaisedDuringTheLastPassStillKeepsMinorFindings() {
+        QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        const QString other = secondTaskInReview();
+        QVERIFY(teams_->update(team_, {{"max_rounds", 3}}, "user").ok());
+        finishReview(*teams_, "rev", findings(), false);
+        QCOMPARE(teams_->team(team_)->task(other)->state, state::ready);
+    }
+
+    // The user's answer belongs to the block it was asked at. A task that left it and is
+    // blocked again, with other work, needs a new question.
+    void anApprovalAskedAtAnEarlierBlockGrantsNothing() {
+        blockAtTheLimit();
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+        const Decision asked = passDecisions().first();
+        const TeamResult back = teams_->moveTask(team_, id_, state::inProgress, "dev1");
+        QVERIFY2(back.ok(), qPrintable(back.error ? back.error->message : QString()));
+        QCOMPARE(passDecisions().first().state, QStringLiteral("withdrawn"));
+        (void)teams_->moveTask(team_, id_, state::inReview, "dev1");
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(task().reviewBlock, QStringLiteral("round_limit"));
+        QCOMPARE(task().round, 2);
+        const TeamResult late =
+            teams_->answerDecision(team_, asked.id, asked.choices.first(), "user");
+        QCOMPARE(late.error.value_or(TeamError{}).code, QStringLiteral("decision_closed"));
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(task().round, 2);
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+        QCOMPARE(passDecisions().size(), 2);
+        QCOMPARE(passDecisions().last().state, QStringLiteral("open"));
+    }
+
+  private:
+    // A second task of the team, handed to its first review.
+    QString secondTaskInReview() {
         QString other;
         QVERIFY(teams_
                     ->createTask(team_, {.title = "Quick", .lane = "Web", .criteria = {"Works"}},
@@ -355,11 +409,9 @@ class TeamFindingResolutionTest final : public QObject {
                                  "dev2")
                     .ok());
         const TeamResult moved = teams_->moveTask(team_, other, state::inReview, "dev2");
-        QVERIFY2(moved.ok(), qPrintable(moved.error ? moved.error->message : QString()));
-        finishReview(*teams_, "rev", findings(), false);
-        const Task* quick = teams_->team(team_)->task(other);
-        QCOMPARE(quick->round, 1);
-        QCOMPARE(quick->state, state::ready);
+        if (!moved.ok())
+            qWarning("%s", qPrintable(moved.error->message));
+        return moved.ok() ? other : QString{};
     }
 };
 QTEST_GUILESS_MAIN(TeamFindingResolutionTest)

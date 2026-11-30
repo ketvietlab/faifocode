@@ -70,6 +70,12 @@ QString publicText(QString text, const Team& team, const Task& task) {
     return text;
 }
 
+// The owner's limit the running pass started with; the team's own for a pass an earlier build
+// started.
+int passLimit(const Team& team, const Task& task) {
+    return task.passLimit > 0 ? task.passLimit : team.maxRounds;
+}
+
 } // namespace
 
 int TeamCoordinator::roundLimit(const Team& team, const Task& task) {
@@ -141,7 +147,7 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
                                     "in the worktree.");
     }
     // The owner's limit is known to the reviewer, so its grading decides what the last pass does.
-    if (task.round >= team.maxRounds)
+    if (task.round >= passLimit(team, task))
         lines << QString{}
               << QStringLiteral("This is the last review pass this team allows for the task "
                                 "(Max review passes: %1). Grade each finding exactly. A p0 or p1 "
@@ -149,7 +155,7 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
                                 "required check or a mandatory rule, blocks the task. A p2 or nit "
                                 "with behavior or preference impact and mandatory_rule false is "
                                 "kept on the task and does not send it back.")
-                     .arg(team.maxRounds);
+                     .arg(passLimit(team, task));
     if (task.missingVerdicts > 0)
         lines << QString{}
               << QStringLiteral("Your last reply to this round had no verdict line, so it was "
@@ -274,6 +280,7 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
     task->reviewer = reviewerSession;
     // T-40: the team's settings as the task enters this round; a change applies afterwards.
     task->roundLimit = std::min(2, team->maxRounds);
+    task->passLimit = team->maxRounds;
     if (task->arbitrationHead == task->headCommit)
         task->roundLimit = std::max(task->roundLimit, task->arbitratedRound);
     task->reviewPlace = team->reviewPlace == place::pullRequest && recordsPullRequest(*task)
@@ -436,7 +443,7 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
         // sending it around again. Anything else still blocks at the limit.
         bool acceptedAtLimit = false;
         if (!cleanVerdict && failure.isEmpty() && !noVerdict && task->reviewFindings &&
-            round >= team->maxRounds)
+            round >= passLimit(*team, *task))
             if (const auto accepted = review_policy::acceptedAtLimit(*task->reviewFindings)) {
                 task->reviewFindings = *accepted;
                 cleanVerdict = acceptedAtLimit = true;
