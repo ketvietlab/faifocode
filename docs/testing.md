@@ -2369,6 +2369,42 @@ medians match the offline baseline (1); the baseline's extreme context
 values above 300,000 tokens do not appear. Without a matched before and after
 sample this is not evidence of improvement.
 
+## Team turn and token measurement
+
+`benchmarks/team-usage-report.py` reads a daemon journal and prints what the
+team turns in it cost. It opens the journal read-only, calls no provider, and
+prints counts, token sums and estimated cost only: no message text, team name
+or conversation id. Run it on the journal of the machine whose teams are being
+judged, with one `--split` per change to compare (UTC, the time the daemon with
+the change started):
+
+```sh
+python3 -I benchmarks/team-usage-report.py <daemon data directory>/journal.sqlite3 \
+  --split 2026-11-23T09:31 --split 2026-11-26T03:07
+```
+
+Each split starts a period (A, B, C, ...). Per period it reports:
+
+- turns per provider and role, the automatic share, context size at the end of
+  a turn, and per turn cost (Claude: estimated cost, cache read and write;
+  Codex: input, uncached input and requests);
+- what started the leader's automatic turns (`digest`, `reply`, `wait`, ...),
+  leader turns per developer turn and automatic turns per day;
+- digest turns that started within 10 seconds of another automatic leader turn
+  (the double wake a turn that reads its due digest avoids);
+- Claude turns that wrote at least half of a context of 50,000 tokens or more
+  (a cold cache);
+- automatic turns under 400 output tokens, by what started them: turns that
+  cost a full context read and did little;
+- context resets by reason, and review passes per reviewed task against the
+  team's Max review passes, over the whole journal.
+
+Periods are only comparable when the teams did similar work: read ratios (per
+turn, per developer turn, shares) before totals, and state the number of turns
+behind each figure. Usage counters in the journal are cumulative per provider
+process; the script takes the difference per turn and treats a falling counter
+as a restart.
+
 ## English chrome and multilingual team content (T30)
 
 See [the inventory](team-content-language.md). Run `ketplus_team_page_language_tests`,
