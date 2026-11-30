@@ -428,7 +428,13 @@ bool TeamCoordinator::holdForQuiet(const Team& team, const QJsonObject& entry) {
     const QDateTime until = QDateTime::currentDateTimeUtc().addMSecs(quietPeriod_);
     outboxQuiet_.insert(session, until);
     host_->holdTeamDelivery(session, true);
-    QTimer::singleShot(quietPeriod_, this, [this] { scheduleOutbox(); });
+    // The timer is the release. A coarse timer may fire before `until`; a pass that then still
+    // found the burst held would leave it in the outbox with nothing to send it later.
+    QTimer::singleShot(quietPeriod_, this, [this, session] {
+        if (const auto held = outboxQuiet_.find(session); held != outboxQuiet_.end())
+            *held = QDateTime::currentDateTimeUtc();
+        scheduleOutbox();
+    });
     return true;
 }
 
