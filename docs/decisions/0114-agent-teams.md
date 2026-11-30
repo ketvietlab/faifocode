@@ -316,8 +316,10 @@ updates wait, the daemon adds the digest to that turn's batch instead of sending
 the turn ends. Before, every such turn was followed by a second one for the digest: about
 one in ten automatic leader turns in the local journals. The
 digest is added only after the team's budget has accepted the turn, it counts no turn of
-its own, and it is not a leader wake that ends a developer's wait. A paused or quiesced
-team adds nothing. A user's own turn is unchanged: its end sends the digest as before.
+its own, and it is not a leader wake that ends a developer's wait. Its updates are marked
+read only after the digest is stored: one that could not be stored stays due for the timer
+or the end of the turn, and a daemon that stops between the two sends it once more rather
+than lose it. A paused or quiesced team adds nothing. A user's own turn is unchanged: its end sends the digest as before.
 
 **Wakes that brought the leader nothing to do (decided 2026-11-30).** The local journals
 show which digests the leader answered with almost no output. Three kinds stood out, and

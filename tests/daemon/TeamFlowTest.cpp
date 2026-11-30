@@ -166,6 +166,26 @@ class TeamFlowTest final : public QObject {
 
     // A leader's turn that starts for another reason takes the digest that is due with it:
     // posted at once, not after the quiet period, and not again when that turn ends.
+    // A digest that could not be stored reads nothing: the question is still due afterwards.
+    void aDigestThatCouldNotBeStoredIsStillDue() {
+        start();
+        const QString id = task("Cart");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        settle();
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "EUR or USD?").ok());
+        host_.messages.clear();
+        host_.postError = QStringLiteral("The journal is read-only.");
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+        QVERIFY(host_.messages.isEmpty());
+        host_.postError.clear();
+        const QString posted = teams_->postDigestForTurn("lead");
+        QVERIFY(!posted.isEmpty());
+        QCOMPARE(host_.messages.size(), 1);
+        QVERIFY(host_.messages.first().body.contains("EUR or USD?"));
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+    }
+
     void aLeaderTurnAboutToStartTakesTheDueDigest() {
         start();
         const QString id = task("Cart");

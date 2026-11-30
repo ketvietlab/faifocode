@@ -843,9 +843,11 @@ class TeamCoordinator : public QObject {
     void scheduleDigest(qint64 teamId);
     // One digest of every update since the last one, when one of them is actionable.
     void sendDigest(qint64 teamId);
-    // The digest that is due, with its updates marked as read; nothing when no update since
-    // the last digest needs the leader, or the team is paused or at rest.
-    std::optional<TeamMessage> takeDigest(qint64 teamId);
+    // The digest the leader is due and the last update it covers, reading nothing; nothing
+    // when no update since the last digest needs the leader, or the team is paused or at rest.
+    std::optional<TeamMessage> dueDigest(qint64 teamId, qint64* lastUpdate);
+    // The digest up to `lastUpdate` reached its leader: its updates are read, its timer stops.
+    void digestRead(qint64 teamId, qint64 lastUpdate);
     // ADR 0114, open point 5: holds an assignment the leader makes before the first plan is
     // approved, behind one "Start these N tasks?" decision. True when it was held.
     bool holdForFirstPlan(qint64 teamId, const QString& taskId, const QString& actor);

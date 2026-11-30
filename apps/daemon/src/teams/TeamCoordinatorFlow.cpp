@@ -522,7 +522,7 @@ void TeamCoordinator::scheduleDigest(const qint64 teamId) {
     timer->start(quietPeriod_);
 }
 
-std::optional<TeamMessage> TeamCoordinator::takeDigest(const qint64 teamId) {
+std::optional<TeamMessage> TeamCoordinator::dueDigest(const qint64 teamId, qint64* lastUpdate) {
     const Team* team = this->team(teamId);
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
     if (!leader || team->paused || !team->quiescedReason.isEmpty())
@@ -539,9 +539,7 @@ std::optional<TeamMessage> TeamCoordinator::takeDigest(const qint64 teamId) {
         });
     if (!actionable)
         return std::nullopt;
-    if (QTimer* timer = digestTimers_.value(teamId))
-        timer->stop();
-    (void)journal_->markTeamUpdatesDigested(teamId, updates.last().id);
+    *lastUpdate = updates.last().id;
     return TeamMessage{.teamId = team->id,
                        .teamName = team->name,
                        .toSession = leader->sessionId,
@@ -550,9 +548,19 @@ std::optional<TeamMessage> TeamCoordinator::takeDigest(const qint64 teamId) {
 }
 
 void TeamCoordinator::sendDigest(const qint64 teamId) {
-    const auto digest = takeDigest(teamId);
-    if (const Team* team = digest ? this->team(teamId) : nullptr)
-        wake(*team, *digest);
+    qint64 lastUpdate = 0;
+    const auto digest = dueDigest(teamId, &lastUpdate);
+    const Team* team = digest ? this->team(teamId) : nullptr;
+    if (!team)
+        return;
+    digestRead(teamId, lastUpdate);
+    wake(*team, *digest);
+}
+
+void TeamCoordinator::digestRead(const qint64 teamId, const qint64 lastUpdate) {
+    if (QTimer* timer = digestTimers_.value(teamId))
+        timer->stop();
+    (void)journal_->markTeamUpdatesDigested(teamId, lastUpdate);
 }
 
 QString TeamCoordinator::postDigestForTurn(const QString& sessionId) {
@@ -561,16 +569,21 @@ QString TeamCoordinator::postDigestForTurn(const QString& sessionId) {
     if (!member || member->role != role::leader)
         return {};
     const qint64 teamId = team->id;
-    auto digest = takeDigest(teamId);
+    qint64 lastUpdate = 0;
+    auto digest = dueDigest(teamId, &lastUpdate);
     if (!digest)
         return {};
     // Posted, not queued in the outbox: the turn that is starting takes it now. It starts no
     // turn of its own, so it is no leader wake a developer's wait would count (noteDelivered).
     digest->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     if (const QString error = host_->postTeamMessage(*digest); !error.isEmpty()) {
+        // Nothing is marked read: the timer or the end of this turn sends the digest instead.
         qWarning("Unable to add the team's digest to its leader's turn: %s", qUtf8Printable(error));
         return {};
     }
+    // Only a stored digest reads its updates. A daemon that stops between the two sends them
+    // once more, which a leader can ignore; the other order could lose a question for good.
+    digestRead(teamId, lastUpdate);
     return digest->id;
 }
 
