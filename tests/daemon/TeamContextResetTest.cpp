@@ -578,6 +578,81 @@ class TeamContextResetTest final : public QObject {
         QVERIFY(!agent_test::logText(fixture.claudeLog).contains("[KetPlus team briefing]"));
     }
 
+    // A daemon restart forgets what it saw of every thread. The journal still says when the
+    // developer's last turn ended and how large its context was, so a wake long after the
+    // restart starts a fresh context instead of rewriting a large cold one, and the fresh
+    // thread is not judged by the old thread's numbers after a second restart.
+    void aRestartKeepsWhatTheJournalKnowsOfTheThread() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto command = [&](const QString& type, const QJsonObject& payload) {
+            return fixture.host->handleCommand(agent_test::request(type, payload), "desktop-test");
+        };
+        const QJsonObject created = command(
+            "team.create",
+            {{"repository", fixture.directory.path()},
+             {"name", "Restart"},
+             {"goal", "Ship it"},
+             {"integration_branch", "integration"},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "claude"}}},
+                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const QJsonArray members = created.value("team").toObject().value("members").toArray();
+        const QString leader = members.at(0).toObject().value("session_id").toString();
+        const QString developer = members.at(1).toObject().value("session_id").toString();
+        const auto ready = [&](const QString& id) {
+            const auto session = storedSession(*fixture.journal, id);
+            return session && session->state == QStringLiteral("ready");
+        };
+        const auto wake = [&](const QString& text) {
+            const int turns = fixture.count(developer, "turn.completed");
+            const QJsonObject sent = fixture.agents(
+                leader, "agents.send", {{"to", fixture.number(developer)}, {"text", text}});
+            QVERIFY2(sent.value("ok").toBool(), qPrintable(agent_test::text(sent)));
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") > turns, 8000);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(leader) && ready(developer), 8000);
+        };
+        const auto resets = [&] { return fixture.count(developer, "session.context_reset"); };
+        // The journal stamps events with the real time, so the fake clock runs ahead of it.
+        const auto restartAfter = [&](const qint64 minutes) {
+            fixture.restart();
+            fixture.host->setClockForTest(
+                [minutes] { return QDateTime::currentDateTimeUtc().addSecs(minutes * 60); });
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 1, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(leader) && ready(developer), 8000);
+        wake("First");
+        QCOMPARE(resets(), 0);
+        const QString firstThread = storedSession(*fixture.journal, developer)->threadId;
+        QVERIFY(!firstThread.isEmpty());
+
+        // Restarted a moment later: the cache is as warm as the journal says.
+        restartAfter(0);
+        wake("Soon after the restart");
+        QCOMPARE(resets(), 0);
+        QCOMPARE(storedSession(*fixture.journal, developer)->threadId, firstThread);
+
+        // Restarted and woken two hours later: 85,000 tokens of cold context start fresh.
+        restartAfter(120);
+        wake("Long after the restart");
+        QCOMPARE(resets(), 1);
+        for (const QJsonValue& value : fixture.events(developer)) {
+            const QJsonObject event = value.toObject();
+            if (event.value("event_type").toString() == QStringLiteral("session.context_reset"))
+                QCOMPARE(event.value("payload").toObject().value("reason").toString(),
+                         QStringLiteral("cache_cold"));
+        }
+        const QString secondThread = storedSession(*fixture.journal, developer)->threadId;
+        QVERIFY(secondThread != firstThread);
+
+        // The new thread ended its turn a moment ago: nothing before the reset counts.
+        restartAfter(0);
+        wake("After the reset");
+        QCOMPARE(resets(), 1);
+        QCOMPARE(storedSession(*fixture.journal, developer)->threadId, secondThread);
+    }
+
     // A transcript that cannot be written keeps the thread: the turn runs on it.
     void aTranscriptFailureKeepsTheThread() {
         agent_test::Fixture fixture;

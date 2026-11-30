@@ -669,9 +669,12 @@ conversation never reaches that point.
   `context_reset_idle_minutes` or more, counted from the end of its last turn (not from the
   last message, so a long turn that has just ended is not rested) to the start of this one;
   and the context size the daemon last recorded for it (`usage.context`) is at least
-  50,000 tokens (`context_reset::minimumColdContextTokens`). A thread whose size or turn end
-  this daemon has not seen, such as after a restart or from a provider that reports no usage,
-  is never judged cold. Rewriting a cold cache of that size costs more than the briefing
+  50,000 tokens (`context_reset::minimumColdContextTokens`). After a restart the daemon
+  reads both from the journal, once for each conversation before the first turn its team
+  starts: the newest turn end and the newest reported size after the thread began (its last
+  context reset or provider change). A restart therefore no longer makes a large rested
+  thread look warm (amended 2026-11-30). A thread whose size or turn end is in neither
+  place, such as one from a provider that reports no usage, is never judged cold. Rewriting a cold cache of that size costs more than the briefing
   that replaces it: in three days of local transcripts, 184 of 243 Claude requests after more
   than an hour of rest rewrote about 190 thousand tokens each (35.4 million in all, about
   29% of the cache written), and Codex's cached share of input fell from 99.3% (under five
