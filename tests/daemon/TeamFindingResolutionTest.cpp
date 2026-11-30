@@ -341,7 +341,9 @@ class TeamFindingResolutionTest final : public QObject {
     // With one pass, the first review is the last: a minor finding does not start a second.
     void aTeamWithOnePassIsReadyAfterItWhenOnlyMinorFindingsRemain() {
         QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
-        const QString other = secondTaskInReview();
+        QString other;
+        secondTaskInReview(&other);
+        QVERIFY(!other.isEmpty());
         QVERIFY(host_.of("review").last().body.contains("last review pass"));
         finishReview(*teams_, "rev", findings(), false);
         QCOMPARE(teams_->team(team_)->task(other)->round, 1);
@@ -351,7 +353,9 @@ class TeamFindingResolutionTest final : public QObject {
     // The reviewer graded against the limit its pass started with: lowering the setting while
     // it reads does not turn its findings into ones kept on the task.
     void aLimitLoweredDuringAPassDoesNotAcceptItsFindings() {
-        const QString other = secondTaskInReview();
+        QString other;
+        secondTaskInReview(&other);
+        QVERIFY(!other.isEmpty());
         QVERIFY(!host_.of("review").last().body.contains("last review pass"));
         QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
         finishReview(*teams_, "rev", findings(), false);
@@ -363,7 +367,9 @@ class TeamFindingResolutionTest final : public QObject {
     // And raising it does not take back what the reviewer was told about its last pass.
     void aLimitRaisedDuringTheLastPassStillKeepsMinorFindings() {
         QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
-        const QString other = secondTaskInReview();
+        QString other;
+        secondTaskInReview(&other);
+        QVERIFY(!other.isEmpty());
         QVERIFY(teams_->update(team_, {{"max_rounds", 3}}, "user").ok());
         finishReview(*teams_, "rev", findings(), false);
         QCOMPARE(teams_->team(team_)->task(other)->state, state::ready);
@@ -393,8 +399,8 @@ class TeamFindingResolutionTest final : public QObject {
     }
 
   private:
-    // A second task of the team, handed to its first review.
-    QString secondTaskInReview() {
+    // A second task of the team, handed to its first review; `id` stays empty when it fails.
+    void secondTaskInReview(QString* id) {
         QString other;
         QVERIFY(teams_
                     ->createTask(team_, {.title = "Quick", .lane = "Web", .criteria = {"Works"}},
@@ -409,9 +415,8 @@ class TeamFindingResolutionTest final : public QObject {
                                  "dev2")
                     .ok());
         const TeamResult moved = teams_->moveTask(team_, other, state::inReview, "dev2");
-        if (!moved.ok())
-            qWarning("%s", qPrintable(moved.error->message));
-        return moved.ok() ? other : QString{};
+        QVERIFY2(moved.ok(), qPrintable(moved.error ? moved.error->message : QString()));
+        *id = other;
     }
 };
 QTEST_GUILESS_MAIN(TeamFindingResolutionTest)
