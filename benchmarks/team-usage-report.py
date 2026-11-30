@@ -35,7 +35,6 @@ from replay_events
 where session_id in (select session_id from team_members)
   and event_type in ('user.message', 'usage.session', 'usage.context', 'turn.completed',
                      'session.context_reset', 'runtime.stopped')
-  and sent_at >= ?
 order by session_id, generation, cursor
 """
 
@@ -67,7 +66,9 @@ def read_turns(db, since):
             roles[member["session_id"]] = member["role"]
     turns, resets = [], collections.Counter()
     turn, last_claude, last_codex = None, {}, {}
-    for session, kind, at, payload in db.execute(TURNS, (since,)):
+    # Every event is read, also those before `since`: the counters are cumulative, so the
+    # first reported turn of a process needs the last count before it to subtract.
+    for session, kind, at, payload in db.execute(TURNS):
         data = json.loads(payload) if payload else {}
         role = roles.get(session, "?")
         if kind == "user.message":
@@ -75,8 +76,11 @@ def read_turns(db, since):
                         kinds=tuple(sorted(set((data.get("kinds") or "").split(",")) - {""})),
                         provider=None, context=0, requests=0, end=None,
                         claude=dict.fromkeys(CLAUDE, 0), codex=dict.fromkeys(CODEX, 0))
-            turns.append(turn)
+            if at >= since:
+                turns.append(turn)
         elif kind == "session.context_reset":
+            if at < since:
+                continue
             resets[(at, role, data.get("reason") or "?")] += 1
         elif turn is None or turn["session"] != session:
             continue
@@ -229,7 +233,7 @@ def report_rounds(db):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("journal", help="path of the daemon's journal.sqlite3")
-    parser.add_argument("--since", default="", help="ignore events before this UTC time")
+    parser.add_argument("--since", default="", help="report only turns that started at or after this UTC time")
     parser.add_argument("--split", action="append", default=[],
                         help="UTC time at which the next period starts; repeat for more")
     arguments = parser.parse_args()
