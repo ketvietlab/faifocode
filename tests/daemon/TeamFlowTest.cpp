@@ -164,6 +164,39 @@ class TeamFlowTest final : public QObject {
         QCOMPARE(host_.messages.size(), 1);
     }
 
+    // A leader's turn that starts for another reason takes the digest that is due with it:
+    // posted at once, not after the quiet period, and not again when that turn ends.
+    void aLeaderTurnAboutToStartTakesTheDueDigest() {
+        start();
+        const QString id = task("Cart");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        settle();
+        host_.messages.clear();
+        // Nothing needs the leader yet, and only a leader's turn takes a digest.
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "EUR or USD?").ok());
+        QVERIFY(teams_->postDigestForTurn("dev1").isEmpty());
+        QVERIFY(host_.messages.isEmpty());
+        const QString posted = teams_->postDigestForTurn("lead");
+        QVERIFY(!posted.isEmpty());
+        QCOMPARE(host_.messages.size(), 1);
+        QCOMPARE(host_.messages.first().kind, QStringLiteral("digest"));
+        QCOMPARE(host_.messages.first().id, posted);
+        QCOMPARE(host_.messages.first().toSession, QStringLiteral("lead"));
+        QVERIFY(host_.messages.first().body.contains("EUR or USD?"));
+        // The updates are read: neither the timer, the turn's end nor another turn repeats them.
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+        teams_->memberTurnEnded("lead");
+        settle();
+        QCOMPARE(host_.messages.size(), 1);
+        // A paused team adds nothing to a turn.
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Still EUR?").ok());
+        QVERIFY(teams_->update(team_, {{"paused", true}}, "user").ok());
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+    }
+
     // T-75: a task of dev1 with a pull request, in review, and the leader's inbox empty.
     QString reviewed(const QString& title) {
         const QString id = task(title);
@@ -447,7 +480,7 @@ class TeamFlowTest final : public QObject {
         QCOMPARE(team().decisions.first().state, QStringLiteral("withdrawn"));
         QVERIFY(!team().paused);
     }
-    void theLeadersTurnEndSendsTheWaitingDigestEndToEnd() {
+    void aLeaderTurnAboutToStartReadsTheWaitingDigestEndToEnd() {
         agent_test::Fixture fixture;
         QVERIFY(fixture.open(true));
         const QString repository = fixture.directory.filePath("shop");
@@ -496,19 +529,27 @@ class TeamFlowTest final : public QObject {
                             {{"task_id", "T-1"}, {"state", "blocked"}, {"question", "EUR?"}})
                     .value("ok")
                     .toBool());
-        // Any turn of the leader ends with the digest.
+        // The turn the developer's message starts reads the digest that is due as well: one
+        // turn of the leader, not a second one when the first ends.
+        const int before = fixture.count(leader, "turn.completed");
         QVERIFY(fixture.agents(developer, "agents.send", {{"to", "leader"}, {"text", "Hello"}})
                     .value("ok")
                     .toBool());
-        const auto digests = [&] {
-            int count = 0;
+        const auto delivered = [&](const bool digest) {
+            QList<qint64> turns;
             for (const auto& message : fixture.journal->agentMessagesOf(leader, 1, 20))
-                count += message.kind == QStringLiteral("digest") ? 1 : 0;
-            return count;
+                if (message.toSession == leader && message.state == QStringLiteral("delivered") &&
+                    (message.kind == QStringLiteral("digest")) == digest)
+                    turns.append(message.deliveredTurn);
+            return turns;
         };
-        QTRY_COMPARE_WITH_TIMEOUT(digests(), 1, 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 2, 10000);
-        QCOMPARE(digests(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(delivered(true).size(), 1, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") > before, 10000);
+        QVERIFY(delivered(false).contains(delivered(true).first()));
+        // Nothing is left for the turn's end or the quiet period to send.
+        QTest::qWait(500);
+        QCOMPARE(delivered(true).size(), 1);
+        QCOMPARE(fixture.count(leader, "turn.completed"), before + 1);
     }
 };
 

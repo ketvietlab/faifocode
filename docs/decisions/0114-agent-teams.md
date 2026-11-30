@@ -303,6 +303,15 @@ left, a developer's question. When the leader's turn ends with actionable update
 period of **20 s** while it is idle, the daemon sends one digest of every update since
 the last one, grouped by task. Other updates ride along in the next digest.
 
+**A leader turn that starts takes the due digest with it (decided 2026-11-30).** When a
+teammate's message, a wait or an answered decision starts the leader's turn while actionable
+updates wait, the daemon adds the digest to that turn's batch instead of sending it when
+the turn ends. Before, every such turn was followed by a second one for the digest: about
+one in ten automatic leader turns in the local journals. The
+digest is added only after the team's budget has accepted the turn, it counts no turn of
+its own, and it is not a leader wake that ends a developer's wait. A paused or quiesced
+team adds nothing. A user's own turn is unchanged: its end sends the digest as before.
+
 **Every verdict reaches the leader (T-75, decided 2026-11-13).** A findings verdict sends
 the task back to its developer, so before T-75 it moved no task to an actionable state, and
 the leader heard of it only with a later actionable update or its own wait. Now each

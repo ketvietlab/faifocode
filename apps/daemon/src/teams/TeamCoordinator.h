@@ -419,6 +419,11 @@ class TeamCoordinator : public QObject {
     // "team_paused" or "team_budget" (the budget is used up: the team pauses and asks) when
     // the message waits for the team to continue.
     QString takeMemberTurn(const QString& sessionId);
+    // A leader's turn is about to start for another reason (a teammate's message, a wait, an
+    // answered decision): the digest that is due is posted now and read in the same turn, so
+    // the turn's end has nothing left to start a second turn for. The posted message's id;
+    // empty when no digest is due or the conversation is not a leader's.
+    QString postDigestForTurn(const QString& sessionId);
     // T-1 (TeamCoordinatorContextReset.cpp): a turn the team starts for `sessionId` on native
     // thread `thread` (empty: none yet), after `turnSequence` turns of the conversation, and
     // the task its message named, if any. A plan says the turn starts a fresh context, why,
@@ -829,6 +834,9 @@ class TeamCoordinator : public QObject {
     void scheduleDigest(qint64 teamId);
     // One digest of every update since the last one, when one of them is actionable.
     void sendDigest(qint64 teamId);
+    // The digest that is due, with its updates marked as read; nothing when no update since
+    // the last digest needs the leader, or the team is paused or at rest.
+    std::optional<TeamMessage> takeDigest(qint64 teamId);
     // ADR 0114, open point 5: holds an assignment the leader makes before the first plan is
     // approved, behind one "Start these N tasks?" decision. True when it was held.
     bool holdForFirstPlan(qint64 teamId, const QString& taskId, const QString& actor);

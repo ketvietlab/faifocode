@@ -334,6 +334,11 @@ QString SessionHost::takeTeamTurn(const QString& sessionId) {
     return teams_ ? teams_->takeMemberTurn(sessionId) : QString{};
 }
 
+QStringList SessionHost::teamMessagesForTurn(const QString& sessionId) {
+    const QString digest = teams_ ? teams_->postDigestForTurn(sessionId) : QString{};
+    return digest.isEmpty() ? QStringList{} : QStringList{digest};
+}
+
 void SessionHost::releaseTeamHeldMessages(const QStringList& sessionIds) {
     agents_->releaseTeamHeldMessages(sessionIds);
 }

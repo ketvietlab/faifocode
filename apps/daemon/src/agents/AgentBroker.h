@@ -132,6 +132,12 @@ class AgentHostPort {
         (void)sessionId;
         return {};
     }
+    // Messages the receiver's team adds to a turn its teammates' messages are about to start
+    // (a leader's digest that is due), queued for the receiver now. Their ids.
+    virtual QStringList teamMessagesForTurn(const QString& sessionId) {
+        (void)sessionId;
+        return {};
+    }
     // #125: the turn's answer asks the user to approve or decide, so it ends as
     // "Waiting for you". Returns the tool's answer.
     virtual QJsonObject recordUserDecision(const QString& sessionId, qint64 generation,
@@ -260,6 +266,9 @@ class AgentBroker final : public QObject {
     void expireOverdue();
     // Keeps the oldest messages that fit one turn; one that never fits is marked failed.
     void keepOneTurn(QList<AgentMessageRecord>& messages);
+    // Counts the team turn `deliverable` starts (AgentHostPort::takeTeamTurn) and, when it may
+    // start, adds what the team wants read in the same turn (teamMessagesForTurn).
+    QString takeTeamTurn(const QString& sessionId, QList<AgentMessageRecord>& deliverable);
     void markState(AgentMessageRecord& message, const QString& state, const QString& reason = {});
     void notice(const AgentMessageRecord& message, const QString& state, const QString& reason);
     [[nodiscard]] static QJsonObject messageJson(const AgentMessageRecord& message);

@@ -522,11 +522,11 @@ void TeamCoordinator::scheduleDigest(const qint64 teamId) {
     timer->start(quietPeriod_);
 }
 
-void TeamCoordinator::sendDigest(const qint64 teamId) {
+std::optional<TeamMessage> TeamCoordinator::takeDigest(const qint64 teamId) {
     const Team* team = this->team(teamId);
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
     if (!leader || team->paused || !team->quiescedReason.isEmpty())
-        return;
+        return std::nullopt;
     const QList<TeamUpdateRecord> updates = updateRecords(teamId, true, 500);
     // A wait is shown, but it is never the reason for a digest (T-39): a digest that would only
     // repeat waits, the leader's own or a developer's, is not sent and starts no turn. The
@@ -538,15 +538,40 @@ void TeamCoordinator::sendDigest(const qint64 teamId) {
             return needsLeader(update, leader->sessionId) && update.kind != QStringLiteral("wait");
         });
     if (!actionable)
-        return;
+        return std::nullopt;
     if (QTimer* timer = digestTimers_.value(teamId))
         timer->stop();
     (void)journal_->markTeamUpdatesDigested(teamId, updates.last().id);
-    wake(*team, {.teamId = team->id,
-                 .teamName = team->name,
-                 .toSession = leader->sessionId,
-                 .kind = QStringLiteral("digest"),
-                 .body = digestText(*team, updates, leader->sessionId)});
+    return TeamMessage{.teamId = team->id,
+                       .teamName = team->name,
+                       .toSession = leader->sessionId,
+                       .kind = QStringLiteral("digest"),
+                       .body = digestText(*team, updates, leader->sessionId)};
+}
+
+void TeamCoordinator::sendDigest(const qint64 teamId) {
+    const auto digest = takeDigest(teamId);
+    if (const Team* team = digest ? this->team(teamId) : nullptr)
+        wake(*team, *digest);
+}
+
+QString TeamCoordinator::postDigestForTurn(const QString& sessionId) {
+    const Team* team = teamOf(sessionId);
+    const Member* member = team ? team->member(sessionId) : nullptr;
+    if (!member || member->role != role::leader)
+        return {};
+    const qint64 teamId = team->id;
+    auto digest = takeDigest(teamId);
+    if (!digest)
+        return {};
+    // Posted, not queued in the outbox: the turn that is starting takes it now. It starts no
+    // turn of its own, so it is no leader wake a developer's wait would count (noteDelivered).
+    digest->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (const QString error = host_->postTeamMessage(*digest); !error.isEmpty()) {
+        qWarning("Unable to add the team's digest to its leader's turn: %s", qUtf8Printable(error));
+        return {};
+    }
+    return digest->id;
 }
 
 void TeamCoordinator::userMessageReceived(const QString& sessionId) {
