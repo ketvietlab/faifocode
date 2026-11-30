@@ -45,6 +45,11 @@ inline constexpr const char* leaderMergesSource =
     QT_TRANSLATE_NOOP("Team", "Let the leader merge this one");
 inline const QString leaderMergesChoice = QString::fromLatin1(leaderMergesSource);
 
+namespace decision_kind {
+// A counted review pass beyond the team's Max review passes: the first choice allows it.
+inline const QString reviewPass = QStringLiteral("review_pass");
+} // namespace decision_kind
+
 // The choices of the "stalled" decision the watchdog raises (ADR 0114 §8).
 inline constexpr const char* wakeLeaderSource = QT_TRANSLATE_NOOP("Team", "Wake the leader again");
 inline constexpr const char* pauseTeamSource = QT_TRANSLATE_NOOP("Team", "Pause the team");
@@ -246,6 +251,10 @@ struct Task final {
     // change of the team's settings applies to tasks that enter review afterwards. The place
     // is the board for a task without a pull request. Zero and empty: never reviewed.
     int roundLimit{0};
+    // The team's Max review passes when this pass started: the reviewer was told it, so the
+    // verdict of the pass is read against it whatever the setting is by then. Zero: never
+    // reviewed, or reviewed by an earlier build.
+    int passLimit{0};
     // One explicit leader arbitration may authorize one further content round at this head.
     int arbitratedRound{0};
     QString arbitrationHead;
@@ -266,7 +275,8 @@ struct Task final {
 
 struct Decision final {
     QString id;
-    // "question" (the leader), "first_plan", "budget", "merge", "empty_role", "stalled".
+    // "question" (the leader), "first_plan", "budget", "merge", "empty_role", "stalled",
+    // "review_pass" (a review pass beyond the team's limit).
     QString kind{QStringLiteral("question")};
     QString question;
     QString context;

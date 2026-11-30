@@ -86,6 +86,7 @@ Task taskFromJson(const QJsonObject& json) {
     task.reviewer = json.value(QStringLiteral("reviewer")).toString();
     task.missingVerdicts = json.value(QStringLiteral("missing_verdicts")).toInt();
     task.roundLimit = json.value(QStringLiteral("round_limit")).toInt();
+    task.passLimit = json.value(QStringLiteral("pass_limit")).toInt();
     const auto arbitration = json.value(QStringLiteral("arbitrated_round"));
     const QString arbitrationHead = json.value(QStringLiteral("arbitration_head")).toString();
     if (arbitration.isDouble() && arbitration.toInt() > 0 && arbitration.toInt() <= 1000000 &&
@@ -352,6 +353,7 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
                      {QStringLiteral("reviewer"), task.reviewer},
                      {QStringLiteral("missing_verdicts"), task.missingVerdicts},
                      {QStringLiteral("round_limit"), task.roundLimit},
+                     {QStringLiteral("pass_limit"), task.passLimit},
                      {QStringLiteral("review_place"), task.reviewPlace},
                      {QStringLiteral("review_comment"), task.reviewComment},
                      {QStringLiteral("assignment_held"), task.assignmentHeld},

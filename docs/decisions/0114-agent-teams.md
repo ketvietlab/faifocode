@@ -5,6 +5,9 @@ free-form manual acceptance, automatic retry after source-integrity failure and
 execution beyond two content rounds. Historical settings remain readable; further
 review requires explicit leader arbitration. The original decisions below describe
 the earlier contract where the amendment does not say otherwise.
+[The 2026-11-30 decision](2026-11-30-owner-review-pass-limit.md) makes Max review passes
+the owner's limit: the leader grants a further pass only below it, the user allows one
+beyond it, and the last allowed pass keeps minor findings on the task.
 
 Status: accepted (Jay, 2026-11-10 for the rules marked *decided*; the open points
 below were fixed in this ADR with the recommendation of epic #450). Implements
@@ -131,7 +134,10 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   before the leader decides."). A stored team with a value outside 1 to 5 reads as
   two. A change is logged in Updates as "Max review passes: N". With N passes, a task
   whose pass N ends with findings is `blocked` for the leader with the `round_limit`
-  update.
+  update. Since 2026-11-30 that holds for findings that block at the last pass only:
+  minor ones are kept on the task and it becomes Ready, and a pass beyond N needs the
+  user's answer to a `review_pass` decision
+  ([decision](2026-11-30-owner-review-pass-limit.md)).
 - A lowered limit applies from the **next review request**, never retroactively: a
   review in flight keeps its limit, and a task that already had as many passes as the
   team now allows is `blocked` with an actionable `round_limit` update when it next
@@ -291,19 +297,48 @@ logged. Merging the integration branch onward always stays with the user.
 | assignment or handover | the new owner (`assignment` message) |
 | task enters `in_review` | the reviewer (`review`) |
 | review with findings | the owner (`review` reply) |
-| any review verdict | the leader, in its next `digest` (T-75) |
+| a verdict without findings, or at the round limit | the leader, in its next `digest` (T-75) |
 | decision answered | the leader and the blocked owner (`decision`) |
 | actionable updates | the leader, once, as a `digest` |
 | a member's work left open, or the whole team idle with work left (§8) | that member (`nudge`), then the leader (`stall`) |
 | anything else | nobody |
 
-Actionable updates: a task became `ready`, `blocked` or `done`, a review verdict, a
-review hit its round limit, a developer has no task
-left, a developer's question. When the leader's turn ends with actionable updates waiting, or after a quiet
+Actionable updates: a task became `ready`, `blocked` or `done`, a review verdict that
+does not go back to an owner, a review hit its round limit, a developer has no task
+left while one can be handed out, a merge another task waited for or that leaves no open
+task, a developer's question. When the leader's turn ends with actionable updates waiting, or after a quiet
 period of **20 s** while it is idle, the daemon sends one digest of every update since
 the last one, grouped by task. Other updates ride along in the next digest.
 
-**Every verdict reaches the leader (T-75, decided 2026-11-13).** A findings verdict sends
+**A leader turn that starts takes the due digest with it (decided 2026-11-30).** When a
+teammate's message, a wait or an answered decision starts the leader's turn while actionable
+updates wait, the daemon adds the digest to that turn's batch instead of sending it when
+the turn ends. Before, every such turn was followed by a second one for the digest: about
+one in ten automatic leader turns in the local journals. The
+digest is added only after the team's budget has accepted the turn, it counts no turn of
+its own, and it is not a leader wake that ends a developer's wait. Its updates are marked
+read only after the digest is stored: one that could not be stored stays due for the timer
+or the end of the turn, and a daemon that stops between the two sends it once more rather
+than lose it. A paused or quiesced team adds nothing. A user's own turn is unchanged: its end sends the digest as before.
+
+**Wakes that brought the leader nothing to do (decided 2026-11-30).** The local journals
+show which digests the leader answered with almost no output. Three kinds stood out, and
+each is now a line that rides along with the next digest instead of a reason for one:
+
+- a findings verdict below the round limit on a task with an owner. The owner is sent the
+  findings and starts a turn for them; the leader reads the line with its next digest. A
+  verdict without findings, a verdict at the limit and findings on a task without an
+  owner stay actionable;
+- a merge observation, unless a task that is not done depends on the merged task or the
+  merge leaves no open task. The freed developer is still covered by `idle_developer`;
+- `idle_developer`, unless a `todo` task nobody owns has all its dependencies done. A
+  blocked task of another member no longer counts: its own question already reached the
+  leader.
+
+The stall watchdog (§8) stays the backstop for a team that stops with work left.
+
+**Every verdict reaches the leader (T-75, decided 2026-11-13; narrowed 2026-11-30 as
+above).** A findings verdict sends
 the task back to its developer, so before T-75 it moved no task to an actionable state, and
 the leader heard of it only with a later actionable update or its own wait. Now each
 verdict adds one actionable `verdict` update. That makes the leader's next digest due
@@ -405,7 +440,7 @@ on an external event. To park a blocked task, the leader records a task-specific
 keeps the team active. The routine updates are `idle_developer`, `goal_reached`,
 and state transitions to done with `completion: merged`. They remain in the log
 and ride along with the next actionable digest. Merge observations have a
-separate actionable update. A non-merge completion retains its actionability.
+separate update, actionable when a task waited for the merge or none is left open. A non-merge completion retains its actionability.
 Quiescence suppresses digest and stall wakes. A direct user message to the team
 leader, new work, an actionable change such as a new block or review outcome, or
 the leader's wait ending reopens the team. Scheduled turns and direct messages
@@ -415,7 +450,8 @@ checks still apply. Team summaries expose `quiesced` and
 
 **Wakes the leader cannot use (T-12).** `idle_developer` is always recorded, but it
 is actionable only while a task exists that the leader can hand out: a `todo` task
-nobody owns, or a blocked task of another member. Otherwise it rides along with the
+nobody owns whose dependencies are done (until 2026-11-30 also a blocked task of another
+member). Otherwise it rides along with the
 next actionable digest like the other routine updates. A leader's own `team_wait`
 ends without a turn when any other turn (a digest, a developer's wait notice, a
 failed-message notice) was delivered to the leader after the wait was set. Only a
@@ -669,9 +705,12 @@ conversation never reaches that point.
   `context_reset_idle_minutes` or more, counted from the end of its last turn (not from the
   last message, so a long turn that has just ended is not rested) to the start of this one;
   and the context size the daemon last recorded for it (`usage.context`) is at least
-  50,000 tokens (`context_reset::minimumColdContextTokens`). A thread whose size or turn end
-  this daemon has not seen, such as after a restart or from a provider that reports no usage,
-  is never judged cold. Rewriting a cold cache of that size costs more than the briefing
+  50,000 tokens (`context_reset::minimumColdContextTokens`). After a restart the daemon
+  reads both from the journal, once for each conversation before the first turn its team
+  starts: the newest turn end and the newest reported size after the thread began (its last
+  context reset or provider change). A restart therefore no longer makes a large rested
+  thread look warm (amended 2026-11-30). A thread whose size or turn end is in neither
+  place, such as one from a provider that reports no usage, is never judged cold. Rewriting a cold cache of that size costs more than the briefing
   that replaces it: in three days of local transcripts, 184 of 243 Claude requests after more
   than an hour of rest rewrote about 190 thousand tokens each (35.4 million in all, about
   29% of the cache written), and Codex's cached share of input fell from 99.3% (under five

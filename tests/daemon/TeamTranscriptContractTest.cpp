@@ -98,8 +98,10 @@ class TeamTranscriptContractTest final : public QObject {
         QVERIFY(verdict.value("text").toString().contains("the total is wrong"));
         QVERIFY(!verdict.value("text").toString().contains("Fix them"));
 
-        // The leader's digest: one block, grouped by task.
+        // The leader's digest: one block, grouped by task. Findings the developer is fixing
+        // are no reason for one; its question is.
         teams_->memberTurnEnded("dev1");
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which currency?").ok());
         host_.messages.clear();
         teams_->memberTurnEnded("lead");
         QCOMPARE(host_.of("digest").size(), 1);
@@ -113,7 +115,6 @@ class TeamTranscriptContractTest final : public QObject {
         QVERIFY(needsYou);
 
         // An answered decision reaches the leader and the blocked owner.
-        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which currency?").ok());
         QString decision;
         QVERIFY(teams_
                     ->raiseQuestion(team_,

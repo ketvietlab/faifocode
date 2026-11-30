@@ -649,7 +649,7 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     // paused team, or one whose budget is used up, keeps them until it continues.
     if (authorizedBatch.isEmpty() &&
         std::any_of(deliverable.cbegin(), deliverable.cend(), teammate)) {
-        if (const QString wait = host_->takeTeamTurn(sessionId); !wait.isEmpty()) {
+        if (const QString wait = takeTeamTurn(sessionId, deliverable); !wait.isEmpty()) {
             QList<AgentMessageRecord> kept;
             for (AgentMessageRecord& message : deliverable) {
                 if (!teammate(message)) {

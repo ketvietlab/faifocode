@@ -269,7 +269,8 @@ QJsonArray teamTools() {
                   "expected_team_revision, expected_task_revision, head_commit. resolve_findings "
                   "also requires confidence integer >90, evidence_id from host route_verify, "
                   "resolutions:[{id,status:fixed|deferred,reason,owner only when deferred}]. "
-                  "request_review accepts no evidence/resolutions/confidence. Read current "
+                  "request_review accepts no evidence/resolutions/confidence; past the team's Max "
+                  "review passes it asks the user instead of granting the pass. Read current "
                   "task.review_findings; unsupported findings/legacy/P0/P1/mandatory risks require "
                   "reviewer. URLs and caller risk/pass facts are not receipts."))},
              {QStringLiteral("reason"),

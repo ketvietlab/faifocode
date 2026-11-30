@@ -22,6 +22,14 @@ Measure daemon-backed transcript restore without calling a model:
 ./benchmarks/run-daemon-restore.sh
 ```
 
+Report what agent team turns in an existing daemon journal cost, per period
+around a change (read-only, no provider; see "Team turn and token measurement"
+in `docs/testing.md`):
+
+```sh
+python3 -I benchmarks/team-usage-report.py <journal.sqlite3> --split 2026-11-26T03:07
+```
+
 Measure a long-lived install: thousands of conversations over many repositories.
 The sidebar alone, offscreen (initial build, unchanged, select, running, rename,
 add; median ms):

@@ -550,6 +550,15 @@ class LocalJournal final {
     [[nodiscard]] bool teamQuestionWasDigested(qint64 teamId, const QString& taskId,
                                                const QString& leader, const QString& key) const;
     bool markTeamUpdatesDigested(qint64 teamId, qint64 throughId);
+    // What the journal keeps of a conversation's current native thread: when its last turn
+    // ended (ISO, empty: none) and the context size its last usage.context named (-1: none).
+    // Only events after the thread began (its last context reset or provider change) count.
+    struct ThreadActivityRecord final {
+        QString lastTurnEndedAt;
+        qint64 contextTokens{-1};
+    };
+    [[nodiscard]] ThreadActivityRecord threadActivity(const QString& sessionId,
+                                                      qint64 generation) const;
     // ADR 0106: audit ledger plus the latest accepted direct-user request marker.
     // Before its first report the ledger can contain scope metadata without items.
     [[nodiscard]] QJsonObject workReport(const QString& sessionId, qint64 generation) const;

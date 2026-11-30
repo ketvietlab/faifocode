@@ -91,7 +91,12 @@ QString teamInstructions(const QString& role) {
                    "team_review_accept takes a version1 decision JSON string and bounded reason: "
                    "resolve_findings requires a real host receipt for exact reviewed/fix revisions "
                    "and supported closure; request_review explicitly authorizes one further "
-                   "independent pass. Read current team/task revisions and review_findings first. "
+                   "independent pass, up to the team's Max review passes. That number is the "
+                   "user's limit: beyond it request_review asks the user and the task stays "
+                   "blocked until the answer, so never look for another way to another round. "
+                   "At the last allowed pass, p2/nit findings that break no requirement, required "
+                   "check or mandatory rule stay on the task and it becomes ready. "
+                   "Read current team/task revisions and review_findings first. "
                    "Never accept a URL/freeform assertion, cancel active review, waive P0/P1 or "
                    "mandatory risks, or use targeted checks instead of the required full matrix.")
             << QStringLiteral(

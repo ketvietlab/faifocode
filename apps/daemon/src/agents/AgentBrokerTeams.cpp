@@ -54,6 +54,19 @@ QString AgentBroker::postTeamMessage(const QString& fromSession, const QString& 
     return post(message);
 }
 
+QString AgentBroker::takeTeamTurn(const QString& sessionId,
+                                  QList<AgentMessageRecord>& deliverable) {
+    const QString wait = host_->takeTeamTurn(sessionId);
+    if (!wait.isEmpty())
+        return wait;
+    // What the team would start the receiver's next turn for is read in this one.
+    for (const QString& id : host_->teamMessagesForTurn(sessionId))
+        if (const auto extra = journal_->agentMessage(id);
+            extra && extra->state == QStringLiteral("queued"))
+            deliverable.append(*extra);
+    return {};
+}
+
 void AgentBroker::holdDelivery(const QString& sessionId, const bool hold) {
     if (hold) {
         heldDeliveries_.insert(sessionId, QDateTime::currentDateTimeUtc().addSecs(300));

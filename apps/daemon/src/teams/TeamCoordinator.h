@@ -419,6 +419,11 @@ class TeamCoordinator : public QObject {
     // "team_paused" or "team_budget" (the budget is used up: the team pauses and asks) when
     // the message waits for the team to continue.
     QString takeMemberTurn(const QString& sessionId);
+    // A leader's turn is about to start for another reason (a teammate's message, a wait, an
+    // answered decision): the digest that is due is posted now and read in the same turn, so
+    // the turn's end has nothing left to start a second turn for. The posted message's id;
+    // empty when no digest is due or the conversation is not a leader's.
+    QString postDigestForTurn(const QString& sessionId);
     // T-1 (TeamCoordinatorContextReset.cpp): a turn the team starts for `sessionId` on native
     // thread `thread` (empty: none yet), after `turnSequence` turns of the conversation, and
     // the task its message named, if any. A plan says the turn starts a fresh context, why,
@@ -743,6 +748,15 @@ class TeamCoordinator : public QObject {
     // Leaves the developer's open tasks unassigned, with an entry in their history.
     void unassignTasksOf(Team& team, const QString& sessionId, const QString& actor,
                          const QString& reason, QList<Update>& updates);
+    // A counted review pass beyond the team's Max review passes is the user's to allow: raises
+    // one "review_pass" decision on the task (or names the open one) and refuses the leader's
+    // request with `user_decision_required`. The task stays blocked until the answer.
+    TeamResult askUserForReviewPass(Team& team, const QString& taskId, const QString& head,
+                                    const QString& reason, const QString& actor);
+    // The user's answer: the first choice sends the task to review for one pass; any other
+    // leaves it blocked for the leader to close or hand over.
+    void reviewPassAnswered(Team& team, Task& task, const QString& decisionId, bool allowed,
+                            QList<Update>& updates);
     Decision& raiseDecision(Team& team, const QString& kind, const QString& question,
                             const QString& context, const QStringList& choices,
                             const QString& recommended, const QString& taskId,
@@ -829,6 +843,11 @@ class TeamCoordinator : public QObject {
     void scheduleDigest(qint64 teamId);
     // One digest of every update since the last one, when one of them is actionable.
     void sendDigest(qint64 teamId);
+    // The digest the leader is due and the last update it covers, reading nothing; nothing
+    // when no update since the last digest needs the leader, or the team is paused or at rest.
+    std::optional<TeamMessage> dueDigest(qint64 teamId, qint64* lastUpdate);
+    // The digest up to `lastUpdate` reached its leader: its updates are read, its timer stops.
+    void digestRead(qint64 teamId, qint64 lastUpdate);
     // ADR 0114, open point 5: holds an assignment the leader makes before the first plan is
     // approved, behind one "Start these N tasks?" decision. True when it was held.
     bool holdForFirstPlan(qint64 teamId, const QString& taskId, const QString& actor);

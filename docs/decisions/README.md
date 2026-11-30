@@ -35,3 +35,4 @@ decision, retain the old record and link both documents.
 
 - [English UI and prompt-driven team content](2026-11-18-english-ui-team-content.md)
 - [The leader keeps its context, team messages arrive in batches, the leader can interrupt](2026-11-25-team-batched-delivery-and-leader-interrupt.md)
+- [Max review passes is the owner's limit](2026-11-30-owner-review-pass-limit.md)

@@ -219,10 +219,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // with the team's briefing; kept, like handoffFrom, until the provider takes a turn.
         QString contextResetNote;
         // T-10: what this daemon saw of the native thread: when its last turn ended and the
-        // context size its last usage.context named (-1: none since the thread began). Not
-        // stored: a thread this daemon has not seen work is never judged to have a cold cache.
+        // context size its last usage.context named (-1: none since the thread began). Kept
+        // in memory; a daemon that has not seen the thread work yet reads both from the
+        // journal once, before the first turn its team starts (restoreThreadActivity).
         QDateTime lastTurnEnded;
         qint64 contextTokens{-1};
+        bool threadActivityRestored{false};
         // Set when the running turn called a KetPlus browser tool; its end closes the sessions.
         bool browserUsedThisTurn{false};
         // Last `provider.runtime` warning journaled for this session in this daemon.
@@ -415,6 +417,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool onTeam(const QString& sessionId) const override;
     [[nodiscard]] bool teamLimitsMessage(const AgentMessageRecord& message) const override;
     QString takeTeamTurn(const QString& sessionId) override;
+    QStringList teamMessagesForTurn(const QString& sessionId) override;
     std::optional<teams::TaskWorktree>
     createTaskWorktree(const teams::Team& team, const teams::Task& task, QString* error) override;
     [[nodiscard]] teams::RepositoryCheck
@@ -740,6 +743,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // (TeamCoordinator::planContextReset); sets contextResetNote when it does. A failure keeps
     // the current thread and the turn runs on it.
     void resetTeamContext(Session& session, const QString& taskHint);
+    // What the journal knows of the session's current thread, read once per daemon run: a
+    // restart must not make a large cold context look warm (LocalJournal::threadActivity).
+    void restoreThreadActivity(Session& session);
     // T-10: the clock the cold-cache reason reads; tests set a fake one.
     std::function<QDateTime()> clock_{[] { return QDateTime::currentDateTimeUtc(); }};
     // T-1: the task a team message names, kept by the message's id until the turn it is

@@ -372,4 +372,48 @@ bool LocalJournal::markTeamUpdatesDigested(const qint64 teamId, const qint64 thr
     return query.exec();
 }
 
+LocalJournal::ThreadActivityRecord LocalJournal::threadActivity(const QString& sessionId,
+                                                                const qint64 generation) const {
+    ThreadActivityRecord result;
+    qint64 turnCursor = -1;
+    qint64 usageCursor = -1;
+    // The compacted projection is the durable history; the raw table may hold newer events
+    // that are not projected yet. The newest of the two wins.
+    for (const QString& table : {QStringLiteral("replay_events"), QStringLiteral("events")}) {
+        const QString scope =
+            QStringLiteral("FROM %1 WHERE session_id = ? AND generation = ? AND cursor > "
+                           "COALESCE((SELECT MAX(cursor) FROM %1 WHERE session_id = ? AND "
+                           "generation = ? AND event_type IN ('session.context_reset',"
+                           "'session.provider_changed')), 0) ")
+                .arg(table);
+        const auto run = [&](const QString& sql) {
+            QSqlQuery query(database_);
+            query.prepare(sql);
+            for (int pass = 0; pass < 2; ++pass) {
+                query.addBindValue(sessionId);
+                query.addBindValue(generation);
+            }
+            return query;
+        };
+        QSqlQuery ended = run(QStringLiteral("SELECT cursor, sent_at ") + scope +
+                              QStringLiteral("AND event_type IN ('turn.completed',"
+                                             "'runtime.stopped') ORDER BY cursor DESC LIMIT 1"));
+        if (ended.exec() && ended.next() && ended.value(0).toLongLong() > turnCursor) {
+            turnCursor = ended.value(0).toLongLong();
+            result.lastTurnEndedAt = ended.value(1).toString();
+        }
+        QSqlQuery usage =
+            run(QStringLiteral("SELECT cursor, json_extract(payload, "
+                               "'$.tokenUsage.last.totalTokens') ") +
+                scope +
+                QStringLiteral("AND event_type = 'usage.context' ORDER BY cursor DESC LIMIT 1"));
+        if (usage.exec() && usage.next() && usage.value(0).toLongLong() > usageCursor &&
+            !usage.value(1).isNull()) {
+            usageCursor = usage.value(0).toLongLong();
+            result.contextTokens = usage.value(1).toLongLong();
+        }
+    }
+    return result;
+}
+
 } // namespace ketplus::daemon

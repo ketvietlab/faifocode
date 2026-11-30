@@ -212,9 +212,12 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
                         released.append(task.id);
                 }
         }
-        // The blocked task returns to the state it had.
+        // The blocked task returns to the state it had. A review pass is the exception: it
+        // goes to review when the user allows it and stays blocked otherwise.
         Task* task = taskId.isEmpty() ? nullptr : team->task(taskId);
-        if (task && task->state == state::blocked) {
+        if (task && kind == decision_kind::reviewPass) {
+            reviewPassAnswered(*team, *task, decisionId, chose(0), updates);
+        } else if (task && task->state == state::blocked) {
             const QString back =
                 task->resumeState.isEmpty() ? state::inProgress : task->resumeState;
             task->question.clear();
@@ -228,14 +231,15 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
                     .arg(team->name, decisionId),
                 say(language, QT_TRANSLATE_NOOP("Team", "Question: %1")).arg(question),
                 say(language, QT_TRANSLATE_NOOP("Team", "Answer: %1")).arg(text),
-                taskId.isEmpty()
+                taskId.isEmpty() || (task && task->state == state::blocked)
                     ? QString{}
                     : say(language, QT_TRANSLATE_NOOP("Team", "Task %1 can go on.")).arg(taskId)}
                 .join(QLatin1Char('\n'))
                 .trimmed();
         leaderBodies.append(body);
         leaderTask = taskId;
-        if (task && !task->owner.isEmpty() && task->owner != leaderSession && kind != "merge") {
+        if (task && !task->owner.isEmpty() && task->owner != leaderSession && kind != "merge" &&
+            kind != decision_kind::reviewPass) {
             ownerBodies[task->owner].append(body);
             ownerTasks.insert(task->owner, taskId);
         }

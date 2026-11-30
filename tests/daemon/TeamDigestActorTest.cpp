@@ -293,7 +293,7 @@ class TeamDigestActorTest final : public QObject {
         QCOMPARE(host_.of("decision").first().toSession, "lead");
     }
 
-    void reviewFindingsClearAStaleQuiesceLockAndWakeTheLeader() {
+    void reviewFindingsClearAStaleQuiesceLockAndReachTheLeaderWithTheNextDigest() {
         const QString id = newTask("Cart", "dev1");
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
         QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
@@ -305,6 +305,10 @@ class TeamDigestActorTest final : public QObject {
         teams_->mutableTeam(team_)->quiescedReason = "waiting_for_external_event";
         finishReview(*teams_, "rev", "web/cart.txt:3 high: wrong.\nVerdict: findings", false);
         QVERIFY(team().quiescedReason.isEmpty());
+        // The developer was sent the findings: they are no reason for a turn of the leader.
+        leaderTurnEnds();
+        QVERIFY(host_.of("digest").isEmpty());
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which endpoint?").ok());
         leaderTurnEnds();
         QCOMPARE(host_.of("digest").size(), 1);
         QVERIFY(digestTo("lead").contains("Verdict on"));
@@ -383,10 +387,10 @@ class TeamDigestActorTest final : public QObject {
             QVERIFY(teams_->moveTask(team_, id, state::blocked, "user", "Waiting for design").ok());
             needle = "Waiting for design";
         } else {
-            // A review verdict: findings go back to the developer and the leader reads a line.
+            // A review verdict the leader acts on: the task is ready to merge.
             QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
             settle();
-            finishReview(*teams_, "rev", "web/cart.txt:3 high: wrong.\nVerdict: findings", false);
+            finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
             needle = "Verdict on";
         }
         leaderTurnEnds();
@@ -503,6 +507,53 @@ class TeamDigestActorTest final : public QObject {
         const QStringList lines = linesWith(body, "integration contains it");
         QVERIFY2(!lines.isEmpty(), qPrintable(body));
         QCOMPARE(lines.filter("[needs you]").size(), 1);
+    }
+
+    // A merge that changes nothing the leader can do next is a line for its next digest: other
+    // work goes on and no task waited for this one.
+    void aMergeNothingWaitedForStartsNoDigest() {
+        QFETCH(bool, waitedFor);
+        const QString id = newTask("Cart", "dev1");
+        QString other;
+        QVERIFY(teams_
+                    ->createTask(team_,
+                                 {.title = "Billing",
+                                  .lane = "Web",
+                                  .dependsOn = waitedFor ? QStringList{id} : QStringList{},
+                                  .criteria = {"Works"}},
+                                 "lead", &other)
+                    .ok());
+        QVERIFY(teams_->assignTask(team_, other, "dev2", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
+        settle();
+        host_.merged.insert(id);
+        teams_->checkMerged(team_);
+        leaderTurnEnds();
+        const QString body = digestTo("lead");
+        QCOMPARE(!body.isEmpty(), waitedFor);
+        if (waitedFor)
+            QCOMPARE(linesWith(body, "integration contains it").filter("[needs you]").size(), 1);
+    }
+    void aMergeNothingWaitedForStartsNoDigest_data() {
+        QTest::addColumn<bool>("waitedFor");
+        QTest::newRow("another task goes on") << false;
+        QTest::newRow("a task depends on it") << true;
+    }
+
+    // A blocked task of another member reached the leader with its own question; a developer
+    // that runs out of work beside it is no second reason.
+    void anIdleDeveloperBesideABlockedTaskStartsNoDigest() {
+        const QString blocked = newTask("Billing", "dev2");
+        QVERIFY(teams_->moveTask(team_, blocked, state::inProgress, "dev2").ok());
+        QVERIFY(teams_->moveTask(team_, blocked, state::blocked, "dev2", "Which endpoint?").ok());
+        const QString id = newTask("Cart", "dev1");
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        settle();
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        leaderTurnEnds();
+        QVERIFY2(digestTo("lead").isEmpty(), qPrintable(digestTo("lead")));
     }
 
     // Criterion 4: the filter follows the leader at the time of sending. The former leader's
