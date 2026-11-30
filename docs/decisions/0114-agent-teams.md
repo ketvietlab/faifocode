@@ -544,7 +544,9 @@ when it goes idle, and the team's turn budget counts the turns that start, not t
 queued: a batch is one automatic turn. For a member other than the leader, the coordinator's
 messages wait one quiet period when the member is idle and another message for it is already
 in the outbox, then are posted together with the member's delivery held, so one turn serves
-the burst.
+the burst. The quiet period's timer is itself the release: it does not compare the clock with
+a stored time, because a coarse timer may fire a little before it and nothing would send the
+burst afterwards.
 
 **A message outside the team that failed.** When a member's message to a conversation
 that is not on its team fails, expires or gets no answer, the broker's note in the

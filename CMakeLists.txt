@@ -33,7 +33,7 @@ endif()
 
 project(
     KetPlus
-    VERSION 0.1.63
+    VERSION 0.1.64
     DESCRIPTION "The full KetPlus desktop product"
     LANGUAGES C CXX
 )

@@ -170,6 +170,29 @@ class TeamBudgetTest final : public QObject {
         QCOMPARE(host_.of("assignment").at(2).toSession, QStringLiteral("dev1"));
     }
 
+    // A quiet period long enough for a coarse timer (Qt may fire it up to 5% early): the burst
+    // is released by the timer itself, so a timer that fires before its time leaves nothing
+    // waiting. Before, every member's messages then stayed in the outbox until another team
+    // message happened to be sent.
+    void aQuietTimerThatFiresEarlyStillReleasesTheBurst() {
+        teams_->setQuietPeriod(2600);
+        teams_->setDeferSending(true);
+        start(20);
+        for (const QString& developer : {QStringLiteral("dev1"), QStringLiteral("dev2")})
+            for (int index = 0; index < 2; ++index)
+                QVERIFY(teams_
+                            ->assignTask(team_,
+                                         task(QStringLiteral("%1 %2").arg(developer).arg(index)),
+                                         developer, "lead")
+                            .ok());
+        QTest::qWait(300);
+        QCOMPARE(host_.of("assignment").size(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("assignment").size(), 4, 6000);
+        QTRY_VERIFY_WITH_TIMEOUT(host_.holds.contains({"dev1", false}), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(host_.holds.contains({"dev2", false}), 2000);
+        QVERIFY(team().outbox.isEmpty());
+    }
+
     // ADR 0114 §2: a turn a teammate's message starts counts against the budget like a turn
     // the team starts. Once the budget is used up the team pauses and asks once; continuing
     // it releases the messages that waited for every member.
