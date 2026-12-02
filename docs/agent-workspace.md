@@ -629,7 +629,14 @@ current-window value.
   in. Switching worktree or repository, from the worktree picker or a team task
   assignment, changes only the execution context (Source Control, Files and the
   composer's repository and branch), never the row's group or the repository
-  order; the highlighted repository is the open conversation's group. The start time
+  order; the highlighted repository is the open conversation's group. Desktop
+  resolves that recorded repository, and a team's, to its canonical path before
+  grouping, so a repository that moved and left a link at its old path keeps one
+  group. The sidebar loads conversations at window start in every mode: the agent
+  pane is created hidden for it and is shown only when opened. The daemon treats a
+  turn's `worktree_path` that resolves to the session's recorded worktree as the
+  same checkout and keeps the recorded path, under which provider history was
+  written. The start time
   (`lastTurnStartedAt`) is the daemon's: the journal stamps it on the session
   with each `user.message`, `session.list` reports it, and the heartbeat seals
   it into the session metadata for phones, which apply the same order. Each expanded

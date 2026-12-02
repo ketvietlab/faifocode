@@ -1289,15 +1289,19 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                          QStringLiteral("Refresh the conversation's execution context."));
     }
     // A deleted worktree does not lock the conversation: its turns run in the repository's
-    // primary worktree (executionDirectory) until a replacement checkout appears.
+    // primary worktree (executionDirectory) until a replacement checkout appears. A worktree
+    // that moved and left a link at its old path is the same checkout: clients send the
+    // resolved path, and the session keeps the path its provider history was recorded under.
     const QString requestedWorktree = payload.value(QStringLiteral("worktree_path")).toString();
-    const QString worktree =
+    const bool sameWorktree =
         it != sessions_.end() &&
-                (requestedWorktree.isEmpty() ||
-                 (QDir::cleanPath(requestedWorktree) == QDir::cleanPath(it->stored.worktreePath) &&
-                  !QFileInfo(it->stored.worktreePath).isDir()))
-            ? it->stored.worktreePath
-            : normalizedWorktree(requestedWorktree);
+        (requestedWorktree.isEmpty() ||
+         (QDir::cleanPath(requestedWorktree) == QDir::cleanPath(it->stored.worktreePath) &&
+          !QFileInfo(it->stored.worktreePath).isDir()) ||
+         (!normalizedWorktree(requestedWorktree).isEmpty() &&
+          normalizedWorktree(requestedWorktree) == normalizedWorktree(it->stored.worktreePath)));
+    const QString worktree =
+        sameWorktree ? it->stored.worktreePath : normalizedWorktree(requestedWorktree);
     if (worktree.isEmpty()) {
         return error(
             QStringLiteral("invalid_worktree"),
