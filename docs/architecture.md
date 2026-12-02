@@ -16,7 +16,7 @@ Qt application shell
     -> document core
     -> workspace explorer
         -> QFileSystemModel (lazy directory loading, no content index)
-    -> Agent Workspace (lazy)
+    -> Agent Workspace (lazy pane; its sessions load at start for the sidebar)
         -> Qt Quick scene graph (Metal on macOS)
         -> virtualized chat transcript and repository/conversation sidebar
         -> per-worktree conversation registry

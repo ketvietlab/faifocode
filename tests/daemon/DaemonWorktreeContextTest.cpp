@@ -953,6 +953,44 @@ class DaemonWorktreeContextTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(f.journal->sessions().first().state, QString("ready"), 5000);
     }
 
+    void movedWorktreeLeftBehindALinkKeepsItsConversation() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        const auto before = f.directory.filePath("before-move");
+        QVERIFY(QDir().mkpath(before));
+        const auto recorded = QFileInfo(before).canonicalFilePath();
+        auto start = request("session.start_turn", "before-move",
+                             {{"prompt", "hello"}, {"worktree_path", recorded}});
+        start.insert("session_id", "moved-conversation");
+        QVERIFY(f.host->handleCommand(start, "isolated-context-test").value("ok").toBool());
+        const auto stored = [&f] {
+            for (const auto& session : f.journal->sessions())
+                if (session.id == QStringLiteral("moved-conversation"))
+                    return session;
+            return StoredSession{};
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(stored().state, QString("ready"), 5000);
+        QCOMPARE(stored().worktreePath, recorded);
+
+        // The checkout moves to another volume and a link takes its old place.
+        const auto after = f.directory.filePath("after-move");
+        QVERIFY(QDir().rename(before, after));
+        QVERIFY(QFile::link(after, before));
+        const auto resolved = QFileInfo(after).canonicalFilePath();
+        QVERIFY(resolved != recorded);
+        for (const auto& path : {resolved, recorded}) {
+            auto next = request("session.start_turn", "after-move-" + path,
+                                {{"prompt", "hello"}, {"worktree_path", path}});
+            next.insert("session_id", "moved-conversation");
+            const auto reply = f.host->handleCommand(next, "isolated-context-test");
+            QVERIFY2(reply.value("ok").toBool(),
+                     qPrintable(QString::fromUtf8(QJsonDocument(reply).toJson())));
+            QTRY_COMPARE_WITH_TIMEOUT(stored().state, QString("ready"), 5000);
+            // The provider history was recorded under the old path; the session keeps it.
+            QCOMPARE(stored().worktreePath, recorded);
+        }
+    }
+
     void runningTurnCanChooseNextWorktree_data() {
         QTest::addColumn<bool>("anotherRepository");
         QTest::newRow("linked-worktree") << false;

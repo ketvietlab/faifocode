@@ -180,11 +180,14 @@ void MainWindow::refreshSidebarRepositories() {
             // Resolved once per worktree: it touches the file system.
             for (const QVariant& value : agentManager_->conversations(path)) {
                 QVariantMap conversation = value.toMap();
-                const auto fallback =
-                    conversation.value(QStringLiteral("sidebarRepositoryFallback")).toString();
+                // The daemon keeps the path a repository had when the conversation began. A
+                // repository that moved and left a link there resolves to the group it has now.
+                const auto fallback = normalizedPath(
+                    conversation.value(QStringLiteral("sidebarRepositoryFallback")).toString());
                 const QString repository =
                     conversation.value(QStringLiteral("sidebarRepositoryKnown")).toBool()
-                        ? conversation.value(QStringLiteral("sidebarRepositoryPath")).toString()
+                        ? normalizedPath(conversation.value(QStringLiteral("sidebarRepositoryPath"))
+                                             .toString())
                     : fallback.isEmpty() ? sidebarRepositoryForPath(path)
                                          : fallback;
                 const bool selected = path == currentWorktree &&
@@ -219,8 +222,10 @@ void MainWindow::refreshSidebarRepositories() {
                                                 : QHash<QString, QList<QJsonObject>>{};
     if (teams_ != nullptr)
         for (const auto& team : teams_->teams()) {
-            const auto root = team.value(QStringLiteral("sidebar_repository"))
-                                  .toString(team.value(QStringLiteral("repository")).toString());
+            // Keyed like sidebarTeamsByRepository(), so a moved repository has one group.
+            const auto root = TeamDirectory::normalizedRepository(
+                team.value(QStringLiteral("sidebar_repository"))
+                    .toString(team.value(QStringLiteral("repository")).toString()));
             if (!roots.contains(root))
                 roots.append(root);
         }
