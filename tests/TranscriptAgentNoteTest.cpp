@@ -9,9 +9,66 @@
 
 #include <QJsonArray>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QtTest>
 
 using namespace agent_workspace_test;
+
+void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
+    const QString headline = QStringLiteral("Background task job-1: failed");
+    const auto turn = [](int cursor, const QJsonObject& payload) {
+        return QJsonObject{{"cursor", cursor},
+                           {"turn_sequence", cursor},
+                           {"event_type", "user.message"},
+                           {"payload", payload}};
+    };
+    const auto wake = [](const QString& text) {
+        return QJsonObject{{"kind", "background_task_completion"},
+                           {"background_task_id", "job-1"},
+                           {"text", text}};
+    };
+    const auto rows = ketplus::agent_message::daemonWindowMessages(
+        {{"events", QJsonArray{turn(1, wake(headline)),
+                               turn(2, wake(QStringLiteral("Background task job-1: completed"))),
+                               turn(3, {{"text", headline}})}}});
+    QCOMPARE(rows.size(), 3);
+    QCOMPARE(rows.at(2).toMap().value("kind").toString(), QStringLiteral("user"));
+
+    auto& appearance = ket::Appearance::instance();
+    const auto previousMode = appearance.mode();
+    const auto previousZoom = appearance.zoom();
+    const auto restoreAppearance = qScopeGuard([&] {
+        appearance.setMode(previousMode);
+        appearance.setZoom(previousZoom);
+    });
+    ketplus::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.resize(900, 640);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    QVERIFY(root);
+    for (const auto& status : {QStringLiteral("failed"), QStringLiteral("completed")}) {
+        const auto row = rows.at(status == "failed" ? 0 : 1).toMap();
+        QCOMPARE(row.value("category").toString(), QStringLiteral("system"));
+        QCOMPARE(row.value("kind").toString(), QStringLiteral("tool"));
+        view.resetMessages({row}, "background-wake-" + status);
+        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark,
+                                ket::Appearance::Mode::System}) {
+            appearance.setMode(mode);
+            for (const qreal zoom : {0.9, 1.0, 1.1, 1.25}) {
+                appearance.setZoom(zoom);
+                QQuickItem* notice = nullptr;
+                QTRY_VERIFY((notice = findVisibleItem(root, "transcriptNotice")) &&
+                            notice->height() > 0);
+                QTRY_COMPARE(notice->property("status").toString(), status);
+                QCOMPARE(notice->property("title").toString(), QStringLiteral("Background task"));
+                QCOMPARE(notice->property("message").toString(),
+                         "Background task job-1: " + status);
+            }
+        }
+    }
+}
 
 // The mock's "Message to @agent/8941  DS Icon · Claude · Replied" note, its text under it.
 void AgentWorkspaceViewTest::sentAgentMessageReadsAsTheMockNote() {

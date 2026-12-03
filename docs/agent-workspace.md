@@ -1147,6 +1147,11 @@ row's meta size in a muted colour and line up with the row's content. A record a
 daemon left in the retired `needs_attention` state is ended by the daemon when it starts;
 a client that still receives one treats it as an ended task.
 
+The desktop transcript shows a managed task's wake headline in the same notice card
+as an agent-message status update. The notice retains the headline's outcome words.
+Live events and replay use the wake type and task ID already stored in the journal,
+so a user quoting the same headline still appears as a user message.
+
 A turn that ends while the conversation still owns a live job (queued through
 stopping) is not finished. A job stopping toward `cancelled`
 does not count: its completion wake is suppressed. The daemon's owner summary
