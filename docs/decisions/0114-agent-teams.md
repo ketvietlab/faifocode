@@ -43,13 +43,20 @@ and a digest instead of status messages — and leaves messaging as it is.
   In a Git repository with a named integration branch, the leader's conversation uses
   that branch. The daemon selects its existing checkout or creates a linked worktree
   beside the repository at team creation and before each leader turn, including turns
-  started by the team. The original checkout keeps its branch.
+  started by the team. Git preparation runs on the daemon's team Git worker. The
+  primary checkout keeps its branch and may contain local work.
   A repository or integration branch change reselects the checkout when the leader is
-  idle, or before its next turn if one is active. An uncommitted change or an unpublished
-  commit in the checkout the leader would leave prevents the move. The conversation
-  shows the reason and its turns wait for the checkout to be ready. The Desktop
-  Repository & worktree control displays the integration branch as read-only. Other
-  conversations still choose their own worktrees.
+  idle, or before its next turn if one is active. Local changes, unpublished commits
+  relative to existing remote refs, and unreferenced detached commits protect the
+  linked checkout the leader would leave. A local branch can keep its commits in a
+  repository without remote refs. The conversation shows the reason for a refusal.
+  The broker keeps its messages queued until the leader can take them, without
+  charging the team's turn budget while the checkout is blocked.
+  The daemon advertises the lock to Desktop. The read-only Repository & worktree
+  control displays the actual checkout and explains the required branch in its
+  tooltip. Other conversations can still choose their worktrees. The daemon marks
+  linked checkouts it creates and can remove one after selecting a different checkout
+  if no conversation uses it and Git permits removal without force.
   The checkout step resolves local branches and existing remote-tracking refs.
   Fetching and fast-forwarding the integration branch is a separate pre-turn step.
   *Rejected*: more than one leader, since two leaders split the plan, and more than two

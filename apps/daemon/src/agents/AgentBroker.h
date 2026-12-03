@@ -49,7 +49,10 @@ class AgentHostPort {
     // Starts a turn whose provider input is `providerText`; the journal records `origin` with
     // the user.message so clients show the agent message instead of user text. Returns an error.
     virtual QString startAgentTurn(const QString& sessionId, qint64 generation,
-                                   const QString& providerText, const QJsonObject& origin) = 0;
+                                   const QString& providerText, const QJsonObject& origin,
+                                   QString* errorCode = nullptr) = 0;
+    // While the leader's checkout is being prepared, leave its messages queued.
+    virtual bool prepareAgentTurnCheckout(const QString& sessionId) = 0;
     // Steers the running turn. Returns an error when the text was not handed to the provider.
     virtual QString steerAgentTurn(const QString& sessionId, qint64 generation,
                                    const QString& providerText, const QJsonObject& origin) = 0;
@@ -253,6 +256,7 @@ class AgentBroker final : public QObject {
     // Inserts a message and schedules its delivery. Returns an error message.
     QString post(AgentMessageRecord& message);
     void scheduleDelivery(const QString& sessionId);
+    void retryCheckoutDelivery(const QString& sessionId);
     void processDeliveries();
     void deliverTo(const QString& sessionId);
     // ADR 0114 §11: an urgent message from a team leader to a member of its team; only it steers.
@@ -306,6 +310,7 @@ class AgentBroker final : public QObject {
     QHash<QString, QString> tokenBySession_;
     QHash<QString, TurnOrigin> turns_;
     QSet<QString> pendingDeliveries_;
+    QSet<QString> checkoutRetries_;
     // Receivers whose delivery the team coordinator holds while it posts a burst of messages,
     // so that one turn serves them all (ADR 0114 §2).
     // A hold that is never released (a team removed meanwhile) lapses after a few minutes.

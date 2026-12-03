@@ -4,11 +4,21 @@
 #include "cloud/WorktreeRepositories.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
 
 namespace ketplus::daemon::team_git {
 namespace {
+
+constexpr auto ownershipMarker = "ketplus-leader-checkout";
+
+QString ownershipPath(const QString& worktree) {
+    const QString git = worktreeGitDirectory(worktree);
+    if (git.isEmpty() || !QFileInfo(QDir(git).filePath("commondir")).isFile())
+        return {};
+    return QDir(git).filePath(ownershipMarker);
+}
 
 QString existingCheckout(const QString& repository, const QString& branchRef) {
     const auto listed = output(repository, {"worktree", "list", "--porcelain", "-z"});
@@ -31,6 +41,20 @@ QString leaveRefusal(const QString& worktree) {
         return QStringLiteral("Git could not check for changes in %1.").arg(worktree);
     if (!status->isEmpty())
         return QStringLiteral("Commit or set aside the uncommitted changes in %1.").arg(worktree);
+    const auto remotes = output(worktree, {"for-each-ref", "--count=1", "refs/remotes"});
+    if (!remotes)
+        return QStringLiteral("Git could not check for remote refs in %1.").arg(worktree);
+    if (remotes->isEmpty()) {
+        // A local branch keeps its commits. A detached checkout may be the only ref to HEAD.
+        if (!checkoutBranch(worktree).isEmpty())
+            return {};
+        const auto containing =
+            output(worktree, {"for-each-ref", "--count=1", "--contains=HEAD", "refs"});
+        if (containing && !containing->isEmpty())
+            return {};
+        return QStringLiteral("Keep the detached commit in %1 on a branch before switching.")
+            .arg(worktree);
+    }
     const auto unpublished = output(worktree, {"rev-list", "-1", "HEAD", "--not", "--remotes"});
     if (!unpublished)
         return QStringLiteral("Git could not check for unpushed commits in %1.").arg(worktree);
@@ -48,20 +72,13 @@ bool hasCommit(const QString& repository, const QString& ref) {
 } // namespace
 
 LeaderCheckout prepareLeaderCheckout(const QString& repository, const QString& branch,
-                                     const QString& current, bool busy) {
+                                     const QString& current) {
     const QString branchRef = QStringLiteral("refs/heads/") + branch;
     const QString currentRoot = QFileInfo(current).canonicalFilePath();
-    // The usual admission keeps the current checkout. Read its live metadata without
-    // starting Git processes on the daemon thread.
-    if (!currentRoot.isEmpty() && checkoutBranch(currentRoot) == branch) {
-        const QString common = worktreeCommonDirectory(currentRoot);
-        if (!common.isEmpty() && common == worktreeCommonDirectory(repository))
-            return {.worktree = currentRoot};
-    }
-
-    if (busy)
-        return {.error = QStringLiteral("Wait for the leader's active turn or background tasks.")};
-    if (!currentRoot.isEmpty()) {
+    const QString git = currentRoot.isEmpty() ? QString{} : worktreeGitDirectory(currentRoot);
+    // The primary checkout belongs to the user. Selecting a linked checkout leaves it alone.
+    // An existing linked checkout is the leader's execution scope and may contain their work.
+    if (!git.isEmpty() && QFileInfo(QDir(git).filePath("commondir")).isFile()) {
         if (const QString reason = leaveRefusal(currentRoot); !reason.isEmpty())
             return {.error = reason};
     }
@@ -87,16 +104,36 @@ LeaderCheckout prepareLeaderCheckout(const QString& repository, const QString& b
         args << "--track" << "-b" << branch;
     args << "--" << target.path() << (local ? branch : remote);
     if (!output(repository, args)) {
-        // Remove only the empty directory we made. Leave any files Git wrote for inspection.
-        QDir().rmdir(target.path());
         const QString registered = existingCheckout(repository, branchRef);
-        if (!registered.isEmpty())
+        if (!registered.isEmpty() && registered != QFileInfo(target.path()).canonicalFilePath()) {
+            QDir().rmdir(target.path());
             return {.worktree = registered};
-        return {
-            .error =
-                QStringLiteral("Git could not check out %1 beside %2.").arg(branch, repository)};
+        }
+        // A timed-out Git may have registered the checkout. Let Git remove it if clean;
+        // otherwise keep the path in the refusal so the user can inspect it.
+        if (!registered.isEmpty())
+            (void)output(repository, {"worktree", "remove", "--", registered});
+        QDir().rmdir(target.path());
+        return {.error =
+                    QStringLiteral("Git could not check out %1 in %2.").arg(branch, target.path())};
     }
-    return {.worktree = QFileInfo(target.path()).canonicalFilePath()};
+    const QString path = QFileInfo(target.path()).canonicalFilePath();
+    const QString marker = ownershipPath(path);
+    if (!marker.isEmpty()) {
+        QFile owned(marker);
+        // With no marker the checkout remains usable and is left on disk.
+        (void)owned.open(QIODevice::WriteOnly | QIODevice::NewOnly);
+    }
+    return {.worktree = path, .created = true};
+}
+
+void removeUnusedLeaderCheckout(const QString& worktree) {
+    const QString marker = ownershipPath(worktree);
+    if (marker.isEmpty() || !QFileInfo(marker).isFile() || !leaveRefusal(worktree).isEmpty())
+        return;
+    const QString repository = repositoryOf(worktree);
+    if (!repository.isEmpty())
+        (void)output(repository, {"worktree", "remove", "--", worktree});
 }
 
 } // namespace ketplus::daemon::team_git

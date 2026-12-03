@@ -178,6 +178,7 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
         members.append(entry);
     }
     json.insert(QStringLiteral("members"), members);
+    json.insert(QStringLiteral("leader_integration_branch"), host_->leaderIntegrationBranch(team));
     json.remove(QStringLiteral("next_task"));
     json.remove(QStringLiteral("next_decision"));
     // ADR 0115: a summary. History, held messages and old decisions grow with time; clients

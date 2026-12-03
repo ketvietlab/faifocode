@@ -19,8 +19,6 @@
 
 #include <QAction>
 #include <QCursor>
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QMenu>
 #include <QPointer>
@@ -147,10 +145,11 @@ void MainWindow::updateTeamRoles() {
     QVariantMap roles;
     if (teams_ != nullptr && teams_->isAvailable())
         for (const QJsonObject& team : teams_->teams()) {
-            const QString repository = team.value(QStringLiteral("repository")).toString();
-            const bool hasCheckout =
-                !team.value(QStringLiteral("sidebar_repository")).toString().isEmpty() ||
-                QFileInfo(QDir(repository).filePath(QStringLiteral(".git"))).exists();
+            const QString integration =
+                team.value(QStringLiteral("leader_integration_branch"))
+                    .toString(team.value(QStringLiteral("sidebar_repository")).toString().isEmpty()
+                                  ? QString{}
+                                  : team.value(QStringLiteral("integration_branch")).toString());
             for (const auto& value : team.value(QStringLiteral("members")).toArray()) {
                 const QJsonObject member = value.toObject();
                 const QString role = member.value(QStringLiteral("role")).toString();
@@ -162,9 +161,7 @@ void MainWindow::updateTeamRoles() {
                          team.value(QStringLiteral("name")).toString()},
                         {QStringLiteral("role"), role},
                         {QStringLiteral("integration_branch"),
-                         role == QStringLiteral("leader") && hasCheckout
-                             ? team.value(QStringLiteral("integration_branch")).toString()
-                             : QString{}},
+                         role == QStringLiteral("leader") ? integration : QString{}},
                         {QStringLiteral("label"), team_roles::label(role)},
                         {QStringLiteral("color"), team_roles::color(role).name()}});
             }

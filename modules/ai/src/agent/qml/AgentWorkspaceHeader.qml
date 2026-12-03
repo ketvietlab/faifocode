@@ -27,7 +27,7 @@ Item {
     readonly property real maximumTitleWidth: Math.max(KetTheme.px(160, KetTheme.zoom), Math.min(KetTheme.px(420, KetTheme.zoom), width * 0.45))
     readonly property string integrationBranch: teamRole ? (teamRole.integration_branch || "") : ""
     readonly property bool scopeLocked: integrationBranch.length > 0
-    readonly property string scopeBranch: integrationBranch || agentHost.executionBranch || selectedWorktree.branch || "workspace"
+    readonly property string scopeBranch: agentHost.executionBranch || selectedWorktree.branch || "workspace"
     // The header gives way from the right as it narrows, in the mock's order: a member's role
     // first, then the Reviewer label, then the title and the worktree elide, then the
     // worktree keeps only its icon, then the number leaves (the sidebar shows it), then Compact
@@ -57,6 +57,7 @@ Item {
     }
     readonly property string scopeLabel: scopeLocked
             ? "Team leaders use the team’s integration branch: " + integrationBranch
+              + (scopeBranch === integrationBranch ? "" : ". Current checkout: " + scopeBranch)
             : (agentHost.repositoryName || "Repository") + " · " + scopeBranch
 
     // One compact row: title and worktree scope on the left, icon actions on the right.

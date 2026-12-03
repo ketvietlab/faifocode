@@ -13,11 +13,13 @@ namespace ketplus::daemon::team_git {
 struct LeaderCheckout {
     QString worktree;
     QString error;
+    bool created{false};
 };
 
 // Resolve or select the integration checkout using local refs. The caller owns turn admission.
 [[nodiscard]] LeaderCheckout prepareLeaderCheckout(const QString& repository, const QString& branch,
-                                                   const QString& current, bool busy);
+                                                   const QString& current);
+void removeUnusedLeaderCheckout(const QString& worktree);
 
 // A short git call in `directory`; nothing when git failed or did not answer in time.
 [[nodiscard]] std::optional<QString> output(const QString& directory, const QStringList& arguments);

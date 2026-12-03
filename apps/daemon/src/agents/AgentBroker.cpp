@@ -511,6 +511,16 @@ void AgentBroker::scheduleDelivery(const QString& sessionId) {
     deliveryTimer_.start();
 }
 
+void AgentBroker::retryCheckoutDelivery(const QString& sessionId) {
+    if (checkoutRetries_.contains(sessionId))
+        return;
+    checkoutRetries_.insert(sessionId);
+    QTimer::singleShot(2000, this, [this, sessionId] {
+        if (checkoutRetries_.remove(sessionId))
+            scheduleDelivery(sessionId);
+    });
+}
+
 void AgentBroker::processDeliveries() {
     const QSet<QString> sessions = std::exchange(pendingDeliveries_, {});
     for (const QString& sessionId : sessions)
@@ -635,7 +645,15 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     if (deliverable.isEmpty())
         return;
     keepOneTurn(deliverable);
-    if (deliverable.isEmpty() || !branchesRecorded(sessionId, *receiver, deliverable))
+    if (deliverable.isEmpty())
+        return;
+    if (checkoutRetries_.contains(sessionId))
+        return;
+    if (!host_->prepareAgentTurnCheckout(sessionId)) {
+        retryCheckoutDelivery(sessionId);
+        return;
+    }
+    if (!branchesRecorded(sessionId, *receiver, deliverable))
         return;
     const auto teammate = [this](const AgentMessageRecord& message) {
         return host_->teamLimitsMessage(message);
@@ -712,9 +730,23 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     // T-1: a turn only its team's messages start may begin a fresh context (never a user's).
     if (teamTurn)
         turnOrigin.insert(QStringLiteral("team_wake"), true);
-    const QString error = host_->startAgentTurn(sessionId, receiver->generation, text, turnOrigin);
+    QString errorCode;
+    const QString error =
+        host_->startAgentTurn(sessionId, receiver->generation, text, turnOrigin, &errorCode);
     if (!error.isEmpty()) {
         turns_.remove(sessionId);
+        if (errorCode == "team_checkout_preparing" || errorCode == "team_checkout_blocked") {
+            // The checkout could change even between preflight and admission. Neither
+            // refusal journals input, so a release claim can safely return to the queue.
+            if (!authorizedBatch.isEmpty())
+                for (AgentMessageRecord& message : deliverable) {
+                    message.deliveredTurn = 0;
+                    markState(message, QStringLiteral("queued"));
+                    notice(message, message.state, {});
+                }
+            retryCheckoutDelivery(sessionId);
+            return;
+        }
         for (AgentMessageRecord& message : deliverable) {
             // startAgentTurn can fail after journaling the input. Never make that
             // already-opened turn eligible for a second provider invocation.
@@ -975,6 +1007,7 @@ void AgentBroker::forget(const QString& sessionId) {
     }
     turns_.remove(sessionId);
     pendingDeliveries_.remove(sessionId);
+    checkoutRetries_.remove(sessionId);
     heldDeliveries_.remove(sessionId);
     urgentWaiting_.remove(sessionId);
     toolCalls_.remove(sessionId);
