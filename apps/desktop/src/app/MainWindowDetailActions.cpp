@@ -1,18 +1,63 @@
+#include "KetAppearance.h"
 #include "KetButton.h"
 #include "KetIcons.h"
+#include "KetRecipes.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
+#include "ui/Theme.h"
 
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QToolButton>
 
 namespace ketplus {
+namespace {
+
+void styleTabScrollButton(QToolButton& button) {
+    const auto& appearance = ket::Appearance::instance();
+    const auto theme = appearance.theme();
+    const auto rest = ket::iconButtonRecipe(ket::ControlSize::Small, {}, theme);
+    const auto hover = ket::iconButtonRecipe(ket::ControlSize::Small, {.hovered = true}, theme);
+    const auto pressed = ket::iconButtonRecipe(ket::ControlSize::Small, {.pressed = true}, theme);
+    const auto disabled = ket::iconButtonRecipe(ket::ControlSize::Small, {.enabled = false}, theme);
+    auto disabledInk = disabled.text;
+    disabledInk.setAlphaF(disabledInk.alphaF() * disabled.opacity);
+
+    // QTabBar lays out these buttons itself. The application button padding consumes
+    // their content rect, so keep the Qt scrolling behavior and apply the kit recipe.
+    button.setStyleSheet(
+        QStringLiteral("QToolButton { min-height: 0; padding: 0; border: 0; border-radius: %1px; "
+                       "background: transparent; color: %2; }"
+                       "QToolButton:hover { background: %3; }"
+                       "QToolButton:pressed { background: %4; }"
+                       "QToolButton:disabled { background: transparent; color: %5; }")
+            .arg(qRound(appearance.scaled(rest.radius)))
+            .arg(rest.text.name(QColor::HexArgb), hover.background.name(QColor::HexArgb),
+                 pressed.background.name(QColor::HexArgb), disabledInk.name(QColor::HexArgb)));
+}
+
+} // namespace
 
 // The mock's DetailsPane actions beside its tabs: Open content (the openers the header hides
 // while the pane is open), Open tabs and Hide content pane.
 void MainWindow::installAgentDetailActions() {
+    auto* tabBar = agentDetailTabs_->tabBar();
+    tabBar->setUsesScrollButtons(true);
+    const auto configureScroller = [this, tabBar](const QString& name, const QString& label) {
+        // These are the two scrolling controls owned by QTabBar.
+        if (auto* button = tabBar->findChild<QToolButton*>(name, Qt::FindDirectChildrenOnly)) {
+            button->setToolTip(label);
+            button->setAccessibleName(label);
+            styleTabScrollButton(*button);
+            connect(&theme_, &ThemeManager::themeChanged, button,
+                    [button] { styleTabScrollButton(*button); });
+        }
+    };
+    configureScroller(QStringLiteral("ScrollLeftButton"), tr("Scroll to earlier tabs"));
+    configureScroller(QStringLiteral("ScrollRightButton"), tr("Scroll to later tabs"));
+
     auto* actions = new QWidget(agentDetailTabs_);
     actions->setObjectName(QStringLiteral("agentDetailActions"));
     auto* layout = new QHBoxLayout(actions);

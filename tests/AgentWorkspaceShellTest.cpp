@@ -392,6 +392,81 @@ class AgentWorkspaceShellTest final : public QObject {
         QCOMPARE(pane->width(), dragged);
     }
 
+    void overflowingDetailTabsShowBothScrollArrowsAcrossThemesAndZoom() {
+        QTemporaryDir settings;
+        QTemporaryDir workspace;
+        QVERIFY(settings.isValid() && workspace.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+        ketplus::ThemeManager theme(*qApp);
+        const auto appearance = qScopeGuard([&] {
+            theme.setInterfaceScale(14, 100);
+            theme.cancelPreview();
+        });
+        ketplus::MainWindow window(theme);
+        window.openFolder(workspace.path());
+        window.resize(1200, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* activity = window.findChild<QAbstractButton*>("agentWorkspaceActivityButton");
+        QVERIFY(activity);
+        activity->click();
+        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
+        QVERIFY(agent);
+
+        for (int i = 0; i < 20; ++i) {
+            QFile file(workspace.filePath(QStringLiteral("Long document name %1.txt").arg(i)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.close();
+            emit agent->fileOpenRequested(QUrl::fromLocalFile(file.fileName()).toString());
+        }
+        auto* tabs = window.findChild<QTabWidget*>("agentDetailTabs");
+        QVERIFY(tabs);
+        QCOMPARE(tabs->count(), 20);
+        auto* bar = tabs->tabBar();
+        auto* earlier =
+            bar->findChild<QToolButton*>("ScrollLeftButton", Qt::FindDirectChildrenOnly);
+        auto* later = bar->findChild<QToolButton*>("ScrollRightButton", Qt::FindDirectChildrenOnly);
+        QVERIFY(earlier && later);
+        auto* actions = tabs->cornerWidget(Qt::TopRightCorner);
+        QVERIFY(actions);
+
+        const auto hasPaintedArrow = [](QToolButton& button) {
+            const QImage drawn = button.grab().toImage();
+            const auto icon = button.icon();
+            const auto arrow = button.arrowType();
+            button.setIcon({});
+            button.setArrowType(Qt::NoArrow);
+            const QImage blank = button.grab().toImage();
+            button.setArrowType(arrow);
+            button.setIcon(icon);
+            return drawn != blank;
+        };
+
+        for (const auto mode :
+             {ketplus::ThemeManager::Mode::Light, ketplus::ThemeManager::Mode::Dark,
+              ketplus::ThemeManager::Mode::System}) {
+            theme.previewMode(mode);
+            for (const int zoom : {90, 100, 110, 125}) {
+                theme.setInterfaceScale(14, zoom);
+                tabs->setCurrentIndex(tabs->count() - 1);
+                tabs->setCurrentIndex(0);
+                QTRY_VERIFY(earlier->isVisible() && later->isVisible() && later->isEnabled());
+                const int start = bar->tabRect(0).left();
+                later->click();
+                QTRY_VERIFY(bar->tabRect(0).left() < start && earlier->isEnabled());
+                QVERIFY2(hasPaintedArrow(*earlier), "The earlier-tabs arrow must be painted");
+                QVERIFY2(hasPaintedArrow(*later), "The later-tabs arrow must be painted");
+                QCOMPARE(earlier->toolTip(), QStringLiteral("Scroll to earlier tabs"));
+                QCOMPARE(later->toolTip(), QStringLiteral("Scroll to later tabs"));
+                QVERIFY(later->mapTo(tabs, later->rect().topRight()).x() < actions->x());
+                earlier->click();
+                QTRY_COMPARE(bar->tabRect(0).left(), start);
+                QCOMPARE(tabs->currentIndex(), 0);
+            }
+        }
+    }
+
     // ADR 0106: one Report tab, for the selected conversation only.
     void workReportOpensOneTabForTheActiveConversation() {
         QTemporaryDir settings;
