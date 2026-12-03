@@ -3,6 +3,7 @@
 #include "TestSymlink.h"
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
+#include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
@@ -17,6 +18,7 @@
 #include "KetFileRow.h"
 #include "KetNavItem.h"
 #include "KetTokens.h"
+#include <ScintillaMessages.h>
 
 #include <QAbstractButton>
 #include <QAction>
@@ -25,8 +27,10 @@
 #include <QFile>
 #include <QLineEdit>
 #include <QMenuBar>
+#include <QMouseEvent>
 #include <QProcess>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -96,6 +100,91 @@ class LiteWindowTest final : public QObject {
         QVERIFY(QDir(workspace_.path()).mkpath(QStringLiteral("docs")));
         write(workspace_.filePath(QStringLiteral("docs/guide.md")), "# Guide\n");
         write(workspace_.filePath(QStringLiteral("main.cpp")), "int main() {}\n");
+    }
+
+    void modifierClickResolvesDefinitionWithoutOpeningSearch_data() {
+        QTest::addColumn<QString>("sourceName");
+        QTest::addColumn<QByteArray>("sourceText");
+        QTest::addColumn<QString>("targetName");
+        QTest::addColumn<QByteArray>("targetText");
+        QTest::addColumn<int>("targetLine");
+
+        QTest::newRow("local-tsx")
+            << QStringLiteral("pages.tsx")
+            << QByteArray("export const homePage = () => <main />;\n"
+                          "export const render = () => <main>{homePage()}</main>;\n")
+            << QStringLiteral("pages.tsx") << QByteArray() << 1;
+        QTest::newRow("workspace-tsx")
+            << QStringLiteral("pages.tsx")
+            << QByteArray("export const render = () => <main>{homePage()}</main>;\n")
+            << QStringLiteral("home.tsx")
+            << QByteArray("// Page component\nexport const homePage = () => <main />;\n") << 2;
+        QTest::newRow("workspace-cpp")
+            << QStringLiteral("main.cpp") << QByteArray("int main() {\n    return homePage();\n}\n")
+            << QStringLiteral("home.cpp")
+            << QByteArray("// Home screen\nint homePage() {\n    return 0;\n}\n") << 2;
+        QTest::newRow("missing-tsx")
+            << QStringLiteral("pages.tsx")
+            << QByteArray("export const render = () => <main>{homePage()}</main>;\n") << QString()
+            << QByteArray() << 1;
+    }
+
+    void modifierClickResolvesDefinitionWithoutOpeningSearch() {
+        QFETCH(QString, sourceName);
+        QFETCH(QByteArray, sourceText);
+        QFETCH(QString, targetName);
+        QFETCH(QByteArray, targetText);
+        QFETCH(int, targetLine);
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        const QString source = workspace.filePath(sourceName);
+        write(source, sourceText);
+        if (!targetText.isEmpty()) {
+            write(workspace.filePath(targetName), targetText);
+        }
+
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        window.resize(1000, 800);
+        window.openFolder(workspace.path());
+        window.openFile(source);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* tabs = window.findChild<QTabWidget*>();
+        QVERIFY(tabs);
+        const auto currentEditor = [tabs] {
+            return qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        };
+        auto* editor = currentEditor();
+        QVERIFY(editor);
+        editor->goToLine(targetName == sourceName ? 2 : 1);
+        const auto word = editor->text().lastIndexOf("homePage");
+        QVERIFY(word >= 0);
+        const auto position = word + 2;
+        const QPointF click(
+            editor->send(static_cast<unsigned int>(Scintilla::Message::PointXFromPosition), 0,
+                         position),
+            editor->send(static_cast<unsigned int>(Scintilla::Message::PointYFromPosition), 0,
+                         position) +
+                2);
+        QSignalSpy definition(editor, &ketplus::EditorWidget::definitionRequested);
+        QSignalSpy status(window.statusBar(), &QStatusBar::messageChanged);
+        QMouseEvent event(QEvent::MouseButtonPress, click, editor->viewport()->mapToGlobal(click),
+                          Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
+        QApplication::sendEvent(editor->viewport(), &event);
+        QCOMPARE(definition.count(), 1);
+        QCOMPARE(definition.first().first().toString(), QStringLiteral("homePage"));
+
+        if (targetName.isEmpty()) {
+            QTRY_VERIFY(status.contains(
+                {QStringLiteral("No definition of homePage found in this folder")}));
+            QCOMPARE(currentEditor(), editor);
+        } else {
+            const QString target = QFileInfo(workspace.filePath(targetName)).canonicalFilePath();
+            QTRY_COMPARE(currentEditor()->document().filePath(), target);
+        }
+        QCOMPARE(currentEditor()->currentLine(), targetLine);
+        QVERIFY(!window.findChild<ketplus::SearchPanel*>());
     }
 
     void colorSchemeCommandOpensKeyboardPicker() {

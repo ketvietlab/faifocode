@@ -154,7 +154,7 @@ class MainWindow final : public QMainWindow {
     void startSymbolIndex(const QString& root);
     void clearSymbolIndex();
     [[nodiscard]] bool resolveDefinitionFromIndex(EditorWidget* editor, const QString& symbol);
-    void openWorkspaceFile(const QString& relativePath, int line);
+    void openDefinitionLocation(const QString& path, int line);
     void resolveDefinition(EditorWidget* editor, const QString& symbol, const QString& fileToken,
                            const QString& lineText);
     [[nodiscard]] QString resolveFileReference(EditorWidget* editor, const QString& token) const;
