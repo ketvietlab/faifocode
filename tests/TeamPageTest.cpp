@@ -262,6 +262,60 @@ class TeamPageTest final : public QObject {
 
     // What a live team writes: choices that are sentences, long lanes and paths, an update
     // that is a paragraph and one that is a single unbreakable word. Nothing may leave the page.
+    void captureDecisionCardAtEachZoom() {
+        const QString directory = qEnvironmentVariable("KETPLUS_TEAM_DECISION_GRABS");
+        if (directory.isEmpty())
+            QSKIP("Set KETPLUS_TEAM_DECISION_GRABS to capture native Qt evidence.");
+
+        auto& appearance = ket::Appearance::instance();
+        const auto oldMode = appearance.mode();
+        const auto oldZoom = appearance.zoom();
+        const auto restore = qScopeGuard([&] {
+            appearance.setMode(oldMode);
+            appearance.setZoom(oldZoom);
+        });
+        QJsonObject team = fixture();
+        QJsonObject decision = team.value("decisions").toArray().first().toObject();
+        const QString recommended =
+            "Theo nhóm sản phẩm: mỗi nhóm một lệnh, gom mọi món hết tồn trong 15 phút";
+        decision.insert("question",
+                        "FEATURE-001: Khi bán hàng chế biến mà hết tồn, hệ thống tự mở lệnh "
+                        "sản xuất theo cách nào?");
+        decision.insert("context", "Nhà bếp cần nhận đủ món mà không phải xử lý nhiều lệnh nhỏ.");
+        decision.insert("choices",
+                        QJsonArray{recommended, "Theo từng sản phẩm: mỗi món mở một lệnh riêng",
+                                   "Không tự mở"});
+        decision.insert("recommended", recommended);
+        team.insert("decisions", QJsonArray{decision});
+        start(team);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(800, 1000);
+        page.show();
+        QTRY_COMPARE(page.updates().size(), 2);
+        auto* choice = page.findChild<QAbstractButton*>("teamDecisionChoice");
+        QVERIFY(choice);
+        choice->click();
+        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark}) {
+            appearance.setMode(mode);
+            const QString name = mode == ket::Appearance::Mode::Light ? "light" : "dark";
+            for (const int zoom : InterfaceZoomMetrics::steps()) {
+                appearance.setZoom(InterfaceZoomMetrics::factor(zoom));
+                QApplication::processEvents();
+                auto* column = page.findChild<QWidget*>("teamPageColumn");
+                QVERIFY(column);
+                auto* heading = column->findChild<QWidget*>("teamWaitingHeading");
+                auto* submit = column->findChild<QWidget*>("teamDecisionSubmitAll");
+                QVERIFY(heading && submit && submit->isEnabled());
+                const int top = heading->mapTo(column, QPoint()).y() - 6;
+                const int bottom = submit->mapTo(column, QPoint()).y() + submit->height() + 6;
+                const QRect area(0, top, column->width(), bottom - top);
+                QVERIFY(column->rect().contains(area));
+                QVERIFY(column->grab(area).save(
+                    QStringLiteral("%1/%2-%3.png").arg(directory, name).arg(zoom)));
+            }
+        }
+    }
+
     void longContentStaysInsideThePage() {
         QJsonObject team = fixture();
         const QString longest =
