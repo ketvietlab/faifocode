@@ -44,6 +44,7 @@ QVariantMap joinedApprovalRows(const QVariantMap& older, const QVariantMap& newe
 void presentAgentError(QVariantMap& entry, const QString& message);
 QVariantMap providerNoticeMessage(const QString& text, const QString& itemId,
                                   const QString& title = QStringLiteral("Request declined"));
+QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& itemId);
 // ADR 0027: a user row another conversation's agent wrote (`origin: agent`) shows its sender.
 void markAgentOrigin(QVariantMap& entry, const QJsonArray& agentMessages);
 // Note and title for an `agent_message.state` event (held, failed or expired message).

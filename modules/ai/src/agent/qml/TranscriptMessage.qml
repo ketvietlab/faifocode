@@ -85,8 +85,8 @@ Item {
     readonly property bool teamBlock: kind === "user" && subtype === "teamMessage" && !!teamBlockData && !!teamBlockData.kind
     readonly property bool incomingCard: kind === "user" && ["agentMessage", "teamMessage"].indexOf(subtype) >= 0
     readonly property bool userBubble: kind === "user" && !incomingCard
-    // Only the failure that ended the latest turn shows the full guide; once the user writes
-    // again, the row reads as the notice it was.
+    // Only the failure that ended the latest turn shows the full guide. After a new turn
+    // starts, the old failure reads as a notice.
     readonly property var providerSetup: {
         if (kind !== "error" || !errorCode || !view.messageModel)
             return null;
@@ -96,7 +96,7 @@ Item {
         for (let next = index + 1; next < rows && next <= index + 50; ++next) {
             const later = view.messageModel.get(next);
             // A later turn, the user's or an agent's, or a newer failure.
-            if (later.kind === "user" || (later.kind === "error" && later.errorCode))
+            if (view.startsTurn(later) || (later.kind === "error" && later.errorCode))
                 return null;
         }
         const turnModel = errorModel ? shell.modelForId(errorModel) : null;

@@ -344,13 +344,23 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
         return;
     }
     if (type == QStringLiteral("user.message")) {
+        const auto itemId = agent_message::daemonUserItemId(cursor);
+        if (auto wake = agent_message::backgroundTaskWakeNotice(data, itemId); !wake.isEmpty()) {
+            wake.insert("timestamp", envelope.value("sent_at").toString());
+            emit notificationReceived(
+                QStringLiteral("daemon/providerNotice"),
+                {{QStringLiteral("threadId"), sessionId},
+                 {QStringLiteral("itemId"), itemId},
+                 {QStringLiteral("presentation"), QJsonObject::fromVariantMap(wake)}});
+            return;
+        }
         // The session manager pairs the echo with the prompt it already shows by client message
         // id. A per-session "locally submitted" flag was cleared by unrelated events, and the
         // echo was then appended as a second copy of the same prompt.
         emit notificationReceived(
             QStringLiteral("daemon/userMessage"),
             {{QStringLiteral("threadId"), sessionId},
-             {QStringLiteral("itemId"), agent_message::daemonUserItemId(cursor)},
+             {QStringLiteral("itemId"), itemId},
              {QStringLiteral("clientMessageId"), data.value(QStringLiteral("client_message_id"))},
              {QStringLiteral("timestamp"), envelope.value(QStringLiteral("sent_at"))},
              {QStringLiteral("text"), data.value(QStringLiteral("text"))},

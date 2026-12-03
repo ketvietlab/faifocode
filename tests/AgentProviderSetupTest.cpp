@@ -233,6 +233,27 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
                        "expired");
     QTRY_VERIFY(!shownItem(root, "transcriptProviderSetup"));
     QTRY_VERIFY(shownItem(root, "transcriptNoticeTitle"));
+
+    // A task wake starts a turn too and leaves the previous error as a regular notice.
+    auto rows = ketplus::agent_message::daemonWindowMessages({{"events", failed}});
+    view.resetMessages(rows, "expired-before-wake");
+    QTRY_VERIFY(shownItem(root, "transcriptProviderSetup"));
+    rows.append(ketplus::agent_message::backgroundTaskWakeNotice(
+        {{"kind", "background_task_completion"},
+         {"background_task_id", "job-1"},
+         {"text", "Background task job-1: completed"}},
+        "wake-1"));
+    view.resetMessages(rows, "expired-before-wake");
+    QTRY_VERIFY(!shownItem(root, "transcriptProviderSetup"));
+    QTRY_VERIFY(shownItem(root, "transcriptNoticeTitle"));
+
+    // If the wake itself fails, Retry must not resend an earlier user prompt.
+    auto wakeFailure = rows.at(1).toMap();
+    wakeFailure.insert("messageKey", "wake-failure");
+    rows.append(wakeFailure);
+    view.resetMessages(rows, "expired-during-wake");
+    QTRY_VERIFY(shownItem(root, "transcriptProviderSetup"));
+    QVERIFY(shownItem(root, "agentProviderSetupPrimary")->property("text").toString() != "Retry");
 }
 
 void AgentWorkspaceViewTest::claudeSignOutGuidesWithoutHoldingTheMessage() {

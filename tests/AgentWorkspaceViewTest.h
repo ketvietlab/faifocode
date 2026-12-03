@@ -55,6 +55,8 @@ class AgentWorkspaceViewTest final : public QObject {
     void claudeEditOpensItsDiffInline();
     void sentAgentMessageReadsAsTheMockNote();
     void incomingAgentCardsClampAndExpand();
+    void backgroundTaskWakesRenderAsNotices();
+    void backgroundTaskWakesSeparateAnswers();
     void internalStepsAreNotDrawn();
     void agentCardEvidence();
     void teamMessagesReadAsTheirBlocks();

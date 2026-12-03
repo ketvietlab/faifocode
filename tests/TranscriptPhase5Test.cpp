@@ -663,6 +663,44 @@ void AgentWorkspaceViewTest::streamingCodeWaitsForCopyChromeBehindASteer() {
     QTRY_VERIFY(childNamed(delegateAt(transcript, 1), "copyCodeBlockButton"));
 }
 
+void AgentWorkspaceViewTest::backgroundTaskWakesSeparateAnswers() {
+    ketplus::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.resize(900, 640);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    QVERIFY(root);
+    auto* transcript = root->findChild<QQuickItem*>("agentTranscript");
+    QVERIFY(transcript);
+
+    const auto wake = [](const QString& task) {
+        return ketplus::agent_message::backgroundTaskWakeNotice(
+            {{"kind", "background_task_completion"},
+             {"background_task_id", task},
+             {"text", "Background task " + task + ": completed"}},
+            task);
+    };
+    view.resetMessages({textRow("u", "user", "Run two jobs"),
+                        textRow("a", "assistant", "Both jobs started."), wake("job-1"),
+                        textRow("a1", "assistant", "The first job finished."), wake("job-2"),
+                        textRow("a2", "assistant", "The second job finished."),
+                        textRow("a3", "assistant", "Both results are ready.")},
+                       "workspace:task-wake-answers");
+    const auto copyButton = [&](int index) {
+        return childNamed(delegateAt(transcript, index), "copyMessageButton");
+    };
+    QTRY_COMPARE(transcript->opacity(), 1.0);
+    QTRY_VERIFY(copyButton(3));
+    QTRY_VERIFY(copyButton(6));
+    QVERIFY(!copyButton(5));
+    QVERIFY(clickButton(copyButton(3)));
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("The first job finished."));
+    QVERIFY(clickButton(copyButton(6)));
+    QCOMPARE(QGuiApplication::clipboard()->text(),
+             QStringLiteral("The second job finished.\n\nBoth results are ready."));
+}
+
 // A steer joins the running turn, so the text above it is not the turn's answer; and an
 // answer whose turn was stopped says so above its Copy button.
 void AgentWorkspaceViewTest::steerDoesNotEndTheAnswerAndAStoppedAnswerSaysSo() {

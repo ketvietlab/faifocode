@@ -208,6 +208,25 @@ QVariantMap providerNoticeMessage(const QString& text, const QString& itemId,
     return entry;
 }
 
+QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& itemId) {
+    // The wake already carries its origin in the journal. A user's text can quote the headline.
+    const auto kind = data.value("kind");
+    const auto taskId = data.value("background_task_id").toString();
+    if ((kind != "background_task_completion" && kind != "background_task_notice") ||
+        taskId.isEmpty())
+        return {};
+    const auto text = data.value("text").toString();
+    auto entry = providerNoticeMessage(text, itemId, QStringLiteral("Background task"));
+    entry.insert("eventType", "background_task.wake");
+    // Older wake rows have the state in the display headline, not in a separate field.
+    const auto headline = QStringLiteral("Background task %1: ").arg(taskId);
+    if (text == headline + QStringLiteral("failed"))
+        entry.insert("status", "failed");
+    else if (text == headline + QStringLiteral("completed"))
+        entry.insert("status", "completed");
+    return entry;
+}
+
 void markAgentOrigin(QVariantMap& entry, const QJsonArray& agentMessages) {
     if (agentMessages.isEmpty())
         return;
@@ -749,6 +768,10 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
             }
             if (entry.isEmpty())
                 entry = agentMessageNotice(data, itemId);
+        } else if (auto wake = type == "user.message" ? backgroundTaskWakeNotice(data, itemId)
+                                                      : QVariantMap{};
+                   !wake.isEmpty()) {
+            entry = std::move(wake);
         } else if (type == "user.message" || type == "turn.steered") {
             // A steer carries its images the way the turn's first message does.
             entry = message("user", data.value("text").toString(), "You", {}, itemId);
