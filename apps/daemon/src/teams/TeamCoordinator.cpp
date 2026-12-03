@@ -98,12 +98,17 @@ void TeamCoordinator::load() {
             teamBySession_.insert(member.sessionId, team.id);
         teams_.insert(team.id, std::move(team));
     }
-    // A review whose diff was being read when the daemon stopped is still queued: nothing was
-    // stored for it. It starts now, not at the team's next change.
+    // Resume queued work and rebalance teams saved before idle slots took queued reviews.
     const QList<qint64> ids = teams_.keys();
-    for (const qint64 id : ids)
-        if (const Team* team = this->team(id); team && team->reviewsWaiting())
-            pumpReviews(id);
+    for (const qint64 id : ids) {
+        Team* team = mutableTeam(id);
+        if (!team || !team->reviewsWaiting())
+            continue;
+        const Team before = *team;
+        if (rebalanceReviewQueues(*team) && !commit(*team, before, QStringLiteral("daemon"), {}))
+            continue; // commit() already pumped the saved queues.
+        pumpReviews(id);
+    }
     // ADR 0118: work merged while the daemon was stopped is reconciled now.
     for (const qint64 id : ids)
         checkPullRequests(id);
@@ -288,6 +293,7 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     }
     team.revision = before.revision + 1;
     team.changedAt = nowIso();
+    rebalanceReviewQueues(team);
     stampChanges(team, before);
     bool actionable = false;
     QList<TeamUpdateRecord> records;

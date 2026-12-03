@@ -93,6 +93,12 @@ goes to exactly one of them:
 2. otherwise the idle one;
 3. otherwise the one with the shorter queue (the first to join on a tie).
 
+A reviewer with no review in flight or queue takes the oldest eligible queued
+task from the other reviewer. This applies when an empty slot opens, including
+when a reviewer joins, and when the daemon reloads a team. The other reviewer
+keeps its review in flight or its next task, and a later round or retry stays
+with the reviewer that already reviewed the task.
+
 When a reviewer leaves (removed or deleted), the other one takes its queue. The review
 it had not finished goes first, as the same round: it is not counted again. A team
 without a reviewer keeps its tasks waiting, and the next reviewer takes them. The
