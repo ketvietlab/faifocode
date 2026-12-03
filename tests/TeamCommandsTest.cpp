@@ -5,6 +5,7 @@
 #include "teams/TeamCommands.h"
 #include "KetBanner.h"
 #include "KetButton.h"
+#include "KetChoice.h"
 #include "KetDialog.h"
 #include "KetStyle.h"
 #include "KetTextField.h"
@@ -120,9 +121,9 @@ class TeamCommandsTest final : public QObject {
         teams_->setAvailable(true);
     }
     // The decision's choices, in the page's order: Stripe (recommended), then PayPal.
-    static QList<ket::Button*> choices(TeamPage& page) {
+    static QList<ket::Choice*> choices(TeamPage& page) {
         return page.findChild<QFrame*>("teamDecision_D-1")
-            ->findChildren<ket::Button*>("teamDecisionChoice");
+            ->findChildren<ket::Choice*>("teamDecisionChoice");
     }
     static QLabel* decisionStatus(TeamPage& page) {
         return page.findChild<QLabel*>("teamDecisionError");
@@ -143,6 +144,7 @@ class TeamCommandsTest final : public QObject {
         auto* submit = page.findChild<ket::Button*>("teamDecisionSubmitAll");
         submit->click();
         QVERIFY(!submit->isEnabled());
+        QCOMPARE(submit->text(), "Submitting…");
         QVERIFY(teams_->commands()->isPending(TeamCommands::key("7", "decision-batch")));
         QVERIFY(!choices(page).first()->isEnabled());
         submit->click();
@@ -165,7 +167,7 @@ class TeamCommandsTest final : public QObject {
         daemon_.hold = true;
         daemon_.answers.insert("team.decisions.answer_batch",
                                {{"ok", true}, {"team", fixture(2, false, false)}});
-        ket::Button* paypal = choices(page).at(1);
+        ket::Choice* paypal = choices(page).at(1);
         paypal->setFocus();
         QTest::keyClick(paypal, Qt::Key_Space);
         page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
@@ -197,13 +199,13 @@ class TeamCommandsTest final : public QObject {
                                              : QStringLiteral("The decision is already answered.");
             daemon_.answers.insert("team.decisions.answer_batch",
                                    {{"ok", false}, {"error_message", reason}});
-            ket::Button* stripe = choices(page).at(0);
+            ket::Choice* stripe = choices(page).at(0);
             stripe->setFocus();
             QTest::keyClick(stripe, Qt::Key_Space);
             page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
             QVERIFY(!stripe->isEnabled());
             daemon_.deliver();
-            for (ket::Button* choice : choices(page)) {
+            for (ket::Choice* choice : choices(page)) {
                 QVERIFY(choice->isEnabled());
                 QVERIFY(choice->accessibleDescription().isEmpty());
             }
@@ -228,7 +230,7 @@ class TeamCommandsTest final : public QObject {
         daemon_.hold = true;
         daemon_.answers.insert("team.decisions.answer_batch",
                                {{"ok", false}, {"error_message", "Try again."}});
-        const QPointer<ket::Button> before = choices(page).at(1);
+        const QPointer<ket::Choice> before = choices(page).at(1);
         before->click();
         page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
         QJsonObject next = fixture(5);

@@ -2466,3 +2466,9 @@ surfaces; retain original logs and render measurements. These tests exercise fak
 and generated instructions, not model language compliance or an installed application.
 Shared desktop/header changes still require a full build and full Pro suite. Record first
 failures, bounded failed-only reruns and platform skips without changing thresholds.
+
+For the desktop decision card, run `ketplus_team_page_tests` and `ketplus_team_commands_tests`.
+They cover radio selection, keyboard access, the written answer, skipping a draft, submission
+and refusal. The page fixture changes Light, Dark and System modes across every interface
+zoom step. Set `KETPLUS_TEAM_PAGE_GRABS` to save Qt captures from
+`longContentStaysInsideThePage` with synthetic Vietnamese content.

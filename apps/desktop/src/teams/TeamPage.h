@@ -22,6 +22,7 @@ class QVBoxLayout;
 
 namespace ket {
 class Button;
+class Choice;
 class Dialog;
 } // namespace ket
 
@@ -121,9 +122,8 @@ class TeamPage final : public QWidget {
     void refreshDecisionSubmit();
     [[nodiscard]] QString decisionSettingsKey() const;
     [[nodiscard]] QJsonArray stagedDecisionAnswers() const;
-    // T-55 (TeamDecisionOther.cpp): a decision's last choice, "Other…", and the field it opens.
-    [[nodiscard]] QWidget* decisionOther(QWidget* card, const QString& id, const QString& what,
-                                         bool sentences);
+    // A decision's last choice, "Other…", and the field it opens.
+    [[nodiscard]] ket::Choice* decisionOther(QWidget* card, const QString& id, const QString& what);
     [[nodiscard]] QWidget* decisionDraft(QWidget* card, const QString& id, const QString& what);
     void buildTasks(const QJsonObject& team);
     void buildMembers(const QJsonObject& team);

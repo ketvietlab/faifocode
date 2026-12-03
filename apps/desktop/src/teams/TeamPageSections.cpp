@@ -11,11 +11,9 @@
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
 
-#include <QDateTime>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QSet>
-#include <QSettings>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -26,17 +24,7 @@ namespace {
 using team_page::px;
 using team_page::Text;
 
-// Past this a choice is a sentence, not a button's label (mockups/qt, Teams).
-constexpr int kButtonChoiceLength = 28;
 constexpr int kUpdateLines = 3;
-
-// Today's time alone; an earlier day with its date.
-QString when(const QString& iso) {
-    const QDateTime at = QDateTime::fromString(iso, Qt::ISODateWithMs).toLocalTime();
-    return at.toString(at.date() == QDate::currentDate() ? QStringLiteral("HH:mm")
-                                                         : QStringLiteral("d MMM, HH:mm"));
-}
-
 ket::BadgeTone roleTone(const QString& role) {
     return role == QStringLiteral("leader")     ? ket::BadgeTone::Accent
            : role == QStringLiteral("reviewer") ? ket::BadgeTone::Info
@@ -61,267 +49,6 @@ QVBoxLayout* pair(QWidget* first, QWidget* second) {
 }
 
 } // namespace
-
-QString TeamPage::decisionSettingsKey() const {
-    return QStringLiteral("teams/decisionAnswers/") + teamId_;
-}
-
-QJsonArray TeamPage::stagedDecisionAnswers() const {
-    const auto drafts = decisionAnswers();
-    QJsonArray answers;
-    for (const auto& id : openDecisionIds_) {
-        const auto answer = drafts.value(id).toString().trimmed();
-        if (!answer.isEmpty())
-            answers.append(QJsonObject{{"decision_id", id}, {"answer", answer}});
-    }
-    return answers;
-}
-
-void TeamPage::refreshDecisionSubmit() {
-    if (!decisionSubmit_)
-        return;
-    const auto count = stagedDecisionAnswers().size();
-    decisionSubmit_->setText(tr("Submit all (%1)").arg(count));
-    decisionSubmit_->setEnabled(
-        count > 0 && !teams_->commands()->isPending(commandKey(QStringLiteral("decision-batch"))));
-}
-
-QVariantMap TeamPage::decisionAnswers() const {
-    auto drafts = QSettings().value(decisionSettingsKey()).toMap();
-    for (auto it = pendingDecisionAnswers_.cbegin(); it != pendingDecisionAnswers_.cend(); ++it) {
-        if (it.value().toString().isEmpty())
-            drafts.remove(it.key());
-        else
-            drafts.insert(it.key(), it.value());
-    }
-    return drafts;
-}
-
-void TeamPage::flushDecisionAnswers() {
-    decisionSaveTimer_->stop();
-    if (pendingDecisionAnswers_.isEmpty())
-        return;
-    if (teams_->team(teamId_)) {
-        const auto drafts = decisionAnswers();
-        QSettings settings;
-        if (drafts.isEmpty())
-            settings.remove(decisionSettingsKey());
-        else
-            settings.setValue(decisionSettingsKey(), drafts);
-    }
-    pendingDecisionAnswers_.clear();
-}
-
-void TeamPage::stageDecisionAnswer(const QString& id, const QString& answer, const bool debounce) {
-    pendingDecisionAnswers_.insert(id, answer);
-    if (debounce)
-        decisionSaveTimer_->start();
-    else
-        flushDecisionAnswers();
-    refreshDecisionSubmit();
-}
-
-void TeamPage::buildDecisions(const QJsonObject& team) {
-    QList<QJsonObject> open;
-    openDecisionIds_.clear();
-    const auto decisions = team.value(QStringLiteral("decisions")).toArray();
-    const auto drafts = decisionAnswers();
-    for (const auto& value : decisions) {
-        const auto decision = value.toObject();
-        const auto id = decision.value("id").toString();
-        if (decision.value("state").toString() == "open") {
-            open.append(decision);
-            openDecisionIds_.append(id);
-        } else if (drafts.contains(id) || pendingDecisionAnswers_.contains(id)) {
-            pendingDecisionAnswers_.insert(id, QString{});
-        }
-    }
-    if (!decisionSaveTimer_->isActive())
-        flushDecisionAnswers();
-    const auto staged = decisionAnswers();
-    const auto submitKey = commandKey(QStringLiteral("decision-batch"));
-    // A written answer is kept only while its decision is open.
-    for (auto it = decisionDrafts_.begin(); it != decisionDrafts_.end();)
-        it = std::any_of(open.cbegin(), open.cend(),
-                         [&](const QJsonObject& decision) {
-                             return decision.value(QStringLiteral("id")).toString() == it.key();
-                         })
-                 ? std::next(it)
-                 : decisionDrafts_.erase(it);
-    // Absent when nothing waits.
-    if (open.isEmpty())
-        return;
-    addSection(tr("Waiting for you"),
-               open.size() == 1 ? tr("1 decision") : tr("%1 decisions").arg(open.size()),
-               "teamWaitingHeading");
-    for (const QJsonObject& decision : std::as_const(open)) {
-        const QString id = decision.value(QStringLiteral("id")).toString();
-        const QString question = decision.value(QStringLiteral("question")).toString();
-        auto* card = new team_page::Panel(column_, true);
-        card->setObjectName(QStringLiteral("teamDecision_") + id);
-        card->setAccessibleName(question);
-        auto* column = new QVBoxLayout(card);
-        column->setContentsMargins(px(18), px(16), px(18), px(16));
-        column->setSpacing(px(6));
-        auto* asked = new Text(question, card);
-        asked->setObjectName(QStringLiteral("teamDecisionQuestion"));
-        asked->setType(15, QFont::Medium);
-        column->addWidget(asked);
-        if (const QString context = decision.value(QStringLiteral("context")).toString();
-            !context.isEmpty()) {
-            auto* detail = new Text(context, card);
-            detail->setObjectName(QStringLiteral("teamDecisionContext"));
-            detail->setTone(QStringLiteral("text-secondary"));
-            column->addWidget(detail);
-        }
-        column->addSpacing(px(4));
-
-        QStringList ordered;
-        for (const auto& value : decision.value(QStringLiteral("choices")).toArray())
-            ordered.append(value.toString());
-        const QString recommended = decision.value(QStringLiteral("recommended")).toString();
-        if (ordered.removeAll(recommended) > 0)
-            ordered.prepend(recommended);
-        const QString what = QStringLiteral("decision-batch");
-        const auto selected = staged.value(id).toString();
-        const auto answers = [this, id, selected, submitKey](QAbstractButton* button,
-                                                             const QString& choice) {
-            button->setObjectName(QStringLiteral("teamDecisionChoice"));
-            button->setProperty("choice", choice);
-            button->setCheckable(true);
-            button->setChecked(selected == choice);
-            teams_->commands()->bind(button, submitKey);
-            connect(button, &QAbstractButton::clicked, this, [this, id, choice] {
-                decisionDrafts_.remove(id);
-                stageDecisionAnswer(id, choice);
-                QMetaObject::invokeMethod(this, &TeamPage::rebuild, Qt::QueuedConnection);
-            });
-        };
-        // A choice written as a sentence is a row of its own; short choices are buttons.
-        const bool sentences =
-            std::any_of(ordered.cbegin(), ordered.cend(),
-                        [](const QString& choice) { return choice.size() > kButtonChoiceLength; });
-        auto* actions = new QWidget(card);
-        auto* flow = new team_page::Flow(actions, px(8), px(8));
-        for (const QString& choice : std::as_const(ordered)) {
-            const bool best = choice == recommended;
-            if (sentences) {
-                auto* row = new team_page::ChoiceRow(choice, best, card);
-                answers(row, choice);
-                column->addWidget(row);
-                continue;
-            }
-            auto* button = new team_page::ChoiceButton(
-                best ? tr("%1 (recommended)").arg(choice) : choice,
-                selected == choice ? ket::ButtonVariant::Primary : ket::ButtonVariant::Secondary,
-                actions);
-            answers(button, choice);
-            flow->addWidget(button);
-        }
-        // T-55: the last choice is the user's own words, written on the card.
-        if (!selected.isEmpty() && !ordered.contains(selected) && !decisionDrafts_.contains(id))
-            decisionDrafts_[id].text = selected;
-        const bool writing = decisionDrafts_.contains(id);
-        if (!writing) {
-            QWidget* other = decisionOther(sentences ? static_cast<QWidget*>(card) : actions, id,
-                                           what, sentences);
-            if (sentences)
-                column->addWidget(other);
-            else
-                flow->addWidget(other);
-        }
-
-        // Beside the choices: who asked, when, and what the answer unblocks.
-        const QString raisedBy = decision.value(QStringLiteral("raised_by")).toString();
-        QStringList about{
-            id, raisedBy == QStringLiteral("daemon") ? tr("ketPlus") : memberName(team, raisedBy),
-            when(decision.value(QStringLiteral("raised_at")).toString())};
-        if (const QString task = decision.value(QStringLiteral("task_id")).toString();
-            !task.isEmpty())
-            about.append(tr("blocks %1").arg(task));
-        auto* meta = new Text(about.join(QStringLiteral(" · ")), card, Text::Fit::Elide);
-        meta->setObjectName(QStringLiteral("teamDecisionAbout"));
-        meta->setTone(QStringLiteral("text-muted"));
-        meta->setType(12);
-        auto* foot = new QHBoxLayout;
-        foot->setContentsMargins(0, sentences ? px(2) : 0, 0, 0);
-        foot->setSpacing(px(12));
-        foot->addWidget(actions, 1);
-        if (roomy_) {
-            foot->addWidget(meta, 0, Qt::AlignVCenter);
-            column->addLayout(foot);
-        } else {
-            column->addLayout(foot);
-            column->addWidget(meta);
-        }
-        if (writing)
-            column->addWidget(decisionDraft(card, id, what));
-        auto* skip = new ket::Button(tr("Skip"), ket::ButtonVariant::Ghost, card);
-        skip->setObjectName(QStringLiteral("teamDecisionSkip"));
-        teams_->commands()->bind(skip, submitKey);
-        connect(skip, &QAbstractButton::clicked, this, [this, id] {
-            decisionDrafts_.remove(id);
-            stageDecisionAnswer(id, {});
-            QMetaObject::invokeMethod(this, &TeamPage::rebuild, Qt::QueuedConnection);
-        });
-        column->addWidget(skip, 0, Qt::AlignLeft);
-        layout_->addWidget(card);
-    }
-    auto* status = new Text({}, column_);
-    status->setObjectName(QStringLiteral("teamDecisionError"));
-    status->setTone(QStringLiteral("danger"));
-    status->hide();
-    layout_->addWidget(status);
-    teams_->commands()->bindStatus(status, submitKey);
-    if (!decisionRejections_.isEmpty()) {
-        status->setText(decisionRejections_);
-        status->show();
-    }
-    decisionSubmit_ = new ket::Button({}, ket::ButtonVariant::Primary, column_);
-    decisionSubmit_->setObjectName(QStringLiteral("teamDecisionSubmitAll"));
-    layout_->addWidget(decisionSubmit_, 0, Qt::AlignLeft);
-    teams_->commands()->bind(decisionSubmit_, submitKey, QStringLiteral("submit"));
-    refreshDecisionSubmit();
-    connect(teams_->commands(), &TeamCommands::pendingChanged, decisionSubmit_,
-            [this, submitKey](const QString& key) {
-                if (key == submitKey)
-                    refreshDecisionSubmit();
-            });
-    connect(decisionSubmit_, &QAbstractButton::clicked, this, [this, submitKey] {
-        const auto answers = stagedDecisionAnswers();
-        if (answers.isEmpty())
-            return;
-        flushDecisionAnswers();
-        decisionRejections_.clear();
-        const auto key = decisionSettingsKey();
-        const QPointer<TeamPage> page(this);
-        teams_->commands()->send(
-            submitKey, QStringLiteral("submit"), QStringLiteral("team.decisions.answer_batch"),
-            {{"team_id", teamId_}, {"answers", answers}},
-            [key, page](const QJsonObject& result, const QString&) {
-                QSettings settings;
-                auto drafts = settings.value(key).toMap();
-                for (const auto& id : result.value("accepted").toArray())
-                    drafts.remove(id.toString());
-                if (drafts.isEmpty())
-                    settings.remove(key);
-                else
-                    settings.setValue(key, drafts);
-                if (!page)
-                    return;
-                page->refreshDecisionSubmit();
-                QStringList errors;
-                for (const auto& error : result.value("rejected").toArray())
-                    errors.append(error.toObject().value("error_message").toString());
-                page->decisionRejections_ = errors.join(QLatin1Char('\n'));
-                if (!errors.isEmpty())
-                    if (auto* label = page->findChild<QLabel*>("teamDecisionError")) {
-                        label->setText(page->decisionRejections_);
-                        label->show();
-                    }
-            });
-    });
-}
 
 void TeamPage::buildMembers(const QJsonObject& team) {
     const int developers = TeamDirectory::count(team, QStringLiteral("developer"));
@@ -588,8 +315,8 @@ void TeamPage::buildUpdates() {
         body->addWidget(text);
         body->addLayout(under);
         line->addLayout(body, 1);
-        auto* at =
-            new Text(when(update.value(QStringLiteral("at")).toString()), row, Text::Fit::Elide);
+        auto* at = new Text(team_page::shortDateTime(update.value(QStringLiteral("at")).toString()),
+                            row, Text::Fit::Elide);
         at->setTone(QStringLiteral("text-muted"));
         at->setType(12);
         line->addWidget(at, 0, Qt::AlignTop);
