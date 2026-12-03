@@ -79,6 +79,7 @@ class DesktopActivityGroupsTest : public QObject {
         if (!qEnvironmentVariableIsSet("KETPLUS_RUN_LARGE_ACTIVITY_TEST"))
             QSKIP("Opt-in synthetic team and local IPC timing fixture");
 
+        constexpr qint64 firstContentBudgetNs = 500'000'000;
         Environment env;
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString leader = "leader", completed = "member-1";
@@ -212,7 +213,9 @@ class DesktopActivityGroupsTest : public QObject {
                        item->height() > 0;
             },
             10000));
-        qInfo("transcript-load activity-visible start=%lld end=%lld", activityStarted, nowNs());
+        const auto activityVisible = nowNs();
+        qInfo("transcript-load activity-visible start=%lld end=%lld", activityStarted,
+              activityVisible);
         view.messageModel()->setGroupExpanded(groupKey, false);
 
         QVERIFY(waitFor([&] { return desktop.conversations(path).size() == 12; }, 10000));
@@ -229,7 +232,13 @@ class DesktopActivityGroupsTest : public QObject {
         qInfo("transcript-load member-model start=%lld end=%lld", transcriptStarted, nowNs());
         QVERIFY(waitFor(
             [&] { return renderedAnswer(view.quickView()->rootObject(), latestAnswer); }, 10000));
-        qInfo("transcript-load member-visible start=%lld end=%lld", transcriptStarted, nowNs());
+        const auto transcriptVisible = nowNs();
+        qInfo("transcript-load member-visible start=%lld end=%lld", transcriptStarted,
+              transcriptVisible);
+        QVERIFY2(activityVisible - activityStarted <= firstContentBudgetNs,
+                 "Activity details took more than 500 ms to appear");
+        QVERIFY2(transcriptVisible - transcriptStarted <= firstContentBudgetNs,
+                 "The completed member's first answer took more than 500 ms to appear");
         server.stop();
     }
     void summariesExpandUpdateCollapseAndExportOverAuthenticatedIpc() {

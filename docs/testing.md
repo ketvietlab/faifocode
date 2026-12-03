@@ -274,7 +274,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Open activity group loader | `ketplus_activity_group_loader_tests` | single in-flight request, bounded first page, coalescing, upserts, close/reopen fencing, snapshot restart, timeout and explicit retry |
 | Desktop activity group IPC/UI | `ketplus_desktop_activity_groups_tests` | authenticated summary transport, native Qt expansion, live append while open, collapse, full export and explicit raw read |
 | Local transcript storage window | `ketplus_daemon_transcript_window_tests` | indexed bounded seeks, giant turns, snapshot/compaction fencing, current approvals |
-| Desktop transcript windows | `ketplus_desktop_transcript_window_tests` | selected-only hydration, older pages/export, cache eviction, pure event projection, provider notices and unknown item rows; large-event reassembly refuses a transfer split into more than 4,096 fragments while exact retries, conflicts and gaps keep their results |
+| Desktop transcript windows | `ketplus_desktop_transcript_window_tests` | selected-only hydration, older pages/export, retry after an unanswered snapshot head read, cache eviction, pure event projection, provider notices and unknown item rows; large-event reassembly refuses a transfer split into more than 4,096 fragments while exact retries, conflicts and gaps keep their results |
 | Conversation navigation | `ketplus_desktop_transcript_navigation_tests` | bounded initial read-ahead and cancellation before idle publication |
 | Transcript catch-up | `ketplus_desktop_transcript_catchup_tests` | retained reader on return, revision refresh, cancellation, live buffering, overflow and retries |
 | Transcript row window | `ketplus_transcript_window_model_tests` | delegate retention and reentrant range changes during history reset |
@@ -507,14 +507,6 @@ already read changes nothing. Run it with `ketplus_team_page_tests` after changi
 `apps/desktop/src/teams`.
 
 ## Minimum verification
-
-For activity and transcript loading performance, run the optional local IPC and
-Qt Quick fixture with
-`KETPLUS_RUN_LARGE_ACTIVITY_TEST=1 ctest --preset dev -R '^ketplus_desktop_activity_groups_tests$' -V`.
-It expands an activity group during a synthetic running turn and switches to a
-completed member, timing the first rendered details and answer. The temporary
-journal contains 12 conversations, 96 earlier turns each, and two 1,600-step
-groups. It does not start a provider.
 
 Team wait changes run `ketplus_team_wait_tests`, `ketplus_team_agent_tools_tests`,
 and `ketplus_team_protocol_tests`.
@@ -934,6 +926,15 @@ removed. No `turn/start` or model request was sent. This does not verify the
 provider's unreported resolved threshold or actual compaction behavior.
 
 ## Opt-in tests
+
+For activity and transcript loading performance, run the local IPC and Qt Quick
+fixture with
+`KETPLUS_RUN_LARGE_ACTIVITY_TEST=1 ctest --preset dev -R '^ketplus_desktop_activity_groups_tests$' -V`.
+It expands an activity group during a synthetic running turn and switches to a
+completed member. The first rendered details and the first rendered answer must
+each appear within 500 ms of their respective actions. The temporary journal
+contains 12 conversations, 96 earlier turns each, and two 1,600-step groups. It
+starts zero provider sessions.
 
 Authenticated and native tests are excluded from routine automation:
 

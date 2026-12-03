@@ -137,6 +137,9 @@ storage operations) fail with "check the result before retrying"; requests that 
 still waiting are sent after the reconnect. It keeps at most sixteen requests in flight and sends the rest
 as answers arrive; identical reads (`session.list`, `session.pending_approvals`,
 provider and remote status queries) waiting to be sent are merged into one.
+Desktop expires transcript window and large-event requests after ten seconds,
+including time spent queued or reconnecting. An expired request releases its slot
+and any late response is ignored. The transcript can then show its Retry control.
 Reconnects back off from 100 ms to 5 s, and the backoff resets only after a
 connection has stayed up for five seconds. Closing Desktop leaves active turns under daemon ownership.
 While connected, an event for an unknown session schedules a coalesced `session.list`
