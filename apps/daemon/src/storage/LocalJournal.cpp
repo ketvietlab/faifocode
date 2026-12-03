@@ -276,8 +276,9 @@ bool LocalJournal::initialize() {
         }
     }
     return migrateTranscriptSchema() && purgeExpiredAttachments() && backfillTurnSequences() &&
-           backfillReplayProjection() && initializeRemoteAudit() && recoverForkStaging() &&
-           pruneAcknowledgedEvents() && pruneRetention();
+           backfillReplayProjection() && initializeRecordedFileAccess() &&
+           initializeRemoteAudit() && recoverForkStaging() && pruneAcknowledgedEvents() &&
+           pruneRetention();
 }
 
 bool LocalJournal::migrateTranscriptSchema() {
@@ -329,6 +330,8 @@ bool LocalJournal::migrateTranscriptSchema() {
                       QStringLiteral("INTEGER NOT NULL DEFAULT 0")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("last_turn_started_at"),
                       QStringLiteral("TEXT NOT NULL DEFAULT ''")) ||
+        !ensureColumn(QStringLiteral("sessions"), QStringLiteral("inherited_resource_cursor"),
+                      QStringLiteral("INTEGER NOT NULL DEFAULT 0")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("archived_at"),
                       QStringLiteral("TEXT NOT NULL DEFAULT ''")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("tags"),
@@ -1275,7 +1278,8 @@ qint64 LocalJournal::appendEventWithMutation(const QString& sessionId, const qin
         }
         return -1;
     }
-    if (!updateActivityGroups(sessionId, generation, cursor, turnSequence, type, payload,
+    if (!indexRecordedFileAccess(sessionId, generation, cursor, type, payload, &projectionError) ||
+        !updateActivityGroups(sessionId, generation, cursor, turnSequence, type, payload,
                               &projectionError)) {
         database_.rollback();
         if (error)

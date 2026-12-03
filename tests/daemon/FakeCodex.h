@@ -177,6 +177,15 @@ for line in sys.stdin:
             'threadId': thread_id, 'turn': {'id': turn_id}}})
         if text == 'hang':
             continue
+        if text == 'outside-file-evidence':
+            paths = json.loads(os.environ.get('KETPLUS_FAKE_CODEX_FILE_READS', '[]'))
+            for index, path in enumerate(paths):
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': turn_id, 'item': {'id': 'read-' + str(index) + '-' + turn_id,
+                    'type': 'dynamicToolCall', 'tool': 'Read', 'status': 'completed',
+                    'arguments': {'file_path': path}}}})
+            finish(thread_id, turn_id)
+            continue
         if text == 'oversized':
             # Messages over the daemon's 16 MiB line limit, ids after the large payload as
             # Codex serializes them; the process keeps serving other threads afterwards.

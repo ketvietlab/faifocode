@@ -72,6 +72,8 @@ K.unknownActivity = () =>
     );
 K.activityFeed = () => {
     const focus = K.query.get("activity") || "mixed";
+    if (focus === "outside-files")
+        return `<p>I read <button class="btn" type="button" data-action="view-recorded-text">notes.md</button> and generated <button class="btn" type="button" data-action="confirm-recorded-viewer">report.pdf</button>.</p>`;
     const running = K.state === "running";
     const fileRows = [
         K.fileActivity("Read", "modules/ai/src/agent/qml/AgentWorkspace.qml"),

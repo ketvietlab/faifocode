@@ -171,6 +171,11 @@ class WorktreePickerTest : public QObject {
         QSignalSpy routedDiff(&window, &ketplus::MainWindow::repositoryFileDiffRequested);
         QSignalSpy diffReady(service, &ketplus::GitService::diffReady);
         agent->fileDiffRequested(filePath);
+        QVERIFY(diffReady.isEmpty());
+        QCOMPARE(window.findChild<ketplus::ExplorerPanel*>()->rootPath(),
+                 QFileInfo(first).canonicalFilePath());
+        agent->setExecutionBranch({}, second);
+        agent->fileDiffRequested(QStringLiteral("example.txt"));
         QTRY_VERIFY(!diffReady.isEmpty());
         QVERIFY2(diffReady.last().last().toString().isEmpty(),
                  qPrintable(diffReady.last().last().toString()));

@@ -229,7 +229,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | --- | --- | --- |
 | Desktop search and routing | `ketplus_spotlight_tests` | Spotlight file/Atlas search and repository routing |
 | Live conversation discovery | `ketplus_desktop_session_discovery_tests` | Another client creates a session through a real local daemon/fake provider; catalog races, event coalescing, cross-workspace visibility and stable selection with a scripted daemon; archive, restore and worktree archive reach the daemon, earlier local archive state is pushed once, a newly seen conversation keeps the daemon's archive time, a second desktop's refresh adopts the first one's archive or restore, and a rejected restore stays archived with an error (ADR 0100) |
-| Transcript file activation | `ketplus_transcript_file_opening_tests` | Text/source-line editor routing, MIME/content classification, external media/PDF/app handoff, encoded paths, symlinks and missing files; platform opens intercepted without launching apps |
+| Transcript file activation | `ketplus_transcript_file_opening_tests` | In-worktree routing, path encoding and outside-file verification through local IPC, read-only text preview, and confirmed media copy handoff; platform opens intercepted without launching apps |
 | Repository navigation cache | `ketplus_repository_metadata_tests` | SQLite persistence, invalidation, unavailable cache |
 | Conversation-owned worktrees | `ketplus_conversation_worktree_tests` | SQLite path map, hide/remove, turn-delta capture |
 | Runner worktree snapshots | `ketplus_runner_snapshot_tests` | Temporary real Git repositories and the system git: snapshot content (edits, staged and unstaged, deletions, renames, executable bit, symlinks, ignores, linked worktrees), the user's repository unchanged byte for byte, delta packs, applying into a workspace, rejected packs leaving it unchanged, hostile hooks, filters and configuration not running, forged trees and symlinks not writing outside it, the user's excludes and attributes files compared with `git ls-files`, submodules, LFS and other filtered paths reported but their worktree content not sent; builds in the `daemon-dev` preset too; on Windows `ketplus_runner_snapshot_windows_tests` runs the sealing checks that need no symlinks, mode bits or sh fixtures (NUL replaces `/dev/null`, hostile hooks, filters and global configuration never run, raw bytes with CRLF, a read-only file dropped by a newer snapshot is removed, a git that refuses `attr:` pathspecs reported as too old) and needs Git 2.47 or newer |
@@ -635,6 +635,13 @@ the daemon thread keeps answering and the page is acknowledged only after git en
 attaches to the user's running daemon or hosted service. Do not install/restart the app or
 enable live-provider flags when running this lane. UI changes require updating
 the corresponding Atlas mock first.
+
+Changes to recorded outside-file access also run
+`ketplus_daemon_workspace_files_tests`, `ketplus_transcript_file_opening_tests`,
+and `ketplus_daemon_session_fork_tests`. Verify a completed tool read/edit
+in a plain directory and through macOS temporary-directory aliases, denial of
+forged paths or sibling access, cross-conversation and fork isolation, symlink
+and traversal refusal, and rejection of an authenticated relay write attempt.
 
 - Documentation-only: `git diff --check`; validate any edited YAML/JSON.
 - Multirow journal append changes: the daemon protocol fault fixture verifies

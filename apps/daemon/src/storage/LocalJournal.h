@@ -331,6 +331,8 @@ class LocalJournal final {
                                                                   const QString& eventId) const;
     [[nodiscard]] QJsonArray eventsAfter(const QString& sessionId, qint64 generation, qint64 cursor,
                                          int limit = 500) const;
+    [[nodiscard]] bool recordsCompletedFileAccess(const QString& sessionId, qint64 generation,
+                                                  const QString& absolutePath) const;
     // True when the newest turn.started has no turn.completed after it.
     [[nodiscard]] bool hasOpenTurn(const QString& sessionId, qint64 generation) const;
     [[nodiscard]] EventReplayPage compactedEventsAfter(const QString& sessionId, qint64 generation,
@@ -657,6 +659,10 @@ class LocalJournal final {
                                                  const std::function<bool()>& mutation,
                                                  bool ownTransaction = true);
     bool initializeContexts();
+    bool initializeRecordedFileAccess();
+    bool indexRecordedFileAccess(const QString& sessionId, qint64 generation, qint64 cursor,
+                                 const QString& type, const QJsonObject& payload, QString* error,
+                                 bool historical = false);
     bool initializeWorkReports();
     bool advanceWorkReportRequest(const QString& sessionId, qint64 generation, qint64 cursor,
                                   const QString& type, const QJsonObject& payload, QString* error);

@@ -927,7 +927,35 @@ these boundaries without starting a real viewer or renderer.
 
 `AtlasLiveTunnel` multiplexes bounded byte streams to registered loopback viewer/renderer ports over a persistent authenticated WebSocket. Each attachment gets a new random key/channel; AES-GCM frames bind channel, direction and exact sequence. The phone uses matching loopback origins and an ephemeral HttpOnly cookie for its native bridge. HTTP, streaming bodies, renderer WebSockets and SSE remain ordinary protocols inside the encrypted byte streams. The hosted service forwards ciphertext and rechecks grants periodically; it cannot see resource bodies. There is no automatic write replay.
 
-`session.resource.resolve` resolves only resource references recorded in an exact event. It returns an opaque source scope and current content revision, never a historical content snapshot or inferred legacy provenance. For agent messages, it also validates inline Markdown file destinations in that exact event. Relative destinations remain bound to the recorded execution context; absolute destinations may identify another existing Git checkout. Switching the current worktree does not rewrite a link’s source. Messages without a recorded context revision remain unverified.
+`session.resource.resolve` resolves an event in the requested conversation generation.
+In-worktree references, including inline Markdown destinations, remain bound to the
+event's recorded execution context. Switching worktrees leaves that origin intact.
+
+An absolute path outside that context can resolve when the same conversation has a
+retained, successfully completed structured tool event recording a read or edit
+of that exact path. A Markdown link, an incomplete or failed tool call, another
+conversation's history, and events inherited by a fork confer no file access.
+The file can live in a plain directory. The daemon records canonical paths
+when tool items complete and looks them up by conversation, generation and path,
+without rereading tool output. Existing journals index retained events once on
+upgrade. On macOS, the fixed system aliases under `/tmp` and `/var` resolve to
+their matching paths under `/private`. The daemon rejects traversal and other
+symlinks, opens the canonical regular file read-only without following links,
+and applies the existing secret and Git ignore rules when reading.
+
+Local desktop requests a bounded UTF-8 preview through `session.resource.read`
+with the session, generation and absolute `path`. For a supported local viewer
+type, desktop can send `viewer: true` to receive a private temporary copy
+(`viewer_copy`, up to 128 MiB). Desktop confirms before handing that copy to
+the default app. The daemon removes the copy after ten minutes or on shutdown.
+On the paired transport, a successful
+external resolution returns `read_only: true`, the file name in `path`, the
+original selector in `source_path`, and the opaque IDs and current revision of
+the event's recorded worktree. Use those fields and `event_cursor` to request
+`workspace.files.file` with `resource_context_revision`,
+`resource_event_cursor` and `resource_source_path`. The daemon rechecks the
+source and scope on the read. This authorization does not permit tree, search,
+diff, sibling reads or writes; it does not register another workspace.
 
 ## Activity summary transport
 
