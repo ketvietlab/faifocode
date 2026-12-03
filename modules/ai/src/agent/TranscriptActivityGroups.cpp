@@ -1,4 +1,5 @@
 #include "agent/TranscriptActivityGroups.h"
+#include "agent/TranscriptFileLocation.h"
 
 #include <QRegularExpression>
 #include <QSet>
@@ -31,6 +32,22 @@ bool setRole(QVariantMap& row, const QString& key, const QVariant& value) {
         return false;
     row.insert(key, value);
     return true;
+}
+
+QString commandExecutable(QString command) {
+    // Codex reports the shell invocation around the script it actually ran.
+    static const QRegularExpression shellWrapper(
+        R"re(^\s*(?:[^\s]+/)?(?:sh|bash|zsh|dash|ksh|fish)\s+-(?:c|lc|cl)\s+("[\s\S]*"|'[\s\S]*')\s*$)re");
+    if (const auto wrapper = shellWrapper.match(command); wrapper.hasMatch())
+        command = wrapper.captured(1).mid(1, wrapper.capturedLength(1) - 2);
+
+    // A leading directory change sets up the next program. A standalone cd is an action.
+    static const QRegularExpression firstProgram(
+        R"re(^\s*(?:\(\s*)*(?:cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|()]+)\s*(?:&&|;)\s*)?)re"
+        R"re((?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s;|&]*)\s+)*("[^"]+"|'[^']+'|[^\s;|&<>()]+))re");
+    QString program = unquoteShellToken(firstProgram.match(command).captured(1));
+    program.replace(u'\\', u'/');
+    return program.section(u'/', -1);
 }
 
 } // namespace
@@ -103,15 +120,8 @@ QString activityGroupLatest(const QVariantMap& row) {
     const QString subtype = row.value(QStringLiteral("subtype")).toString();
     if (subtype == QStringLiteral("command") && (title.startsWith(QStringLiteral("Running: ")) ||
                                                  title.startsWith(QStringLiteral("Ran: ")))) {
-        // Skip shell variable assignments and keep the executable rather than its arguments.
-        static const QRegularExpression firstProgram(
-            R"re(^\s*(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s;|&]*)\s+)*("[^"]+"|'[^']+'|[^\s;|&<>]+))re");
-        QString program =
-            firstProgram.match(row.value(QStringLiteral("command")).toString()).captured(1);
-        if (program.startsWith(u'"') || program.startsWith(u'\''))
-            program = program.mid(1, program.size() - 2);
-        program.replace(u'\\', u'/');
-        const QString executable = program.section(u'/', -1);
+        const QString executable =
+            commandExecutable(row.value(QStringLiteral("command")).toString());
         if (!executable.isEmpty())
             title = QStringLiteral("Ran %1").arg(executable);
     } else if (subtype == QStringLiteral("fileRead") &&

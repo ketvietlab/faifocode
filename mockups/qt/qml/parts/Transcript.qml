@@ -192,10 +192,10 @@ Item {
             visible: ["activity", "running", "atlas", "error", "setup", "report", "report-running"].includes(transcript.kind)
                      && !transcript.reportOpen
             width: parent.width
-            text: transcript.kind === "running" ? "Explored 6 files, ran 2 commands"
+            text: transcript.kind === "running" ? "Read 6 files, ran 2 commands"
                 : transcript.kind === "report" ? "Edited 3 files, ran picker tests"
                 : transcript.kind === "atlas" ? "Built and validated 2 flows"
-                : transcript.kind === "report-running" ? "Explored 3 files, editing 1"
+                : transcript.kind === "report-running" ? "Read 3 files, editing 1"
                 : "Read the worktree and checked the picker"
             expanded: transcript.kind === "running"
             KetActivityRow { text: "Read"; detail: "src/trails/TrailList.qml"; iconName: "file-code" }

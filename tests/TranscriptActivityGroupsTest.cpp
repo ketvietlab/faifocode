@@ -304,29 +304,51 @@ class TranscriptActivityGroupsTest final : public QObject {
     void genericCommandsUseTheirExecutable_data() {
         QTest::addColumn<QString>("command");
         QTest::addColumn<QString>("expected");
+        QTest::addColumn<bool>("completed");
         QTest::newRow("plain") << QStringLiteral("cmake -S . -B build")
-                               << QStringLiteral("Ran cmake");
-        QTest::newRow("quoted-path")
-            << QStringLiteral("'/opt/Build Tools/cmake' -S .") << QStringLiteral("Ran cmake");
+                               << QStringLiteral("Ran cmake") << false;
+        QTest::newRow("quoted-path") << QStringLiteral("'/opt/Build Tools/cmake' -S .")
+                                     << QStringLiteral("Ran cmake") << false;
         QTest::newRow("assignment") << QStringLiteral("BUILD_MODE='fast path' ninja -C build")
-                                    << QStringLiteral("Ran ninja");
-        QTest::newRow("named-command")
-            << QStringLiteral("git status --short") << QStringLiteral("Checking Git status");
+                                    << QStringLiteral("Ran ninja") << false;
+        QTest::newRow("codex-running")
+            << QStringLiteral("/bin/zsh -lc 'npm test'") << QStringLiteral("Ran npm") << false;
+        QTest::newRow("codex-completed")
+            << QStringLiteral("/bin/zsh -lc 'npm test'") << QStringLiteral("Ran npm") << true;
+        QTest::newRow("shell-with-quoted-executable")
+            << QStringLiteral("/bin/zsh -lc \"'/opt/Build Tools/cmake'\"")
+            << QStringLiteral("Ran cmake") << false;
+        QTest::newRow("shell-c-with-cd") << QStringLiteral("/bin/bash -c \"cd 'some dir' && make\"")
+                                         << QStringLiteral("Ran make") << false;
+        QTest::newRow("leading-cd")
+            << QStringLiteral("cd build && make") << QStringLiteral("Ran make") << false;
+        QTest::newRow("shell-command-group")
+            << QStringLiteral("(cd pkg; make)") << QStringLiteral("Ran make") << false;
+        QTest::newRow("standalone-cd")
+            << QStringLiteral("cd pkg") << QStringLiteral("Ran cd") << false;
+        QTest::newRow("non-shell-c")
+            << QStringLiteral("python -c 'print(1)'") << QStringLiteral("Ran python") << false;
+        QTest::newRow("named-command") << QStringLiteral("/bin/zsh -lc 'git status --short'")
+                                       << QStringLiteral("Checking Git status") << false;
+        QTest::newRow("named-command-after-cd")
+            << QStringLiteral("cd build && ctest") << QStringLiteral("Running tests") << false;
     }
 
     void genericCommandsUseTheirExecutable() {
         QFETCH(QString, command);
         QFETCH(QString, expected);
+        QFETCH(bool, completed);
         const QJsonObject item{{"type", "commandExecution"},
                                {"id", "cmd"},
                                {"command", command},
-                               {"status", "inProgress"}};
-        QCOMPARE(activityGroupLatest(activityMessage(item, false)), expected);
-        const QJsonObject summary{{"item_id", "activity-group:4"},
-                                  {"group_id", "4"},
-                                  {"count", 1},
-                                  {"running_count", 1},
-                                  {"latest", QJsonObject{{"item", item}, {"completed", false}}}};
+                               {"status", completed ? "completed" : "inProgress"}};
+        QCOMPARE(activityGroupLatest(activityMessage(item, completed)), expected);
+        const QJsonObject summary{
+            {"item_id", "activity-group:4"},
+            {"group_id", "4"},
+            {"count", 1},
+            {"running_count", completed ? 0 : 1},
+            {"latest", QJsonObject{{"item", item}, {"completed", completed}}}};
         QCOMPARE(daemonActivityGroupMessage(summary, 2).value("groupLatest").toString(), expected);
     }
 
@@ -526,7 +548,7 @@ class TranscriptActivityGroupsTest final : public QObject {
 
     void groupsUseTheMocksWording() {
         // "Read 4 files, listed 1 folder" and "Searched the web, loaded tools, used a
-        // skill": reads explore, Codex listings list folders, and text-only steps group.
+        // skill": reads count files, Codex listings count folders, and text-only steps group.
         auto listing = activity("l1", "fileSearch");
         listing.insert("activityFacts", QVariantMap{{"listedFolders", 1}});
         QList<QVariantMap> rows{
