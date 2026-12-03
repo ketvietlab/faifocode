@@ -508,6 +508,15 @@ already read changes nothing. Run it with `ketplus_team_page_tests` after changi
 
 ## Minimum verification
 
+Team leader checkout changes run `ketplus_team_leader_checkout_tests`,
+`ketplus_team_protocol_tests`, `ketplus_team_repository_tests`,
+`ketplus_team_reply_tests`, and the Agent Workspace View suite. The reply
+fixture checks that slow Git does not block team outbox delivery. The checkout
+fixture uses local Git repositories and fake providers. It checks branch and
+repository changes, dirty and unpublished work, and scope locking through the
+daemon. Shared daemon and Desktop changes use the full Pro build and suite.
+
+
 Team wait changes run `ketplus_team_wait_tests`, `ketplus_team_agent_tools_tests`,
 and `ketplus_team_protocol_tests`.
 The coordinator fixture uses a local journal and fake host to check validation,

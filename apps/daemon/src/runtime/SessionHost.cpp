@@ -1405,6 +1405,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         if (it == sessions_.end())
             return error("session_not_found", "The conversation was closed during admission.");
     }
+    if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
+        return refused;
     // ADR 0030: no desktop control while a remote client's turn runs. Busy sessions were
     // rejected above, so no turn is active here. A later local turn lifts the marker, so a
     // crash or a missed turn end can only leave control off.

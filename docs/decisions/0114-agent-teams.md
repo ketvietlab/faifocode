@@ -40,6 +40,18 @@ and a digest instead of status messages — and leaves messaging as it is.
   `team.create`, `team.member.add`), off its event loop before the command runs, and
   keeps git's answer. A path it was not asked about beforehand is still asked on the event
   loop, the first time.
+  In a Git repository with a named integration branch, the leader's conversation uses
+  that branch. The daemon selects its existing checkout or creates a linked worktree
+  beside the repository at team creation and before each leader turn, including turns
+  started by the team. The original checkout keeps its branch.
+  A repository or integration branch change reselects the checkout when the leader is
+  idle, or before its next turn if one is active. An uncommitted change or an unpublished
+  commit in the checkout the leader would leave prevents the move. The conversation
+  shows the reason and its turns wait for the checkout to be ready. The Desktop
+  Repository & worktree control displays the integration branch as read-only. Other
+  conversations still choose their own worktrees.
+  The checkout step resolves local branches and existing remote-tracking refs.
+  Fetching and fast-forwarding the integration branch is a separate pre-turn step.
   *Rejected*: more than one leader, since two leaders split the plan, and more than two
   reviewers. A second reviewer was rejected here at first, because "it only hides a
   queue that a second team removes". The user reversed that on 2026-11-12: a second

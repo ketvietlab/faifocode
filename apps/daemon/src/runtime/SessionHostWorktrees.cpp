@@ -541,6 +541,10 @@ QJsonObject SessionHost::switchRefusal(const QJsonObject& request, Session** fou
     if (!rejected.isEmpty())
         return rejected;
     *found = session;
+    if (const auto* team = leaderIntegrationTeam(session->stored.id))
+        return failure("team_integration_locked",
+                       QStringLiteral("The team leader uses the integration branch %1.")
+                           .arg(team->integrationBranch));
     const auto payload = request.value("payload").toObject();
     if (payload.value("expected_context_revision").toInteger(-1) != session->stored.contextRevision)
         return failure("stale_context", "Refresh the conversation's execution context.");
@@ -639,6 +643,8 @@ void SessionHost::noteWorktreesBeforeTurn(Session& session) {
 void SessionHost::followRecreatedWorktree(Session& session) {
     const auto before = std::exchange(session.worktreesBeforeTurn, {});
     const auto used = std::exchange(session.workingWorktree, {});
+    if (leaderIntegrationTeam(session.stored.id))
+        return;
     if (session.worktreeFollowRevision != session.stored.contextRevision)
         return; // An explicit user selection takes precedence over tool activity.
     if (!used.isEmpty() && QFileInfo(used).isDir() &&

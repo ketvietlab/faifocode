@@ -78,4 +78,30 @@ void AgentWorkspaceViewTest::teamMemberHeaderShowsItsRoleInsteadOfReviewer() {
     QTRY_VERIFY(reviewer->isVisible());
     QVERIFY(reviewer->property("text").toString().contains("@agent/1093"));
     QTRY_VERIFY(!role->isVisible());
+
+    auto* scope = findVisualItem(root, "workspaceScopeChip");
+    auto* label = findVisualItem(root, "workspaceScopeLabel");
+    QVERIFY(scope && label);
+    view.setExecutionBranch("main");
+    QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));
+    QSignalSpy choose(&view, &ketplus::AgentWorkspaceView::executionWorktreeRequested);
+    const auto clickScope = [&] {
+        QTest::mouseClick(
+            view.quickView(), Qt::LeftButton, {},
+            scope->mapToScene(QPointF(scope->width() / 2, scope->height() / 2)).toPoint());
+    };
+    auto leader = leaderRole();
+    leader.insert("integration_branch", "release/cart");
+    view.setTeamRoles({{"s-lead", leader}});
+    QTRY_COMPARE(label->property("text").toString(), QStringLiteral("release/cart"));
+    auto* scopeAccess = QAccessible::queryAccessibleInterface(scope);
+    QVERIFY(scopeAccess);
+    QCOMPARE(scopeAccess->role(), QAccessible::StaticText);
+    QVERIFY(scopeAccess->text(QAccessible::Description).contains("integration branch"));
+    clickScope();
+    QCOMPARE(choose.size(), 0);
+    view.setTeamRoles({});
+    QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));
+    clickScope();
+    QCOMPARE(choose.size(), 1);
 }

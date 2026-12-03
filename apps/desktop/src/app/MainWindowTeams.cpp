@@ -19,6 +19,8 @@
 
 #include <QAction>
 #include <QCursor>
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QMenu>
 #include <QPointer>
@@ -144,7 +146,11 @@ void MainWindow::updateTeamRoles() {
         return;
     QVariantMap roles;
     if (teams_ != nullptr && teams_->isAvailable())
-        for (const QJsonObject& team : teams_->teams())
+        for (const QJsonObject& team : teams_->teams()) {
+            const QString repository = team.value(QStringLiteral("repository")).toString();
+            const bool hasCheckout =
+                !team.value(QStringLiteral("sidebar_repository")).toString().isEmpty() ||
+                QFileInfo(QDir(repository).filePath(QStringLiteral(".git"))).exists();
             for (const auto& value : team.value(QStringLiteral("members")).toArray()) {
                 const QJsonObject member = value.toObject();
                 const QString role = member.value(QStringLiteral("role")).toString();
@@ -155,9 +161,14 @@ void MainWindow::updateTeamRoles() {
                         {QStringLiteral("team_name"),
                          team.value(QStringLiteral("name")).toString()},
                         {QStringLiteral("role"), role},
+                        {QStringLiteral("integration_branch"),
+                         role == QStringLiteral("leader") && hasCheckout
+                             ? team.value(QStringLiteral("integration_branch")).toString()
+                             : QString{}},
                         {QStringLiteral("label"), team_roles::label(role)},
                         {QStringLiteral("color"), team_roles::color(role).name()}});
             }
+        }
     agentWorkspace_->setTeamRoles(roles);
 }
 

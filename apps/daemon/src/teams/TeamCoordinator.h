@@ -691,6 +691,7 @@ class TeamCoordinator : public QObject {
 
   signals:
     void teamChanged(const QJsonObject& team);
+    void leaderIntegrationChanged(const QString& sessionId);
     // T-23: the team's cleanup of worktrees moved on; storage is read again.
     void storageChanged(qint64 teamId);
     void teamRemoved(const QString& teamId, const QString& repository);

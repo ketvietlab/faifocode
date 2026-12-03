@@ -348,6 +348,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // The checkouts recordWorktreeActivity matches a tool call's paths against, read from
     // Git's files so a provider event never waits for a git process.
     WorktreePathCache worktreePaths_;
+    [[nodiscard]] const teams::Team* leaderIntegrationTeam(const QString& sessionId) const;
+    [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
+    void refreshLeaderIntegrationCheckout(const QString& sessionId);
     [[nodiscard]] QJsonObject switchWorktree(const QJsonObject& request);
     // What git says about a switch's target; read on any thread.
     struct WorktreeFacts final {
