@@ -95,18 +95,20 @@ QList<Checkout> repositoryCheckouts(const QString& repository, QString* error) {
     return result;
 }
 
-QString worktreeRemovalRefusal(const QString& path) {
+static QString checkWorktreeForRemoval(const QString& path, const bool keepIgnoredFiles) {
     const QFileInfo info(path);
     if (!info.isDir() || QDir::cleanPath(info.canonicalFilePath()) != path)
         return QStringLiteral("The worktree is missing or its path changed.");
     if (QFileInfo(QDir(path).filePath(QStringLiteral(".git"))).isDir())
         return QStringLiteral("%1 is a repository's main checkout, which is never removed.")
             .arg(path);
-    const auto status =
-        git(path,
-            {"--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z",
-             "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none"},
-            5000);
+    const int timeoutMs = keepIgnoredFiles ? 5000 : 15000;
+    QStringList statusArgs{
+        "--no-optional-locks", "-c", "core.fsmonitor=false",  "status",
+        "--porcelain=v1",      "-z", "--untracked-files=all", "--ignore-submodules=none"};
+    if (keepIgnoredFiles)
+        statusArgs.append("--ignored=matching");
+    const auto status = git(path, statusArgs, timeoutMs);
     if (!status.ok)
         return QStringLiteral("The worktree could not be read: %1").arg(status.error);
     if (!status.output.isEmpty()) {
@@ -118,7 +120,7 @@ QString worktreeRemovalRefusal(const QString& path) {
             .arg(entries.size() == 1 ? QStringLiteral("1 file")
                                      : QStringLiteral("%1 files").arg(entries.size()));
     }
-    const auto index = git(path, {"ls-files", "-v", "-z"}, 5000);
+    const auto index = git(path, {"ls-files", "-v", "-z"}, timeoutMs);
     if (!index.ok)
         return QStringLiteral("The worktree's index could not be checked: %1").arg(index.error);
     for (const auto& entry : index.output.split(QChar(u'\0'), Qt::SkipEmptyParts))
@@ -126,7 +128,7 @@ QString worktreeRemovalRefusal(const QString& path) {
             return QStringLiteral("The index hides changes to some files.");
     const auto unpushed = git(
         path, {"--no-optional-locks", "rev-list", "--count", "HEAD", "--not", "--remotes", "--"},
-        5000);
+        timeoutMs);
     bool countValid = false;
     const auto commits = unpushed.output.trimmed().toLongLong(&countValid);
     if (!unpushed.ok || !countValid)
@@ -138,6 +140,10 @@ QString worktreeRemovalRefusal(const QString& path) {
             .arg(commits == 1 ? QStringLiteral("1 commit")
                               : QStringLiteral("%1 commits").arg(commits));
     return {};
+}
+
+QString worktreeRemovalRefusal(const QString& path) {
+    return checkWorktreeForRemoval(path, /*keepIgnoredFiles=*/true);
 }
 
 QString removeCheckedWorktree(const QString& repository, const Checkout& checkout) {
@@ -169,11 +175,13 @@ QString pruneWorktrees(const QString& repository) {
 }
 
 QString removeWorktree(const QString& repository, const QString& worktree) {
-    const QString path = QDir::cleanPath(QFileInfo(worktree).absoluteFilePath());
-    if (QFileInfo(QDir(path).filePath(QStringLiteral(".git"))).isDir())
-        return QStringLiteral("%1 is a repository's main checkout, which is never removed.")
-            .arg(path);
-    if (const auto refusal = worktreeRemovalRefusal(path); !refusal.isEmpty())
+    const QFileInfo info(worktree);
+    const QString path = info.canonicalFilePath();
+    if (path.isEmpty() || info.isSymLink())
+        return QStringLiteral("The worktree is missing or its path changed.");
+    // The dedicated team cleanup also removes ignored build files. Repository removal keeps them.
+    if (const auto refusal = checkWorktreeForRemoval(path, /*keepIgnoredFiles=*/false);
+        !refusal.isEmpty())
         return refusal;
     // An absolute path never reads as an option.
     const GitAnswer removed =

@@ -258,6 +258,7 @@ class TeamSidebarWindowTest final : public QObject {
                 QVERIFY(confirm);
                 QCOMPARE(confirm->variant(), ket::ButtonVariant::Danger);
                 cancel->click();
+                QTRY_VERIFY(!window.findChild<ket::Dialog*>("repositoryRemovalDialog"));
                 QCOMPARE(daemon.removals, 0);
                 QVERIFY(menuAction());
                 remove->trigger();

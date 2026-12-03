@@ -140,7 +140,7 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                 tr("\n\nWorktrees to keep\n%1").arg(kept.isEmpty() ? tr("None") : kept.join('\n'));
             auto* dialog = new ket::Dialog(tr("Remove repository from workspace?"), window);
             dialog->setObjectName(QStringLiteral("repositoryRemovalDialog"));
-            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
             dialog->setCardWidth(560);
             setDetails(dialog, details, QStringLiteral("repositoryRemovalDetails"));
             auto* cancel = dialog->addButton(tr("Cancel"));
@@ -179,7 +179,7 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                         }
                         auto* notice =
                             new ket::Dialog(tr("Repository removed from the workspace"), window);
-                        notice->setAttribute(Qt::WA_DeleteOnClose);
+                        connect(notice, &ket::Dialog::finished, notice, &QObject::deleteLater);
                         setDetails(notice,
                                    retained.join('\n') +
                                        (warning.isEmpty() ? QString{} : '\n' + warning),

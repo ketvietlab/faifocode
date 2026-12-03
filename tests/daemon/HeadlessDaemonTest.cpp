@@ -495,15 +495,17 @@ class HeadlessDaemonTest final : public QObject {
         QCOMPARE(busy.value("error_code").toString(), "repository_busy");
         QVERIFY(busy.value("error_message").toString().contains("Fixture job"));
         const auto task = job.value("task").toObject();
-        QVERIFY(ledger
-                    .change(task.value("task_id").toString(), task.value("revision").toInteger(),
-                            {.state = "cancelled",
-                             .reason = "fixture",
-                             .summary = {},
-                             .terminalTarget = {},
-                             .executionIdentity = {}})
-                    .value("ok")
-                    .toBool());
+        const auto taskId = task.value("task_id").toString();
+        const auto stopping = ledger.change(
+            taskId, task.value("revision").toInteger(),
+            {.state = "stopping", .reason = "fixture", .terminalTarget = "cancelled"});
+        QVERIFY2(stopping.value("ok").toBool(),
+                 qPrintable(stopping.value("error_message").toString()));
+        const auto cancelled =
+            ledger.change(taskId, stopping.value("task").toObject().value("revision").toInteger(),
+                          {.state = "cancelled", .reason = "fixture", .cleanupConfirmed = true});
+        QVERIFY2(cancelled.value("ok").toBool(),
+                 qPrintable(cancelled.value("error_message").toString()));
 
         auto start = command("session.start_turn");
         start.insert("session_id", session.id);
