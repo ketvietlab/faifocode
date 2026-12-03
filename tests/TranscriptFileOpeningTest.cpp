@@ -376,7 +376,7 @@ class TranscriptFileOpeningTest final : public QObject {
         manager->selectConversation(agent->activePath(), conversation);
         QTRY_COMPARE(manager->activeConversationId(agent->activePath()), conversation);
 
-        agent->openRelativeFile(notesPath + ":2");
+        agent->openRelativeFile("../notes.md:2");
         ket::Dialog* preview = nullptr;
         QTRY_VERIFY((preview = window.findChild<ket::Dialog*>("transcriptFilePreview")));
         auto* editor = preview->findChild<QTextEdit*>();

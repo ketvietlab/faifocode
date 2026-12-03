@@ -82,7 +82,7 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
     }
     const QString canonical = normalizedPath(path);
     if (!transcriptPathInWorktree(canonical, executionRoot)) {
-        previewRecordedTranscriptFile(path, locationMatch.captured(2).toInt(),
+        previewRecordedTranscriptFile(QDir::cleanPath(path), locationMatch.captured(2).toInt(),
                                       !diff && transcriptFileAction(canonical) ==
                                                    TranscriptFileAction::View);
         return;
