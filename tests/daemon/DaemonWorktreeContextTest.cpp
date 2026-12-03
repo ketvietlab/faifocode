@@ -552,9 +552,9 @@ class DaemonWorktreeContextTest final : public QObject {
     void fileOutsideTurnWorktreeResolvesOnlyFromRecordedEvent() {
         Fixture f;
         QVERIFY(f.initialize());
-        const auto foreign = f.directory.filePath("foreign");
+        QVERIFY(f.journal->recordSessionContext(f.journal->sessions().first()));
+        const auto foreign = QFileInfo(f.directory.path()).canonicalFilePath() + "/foreign";
         QVERIFY(QDir().mkpath(foreign));
-        QVERIFY(git(foreign, {"init", "-q"}));
         for (const auto& root : {f.b, foreign}) {
             const auto path = root + "/source.swift";
             QFile file(path);
@@ -563,16 +563,20 @@ class DaemonWorktreeContextTest final : public QObject {
             file.close();
             for (const auto& item :
                  {QJsonObject{{"type", "fileChange"},
+                              {"status", "completed"},
                               {"changes", QJsonArray{QJsonObject{{"path", path}}}}},
-                  QJsonObject{{"type", "mcpToolCall"}, {"tool", "Read"}, {"path", path}}}) {
+                  QJsonObject{{"type", "dynamicToolCall"},
+                              {"status", "completed"},
+                              {"tool", "Read"},
+                              {"arguments", QJsonObject{{"file_path", path}}}}}) {
                 const auto cursor = f.journal->appendEvent(
                     "conversation", 1, "item.completed", {{"context_revision", 1}, {"item", item}});
                 const auto result = f.call("session.resource.resolve", "outside",
                                            {{"event_cursor", cursor}, {"path", path}});
                 QVERIFY(result.value("ok").toBool());
-                QCOMPARE(result.value("worktree_path").toString(),
-                         QFileInfo(root).canonicalFilePath());
+                QCOMPARE(result.value("worktree_path").toString(), f.a);
                 QCOMPARE(result.value("path").toString(), "source.swift");
+                QCOMPARE(result.value("external_file").toString(), path);
                 QVERIFY(!f.call("session.resource.resolve", "forged",
                                 {{"event_cursor", cursor}, {"path", root + "/secret.txt"}})
                              .value("ok")
@@ -580,6 +584,71 @@ class DaemonWorktreeContextTest final : public QObject {
             }
         }
         QCOMPARE(f.journal->sessions().first().worktreePath, f.a);
+    }
+
+    void filePreviewRequiresSuccessfulAccessInSameConversation() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        auto other = f.journal->sessions().first();
+        other.id = "other";
+        QVERIFY(f.journal->upsertSession(other));
+        const QDir outside(QFileInfo(f.directory.path()).canonicalFilePath());
+        const auto source = outside.filePath("notes.txt");
+        const auto secret = outside.filePath("different.txt");
+        for (const auto& path : {source, secret}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("preview\n"), 8);
+        }
+        auto readEvent = [](const QString& path, const QString& status) {
+            return QJsonObject{
+                {"context_revision", 1},
+                {"item", QJsonObject{{"type", "dynamicToolCall"},
+                                     {"tool", "Read"},
+                                     {"status", status},
+                                     {"arguments", QJsonObject{{"file_path", path}}}}}};
+        };
+        QVERIFY(f.journal->appendEvent("other", 1, "item.completed",
+                                       readEvent(secret, "completed")) > 0);
+        QVERIFY(f.journal->appendEvent("conversation", 1, "item.started",
+                                       readEvent(secret, "inProgress")) > 0);
+        QVERIFY(f.journal->appendEvent("conversation", 1, "item.completed",
+                                       readEvent(secret, "failed")) > 0);
+        QVERIFY(f.journal->appendEvent("conversation", 1, "item.completed",
+                                       readEvent(source, "completed")) > 0);
+        const auto traversal = outside.filePath("repo/../different.txt");
+        QVERIFY(f.journal->appendEvent("conversation", 1, "item.completed",
+                                       readEvent(traversal, "completed")) > 0);
+        QStringList refused{secret, traversal};
+#ifdef Q_OS_UNIX
+        const auto alias = outside.filePath("alias.txt");
+        QVERIFY(QFile::link(secret, alias));
+        QVERIFY(f.journal->appendEvent("conversation", 1, "item.completed",
+                                       readEvent(alias, "completed")) > 0);
+        refused.append(alias);
+#endif
+        auto requestRead = [&](const QString& path, auto callback) {
+            f.host->handleCommandDeferred(
+                request("session.resource.read", "preview", {{"path", path}}),
+                "isolated-context-test", std::move(callback));
+        };
+        for (const auto& path : refused) {
+            QJsonObject result;
+            requestRead(path, [&](const auto& reply) { result = reply; });
+            QCOMPARE(result.value("error_code").toString(), "resource_context_unknown");
+            QVERIFY(!result.contains("content"));
+        }
+        QJsonObject result;
+        requestRead(source, [&](const auto& reply) { result = reply; });
+        QTRY_VERIFY(!result.isEmpty());
+        QVERIFY(result.value("ok").toBool());
+        QCOMPARE(result.value("content").toString(), "preview\n");
+        QVERIFY(!f.call("session.resource.write", "write", {{"path", source}, {"content", "new"}})
+                     .value("ok")
+                     .toBool());
+        QFile unchanged(source);
+        QVERIFY(unchanged.open(QIODevice::ReadOnly));
+        QCOMPARE(unchanged.readAll(), "preview\n");
     }
 
     void markdownLinksResolveRecordedCheckoutAfterSwitch() {
@@ -604,11 +673,22 @@ class DaemonWorktreeContextTest final : public QObject {
             {{"context_revision", 1},
              {"resource_provenance", "unknown"},
              {"item", QJsonObject{{"type", "agentMessage"}, {"text", text}}}});
+        QVERIFY(!f.call("session.resource.resolve", "reply-only",
+                        {{"event_cursor", cursor}, {"path", foreignPath}})
+                     .value("ok")
+                     .toBool());
+        QVERIFY(f.journal->appendEvent(
+                    "conversation", 1, "item.completed",
+                    {{"item", QJsonObject{{"type", "fileChange"},
+                                          {"status", "completed"},
+                                          {"changes",
+                                           QJsonArray{QJsonObject{{"path", foreignPath}}}}}}}) > 0);
         QVERIFY(f.move(f.b, 1, "switch-for-link").value("ok").toBool());
         const auto resolved = f.call("session.resource.resolve", "reply-link",
                                      {{"event_cursor", cursor}, {"path", foreignPath}});
         QVERIFY(resolved.value("ok").toBool());
-        QCOMPARE(resolved.value("worktree_path").toString(), f.b);
+        QCOMPARE(resolved.value("worktree_path").toString(), f.a);
+        QCOMPARE(resolved.value("external_file").toString(), foreignPath);
         QCOMPARE(resolved.value("path").toString(), "report with spaces.md");
         const auto relative = f.call("session.resource.resolve", "relative-link",
                                      {{"event_cursor", cursor}, {"path", "README.md"}});

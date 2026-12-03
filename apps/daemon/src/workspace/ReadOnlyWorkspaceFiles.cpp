@@ -26,6 +26,10 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#elif defined(Q_OS_WIN)
+#include <QtCore/qt_windows.h>
+#include <fcntl.h>
+#include <io.h>
 #endif
 
 namespace ketplus::daemon {
@@ -147,6 +151,25 @@ bool textContent(const QByteArray& data) {
     QStringDecoder decoder(QStringDecoder::Utf8);
     (void)decoder(data);
     return !decoder.hasError();
+}
+
+QJsonObject readTextFile(QFile& source, qint64 size, const QString& path) {
+    constexpr auto maximum = ReadOnlyWorkspaceFiles::maximumFileBytes;
+    if (size > maximum)
+        return failure(QStringLiteral("oversized"));
+    const QByteArray data = source.read(maximum + 1);
+    if (source.error() != QFileDevice::NoError)
+        return failure(QStringLiteral("unavailable"));
+    if (data.size() > maximum)
+        return failure(QStringLiteral("oversized"));
+    if (!textContent(data))
+        return failure(QStringLiteral("binary"));
+    return {
+        {QStringLiteral("path"), path},
+        {QStringLiteral("content"), QString::fromUtf8(data)},
+        {QStringLiteral("byte_count"), data.size()},
+        {QStringLiteral("digest_sha256"),
+         QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())}};
 }
 
 QString relativeClean(const QString& value) {
@@ -673,20 +696,94 @@ QJsonObject ReadOnlyWorkspaceFiles::file(const QJsonObject& request) const {
     case OpenResult::Failed:
         return failure(QStringLiteral("permission_denied"));
     }
-    if (size > maximumFileBytes)
-        return failure(QStringLiteral("oversized"));
-    const QByteArray data = source.read(maximumFileBytes + 1);
-    if (data.size() > maximumFileBytes)
-        return failure(QStringLiteral("oversized"));
-    if (!textContent(data))
-        return failure(QStringLiteral("binary"));
-    QJsonObject result{
-        {QStringLiteral("path"), request.value(QStringLiteral("path"))},
-        {QStringLiteral("content"), QString::fromUtf8(data)},
-        {QStringLiteral("byte_count"), data.size()},
-        {QStringLiteral("digest_sha256"),
-         QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())}};
+    QJsonObject result = readTextFile(source, size, request.value("path").toString());
+    if (result.contains("error_code"))
+        return result;
     (void)finishRevision(expected, &result);
+    return result;
+}
+
+bool ReadOnlyWorkspaceFiles::isRecordedFilePath(const QString& path) {
+    if (path.isEmpty() || path.size() > 4096 || !QDir::isAbsolutePath(path) ||
+        path.startsWith("//") || path.contains(u'\\') || path.contains(u'\0') ||
+        QDir::cleanPath(path) != path || workspace_exposure::isSecretPath(path))
+        return false;
+    const auto segments = path.split(u'/', Qt::SkipEmptyParts);
+    if (std::any_of(segments.cbegin(), segments.cend(), isGitSegment))
+        return false;
+#if defined(Q_OS_WIN)
+    // Accept only drive paths, with no device namespace, alternate stream, or Win32 alias.
+    static const QRegularExpression drive(QStringLiteral("^[A-Za-z]:/[^:]+$"));
+    if (!drive.match(path).hasMatch() ||
+        std::any_of(segments.cbegin(), segments.cend(), [](const QString& segment) {
+            return segment.endsWith(u'.') || segment.endsWith(u' ');
+        }))
+        return false;
+    constexpr auto sensitivity = Qt::CaseInsensitive;
+#else
+    constexpr auto sensitivity = Qt::CaseSensitive;
+#endif
+    const QFileInfo info(path);
+    return info.isFile() && info.canonicalFilePath().compare(path, sensitivity) == 0;
+}
+
+QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path) {
+    if (!isRecordedFilePath(path))
+        return failure(QStringLiteral("resource_context_unknown"));
+    const QFileInfo info(path);
+    // Retain the workspace ignore and secret rules for files in another checkout.
+    for (QDir folder(info.absolutePath());;) {
+        if (QFileInfo::exists(folder.filePath(".git"))) {
+            const ReadOnlyWorkspaceFiles workspace({.rootPath = folder.absolutePath()});
+            if (const auto denied = workspace.exposureError(folder.relativeFilePath(path));
+                !denied.isEmpty())
+                return failure(denied);
+            break;
+        }
+        if (!folder.cdUp())
+            break;
+    }
+    QFile source;
+    qint64 size = 0;
+#if defined(Q_OS_UNIX)
+    // Start at the filesystem root so every component is opened without following links.
+    if (openBeneath(QStringLiteral("/"), path.mid(1), &source, &size) != OpenResult::Opened)
+        return failure(QStringLiteral("permission_denied"));
+#elif defined(Q_OS_WIN)
+    const QString native = QDir::toNativeSeparators(path);
+    const HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()), GENERIC_READ,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                      FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return failure(QStringLiteral("permission_denied"));
+    wchar_t finalPath[4096];
+    BY_HANDLE_FILE_INFORMATION facts{};
+    const DWORD length = GetFinalPathNameByHandleW(handle, finalPath, std::size(finalPath),
+                                                   FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    const QString expected = QStringLiteral("\\\\?\\") + native;
+    if (length == 0 || length >= std::size(finalPath) ||
+        QString::fromWCharArray(finalPath, length).compare(expected, Qt::CaseInsensitive) != 0 ||
+        GetFileType(handle) != FILE_TYPE_DISK || !GetFileInformationByHandle(handle, &facts) ||
+        (facts.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+        CloseHandle(handle);
+        return failure(QStringLiteral("permission_denied"));
+    }
+    const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);
+    if (fd < 0) {
+        CloseHandle(handle);
+        return failure(QStringLiteral("permission_denied"));
+    }
+    if (!source.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        _close(fd);
+        return failure(QStringLiteral("permission_denied"));
+    }
+    size = source.size();
+#else
+    return failure(QStringLiteral("unavailable"));
+#endif
+    auto result = readTextFile(source, size, info.fileName());
+    if (!result.contains("error_code"))
+        result.insert("ok", true);
     return result;
 }
 

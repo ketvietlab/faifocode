@@ -238,21 +238,16 @@ class TranscriptFileOpeningTest final : public QObject {
         QCOMPARE(opened_.size(), names.size());
         QVERIFY(window.statusBar()->currentMessage().startsWith("File not found:"));
 
-        // A viewer type outside the worktree asks first.
-        answerNextQuestion(QMessageBox::Cancel);
+        // An outside path without conversation evidence never reaches the OS viewer.
         agent->openRelativeFile(outsideImage);
         QCOMPARE(opened_.size(), names.size());
-        answerNextQuestion(QMessageBox::Open);
-        agent->openRelativeFile(outsideImage);
-        QCOMPARE(opened_.size(), names.size() + 1);
-        QCOMPARE(opened_.last().toLocalFile(), outsideImage);
 
         // Other schemes ask with the full URL; a network file location is refused outright.
         answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile("smb://attacker.example/share");
         answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile("zoommtg:join?confno=1");
-        QCOMPARE(opened_.size(), names.size() + 1);
+        QCOMPARE(opened_.size(), names.size());
         answerNextQuestion(QMessageBox::Open);
         agent->openRelativeFile("zoommtg:join?confno=1");
         QCOMPARE(opened_.last().scheme(), QStringLiteral("zoommtg"));
@@ -269,11 +264,8 @@ class TranscriptFileOpeningTest final : public QObject {
         agent->setActivePath(root.path());
         agent->setExecutionBranch("linked", QFileInfo(outside.path()).canonicalFilePath(), 2);
         const qsizetype beforeLinked = opened_.size();
-        // Answered so a wrong boundary fails the count instead of waiting on the dialog.
-        answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile(outsideImage);
         QCOMPARE(opened_.size(), beforeLinked + 1);
-        answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile(QUrl::fromLocalFile(root.filePath("ảnh #1.png")).toString());
         QCOMPARE(opened_.size(), beforeLinked + 1);
     }

@@ -383,14 +383,18 @@ class WorktreeContextRelayTest final : public QObject {
         QTest::newRow("unknown-context") << 99 << "resource_context_unknown";
         QTest::newRow("event-provenance") << 3 << "ok";
         QTest::newRow("forged-event-provenance") << 4 << "resource_context_unknown";
+        QTest::newRow("recorded-external-file") << 5 << "ok";
+        QTest::newRow("external-file-path-substitution") << 6 << "scope_forbidden";
+        QTest::newRow("external-file-write") << 7 << "scope_forbidden";
     }
 
     void explicitHistoricalContextReadsOriginalRoot() {
         QFETCH(int, context);
         QFETCH(QString, expected);
         QTemporaryDir directory;
-        const auto a = directory.filePath("a");
-        const auto b = directory.filePath("b");
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const auto a = root.filePath("a");
+        const auto b = root.filePath("b");
         QVERIFY(QDir().mkpath(a));
         QVERIFY(QDir().mkpath(b));
         QCOMPARE(QProcess::execute("git", {"-C", a, "init", "-q"}), 0);
@@ -430,29 +434,38 @@ class WorktreeContextRelayTest final : public QObject {
         };
         const WorkspaceFileScope scope{"owner",          "workspace-synthetic", "machine-synthetic",
                                        id("repository"), id("worktree"),        a};
-        const QJsonObject command{{"id", "context-files"},
-                                  {"sessionId", session.id},
-                                  {"sessionGeneration", 1},
-                                  {"kind", "workspace.files.file"},
-                                  {"attempt", 1},
-                                  {"claimToken", "synthetic-claim"},
-                                  {"ownerSubjectId", "owner"},
-                                  {"workspaceId", scope.workspaceId},
-                                  {"machineId", scope.machineId},
-                                  {"repositoryId", scope.repositoryId},
-                                  {"worktreeId", scope.worktreeId},
-                                  {"workspaceRevision", ReadOnlyWorkspaceFiles(scope).revision()}};
+        const QJsonObject command{
+            {"id", "context-files"},
+            {"sessionId", session.id},
+            {"sessionGeneration", 1},
+            {"kind", context == 7 ? "workspace.files.write" : "workspace.files.file"},
+            {"attempt", 1},
+            {"claimToken", "synthetic-claim"},
+            {"ownerSubjectId", "owner"},
+            {"workspaceId", scope.workspaceId},
+            {"machineId", scope.machineId},
+            {"repositoryId", scope.repositoryId},
+            {"worktreeId", scope.worktreeId},
+            {"workspaceRevision", ReadOnlyWorkspaceFiles(scope).revision()}};
         QJsonObject payload{{"path", "source.txt"}, {"resource_context_revision", context}};
-        if (context == 3 || context == 4) {
-            const auto cursor = journal.appendEvent(
-                session.id, 1, "item.completed",
-                {{"context_revision", context},
-                 {"item",
-                  QJsonObject{{"type", "fileChange"},
-                              {"changes", QJsonArray{QJsonObject{{"path", file.fileName()}}}}}}});
+        if (context >= 3 && context <= 7) {
+            QFile outside(root.filePath("copied-notes.txt"));
+            QVERIFY(outside.open(QIODevice::WriteOnly));
+            QCOMPARE(outside.write("external fixture"), 16);
+            outside.close();
+            const auto sourcePath = context <= 4 ? file.fileName() : outside.fileName();
+            const QJsonObject change{{"path", sourcePath}};
+            const QJsonObject item{
+                {"type", "fileChange"}, {"status", "completed"}, {"changes", QJsonArray{change}}};
+            const auto cursor = journal.appendEvent(session.id, 1, "item.completed",
+                                                    {{"context_revision", 1}, {"item", item}});
+            payload.insert("resource_context_revision", 1);
             payload.insert("resource_event_cursor", cursor);
-            payload.insert("resource_source_path",
-                           context == 3 ? file.fileName() : a + "/secret.txt");
+            payload.insert("resource_source_path", context == 4 ? a + "/secret.txt" : sourcePath);
+            if (context == 5 || context == 7)
+                payload.insert("path", "copied-notes.txt");
+            if (context == 7)
+                payload.insert("content", "modified");
         }
         Access::workspaceFiles(client, command, payload);
         QTRY_VERIFY_WITH_TIMEOUT(!server.body.isEmpty(), 3000);
@@ -460,6 +473,12 @@ class WorktreeContextRelayTest final : public QObject {
         QCOMPARE(ack.value("resultCode").toString(), expected);
         QVERIFY(!ack.value("encryptedResult").toObject().isEmpty());
         QVERIFY(!server.body.contains("original A"));
+        QVERIFY(!server.body.contains("external fixture"));
+        if (context == 7) {
+            QFile outside(root.filePath("copied-notes.txt"));
+            QVERIFY(outside.open(QIODevice::ReadOnly));
+            QCOMPARE(outside.readAll(), "external fixture");
+        }
     }
 
     void switchedConversationRejectsLegacyFilesBeforeResolvingTheirPath_data() {

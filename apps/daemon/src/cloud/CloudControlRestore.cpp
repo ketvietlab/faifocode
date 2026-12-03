@@ -57,6 +57,8 @@ void CloudControlClient::executeWorkspaceFiles(const QJsonObject& command,
         return;
     }
     QString resourceRoot = match == sessions.cend() ? QString{} : match->worktreePath;
+    QString externalFile;
+    const QString kind = command.value(QStringLiteral("kind")).toString();
     if (payload.contains("resource_event_cursor") || payload.contains("resource_source_path")) {
         const auto resolved = host_->handleCommand(
             {{"protocol_version", 0},
@@ -75,6 +77,13 @@ void CloudControlClient::executeWorkspaceFiles(const QJsonObject& command,
             return;
         }
         resourceRoot = resolved.value("worktree_path").toString();
+        externalFile = resolved.value("external_file").toString();
+        if (!externalFile.isEmpty() && (kind != QStringLiteral("workspace.files.file") ||
+                                        payload.value("path") != resolved.value("path") ||
+                                        command.value("workspaceRevision").toString().isEmpty())) {
+            acknowledgeCommand(command, {{"ok", false}, {"error_code", "scope_forbidden"}});
+            return;
+        }
     } else if (!requestedContext.isUndefined()) {
         resourceRoot.clear();
         const qint64 revision = requestedContext.toInteger(-1);
@@ -129,7 +138,6 @@ void CloudControlClient::executeWorkspaceFiles(const QJsonObject& command,
     request.insert(QStringLiteral("repository_id"), scope.repositoryId);
     request.insert(QStringLiteral("worktree_id"), scope.worktreeId);
     request.insert(QStringLiteral("revision"), command.value(QStringLiteral("workspaceRevision")));
-    const QString kind = command.value(QStringLiteral("kind")).toString();
     // The relay only lists the revision this daemon last published, which trails the worktree
     // by up to a heartbeat while an agent edits it. A revision published recently for this
     // session is served as the worktree is now instead of failing as stale; any other one is
@@ -140,11 +148,20 @@ void CloudControlClient::executeWorkspaceFiles(const QJsonObject& command,
             : ReadOnlyWorkspaceFiles::RevisionFence::Live;
     const QPointer<CloudControlClient> guard(this);
     const qint64 resourceContextRevision = requestedContext.toInteger(0);
-    workspaceFilesPool_.start([guard, command, request, scope, kind, fence,
+    workspaceFilesPool_.start([guard, command, request, scope, kind, fence, externalFile,
                                resourceContextRevision]() {
         ReadOnlyWorkspaceFiles files(scope, fence);
         QJsonObject result;
-        if (kind == QStringLiteral("workspace.files.tree"))
+        if (!externalFile.isEmpty()) {
+            const auto revision = request.value("revision").toString();
+            if (fence == ReadOnlyWorkspaceFiles::RevisionFence::Live &&
+                files.revision() != revision)
+                result = {{"ok", false}, {"error_code", "stale_revision"}};
+            else
+                result = ReadOnlyWorkspaceFiles::readRecordedFile(externalFile);
+            if (result.value("ok").toBool())
+                result.insert("revision", revision);
+        } else if (kind == QStringLiteral("workspace.files.tree"))
             result = files.tree(request);
         else if (kind == QStringLiteral("workspace.files.search"))
             result = files.search(request);
@@ -160,7 +177,7 @@ void CloudControlClient::executeWorkspaceFiles(const QJsonObject& command,
         guard->workspaceFilesPending_.fetch_sub(1);
         QMetaObject::invokeMethod(
             guard,
-            [guard, command, result, scope, request, resourceContextRevision]() {
+            [guard, command, result, scope, request, externalFile, resourceContextRevision]() {
                 if (!guard)
                     return;
                 const auto current = guard->journal_->sessions();
@@ -201,7 +218,8 @@ void CloudControlClient::executeWorkspaceFiles(const QJsonObject& command,
                         known = verified.value("ok").toBool() &&
                                 verified.value("resource_context_revision").toInteger() ==
                                     resourceContextRevision &&
-                                verified.value("worktree_path").toString() == scope.rootPath;
+                                verified.value("worktree_path").toString() == scope.rootPath &&
+                                verified.value("external_file").toString() == externalFile;
                     }
                     if (!known) {
                         guard->acknowledgeCommand(

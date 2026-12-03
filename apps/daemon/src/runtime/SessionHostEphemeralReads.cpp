@@ -79,6 +79,32 @@ void SessionHost::mediaReadDeferred(const QJsonObject& request, CommandCallback 
                    std::move(done));
 }
 
+void SessionHost::recordedFileReadDeferred(const QJsonObject& request, CommandCallback done) {
+    Session* session = nullptr;
+    if (const auto failure = checkedSession(request, &session); !failure.isEmpty()) {
+        done(failure);
+        return;
+    }
+    const auto path = request.value("payload").toObject().value("path").toString();
+    if (!ReadOnlyWorkspaceFiles::isRecordedFilePath(path) ||
+        !journal_->recordsCompletedFileAccess(session->stored.id, session->stored.generation,
+                                              path)) {
+        done({{"ok", false},
+              {"error_code", "resource_context_unknown"},
+              {"error_message", "The conversation has no verified access to this file."}});
+        return;
+    }
+    startMediaRead([path] { return ReadOnlyWorkspaceFiles::readRecordedFile(path); },
+                   [this, done = std::move(done), id = session->stored.id,
+                    generation = session->stored.generation](const QJsonObject& result) {
+                       const auto current = sessions_.constFind(id);
+                       if (current == sessions_.cend() || current->stored.generation != generation)
+                           done({{"ok", false}, {"error_code", "session_generation_mismatch"}});
+                       else
+                           done(result);
+                   });
+}
+
 void SessionHost::startMediaRead(std::function<QJsonObject()> work, CommandCallback done) {
     // Beyond the queue the caller gets busy at once; waiting decodes would only hold more
     // memory.

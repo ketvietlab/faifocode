@@ -329,6 +329,8 @@ bool LocalJournal::migrateTranscriptSchema() {
                       QStringLiteral("INTEGER NOT NULL DEFAULT 0")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("last_turn_started_at"),
                       QStringLiteral("TEXT NOT NULL DEFAULT ''")) ||
+        !ensureColumn(QStringLiteral("sessions"), QStringLiteral("inherited_resource_cursor"),
+                      QStringLiteral("INTEGER NOT NULL DEFAULT 0")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("archived_at"),
                       QStringLiteral("TEXT NOT NULL DEFAULT ''")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("tags"),

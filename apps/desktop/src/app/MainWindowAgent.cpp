@@ -337,17 +337,9 @@ void MainWindow::ensureAgentWorkspace() {
             }
         });
     connect(agentWorkspace_, &AgentWorkspaceView::fileOpenRequested, this,
-            &MainWindow::openTranscriptLink);
+            [this](const QString& link) { openTranscriptLink(link, false); });
     connect(agentWorkspace_, &AgentWorkspaceView::fileDiffRequested, this,
-            [this](const QString& relativePath) {
-                const QString path = agentWorkspace_->absoluteFilePath(relativePath);
-                if (!QFileInfo(path).isFile()) {
-                    statusBar()->showMessage(QStringLiteral("File not found: %1").arg(relativePath),
-                                             3000);
-                    return;
-                }
-                openTranscriptFile(path, true);
-            });
+            [this](const QString& link) { openTranscriptLink(link, true); });
     connect(agentWorkspace_, &AgentWorkspaceView::modelsRequested, agentManager_,
             [this] { agentManager_->loadModels(); });
     connect(agentManager_, &AgentSessionManager::modelsLoaded, agentWorkspace_,

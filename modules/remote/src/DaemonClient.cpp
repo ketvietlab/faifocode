@@ -60,6 +60,7 @@ bool replaysAfterDisconnect(const QString& type) {
                                           QStringLiteral("session.configuration.read"),
                                           QStringLiteral("session.worktrees"),
                                           QStringLiteral("session.resource.resolve"),
+                                          QStringLiteral("session.resource.read"),
                                           QStringLiteral("session.output.read"),
                                           QStringLiteral("session.media.read"),
                                           QStringLiteral("session.task.output"),

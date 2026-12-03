@@ -63,6 +63,10 @@ class ReadOnlyWorkspaceFiles final {
     [[nodiscard]] QJsonObject search(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject file(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject diff(const QJsonObject& request) const;
+    // Exact absolute path from a successfully completed file operation in this conversation.
+    // The caller supplies the authorization; these methods reject aliases and unsafe files.
+    [[nodiscard]] static bool isRecordedFilePath(const QString& absolutePath);
+    [[nodiscard]] static QJsonObject readRecordedFile(const QString& absolutePath);
     // The bytes of one image beneath the root, for a phone that opened it from the file tree.
     // Not revision-fenced: an image is shown as it is on disk now, and the reply is a preview,
     // never a basis for an edit. Needs only scope.rootPath. Returns an error code, or empty.

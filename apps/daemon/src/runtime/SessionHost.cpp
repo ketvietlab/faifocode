@@ -1951,6 +1951,10 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         mediaReadDeferred(request, std::move(done));
         return;
     }
+    if (request.value("message_type") == "session.resource.read" && localClient(clientId)) {
+        recordedFileReadDeferred(request, std::move(done));
+        return;
+    }
     if (request.value(QStringLiteral("message_type")).toString() ==
         QStringLiteral("session.worktrees")) {
         sessionWorktreesDeferred(request, clientId, std::move(done));

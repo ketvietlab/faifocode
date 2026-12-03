@@ -193,6 +193,66 @@ QJsonArray LocalJournal::sessionContexts(const QString& sessionId, qint64 genera
     return result;
 }
 
+bool LocalJournal::recordsCompletedFileAccess(const QString& sessionId, qint64 generation,
+                                              const QString& absolutePath) const {
+    QSqlQuery query(database_);
+    // Inspect structured, successful tool events only. An assistant message or a command's
+    // free-form text can name any file and provides no evidence of access.
+    query.prepare(QStringLiteral(R"sql(
+        WITH inherited AS (
+            SELECT max(
+                inherited_resource_cursor,
+                coalesce((SELECT max(cursor) FROM replay_events
+                          WHERE session_id = :session AND generation = :generation
+                            AND event_type = 'session.forked'), 0)
+            ) AS cursor
+            FROM sessions WHERE id = :session AND generation = :generation
+        ), items AS (
+            SELECT payload -> '$.item' AS item
+            FROM replay_events
+            WHERE session_id = :session AND generation = :generation
+              AND event_type = 'item.completed' AND json_valid(payload)
+              AND cursor > (SELECT cursor FROM inherited)
+        )
+        SELECT 1 FROM items
+        WHERE json_extract(item, '$.status') = 'completed'
+          AND (
+            (json_extract(item, '$.type') = 'fileChange'
+             AND EXISTS (
+                 SELECT 1 FROM json_each(item, '$.changes') AS change
+                 WHERE (CASE WHEN change.type = 'object' THEN
+                              json_extract(change.value, '$.path') END) = :path))
+            OR
+            (json_extract(item, '$.type') IN ('dynamicToolCall', 'mcpToolCall')
+             AND lower(coalesce(json_extract(item, '$.tool'), json_extract(item, '$.name')))
+                 IN ('read', 'read_file', 'write', 'write_file', 'edit', 'edit_file',
+                     'multiedit', 'notebookedit')
+             AND coalesce(json_extract(item, '$.result.isError'), 0) = 0
+             AND :path IN (json_extract(item, '$.path'),
+                           json_extract(item, '$.arguments.path'),
+                           json_extract(item, '$.arguments.file_path'),
+                           json_extract(item, '$.arguments.notebook_path')))
+            OR
+            (json_extract(item, '$.type') = 'commandExecution'
+             AND json_extract(item, '$.exitCode') = 0
+             AND json_array_length(item, '$.commandActions') = 1
+             AND json_extract(item, '$.commandActions[0].type') = 'read'
+             AND :path IN (json_extract(item, '$.commandActions[0].path'),
+                           rtrim(json_extract(item, '$.cwd'), '/') || '/' ||
+                           json_extract(item, '$.commandActions[0].path')))
+          )
+        LIMIT 1
+    )sql"));
+    query.bindValue(QStringLiteral(":session"), sessionId);
+    query.bindValue(QStringLiteral(":generation"), generation);
+    query.bindValue(QStringLiteral(":path"), absolutePath);
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return query.next();
+}
+
 qint64 LocalJournal::switchSessionWorktree(const StoredSession& previous, const QString& target,
                                            const QString& messageId, const QJsonObject& result,
                                            QString* error) {
