@@ -32,12 +32,11 @@ Item {
     // window and New conversation (the sidebar and the menus have both). Each step is measured
     // from implicit widths, so hiding an item cannot feed back into its own test.
     readonly property real gap: titleRow.spacing
-    readonly property real statusWidth: Math.min(conversationStatusBadge.Layout.preferredWidth, conversationStatusBadge.Layout.maximumWidth)
     readonly property real numberWidth: conversationNumber.number.length > 0 ? conversationNumber.implicitWidth + gap : 0
-    readonly property real fixedWidth: numberWidth + Math.min(conversationTitle.implicitWidth, maximumTitleWidth) + gap + statusWidth + gap + (scopeChip.visible ? scopeChip.fullWidth + gap : 0)
+    readonly property real fixedWidth: numberWidth + Math.min(conversationTitle.implicitWidth, maximumTitleWidth) + gap + (scopeChip.visible ? scopeChip.fullWidth + gap : 0)
     readonly property real minimumTitle: KetTheme.px(80, KetTheme.zoom)
     // What the row needs besides the worktree with the title at its minimum.
-    readonly property real narrowWidth: numberWidth + minimumTitle + gap + statusWidth + gap + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + slack
+    readonly property real narrowWidth: numberWidth + minimumTitle + gap + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + slack
     readonly property bool fullWorktree: titleRow.width >= narrowWidth + Math.min(scopeChip.fullWidth, minimumTitle) + gap
     readonly property bool showNumber: titleRow.width >= narrowWidth + scopeChip.iconWidth + gap
     // The row layout rounds every item to whole pixels, so a fit needs that much to spare.
@@ -46,7 +45,7 @@ Item {
     readonly property bool showRole: teamRole !== null && (!reviewerButton.visible || fullReviewer) && titleRow.width >= fixedWidth + (reviewerButton.visible ? reviewerProbe.implicitWidth + gap : 0) + roleChip.implicitWidth + gap + slack
     readonly property int actionCount: (agentHost.compactMode ? 0 : 1) + (agentHost.compactWindow ? 0 : 1) + (agentHost.compactMode || agentHost.compactWindow ? 0 : 4)
     readonly property real fullActionsWidth: actionCount * atlasButton.implicitWidth + Math.max(0, actionCount - 1) * headerActions.spacing
-    readonly property bool globalActions: agentHost.compactWindow || width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= statusWidth + (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + 2 * gap
+    readonly property bool globalActions: agentHost.compactWindow || width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + gap
     // "Claude · Opus 5.5": the provider and its default model, when the catalog has it.
     function reviewerTitle(provider, title) {
         for (let model of agentHost.models)
@@ -56,7 +55,7 @@ Item {
     }
     readonly property string scopeLabel: (agentHost.repositoryName || "Repository") + " · " + scopeBranch
 
-    // One compact row: title, status and a muted scope chip on the left, icon actions right.
+    // One compact row: title and worktree scope on the left, icon actions on the right.
     RowLayout {
         id: titleRow
         anchors.left: parent.left
@@ -89,9 +88,8 @@ Item {
         Text {
             id: conversationTitle
             objectName: "conversationTitle"
-            // Long handoff titles must not push the status badge and scope chip away.
             // Everything else at its narrowest, each with its spacing; the trailing filler adds one more.
-            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - Math.min(conversationStatusBadge.Layout.preferredWidth, conversationStatusBadge.Layout.maximumWidth) - titleRow.spacing - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - (reviewerButton.visible ? reviewerButton.implicitWidth + titleRow.spacing : 0) - (conversationNumber.visible ? conversationNumber.implicitWidth + titleRow.spacing : 0) - (roleChip.visible ? roleChip.implicitWidth + titleRow.spacing : 0) - titleRow.spacing))
+            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - (reviewerButton.visible ? reviewerButton.implicitWidth + titleRow.spacing : 0) - (conversationNumber.visible ? conversationNumber.implicitWidth + titleRow.spacing : 0) - (roleChip.visible ? roleChip.implicitWidth + titleRow.spacing : 0) - titleRow.spacing))
             text: agentHost.sessionTitle
             color: KetTheme.t.textMain
             elide: Text.ElideRight
@@ -100,71 +98,6 @@ Item {
             font.weight: Font.Medium
             Accessible.role: Accessible.Heading
             Accessible.name: text
-        }
-        Rectangle {
-            id: conversationStatusBadge
-            objectName: "conversationStatusBadge"
-            // The mock's KetBadge: the conversation's status in the kit's words and tone, read
-            // from the same facts as its sidebar row. Long statuses still elide.
-            // #125: a finished turn that asks the user to decide reads "Waiting for you" (Info).
-            readonly property bool awaiting: !agentHost.sessionRunning && header.selectedConversation.awaitingReply === true
-            readonly property string sessionText: String(agentHost.sessionStatus || "")
-            readonly property int status: {
-                const conversation = header.selectedConversation
-                const text = String(conversation.status || sessionText).toLowerCase()
-                if (conversation.needsInput === true || text.indexOf("input") >= 0 || text.indexOf("question") >= 0)
-                    return KetTheme.ConversationStatus.NeedsInput
-                if (awaiting)
-                    return KetTheme.ConversationStatus.AwaitingReply
-                if (agentHost.sessionRunning)
-                    return KetTheme.ConversationStatus.Working
-                if (/fail|error|disconnect|missing|not found/.test(text))
-                    return KetTheme.ConversationStatus.Error
-                if ((conversation.liveJobs || 0) > 0)
-                    return KetTheme.ConversationStatus.WaitingOnTask
-                if (text.indexOf("stop") >= 0)
-                    return KetTheme.ConversationStatus.Stopped
-                return conversation.started === true ? KetTheme.ConversationStatus.Completed : KetTheme.ConversationStatus.NotStarted
-            }
-            // A failed reply reads as the kit's "Reply failed"; another fault (a missing worktree,
-            // a lost connection) and a conversation not started yet keep the session's own words.
-            readonly property string label: status === KetTheme.ConversationStatus.Error && /disconnect|missing|not found/.test(String(header.selectedConversation.status || sessionText).toLowerCase())
-                ? sessionText
-                : status === KetTheme.ConversationStatus.NotStarted && sessionText.length > 0 ? sessionText
-                : KetTheme.conversationStatusLabel(status)
-            readonly property int tone: {
-                switch (status) {
-                case KetTheme.ConversationStatus.Completed: return KetTheme.BadgeTone.Success
-                case KetTheme.ConversationStatus.Working: return KetTheme.BadgeTone.Accent
-                case KetTheme.ConversationStatus.NeedsInput: return KetTheme.BadgeTone.Warning
-                case KetTheme.ConversationStatus.AwaitingReply: return KetTheme.BadgeTone.Info
-                case KetTheme.ConversationStatus.WaitingOnTask: return KetTheme.BadgeTone.Info
-                case KetTheme.ConversationStatus.TaskNeedsAttention: return KetTheme.BadgeTone.Warning
-                case KetTheme.ConversationStatus.Error: return KetTheme.BadgeTone.Danger
-                }
-                return KetTheme.BadgeTone.Neutral
-            }
-            readonly property var recipe: KetTheme.badgeRecipe(KetTheme.dark, KetTheme.zoom, tone)
-            Layout.preferredHeight: recipe.height
-            Layout.preferredWidth: statusText.implicitWidth + 2 * recipe.paddingInline
-            Layout.maximumWidth: KetTheme.px(120, KetTheme.zoom)
-            radius: recipe.radius
-            color: recipe.background
-            border.width: 1
-            border.color: recipe.border
-            Text {
-                id: statusText
-                anchors.centerIn: parent
-                width: Math.min(implicitWidth, parent.width - 2 * conversationStatusBadge.recipe.paddingInline)
-                text: conversationStatusBadge.label
-                color: conversationStatusBadge.recipe.text
-                font.family: KetTheme.fontFamily
-                font.pixelSize: conversationStatusBadge.recipe.fontPixels
-                font.weight: conversationStatusBadge.recipe.fontWeight
-                elide: Text.ElideRight
-            }
-            Accessible.role: Accessible.StaticText
-            Accessible.name: statusText.text
         }
         // The mock's worktree KetButton (Secondary, Small): the branch, with the repository in its tooltip.
         Rectangle {

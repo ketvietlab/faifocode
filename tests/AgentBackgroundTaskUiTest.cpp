@@ -71,7 +71,7 @@ void AgentWorkspaceViewTest::managedTaskNeverShowsCleanupToTheUser() {
     QVERIFY(!findVisualItem(root, "resolveTaskCleanup_legacy"));
 }
 
-// ADR 0127: a turn that ended on a live job says so in its header, and the opened job says
+// ADR 0127: a turn that ended on a live job says so in the sidebar, and the opened job says
 // when it was created, its timeout and that the agent continues with its result.
 void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
     ketplus::AgentWorkspaceView view;
@@ -90,10 +90,17 @@ void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
     running.insert("created_at", QDateTime::currentMSecsSinceEpoch() - 194000);
     running.insert("timeout_ms", 30 * 60 * 1000);
     view.setBackgroundTasks({running});
+    view.setProductSidebarVisible(true);
+    view.resize(1000, 820);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
     auto* root = view.quickView()->rootObject();
-    auto* badge = root->findChild<QObject*>("conversationStatusBadge");
-    QVERIFY(badge);
-    QCOMPARE(badge->property("label").toString(), QStringLiteral("Waiting on job"));
+    QVERIFY(root);
+    QQuickItem* conversationRow = nullptr;
+    QTRY_VERIFY((conversationRow = findVisualItem(root, "conversationRow_owner")) &&
+                conversationRow->isVisible());
+    QCOMPARE(conversationRow->property("statusLabel").toString(),
+             QStringLiteral("Waiting on job · Build and verify the background worker"));
 
     view.requestBackgroundTaskOutput("job");
     auto* facts = root->findChild<QQuickItem*>("backgroundTaskFacts");
@@ -106,18 +113,12 @@ void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
     QCOMPARE(names, (QStringList{"Created", "Timeout", "When it ends"}));
     QVERIFY(rows.at(0).toList().value(1).toString().startsWith(QStringLiteral("3m 1")));
     QCOMPARE(rows.at(1).toList().value(1).toString(), QStringLiteral("30m"));
-    // KETPLUS_JOB_WAIT_CAPTURE_DIR saves the header and the opened job, to set beside
+    // KETPLUS_JOB_WAIT_CAPTURE_DIR saves the sidebar and the opened job, to set beside
     // KetPlusMock --screen=workspace/job-running --open=job.
     const auto captures = qEnvironmentVariable("KETPLUS_JOB_WAIT_CAPTURE_DIR");
     const auto capture = [&](const QString& name) {
         if (captures.isEmpty())
             return;
-        if (!view.isVisible()) {
-            view.setProductSidebarVisible(false);
-            view.resize(760, 820);
-            view.show();
-            QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
-        }
         QTest::qWait(100);
         QVERIFY(QDir().mkpath(captures));
         QVERIFY(view.quickView()->grabWindow().save(captures + "/" + name + ".png"));

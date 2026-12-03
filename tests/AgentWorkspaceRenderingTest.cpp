@@ -443,6 +443,30 @@ void AgentWorkspaceViewTest::worktreeHeaderKeepsLabelVisible() {
         QTest::qWait(100);
         QVERIFY(view.quickView()->grabWindow().save(capture));
     }
+
+    auto* header = root->findChild<QQuickItem*>("agentWorkspaceHeader");
+    auto* title = root->findChild<QQuickItem*>("conversationTitle");
+    QVERIFY(header && title);
+    auto& appearance = ket::Appearance::instance();
+    const auto previousMode = appearance.mode();
+    const auto previousZoom = appearance.zoom();
+    const auto restoreAppearance = qScopeGuard([&] {
+        appearance.setMode(previousMode);
+        appearance.setZoom(previousZoom);
+    });
+    const auto titleGap = [&] {
+        return chip->mapToItem(header, QPointF()).x() -
+               title->mapToItem(header, QPointF(title->width(), 0)).x();
+    };
+    for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark,
+                            ket::Appearance::Mode::System}) {
+        appearance.setMode(mode);
+        for (const qreal zoom : {0.9, 1.0, 1.1, 1.25}) {
+            appearance.setZoom(zoom);
+            QTRY_VERIFY(qAbs(titleGap() - qRound(8 * zoom)) <= 1);
+            QVERIFY(!findVisualItem(header, "conversationStatusBadge"));
+        }
+    }
 }
 
 void AgentWorkspaceViewTest::permissionMenuFitsSmallZoomedWorkspace() {
@@ -662,7 +686,7 @@ void AgentWorkspaceViewTest::composerPreview() {
     auto* identity = root->findChild<QQuickItem*>("productIdentity");
     auto* workspaceHeader = root->findChild<QQuickItem*>("agentWorkspaceHeader");
     auto* conversationTitle = root->findChild<QQuickItem*>("conversationTitle");
-    auto* conversationStatus = root->findChild<QQuickItem*>("conversationStatusBadge");
+    auto* scopeChip = root->findChild<QQuickItem*>("workspaceScopeChip");
     QVERIFY(composer);
     QVERIFY(prompt);
     QVERIFY(sidebar);
@@ -676,7 +700,8 @@ void AgentWorkspaceViewTest::composerPreview() {
     QVERIFY(identity);
     QVERIFY(workspaceHeader);
     QVERIFY(conversationTitle);
-    QVERIFY(conversationStatus);
+    QVERIFY(scopeChip);
+    QVERIFY(!findVisualItem(workspaceHeader, "conversationStatusBadge"));
     QVERIFY(sidebar->width() >= 188.0 && sidebar->width() <= 320.0);
     QCOMPARE(productNavigationLayout->height(), productNavigationLayout->implicitHeight());
     QVERIFY(productNavigationLayout->mapToItem(sidebar, QPointF()).y() >= 0.0);
@@ -687,8 +712,8 @@ void AgentWorkspaceViewTest::composerPreview() {
                 sidebar->height() + 1.0);
     const auto titleRight =
         conversationTitle->mapToItem(workspaceHeader, QPointF(conversationTitle->width(), 0));
-    const auto statusLeft = conversationStatus->mapToItem(workspaceHeader, QPointF(0, 0));
-    QVERIFY(qAbs(statusLeft.x() - titleRight.x() - 8.0) < 1.0);
+    const auto scopeLeft = scopeChip->mapToItem(workspaceHeader, QPointF(0, 0));
+    QVERIFY(qAbs(scopeLeft.x() - titleRight.x() - 8.0) < 1.0);
     QSignalSpy productNavigation(&view, &ketplus::AgentWorkspaceView::productNavigationRequested);
     QVERIFY(QMetaObject::invokeMethod(quickSearch, "clicked"));
     QCOMPARE(productNavigation.count(), 1);
