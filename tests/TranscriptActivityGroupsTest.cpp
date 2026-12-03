@@ -145,7 +145,7 @@ class TranscriptActivityGroupsTest final : public QObject {
                     {{"failed_count", 1}}),
             QStringLiteral("Ran a command, used node_repl, used a subagent, waited (1 failed)"));
         QCOMPARE(summary({family("codeSearch", 2), family("fileSearch", 1), family("read", 1)}),
-                 QStringLiteral("Searched code 2 times, searched files, explored a file"));
+                 QStringLiteral("Searched code 2 times, searched files, read a file"));
         // Totals only when every file is listed and counted.
         const QJsonObject four{{"path", "a"}, {"added", 4}, {"known", true}};
         QCOMPARE(
@@ -177,7 +177,7 @@ class TranscriptActivityGroupsTest final : public QObject {
         QCOMPARE(rows.at(1).value("groupRole").toString(), QStringLiteral("leader"));
         QCOMPARE(rows.at(1).value("groupSize").toInt(), 6);
         QCOMPARE(rows.at(1).value("groupSummary").toString(),
-                 QStringLiteral("Explored 5 files, edited a file +1 -1"));
+                 QStringLiteral("Read 5 files, edited a file +1 -1"));
         QCOMPARE(rows.at(4).value("groupRole").toString(), QStringLiteral("member"));
         QCOMPARE(rows.at(6).value("groupRole").toString(), QStringLiteral("member"));
         QCOMPARE(rows.at(7).value("groupRole").toString(), QString());
@@ -195,7 +195,7 @@ class TranscriptActivityGroupsTest final : public QObject {
         // A single activity row between boundaries stays ungrouped.
         QCOMPARE(rows.at(3).value("groupRole").toString(), QString());
         QCOMPARE(rows.at(4).value("groupRole").toString(), QStringLiteral("leader"));
-        QCOMPARE(rows.at(4).value("groupSummary").toString(), QStringLiteral("Explored 2 files"));
+        QCOMPARE(rows.at(4).value("groupSummary").toString(), QStringLiteral("Read 2 files"));
         // Questions stay visible and are never folded into a group.
         QCOMPARE(rows.at(6).value("groupRole").toString(), QString());
         QCOMPARE(rows.at(7).value("groupRole").toString(), QString());
@@ -224,7 +224,7 @@ class TranscriptActivityGroupsTest final : public QObject {
         assignActivityGroups(rows);
 
         QCOMPARE(rows.at(0).value("groupSummary").toString(),
-                 QStringLiteral("Explored 5 files (1 failed)"));
+                 QStringLiteral("Read 5 files (1 failed)"));
         QCOMPARE(rows.at(0).value("groupFailed").toInt(), 1);
         QVERIFY(rows.at(0).value("groupRunning").toBool());
     }
@@ -271,7 +271,7 @@ class TranscriptActivityGroupsTest final : public QObject {
         QVERIFY(!rows.at(1).value("groupRunning").toBool());
         QCOMPARE(rows.at(1).value("groupSummary").toString(),
                  QStringLiteral(
-                     "Ran 2 commands, used github 2 times, explored 2 files, edited a file +3 -1"));
+                     "Ran 2 commands, used github 2 times, read 2 files, edited a file +3 -1"));
     }
 
     void aFailedStepIsCountedOnTheWholeGroup() {
@@ -280,7 +280,7 @@ class TranscriptActivityGroupsTest final : public QObject {
                                 activity("r1", "fileRead")};
         assignActivityGroups(rows);
         QCOMPARE(rows.at(0).value("groupSummary").toString(),
-                 QStringLiteral("Ran 2 commands, explored a file (1 failed)"));
+                 QStringLiteral("Ran 2 commands, read a file (1 failed)"));
         QCOMPARE(rows.at(0).value("groupFailed").toInt(), 1);
     }
 
@@ -299,6 +299,56 @@ class TranscriptActivityGroupsTest final : public QObject {
         QList<QVariantMap> rows{activity("t1", "thought"), activity("t2", "thought")};
         assignActivityGroups(rows);
         QCOMPARE(rows.at(0).value("groupSummary").toString(), QStringLiteral("Thought"));
+    }
+
+    void genericCommandsUseTheirExecutable_data() {
+        QTest::addColumn<QString>("command");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("plain") << QStringLiteral("cmake -S . -B build")
+                               << QStringLiteral("Ran cmake");
+        QTest::newRow("quoted-path")
+            << QStringLiteral("'/opt/Build Tools/cmake' -S .") << QStringLiteral("Ran cmake");
+        QTest::newRow("assignment") << QStringLiteral("BUILD_MODE='fast path' ninja -C build")
+                                    << QStringLiteral("Ran ninja");
+        QTest::newRow("named-command")
+            << QStringLiteral("git status --short") << QStringLiteral("Checking Git status");
+    }
+
+    void genericCommandsUseTheirExecutable() {
+        QFETCH(QString, command);
+        QFETCH(QString, expected);
+        const QJsonObject item{{"type", "commandExecution"},
+                               {"id", "cmd"},
+                               {"command", command},
+                               {"status", "inProgress"}};
+        QCOMPARE(activityGroupLatest(activityMessage(item, false)), expected);
+        const QJsonObject summary{{"item_id", "activity-group:4"},
+                                  {"group_id", "4"},
+                                  {"count", 1},
+                                  {"running_count", 1},
+                                  {"latest", QJsonObject{{"item", item}, {"completed", false}}}};
+        QCOMPARE(daemonActivityGroupMessage(summary, 2).value("groupLatest").toString(), expected);
+    }
+
+    void aDaemonGroupNamesTheNewestThought() {
+        const QJsonObject item{
+            {"type", "reasoning"}, {"id", "thought"}, {"summary", "Private reasoning"}};
+        QJsonObject summary{
+            {"item_id", "activity-group:4"},
+            {"group_id", "4"},
+            {"count", 2},
+            {"running_count", 1},
+            {"families", QJsonArray{QJsonObject{{"family", "read"}, {"count", 1}},
+                                    QJsonObject{{"family", "thought"}, {"count", 1}}}},
+            {"latest", QJsonObject{{"item", item}, {"completed", false}}}};
+        const auto running = daemonActivityGroupMessage(summary, 2);
+        QCOMPARE(running.value("groupLatest").toString(), QStringLiteral("Thinking"));
+
+        summary.insert("latest", QJsonObject{{"item", item}, {"completed", true}});
+        summary.insert("running_count", 0);
+        const auto finished = daemonActivityGroupMessage(summary, 2);
+        QCOMPARE(finished.value("groupLatest").toString(), QStringLiteral("Thought"));
+        QCOMPARE(finished.value("groupSummary").toString(), QStringLiteral("Read a file"));
     }
 
     // The daemon's summary carries its last step's item; the heading words it as that row.
@@ -367,7 +417,7 @@ class TranscriptActivityGroupsTest final : public QObject {
         const QList<int> changed = assignActivityGroups(rows);
         // The leader's summary and the new member change; the existing member does not.
         QCOMPARE(changed, QList<int>({0, 2}));
-        QCOMPARE(rows.at(0).value("groupSummary").toString(), QStringLiteral("Explored 3 files"));
+        QCOMPARE(rows.at(0).value("groupSummary").toString(), QStringLiteral("Read 3 files"));
     }
 
     void rangedRecomputeTouchesOnlyTheAffectedRun() {
@@ -443,10 +493,9 @@ class TranscriptActivityGroupsTest final : public QObject {
         assignActivityGroups(rows);
         QCOMPARE(rows.at(0).value("groupRole").toString(), QStringLiteral("leader"));
         QCOMPARE(rows.at(0).value("groupSize").toInt(), 6);
-        QCOMPARE(
-            rows.at(0).value("groupSummary").toString(),
-            QStringLiteral("Ran 2 commands, used ketplus_browser, searched the web, explored a "
-                           "file, used a tool"));
+        QCOMPARE(rows.at(0).value("groupSummary").toString(),
+                 QStringLiteral("Ran 2 commands, used ketplus_browser, searched the web, read a "
+                                "file, used a tool"));
     }
 
     // As in the mock, MCP tool calls, image steps, waits and subagents stay in the group, and
@@ -476,7 +525,7 @@ class TranscriptActivityGroupsTest final : public QObject {
     }
 
     void groupsUseTheMocksWording() {
-        // "Explored 4 files, listed 1 folder" and "Searched the web, loaded tools, used a
+        // "Read 4 files, listed 1 folder" and "Searched the web, loaded tools, used a
         // skill": reads explore, Codex listings list folders, and text-only steps group.
         auto listing = activity("l1", "fileSearch");
         listing.insert("activityFacts", QVariantMap{{"listedFolders", 1}});
@@ -488,7 +537,7 @@ class TranscriptActivityGroupsTest final : public QObject {
         QCOMPARE(rows.at(0).value("groupSize").toInt(), 9);
         QCOMPARE(
             rows.at(0).value("groupSummary").toString(),
-            QStringLiteral("Explored 2 files, listed 1 folder, searched the web, fetched a "
+            QStringLiteral("Read 2 files, listed 1 folder, searched the web, fetched a "
                            "page, loaded tools, used a skill, waited, stopped a background task"));
         QCOMPARE(daemonActivityGroupMessage(
                      {{"item_id", "activity-group:3"},
@@ -499,7 +548,7 @@ class TranscriptActivityGroupsTest final : public QObject {
                      1)
                      .value("groupSummary")
                      .toString(),
-                 QStringLiteral("Explored 4 files, listed 2 folders, used a skill"));
+                 QStringLiteral("Read 4 files, listed 2 folders, used a skill"));
         // "list:2" is one command that listed two folders: "ls src && ls tests".
         QCOMPARE(daemonActivityGroupMessage(
                      {{"item_id", "activity-group:4"},
@@ -559,7 +608,7 @@ class TranscriptActivityGroupsTest final : public QObject {
                                 activity("r2", "fileRead")};
         assignActivityGroups(rows);
         QCOMPARE(rows.at(0).value("groupSize").toInt(), 3);
-        QCOMPARE(rows.at(0).value("groupSummary").toString(), QStringLiteral("Explored 2 files"));
+        QCOMPARE(rows.at(0).value("groupSummary").toString(), QStringLiteral("Read 2 files"));
     }
 
     void subagentsCollapseWithCommands() {

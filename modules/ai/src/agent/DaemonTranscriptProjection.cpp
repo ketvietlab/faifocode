@@ -517,13 +517,16 @@ QVariantMap daemonActivityGroupMessage(const QJsonObject& data, qint64 turn) {
     row.insert("groupLeaderKey", row.value("messageKey"));
     row.insert("groupRole", "leader");
     row.insert("groupSummary", activityTallySummary(tally));
-    // T-91: the step the group is on, worded as its own row, for a running group's heading.
     const auto latest = data.value("latest").toObject();
     const auto latestItem = latest.value("item").toObject();
-    row.insert("groupLatest", latestItem.isEmpty()
-                                  ? QString{}
-                                  : activityGroupLatest(activityMessage(
-                                        latestItem, latest.value("completed").toBool())));
+    if (latestItem.isEmpty()) {
+        row.insert("groupLatest", QString{});
+    } else {
+        const auto phase = latest.value("completed").toBool() ? TranscriptPhase::Completed
+                                                              : TranscriptPhase::Started;
+        const auto step = ActivityNormalizer::normalize(latestItem, phase);
+        row.insert("groupLatest", activityGroupLatest(step.toVariantMap()));
+    }
     row.insert("groupSize", data.value("count").toInt());
     row.insert("groupRunning", data.value("running_count").toInt() > 0);
     row.insert("groupFailed", data.value("failed_count").toInt());

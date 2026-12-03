@@ -1,5 +1,6 @@
 #include "agent/TranscriptActivityGroups.h"
 
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
 
@@ -99,6 +100,25 @@ void ActivityTally::addServer(const QString& server, const int steps) {
 
 QString activityGroupLatest(const QVariantMap& row) {
     QString title = row.value(QStringLiteral("title")).toString().trimmed();
+    const QString subtype = row.value(QStringLiteral("subtype")).toString();
+    if (subtype == QStringLiteral("command") && (title.startsWith(QStringLiteral("Running: ")) ||
+                                                 title.startsWith(QStringLiteral("Ran: ")))) {
+        // Skip shell variable assignments and keep the executable rather than its arguments.
+        static const QRegularExpression firstProgram(
+            R"re(^\s*(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s;|&]*)\s+)*("[^"]+"|'[^']+'|[^\s;|&<>]+))re");
+        QString program =
+            firstProgram.match(row.value(QStringLiteral("command")).toString()).captured(1);
+        if (program.startsWith(u'"') || program.startsWith(u'\''))
+            program = program.mid(1, program.size() - 2);
+        program.replace(u'\\', u'/');
+        const QString executable = program.section(u'/', -1);
+        if (!executable.isEmpty())
+            title = QStringLiteral("Ran %1").arg(executable);
+    } else if (subtype == QStringLiteral("fileRead") &&
+               (title.startsWith(QStringLiteral("Read: ")) ||
+                title.startsWith(QStringLiteral("Reading: ")))) {
+        title.remove(title.indexOf(u':'), 1);
+    }
     if (title.isEmpty())
         title = row.value(QStringLiteral("summary")).toString().trimmed();
     if (title.isEmpty())
@@ -206,10 +226,8 @@ QString activityTallySummary(const ActivityTally& tally) {
             phrase = QStringLiteral("ran %1").arg(
                 counted(family.count, QStringLiteral("command"), QStringLiteral("commands")));
         } else if (family.id == QStringLiteral("read")) {
-            // The mock's word for reads: "Explored 3 files".
-            phrase =
-                QStringLiteral("explored %1")
-                    .arg(counted(family.count, QStringLiteral("file"), QStringLiteral("files")));
+            phrase = QStringLiteral("read %1").arg(
+                counted(family.count, QStringLiteral("file"), QStringLiteral("files")));
         } else if (family.id == QStringLiteral("list")) {
             phrase = QStringLiteral("listed %1 folder%2")
                          .arg(family.count)
