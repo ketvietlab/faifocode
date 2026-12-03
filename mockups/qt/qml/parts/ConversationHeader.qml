@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic as Basic
 import Ket
 import KetPlusMock
 
-// The conversation's 44 px chat-local header: reference, title, status, worktree, reviewer,
+// The conversation's 44 px chat-local header: reference, title, worktree, reviewer,
 // a member's role and the pane toggles.
 Rectangle {
     id: header
@@ -19,9 +19,6 @@ Rectangle {
     }
     property bool detailsOpen: false
     property var planRun: null
-    property int status: conversation.status
-    // A live managed job the conversation owns words the badge (Main.jobFor, ADR 0127 §7a).
-    readonly property var job: window && window.jobFor ? window.jobFor(conversation.number) : null
 
     // The agent that reviews each finished turn and replies here, by conversation number.
     // A reviewer never merges. The running conversation starts with one, for the mock.
@@ -51,16 +48,6 @@ Rectangle {
     }
 
     function px(value) { return KetTheme.px(value, KetTheme.zoom) }
-    function tone(status) {
-        switch (status) {
-        case KetTheme.ConversationStatus.Completed: return KetTheme.BadgeTone.Success
-        case KetTheme.ConversationStatus.Working: return KetTheme.BadgeTone.Accent
-        case KetTheme.ConversationStatus.NeedsInput: return KetTheme.BadgeTone.Warning
-        case KetTheme.ConversationStatus.AwaitingReply: return KetTheme.BadgeTone.Info
-        case KetTheme.ConversationStatus.Error: return KetTheme.BadgeTone.Danger
-        }
-        return KetTheme.BadgeTone.Neutral
-    }
 
     implicitHeight: px(44)
     color: KetTheme.t.pageBg
@@ -86,17 +73,14 @@ Rectangle {
         + (planButton.visible ? planButton.implicitWidth + actions.spacing : 0)
         + (iconActions - 1) * actions.spacing
     readonly property bool globalActions: window.compact
-        || width - px(16) - fullActionsWidth - px(10) - px(24) >= statusBadge.implicitWidth
-           + compactWorktreeProbe.implicitWidth + minimumTitle + compactReviewerProbe.implicitWidth + 3 * gap
-    readonly property bool fullWorktree: numberLabel.implicitWidth + statusBadge.implicitWidth
-                                         + worktreeProbe.implicitWidth + minimumTitle
-                                         + compactReviewerProbe.implicitWidth + 4 * gap <= room
-    readonly property bool showNumber: numberLabel.implicitWidth + statusBadge.implicitWidth
-                                       + compactWorktreeProbe.implicitWidth + minimumTitle
-                                       + compactReviewerProbe.implicitWidth + 4 * gap <= room
+        || width - px(16) - fullActionsWidth - px(10) - px(24) >= compactWorktreeProbe.implicitWidth
+           + minimumTitle + compactReviewerProbe.implicitWidth + 2 * gap
+    readonly property bool fullWorktree: numberLabel.implicitWidth + worktreeProbe.implicitWidth
+                                         + minimumTitle + compactReviewerProbe.implicitWidth + 3 * gap <= room
+    readonly property bool showNumber: numberLabel.implicitWidth + compactWorktreeProbe.implicitWidth
+                                       + minimumTitle + compactReviewerProbe.implicitWidth + 3 * gap <= room
     readonly property real fixedWidth: (numberLabel.visible ? numberLabel.implicitWidth + gap : 0)
-                                       + statusBadge.implicitWidth
-                                       + (worktreeButton.visible ? worktreeButton.implicitWidth + gap : 0) + gap
+                                       + (worktreeButton.visible ? worktreeButton.implicitWidth + gap : 0)
     // A team's member is reviewed by its team's reviewer, so it has no Reviewer choice.
     readonly property real reviewerRoom: membership ? 0 : reviewerProbe.implicitWidth
     readonly property bool fullReviewer: fixedWidth + titleButton.implicitWidth + gap
@@ -149,8 +133,8 @@ Rectangle {
         Basic.AbstractButton {
             id: titleButton
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(header.minimumTitle, Math.min(implicitWidth, header.room - header.fixedWidth - header.gap
-                            - (reviewerButton.visible ? reviewerButton.implicitWidth : 0)))
+            width: Math.max(header.minimumTitle, Math.min(implicitWidth, header.room - header.fixedWidth
+                            - (reviewerButton.visible ? reviewerButton.implicitWidth + header.gap : 0)))
             hoverEnabled: true
             text: header.conversation.title
             onDoubleClicked: header.window.renameDialog.open()
@@ -164,13 +148,6 @@ Rectangle {
                 font.pixelSize: header.px(15)
                 font.weight: Font.Medium
             }
-        }
-
-        KetBadge {
-            id: statusBadge
-            anchors.verticalCenter: parent.verticalCenter
-            text: header.job ? header.job.label : KetTheme.conversationStatusLabel(header.status)
-            tone: header.job ? header.job.tone : header.tone(header.status)
         }
 
         KetButton {

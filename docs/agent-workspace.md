@@ -986,8 +986,9 @@ models and modes depends on the installed daemon's Copilot adapter.
   `Cursor · Auto` (Cursor chooses the model for the turn).
 - Presentation keeps connection availability, folder availability, history load,
   and turn activity as separate axes. The native header displays repository and
-  branch labels rather than the absolute worktree path; scope changes cannot turn
-  a late response into the selected conversation's status. The header and the sidebar
+  branch labels rather than the absolute worktree path. The sidebar displays conversation
+  status; scope changes cannot turn a late response into the selected conversation's
+  status. The header and the sidebar
   draw no user tags and offer no way to add, manage or filter by one (ADR 0117); a team
   member's role shows as a locked label that opens the team (ADR 0114).
 - Model selection uses one popover with a provider select box (label above, the
@@ -1161,7 +1162,7 @@ outside it stops counting, for every conversation and not only the open one. The
 session manager maps it to `liveJobs`, `queuedJobs` and `jobTitle` on
 the conversation entry (from a daemon that sends no summary, it counts the cached
 rows) and republishes the conversation list only when that changes. The sidebar rows
-and the header badge read it after a pending question, a reply the user owes and a
+read it after a pending question, a reply the user owes and a
 running turn: a live job is `WaitingOnTask` ("Waiting on job", info tone), which is
 neither unread nor waiting for the user because the job wakes the agent when it ends. The row's detail names
 the job (`Queued · title`, or `title and N more`). The opened output lists the job's
