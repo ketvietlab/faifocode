@@ -85,13 +85,31 @@ std::optional<bool> SessionHost::branchTaken(const QString& repository,
 // A prepared command's git runs on the thread of the team's other questions, in their order.
 void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
                               teams::WorktreeDone done) {
-    teamGit_.start(
-        [guard = QPointer<SessionHost>(this), team, task, done = std::move(done)]() mutable {
-            teams::WorktreeAnswer answer = team_git::createWorktree(team, task);
-            QMetaObject::invokeMethod(
-                guard, [done = std::move(done), answer = std::move(answer)] { done(answer); },
-                Qt::QueuedConnection);
-        });
+    teamGit_.start([guard = QPointer<SessionHost>(this), team, task,
+                    busy = busyIntegrationCheckouts(), done = std::move(done)]() mutable {
+        teams::WorktreeAnswer answer;
+        answer.error = team_git::syncIntegration(teams::taskScope(team, task), busy);
+        const QString syncError = answer.error;
+        if (answer.error.isEmpty() && task.branch.isEmpty())
+            answer = team_git::createWorktree(team, task);
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, teamId = team.id, syncError, done = std::move(done),
+             answer = std::move(answer)] {
+                if (!guard)
+                    return;
+                const auto* current = guard->teams_->team(teamId);
+                const auto* leader =
+                    current ? current->memberWithRole(teams::role::leader) : nullptr;
+                if (leader && !syncError.isEmpty()) {
+                    const auto session = guard->sessions_.find(leader->sessionId);
+                    if (session != guard->sessions_.end())
+                        guard->noteLeaderCheckoutResult(*session, syncError);
+                }
+                done(answer);
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 void SessionHost::askHandoff(const teams::Team& team, const teams::Task& task,
@@ -203,6 +221,7 @@ void SessionHost::askDiff(const teams::Team& team, const teams::Task& task,
                           teams::TaskDiffDone done) {
     teamGit_.start(
         [guard = QPointer<SessionHost>(this), team, task, done = std::move(done)]() mutable {
+            (void)team_git::fetchIntegration(teams::taskScope(team, task));
             std::optional<teams::TaskDiff> diff = team_git::taskDiff(team, task);
             QMetaObject::invokeMethod(
                 guard, [done = std::move(done), diff = std::move(diff)] { done(diff); },

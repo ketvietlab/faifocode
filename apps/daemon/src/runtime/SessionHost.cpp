@@ -1404,6 +1404,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
     if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
         return refused;
+    it->leaderCheckoutReady = QDeadlineTimer(0);
     if (managedTasks_) {
         const auto failure = managedTasks_->prepareTurn({sessionId, it->stored.generation, {}});
         if (!failure.isEmpty())

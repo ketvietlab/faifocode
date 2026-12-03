@@ -516,6 +516,10 @@ fixture uses local Git repositories and fake providers. It checks branch and
 repository changes, a local IPC leader turn waiting for slow checkout preparation
 while other commands get replies, checkout refusal privacy, preservation of
 local work, retry of queued messages, and cleanup of daemon-created checkouts.
+Its bare-origin fixtures verify creation and polling fast-forwards, refusal with
+uncommitted changes, unpublished commits, divergence and an actual merge conflict,
+plus the review file list when the local integration branch lags origin.
+Run `ketplus_team_task_git_tests` for the assignment and review Git paths.
 The Agent Workspace View suite checks the locked control with both the configured
 branch and a different actual checkout. Shared daemon and Desktop changes use
 the full Pro build and suite.

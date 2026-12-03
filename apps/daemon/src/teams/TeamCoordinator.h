@@ -175,7 +175,8 @@ class TeamHostPort {
     // event loop.
     virtual void askWorktree(const Team& team, const Task& task, WorktreeDone done) {
         WorktreeAnswer answer;
-        answer.worktree = createTaskWorktree(team, task, &answer.error);
+        if (task.branch.isEmpty())
+            answer.worktree = createTaskWorktree(team, task, &answer.error);
         done(answer);
     }
     virtual void askHandoff(const Team& team, const Task& task, HandoffDone done) {

@@ -22,6 +22,12 @@ struct LeaderCheckout {
                                                    const QString& current);
 void removeUnusedLeaderCheckout(const QString& worktree);
 
+// Fetch and, when safe, fast-forward the integration branch. An empty reason means ready.
+[[nodiscard]] QString syncIntegration(const teams::Team& team,
+                                      const QSet<QString>& busyCheckouts = {});
+enum class IntegrationFetch { noOrigin, fetched, failed };
+[[nodiscard]] IntegrationFetch fetchIntegration(const teams::Team& team);
+
 // A short git call in `directory`; nothing when git failed or did not answer in time.
 [[nodiscard]] std::optional<QString> output(const QString& directory, const QStringList& arguments);
 // The main worktree of the repository `worktreePath` is in (a bare repository is its own);
