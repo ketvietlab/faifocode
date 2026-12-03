@@ -271,7 +271,9 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamsRemote.cpp
     src/runtime/SessionHostTeamStorage.cpp
     src/runtime/SessionHostTeamTasks.cpp
+    src/runtime/SessionHostLeaderCheckout.cpp
     src/runtime/TeamGit.cpp
+    src/runtime/TeamGitLeaderCheckout.cpp
     src/runtime/TeamGit.h
     src/runtime/TeamWorktreeRemoval.cpp
     src/runtime/TeamWorktreeRemoval.h

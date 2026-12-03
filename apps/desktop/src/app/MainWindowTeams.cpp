@@ -144,7 +144,12 @@ void MainWindow::updateTeamRoles() {
         return;
     QVariantMap roles;
     if (teams_ != nullptr && teams_->isAvailable())
-        for (const QJsonObject& team : teams_->teams())
+        for (const QJsonObject& team : teams_->teams()) {
+            const QString integration =
+                team.value(QStringLiteral("leader_integration_branch"))
+                    .toString(team.value(QStringLiteral("sidebar_repository")).toString().isEmpty()
+                                  ? QString{}
+                                  : team.value(QStringLiteral("integration_branch")).toString());
             for (const auto& value : team.value(QStringLiteral("members")).toArray()) {
                 const QJsonObject member = value.toObject();
                 const QString role = member.value(QStringLiteral("role")).toString();
@@ -155,9 +160,12 @@ void MainWindow::updateTeamRoles() {
                         {QStringLiteral("team_name"),
                          team.value(QStringLiteral("name")).toString()},
                         {QStringLiteral("role"), role},
+                        {QStringLiteral("integration_branch"),
+                         role == QStringLiteral("leader") ? integration : QString{}},
                         {QStringLiteral("label"), team_roles::label(role)},
                         {QStringLiteral("color"), team_roles::color(role).name()}});
             }
+        }
     agentWorkspace_->setTeamRoles(roles);
 }
 

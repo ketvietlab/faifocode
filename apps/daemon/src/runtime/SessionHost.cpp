@@ -729,7 +729,8 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
                        QStringLiteral("The requested daemon operation is not supported."));
     }
 
-    if (isMutating(type)) {
+    if (isMutating(type) && result.value("error_code") != "team_checkout_preparing" &&
+        result.value("error_code") != "team_checkout_blocked") {
         journal_->storeCommandResult(messageId, result);
     }
     return result;
@@ -1397,6 +1398,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             it->stored.title = conversation_title::suggest(displayText);
         }
     }
+    if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
+        return refused;
     if (managedTasks_) {
         const auto failure = managedTasks_->prepareTurn({sessionId, it->stored.generation, {}});
         if (!failure.isEmpty())
@@ -1944,6 +1947,11 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     if (request.value("message_type") == "session.configuration.read" &&
         request.value("payload").toObject().value("include_claude_usage").toBool()) {
         readClaudeAccountUsage(request, clientId, std::move(done));
+        return;
+    }
+    if (request.value("message_type") == "session.start_turn" &&
+        leaderIntegrationTeam(request.value("session_id").toString())) {
+        startLeaderTurnDeferred(request, clientId, std::move(done));
         return;
     }
     if (request.value(QStringLiteral("message_type")).toString() ==

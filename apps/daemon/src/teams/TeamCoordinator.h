@@ -235,6 +235,11 @@ class TeamHostPort {
         (void)path;
         return std::nullopt;
     }
+    // The integration checkout lock is decided by the daemon that owns the repository.
+    [[nodiscard]] virtual QString leaderIntegrationBranch(const Team& team) const {
+        (void)team;
+        return {};
+    }
     // T-90 (ADR 0123): whether a team or task may work in `path`: the main checkout of a Git
     // repository whose origin has `integrationBranch` (any repository when it is empty).
     [[nodiscard]] virtual RepositoryCheck checkRepository(const QString& path,
@@ -691,6 +696,7 @@ class TeamCoordinator : public QObject {
 
   signals:
     void teamChanged(const QJsonObject& team);
+    void leaderIntegrationChanged(const QString& sessionId);
     // T-23: the team's cleanup of worktrees moved on; storage is read again.
     void storageChanged(qint64 teamId);
     void teamRemoved(const QString& teamId, const QString& repository);

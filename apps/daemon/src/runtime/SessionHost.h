@@ -229,6 +229,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool browserUsedThisTurn{false};
         // Last `provider.runtime` warning journaled for this session in this daemon.
         QString noticedRuntime;
+        QString leaderCheckoutWarning;
         // `provider.protocol_error` rows already journaled, keyed by method and missing fields.
         QSet<QString> reportedProtocolErrors;
         // An assistant.delta or command.output_delta not journaled yet; its `delta` grows until
@@ -348,6 +349,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // The checkouts recordWorktreeActivity matches a tool call's paths against, read from
     // Git's files so a provider event never waits for a git process.
     WorktreePathCache worktreePaths_;
+    [[nodiscard]] QString leaderIntegrationBranch(const teams::Team& team) const override;
+    [[nodiscard]] const teams::Team* leaderIntegrationTeam(const QString& sessionId) const;
+    [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
+    void refreshLeaderIntegrationCheckout(const QString& sessionId);
+    void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
+                                 CommandCallback done);
+    void noteLeaderCheckoutResult(Session& session, const QString& notice);
+    void cleanUnusedLeaderCheckouts();
+    QHash<QString, QList<CommandCallback>> leaderCheckoutWaiters_;
+    QSet<QString> unusedLeaderCheckouts_;
     [[nodiscard]] QJsonObject switchWorktree(const QJsonObject& request);
     // What git says about a switch's target; read on any thread.
     struct WorktreeFacts final {
@@ -683,7 +694,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     agentConversation(const QString& sessionId) const override;
     [[nodiscard]] QList<AgentConversation> agentConversations() const override;
     QString startAgentTurn(const QString& sessionId, qint64 generation, const QString& providerText,
-                           const QJsonObject& origin) override;
+                           const QJsonObject& origin, QString* errorCode = nullptr) override;
+    bool prepareAgentTurnCheckout(const QString& sessionId) override;
     QString steerAgentTurn(const QString& sessionId, qint64 generation, const QString& providerText,
                            const QJsonObject& origin) override;
     [[nodiscard]] qint64 agentTurnSequence(const QString& sessionId) const override;

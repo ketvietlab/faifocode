@@ -40,6 +40,28 @@ and a digest instead of status messages — and leaves messaging as it is.
   `team.create`, `team.member.add`), off its event loop before the command runs, and
   keeps git's answer. A path it was not asked about beforehand is still asked on the event
   loop, the first time.
+  In a Git repository with a named integration branch, the leader's conversation uses
+  that branch. The daemon selects its existing checkout or creates a linked worktree
+  beside the repository at team creation and before each leader turn, including turns
+  started by the team. Git preparation runs on the daemon's team Git worker. The
+  primary checkout keeps its branch and may contain local work.
+  A repository or integration branch change reselects the checkout when the leader is
+  idle, or before its next turn if one is active. Local changes, unpublished commits
+  relative to existing remote refs, and unreferenced detached commits protect the
+  linked checkout the leader would leave. A local branch can keep its commits in a
+  repository without remote refs. The conversation journal shows the refusal with
+  folder names. Absolute paths are available only in local checkout error replies.
+  A user turn from Desktop or remote control waits for the checkout result.
+  The broker keeps its messages queued while the checkout is blocked, retrying
+  after 2 seconds and doubling the delay up to 60 seconds without charging the
+  team's turn budget. A checkout-ready event wakes delivery immediately.
+  The daemon advertises the lock to Desktop. The read-only Repository & worktree
+  control displays the actual checkout and explains the required branch in its
+  tooltip. Other conversations can still choose their worktrees. The daemon marks
+  linked checkouts it creates and can remove one after selecting a different checkout
+  if no conversation uses it and Git permits removal without force.
+  The checkout step resolves local branches and existing remote-tracking refs.
+  Fetching and fast-forwarding the integration branch is a separate pre-turn step.
   *Rejected*: more than one leader, since two leaders split the plan, and more than two
   reviewers. A second reviewer was rejected here at first, because "it only hides a
   queue that a second team removes". The user reversed that on 2026-11-12: a second

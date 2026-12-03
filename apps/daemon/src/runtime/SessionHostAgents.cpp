@@ -166,7 +166,8 @@ QList<AgentConversation> SessionHost::agentConversations() const {
 }
 
 QString SessionHost::startAgentTurn(const QString& sessionId, const qint64 generation,
-                                    const QString& providerText, const QJsonObject& origin) {
+                                    const QString& providerText, const QJsonObject& origin,
+                                    QString* errorCode) {
     const auto it = sessions_.constFind(sessionId);
     if (it == sessions_.cend() || it->stored.generation != generation)
         return QStringLiteral("The conversation no longer exists.");
@@ -177,6 +178,8 @@ QString SessionHost::startAgentTurn(const QString& sessionId, const qint64 gener
                        {QStringLiteral("display_text"), displayText(origin)},
                        {QStringLiteral("expected_context_revision"), it->stored.contextRevision}}),
                   true, origin);
+    if (errorCode)
+        *errorCode = result.value(QStringLiteral("error_code")).toString();
     return result.value(QStringLiteral("ok")).toBool()
                ? QString{}
                : result.value(QStringLiteral("error_message")).toString();

@@ -445,10 +445,11 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         });
         return;
     }
-    // Answered later: background tasks, team commands, worktree listings and recorded files.
+    // These requests can answer later, including a leader turn waiting for its checkout.
     if (SessionHost::isManagedTaskCommand(type) || SessionHost::isBackgroundTaskCommand(type) ||
         type.startsWith(QStringLiteral("team.")) || type == QStringLiteral("session.worktrees") ||
-        type == QStringLiteral("session.resource.read")) {
+        type == QStringLiteral("session.resource.read") ||
+        type == QStringLiteral("session.start_turn")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
         host_->handleCommandDeferred(request, it->clientId,
                                      [server = QPointer<LocalIpcServer>(this), guardedSocket,

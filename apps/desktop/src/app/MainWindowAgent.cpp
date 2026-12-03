@@ -182,6 +182,10 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentWorkspace_, &AgentWorkspaceView::executionWorktreeRequested, this, [this] {
         const auto path = agentWorkspace_->activePath();
         const auto conversation = agentManager_->activeConversationId(path);
+        const auto role =
+            agentWorkspace_->teamRoles().value(conversationSessionId(path, conversation)).toMap();
+        if (!role.value(QStringLiteral("integration_branch")).toString().isEmpty())
+            return;
         QStringList roots = RepositoryRouter::cachedRecentRepositories();
         const auto currentRepository = sidebarRepositoryForPath(agentWorkspace_->executionPath());
         if (!roots.contains(currentRepository))

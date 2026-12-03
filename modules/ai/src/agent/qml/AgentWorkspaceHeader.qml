@@ -25,6 +25,8 @@ Item {
         return ({});
     }
     readonly property real maximumTitleWidth: Math.max(KetTheme.px(160, KetTheme.zoom), Math.min(KetTheme.px(420, KetTheme.zoom), width * 0.45))
+    readonly property string integrationBranch: teamRole ? (teamRole.integration_branch || "") : ""
+    readonly property bool scopeLocked: integrationBranch.length > 0
     readonly property string scopeBranch: agentHost.executionBranch || selectedWorktree.branch || "workspace"
     // The header gives way from the right as it narrows, in the mock's order: a member's role
     // first, then the Reviewer label, then the title and the worktree elide, then the
@@ -53,7 +55,10 @@ Item {
                 return title + " · " + (model.displayName || model.model)
         return title
     }
-    readonly property string scopeLabel: (agentHost.repositoryName || "Repository") + " · " + scopeBranch
+    readonly property string scopeLabel: scopeLocked
+            ? "Team leaders use the team’s integration branch: " + integrationBranch
+              + (scopeBranch === integrationBranch ? "" : ". Current checkout: " + scopeBranch)
+            : (agentHost.repositoryName || "Repository") + " · " + scopeBranch
 
     // One compact row: title and worktree scope on the left, icon actions on the right.
     RowLayout {
@@ -104,12 +109,13 @@ Item {
             id: scopeChip
             objectName: "workspaceScopeChip"
             readonly property var recipe: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Small, scopeMouse.containsMouse, scopeMouse.pressed, true, activeFocus)
-            readonly property real chrome: 2 * recipe.paddingInline + recipe.iconSize + 2 * recipe.spacing + scopeChevron.implicitWidth
+            readonly property real chevronWidth: header.scopeLocked ? 0 : recipe.spacing + scopeChevron.implicitWidth
+            readonly property real chrome: 2 * recipe.paddingInline + recipe.iconSize + recipe.spacing + chevronWidth
             visible: !agentHost.compactWindow
             // Measure the unelided text independently of the allocated chip width.
             readonly property real fullWidth: scopeText.implicitWidth + chrome
             // The mock's narrow step: the icon and the chevron, the branch in the tooltip.
-            readonly property real iconWidth: chrome - recipe.spacing
+            readonly property real iconWidth: 2 * recipe.paddingInline + recipe.iconSize + chevronWidth
             readonly property bool iconOnly: !header.fullWorktree
             implicitWidth: iconOnly ? iconWidth : fullWidth
             Layout.preferredHeight: recipe.height
@@ -153,6 +159,7 @@ Item {
                 }
                 Text {
                     id: scopeChevron
+                    visible: !header.scopeLocked
                     anchors.verticalCenter: parent.verticalCenter
                     text: "\u25BE"
                     color: scopeChip.recipe.text
@@ -164,7 +171,8 @@ Item {
                 id: scopeMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                acceptedButtons: header.scopeLocked ? Qt.NoButton : Qt.LeftButton
+                cursorShape: header.scopeLocked ? Qt.ArrowCursor : Qt.PointingHandCursor
                 onClicked: agentHost.requestExecutionWorktree()
             }
             KetToolTip {
@@ -172,10 +180,13 @@ Item {
                 visible: scopeMouse.containsMouse
                 text: header.scopeLabel
             }
-            Accessible.role: Accessible.Button
-            Accessible.name: "Choose Files and Source Control worktree"
+            Accessible.role: header.scopeLocked ? Accessible.StaticText : Accessible.Button
+            Accessible.name: header.scopeLocked ? header.scopeBranch : "Choose Files and Source Control worktree"
             Accessible.description: header.scopeLabel
-            Accessible.onPressAction: agentHost.requestExecutionWorktree()
+            Accessible.onPressAction: {
+                if (!header.scopeLocked)
+                    agentHost.requestExecutionWorktree();
+            }
         }
         Kit.KetButton {
             id: reviewerButton

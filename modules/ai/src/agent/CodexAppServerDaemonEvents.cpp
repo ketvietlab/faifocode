@@ -206,6 +206,9 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
                                  [](const QJsonObject&, const QString&) {});
         return;
     }
+    if (type == "conversation.checkout_blocked" || type == "conversation.checkout_ready")
+        executionWorktreeCommand(sessionId, "session.worktrees", {{"limit", 1}},
+                                 [](const QJsonObject&, const QString&) {});
     if (type == QStringLiteral("user.message")) {
         // Every client lists conversations by the daemon's turn start, including background
         // ones whose transcript events are skipped below.

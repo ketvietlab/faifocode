@@ -203,6 +203,8 @@ void SessionHost::startTeams() {
     // T-28: a team command is answered before the git and the messages it sets off.
     teams_->setDeferSending(true);
     loadTeams();
+    connect(teams_, &teams::TeamCoordinator::leaderIntegrationChanged, this,
+            &SessionHost::refreshLeaderIntegrationCheckout);
     connect(teams_, &teams::TeamCoordinator::teamChanged, this, [this](const QJsonObject& team) {
         // T-1: a member that left its team keeps no task for a wake.
         teamWakeTasks_.removeIf([this](const auto& entry) {

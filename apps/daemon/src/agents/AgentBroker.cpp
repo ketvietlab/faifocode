@@ -511,6 +511,21 @@ void AgentBroker::scheduleDelivery(const QString& sessionId) {
     deliveryTimer_.start();
 }
 
+void AgentBroker::retryCheckoutDelivery(const QString& sessionId) {
+    constexpr int initialDelayMs = 2'000;
+    constexpr int maximumDelayMs = 60'000;
+    if (auto* timer = checkoutRetries_.value(sessionId)) {
+        if (!timer->isActive())
+            timer->start(std::min(timer->interval() * 2, maximumDelayMs));
+        return;
+    }
+    auto* timer = new QTimer(this);
+    timer->setSingleShot(true);
+    checkoutRetries_.insert(sessionId, timer);
+    connect(timer, &QTimer::timeout, this, [this, sessionId] { scheduleDelivery(sessionId); });
+    timer->start(initialDelayMs);
+}
+
 void AgentBroker::processDeliveries() {
     const QSet<QString> sessions = std::exchange(pendingDeliveries_, {});
     for (const QString& sessionId : sessions)
@@ -538,6 +553,7 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     QList<AgentMessageRecord> queued =
         journal_->agentMessagesTo(sessionId, receiver->generation, {QStringLiteral("queued")});
     if (queued.isEmpty()) {
+        delete checkoutRetries_.take(sessionId);
         urgentWaiting_.remove(sessionId);
         return;
     }
@@ -635,7 +651,16 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     if (deliverable.isEmpty())
         return;
     keepOneTurn(deliverable);
-    if (deliverable.isEmpty() || !branchesRecorded(sessionId, *receiver, deliverable))
+    if (deliverable.isEmpty())
+        return;
+    if (const auto* timer = checkoutRetries_.value(sessionId); timer && timer->isActive())
+        return;
+    if (!host_->prepareAgentTurnCheckout(sessionId)) {
+        retryCheckoutDelivery(sessionId);
+        return;
+    }
+    delete checkoutRetries_.take(sessionId);
+    if (!branchesRecorded(sessionId, *receiver, deliverable))
         return;
     const auto teammate = [this](const AgentMessageRecord& message) {
         return host_->teamLimitsMessage(message);
@@ -712,9 +737,23 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     // T-1: a turn only its team's messages start may begin a fresh context (never a user's).
     if (teamTurn)
         turnOrigin.insert(QStringLiteral("team_wake"), true);
-    const QString error = host_->startAgentTurn(sessionId, receiver->generation, text, turnOrigin);
+    QString errorCode;
+    const QString error =
+        host_->startAgentTurn(sessionId, receiver->generation, text, turnOrigin, &errorCode);
     if (!error.isEmpty()) {
         turns_.remove(sessionId);
+        if (errorCode == "team_checkout_preparing" || errorCode == "team_checkout_blocked") {
+            // The checkout could change even between preflight and admission. Neither
+            // refusal journals input, so a release claim can safely return to the queue.
+            if (!authorizedBatch.isEmpty())
+                for (AgentMessageRecord& message : deliverable) {
+                    message.deliveredTurn = 0;
+                    markState(message, QStringLiteral("queued"));
+                    notice(message, message.state, {});
+                }
+            retryCheckoutDelivery(sessionId);
+            return;
+        }
         for (AgentMessageRecord& message : deliverable) {
             // startAgentTurn can fail after journaling the input. Never make that
             // already-opened turn eligible for a second provider invocation.
@@ -836,6 +875,12 @@ void AgentBroker::noteToolCall(const QString& sessionId, const QString& type,
 
 void AgentBroker::noteEvent(const QString& sessionId, const qint64 generation, const QString& type,
                             const QJsonObject& payload) {
+    if (type == QStringLiteral("conversation.checkout_ready")) {
+        if (auto* timer = checkoutRetries_.take(sessionId)) {
+            delete timer;
+            scheduleDelivery(sessionId);
+        }
+    }
     // T-39: a waiting urgent message tries again when the receiver's state may have changed
     // (a tool call or an approval finished, a turn started); streamed text changes nothing.
     if (urgentWaiting_.contains(sessionId) && !type.endsWith(QStringLiteral(".delta")))
@@ -975,6 +1020,7 @@ void AgentBroker::forget(const QString& sessionId) {
     }
     turns_.remove(sessionId);
     pendingDeliveries_.remove(sessionId);
+    delete checkoutRetries_.take(sessionId);
     heldDeliveries_.remove(sessionId);
     urgentWaiting_.remove(sessionId);
     toolCalls_.remove(sessionId);

@@ -178,6 +178,7 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
         members.append(entry);
     }
     json.insert(QStringLiteral("members"), members);
+    json.insert(QStringLiteral("leader_integration_branch"), host_->leaderIntegrationBranch(team));
     json.remove(QStringLiteral("next_task"));
     json.remove(QStringLiteral("next_decision"));
     // ADR 0115: a summary. History, held messages and old decisions grow with time; clients
@@ -439,6 +440,8 @@ TeamResult TeamCoordinator::create(Team draft, const QString& actor) {
                      .arg(draft.name)
                      .arg(draft.members.size())});
     emit teamChanged(directoryJson(draft));
+    if (const Member* leader = draft.memberWithRole(role::leader))
+        emit leaderIntegrationChanged(leader->sessionId);
     startLeader(draft.id);
     return {.teamId = draft.id};
 }
@@ -603,6 +606,10 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     const bool resumed = before.paused && !team->paused;
     if (auto failed = commit(*team, before, actor, updates))
         return {.error = failed};
+    if (before.repository != team->repository ||
+        before.integrationBranch != team->integrationBranch)
+        if (const Member* leader = team->memberWithRole(role::leader))
+            emit leaderIntegrationChanged(leader->sessionId);
     if (resumed) {
         releaseHeld(teamId);
         if (const Team* current = this->team(teamId)) {
