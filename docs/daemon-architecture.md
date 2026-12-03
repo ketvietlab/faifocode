@@ -997,20 +997,24 @@ managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
 repositories' conversations and teams retain their worktrees.
 
-The daemon uses its existing team and session deletion paths, including normal
-notifications, schedule cleanup and session tombstones. It then unregisters the
-checkout paths and records the removed repository durably before running Git.
-If a metadata deletion fails, the reply reports the error and a new preview can
-resume from the remaining records. Each checked linked worktree is removed
-without force. The reply includes actual `removed_worktrees`, any
-`keep_worktrees`, and a `warning` for a prune failure.
+Git scans run on a dedicated worker and checkout deletion uses the existing
+worktree removal pool. After the scan,
+the host rechecks live activity and confirmed ownership before mutating metadata.
+It uses the normal session and team deletion paths, deleting conversations before
+teams to preserve ownership if a conversation cannot be deleted. A partial
+deletion reports the completed counts and asks for a new preview. The host then
+unregisters the checkout paths and records the removed repository durably. It
+reserves linked worktrees marked for deletion until the Git worker reports back.
+Each eligible worktree is removed without force. The reply includes actual
+`removed_worktrees`, any `keep_worktrees`, and a `warning` for a prune failure.
 
 `workspace.list` returns `removed_repositories` alongside the registered workspaces.
 `workspace.repository.changed {path, removed}` informs connected Desktop windows
 about removals and restores. An explicit folder open can send
 `workspace.repository.restore {path}`, or an administrator can use
-`workspace.register`, to enroll a checkout again. A remembered workspace on
-startup does not count as an explicit open.
+`workspace.register`, to enroll a checkout again. Creating a new conversation in
+the repository also restores it, including through the CLI or a paired client.
+A remembered workspace on startup leaves the removal in place.
 
 An idle `session.delete` transaction removes the session and its per-generation
 state, one bounded batch of bulky history and writes a generation tombstone and

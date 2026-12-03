@@ -7,9 +7,11 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QUuid>
 
 #include <algorithm>
+#include <utility>
 
 namespace ketplus::daemon {
 namespace {
@@ -35,21 +37,110 @@ QJsonObject kept(const QString& path, const QString& reason) {
 
 } // namespace
 
-QJsonObject SessionHost::removeWorkspaceRepository(const QString& type,
-                                                   const QJsonObject& payload) {
+bool SessionHost::workspaceWorktreeRemovalPending(const QString& path) const {
+    if (workspaceWorktreesBeingRemoved_.isEmpty())
+        return false;
+    const auto key = normalized(path);
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    // The caller's spelling may survive canonicalization on a case-insensitive volume.
+    return std::ranges::any_of(workspaceWorktreesBeingRemoved_, [&](const QString& worktree) {
+        return within(key.toCaseFolded(), worktree.toCaseFolded());
+    });
+#else
+    return std::ranges::any_of(workspaceWorktreesBeingRemoved_,
+                               [&](const QString& worktree) { return within(key, worktree); });
+#endif
+}
+
+void SessionHost::workspaceRepositoryRemoval(const QString& type, const QJsonObject& payload,
+                                             CommandCallback done) {
     const auto repository = normalized(payload.value("path").toString());
-    if (repository.isEmpty())
-        return failure("invalid_repository", "Use an absolute repository path.");
+    if (repository.isEmpty()) {
+        done(failure("invalid_repository", "Use an absolute repository path."));
+        return;
+    }
+    if (workspaceRepositoryOperations_.contains(repository)) {
+        done(failure("repository_busy",
+                     "A removal check is already in progress for this repository."));
+        return;
+    }
+    workspaceRepositoryOperations_.insert(repository);
+    const bool preview = type == "workspace.repository.preview";
+    const auto token = payload.value("plan").toString();
+    const QPointer<SessionHost> host(this);
+    workspaceRepositoryGit_.start(
+        [host, repository, preview, token, done = std::move(done)]() mutable {
+            QString error;
+            auto checkouts = team_git::repositoryCheckouts(repository, &error);
+            for (auto& checkout : checkouts)
+                if (checkout.keepReason.isEmpty())
+                    checkout.keepReason = team_git::worktreeRemovalRefusal(checkout.path);
+            QMetaObject::invokeMethod(
+                host,
+                [host, repository, preview, token, checkouts = std::move(checkouts), error,
+                 done = std::move(done)]() mutable {
+                    auto result = error.isEmpty() ? host->workspaceRepositoryRemovalPlan(
+                                                        preview, repository, token, checkouts)
+                                                  : failure("invalid_repository", error);
+                    if (preview || !result.value("ok").toBool()) {
+                        host->workspaceRepositoryOperations_.remove(repository);
+                        done(result);
+                        return;
+                    }
+                    host->removeWorkspaceWorktrees(repository, std::move(checkouts),
+                                                   std::move(result), std::move(done));
+                },
+                Qt::QueuedConnection);
+        });
+}
+
+void SessionHost::removeWorkspaceWorktrees(const QString& repository,
+                                           QList<team_git::Checkout> checkouts, QJsonObject result,
+                                           CommandCallback done) {
+    checkouts.removeIf([](const auto& checkout) { return !checkout.keepReason.isEmpty(); });
+    // Reserve these paths before notifying other clients that the repository was removed.
+    for (const auto& checkout : std::as_const(checkouts))
+        workspaceWorktreesBeingRemoved_.insert(checkout.path);
+    emit noticeReady("workspace.repository.changed", {{"path", repository}, {"removed", true}});
+    const QPointer<SessionHost> host(this);
+    teamWorktreeRemovals_.start([host, repository, checkouts = std::move(checkouts),
+                                 result = std::move(result), done = std::move(done)]() mutable {
+        auto toKeep = result.value("keep_worktrees").toArray();
+        QJsonArray removedWorktrees;
+        for (const auto& checkout : std::as_const(checkouts)) {
+            const auto refusal = team_git::removeCheckedWorktree(repository, checkout);
+            if (refusal.isEmpty())
+                removedWorktrees.append(checkout.path);
+            else
+                toKeep.append(kept(checkout.path, refusal));
+        }
+        result.insert("removed_worktrees", removedWorktrees);
+        result.insert("keep_worktrees", toKeep);
+        result.insert("warning", removedWorktrees.isEmpty() ? QString{}
+                                                            : team_git::pruneWorktrees(repository));
+        QMetaObject::invokeMethod(
+            host,
+            [host, repository, checkouts = std::move(checkouts), result = std::move(result),
+             done = std::move(done)] {
+                for (const auto& checkout : checkouts)
+                    host->workspaceWorktreesBeingRemoved_.remove(checkout.path);
+                host->workspaceRepositoryOperations_.remove(repository);
+                done(result);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
+                                                        const QString& repository,
+                                                        const QString& confirmedPlan,
+                                                        QList<team_git::Checkout>& checkouts) {
     const auto removed = journal_->removedWorkspaceRepositories();
     if (!removed)
         return failure("storage_error", "Removed repositories could not be read.");
     if (removed->contains(repository))
         return failure("repository_removed", "This repository has already been removed.");
 
-    QString error;
-    auto checkouts = team_git::repositoryCheckouts(repository, &error);
-    if (!error.isEmpty())
-        return failure("invalid_repository", error);
     const auto catalog = journal_->worktreeRepositories();
     const auto inRepository = [&](const QString& path) {
         const auto key = normalized(path);
@@ -138,8 +229,6 @@ QJsonObject SessionHost::removeWorkspaceRepository(const QString& type,
                                     [&](const auto& path) { return within(path, checkout.path); }))
                 checkout.keepReason =
                     QStringLiteral("Used by a conversation or team in another repository.");
-            else
-                checkout.keepReason = team_git::worktreeRemovalRefusal(checkout.path);
         }
         if (checkout.keepReason.isEmpty()) {
             toRemove.append(checkout.path);
@@ -160,55 +249,54 @@ QJsonObject SessionHost::removeWorkspaceRepository(const QString& type,
         QCryptographicHash::hash(QJsonDocument(identity).toJson(QJsonDocument::Compact),
                                  QCryptographicHash::Sha256)
             .toHex());
-    if (type == "workspace.repository.preview")
+    if (preview)
         return {{"ok", true},
                 {"plan", token},
                 {"conversation_count", conversations.size()},
                 {"team_count", teamIds.size()},
                 {"remove_worktrees", toRemove},
                 {"keep_worktrees", toKeep}};
-    if (payload.value("plan").toString() != token)
+    if (confirmedPlan != token)
         return failure("repository_plan_changed",
                        "The repository changed. Review the removal again.");
 
-    // All activity checks and mutations run on the host thread without pumping events.
+    // Recheck live activity after the Git scan and commit metadata on the same host turn.
     // Use the standard deletion paths to preserve schedules, tombstones and notifications.
-    for (const auto id : teamIds) {
-        if (const auto refusal = teams_->remove(id))
-            return failure(refusal->code, refusal->message);
-    }
+    qsizetype deletedTeams = 0;
+    qsizetype deletedConversations = 0;
+    const auto incomplete = [&](QJsonObject result) {
+        if (deletedTeams != 0 || deletedConversations != 0)
+            result.insert("error_message",
+                          result.value("error_message").toString() +
+                              QStringLiteral(" Removal stopped after deleting %1 team(s) and %2 "
+                                             "conversation(s). Review the remaining items before "
+                                             "trying again.")
+                                  .arg(deletedTeams)
+                                  .arg(deletedConversations));
+        return result;
+    };
+    // Preserve team ownership of the remaining conversations if a deletion fails.
     for (const auto& conversation : conversations) {
         const auto result = deleteSession({{"session_id", conversation.id},
                                            {"session_generation", conversation.generation},
                                            {"message_id", QUuid::createUuid().toString()}});
         if (!result.value("ok").toBool())
-            return result;
+            return incomplete(result);
+        ++deletedConversations;
+    }
+    for (const auto id : teamIds) {
+        if (const auto refusal = teams_->remove(id))
+            return incomplete(failure(refusal->code, refusal->message));
+        ++deletedTeams;
     }
     QStringList catalogPaths;
     for (auto it = catalog.cbegin(); it != catalog.cend(); ++it)
         if (inRepository(it.key()))
             catalogPaths.append(it.key());
     if (!journal_->forgetWorkspaceRepository(repository, catalogPaths))
-        return failure("storage_error", "The repository could not be removed from the workspace.");
-    emit noticeReady("workspace.repository.changed", {{"path", repository}, {"removed", true}});
-
-    QJsonArray removedWorktrees;
-    for (const auto& checkout : checkouts) {
-        if (!checkout.keepReason.isEmpty())
-            continue;
-        const QString refusal = team_git::removeCheckedWorktree(repository, checkout);
-        if (refusal.isEmpty())
-            removedWorktrees.append(checkout.path);
-        else
-            toKeep.append(kept(checkout.path, refusal));
-    }
-    const QString warning =
-        removedWorktrees.isEmpty() ? QString{} : team_git::pruneWorktrees(repository);
-    return {{"ok", true},
-            {"path", repository},
-            {"removed_worktrees", removedWorktrees},
-            {"keep_worktrees", toKeep},
-            {"warning", warning}};
+        return incomplete(
+            failure("storage_error", "The repository could not be removed from the workspace."));
+    return {{"ok", true}, {"path", repository}, {"keep_worktrees", toKeep}};
 }
 
 } // namespace ketplus::daemon

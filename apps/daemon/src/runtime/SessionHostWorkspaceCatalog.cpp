@@ -1,12 +1,31 @@
 #include "SidebarRepository.h"
 #include "runtime/SessionHost.h"
-#include "runtime/TeamWorktreeRemoval.h"
 #include "storage/LocalJournal.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QProcess>
 namespace ketplus::daemon {
+
+bool SessionHost::restoreRemovedWorkspace(const QString& repository, const QString& worktree) {
+    const auto removed = journal_->removedWorkspaceRepositories();
+    if (!removed)
+        return false;
+    if (!removed->contains(repository))
+        return true;
+    if (!journal_->rememberWorktree(worktree) || !journal_->restoreWorkspaceRepository(repository))
+        return false;
+    emit noticeReady("workspace.repository.changed", {{"path", repository}, {"removed", false}});
+    return true;
+}
+
+void SessionHost::restoreWorkspaceForConversation(const StoredSession& session) {
+    if (session.sidebarRepository && !session.sidebarRepository->isEmpty() &&
+        !restoreRemovedWorkspace(*session.sidebarRepository, session.worktreePath))
+        qWarning("Unable to restore workspace repository for new conversation: %s",
+                 qUtf8Printable(journal_->errorString()));
+}
+
 QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject& payload) {
     const auto fail = [](const char* code, const char* message) {
         return QJsonObject{{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -41,7 +60,7 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
                 {"removed_repositories", QJsonArray::fromStringList(*removed)}};
     }
     if (type == "workspace.repository.preview" || type == "workspace.repository.remove")
-        return removeWorkspaceRepository(type, payload);
+        return fail("async_required", "Repository removal needs deferred dispatch.");
     if (type == "workspace.repository.restore") {
         const auto path = QFileInfo(payload.value("path").toString()).canonicalFilePath();
         const auto removed = journal_->removedWorkspaceRepositories();
@@ -49,12 +68,10 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
             return fail("storage_error", "Removed repositories could not be read.");
         if (!removed->contains(path))
             return {{"ok", true}, {"path", path}};
-        QString error;
-        if (team_git::repositoryCheckouts(path, &error).isEmpty())
-            return {{"ok", false}, {"error_code", "invalid_repository"}, {"error_message", error}};
-        if (!journal_->rememberWorktree(path) || !journal_->restoreWorkspaceRepository(path))
+        if (discoverSidebarRepository(path) != path)
+            return fail("invalid_repository", "Select the repository's main checkout.");
+        if (!restoreRemovedWorkspace(path, path))
             return fail("storage_error", "Unable to restore the repository to the workspace.");
-        emit noticeReady("workspace.repository.changed", {{"path", path}, {"removed", false}});
         return {{"ok", true}, {"path", path}};
     }
     if (type != "workspace.register" && type != "workspace.unregister")
@@ -74,6 +91,9 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
         if (!journal_->forgetWorktree(path))
             return fail("storage_error", "Unable to unregister the workspace.");
     } else {
+        if (workspaceWorktreeRemovalPending(path))
+            return fail("repository_busy",
+                        "This worktree is being removed. Choose another worktree.");
         if (path.isEmpty() || !QFileInfo(path).isDir() ||
             !QFileInfo::exists(QDir(path).filePath(".git")))
             return fail("invalid_workspace", "Register the root of an existing Git checkout.");
@@ -94,18 +114,8 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
         if (!journal_->rememberWorktree(path))
             return fail("storage_error", "Unable to register the workspace.");
         if (const auto repository = discoverSidebarRepository(path);
-            repository && !repository->isEmpty()) {
-            const auto removed = journal_->removedWorkspaceRepositories();
-            if (!removed)
-                return fail("storage_error", "Removed repositories could not be read.");
-            if (removed->contains(*repository)) {
-                if (!journal_->restoreWorkspaceRepository(*repository))
-                    return fail("storage_error",
-                                "Unable to restore the repository to the workspace.");
-                emit noticeReady("workspace.repository.changed",
-                                 {{"path", *repository}, {"removed", false}});
-            }
-        }
+            repository && !repository->isEmpty() && !restoreRemovedWorkspace(*repository, path))
+            return fail("storage_error", "Unable to restore the repository to the workspace.");
     }
     return {{"ok", true}, {"path", path}};
 }

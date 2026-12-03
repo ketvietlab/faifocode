@@ -576,6 +576,9 @@ QJsonObject SessionHost::switchRefusal(const QJsonObject& request, Session** fou
 QJsonObject SessionHost::moveSessionWorktree(Session& session, const QString& target,
                                              const QString& messageId,
                                              const std::optional<QString>& knownBranch) {
+    if (workspaceWorktreeRemovalPending(target))
+        return failure("repository_busy",
+                       "This worktree is being removed. Choose another worktree.");
     const bool changed = target != session.stored.worktreePath;
     const auto revision = session.stored.contextRevision + (changed ? 1 : 0);
     QString branch = knownBranch.value_or(QString{});

@@ -249,6 +249,9 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         const auto admitted = validateManagedTask(payload, context);
         if (!admitted.error.isEmpty())
             done(failure(admitted.errorCode, admitted.error));
+        else if (host_->workspaceWorktreeRemovalPending(admitted.execution.value("cwd").toString()))
+            done(failure("repository_busy",
+                         "This worktree is being removed. Choose another worktree."));
         else if (const auto refused =
                      remoteRefusal(remoteJobs_, admitted.intent, admitted.execution);
                  !refused.isEmpty())

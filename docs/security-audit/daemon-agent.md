@@ -182,7 +182,10 @@ Repository removal is a local-administration IPC operation. Paired and agent
 connections cannot preview, remove or restore a repository. The daemon resolves
 its own Git registry and conversation/team ownership. The client echo of the
 preview fingerprint cannot authorize extra paths or bypass a fresh activity
-check. Before each filesystem mutation, the daemon verifies the checkout is
+check. The host checks activity after the Git worker finishes scanning. While
+that worker deletes eligible checkouts, the host rejects new turns, conversation
+placement, and managed job admissions that target the reserved paths.
+Before each filesystem mutation, the daemon verifies the checkout is
 still registered with the reviewed HEAD, still eligible, and has a clean index
 and worktree with no ignored or untracked files and no commits missing from all
 local remote-tracking branches. The first checkout, locked and unverifiable
