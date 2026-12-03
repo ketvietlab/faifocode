@@ -1,14 +1,18 @@
 // T-89: in the real window, the + on a team folder in the sidebar opens Add a member. Against a
 // scripted daemon on a private socket that offers teams/1, from the editor as well. Run with
 // QT_QPA_PLATFORM=offscreen.
+#include "KetButton.h"
+#include "KetDialog.h"
 #include "KetProfile.h"
 #include "KetStyle.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
 #include "ui/Theme.h"
+#include "workspace/SidebarRepositoryList.h"
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
 #include <QDir>
 #include <QEnterEvent>
@@ -17,8 +21,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QMenu>
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
@@ -41,6 +47,8 @@ class ScriptedDaemon final : public QObject {
     }
 
     bool listening{false};
+    QString removedRepository;
+    int removals{0};
 
   private:
     void read(QLocalSocket* socket) {
@@ -57,13 +65,45 @@ class ScriptedDaemon final : public QObject {
             const QString type = envelope.value("message_type").toString();
             QJsonObject payload{{"ok", true}};
             if (type == "daemon.hello")
-                payload.insert("features", QJsonArray{"teams/1"});
+                payload.insert("features", QJsonArray{"teams/1", "workspace.repository_remove/1"});
             else if (type == "team.list")
                 payload = teamList_;
+            else if (type == "workspace.list" && !removedRepository.isEmpty())
+                payload.insert("removed_repositories", QJsonArray{removedRepository});
+            else if (type == "workspace.repository.preview") {
+                payload = {
+                    {"ok", true},
+                    {"plan", "daemon-plan"},
+                    {"conversation_count", 2},
+                    {"team_count", 1},
+                    {"remove_worktrees", QJsonArray{"/fixture/clean"}},
+                    {"keep_worktrees", QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
+                                                              {"reason", "Untracked files"}}}}};
+            } else if (type == "workspace.repository.remove" ||
+                       type == "workspace.repository.restore") {
+                const auto arguments = envelope.value("payload").toObject();
+                const auto path = arguments.value("path").toString();
+                if (type == "workspace.repository.remove" &&
+                    arguments.value("plan") == "daemon-plan") {
+                    removedRepository = path;
+                    ++removals;
+                    payload.insert("keep_worktrees",
+                                   QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
+                                                          {"reason", "Untracked files"}}});
+                    repositoryChanged(socket, path, true);
+                } else if (type == "workspace.repository.restore" && path == removedRepository) {
+                    removedRepository.clear();
+                    repositoryChanged(socket, path, false);
+                }
+            }
             write(socket, {{"message_type", type + ".result"},
                            {"correlation_id", envelope.value("message_id")},
                            {"payload", payload}});
         }
+    }
+    static void repositoryChanged(QLocalSocket* socket, const QString& path, bool removed) {
+        write(socket, {{"message_type", "workspace.repository.changed"},
+                       {"payload", QJsonObject{{"path", path}, {"removed", removed}}}});
     }
     static void write(QLocalSocket* socket, const QJsonObject& envelope) {
         const QByteArray body = QJsonDocument(envelope).toJson(QJsonDocument::Compact);
@@ -108,7 +148,8 @@ class TeamSidebarWindowTest final : public QObject {
         ket::Profile::setCurrent(ket::Profile::ketPlus());
     }
 
-    void theSidebarPlusOpensAddMemberInTheWindow() {
+  private:
+    template <typename Check> void withSidebarWindow(Check check) {
         QTemporaryDir directory(QDir::tempPath() + QStringLiteral("/kpts-XXXXXX"));
         QVERIFY(directory.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -150,32 +191,84 @@ class TeamSidebarWindowTest final : public QObject {
 
         ketplus::ThemeManager theme(*qApp);
         ketplus::MainWindow window(theme);
-        // The editor, not the agent workspace: the sidebar lists the team before any
-        // conversation view exists, and its + must still lead somewhere.
         window.openFolder(repository);
         window.resize(1280, 800);
         window.show();
-        QAbstractButton* add = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (add = window.findChild<QAbstractButton*>("productTeamFolderAdd")) != nullptr, 10000);
-        QVERIFY(add->isEnabled());
-        QVERIFY(!ketplus::agentDialogOpen(&window, QStringLiteral("addMemberDialog")));
-        // Hovering the folder shows its +, as in the app.
-        auto* branch = add->parentWidget();
-        QEnterEvent enter(QPointF(4, 4), QPointF(4, 4), branch->mapToGlobal(QPointF(4, 4)));
-        QApplication::sendEvent(branch, &enter);
-        QTRY_VERIFY(add->isVisible());
-        auto* editor = window.findChild<QWidget*>(QStringLiteral("editorSplit"));
-        QVERIFY(editor && editor->isVisible());
-        const int editorWidth = editor->width();
-        add->click();
-        QTRY_VERIFY(ketplus::agentDialogOpen(&window, QStringLiteral("addMemberDialog")));
-        // Only the dialog opens: the agent pane stays closed and the editor keeps its width.
-        QApplication::processEvents();
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
-        QVERIFY(agent == nullptr || !agent->isVisible());
-        QVERIFY(editor->isVisible());
-        QCOMPARE(editor->width(), editorWidth);
+        check(window, daemon, canonical);
+    }
+
+  private slots:
+    void theSidebarPlusOpensAddMemberInTheWindow() {
+        withSidebarWindow([](auto& window, auto&, const auto&) {
+            // The editor, not the agent workspace: the sidebar lists the team before any
+            // conversation view exists, and its + must still lead somewhere.
+            QAbstractButton* add = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT((add = window.template findChild<QAbstractButton*>(
+                                          "productTeamFolderAdd")) != nullptr,
+                                     10000);
+            QVERIFY(add->isEnabled());
+            QVERIFY(!ketplus::agentDialogOpen(&window, QStringLiteral("addMemberDialog")));
+            // Hovering the folder shows its +, as in the app.
+            auto* branch = add->parentWidget();
+            QEnterEvent enter(QPointF(4, 4), QPointF(4, 4), branch->mapToGlobal(QPointF(4, 4)));
+            QApplication::sendEvent(branch, &enter);
+            QTRY_VERIFY(add->isVisible());
+            auto* editor = window.template findChild<QWidget*>(QStringLiteral("editorSplit"));
+            QVERIFY(editor && editor->isVisible());
+            const int editorWidth = editor->width();
+            add->click();
+            QTRY_VERIFY(ketplus::agentDialogOpen(&window, QStringLiteral("addMemberDialog")));
+            // Only the dialog opens: the agent pane stays closed and the editor keeps its width.
+            QApplication::processEvents();
+            auto* agent = window.template findChild<ketplus::AgentWorkspaceView*>();
+            QVERIFY(agent == nullptr || !agent->isVisible());
+            QVERIFY(editor->isVisible());
+            QCOMPARE(editor->width(), editorWidth);
+        });
+    }
+
+    void repositoryRemovalConfirmsDaemonPlanAndRefreshesTheSidebar() {
+        withSidebarWindow(
+            [](ketplus::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+                QVERIFY(list);
+                std::unique_ptr<QMenu> menu;
+                QAction* remove = nullptr;
+                const auto menuAction = [&] {
+                    menu.reset(list->createRepositoryMenu(repository, &window));
+                    remove =
+                        menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
+                    return remove != nullptr;
+                };
+                QTRY_VERIFY(menuAction());
+                remove->trigger();
+                ket::Dialog* dialog = nullptr;
+                QTRY_VERIFY((dialog = window.findChild<ket::Dialog*>("repositoryRemovalDialog")) &&
+                            dialog->isOpen());
+                auto* details = dialog->findChild<QLabel*>("repositoryRemovalDetails");
+                QVERIFY(details);
+                QVERIFY(details->text().contains("2 conversation(s) and 1 team(s)"));
+                QVERIFY(details->text().contains("/fixture/clean"));
+                QVERIFY(details->text().contains("/fixture/dirty"));
+                QVERIFY(details->text().contains("Untracked files"));
+                auto* cancel = dialog->findChild<ket::Button*>("repositoryRemovalCancel");
+                QVERIFY(cancel);
+                QTRY_COMPARE(window.focusWidget(), cancel);
+                auto* confirm = dialog->findChild<ket::Button*>("repositoryRemovalConfirm");
+                QVERIFY(confirm);
+                QCOMPARE(confirm->variant(), ket::ButtonVariant::Danger);
+                cancel->click();
+                QCOMPARE(daemon.removals, 0);
+                QVERIFY(menuAction());
+                remove->trigger();
+                QTRY_VERIFY((dialog = window.findChild<ket::Dialog*>("repositoryRemovalDialog")) &&
+                            dialog->isOpen());
+                dialog->findChild<ket::Button*>("repositoryRemovalConfirm")->click();
+                QTRY_COMPARE(daemon.removals, 1);
+                QTRY_VERIFY(!menuAction());
+                window.openFolder(repository);
+                QTRY_VERIFY(menuAction());
+            });
     }
 };
 

@@ -1,5 +1,6 @@
 #include "SidebarRepository.h"
 #include "runtime/SessionHost.h"
+#include "runtime/TeamWorktreeRemoval.h"
 #include "storage/LocalJournal.h"
 #include <QDir>
 #include <QFileInfo>
@@ -11,23 +12,50 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
         return QJsonObject{{"ok", false}, {"error_code", code}, {"error_message", message}};
     };
     if (type == "workspace.list") {
+        const auto removed = journal_->removedWorkspaceRepositories();
+        if (!removed)
+            return fail("storage_error", "Removed repositories could not be read.");
+        const auto catalog = journal_->worktreeRepositories();
         QJsonArray entries;
         for (const auto& path : journal_->worktreePaths()) {
             const auto placement = discoverSidebarRepository(path);
             const QFileInfo file(path);
             QString repository = placement.value_or(QString{});
             if (repository.isEmpty()) {
-                repository = file.canonicalFilePath();
+                repository = catalog.value(path);
+                if (repository.isEmpty())
+                    repository = file.canonicalFilePath();
                 if (repository.isEmpty())
                     repository = path;
             }
+            if (removed->contains(repository))
+                continue;
             QJsonObject entry{
                 {"path", path}, {"available", file.isDir()}, {"repository_path", repository}};
             if (placement)
                 entry.insert("sidebar_repository_visible", !placement->isEmpty());
             entries.append(entry);
         }
-        return {{"ok", true}, {"workspaces", entries}};
+        return {{"ok", true},
+                {"workspaces", entries},
+                {"removed_repositories", QJsonArray::fromStringList(*removed)}};
+    }
+    if (type == "workspace.repository.preview" || type == "workspace.repository.remove")
+        return removeWorkspaceRepository(type, payload);
+    if (type == "workspace.repository.restore") {
+        const auto path = QFileInfo(payload.value("path").toString()).canonicalFilePath();
+        const auto removed = journal_->removedWorkspaceRepositories();
+        if (!removed)
+            return fail("storage_error", "Removed repositories could not be read.");
+        if (!removed->contains(path))
+            return {{"ok", true}, {"path", path}};
+        QString error;
+        if (team_git::repositoryCheckouts(path, &error).isEmpty())
+            return {{"ok", false}, {"error_code", "invalid_repository"}, {"error_message", error}};
+        if (!journal_->rememberWorktree(path) || !journal_->restoreWorkspaceRepository(path))
+            return fail("storage_error", "Unable to restore the repository to the workspace.");
+        emit noticeReady("workspace.repository.changed", {{"path", path}, {"removed", false}});
+        return {{"ok", true}, {"path", path}};
     }
     if (type != "workspace.register" && type != "workspace.unregister")
         return fail("unknown_operation", "Unknown workspace operation.");
@@ -65,6 +93,19 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
         }
         if (!journal_->rememberWorktree(path))
             return fail("storage_error", "Unable to register the workspace.");
+        if (const auto repository = discoverSidebarRepository(path);
+            repository && !repository->isEmpty()) {
+            const auto removed = journal_->removedWorkspaceRepositories();
+            if (!removed)
+                return fail("storage_error", "Removed repositories could not be read.");
+            if (removed->contains(*repository)) {
+                if (!journal_->restoreWorkspaceRepository(*repository))
+                    return fail("storage_error",
+                                "Unable to restore the repository to the workspace.");
+                emit noticeReady("workspace.repository.changed",
+                                 {{"path", *repository}, {"removed", false}});
+            }
+        }
     }
     return {{"ok", true}, {"path", path}};
 }

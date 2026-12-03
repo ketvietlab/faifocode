@@ -225,6 +225,7 @@ add_library(ketplus_desktop_shell STATIC
     src/app/MainWindowMachine.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp
+    src/app/MainWindowRepositoryRemoval.cpp
     src/app/MainWindowSearch.cpp
     src/app/MainWindowWorkspace.cpp
     src/app/MainWindowWorktrees.cpp

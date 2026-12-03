@@ -309,6 +309,9 @@ class LocalJournal final {
     QSet<QString> touchedWorktreePaths(const QString& sessionId, qint64 generation) const;
     bool rememberWorktree(const QString& path);
     bool forgetWorktree(const QString& path);
+    [[nodiscard]] std::optional<QStringList> removedWorkspaceRepositories() const;
+    bool forgetWorkspaceRepository(const QString& repository, const QStringList& worktrees);
+    bool restoreWorkspaceRepository(const QString& repository);
     QString conversationPath(const StoredSession& session) const;
     std::optional<QString> conversationSidebarRepository(const StoredSession& session) const;
     bool recordConversationPath(const StoredSession& session);

@@ -178,6 +178,18 @@ verify ACLs/backups separately on each platform. T-1 does not change storage pol
 
 ## Checks, existing evidence, and limitations
 
+Repository removal is a local-administration IPC operation. Paired and agent
+connections cannot preview, remove or restore a repository. The daemon resolves
+its own Git registry and conversation/team ownership. The client echo of the
+preview fingerprint cannot authorize extra paths or bypass a fresh activity
+check. Before each filesystem mutation, the daemon verifies the checkout is
+still registered with the reviewed HEAD, still eligible, and has a clean index
+and worktree with no ignored or untracked files and no commits missing from all
+local remote-tracking branches. The first checkout, locked and unverifiable
+worktrees, and paths used by retained conversations or teams are kept. Git
+performs the final worktree removal without force and the daemon prunes Git's
+worktree metadata. The operation never deletes the main checkout or Git branches.
+
 Executed offline in the baseline worktree:
 
 ```sh

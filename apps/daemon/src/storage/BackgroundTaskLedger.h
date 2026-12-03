@@ -112,7 +112,7 @@ class BackgroundTaskLedger final {
     // Whether `owner` has a queued, starting, running or stopping job; runtime only.
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const;
     // Runtime-only recovery scan; callers must apply authorization to every API projection.
-    [[nodiscard]] QJsonObject nonterminal() const;
+    [[nodiscard]] QJsonObject nonterminal(bool includeRemoteExecutions = false) const;
     // Commits completion dedup and its queued owner-turn record in one transaction.
     QJsonObject acceptCompletion(const QString& eventId, const BackgroundTaskOwner& owner);
     // Runtime sets durable Stop/pause/decision fences; only explicit eligibility clears them.

@@ -96,6 +96,23 @@ bool ManagedTaskBridge::hasExecutions() const {
     return !page.value("tasks").toArray().isEmpty();
 }
 
+QString
+ManagedTaskBridge::removalBlocker(const QSet<QString>& sessions,
+                                  const std::function<bool(const QString&)>& inRepository) const {
+    const auto page = ledger_.nonterminal(/*includeRemoteExecutions=*/true);
+    if (!page.value("ok").toBool())
+        return QStringLiteral("Managed jobs could not be checked. Try again.");
+    for (const auto value : page.value("tasks").toArray()) {
+        const auto task = value.toObject();
+        if (sessions.contains(task.value("owner_session_id").toString()) ||
+            sessions.contains(task.value("root_owner_session_id").toString()) ||
+            inRepository(task.value("execution").toObject().value("cwd").toString()))
+            return QStringLiteral("Stop managed job “%1” (%2) before removing this repository.")
+                .arg(task.value("title").toString(), task.value("task_id").toString());
+    }
+    return {};
+}
+
 QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
     auto page = ledger_.list(owner, {}, 16);
     if (!page.value("ok").toBool())

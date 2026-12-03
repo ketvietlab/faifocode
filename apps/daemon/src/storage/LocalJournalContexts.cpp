@@ -383,4 +383,46 @@ bool LocalJournal::forgetWorktree(const QString& path) {
     return query.exec();
 }
 
+std::optional<QStringList> LocalJournal::removedWorkspaceRepositories() const {
+    QSqlQuery query(database_);
+    if (!query.exec("SELECT path FROM removed_workspace_repositories ORDER BY path")) {
+        setError(query.lastError().text());
+        return std::nullopt;
+    }
+    QStringList paths;
+    while (query.next())
+        paths.append(query.value(0).toString());
+    if (query.lastError().isValid()) {
+        setError(query.lastError().text());
+        return std::nullopt;
+    }
+    return paths;
+}
+
+bool LocalJournal::forgetWorkspaceRepository(const QString& repository,
+                                             const QStringList& worktrees) {
+    if (!database_.transaction())
+        return false;
+    for (const auto& path : worktrees) {
+        if (forgetWorktree(path))
+            continue;
+        database_.rollback();
+        return false;
+    }
+    QSqlQuery query(database_);
+    query.prepare("INSERT OR IGNORE INTO removed_workspace_repositories(path) VALUES (?)");
+    query.addBindValue(repository);
+    if (query.exec() && database_.commit())
+        return true;
+    database_.rollback();
+    return false;
+}
+
+bool LocalJournal::restoreWorkspaceRepository(const QString& repository) {
+    QSqlQuery query(database_);
+    query.prepare("DELETE FROM removed_workspace_repositories WHERE path = ?");
+    query.addBindValue(repository);
+    return query.exec();
+}
+
 } // namespace ketplus::daemon

@@ -244,7 +244,9 @@ void MainWindow::refreshSidebarRepositories() {
     }
     QVector<SidebarRepository> repositories;
     repositories.reserve(roots.size());
-    for (const QString& root : std::as_const(roots))
+    for (const QString& root : std::as_const(roots)) {
+        if (removedSidebarRepositories_.contains(root))
+            continue;
         repositories.append(
             {.path = root,
              .name = root.isEmpty() ? tr("Other conversations") : QFileInfo(root).fileName(),
@@ -252,6 +254,7 @@ void MainWindow::refreshSidebarRepositories() {
              .conversations = conversationsByRepository.value(root),
              .teams = teamsByRepository.value(root),
              .pinnable = !root.isEmpty()});
+    }
     activityBar_->setRepositories(repositories);
     updateTeamRoles();
     if (trace) {

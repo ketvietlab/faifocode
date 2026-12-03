@@ -100,8 +100,8 @@ class SidebarRepositoryList final : public QWidget {
     // T-92: pins a pinnable repository to the top, after those pinned before, or unpins it.
     void setRepositoryPinned(const QString& path, bool pinned);
     [[nodiscard]] const SidebarRepositoryPins& pins() const { return pins_; }
-    // The repository header's context menu: Pin to top or Unpin. Nothing for a repository
-    // that cannot be pinned. The caller owns it.
+    void setRepositoryRemovalAvailable(bool available) { repositoryRemovalAvailable_ = available; }
+    // The repository header's local context actions. The caller owns the menu.
     [[nodiscard]] QMenu* createRepositoryMenu(const QString& path, QWidget* parent);
 
   signals:
@@ -109,6 +109,7 @@ class SidebarRepositoryList final : public QWidget {
     // Két Symbol pixmap using the current palette.
     void iconPresentationChanged();
     void repositoryRequested(const QString& path);
+    void repositoryRemovalRequested(const QString& path);
     void newConversationRequested(const QString& repositoryPath);
     void conversationRenameRequested(const QString& worktreePath, const QString& conversationId);
     void conversationRequested(const QString& worktreePath, const QString& conversationId);
@@ -126,6 +127,7 @@ class SidebarRepositoryList final : public QWidget {
     void resizeEvent(QResizeEvent* event) override;
 
   private:
+    bool repositoryRemovalAvailable_{false};
     ket::SidebarRow* createRow(QWidget* parent, const QVariantMap& conversation, int level);
     void updateRow(ket::SidebarRow* row, const QVariantMap& conversation) const;
     QWidget* createTeamFolder(QWidget* group, const SidebarRepository& repository,

@@ -1,9 +1,12 @@
 #include "DaemonClient.h"
 #include "DaemonPaths.h"
+#include "FakeCodex.h"
+#include "TestPaths.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "service/DaemonService.h"
+#include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
 #include <QDir>
 #include <QFile>
@@ -38,6 +41,19 @@ QJsonObject command(const QString& type, const QString& path = {}) {
 }
 bool initializeGit(const QString& path) {
     return QProcess::execute("git", {"-C", path, "init", "-q"}) == 0;
+}
+
+bool git(const QString& path, const QStringList& args) {
+    return QProcess::execute("git", QStringList{"-C", path, "-c", "user.name=Fixture", "-c",
+                                                "user.email=fixture@example.invalid", "-c",
+                                                "commit.gpgsign=false"} +
+                                        args) == 0;
+}
+
+QJsonObject removal(const QString& path, const QJsonObject& preview) {
+    auto request = command("workspace.repository.remove");
+    request.insert("payload", QJsonObject{{"path", path}, {"plan", preview.value("plan")}});
+    return request;
 }
 
 void credentialCases() {
@@ -309,6 +325,199 @@ class HeadlessDaemonTest final : public QObject {
         const auto refused =
             host.handleCommand(command("workspace.unregister", directory.path()), "admin");
         QCOMPARE(refused.value("error_code").toString(), "workspace_in_use");
+    }
+
+    void repositoryRemovalKeepsUserFilesAndPersistsAcrossRestart() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto main = directory.filePath("repo");
+        const auto clean = directory.filePath("clean checkout");
+        const auto dirty = directory.filePath("dirty");
+        const auto local = directory.filePath("unpushed");
+        const auto ignored = directory.filePath("ignored");
+        const auto remote = directory.filePath("remote.git");
+        const auto database = directory.filePath("journal.db");
+        QVERIFY(QDir().mkpath(main));
+        QVERIFY(git(main, {"init", "-q", "-b", "main"}));
+        QFile ignore(main + "/.gitignore");
+        QVERIFY(ignore.open(QIODevice::WriteOnly));
+        QVERIFY(ignore.write("local.dat\n") > 0);
+        ignore.close();
+        QVERIFY(git(main, {"add", ".gitignore"}));
+        QVERIFY(git(main, {"commit", "-qm", "Initial"}));
+        QVERIFY(git(main, {"init", "--bare", remote}));
+        QVERIFY(git(main, {"remote", "add", "origin", remote}));
+        QVERIFY(git(main, {"push", "origin", "main"}));
+        QVERIFY(git(main, {"worktree", "add", "-b", "clean", clean}));
+        QVERIFY(git(main, {"worktree", "add", "-b", "dirty", dirty}));
+        QVERIFY(git(main, {"worktree", "add", "-b", "local", local}));
+        QVERIFY(git(main, {"worktree", "add", "-b", "ignored", ignored}));
+        QVERIFY(git(local, {"commit", "--allow-empty", "-qm", "Local-only commit"}));
+        QFile dirtyFile(dirty + "/draft.txt");
+        QVERIFY(dirtyFile.open(QIODevice::WriteOnly));
+        QVERIFY(dirtyFile.write("draft") > 0);
+        dirtyFile.close();
+        QFile ignoredFile(ignored + "/local.dat");
+        QVERIFY(ignoredFile.open(QIODevice::WriteOnly));
+        QVERIFY(ignoredFile.write("local") > 0);
+        ignoredFile.close();
+        const auto repository = QFileInfo(main).canonicalFilePath();
+        const auto previewRequest = command("workspace.repository.preview", repository);
+        const auto previewClean = QFileInfo(clean).canonicalFilePath();
+        {
+            LocalJournal journal(database);
+            StoredSession session;
+            session.id = "ready-conversation";
+            session.worktreePath = previewClean;
+            session.adapter = "codex";
+            session.state = "ready";
+            QVERIFY(journal.upsertSession(session));
+            QVERIFY(journal.rememberWorktree(repository));
+            QVERIFY(journal.rememberWorktree(previewClean));
+            teams::Team team;
+            team.name = "Idle team";
+            team.repository = repository;
+            QVERIFY(journal.insertTeam(repository, teams::toJson(team), {}).has_value());
+            CodexAdapter adapter("/nonexistent/ketplus-test-codex");
+            SessionHost host(&journal, &adapter);
+
+            const auto preview = host.handleCommand(previewRequest, "admin");
+            QVERIFY2(preview.value("ok").toBool(),
+                     qPrintable(preview.value("error_message").toString()));
+            QCOMPARE(preview.value("conversation_count").toInt(), 1);
+            QCOMPARE(preview.value("team_count").toInt(), 1);
+            QCOMPARE(preview.value("remove_worktrees").toArray(), QJsonArray{previewClean});
+            QMap<QString, QString> kept;
+            for (const auto entry : preview.value("keep_worktrees").toArray())
+                kept.insert(entry.toObject().value("path").toString(),
+                            entry.toObject().value("reason").toString());
+            QVERIFY(kept.value(repository).contains("Main checkout"));
+            QVERIFY(kept.value(QFileInfo(dirty).canonicalFilePath()).contains("untracked"));
+            QVERIFY(kept.value(QFileInfo(local).canonicalFilePath()).contains("1 commit"));
+            QVERIFY(kept.value(QFileInfo(ignored).canonicalFilePath()).contains("ignored"));
+            const auto apply = removal(repository, preview);
+            QVERIFY(!host.handleCommand(apply, "cloud-control-v2").value("ok").toBool());
+            QCOMPARE(host.handleCommand(command("workspace.repository.remove", repository), "admin")
+                         .value("error_code")
+                         .toString(),
+                     "repository_plan_changed");
+
+            QFile lateFile(clean + "/late.txt");
+            QVERIFY(lateFile.open(QIODevice::WriteOnly));
+            lateFile.close();
+            QCOMPARE(host.handleCommand(apply, "admin").value("error_code").toString(),
+                     "repository_plan_changed");
+            QVERIFY(lateFile.exists());
+            QVERIFY(lateFile.remove());
+            QCOMPARE(journal.sessions().size(), 1);
+            QCOMPARE(journal.teamDocuments().size(), 1);
+            const auto result = host.handleCommand(apply, "admin");
+            QVERIFY2(result.value("ok").toBool(),
+                     qPrintable(result.value("error_message").toString()));
+            QCOMPARE(result.value("removed_worktrees").toArray(), QJsonArray{previewClean});
+            QCOMPARE(result.value("keep_worktrees").toArray(),
+                     preview.value("keep_worktrees").toArray());
+            QVERIFY(journal.sessions().isEmpty());
+            QVERIFY(journal.teamDocuments().isEmpty());
+            QVERIFY(!QFileInfo::exists(clean));
+            QVERIFY(QFileInfo::exists(main + "/.gitignore"));
+            QVERIFY(dirtyFile.exists());
+            QVERIFY(ignoredFile.exists());
+            QVERIFY(QFileInfo(local).isDir());
+        }
+        LocalJournal journal(database);
+        CodexAdapter adapter("/nonexistent/ketplus-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto list = command("workspace.list");
+        const auto catalog = host.handleCommand(list, "admin");
+        QCOMPARE(catalog.value("removed_repositories").toArray(), QJsonArray{repository});
+        QVERIFY(catalog.value("workspaces").toArray().isEmpty());
+        QVERIFY(journal.sessions().isEmpty());
+        QVERIFY(journal.teamDocuments().isEmpty());
+        QVERIFY(host.handleCommand(command("workspace.repository.restore", repository), "admin")
+                    .value("ok")
+                    .toBool());
+        const auto restored = host.handleCommand(list, "admin");
+        QVERIFY(restored.value("removed_repositories").toArray().isEmpty());
+        QCOMPARE(restored.value("workspaces").toArray().first().toObject().value("path").toString(),
+                 repository);
+    }
+
+    void repositoryRemovalRequiresStoppingTeamsTurnsAndManagedJobs() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("repo");
+        QVERIFY(QDir().mkpath(path));
+        QVERIFY(initializeGit(path));
+        const auto repository = QFileInfo(path).canonicalFilePath();
+        LocalJournal journal(directory.filePath("journal.db"));
+        StoredSession session;
+        session.id = "ready-conversation";
+        session.title = "Fixture conversation";
+        session.worktreePath = repository;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        teams::Team team;
+        team.name = "Running team";
+        team.repository = repository;
+        team.leaderStarted = true;
+        const auto teamId = journal.insertTeam(repository, teams::toJson(team), {});
+        QVERIFY(teamId);
+        const auto provider = directory.filePath(fixtureName("fake-codex"));
+        QVERIFY(writeFakeCodex(provider, directory.filePath("provider.log")));
+        CodexAdapter adapter(provider);
+        SessionHost host(&journal, &adapter);
+        const auto previewRequest = command("workspace.repository.preview", repository);
+        auto preview = host.handleCommand(previewRequest, "admin");
+        QCOMPARE(preview.value("error_code").toString(), "repository_busy");
+        QVERIFY(preview.value("error_message").toString().contains("Pause team"));
+        auto pause = command("team.update");
+        pause.insert("payload",
+                     QJsonObject{{"team_id", QString::number(*teamId)}, {"paused", true}});
+        const auto paused = host.handleCommand(pause, "admin");
+        QVERIFY2(paused.value("ok").toBool(), qPrintable(paused.value("error_message").toString()));
+        preview = host.handleCommand(previewRequest, "admin");
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        const auto apply = removal(repository, preview);
+
+        auto ledger = journal.backgroundTasks();
+        const auto job = ledger.create({.owner = {session.id, session.generation, {}},
+                                        .clientRequestId = "fixture-job",
+                                        .kind = "process",
+                                        .title = "Fixture job",
+                                        .specFingerprint = "fixture-job",
+                                        .timeoutMs = 10000,
+                                        .executionMetadata = {{"cwd", repository}}});
+        QVERIFY2(job.value("ok").toBool(), qPrintable(job.value("error_message").toString()));
+        const auto busy = host.handleCommand(apply, "admin");
+        QCOMPARE(busy.value("error_code").toString(), "repository_busy");
+        QVERIFY(busy.value("error_message").toString().contains("Fixture job"));
+        const auto task = job.value("task").toObject();
+        QVERIFY(ledger
+                    .change(task.value("task_id").toString(), task.value("revision").toInteger(),
+                            {.state = "cancelled",
+                             .reason = "fixture",
+                             .summary = {},
+                             .terminalTarget = {},
+                             .executionIdentity = {}})
+                    .value("ok")
+                    .toBool());
+
+        auto start = command("session.start_turn");
+        start.insert("session_id", session.id);
+        start.insert("session_generation", session.generation);
+        start.insert("payload", QJsonObject{{"prompt", "hang"}});
+        const auto started = host.handleCommand(start, "admin");
+        QVERIFY2(started.value("ok").toBool(),
+                 qPrintable(started.value("error_message").toString()));
+        QTRY_COMPARE(journal.sessions().first().state, QString("running"));
+        const auto turn = host.handleCommand(removal(repository, preview), "admin");
+        QCOMPARE(turn.value("error_code").toString(), "repository_busy");
+        QVERIFY(turn.value("error_message").toString().contains("Fixture conversation"));
+        QCOMPARE(journal.sessions().size(), 1);
+        QCOMPARE(journal.teamDocuments().size(), 1);
     }
     void clientAndServiceUseTheSameConfiguredPaths() {
         const auto previous = qgetenv("KETPLUS_DAEMON_DATA_DIR");
