@@ -256,6 +256,10 @@ WebView; showing it reserves space rather than covering the map. The compact cha
 keeps its conversation and draft, and Back navigates to that conversation. The
 Atlas WebView's flows, map and preview implementation remain unchanged.
 
+The Pro Agent Workspace detail tab bar keeps Qt's native overflow scrolling.
+Its compact arrow buttons use the kit icon-button recipe for color and radius.
+Tooltips name both directions, and the adjacent Open tabs button lists every tab.
+
 Legacy symbol strings in transcript delegates are migration names resolved by
 `KetTheme.iconForLucide`; they do not refer to bundled SVG files. Product Lucide
 assets and the unused image provider have been removed. `ChromeMetrics.js` is a

@@ -78,6 +78,8 @@ local IDs independent of their original filesystem location.
 `ThemePalette` remains a temporary compatibility projection for old consumers.
 New consumers use component-specific tokens: editor keywords must no longer be
 coupled to UI accent, and strings must not be coupled to success indicators.
+The Pro detail pane's tab scroll buttons resolve their icon-button recipe from
+the active kit appearance, including when previewing an imported theme.
 
 ## Supported input
 
