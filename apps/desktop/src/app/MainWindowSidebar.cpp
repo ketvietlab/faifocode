@@ -158,6 +158,13 @@ void MainWindow::refreshSidebarRepositories() {
     // Conversations are stored per worktree. Group them under their repository so the
     // sidebar reads repository > conversation, with the worktree carried by each row.
     QHash<QString, QVariantList> conversationsByRepository;
+    QHash<QString, QString> navigationRoots;
+    const auto navigationRoot = [&navigationRoots](const QString& path) {
+        auto it = navigationRoots.constFind(path);
+        return it == navigationRoots.cend()
+                   ? *navigationRoots.insert(path, sidebarRepositoryKey(path))
+                   : *it;
+    };
     // T-92: the open conversation's group is the highlighted one, also after it switched to a
     // worktree of another repository.
     QString selectedRepository;
@@ -182,14 +189,14 @@ void MainWindow::refreshSidebarRepositories() {
                 QVariantMap conversation = value.toMap();
                 // The daemon keeps the path a repository had when the conversation began. A
                 // repository that moved and left a link there resolves to the group it has now.
-                const auto fallback = normalizedPath(
-                    conversation.value(QStringLiteral("sidebarRepositoryFallback")).toString());
+                const auto fallback =
+                    conversation.value(QStringLiteral("sidebarRepositoryFallback")).toString();
                 const QString repository =
                     conversation.value(QStringLiteral("sidebarRepositoryKnown")).toBool()
-                        ? normalizedPath(conversation.value(QStringLiteral("sidebarRepositoryPath"))
+                        ? navigationRoot(conversation.value(QStringLiteral("sidebarRepositoryPath"))
                                              .toString())
                     : fallback.isEmpty() ? sidebarRepositoryForPath(path)
-                                         : fallback;
+                                         : navigationRoot(fallback);
                 const bool selected = path == currentWorktree &&
                                       conversation.value(QStringLiteral("active")).toBool();
                 // Activating a worktree creates an untitled placeholder. Keep those hidden so
@@ -220,15 +227,9 @@ void MainWindow::refreshSidebarRepositories() {
     const QHash<QString, QList<QJsonObject>> sidebarTeams =
         teams_ != nullptr && teams_->hasTeams() ? teams_->sidebarTeamsByRepository()
                                                 : QHash<QString, QList<QJsonObject>>{};
-    if (teams_ != nullptr)
-        for (const auto& team : teams_->teams()) {
-            // Keyed like sidebarTeamsByRepository(), so a moved repository has one group.
-            const auto root = TeamDirectory::normalizedRepository(
-                team.value(QStringLiteral("sidebar_repository"))
-                    .toString(team.value(QStringLiteral("repository")).toString()));
-            if (!roots.contains(root))
-                roots.append(root);
-        }
+    for (auto it = sidebarTeams.cbegin(); it != sidebarTeams.cend(); ++it)
+        if (!roots.contains(it.key()))
+            roots.append(it.key());
     // Members stay under their team, whichever execution worktree a task gives them.
     QHash<QString, QVector<SidebarTeam>> teamsByRepository;
     for (const QString& root : std::as_const(roots)) {

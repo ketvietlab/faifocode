@@ -1,4 +1,5 @@
 #include "cloud/CloudControlClient.h"
+#include "SidebarRepository.h"
 #include "atlas/AtlasLiveRuntime.h"
 #include "cloud/CloudControlBatching.h"
 #include "cloud/CloudControlSupport.h"
@@ -528,6 +529,7 @@ QJsonArray CloudControlClient::sessionSnapshots(
     QJsonArray sessions;
     const QString machineName = QHostInfo::localHostName().left(128);
     QHash<QString, QString> revisions;
+    QHash<QString, QString> navigationRoots;
     QHash<QString, QList<StoredSession>> byWorktree;
     if (revisionCache != nullptr)
         for (const StoredSession& session : stored)
@@ -579,26 +581,20 @@ QJsonArray CloudControlClient::sessionSnapshots(
                   context.value(QStringLiteral("worktreeLabel"))}});
             // Navigation placement is host-sealed metadata only. The relay's routing scope
             // above continues to name the current execution worktree/repository.
-            if (session.sidebarRepository) {
-                const auto& placement = *session.sidebarRepository;
-                auto& sealed = (*metadata)[session.id];
-                sealed.insert(QStringLiteral("sidebarPlacementKnown"), true);
-                sealed.insert(QStringLiteral("sidebarRepositoryId"),
-                              placement.isEmpty() ? QString{}
-                                                  : cloud_control::opaquePathId(
-                                                        "repository", placement, pathIdSalt));
-                sealed.insert(QStringLiteral("sidebarRepositoryLabel"),
-                              QFileInfo(placement).fileName());
-            } else if (!session.conversationPath.isEmpty()) {
-                // Legacy navigation is a stable fallback, not a claim about historical origin.
+            if (session.sidebarRepository || !session.conversationPath.isEmpty()) {
                 const auto recorded = repositories.value(session.conversationPath);
-                const auto fallback = recorded.isEmpty() ? session.conversationPath : recorded;
+                const auto path = session.sidebarRepository.value_or(
+                    recorded.isEmpty() ? session.conversationPath : recorded);
+                auto root = navigationRoots.constFind(path);
+                if (root == navigationRoots.cend())
+                    root = navigationRoots.insert(path, sidebarRepositoryKey(path));
                 auto& sealed = (*metadata)[session.id];
-                sealed.insert(QStringLiteral("sidebarPlacementKnown"), false);
+                sealed.insert(QStringLiteral("sidebarPlacementKnown"),
+                              session.sidebarRepository.has_value());
                 sealed.insert(QStringLiteral("sidebarRepositoryId"),
-                              cloud_control::opaquePathId("repository", fallback, pathIdSalt));
+                              cloud_control::sidebarRepositoryId(*root, pathIdSalt));
                 sealed.insert(QStringLiteral("sidebarRepositoryLabel"),
-                              QFileInfo(fallback).fileName());
+                              QFileInfo(*root).fileName());
             }
             if (const auto visible = sidebarRepositoryVisible(session.worktreePath))
                 (*metadata)[session.id].insert(QStringLiteral("sidebarExecutionRepositoryVisible"),

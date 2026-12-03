@@ -142,6 +142,34 @@ class DaemonWorktreeContextTest final : public QObject {
         }
         QVERIFY(workspaceFound);
     }
+    void sessionListingResolvesLegacyAndKnownNavigationToTheMainCheckout() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        f.host.reset();
+        StoredSession session{"legacy-linked", f.b, "codex", {}, {}, "ready"};
+        QVERIFY(f.journal->upsertSession(session));
+        QVERIFY(f.journal->rememberWorktree(f.b));
+        QVERIFY(f.journal->rememberWorktreeRepository(f.b, f.b));
+        session.id = QStringLiteral("stored-linked");
+        session.sidebarRepository = f.b;
+        QVERIFY(f.journal->upsertSession(session));
+        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+
+        QHash<QString, QJsonObject> listed;
+        for (const auto& value :
+             f.call("session.list", "normalized-navigation").value("sessions").toArray()) {
+            const auto row = value.toObject();
+            listed.insert(row.value("session_id").toString(), row);
+        }
+        const auto legacy = listed.value("legacy-linked");
+        QCOMPARE(legacy.value("sidebar_repository_fallback_path").toString(), f.a);
+        QCOMPARE(legacy.value("conversation_path").toString(), f.b);
+        const auto known = listed.value("stored-linked");
+        QCOMPARE(known.value("sidebar_repository_path").toString(), f.a);
+        QCOMPARE(known.value("worktree_path").toString(), f.b);
+        QCOMPARE(f.journal->conversationSidebarRepository(session), std::optional<QString>{f.b});
+    }
+
     void sidebarPlacementSurvivesExecutionUpdatesAndReopen() {
         QTemporaryDir directory;
         const auto database = directory.filePath("placement.sqlite");

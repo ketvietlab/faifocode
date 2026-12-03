@@ -19,6 +19,8 @@ add_library(ketplus_remote STATIC
     src/MachineLargeEvents.h
     src/MachineRows.cpp
     src/MachineRows.h
+    src/SidebarRepository.cpp
+    src/SidebarRepository.h
     src/SessionCatalogReader.cpp
     src/SessionCatalogReader.h
     src/LargeEventReassembler.cpp

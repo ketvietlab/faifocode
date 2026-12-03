@@ -18,6 +18,10 @@ QString opaquePathId(const QByteArray& kind, const QString& path, const QByteArr
                                    .toHex());
 }
 
+QString sidebarRepositoryId(const QString& repositoryKey, const QByteArray& salt) {
+    return repositoryKey.isEmpty() ? QString{} : opaquePathId("repository", repositoryKey, salt);
+}
+
 QJsonObject sourceContext(const QString& worktreePath, const QByteArray& salt,
                           const QString& recordedRepository) {
     const QString canonical = QFileInfo(worktreePath).canonicalFilePath();

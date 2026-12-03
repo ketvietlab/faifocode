@@ -30,6 +30,9 @@ inline QJsonArray daemonCapabilities() {
 [[nodiscard]] QString opaquePathId(const QByteArray& kind, const QString& path,
                                    const QByteArray& salt);
 
+// Host-sealed display identity. The routing id continues to come from sourceContext.
+[[nodiscard]] QString sidebarRepositoryId(const QString& repositoryKey, const QByteArray& salt);
+
 // A deleted worktree keeps the repository recorded for it, so its conversations and any
 // command naming them keep the scope they were published under.
 [[nodiscard]] QJsonObject sourceContext(const QString& worktreePath, const QByteArray& salt,

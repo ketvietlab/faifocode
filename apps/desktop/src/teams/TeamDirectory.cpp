@@ -1,5 +1,6 @@
 #include "teams/TeamDirectory.h"
 
+#include "SidebarRepository.h"
 #include "teams/TeamCommands.h"
 
 #include <QDir>
@@ -168,13 +169,13 @@ QList<QJsonObject> TeamDirectory::teams(const QString& repository) const {
 }
 
 QList<QJsonObject> TeamDirectory::sidebarTeams(const QString& repository) const {
-    return sidebarTeamsByRepository().value(normalizedRepository(repository));
+    return sidebarTeamsByRepository().value(sidebarRepositoryKey(repository));
 }
 
 QHash<QString, QList<QJsonObject>> TeamDirectory::sidebarTeamsByRepository() const {
     QHash<QString, QList<QJsonObject>> grouped;
     for (const auto& team : teams())
-        grouped[normalizedRepository(
+        grouped[sidebarRepositoryKey(
                     team.value(QStringLiteral("sidebar_repository"))
                         .toString(team.value(QStringLiteral("repository")).toString()))]
             .append(team);

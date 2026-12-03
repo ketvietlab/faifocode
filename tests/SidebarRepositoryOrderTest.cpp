@@ -508,18 +508,21 @@ class SidebarRepositoryOrderTest final : public QObject {
     }
 
     void teamMembersStayTogetherWhenExecutionAndTheTeamRepositoryChange() {
-        const auto origin = folder("origin");
-        const auto execution = folder("execution");
+        const auto origin = folder("first/repository");
+        const auto execution = folder("second/repository");
         for (const auto& root : {origin, execution}) {
             git(root, {"init", "-q", "-b", "main"});
             git(root, {"commit", "-q", "--allow-empty", "-m", "fixture"});
         }
+        const auto linked = QDir(folders_->path()).filePath("linked");
+        git(origin, {"worktree", "add", "-q", "-b", "linked", linked});
+        const auto linkedPath = QFileInfo(linked).canonicalFilePath();
         QJsonObject team{
             {"id", "7"},
             {"revision", 1},
             {"name", "Origin team"},
             {"repository", origin},
-            {"sidebar_repository", origin},
+            {"sidebar_repository", linkedPath},
             {"members",
              QJsonArray{
                  QJsonObject{{"session_id", "origin-lead"}, {"role", "leader"}, {"name", "Lead"}},
@@ -559,6 +562,15 @@ class SidebarRepositoryOrderTest final : public QObject {
                             {"sidebar_repository_path", origin},
                             {"title", QStringLiteral("Stable ") + QLatin1String(id)},
                             {"state", "idle"}});
+        for (const QString& root : {linkedPath, execution})
+            emit server->daemonSessionDiscovered(
+                QJsonObject{{"session_id", root == linkedPath ? "legacy-solo" : "other-solo"},
+                            {"session_generation", 1},
+                            {"conversation_path", root},
+                            {"worktree_path", root},
+                            {"sidebar_repository_fallback_path", root},
+                            {"title", "Standalone fixture"},
+                            {"state", "idle"}});
         const auto folderOfTeam = [&]() -> QWidget* {
             for (auto* item : window.findChildren<QWidget*>("productTeamFolder"))
                 if (item->property("teamId") == QStringLiteral("7"))
@@ -569,6 +581,18 @@ class SidebarRepositoryOrderTest final : public QObject {
         QCOMPARE(folderOfTeam()->property("repositoryPath").toString(), origin);
         QCOMPARE(folderOfTeam()->findChildren<QAbstractButton*>("productConversationButton").size(),
                  2);
+        QTRY_VERIFY(headerOf(*list, origin) && headerOf(*list, execution));
+        QVERIFY(!shownOrder(*list).contains(linkedPath));
+        QCOMPARE(headerOf(*list, origin)->toolTip(), origin);
+        QCOMPARE(headerOf(*list, execution)->toolTip(), execution);
+        const auto soloGroup = [&](const QString& id) -> QString {
+            for (auto* row : window.findChildren<QWidget*>("productConversationButton"))
+                if (row->property("conversationId").toString() == id)
+                    return row->property("repositoryPath").toString();
+            return {};
+        };
+        QTRY_COMPARE(soloGroup("legacy-solo"), origin);
+        QTRY_COMPARE(soloGroup("other-solo"), execution);
         team.insert("revision", 2);
         team.insert("repository", execution);
         directory->applyEvent("team.changed", {{"team", team}});
