@@ -294,6 +294,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         const QString leader = leaderOf(created);
         QVERIFY(!leader.isEmpty());
         const QString teamId = created.value("team").toObject().value("id").toString();
+        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
 
         git(repo, {"branch", "release/next"});
         const auto updated = fixture.host->handleCommand(
