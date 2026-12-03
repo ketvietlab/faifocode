@@ -369,7 +369,7 @@ QtObject {
     ]
 
     // ADR 0127 §7a: @agent/8213 ended its turn on a managed job it still owns. Each
-    // workspace/job-* state is one moment of that job; the sidebar row, the header, the
+    // workspace/job-* state is one moment of that job; the sidebar row, the
     // turn's last line and the task bar read it (Main.jobFor), with the kit's WaitingOnTask
     // and TaskNeedsAttention statuses.
     readonly property string jobOwner: "8213"
