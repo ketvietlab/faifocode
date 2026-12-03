@@ -269,6 +269,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject activitySummaryEvent(const QJsonObject& event) const {
         return journal_->activitySummaryEvent(event);
     }
+    [[nodiscard]] QJsonArray activitySummaryEvents(const QJsonArray& events) const {
+        return journal_->activitySummaryEvents(events);
+    }
 
   private:
     [[nodiscard]] QJsonObject transcriptWindow(const QJsonObject& request) const;

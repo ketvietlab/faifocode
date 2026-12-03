@@ -271,7 +271,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Streaming presentation | `ketplus_agent_streaming_tests` | delta coalescing, final/stop flush, scope and prepend fencing, scroll/Latest, skill refresh isolation |
 | Transcript viewport | `ketplus_agent_viewport_tests` | offscreen formatting deferral, partial source, source pin while reading, prefix anchors |
 | Daemon activity groups | `ketplus_daemon_activity_groups_tests` | summary privacy, output watermark, evidence barriers, bounded snapshot pages, compaction, restart, fork/delete isolation |
-| Open activity group loader | `ketplus_activity_group_loader_tests` | single in-flight request, coalescing, upserts, close/reopen fencing, snapshot restart, explicit retry |
+| Open activity group loader | `ketplus_activity_group_loader_tests` | single in-flight request, bounded first page, coalescing, upserts, close/reopen fencing, snapshot restart, timeout and explicit retry |
 | Desktop activity group IPC/UI | `ketplus_desktop_activity_groups_tests` | authenticated summary transport, native Qt expansion, live append while open, collapse, full export and explicit raw read |
 | Local transcript storage window | `ketplus_daemon_transcript_window_tests` | indexed bounded seeks, giant turns, snapshot/compaction fencing, current approvals |
 | Desktop transcript windows | `ketplus_desktop_transcript_window_tests` | selected-only hydration, older pages/export, cache eviction, pure event projection, provider notices and unknown item rows; large-event reassembly refuses a transfer split into more than 4,096 fragments while exact retries, conflicts and gaps keep their results |
@@ -507,6 +507,14 @@ already read changes nothing. Run it with `ketplus_team_page_tests` after changi
 `apps/desktop/src/teams`.
 
 ## Minimum verification
+
+For activity and transcript loading performance, run the optional local IPC and
+Qt Quick fixture with
+`KETPLUS_RUN_LARGE_ACTIVITY_TEST=1 ctest --preset dev -R '^ketplus_desktop_activity_groups_tests$' -V`.
+It expands an activity group during a synthetic running turn and switches to a
+completed member, timing the first rendered details and answer. The temporary
+journal contains 12 conversations, 96 earlier turns each, and two 1,600-step
+groups. It does not start a provider.
 
 Team wait changes run `ketplus_team_wait_tests`, `ketplus_team_agent_tools_tests`,
 and `ketplus_team_protocol_tests`.

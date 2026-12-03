@@ -964,7 +964,11 @@ Minor-1 advertises `transcript.activity_groups/1`. Desktop opts in through
 transcript reads then send summary-only group payloads. `session.activity_group_page`
 reads details only for an opened group, with the existing session/generation
 checks, a consistent SQLite snapshot, exclusive delta cursor and projection
-revision. `raw_activity_details` is an explicit local read option used for
+revision. A grouped transcript page reuses each group's current summary across
+its events while preserving their original cursors. Desktop asks for at most
+16 events in the first details page and uses the default limit for later pages.
+An unanswered details request shows an error and Retry after 15 seconds.
+`raw_activity_details` is an explicit local read option used for
 conversation export. Sometimes an MCP step that joined a group completes with images. It
 then leaves the group, and its completion carries the group's new summary as
 `left_activity_group`. Hosted service/mobile remain on the legacy projection. See

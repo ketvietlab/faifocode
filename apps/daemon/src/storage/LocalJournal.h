@@ -356,6 +356,7 @@ class LocalJournal final {
                           int eventLimit = 128) const;
     // Summary projection and bounded, revision-fenced on-demand group events.
     [[nodiscard]] QJsonObject activitySummaryEvent(const QJsonObject& event) const;
+    [[nodiscard]] QJsonArray activitySummaryEvents(const QJsonArray& events) const;
     // What detail retention reduced in one turn: counts by kind and the bytes it freed. Empty
     // when the turn still holds all of its detail.
     [[nodiscard]] QJsonObject turnDetailTrimmed(const QString& sessionId, qint64 generation,
@@ -690,7 +691,11 @@ class LocalJournal final {
     // The group an event's item belongs to (0 for none), and whether it has left it.
     [[nodiscard]] std::pair<qint64, bool> activityMembership(const QJsonObject& event,
                                                              const QString& itemId) const;
-    [[nodiscard]] QJsonObject activityGroupSummary(const QJsonObject& event, qint64 group) const;
+    using ActivitySummaryCache = QHash<QPair<QPair<QString, qint64>, qint64>, QJsonObject>;
+    [[nodiscard]] QJsonObject activitySummaryEvent(const QJsonObject& event,
+                                                   ActivitySummaryCache* summaries) const;
+    [[nodiscard]] QJsonObject activityGroupSummaryPayload(const QJsonObject& event,
+                                                          qint64 group) const;
     // The group's last step as {item, completed}, its item trimmed of output (T-91).
     [[nodiscard]] QJsonObject activityGroupLatest(const QJsonObject& event, qint64 group) const;
     bool updateActivityGroups(const QString& sessionId, qint64 generation, qint64 cursor,

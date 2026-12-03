@@ -481,11 +481,12 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         !request.value("payload").toObject().value("raw_activity_details").toBool() &&
         (type == "session.transcript_window" || type == "session.attach" ||
          type == "session.events_after" || type == "session.transcript_page")) {
-        QJsonArray projected;
+        const auto events = result.value("events").toArray();
+        const auto projected = host_->activitySummaryEvents(events);
         QSet<QPair<qint64, QString>> grouped;
-        for (const auto& value : result.value("events").toArray()) {
-            const auto event = value.toObject();
-            const auto summary = host_->activitySummaryEvent(event);
+        for (qsizetype index = 0; index < events.size(); ++index) {
+            const auto event = events.at(index).toObject();
+            const auto summary = projected.at(index).toObject();
             if (summary.value("event_type") == "activity.group.summary")
                 grouped.insert({event.value("turn_sequence").toInteger(),
                                 event.value("payload").toObject().value("item_id").toString(
@@ -495,7 +496,6 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
                                         .toObject()
                                         .value("id")
                                         .toString())});
-            projected.append(summary);
         }
         result.insert("events", projected);
         QJsonArray partial;
