@@ -310,7 +310,7 @@ class AgentBroker final : public QObject {
     QHash<QString, QString> tokenBySession_;
     QHash<QString, TurnOrigin> turns_;
     QSet<QString> pendingDeliveries_;
-    QSet<QString> checkoutRetries_;
+    QHash<QString, QTimer*> checkoutRetries_;
     // Receivers whose delivery the team coordinator holds while it posts a burst of messages,
     // so that one turn serves them all (ADR 0114 §2).
     // A hold that is never released (a team removed meanwhile) lapses after a few minutes.

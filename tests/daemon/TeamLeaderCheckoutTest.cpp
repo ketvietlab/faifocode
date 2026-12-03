@@ -1,11 +1,15 @@
 #include "AgentTestFixture.h"
+#include "ipc/LocalIpcServer.h"
 #include "runtime/TeamGit.h"
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QLocalSocket>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QtEndian>
 #include <QtTest>
 
 using namespace agent_test;
@@ -235,7 +239,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(fixture.count(leader, "user.message"), 1);
     }
 
-    void aSlowWorktreeAddKeepsTheDaemonResponsive() {
+    void aLocalLeaderTurnWaitsForGitWithoutBlockingOtherCommands() {
 #ifdef Q_OS_WIN
         QSKIP("The fixture wraps Git with a POSIX shell script.");
 #else
@@ -275,12 +279,55 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         QVERIFY(elapsed.elapsed() < 5000);
         QTRY_VERIFY(QFileInfo::exists(gate + ".started"));
-        const auto listed = fixture.host->handleCommand(request("team.list", {}), "desktop-test");
-        QVERIFY(listed.value("ok").toBool());
-        QCOMPARE(executionOf(fixture, leaderOf(created)).contextRevision, 1);
+        const QString leader = leaderOf(created);
+        QCOMPARE(executionOf(fixture, leader).contextRevision, 1);
+
+        const QString endpoint =
+            QDir::temp().filePath("kp-" + QUuid::createUuid().toString(QUuid::Id128).left(12));
+        LocalIpcServer server(fixture.host.get(), endpoint, "test-token");
+        QVERIFY2(server.listen(), qPrintable(server.errorString()));
+        QByteArray buffer;
+        QHash<QString, QJsonObject> replies;
+        QLocalSocket socket;
+        connect(&socket, &QLocalSocket::readyRead, &socket, [&] {
+            buffer.append(socket.readAll());
+            while (buffer.size() >= 4) {
+                const auto size = qsizetype(qFromBigEndian<quint32>(buffer.constData()));
+                if (buffer.size() - 4 < size)
+                    break;
+                const auto envelope = QJsonDocument::fromJson(buffer.mid(4, size)).object();
+                buffer.remove(0, 4 + size);
+                const auto correlation = envelope.value("correlation_id").toString();
+                if (!correlation.isEmpty())
+                    replies.insert(correlation, envelope.value("payload").toObject());
+            }
+        });
+        socket.connectToServer(server.fullServerName());
+        QTRY_COMPARE(socket.state(), QLocalSocket::ConnectedState);
+        const auto send = [&](const QJsonObject& command) {
+            socket.write(protocol::encodeFrame(command));
+            return command.value("message_id").toString();
+        };
+        const auto hello =
+            send(request("daemon.hello", {{"token", "test-token"}, {"client_id", "desktop-test"}}));
+        QTRY_VERIFY(replies.value(hello).value("ok").toBool());
+
+        const auto turnId = send(request(
+            "session.start_turn",
+            {{"prompt", "Check the checkout"}, {"expected_context_revision", 1}}, leader, 1));
+        const auto listId = send(request("session.list"));
+        QTRY_VERIFY(replies.value(listId).value("ok").toBool());
+        QVERIFY2(!replies.contains(turnId), qPrintable(text(replies.value(turnId))));
+        QCOMPARE(fixture.count(leader, "user.message"), 0);
+
         QVERIFY(release.open(QIODevice::WriteOnly));
         release.close();
-        QTRY_COMPARE(executionOf(fixture, leaderOf(created)).contextRevision, 2);
+        QTRY_VERIFY_WITH_TIMEOUT(replies.contains(turnId), 10000);
+        QVERIFY2(replies.value(turnId).value("ok").toBool(),
+                 qPrintable(text(replies.value(turnId))));
+        QCOMPARE(executionOf(fixture, leader).contextRevision, 2);
+        QCOMPARE(branch(executionOf(fixture, leader).worktreePath), QStringLiteral("release/team"));
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
 #endif
     }
 

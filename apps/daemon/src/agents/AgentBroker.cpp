@@ -512,13 +512,18 @@ void AgentBroker::scheduleDelivery(const QString& sessionId) {
 }
 
 void AgentBroker::retryCheckoutDelivery(const QString& sessionId) {
-    if (checkoutRetries_.contains(sessionId))
+    constexpr int initialDelayMs = 2'000;
+    constexpr int maximumDelayMs = 60'000;
+    if (auto* timer = checkoutRetries_.value(sessionId)) {
+        if (!timer->isActive())
+            timer->start(std::min(timer->interval() * 2, maximumDelayMs));
         return;
-    checkoutRetries_.insert(sessionId);
-    QTimer::singleShot(2000, this, [this, sessionId] {
-        if (checkoutRetries_.remove(sessionId))
-            scheduleDelivery(sessionId);
-    });
+    }
+    auto* timer = new QTimer(this);
+    timer->setSingleShot(true);
+    checkoutRetries_.insert(sessionId, timer);
+    connect(timer, &QTimer::timeout, this, [this, sessionId] { scheduleDelivery(sessionId); });
+    timer->start(initialDelayMs);
 }
 
 void AgentBroker::processDeliveries() {
@@ -548,6 +553,7 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     QList<AgentMessageRecord> queued =
         journal_->agentMessagesTo(sessionId, receiver->generation, {QStringLiteral("queued")});
     if (queued.isEmpty()) {
+        delete checkoutRetries_.take(sessionId);
         urgentWaiting_.remove(sessionId);
         return;
     }
@@ -647,12 +653,13 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     keepOneTurn(deliverable);
     if (deliverable.isEmpty())
         return;
-    if (checkoutRetries_.contains(sessionId))
+    if (const auto* timer = checkoutRetries_.value(sessionId); timer && timer->isActive())
         return;
     if (!host_->prepareAgentTurnCheckout(sessionId)) {
         retryCheckoutDelivery(sessionId);
         return;
     }
+    delete checkoutRetries_.take(sessionId);
     if (!branchesRecorded(sessionId, *receiver, deliverable))
         return;
     const auto teammate = [this](const AgentMessageRecord& message) {
@@ -868,6 +875,12 @@ void AgentBroker::noteToolCall(const QString& sessionId, const QString& type,
 
 void AgentBroker::noteEvent(const QString& sessionId, const qint64 generation, const QString& type,
                             const QJsonObject& payload) {
+    if (type == QStringLiteral("conversation.checkout_ready")) {
+        if (auto* timer = checkoutRetries_.take(sessionId)) {
+            delete timer;
+            scheduleDelivery(sessionId);
+        }
+    }
     // T-39: a waiting urgent message tries again when the receiver's state may have changed
     // (a tool call or an approval finished, a turn started); streamed text changes nothing.
     if (urgentWaiting_.contains(sessionId) && !type.endsWith(QStringLiteral(".delta")))
@@ -1007,7 +1020,7 @@ void AgentBroker::forget(const QString& sessionId) {
     }
     turns_.remove(sessionId);
     pendingDeliveries_.remove(sessionId);
-    checkoutRetries_.remove(sessionId);
+    delete checkoutRetries_.take(sessionId);
     heldDeliveries_.remove(sessionId);
     urgentWaiting_.remove(sessionId);
     toolCalls_.remove(sessionId);
