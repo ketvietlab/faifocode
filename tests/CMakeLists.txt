@@ -232,7 +232,12 @@ target_link_libraries(ketplus_settings_integration_tests PRIVATE
 
 ketplus_add_gui_test(ketplus_editor_features_tests MainWindowEditorFeaturesTest.cpp)
 ketplus_add_gui_test(ketplus_transcript_file_opening_tests TranscriptFileOpeningTest.cpp)
-target_link_libraries(ketplus_transcript_file_opening_tests PRIVATE Qt6::Test ketplus_desktop_shell)
+target_link_libraries(ketplus_transcript_file_opening_tests PRIVATE
+    Qt6::Test ketplus_desktop_shell)
+target_compile_definitions(ketplus_transcript_file_opening_tests PRIVATE
+    KETPLUS_TEST_DAEMON="$<TARGET_FILE:ketplus_fixture_daemon>"
+    "$<$<TARGET_EXISTS:ketplus_script_launcher>:KETPLUS_SCRIPT_LAUNCHER=\"$<TARGET_FILE:ketplus_script_launcher>\">")
+add_dependencies(ketplus_transcript_file_opening_tests ketplus_fixture_daemon)
 target_link_libraries(ketplus_editor_features_tests PRIVATE
     Qt6::Test
     ketplus_desktop_shell

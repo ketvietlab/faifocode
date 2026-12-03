@@ -276,8 +276,9 @@ bool LocalJournal::initialize() {
         }
     }
     return migrateTranscriptSchema() && purgeExpiredAttachments() && backfillTurnSequences() &&
-           backfillReplayProjection() && initializeRemoteAudit() && recoverForkStaging() &&
-           pruneAcknowledgedEvents() && pruneRetention();
+           backfillReplayProjection() && initializeRecordedFileAccess() &&
+           initializeRemoteAudit() && recoverForkStaging() && pruneAcknowledgedEvents() &&
+           pruneRetention();
 }
 
 bool LocalJournal::migrateTranscriptSchema() {
@@ -1277,7 +1278,8 @@ qint64 LocalJournal::appendEventWithMutation(const QString& sessionId, const qin
         }
         return -1;
     }
-    if (!updateActivityGroups(sessionId, generation, cursor, turnSequence, type, payload,
+    if (!indexRecordedFileAccess(sessionId, generation, cursor, type, payload, &projectionError) ||
+        !updateActivityGroups(sessionId, generation, cursor, turnSequence, type, payload,
                               &projectionError)) {
         database_.rollback();
         if (error)

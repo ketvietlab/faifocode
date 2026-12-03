@@ -558,6 +558,14 @@
           "title": "Exact file edits and commands"
         },
         {
+          "id": "activity-outside-files",
+          "screen": "workspace",
+          "column": 5,
+          "row": 7,
+          "url": "./screens/workspace.html?state=ready&activity=outside-files",
+          "title": "Open verified files outside the worktree"
+        },
+        {
           "id": "activity-images",
           "screen": "workspace",
           "column": 2,
@@ -810,6 +818,12 @@
           "to": "activity-files",
           "label": "File and command activities complete",
           "kind": "primary"
+        },
+        {
+          "from": "activity-files",
+          "to": "activity-outside-files",
+          "label": "Open a file recorded by the conversation",
+          "kind": "conditional"
         },
         {
           "from": "activity-files",

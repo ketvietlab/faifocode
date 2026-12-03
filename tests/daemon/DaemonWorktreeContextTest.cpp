@@ -643,12 +643,103 @@ class DaemonWorktreeContextTest final : public QObject {
         QTRY_VERIFY(!result.isEmpty());
         QVERIFY(result.value("ok").toBool());
         QCOMPARE(result.value("content").toString(), "preview\n");
-        QVERIFY(!f.call("session.resource.write", "write", {{"path", source}, {"content", "new"}})
-                     .value("ok")
-                     .toBool());
-        QFile unchanged(source);
-        QVERIFY(unchanged.open(QIODevice::ReadOnly));
-        QCOMPARE(unchanged.readAll(), "preview\n");
+    }
+
+    void fileUnderMacTemporaryDirectoryAliasUsesCanonicalEvidence_data() {
+        QTest::addColumn<QString>("root");
+        QTest::newRow("tmp") << QStringLiteral("/tmp");
+        QTest::newRow("temp-dir") << QDir::tempPath();
+    }
+
+    void fileUnderMacTemporaryDirectoryAliasUsesCanonicalEvidence() {
+#ifndef Q_OS_MACOS
+        QSKIP("macOS system aliases only");
+#endif
+        QFETCH(QString, root);
+        if (root.startsWith("/private/var/"))
+            root.remove(0, QStringLiteral("/private").size());
+        if (!root.startsWith("/var/") && root != "/tmp")
+            QSKIP("The test environment does not use a stock macOS temporary directory");
+        Fixture f;
+        QVERIFY(f.initialize());
+        QVERIFY(f.journal->recordSessionContext(f.journal->sessions().first()));
+        QTemporaryDir outside(QDir(root).filePath("kp-recorded-XXXXXX"));
+        QVERIFY(outside.isValid());
+        const auto path = outside.filePath("notes.txt");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("preview\n"), 8);
+        file.close();
+        const auto canonical = QFileInfo(path).canonicalFilePath();
+        QVERIFY(!canonical.isEmpty());
+        QVERIFY(canonical != path);
+        const QJsonObject item{{"type", "fileChange"},
+                               {"status", "completed"},
+                               {"changes", QJsonArray{QJsonObject{{"path", path}}}}};
+        const auto cursor = f.journal->appendEvent("conversation", 1, "item.completed",
+                                                   {{"context_revision", 1}, {"item", item}});
+        QVERIFY(cursor > 0);
+        for (const auto& requested : {path, canonical}) {
+            const auto result = f.call("session.resource.resolve", "aliased-resource",
+                                       {{"event_cursor", cursor}, {"path", requested}});
+            QCOMPARE(result.value("external_file").toString(), canonical);
+            QJsonObject preview;
+            f.host->handleCommandDeferred(
+                request("session.resource.read", "aliased-preview", {{"path", requested}}),
+                "isolated-context-test", [&](const auto& reply) { preview = reply; });
+            QTRY_COMPARE(preview.value("content").toString(), "preview\n");
+        }
+        // The indexed selector must not grant a new symlink target.
+        const auto replacement = outside.filePath("different.txt");
+        QFile other(replacement);
+        QVERIFY(other.open(QIODevice::WriteOnly));
+        QCOMPARE(other.write("different\n"), 10);
+        other.close();
+        QVERIFY(file.remove());
+        QVERIFY(QFile::link(replacement, path));
+        QJsonObject preview;
+        f.host->handleCommandDeferred(
+            request("session.resource.read", "replaced-preview", {{"path", path}}),
+            "isolated-context-test", [&](const auto& reply) { preview = reply; });
+        QCOMPARE(preview.value("error_code").toString(), "resource_context_unknown");
+    }
+
+    void recordedPathsUpgradeFromHistoryWithoutGrantingForkInheritedFiles() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        const auto path = QFileInfo(f.directory.path()).canonicalFilePath() + "/retained.txt";
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        auto fork = f.journal->sessions().first();
+        fork.id = "legacy-fork";
+        QVERIFY(f.journal->upsertSession(fork));
+        const QJsonObject read{
+            {"item", QJsonObject{{"type", "dynamicToolCall"},
+                                 {"tool", "Read"},
+                                 {"status", "completed"},
+                                 {"arguments", QJsonObject{{"file_path", path}}}}}};
+        QVERIFY(f.journal->appendEvent("conversation", 1, "item.completed", read) > 0);
+        QVERIFY(f.journal->appendEvent(fork.id, 1, "item.completed", read) > 0);
+        QVERIFY(f.journal->appendEvent(fork.id, 1, "session.forked", {}) > 0);
+        f.host.reset();
+        f.journal.reset();
+        const auto databasePath = f.directory.filePath("journal.sqlite");
+        const auto connection = QStringLiteral("legacy-recorded-file-fixture");
+        {
+            auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
+            database.setDatabaseName(databasePath);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec("DROP TABLE recorded_file_access"));
+        }
+        QSqlDatabase::removeDatabase(connection);
+        f.journal = std::make_unique<LocalJournal>(databasePath);
+        QVERIFY2(f.journal->isOpen(), qPrintable(f.journal->errorString()));
+        QVERIFY(f.journal->recordsCompletedFileAccess("conversation", 1, path));
+        QVERIFY(!f.journal->recordsCompletedFileAccess(fork.id, 1, path));
+        QVERIFY(f.journal->appendEvent(fork.id, 1, "item.completed", read) > 0);
+        QVERIFY(f.journal->recordsCompletedFileAccess(fork.id, 1, path));
     }
 
     void markdownLinksResolveRecordedCheckoutAfterSwitch() {

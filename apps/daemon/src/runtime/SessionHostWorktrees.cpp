@@ -141,15 +141,16 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
 
     // An outside link grants one file, scoped to the origin conversation's recorded context.
     // In particular, it never enrolls the file's parent as a workspace.
-    if (!path.startsWith(recordedRoot + u'/') && ReadOnlyWorkspaceFiles::isRecordedFilePath(path) &&
+    const auto canonical = ReadOnlyWorkspaceFiles::canonicalRecordedFile(path);
+    if (!canonical.isEmpty() && !canonical.startsWith(recordedRoot + u'/') &&
         journal_->recordsCompletedFileAccess(session->stored.id, session->stored.generation,
-                                             path)) {
+                                             canonical)) {
         return {{"ok", true},
                 {"event_cursor", cursor},
-                {"path", QFileInfo(path).fileName()},
+                {"path", QFileInfo(canonical).fileName()},
                 {"resource_context_revision", revision},
                 {"worktree_path", recordedRoot},
-                {"external_file", path}};
+                {"external_file", canonical}};
     }
 
     const auto item = payload.value("item").toObject();

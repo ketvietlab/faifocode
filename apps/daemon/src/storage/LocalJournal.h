@@ -659,6 +659,10 @@ class LocalJournal final {
                                                  const std::function<bool()>& mutation,
                                                  bool ownTransaction = true);
     bool initializeContexts();
+    bool initializeRecordedFileAccess();
+    bool indexRecordedFileAccess(const QString& sessionId, qint64 generation, qint64 cursor,
+                                 const QString& type, const QJsonObject& payload, QString* error,
+                                 bool historical = false);
     bool initializeWorkReports();
     bool advanceWorkReportRequest(const QString& sessionId, qint64 generation, qint64 cursor,
                                   const QString& type, const QJsonObject& payload, QString* error);

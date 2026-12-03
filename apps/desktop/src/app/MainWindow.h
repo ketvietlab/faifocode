@@ -365,7 +365,7 @@ class MainWindow final : public QMainWindow {
     void openTranscriptFile(const QString& path, bool diff);
     // A link clicked in an agent transcript: a path, `path:line`, or a URL.
     void openTranscriptLink(const QString& link, bool diff);
-    void previewRecordedTranscriptFile(const QString& path, int line);
+    void previewRecordedTranscriptFile(const QString& path, int line, bool viewer);
     void openTranscriptUrl(const QUrl& url);
     void requestFileDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     void showDiff(const QString& filePath, GitDiffMode mode, const QString& diff);

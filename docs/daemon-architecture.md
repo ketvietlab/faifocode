@@ -935,13 +935,20 @@ An absolute path outside that context can resolve when the same conversation has
 retained, successfully completed structured tool event recording a read or edit
 of that exact path. A Markdown link, an incomplete or failed tool call, another
 conversation's history, and events inherited by a fork confer no file access.
-The file can live in a plain directory. The daemon requires a canonical regular
-file path, rejects traversal and symlinks, and applies the existing secret and
-Git ignore rules when reading. It securely opens the selected file read-only
-and returns its current contents as a bounded UTF-8 preview.
+The file can live in a plain directory. The daemon records canonical paths
+when tool items complete and looks them up by conversation, generation and path,
+without rereading tool output. Existing journals index retained events once on
+upgrade. On macOS, the fixed system aliases under `/tmp` and `/var` resolve to
+their matching paths under `/private`. The daemon rejects traversal and other
+symlinks, opens the canonical regular file read-only without following links,
+and applies the existing secret and Git ignore rules when reading.
 
-Local desktop requests the preview through `session.resource.read` with the
-session, generation and absolute `path`. On the paired transport, a successful
+Local desktop requests a bounded UTF-8 preview through `session.resource.read`
+with the session, generation and absolute `path`. For a supported local viewer
+type, desktop can send `viewer: true` to receive a private temporary copy
+(`viewer_copy`, up to 128 MiB). Desktop confirms before handing that copy to
+the default app. The daemon removes the copy after ten minutes or on shutdown.
+On the paired transport, a successful
 external resolution returns `read_only: true`, the file name in `path`, the
 original selector in `source_path`, and the opaque IDs and current revision of
 the event's recorded worktree. Use those fields and `event_cursor` to request

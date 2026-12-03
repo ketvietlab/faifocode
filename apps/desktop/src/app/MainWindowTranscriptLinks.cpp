@@ -12,6 +12,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
+#include <QLabel>
 #include <QMessageBox>
 #include <QPointer>
 #include <QRegularExpression>
@@ -81,7 +82,9 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
     }
     const QString canonical = normalizedPath(path);
     if (!transcriptPathInWorktree(canonical, executionRoot)) {
-        previewRecordedTranscriptFile(path, locationMatch.captured(2).toInt());
+        previewRecordedTranscriptFile(path, locationMatch.captured(2).toInt(),
+                                      !diff && transcriptFileAction(canonical) ==
+                                                   TranscriptFileAction::View);
         return;
     }
     path = canonical;
@@ -114,7 +117,7 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
     }
 }
 
-void MainWindow::previewRecordedTranscriptFile(const QString& path, int line) {
+void MainWindow::previewRecordedTranscriptFile(const QString& path, int line, bool viewer) {
     const auto activePath = agentWorkspace_->activePath();
     const auto conversation = agentManager_->activeConversationId(activePath);
     if (conversation.isEmpty()) {
@@ -124,8 +127,9 @@ void MainWindow::previewRecordedTranscriptFile(const QString& path, int line) {
     auto self = QPointer<MainWindow>(this);
     statusBar()->showMessage(tr("Loading file preview…"), 5000);
     agentManager_->executionWorktreeCommand(
-        activePath, QStringLiteral("session.resource.read"), {{QStringLiteral("path"), path}},
-        [self, activePath, conversation, line](const QJsonObject& reply, const QString& error) {
+        activePath, QStringLiteral("session.resource.read"), {{"path", path}, {"viewer", viewer}},
+        [self, activePath, conversation, line, viewer](const QJsonObject& reply,
+                                                       const QString& error) {
             if (!self || self->agentWorkspace_->activePath() != activePath ||
                 self->agentManager_->activeConversationId(activePath) != conversation)
                 return;
@@ -138,6 +142,36 @@ void MainWindow::previewRecordedTranscriptFile(const QString& path, int line) {
                 return;
             }
             self->statusBar()->clearMessage();
+            if (viewer) {
+                const auto copy = reply.value("viewer_copy").toString();
+                if (copy.isEmpty() || transcriptFileAction(copy) != TranscriptFileAction::View) {
+                    self->statusBar()->showMessage(self->tr("Could not open the verified copy."),
+                                                   5000);
+                    return;
+                }
+                auto* dialog = new ket::Dialog(self->tr("Open file outside the worktree?"), self);
+                dialog->setObjectName(QStringLiteral("transcriptFileViewerConfirmation"));
+                auto* text = new QLabel(self->tr("Open a copy of %1 with its default app?")
+                                            .arg(reply.value("path").toString()));
+                text->setTextFormat(Qt::PlainText);
+                text->setWordWrap(true);
+                dialog->setBody(text);
+                auto* cancel = dialog->addButton(self->tr("Cancel"), ket::ButtonVariant::Secondary);
+                cancel->setObjectName(QStringLiteral("cancelTranscriptFileViewer"));
+                auto* open = dialog->addButton(self->tr("Open"), ket::ButtonVariant::Primary);
+                open->setObjectName(QStringLiteral("openTranscriptFileViewer"));
+                connect(cancel, &ket::Button::clicked, dialog, &ket::Dialog::reject);
+                connect(open, &ket::Button::clicked, dialog, [self, dialog, copy] {
+                    dialog->accept();
+                    if (self && !QDesktopServices::openUrl(QUrl::fromLocalFile(copy)))
+                        self->statusBar()->showMessage(
+                            self->tr("Could not open the verified copy."), 5000);
+                });
+                connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+                dialog->open();
+                cancel->setFocus();
+                return;
+            }
             auto* dialog = new ket::Dialog(
                 self->tr("%1 — Read only").arg(reply.value("path").toString()), self);
             dialog->setObjectName(QStringLiteral("transcriptFilePreview"));

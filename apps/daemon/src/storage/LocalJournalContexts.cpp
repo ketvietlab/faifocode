@@ -1,7 +1,11 @@
 #include "storage/LocalJournal.h"
+#include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
@@ -193,59 +197,140 @@ QJsonArray LocalJournal::sessionContexts(const QString& sessionId, qint64 genera
     return result;
 }
 
+bool LocalJournal::initializeRecordedFileAccess() {
+    QSqlQuery schema(database_);
+    if (!schema.exec("SELECT 1 FROM sqlite_schema WHERE name='recorded_file_access'")) {
+        setError(schema.lastError().text());
+        return false;
+    }
+    const bool initialized = schema.next();
+    schema.finish();
+    if (initialized)
+        return true;
+    if (!database_.transaction()) {
+        setError(database_.lastError().text());
+        return false;
+    }
+    QSqlQuery history(database_);
+    history.setForwardOnly(true);
+    // The schema doubles as the migration marker. The index and the historical rows are
+    // published together, so a failed upgrade retries on the next start.
+    if (!schema.exec(
+            "CREATE TABLE recorded_file_access (session_id TEXT NOT NULL, generation INTEGER "
+            "NOT NULL, path TEXT NOT NULL, cursor INTEGER NOT NULL, "
+            "PRIMARY KEY(session_id,generation,path,cursor), "
+            "FOREIGN KEY(session_id,generation,cursor) REFERENCES "
+            "replay_events(session_id,generation,cursor) ON DELETE CASCADE) WITHOUT ROWID") ||
+        !schema.exec("CREATE INDEX recorded_file_access_event ON "
+                     "recorded_file_access(session_id,generation,cursor)") ||
+        !history.exec(R"sql(
+            WITH forks AS (
+                SELECT session_id, generation, max(cursor) AS cursor FROM replay_events
+                WHERE event_type='session.forked' GROUP BY session_id, generation
+            )
+            SELECT r.session_id, r.generation, r.cursor, r.payload FROM replay_events r
+            JOIN sessions s ON s.id=r.session_id AND s.generation=r.generation
+            LEFT JOIN forks f ON f.session_id=r.session_id AND f.generation=r.generation
+            WHERE r.event_type='item.completed'
+              AND r.cursor > max(s.inherited_resource_cursor, coalesce(f.cursor, 0))
+        )sql")) {
+        setError(schema.lastError().isValid() ? schema.lastError().text()
+                                              : history.lastError().text());
+        database_.rollback();
+        return false;
+    }
+    QString error;
+    while (history.next()) {
+        if (!indexRecordedFileAccess(
+                history.value(0).toString(), history.value(1).toLongLong(),
+                history.value(2).toLongLong(), "item.completed",
+                QJsonDocument::fromJson(history.value(3).toByteArray()).object(), &error, true))
+            break;
+    }
+    if (history.lastError().isValid())
+        error = history.lastError().text();
+    history.finish();
+    if (error.isEmpty() && database_.commit())
+        return true;
+    setError(error.isEmpty() ? database_.lastError().text() : error);
+    database_.rollback();
+    return false;
+}
+
+bool LocalJournal::indexRecordedFileAccess(const QString& sessionId, qint64 generation,
+                                           qint64 cursor, const QString& type,
+                                           const QJsonObject& payload, QString* error,
+                                           bool historical) {
+    if (type != "item.completed")
+        return true;
+    const auto item = payload.value("item").toObject();
+    if (item.value("status") != "completed")
+        return true;
+
+    // Structured tool fields are evidence. Free-form output and assistant text are not.
+    QSet<QString> paths;
+    const auto add = [&](const QString& path) {
+        const auto canonical = historical ? ReadOnlyWorkspaceFiles::recordedFileSelector(path)
+                                          : ReadOnlyWorkspaceFiles::canonicalRecordedFile(path);
+        if (!canonical.isEmpty())
+            paths.insert(canonical);
+    };
+    const auto itemType = item.value("type").toString();
+    if (itemType == "fileChange") {
+        for (const auto& change : item.value("changes").toArray())
+            add(change.toObject().value("path").toString());
+    } else if (itemType == "dynamicToolCall" || itemType == "mcpToolCall") {
+        static const QSet<QString> fileTools{"read", "read_file", "write",     "write_file",
+                                             "edit", "edit_file", "multiedit", "notebookedit"};
+        const auto tool = item.value("tool").toString(item.value("name").toString()).toLower();
+        const auto isError = item.value("result").toObject().value("isError");
+        if (fileTools.contains(tool) && !isError.toBool() && isError.toInt() == 0) {
+            const auto arguments = item.value("arguments").toObject();
+            add(item.value("path").toString());
+            for (const auto* key : {"path", "file_path", "notebook_path"})
+                add(arguments.value(QLatin1String(key)).toString());
+        }
+    } else if (itemType == "commandExecution" && item.value("exitCode") == 0) {
+        const auto actions = item.value("commandActions").toArray();
+        const auto action = actions.size() == 1 ? actions.first().toObject() : QJsonObject{};
+        if (action.value("type") == "read") {
+            const auto path = action.value("path").toString();
+            const auto cwd = item.value("cwd").toString();
+            add(QDir::isAbsolutePath(path) || cwd.isEmpty() ? path : QDir(cwd).filePath(path));
+        }
+    }
+    if (paths.isEmpty())
+        return true;
+
+    QSqlQuery insert(database_);
+    insert.prepare("INSERT INTO recorded_file_access(session_id,generation,path,cursor) "
+                   "VALUES(?,?,?,?)");
+    for (const auto& path : paths) {
+        insert.bindValue(0, sessionId);
+        insert.bindValue(1, generation);
+        insert.bindValue(2, path);
+        insert.bindValue(3, cursor);
+        if (!insert.exec() || insert.numRowsAffected() != 1) {
+            if (error)
+                *error = insert.lastError().isValid()
+                             ? insert.lastError().text()
+                             : QStringLiteral("Recorded file access was not stored.");
+            return false;
+        }
+    }
+    return true;
+}
+
 bool LocalJournal::recordsCompletedFileAccess(const QString& sessionId, qint64 generation,
                                               const QString& absolutePath) const {
     QSqlQuery query(database_);
-    // Inspect structured, successful tool events only. An assistant message or a command's
-    // free-form text can name any file and provides no evidence of access.
-    query.prepare(QStringLiteral(R"sql(
-        WITH inherited AS (
-            SELECT max(
-                inherited_resource_cursor,
-                coalesce((SELECT max(cursor) FROM replay_events
-                          WHERE session_id = :session AND generation = :generation
-                            AND event_type = 'session.forked'), 0)
-            ) AS cursor
-            FROM sessions WHERE id = :session AND generation = :generation
-        ), items AS (
-            SELECT payload -> '$.item' AS item
-            FROM replay_events
-            WHERE session_id = :session AND generation = :generation
-              AND event_type = 'item.completed' AND json_valid(payload)
-              AND cursor > (SELECT cursor FROM inherited)
-        )
-        SELECT 1 FROM items
-        WHERE json_extract(item, '$.status') = 'completed'
-          AND (
-            (json_extract(item, '$.type') = 'fileChange'
-             AND EXISTS (
-                 SELECT 1 FROM json_each(item, '$.changes') AS change
-                 WHERE (CASE WHEN change.type = 'object' THEN
-                              json_extract(change.value, '$.path') END) = :path))
-            OR
-            (json_extract(item, '$.type') IN ('dynamicToolCall', 'mcpToolCall')
-             AND lower(coalesce(json_extract(item, '$.tool'), json_extract(item, '$.name')))
-                 IN ('read', 'read_file', 'write', 'write_file', 'edit', 'edit_file',
-                     'multiedit', 'notebookedit')
-             AND coalesce(json_extract(item, '$.result.isError'), 0) = 0
-             AND :path IN (json_extract(item, '$.path'),
-                           json_extract(item, '$.arguments.path'),
-                           json_extract(item, '$.arguments.file_path'),
-                           json_extract(item, '$.arguments.notebook_path')))
-            OR
-            (json_extract(item, '$.type') = 'commandExecution'
-             AND json_extract(item, '$.exitCode') = 0
-             AND json_array_length(item, '$.commandActions') = 1
-             AND json_extract(item, '$.commandActions[0].type') = 'read'
-             AND :path IN (json_extract(item, '$.commandActions[0].path'),
-                           rtrim(json_extract(item, '$.cwd'), '/') || '/' ||
-                           json_extract(item, '$.commandActions[0].path')))
-          )
-        LIMIT 1
-    )sql"));
-    query.bindValue(QStringLiteral(":session"), sessionId);
-    query.bindValue(QStringLiteral(":generation"), generation);
-    query.bindValue(QStringLiteral(":path"), absolutePath);
+    query.prepare("SELECT 1 FROM recorded_file_access AS access "
+                  "JOIN sessions AS s ON s.id=access.session_id AND s.generation=access.generation "
+                  "WHERE access.session_id=? AND access.generation=? AND access.path=? "
+                  "AND access.cursor > s.inherited_resource_cursor LIMIT 1");
+    query.addBindValue(sessionId);
+    query.addBindValue(generation);
+    query.addBindValue(absolutePath);
     if (!query.exec()) {
         setError(query.lastError().text());
         return false;

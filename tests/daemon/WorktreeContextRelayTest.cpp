@@ -434,7 +434,7 @@ class WorktreeContextRelayTest final : public QObject {
         };
         const WorkspaceFileScope scope{"owner",          "workspace-synthetic", "machine-synthetic",
                                        id("repository"), id("worktree"),        a};
-        const QJsonObject command{
+        QJsonObject command{
             {"id", "context-files"},
             {"sessionId", session.id},
             {"sessionGeneration", 1},
@@ -467,7 +467,25 @@ class WorktreeContextRelayTest final : public QObject {
             if (context == 7)
                 payload.insert("content", "modified");
         }
-        Access::workspaceFiles(client, command, payload);
+        // Send the write attempt through the same authenticated relay dispatcher as a phone,
+        // with a valid event, resource path and worktree revision.
+        if (context == 7) {
+            Access::pinDevice(client, "phone", 1, Access::crypto(client).publicKeys());
+            server.senderKeys =
+                QJsonDocument(QJsonObject{{"keys", Access::crypto(client).publicKeys()}})
+                    .toJson(QJsonDocument::Compact);
+            command.insert("content", Access::crypto(client).encrypt("{}", "seed", session.id, 1, 1,
+                                                                     "phone", 1));
+            command.insert("content",
+                           Access::crypto(client).encrypt(
+                               QJsonDocument(payload).toJson(QJsonDocument::Compact),
+                               Access::commandAad(client, command), session.id, 1, 1, "phone", 1));
+            Access::validCredential(client);
+            QObject::disconnect(&host, nullptr, &client, nullptr);
+            Access::execute(client, command);
+        } else {
+            Access::workspaceFiles(client, command, payload);
+        }
         QTRY_VERIFY_WITH_TIMEOUT(!server.body.isEmpty(), 3000);
         const auto ack = QJsonDocument::fromJson(server.body).object();
         QCOMPARE(ack.value("resultCode").toString(), expected);
@@ -475,6 +493,7 @@ class WorktreeContextRelayTest final : public QObject {
         QVERIFY(!server.body.contains("original A"));
         QVERIFY(!server.body.contains("external fixture"));
         if (context == 7) {
+            QCOMPARE(ack.value("status").toString(), "rejected");
             QFile outside(root.filePath("copied-notes.txt"));
             QVERIFY(outside.open(QIODevice::ReadOnly));
             QCOMPARE(outside.readAll(), "external fixture");
