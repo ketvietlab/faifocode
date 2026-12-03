@@ -35,9 +35,15 @@ ManagedTaskBridge::ManagedTaskBridge(SessionHost* host)
         const auto type = event.value("event_type").toString();
         if (type == "user.message" || type == "turn.completed" || type == "runtime.error" ||
             type == "approval.resolved" || type == "question.answered" || type == "session.deleted")
-            timer_.start();
+            ensurePolling();
     });
-    connect(host_, &SessionHost::teamEvent, this, [this] { timer_.start(); });
+    connect(host_, &SessionHost::teamEvent, this, [this] { ensurePolling(); });
+}
+
+void ManagedTaskBridge::ensurePolling() {
+    // Event bursts must not push back an already scheduled delivery poll.
+    if (!timer_.isActive())
+        timer_.start();
 }
 
 void ManagedTaskBridge::setRemoteJobs(runner::entry::RemoteJobPort* port) {

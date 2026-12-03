@@ -38,7 +38,10 @@ QVariantList merge(const QVariantList& base, const QVariantList& incoming) {
         else if (found->toMap().value("revision").toLongLong() <=
                  task.value("revision").toLongLong()) {
             const auto previous = found->toMap().value("completion").toMap();
-            if (previous.value("status") == "delivered" || previous.value("status") == "suppressed")
+            const auto incomingStatus = task.value("completion").toMap().value("status");
+            if ((previous.value("status") == "delivered" ||
+                 previous.value("status") == "suppressed") &&
+                (incomingStatus.toString().isEmpty() || incomingStatus == "pending"))
                 task.insert("completion", previous);
             *found = task;
         }

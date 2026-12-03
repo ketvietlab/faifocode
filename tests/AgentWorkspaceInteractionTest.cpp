@@ -1080,6 +1080,22 @@ void AgentWorkspaceViewTest::backgroundTaskBar() {
              QString("2 tests failed"));
     QCOMPARE(meta({{"status", "stopped"}, {"duration_ms", 75000}}),
              QString("Stopped after 1m 15s"));
+    QCOMPARE(meta({{"state", "completed"}, {"started_at", 1000}, {"ended_at", 1400}}),
+             QString("Completed in <1s"));
+    QCOMPARE(meta({{"state", "completed"}}), QString("Completed"));
+
+    const auto followUp = [bar](const QVariantMap& completion) {
+        QVariant text;
+        QMetaObject::invokeMethod(
+            bar, "details", Q_RETURN_ARG(QVariant, text),
+            Q_ARG(QVariant, QVariant(QVariantMap{{"completion", completion}})));
+        return text.toString();
+    };
+    QCOMPARE(followUp({{"status", "pending"}, {"reason", "user_stopped"}}),
+             QString("Agent follow-up on hold · the conversation was stopped"));
+    QCOMPARE(followUp({{"status", "delivered"}, {"reason", "team_budget"}}),
+             QString("Agent follow-up on hold · the team used its automatic turns"));
+    QCOMPARE(followUp({{"status", "delivered"}}), QString("Agent follow-up delivered"));
 
     // Stop asks first, then sends the task id.
     QSignalSpy stops(&view, &ketplus::AgentWorkspaceView::backgroundTaskStopRequested);

@@ -83,7 +83,7 @@ void ManagedTaskBridge::hold(const BackgroundTaskOwner& owner, const QString& re
 }
 
 void ManagedTaskBridge::resume(const BackgroundTaskOwner& owner) {
-    timer_.start();
+    ensurePolling();
     QString error;
     if (!ledger_.holdOwner(owner, {}, &error))
         qWarning("Unable to resume managed task wakes: %s", qUtf8Printable(error));
@@ -145,7 +145,7 @@ QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
 }
 
 void ManagedTaskBridge::changed(const QJsonObject& task) {
-    timer_.start();
+    ensurePolling();
     const auto id = task.value("task_id").toString();
     if (task.value("ended_at").isDouble())
         streamedItems_.remove(id);

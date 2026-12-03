@@ -46,8 +46,11 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
         record.insert("output_truncated", *change.outputTruncated);
     if (!change.errorCode.isEmpty())
         record.insert("error", change.errorCode);
-    if (change.state == "running")
+    if (change.state == "running") {
+        if (!record.contains("started_at"))
+            record.insert("started_at", record.value("updated_at"));
         stop(false);
+    }
     if (change.state == "stopping")
         record.insert("cleanup_status", "pending");
     if (!change.cleanupStatus.isEmpty())

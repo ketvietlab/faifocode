@@ -7,21 +7,6 @@
 #include <QJsonDocument>
 
 namespace ketplus::daemon {
-bool ManagedTaskBridge::eligible(const BackgroundTaskOwner& owner, bool idle) const {
-    const auto current = host_->sessions_.constFind(owner.sessionId);
-    if (current == host_->sessions_.cend() || current->stored.generation != owner.generation ||
-        current->stored.awaitingReply || current->decisionRequested ||
-        !host_->approvals_->pendingPage(owner.sessionId, owner.generation)
-             .value("pending_approvals")
-             .toArray()
-             .isEmpty())
-        return false;
-    return !idle ||
-           (!current->startingTurn && current->stored.state != "starting" &&
-            current->stored.state != "running" && current->stored.state != "waiting_for_input" &&
-            current->stored.state != "stopping" && !SessionHost::hasLiveBackgroundTasks(*current));
-}
-
 void ManagedTaskBridge::poll() {
     const auto records = ledger_.nonterminal();
     if (!records.value("ok").toBool())
@@ -101,7 +86,9 @@ void ManagedTaskBridge::dispatchWakes() {
             deliveryPending_ = true;
             continue;
         }
-        deliveryPending_ = deliveryPending_ || !page.value("events").toArray().isEmpty();
+        // An empty tail still has to wrap to the head, where earlier rows may be held.
+        deliveryPending_ =
+            deliveryPending_ || after != 0 || !page.value("events").toArray().isEmpty();
         after = page.value("next").toInteger();
         for (const auto value : page.value("events").toArray()) {
             const auto entry = value.toObject();
@@ -125,8 +112,28 @@ void ManagedTaskBridge::dispatchWakes() {
                 (void)ledger_.suppressCompletion(eventId, "superseded");
                 continue;
             }
-            if (!eligible(owner, wakes))
+            const auto updateHold = [&](const QString& reason) {
+                if (!turn.contains("event") &&
+                    reason != entry.value("completion_hold_reason").toString() &&
+                    ledger_.setCompletionHoldReason(eventId, reason))
+                    changed(ledger_.runtimeTask(turn.value("task_id").toString()));
+            };
+            if (const auto reason = entry.value("owner_hold_reason").toString();
+                !reason.isEmpty()) {
+                updateHold(reason);
                 continue;
+            }
+            if (current->stored.awaitingReply || current->decisionRequested) {
+                updateHold(QStringLiteral("waiting_for_user"));
+                continue;
+            }
+            if (!host_->approvals_->pendingPage(owner.sessionId, owner.generation)
+                     .value("pending_approvals")
+                     .toArray()
+                     .isEmpty()) {
+                updateHold(QStringLiteral("waiting_for_approval"));
+                continue;
+            }
             QString teamMember = owner.sessionId;
             auto* team = host_->teams_ ? host_->teams_->teamOf(teamMember) : nullptr;
             if (!team && host_->teams_ && !parent.isEmpty()) {
@@ -137,6 +144,7 @@ void ManagedTaskBridge::dispatchWakes() {
                 const QString reason = team->paused && team->pausedReason != "budget"
                                            ? QStringLiteral("team_paused")
                                            : QStringLiteral("team_budget");
+                updateHold(reason);
                 // Apply the existing budget pause so the user's Resume can reset the budget.
                 if (!team->paused)
                     (void)host_->teams_->takeMemberTurn(teamMember);
@@ -150,6 +158,13 @@ void ManagedTaskBridge::dispatchWakes() {
                                               {"reason", reason}});
                 continue;
             }
+            updateHold({});
+            if (wakes && (current->startingTurn || current->stored.state == "starting" ||
+                          current->stored.state == "running" ||
+                          current->stored.state == "waiting_for_input" ||
+                          current->stored.state == "stopping" ||
+                          SessionHost::hasLiveBackgroundTasks(*current)))
+                continue;
             if (!wakes) {
                 const auto accepted = pass == Completions ? ledger_.acceptCompletion(eventId, owner)
                                                           : ledger_.acceptNotice(eventId, owner);
