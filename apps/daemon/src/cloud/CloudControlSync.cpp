@@ -1,3 +1,4 @@
+#include "SidebarRepository.h"
 #include "atlas/AtlasLiveRuntime.h"
 #include "cloud/CloudControlBatching.h"
 #include "cloud/CloudControlClient.h"
@@ -94,8 +95,9 @@ void CloudControlClient::heartbeat() {
         for (const auto& document : journal_->teamDocuments())
             teamPlacements.insert(
                 document.value(QStringLiteral("id")).toString(),
-                document.value(QStringLiteral("sidebar_repository"))
-                    .toString(document.value(QStringLiteral("repository")).toString()));
+                sidebarRepositoryKey(
+                    document.value(QStringLiteral("sidebar_repository"))
+                        .toString(document.value(QStringLiteral("repository")).toString())));
         for (auto it = teams.cbegin(); it != teams.cend(); ++it) {
             auto team = it.value();
             const auto placement =
@@ -103,9 +105,7 @@ void CloudControlClient::heartbeat() {
             if (placement != teamPlacements.cend()) {
                 team.insert(QStringLiteral("sidebarPlacementKnown"), true);
                 team.insert(QStringLiteral("sidebarRepositoryId"),
-                            placement->isEmpty()
-                                ? QString{}
-                                : cloud_control::opaquePathId("repository", *placement, salt));
+                            cloud_control::sidebarRepositoryId(*placement, salt));
                 team.insert(QStringLiteral("sidebarRepositoryLabel"),
                             QFileInfo(*placement).fileName());
             }

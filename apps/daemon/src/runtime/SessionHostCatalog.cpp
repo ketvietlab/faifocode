@@ -1,3 +1,4 @@
+#include "SidebarRepository.h"
 #include "protocol/DaemonProtocol.h"
 #include "runtime/BackgroundTaskSummary.h"
 #include "runtime/SessionHost.h"
@@ -134,6 +135,13 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
     qsizetype pageBytes = 0;
     QString next;
     const auto recordedRepositories = journal_->worktreeRepositories();
+    QHash<QString, QString> navigationRoots;
+    const auto navigationRoot = [&navigationRoots](const QString& path) {
+        auto it = navigationRoots.constFind(path);
+        return it == navigationRoots.cend()
+                   ? *navigationRoots.insert(path, sidebarRepositoryKey(path))
+                   : *it;
+    };
     for (const QString& id : std::as_const(ids)) {
         const Session& session = *sessions_.constFind(id);
         const StoredSession& stored = session.stored;
@@ -152,16 +160,17 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
                           {QStringLiteral("last_seen_cursor"), stored.lastSeenCursor},
                           {QStringLiteral("last_turn_started_at"), stored.lastTurnStartedAt}};
         if (stored.sidebarRepository)
-            value.insert(QStringLiteral("sidebar_repository_path"), *stored.sidebarRepository);
+            value.insert(QStringLiteral("sidebar_repository_path"),
+                         navigationRoot(*stored.sidebarRepository));
         else {
             const auto navigation = journal_->conversationPath(stored);
             const auto recorded = recordedRepositories.value(navigation);
             value.insert(QStringLiteral("sidebar_repository_fallback_path"),
-                         recorded.isEmpty() ? navigation : recorded);
+                         navigationRoot(recorded.isEmpty() ? navigation : recorded));
         }
         if (const auto* team = teams_ ? teams_->teamOf(stored.id) : nullptr) {
             value.insert(QStringLiteral("sidebar_team_repository_path"),
-                         team->sidebarRepository.value_or(team->repository));
+                         navigationRoot(team->sidebarRepository.value_or(team->repository)));
         }
         if (const QString number = numbers.value(stored.id); !number.isEmpty())
             value.insert(QStringLiteral("number"), number);
