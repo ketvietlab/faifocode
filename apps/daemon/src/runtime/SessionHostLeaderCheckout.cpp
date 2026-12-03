@@ -55,15 +55,14 @@ const teams::Team* SessionHost::leaderIntegrationTeam(const QString& sessionId) 
                : nullptr;
 }
 
-void SessionHost::noteLeaderCheckoutResult(Session& session, const QJsonObject& result) {
-    const QString reason = result.value("error_message").toString();
-    if (reason == session.leaderCheckoutWarning)
+void SessionHost::noteLeaderCheckoutResult(Session& session, const QString& notice) {
+    if (notice == session.leaderCheckoutWarning)
         return;
-    session.leaderCheckoutWarning = reason;
-    if (reason.isEmpty())
+    session.leaderCheckoutWarning = notice;
+    if (notice.isEmpty())
         appendEvent(session, "conversation.checkout_ready", {});
     else
-        appendEvent(session, "conversation.checkout_blocked", {{"reason", reason}});
+        appendEvent(session, "conversation.checkout_blocked", {{"reason", notice}});
 }
 
 QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
@@ -77,10 +76,10 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
     const QString branch = team->integrationBranch;
     if (session.startingTurn || session.interruptPending || turnActive(session.stored.state) ||
         hasLiveBackgroundTasks(session)) {
-        const auto blocked = checkoutBlocked(
-            branch, QStringLiteral("Wait for the leader's active turn or background tasks."));
-        noteLeaderCheckoutResult(session, blocked);
-        return blocked;
+        const QString notice =
+            QStringLiteral("Wait for the leader's active turn or background tasks.");
+        noteLeaderCheckoutResult(session, notice);
+        return checkoutBlocked(branch, notice);
     }
 
     const QJsonObject pending =
@@ -104,6 +103,7 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                 const auto current = guard->sessions_.find(sessionId);
                 const auto* team = guard->leaderIntegrationTeam(sessionId);
                 QJsonObject result;
+                QString notice;
                 const bool scopeChanged =
                     !team || team->id != teamId || team->repository != repository ||
                     team->integrationBranch != branch || current == guard->sessions_.end() ||
@@ -119,19 +119,22 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                     // An external Git operation may have put the previous checkout back.
                 } else if (!ready.error.isEmpty()) {
                     result = checkoutBlocked(branch, ready.error);
+                    notice = ready.notice;
                 } else if (!onIntegration(ready.worktree, repository, branch)) {
-                    result = checkoutBlocked(
-                        branch, QStringLiteral("The checkout changed while Git was preparing it."));
+                    notice = QStringLiteral("The checkout changed while Git was preparing it.");
+                    result = checkoutBlocked(branch, notice);
                 } else {
                     const auto moved =
                         guard->moveSessionWorktree(*current, ready.worktree, {}, branch);
-                    if (!moved.value("ok").toBool())
+                    if (!moved.value("ok").toBool()) {
                         result = moved;
-                    else if (previous != ready.worktree)
+                        notice = QStringLiteral("The daemon could not save the checkout change.");
+                    } else if (previous != ready.worktree) {
                         guard->unusedLeaderCheckouts_.insert(previous);
+                    }
                 }
                 if (!scopeChanged && result.value("error_code") != "session_busy")
-                    guard->noteLeaderCheckoutResult(*current, result);
+                    guard->noteLeaderCheckoutResult(*current, notice);
                 if (ready.created)
                     guard->unusedLeaderCheckouts_.insert(ready.worktree);
                 const auto waiters = guard->leaderCheckoutWaiters_.take(sessionId);
@@ -180,7 +183,14 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
     leaderCheckoutWaiters_[sessionId].append(
         [this, request, clientId, sessionId, done = std::move(done)](const QJsonObject& result) {
             if (!result.isEmpty()) {
-                done(result);
+                if (clientId == "cloud-control-v2" &&
+                    result.value("error_code") == "team_checkout_blocked") {
+                    // The paired client receives actionable details in the path-free event.
+                    done(refusal("team_checkout_blocked",
+                                 QStringLiteral("The integration checkout is blocked.")));
+                } else {
+                    done(result);
+                }
                 return;
             }
             const auto session = sessions_.constFind(sessionId);

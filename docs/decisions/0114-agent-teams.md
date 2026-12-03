@@ -49,7 +49,8 @@ and a digest instead of status messages — and leaves messaging as it is.
   idle, or before its next turn if one is active. Local changes, unpublished commits
   relative to existing remote refs, and unreferenced detached commits protect the
   linked checkout the leader would leave. A local branch can keep its commits in a
-  repository without remote refs. The conversation shows the reason for a refusal.
+  repository without remote refs. The conversation journal shows the refusal with
+  folder names. Absolute paths are available only in local checkout error replies.
   A user turn from Desktop or remote control waits for the checkout result.
   The broker keeps its messages queued while the checkout is blocked, retrying
   after 2 seconds and doubling the delay up to 60 seconds without charging the

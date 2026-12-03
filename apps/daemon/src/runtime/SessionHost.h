@@ -355,7 +355,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void refreshLeaderIntegrationCheckout(const QString& sessionId);
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
                                  CommandCallback done);
-    void noteLeaderCheckoutResult(Session& session, const QJsonObject& result);
+    void noteLeaderCheckoutResult(Session& session, const QString& notice);
     void cleanUnusedLeaderCheckouts();
     QHash<QString, QList<CommandCallback>> leaderCheckoutWaiters_;
     QSet<QString> unusedLeaderCheckouts_;

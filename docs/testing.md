@@ -514,12 +514,11 @@ Team leader checkout changes run `ketplus_team_leader_checkout_tests`,
 fixture checks that slow Git does not block team outbox delivery. The checkout
 fixture uses local Git repositories and fake providers. It checks branch and
 repository changes, a local IPC leader turn waiting for slow checkout preparation
-while other commands get replies, preservation of local work, retry of queued
-messages, and cleanup of daemon-created checkouts. The Agent
-Workspace View suite checks the locked control with both the configured branch
-and a different actual checkout. Shared daemon and Desktop changes use the full
-Pro build and suite.
-
+while other commands get replies, checkout refusal privacy, preservation of
+local work, retry of queued messages, and cleanup of daemon-created checkouts.
+The Agent Workspace View suite checks the locked control with both the configured
+branch and a different actual checkout. Shared daemon and Desktop changes use
+the full Pro build and suite.
 
 Team wait changes run `ketplus_team_wait_tests`, `ketplus_team_agent_tools_tests`,
 and `ketplus_team_protocol_tests`.

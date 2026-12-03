@@ -38,12 +38,12 @@ QString leaveRefusal(const QString& worktree) {
     const auto status = output(worktree, {"status", "--porcelain", "--untracked-files=normal",
                                           "--ignore-submodules=none"});
     if (!status)
-        return QStringLiteral("Git could not check for changes in %1.").arg(worktree);
+        return QStringLiteral("Git could not check for changes in %1.");
     if (!status->isEmpty())
-        return QStringLiteral("Commit or set aside the uncommitted changes in %1.").arg(worktree);
+        return QStringLiteral("Commit or set aside the uncommitted changes in %1.");
     const auto remotes = output(worktree, {"for-each-ref", "--count=1", "refs/remotes"});
     if (!remotes)
-        return QStringLiteral("Git could not check for remote refs in %1.").arg(worktree);
+        return QStringLiteral("Git could not check for remote refs in %1.");
     if (remotes->isEmpty()) {
         // A local branch keeps its commits. A detached checkout may be the only ref to HEAD.
         if (!checkoutBranch(worktree).isEmpty())
@@ -52,15 +52,18 @@ QString leaveRefusal(const QString& worktree) {
             output(worktree, {"for-each-ref", "--count=1", "--contains=HEAD", "refs"});
         if (containing && !containing->isEmpty())
             return {};
-        return QStringLiteral("Keep the detached commit in %1 on a branch before switching.")
-            .arg(worktree);
+        return QStringLiteral("Keep the detached commit in %1 on a branch before switching.");
     }
     const auto unpublished = output(worktree, {"rev-list", "-1", "HEAD", "--not", "--remotes"});
     if (!unpublished)
-        return QStringLiteral("Git could not check for unpushed commits in %1.").arg(worktree);
+        return QStringLiteral("Git could not check for unpushed commits in %1.");
     if (!unpublished->isEmpty())
-        return QStringLiteral("Push the unpublished commits in %1 before switching.").arg(worktree);
+        return QStringLiteral("Push the unpublished commits in %1 before switching.");
     return {};
+}
+
+LeaderCheckout checkoutFailure(const QString& message, const QString& path) {
+    return {.error = message.arg(path), .notice = message.arg(QFileInfo(path).fileName())};
 }
 
 bool hasCommit(const QString& repository, const QString& ref) {
@@ -80,7 +83,7 @@ LeaderCheckout prepareLeaderCheckout(const QString& repository, const QString& b
     // An existing linked checkout is the leader's execution scope and may contain their work.
     if (!git.isEmpty() && QFileInfo(QDir(git).filePath("commondir")).isFile()) {
         if (const QString reason = leaveRefusal(currentRoot); !reason.isEmpty())
-            return {.error = reason};
+            return checkoutFailure(reason, currentRoot);
     }
 
     const QString checkedOut = existingCheckout(repository, branchRef);
@@ -90,14 +93,14 @@ LeaderCheckout prepareLeaderCheckout(const QString& repository, const QString& b
     const QString remote = QStringLiteral("origin/") + branch;
     const bool local = hasCommit(repository, branchRef);
     if (!local && !hasCommit(repository, QStringLiteral("refs/remotes/") + remote))
-        return {.error = QStringLiteral("Git branch %1 is missing in %2.").arg(branch, repository)};
+        return checkoutFailure(QStringLiteral("Git could not find the branch in %1."), repository);
 
     // Keep the other conversations' checkout and branch. Reuse this new linked checkout on
     // subsequent turns (or for another team using the same integration branch).
     QTemporaryDir target(repository + QStringLiteral("-integration-XXXXXX"));
     if (!target.isValid())
-        return {.error =
-                    QStringLiteral("Could not make a checkout folder beside %1.").arg(repository)};
+        return checkoutFailure(QStringLiteral("Could not make a checkout folder beside %1."),
+                               repository);
     target.setAutoRemove(false);
     QStringList args{"worktree", "add"};
     if (!local)
@@ -114,8 +117,8 @@ LeaderCheckout prepareLeaderCheckout(const QString& repository, const QString& b
         if (!registered.isEmpty())
             (void)output(repository, {"worktree", "remove", "--", registered});
         QDir().rmdir(target.path());
-        return {.error =
-                    QStringLiteral("Git could not check out %1 in %2.").arg(branch, target.path())};
+        return checkoutFailure(QStringLiteral("Git could not prepare the checkout in %1."),
+                               target.path());
     }
     const QString path = QFileInfo(target.path()).canonicalFilePath();
     const QString marker = ownershipPath(path);

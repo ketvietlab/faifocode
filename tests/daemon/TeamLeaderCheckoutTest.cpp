@@ -68,13 +68,14 @@ StoredSession executionOf(Fixture& fixture, const QString& id) {
     return {};
 }
 
-QJsonObject turn(Fixture& fixture, const QString& sessionId, qint64 revision) {
+QJsonObject turn(Fixture& fixture, const QString& sessionId, qint64 revision,
+                 const QString& clientId = "desktop-test") {
     const auto reply = std::make_shared<std::optional<QJsonObject>>();
     fixture.host->handleCommandDeferred(
         request("session.start_turn",
                 {{"prompt", "Check the checkout"}, {"expected_context_revision", revision}},
                 sessionId, 1),
-        "desktop-test", [reply](const QJsonObject& result) { *reply = result; });
+        clientId, [reply](const QJsonObject& result) { *reply = result; });
     if (!QTest::qWaitFor([reply] { return reply->has_value(); }, 10000))
         return {};
     return **reply;
@@ -167,10 +168,24 @@ class TeamLeaderCheckoutTest final : public QObject {
         const auto head = output(checkout, {"rev-parse", "HEAD"});
         const auto refused = turn(fixture, leader, initial.contextRevision);
         QCOMPARE(refused.value("error_code").toString(), QStringLiteral("team_checkout_blocked"));
-        QVERIFY(
-            refused.value("error_message")
-                .toString()
-                .contains(dirty ? QStringLiteral("uncommitted") : QStringLiteral("unpublished")));
+        const auto localError = refused.value("error_message").toString();
+        const QString action =
+            dirty ? QStringLiteral("uncommitted") : QStringLiteral("unpublished");
+        QVERIFY(localError.contains(action));
+        QVERIFY(localError.contains(checkout));
+
+        const auto remoteRefusal =
+            turn(fixture, leader, initial.contextRevision, "cloud-control-v2");
+        QCOMPARE(remoteRefusal.value("error_code").toString(),
+                 QStringLiteral("team_checkout_blocked"));
+        QCOMPARE(remoteRefusal.value("error_message").toString(),
+                 QStringLiteral("The integration checkout is blocked."));
+        const auto notices = fixture.payloads(leader, "conversation.checkout_blocked");
+        QCOMPARE(notices.size(), 1);
+        QVERIFY(!text(notices.first()).contains(QFileInfo(checkout).absolutePath()));
+        const auto notice = notices.first().value("reason").toString();
+        QVERIFY(notice.contains(action));
+        QVERIFY(notice.contains(QFileInfo(checkout).fileName()));
         QCOMPARE(executionOf(fixture, leader).worktreePath, checkout);
         QCOMPARE(branch(checkout), QStringLiteral("topic"));
         QCOMPARE(output(checkout, {"rev-parse", "HEAD"}), head);
@@ -196,6 +211,9 @@ class TeamLeaderCheckoutTest final : public QObject {
                  QStringLiteral("release/team"));
         const QString leader = leaderOf(created);
         QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
+        const auto notice = fixture.payloads(leader, "conversation.checkout_blocked").first();
+        QVERIFY(!text(notice).contains(QFileInfo(repo).absolutePath()));
+        QVERIFY(notice.value("reason").toString().contains(QFileInfo(repo).fileName()));
         QTRY_COMPARE(fixture.journal->agentMessagesTo(leader, 1, {"queued"}).size(), 1);
         QCOMPARE(fixture.count(leader, "user.message"), 0);
         QVERIFY(fixture.journal->agentMessagesTo(leader, 1, {"failed"}).isEmpty());

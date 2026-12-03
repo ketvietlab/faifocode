@@ -13,6 +13,7 @@ namespace ketplus::daemon::team_git {
 struct LeaderCheckout {
     QString worktree;
     QString error;
+    QString notice;
     bool created{false};
 };
 
