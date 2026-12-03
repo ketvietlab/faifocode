@@ -311,7 +311,7 @@ class TeamCommandsTest final : public QObject {
         // A decision says it in the label beside its choices.
         QVERIFY(page.findChild<QFrame*>("teamDecision_D-1"));
         QVERIFY(!choices(page).isEmpty());
-        ket::Button* stripe = choices(page).at(0);
+        ket::Choice* stripe = choices(page).at(0);
         stripe->click();
         auto* submit = page.findChild<ket::Button*>("teamDecisionSubmitAll");
         QVERIFY(submit);
@@ -319,7 +319,7 @@ class TeamCommandsTest final : public QObject {
         submit->click();
         QTRY_VERIFY(decisionStatus(page) && decisionStatus(page)->isVisibleTo(&page));
         QVERIFY(decisionStatus(page)->text().startsWith("Still waiting"));
-        QCOMPARE(choices(page).first()->text(), QStringLiteral("Stripe (recommended)"));
+        QCOMPARE(choices(page).first()->text(), QStringLiteral("Stripe · Recommended"));
 
         // The pause in the page's menu waits for the same command.
         QAction pause("Pause automatic turns");
