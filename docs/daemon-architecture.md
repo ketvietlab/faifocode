@@ -137,6 +137,9 @@ storage operations) fail with "check the result before retrying"; requests that 
 still waiting are sent after the reconnect. It keeps at most sixteen requests in flight and sends the rest
 as answers arrive; identical reads (`session.list`, `session.pending_approvals`,
 provider and remote status queries) waiting to be sent are merged into one.
+Desktop expires transcript window and large-event requests after ten seconds,
+including time spent queued or reconnecting. An expired request releases its slot
+and any late response is ignored. The transcript can then show its Retry control.
 Reconnects back off from 100 ms to 5 s, and the backoff resets only after a
 connection has stayed up for five seconds. Closing Desktop leaves active turns under daemon ownership.
 While connected, an event for an unknown session schedules a coalesced `session.list`
@@ -964,7 +967,11 @@ Minor-1 advertises `transcript.activity_groups/1`. Desktop opts in through
 transcript reads then send summary-only group payloads. `session.activity_group_page`
 reads details only for an opened group, with the existing session/generation
 checks, a consistent SQLite snapshot, exclusive delta cursor and projection
-revision. `raw_activity_details` is an explicit local read option used for
+revision. A grouped transcript page reuses each group's current summary across
+its events while preserving their original cursors. Desktop asks for at most
+16 events in the first details page and uses the default limit for later pages.
+An unanswered details request shows an error and Retry after 15 seconds.
+`raw_activity_details` is an explicit local read option used for
 conversation export. Sometimes an MCP step that joined a group completes with images. It
 then leaves the group, and its completion carries the group's new summary as
 `left_activity_group`. Hosted service/mobile remain on the legacy projection. See
