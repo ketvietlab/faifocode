@@ -11,6 +11,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QUuid>
 #include <QtTest>
 
@@ -144,6 +145,46 @@ class ManagedTaskHostTest final : public QObject {
         QCOMPARE(listed(), (QJsonObject{{"live_jobs", 0}}));
     }
 
+    void idleOwnerReceivesAllCompletionsDuringFrequentEvents() {
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const auto log = directory.filePath("provider.log");
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        QVERIFY(seed(journal, cwd));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
+        SessionHost host(&journal, &adapter);
+        const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        QTimer events;
+        connect(&events, &QTimer::timeout, &host, [&] { emit host.teamEvent("team.changed", {}); });
+        events.start(40);
+
+        QHash<QString, QString> expected;
+        for (const int code : {0, 1, 0}) {
+            auto input = process(cwd, {"/bin/sh", "-c", QString("exit %1").arg(code)});
+            input.insert("client_request_id", QString("burst-%1").arg(expected.size()));
+            const auto started = command(host, "session.task.start", input);
+            QVERIFY(started.value("ok").toBool());
+            const auto id = started.value("task").toObject().value("task_id").toString();
+            QVERIFY(!id.isEmpty());
+            expected.insert(id, code == 0 ? "completed" : "failed");
+        }
+
+        QTRY_COMPARE_WITH_TIMEOUT(turns(log), 3, 6000);
+        QHash<QString, int> dispatched;
+        for (const auto& row : journal.eventsAfter("owner", 1, 0)) {
+            const auto payload = row.toObject().value("payload").toObject();
+            if (payload.value("kind") == "background_task_completion")
+                ++dispatched[payload.value("background_task_id").toString()];
+        }
+        for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
+            const auto actual = task(host, it.key());
+            QCOMPARE(actual.value("state"), it.value());
+            QCOMPARE(actual.value("completion").toObject().value("status"), "delivered");
+            QCOMPARE(dispatched.value(it.key()), 1);
+        }
+    }
+
     void ownerApprovalHoldsCompletionUntilTheDecisionIsAnswered() {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
@@ -168,7 +209,8 @@ class ManagedTaskHostTest final : public QObject {
             command(host, "session.task.start", process(cwd, {"/usr/bin/printf", "done"}));
         const auto id = started.value("task").toObject().value("task_id").toString();
         QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "completed", 6000);
-        QTest::qWait(700);
+        QTRY_COMPARE(task(host, id).value("completion").toObject().value("reason"),
+                     "waiting_for_approval");
         QCOMPARE(task(host, id).value("completion").toObject().value("status"), "pending");
         QCOMPARE(turns(log), 1);
         QVERIFY(journal.backgroundTasks().deliveryPage(true).value("events").toArray().isEmpty());
@@ -449,6 +491,9 @@ class ManagedTaskHostTest final : public QObject {
                         .value("ok")
                         .toBool());
             QTRY_COMPARE_WITH_TIMEOUT(turns(log), 1, 6000);
+            const auto completion = task(host, taskId).value("completion").toObject();
+            QCOMPARE(completion.value("status"), "delivered");
+            QVERIFY(completion.value("reason").isNull());
             QCOMPARE(notices(journal).size(), 1);
         };
         {
@@ -476,6 +521,8 @@ class ManagedTaskHostTest final : public QObject {
             QTRY_COMPARE_WITH_TIMEOUT(notices(journal).size(), 1, 6000);
             const auto notice = notices(journal).first().toObject();
             QCOMPARE(notice.value("reason"), budget ? "team_budget" : "team_paused");
+            QCOMPARE(task(host, taskId).value("completion").toObject().value("reason"),
+                     notice.value("reason"));
             QVERIFY(!notice.value("event_id").toString().isEmpty());
             QCOMPARE(turns(log), 0);
             if (!restart) {
@@ -567,14 +614,20 @@ class ManagedTaskHostTest final : public QObject {
              {"turn", QJsonObject{{"id", active.turnId}, {"status", "interrupted"}}}});
         QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "completed", 6000);
         milestones.insert("completed", elapsed.elapsed());
-        QTest::qWait(1200);
+        QTRY_COMPARE(task(host, id).value("completion").toObject().value("reason"), "user_stopped");
+        const auto completed = task(host, id);
+        const auto began = completed.value("started_at").toInteger();
+        QVERIFY(began > 0);
+        QVERIFY(completed.value("ended_at").toInteger() - began >= 1000);
         QCOMPARE(turns(log), 1);
-        QCOMPARE(task(host, id).value("completion").toObject().value("status"), "pending");
+        QCOMPARE(completed.value("completion").toObject().value("status"), "pending");
         QVERIFY(command(host, "session.start_turn", {{"prompt", "Resume fixture"}})
                     .value("ok")
                     .toBool());
         QTRY_COMPARE_WITH_TIMEOUT(turns(log), 3, 6000);
-        QCOMPARE(task(host, id).value("completion").toObject().value("status"), "delivered");
+        const auto completion = task(host, id).value("completion").toObject();
+        QCOMPARE(completion.value("status"), "delivered");
+        QVERIFY(completion.value("reason").isNull());
     }
 
     void agentTokenCannotChooseAnotherOwnerOrUseRetiredCommands() {

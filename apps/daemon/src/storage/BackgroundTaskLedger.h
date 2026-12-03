@@ -117,6 +117,8 @@ class BackgroundTaskLedger final {
     QJsonObject acceptCompletion(const QString& eventId, const BackgroundTaskOwner& owner);
     // Runtime sets durable Stop/pause/decision fences; only explicit eligibility clears them.
     bool holdOwner(const BackgroundTaskOwner& owner, const QString& reason, QString* error);
+    // Changes the projected reason for a reversible hold. Returns true if the reason changed.
+    bool setCompletionHoldReason(const QString& eventId, const QString& reason);
     // A dispatching inference is never claimed again after restart.
     QJsonObject claimWake(const QString& eventId, const BackgroundTaskOwner& owner);
     // Runtime-only scans/links; never expose these without the IPC owner/grant checks.

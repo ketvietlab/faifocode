@@ -682,8 +682,13 @@ all terminal states, timing, output, Stop, failure reason and completion deliver
 same state, never a separately inferred lifecycle. Each job exposes
 `completion: null` before terminal, then
 `completion: {event_id, status, reason}`. Here `delivered` means a wake was
-durably accepted/enqueued, not that inference finished. Completion delivery
-changes belong to the outbox projection and do not change a terminal job state.
+durably accepted/enqueued, not that inference finished. A reversible hold has a
+reason while acceptance or dispatch is blocked. The dispatcher clears the reason
+when that hold lifts. The team turn budget applies to managed wakes. The hourly
+limit for peer agent messages is enforced by the separate message broker.
+Completion delivery changes belong to the outbox projection and do not change a
+terminal job state. Managed tasks record `started_at` on the first running
+transition. Older records without a start time can still show their outcome.
 Offline clients may view their snapshot but
 cannot mutate it. Transcript receipts name the task and its result. Switching
 conversations must never mix owner generations or accept stale output replies.

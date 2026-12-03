@@ -62,7 +62,16 @@ Rectangle {
     function details(task) {
         const lines = [];
         const completion = task.completion || ({});
-        if (completion.status)
+        const hold = ({
+                user_stopped: "the conversation was stopped",
+                team_paused: "the team is paused",
+                team_budget: "the team used its automatic turns",
+                waiting_for_user: "the agent is waiting for your reply",
+                waiting_for_approval: "an approval is pending"
+            })[completion.reason];
+        if (hold && completion.status !== "suppressed")
+            lines.push("Agent follow-up on hold · " + hold);
+        else if (completion.status)
             lines.push(({
                     pending: "Agent follow-up pending",
                     delivered: "Agent follow-up delivered",
@@ -81,8 +90,12 @@ Rectangle {
         return count + " " + word + (count === 1 ? "" : "s");
     }
     function elapsed(task) {
-        const ms = task.duration_ms !== undefined && !live(task) ? task.duration_ms : task.started_at ? (task.ended_at || bar.now) - task.started_at : 0;
-        const seconds = Math.max(0, Math.round(ms / 1000));
+        const ms = task.duration_ms !== undefined && !live(task) ? task.duration_ms : task.started_at ? (task.ended_at || bar.now) - task.started_at : null;
+        if (ms === null)
+            return "";
+        if (ms < 1000)
+            return "<1s";
+        const seconds = Math.round(ms / 1000);
         return seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + (seconds % 60 < 10 ? "0" : "") + seconds % 60 + "s";
     }
     function tokens(count) {
@@ -100,18 +113,24 @@ Rectangle {
             const reported = task.reason === "worker_restart" ? "KetPlus restarted while it ran" : task.reason === "session_closed" ? "Ended with its conversation" : task.error || task.result || "";
             if (reported.length > 0)
                 return reported;
-            return ({
-                    completed: "Completed in ",
-                    failed: "Failed after ",
-                    stopped: "Stopped after ",
-                    cancelled: "Cancelled after ",
-                    timed_out: "Timed out after ",
-                    interrupted: "Interrupted after "
-                })[state(task)] + elapsed(task);
+            const duration = elapsed(task);
+            const status = ({
+                    completed: "Completed",
+                    failed: "Failed",
+                    stopped: "Stopped",
+                    cancelled: "Cancelled",
+                    timed_out: "Timed out",
+                    interrupted: "Interrupted"
+                })[state(task)];
+            if (!duration)
+                return status;
+            return status + (state(task) === "completed" ? " in " : " after ") + duration;
         }
-        if (task.kind === "agent")
-            return "Subagent · " + plural(task.tool_uses || 0, "tool") + " · " + tokens(task.total_tokens || 0) + " tokens · " + elapsed(task);
-        return "Shell · " + elapsed(task);
+        const duration = elapsed(task);
+        const summary = task.kind === "agent"
+            ? "Subagent · " + plural(task.tool_uses || 0, "tool") + " · " + tokens(task.total_tokens || 0) + " tokens"
+            : "Shell";
+        return duration ? summary + " · " + duration : summary;
     }
     function statusColor(task) {
         if (bar.offline && live(task))

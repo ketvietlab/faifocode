@@ -1369,8 +1369,11 @@ The daemon build adds `ketplus_managed_task_host_tests` and
 `ketplus_managed_task_ipc_tests` on macOS and Linux. Both use the scripted FakeCodex provider
 and temporary journals; they consume no account quota. They cover independent
 child sessions/output/approval, foreground Stop fencing without cancelling process
-jobs, busy-owner durable enqueue without steering, duplicate completion/start
-requests, actual IPC token authentication, owner forgery, retired-generation
+jobs, busy-owner durable enqueue without steering, and delivery of failed and
+completed jobs in a burst even while frequent team events are arriving. The host
+tests check the visible hold reason and its removal after Resume, and the QML
+test checks hold text and timing for new and older receipts. Other checks include
+duplicate completion/start requests, actual IPC token authentication, owner forgery, retired-generation
 local administration, complete registry pagination beyond 16 rows, an owner job
 summary in `tasks.changed` and the session catalog that counts all 17 live jobs and
 returns to `{live_jobs: 0}` once they end, and that a job
