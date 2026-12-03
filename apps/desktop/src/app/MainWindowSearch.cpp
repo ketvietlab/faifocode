@@ -115,31 +115,40 @@ void MainWindow::startWorkspaceSearch() {
 
 void MainWindow::startWorkspaceSearch(const WorkspaceSearchOptions& options,
                                       const bool definitionSearch) {
-    auto* panel = ensureSearchPanel();
+    auto* panel = definitionSearch ? nullptr : ensureSearchPanel();
     if (workspaceRoot_.isEmpty()) {
-        panel->setStatusText(QStringLiteral("Open a folder to search across its files."));
+        if (panel != nullptr) {
+            panel->setStatusText(QStringLiteral("Open a folder to search across its files."));
+        }
         return;
     }
 
     QString error;
     const QRegularExpression expression = buildSearchExpression(options, &error);
     if (!error.isEmpty()) {
-        panel->setStatusText(error);
+        if (panel != nullptr) {
+            panel->setStatusText(error);
+        } else {
+            statusBar()->showMessage(error, 4000);
+        }
         return;
     }
 
     cancelWorkspaceSearch();
-    lastSearchOptions_ = options;
     definitionSearch_ = definitionSearch;
     definitionResults_.clear();
-    if (definitionSearch) {
-        // A definition lookup only opens the panel when the answer is ambiguous.
-        statusBar()->showMessage(
-            QStringLiteral("Looking for a definition of %1…").arg(definitionSymbol_), 2000);
-    } else {
+    if (panel != nullptr) {
+        lastSearchOptions_ = options;
         panel->clearResults();
         panel->setSearching(true);
         panel->setStatusText(QStringLiteral("Searching…"));
+    } else {
+        if (searchPanel_ != nullptr && searchPanel_->isSearching()) {
+            searchPanel_->setSearching(false);
+            searchPanel_->setStatusText(QStringLiteral("Search cancelled"));
+        }
+        statusBar()->showMessage(
+            QStringLiteral("Looking for a definition of %1…").arg(definitionSymbol_), 2000);
     }
 
     // Unsaved tab contents, including agent tabs, take precedence over files on disk.

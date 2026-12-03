@@ -212,6 +212,13 @@ void MainWindow::activateQuickOpenItem(const QVariant& data) {
         }
         break;
     }
+    case QuickOpenMode::Definitions: {
+        const auto location = data.toList();
+        if (location.size() == 2) {
+            openDefinitionLocation(location.at(0).toString(), location.at(1).toInt());
+        }
+        break;
+    }
     case QuickOpenMode::Symbols: {
         EditorWidget* editor = symbolEditor_;
         if (editor == nullptr || editor->isHibernated()) {

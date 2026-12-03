@@ -341,9 +341,9 @@ void MainWindow::activateQuickOpenItem(const QVariant& data) {
         break;
     }
     case QuickOpenMode::Definitions: {
-        const QStringList parts = data.toString().split(QLatin1Char('\n'));
-        if (parts.size() == 2) {
-            openWorkspaceFile(parts.at(0), parts.at(1).toInt());
+        const auto location = data.toList();
+        if (location.size() == 2) {
+            openDefinitionLocation(location.at(0).toString(), location.at(1).toInt());
         }
         break;
     }
@@ -395,12 +395,11 @@ void MainWindow::resolveDefinition(EditorWidget* editor, const QString& symbol,
 
     // A declaration in this file wins: it needs no scan and is the common case.
     if (!editor->isLargeFileMode()) {
-        const int currentLine = editor->currentLine();
         for (const auto& candidate : extractDocumentSymbols(editor->text(), editor->syntaxName())) {
             const bool sameName = candidate.name == symbol ||
                                   candidate.name.endsWith(QStringLiteral(".") + symbol) ||
                                   candidate.name.endsWith(QStringLiteral("::") + symbol);
-            if (sameName && candidate.line != currentLine) {
+            if (sameName) {
                 pushNavigationLocation(locationOf(editor));
                 editor->goToLine(candidate.line);
                 editor->setFocus();
@@ -469,7 +468,8 @@ bool MainWindow::resolveDefinitionFromIndex(EditorWidget* editor, const QString&
     const QString currentPath =
         editor->document().isUntitled() ? QString() : editor->document().filePath();
     if (hits.size() == 1) {
-        openWorkspaceFile(hits.constFirst().relativePath, hits.constFirst().line);
+        openDefinitionLocation(root.absoluteFilePath(hits.constFirst().relativePath),
+                               hits.constFirst().line);
         return true;
     }
 
@@ -482,7 +482,7 @@ bool MainWindow::resolveDefinitionFromIndex(EditorWidget* editor, const QString&
                       QStringLiteral("%1 · line %2")
                           .arg(hit.kind.isEmpty() ? QStringLiteral("symbol") : hit.kind)
                           .arg(hit.line),
-                      QStringLiteral("%1\n%2").arg(hit.relativePath).arg(hit.line)});
+                      QVariantList{path, hit.line}});
         if (path == currentPath) {
             items.move(items.size() - 1, 0);
         }
@@ -492,8 +492,7 @@ bool MainWindow::resolveDefinitionFromIndex(EditorWidget* editor, const QString&
     return true;
 }
 
-void MainWindow::openWorkspaceFile(const QString& relativePath, const int line) {
-    const QString path = QDir::cleanPath(QDir(workspaceRoot_).absoluteFilePath(relativePath));
+void MainWindow::openDefinitionLocation(const QString& path, const int line) {
     if (auto* editor = activeEditor(); editor != nullptr && !editor->isHibernated()) {
         pushNavigationLocation(locationOf(editor));
     }
@@ -636,60 +635,30 @@ bool MainWindow::openImportedSymbol(EditorWidget* editor, const QString& symbol,
 }
 
 void MainWindow::finishDefinitionSearch() {
-    int useCount = 0;
-    for (const auto& file : definitionResults_) {
-        useCount += static_cast<int>(file.matches.size());
-    }
-    if (useCount == 0) {
-        statusBar()->showMessage(
-            QStringLiteral("%1 is not used anywhere in this folder").arg(definitionSymbol_), 4000);
-        return;
-    }
-
-    // Keep the lines that look like a declaration rather than a use of the name.
-    QList<WorkspaceSearchFileResult> declarations;
-    int declarationCount = 0;
-    if (!definitionPattern_.isEmpty()) {
-        const QRegularExpression pattern(definitionPattern_);
-        if (pattern.isValid()) {
-            for (const auto& file : definitionResults_) {
-                WorkspaceSearchFileResult kept{file.path, file.relativePath, {}};
-                for (const auto& match : file.matches) {
-                    if (pattern.match(match.preview).hasMatch()) {
-                        kept.matches.append(match);
-                    }
-                }
-                if (!kept.matches.isEmpty()) {
-                    declarationCount += static_cast<int>(kept.matches.size());
-                    declarations.append(kept);
+    QList<QuickOpenItem> items;
+    const QRegularExpression pattern(definitionPattern_);
+    if (!definitionPattern_.isEmpty() && pattern.isValid()) {
+        for (const auto& file : definitionResults_) {
+            for (const auto& match : file.matches) {
+                if (pattern.match(match.preview).hasMatch()) {
+                    items.append({file.relativePath, QStringLiteral("Line %1").arg(match.line),
+                                  QVariantList{file.path, match.line}});
                 }
             }
         }
     }
 
-    if (declarationCount == 1) {
-        const auto& file = declarations.constFirst();
-        const auto& match = file.matches.constFirst();
-        openSearchMatch(file.path, match.line, match.column, match.length);
-        return;
+    if (items.isEmpty()) {
+        statusBar()->showMessage(
+            QStringLiteral("No definition of %1 found in this folder").arg(definitionSymbol_),
+            4000);
+    } else if (items.size() == 1) {
+        const auto location = items.constFirst().data.toList();
+        openDefinitionLocation(location.at(0).toString(), location.at(1).toInt());
+    } else {
+        quickOpenMode_ = QuickOpenMode::Definitions;
+        ensureQuickOpen()->open(QStringLiteral("Definitions of %1").arg(definitionSymbol_), items);
     }
-
-    // Several declarations, or none to tell apart: the user picks from the search panel.
-    const bool showDeclarations = declarationCount > 1;
-    setSearchPanelVisible(true);
-    auto* panel = ensureSearchPanel();
-    panel->setOptions(lastSearchOptions_);
-    panel->clearResults();
-    for (const auto& file : showDeclarations ? declarations : definitionResults_) {
-        panel->addFileResult(file);
-    }
-    panel->setSearching(false);
-    panel->setStatusText(
-        showDeclarations
-            ? QStringLiteral("%L1 declarations of %2").arg(declarationCount).arg(definitionSymbol_)
-            : QStringLiteral("No declaration of %1 here; %L2 uses")
-                  .arg(definitionSymbol_)
-                  .arg(useCount));
 }
 
 MainWindow::NavigationLocation MainWindow::locationOf(EditorWidget* editor) const {

@@ -241,7 +241,7 @@ class MainWindow final : public QMainWindow {
     // Follows `import { name } from "./module"` to the declaration inside that module.
     bool openImportedSymbol(EditorWidget* editor, const QString& symbol, const QString& lineText);
     [[nodiscard]] bool resolveDefinitionFromIndex(EditorWidget* editor, const QString& symbol);
-    void openWorkspaceFile(const QString& relativePath, int line);
+    void openDefinitionLocation(const QString& path, int line);
     void finishDefinitionSearch();
     // Builds the symbol index for `root` in the background, if it is not there already.
     void startSymbolIndex(const QString& root);
