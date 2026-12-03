@@ -217,6 +217,7 @@ QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& ite
         return {};
     const auto text = data.value("text").toString();
     auto entry = providerNoticeMessage(text, itemId, QStringLiteral("Background task"));
+    entry.insert("eventType", "background_task.wake");
     // Older wake rows have the state in the display headline, not in a separate field.
     const auto headline = QStringLiteral("Background task %1: ").arg(taskId);
     if (text == headline + QStringLiteral("failed"))

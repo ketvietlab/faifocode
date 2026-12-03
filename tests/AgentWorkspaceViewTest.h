@@ -56,6 +56,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void sentAgentMessageReadsAsTheMockNote();
     void incomingAgentCardsClampAndExpand();
     void backgroundTaskWakesRenderAsNotices();
+    void backgroundTaskWakesSeparateAnswers();
     void internalStepsAreNotDrawn();
     void agentCardEvidence();
     void teamMessagesReadAsTheirBlocks();

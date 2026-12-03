@@ -1323,6 +1323,9 @@ Item {
             // A turn that ended other than failed needs no retry, whatever errors it showed.
             if (row.subtype === "turnEnd" && row.status !== "failed")
                 return null
+            // The daemon owns task wakes and their retries.
+            if (row.eventType === "background_task.wake")
+                return null
             if (row.kind === "error") {
                 if (errorKey.length === 0)
                     errorKey = String(row.messageKey || "")

@@ -588,6 +588,10 @@ Flickable {
     function answerRow(entry) {
         return entry && entry.kind === "assistant" && entry.category !== "activity" && entry.subtype !== "question" && entry.subtype !== "approval";
     }
+    function startsTurn(entry) {
+        // A steer joins the running turn, while a task wake opens a new one.
+        return entry.eventType === "background_task.wake" || (entry.kind === "user" && entry.eventType !== "turn.steered");
+    }
     // Where a turn's answer ends: 0 inside a turn, 1 the last agent text before the next
     // request or its turn's end line, 2 the last agent text of the transcript (its turn may
     // still be running).
@@ -597,10 +601,7 @@ Flickable {
             return 0;
         for (let row = index + 1; row < messageModel.count; ++row) {
             const entry = messageModel.get(row);
-            // A steer joins the running turn; the answer goes on under it.
-            if (entry.kind === "user" && entry.eventType === "turn.steered")
-                continue;
-            if (entry.kind === "user" || entry.subtype === "turnEnd")
+            if (startsTurn(entry) || entry.subtype === "turnEnd")
                 return 1;
             if (answerRow(entry))
                 return 0;
@@ -616,7 +617,7 @@ Flickable {
             const entry = messageModel.get(row);
             if (entry.subtype === "turnEnd")
                 return entry.status !== "completed" && entry.status !== "failed";
-            if (entry.kind === "user" && entry.eventType !== "turn.steered")
+            if (startsTurn(entry))
                 return false;
         }
         return false;
@@ -629,10 +630,7 @@ Flickable {
         const parts = [];
         for (let row = index; row >= 0; --row) {
             const entry = messageModel.get(row);
-            // A steer joined the turn: what the agent wrote before it is the same answer.
-            if (entry.kind === "user" && entry.eventType === "turn.steered")
-                continue;
-            if (entry.kind === "user")
+            if (startsTurn(entry) || entry.subtype === "turnEnd")
                 break;
             if (answerRow(entry) && !entry.chunkContinuation)
                 parts.unshift(messageCopyText(row));
