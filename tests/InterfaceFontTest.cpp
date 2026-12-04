@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QQuickTextDocument>
 #include <QRawFont>
@@ -88,10 +89,13 @@ void InterfaceFontTest::embeddedWeightsCoverVietnamese() {
         QStringLiteral("Két Việt — Cộng hoà, quyền sở hữu, dữ liệu, ĐƯỜNG ₫ a\u0306\u0301");
     for (const auto ch : sample.toUcs4())
         QVERIFY2(raw.supportsCharacter(ch), qPrintable(QString("Missing U+%1").arg(ch, 4, 16)));
-    const auto advances = raw.advancesForGlyphIndexes(raw.glyphIndexesForString("0123456789"));
-    QCOMPARE(advances.size(), 10);
-    for (const auto& advance : advances)
-        QCOMPARE(advance.x(), advances.first().x());
+    // Porto Faifo draws proportional figures; text that lines numbers up asks for `tnum`.
+    QFont tabular(font);
+    tabular.setFeature(QFont::Tag("tnum"), 1);
+    const QFontMetricsF metrics(tabular);
+    const qreal zero = metrics.horizontalAdvance(QStringLiteral("0"));
+    for (const auto digit : QStringLiteral("123456789"))
+        QCOMPARE(metrics.horizontalAdvance(QString(digit)), zero);
 }
 
 void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {

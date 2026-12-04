@@ -45,9 +45,9 @@ class BuiltinSchemeTest : public QObject {
         QTest::addColumn<QString>("source");
         QTest::newRow("ket-light")
             << QStringLiteral("builtin-light") << true << QStringLiteral("#24262A")
-            << QStringLiteral("#FFFFFF") << QStringLiteral("");
+            << QStringLiteral("#FAF9F9") << QStringLiteral("");
         QTest::newRow("ket-dark") << QStringLiteral("builtin-dark") << false
-                                  << QStringLiteral("#F2F4F7") << QStringLiteral("#1D2228")
+                                  << QStringLiteral("#F2F4F7") << QStringLiteral("#1E2227")
                                   << QStringLiteral("");
         QTest::newRow("dark-plus")
             << QStringLiteral("builtin.vscode-dark-plus") << false << QStringLiteral("#D4D4D4")
