@@ -24,6 +24,13 @@ export QT_ROOT="$(brew --prefix qt)"
 Use `CMakeUserPresets.json` for machine-specific settings. It is ignored and
 must not be committed.
 
+For C/C++ Go to Definition, KétPlus can use an installed `clangd` available on
+the app's `PATH`. Configure the desired CMake preset to generate
+`compile_commands.json`. The editor looks beside the source and up to the
+workspace root, then under `build/` and its immediate subdirectories. To choose a
+specific preset when several exist, put a copy or link to its database at the
+workspace root. Each linked Git worktree uses its own database.
+
 ## Windows
 
 The Windows build uses MSVC (Visual Studio 2022 Build Tools, x64), Ninja and

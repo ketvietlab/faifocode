@@ -262,6 +262,8 @@ add_library(ketplus_editor STATIC
     src/editor/EditorFileRefresh.cpp
     src/editor/EditorMarkdown.cpp
     src/editor/EditorWidget.h
+    src/editor/LspDefinitionClient.cpp
+    src/editor/LspDefinitionClient.h
     src/editor/DocumentFormatControls.cpp
     src/editor/DocumentFormatControls.h
     src/editor/DiskChangePrompt.cpp

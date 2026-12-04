@@ -59,8 +59,9 @@ void MainWindow::openSplit(EditorWidget* source, const Qt::Orientation orientati
         connect(splitEditor_, &EditorWidget::contextMenuRequested, this,
                 [this](const QPoint& position) { showEditorContextMenu(splitEditor_, position); });
         connect(splitEditor_, &EditorWidget::definitionRequested, this,
-                [this](const QString& symbol, const QString& fileToken, const QString& lineText) {
-                    resolveDefinition(splitEditor_, symbol, fileToken, lineText);
+                [this](const QString& symbol, const QString& fileToken, const QString& lineText,
+                       const QPoint& position) {
+                    resolveDefinition(splitEditor_, symbol, fileToken, lineText, position);
                 });
         connect(splitEditor_, &EditorWidget::editorStateChanged, this, [this] {
             if (currentEditor() == splitEditor_) {

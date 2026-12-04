@@ -2,6 +2,7 @@
 
 #include "editor/DefinitionPattern.h"
 #include "editor/EditorWidget.h"
+#include "editor/LspDefinitionClient.h"
 #include "editor/SymbolExtractor.h"
 #include "index/SymbolIndex.h"
 #include "ui/Theme.h"
@@ -88,17 +89,64 @@ void MainWindow::goToDefinition() {
     }
     const auto position = editor->caretWordPosition();
     resolveDefinition(editor, editor->wordAtPosition(position),
-                      editor->fileTokenAtPosition(position), editor->lineTextAtPosition(position));
+                      editor->fileTokenAtPosition(position), editor->lineTextAtPosition(position),
+                      editor->documentPosition(position));
 }
 
 void MainWindow::resolveDefinition(EditorWidget* editor, const QString& symbol,
-                                   const QString& fileToken, const QString& lineText) {
+                                   const QString& fileToken, const QString& lineText,
+                                   const QPoint& position) {
+    if (lspDefinitions_ != nullptr) {
+        lspDefinitions_->cancel();
+    }
     if (editor == nullptr || editor->isHibernated()) {
         return;
     }
     if (openFileReference(editor, fileToken)) {
         return;
     }
+    if (editor->syntaxName() == QStringLiteral("c-cpp") && !symbol.isEmpty()) {
+        if (lspDefinitions_ == nullptr) {
+            lspDefinitions_ = new LspDefinitionClient(this);
+        }
+        const QString root = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
+        if (lspDefinitions_->request(
+                editor, position, root, openEditors(),
+                [this, source = QPointer<EditorWidget>(editor), symbol,
+                 lineText](const LspDefinitionClient::Result& result) {
+                    if (source == nullptr || source != currentEditor()) {
+                        return;
+                    }
+                    if (!result) {
+                        resolveDefinitionByName(source, symbol, lineText);
+                        return;
+                    }
+                    if (result->isEmpty()) {
+                        statusBar()->showMessage(
+                            QStringLiteral("No definition of %1 found").arg(symbol), 4000);
+                        return;
+                    }
+                    if (result->size() == 1) {
+                        const auto& target = result->constFirst();
+                        openDefinitionLocation(target.path, target.line, target.column);
+                        return;
+                    }
+                    QList<QuickOpenItem> items;
+                    for (const auto& target : *result) {
+                        items.append({target.path, QStringLiteral("Line %1").arg(target.line),
+                                      QVariantList{target.path, target.line, target.column}});
+                    }
+                    quickOpenMode_ = QuickOpenMode::Definitions;
+                    ensureQuickOpen()->open(QStringLiteral("Definitions of %1").arg(symbol), items);
+                })) {
+            return;
+        }
+    }
+    resolveDefinitionByName(editor, symbol, lineText);
+}
+
+void MainWindow::resolveDefinitionByName(EditorWidget* editor, const QString& symbol,
+                                         const QString& lineText) {
     // A name brought in by an import is declared in that module, not in this folder at large.
     if (openImportedSymbol(editor, symbol, lineText)) {
         return;
@@ -262,15 +310,21 @@ bool MainWindow::resolveDefinitionFromIndex(EditorWidget* editor, const QString&
     return true;
 }
 
-void MainWindow::openDefinitionLocation(const QString& path, const int line) {
+void MainWindow::openDefinitionLocation(const QString& path, const int line, const int column) {
     if (auto* editor = currentEditor(); editor != nullptr && !editor->isHibernated()) {
         pushNavigationLocation(locationOf(editor));
     }
     restoringNavigation_ = true;
     openFile(path);
     restoringNavigation_ = false;
-    if (auto* opened = currentEditor(); opened != nullptr && !opened->isHibernated()) {
-        opened->goToLine(line);
+    if (auto* opened = currentEditor();
+        opened != nullptr && !opened->isHibernated() &&
+        QFileInfo(opened->document().filePath()) == QFileInfo(path)) {
+        if (column < 0) {
+            opened->goToLine(line);
+        } else {
+            opened->selectTextRange(line, column, 0);
+        }
         opened->setFocus();
         lastLocation_ = locationOf(opened);
     }

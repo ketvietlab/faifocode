@@ -57,6 +57,7 @@ struct SearchOptions;
 
 class EditorSplitPane;
 class EditorWidget;
+class LspDefinitionClient;
 class SymbolIndex;
 class AgentWorktreeCreator;
 class AgentSessionManager;
@@ -264,13 +265,15 @@ class MainWindow final : public QMainWindow {
     // Ctrl/Cmd+click and F12: opens a file reference, or finds where a symbol is declared.
     void goToDefinition();
     void resolveDefinition(EditorWidget* editor, const QString& symbol, const QString& fileToken,
-                           const QString& lineText);
+                           const QString& lineText, const QPoint& position);
+    void resolveDefinitionByName(EditorWidget* editor, const QString& symbol,
+                                 const QString& lineText);
     [[nodiscard]] QString resolveFileReference(EditorWidget* editor, const QString& token) const;
     bool openFileReference(EditorWidget* editor, const QString& fileToken);
     // Follows `import { name } from "./module"` to the declaration inside that module.
     bool openImportedSymbol(EditorWidget* editor, const QString& symbol, const QString& lineText);
     [[nodiscard]] bool resolveDefinitionFromIndex(EditorWidget* editor, const QString& symbol);
-    void openDefinitionLocation(const QString& path, int line);
+    void openDefinitionLocation(const QString& path, int line, int column = -1);
     void finishDefinitionSearch();
     // Builds the symbol index for `root` in the background, if it is not there already.
     void startSymbolIndex(const QString& root);
@@ -489,6 +492,7 @@ class MainWindow final : public QMainWindow {
     qint64 workspaceFilesIndexedAt_{0};
     bool workspaceFilesTruncated_{false};
     bool workspaceIndexing_{false};
+    LspDefinitionClient* lspDefinitions_{nullptr};
     std::unique_ptr<SymbolIndex> symbolIndex_;
     QPointer<QThread> symbolIndexThread_;
     std::shared_ptr<std::atomic_bool> symbolIndexCancelled_;

@@ -49,6 +49,7 @@ struct SearchOptions;
 
 class EditorSplitPane;
 class EditorWidget;
+class LspDefinitionClient;
 class SymbolIndex;
 class FindReplaceBar;
 class ExplorerPanel;
@@ -154,9 +155,11 @@ class MainWindow final : public QMainWindow {
     void startSymbolIndex(const QString& root);
     void clearSymbolIndex();
     [[nodiscard]] bool resolveDefinitionFromIndex(EditorWidget* editor, const QString& symbol);
-    void openDefinitionLocation(const QString& path, int line);
+    void openDefinitionLocation(const QString& path, int line, int column = -1);
     void resolveDefinition(EditorWidget* editor, const QString& symbol, const QString& fileToken,
-                           const QString& lineText);
+                           const QString& lineText, const QPoint& position);
+    void resolveDefinitionByName(EditorWidget* editor, const QString& symbol,
+                                 const QString& lineText);
     [[nodiscard]] QString resolveFileReference(EditorWidget* editor, const QString& token) const;
     bool openFileReference(EditorWidget* editor, const QString& fileToken);
     // Follows `import { name } from "./module"` to the declaration inside that module.
@@ -258,6 +261,7 @@ class MainWindow final : public QMainWindow {
     QPointer<EditorWidget> symbolEditor_;
     QStringList workspaceFiles_;
     QStringList declinedFullScanRoots_;
+    LspDefinitionClient* lspDefinitions_{nullptr};
     std::unique_ptr<SymbolIndex> symbolIndex_;
     QPointer<QThread> symbolIndexThread_;
     std::shared_ptr<std::atomic_bool> symbolIndexCancelled_;

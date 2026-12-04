@@ -167,6 +167,8 @@ class EditorWidget final : public ScintillaEditBase {
     [[nodiscard]] QString fileTokenAtPosition(sptr_t position) const;
     [[nodiscard]] QString lineTextAtPosition(sptr_t position) const;
     [[nodiscard]] sptr_t caretWordPosition() const;
+    // Zero-based document coordinates. X is a UTF-16 column, Y is a line.
+    [[nodiscard]] QPoint documentPosition(sptr_t position) const;
 
   signals:
     // Emitted on Ctrl/Cmd+click, with the word and the file token under the pointer, and the
@@ -174,7 +176,7 @@ class EditorWidget final : public ScintillaEditBase {
     void previewFileOpenRequested(const QString& path);
     void previewStatusMessageRequested(const QString& message);
     void definitionRequested(const QString& symbol, const QString& fileToken,
-                             const QString& lineText);
+                             const QString& lineText, const QPoint& position);
     void dirtyStateChanged(bool dirty);
     void cursorPositionChanged(int line, int column);
     void editorStateChanged();

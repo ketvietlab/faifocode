@@ -437,11 +437,11 @@ EditorWidget* MainWindow::createEditor() {
     });
     connect(editor, &EditorWidget::contextMenuRequested, this,
             [this, editor](const QPoint& position) { showEditorContextMenu(editor, position); });
-    connect(
-        editor, &EditorWidget::definitionRequested, this,
-        [this, editor](const QString& symbol, const QString& fileToken, const QString& lineText) {
-            resolveDefinition(editor, symbol, fileToken, lineText);
-        });
+    connect(editor, &EditorWidget::definitionRequested, this,
+            [this, editor](const QString& symbol, const QString& fileToken, const QString& lineText,
+                           const QPoint& position) {
+                resolveDefinition(editor, symbol, fileToken, lineText, position);
+            });
     connect(editor, &EditorWidget::dirtyStateChanged, this, [this, editor](const bool dirty) {
         updateTabTitle(editor);
         if (currentEditor() == editor) {

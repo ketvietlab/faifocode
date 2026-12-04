@@ -215,7 +215,8 @@ void MainWindow::activateQuickOpenItem(const QVariant& data) {
     case QuickOpenMode::Definitions: {
         const auto location = data.toList();
         if (location.size() == 2) {
-            openDefinitionLocation(location.at(0).toString(), location.at(1).toInt());
+            openDefinitionLocation(location.at(0).toString(), location.at(1).toInt(),
+                                   location.size() > 2 ? location.at(2).toInt() : -1);
         }
         break;
     }
