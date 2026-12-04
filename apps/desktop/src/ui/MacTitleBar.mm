@@ -132,7 +132,8 @@ void placeWindowButtons(QWindow* qwindow, const double bandHeight) {
 void doubleClicked(QWindow* qwindow) {
     if (!supported() || qwindow == nullptr)
         return;
-    NSWindow* window = (__bridge NSView*)reinterpret_cast<void*>(qwindow->winId()).window;
+    NSView* view = (__bridge NSView*)reinterpret_cast<void*>(qwindow->winId());
+    NSWindow* window = view.window;
     if (!window)
         return;
     NSString* action =
