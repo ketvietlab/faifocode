@@ -3,9 +3,10 @@
 KetPlus Terminal restyled with the
 [Két Qt kit](https://github.com/ketvietlab/ket-qt) Widgets
 ([ADR 0034](../../docs/decisions/0034-terminal-mock.md)). Unlike `mockups/qt`
-it runs a real shell: it compiles the shipped terminal from `core/src`
-(`PtyProcess`, `TerminalSession`, `TerminalView` and `TerminalTab`) and only
-the window around it belongs to the mock. It is independent of the KétPlus
+it runs a real shell: it links the shipped terminal from `core/`
+(`KetPlusCM::terminal_ui`: `PtyProcess`, `TerminalSession`, `TerminalView`,
+`TerminalTab` and the theme they draw with) and only the window around it
+belongs to the mock. It is independent of the KétPlus
 desktop mock and of the Lite and Pro builds.
 
 What the mock owns:
@@ -23,7 +24,9 @@ What the mock owns:
 
 ## Build and run
 
-Qt 6.8 or later with Widgets and Svg.
+Qt 6.8 or later with Widgets, Svg, SvgWidgets, Concurrent and Core5Compat
+(the components `core/` needs; on macOS, `brew install qt qt5compat`), CMake
+3.24 and Ninja. From the repository root:
 
 ```sh
 cmake -S mockups/terminal -B build/terminal-mock -G Ninja -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
@@ -31,10 +34,16 @@ cmake --build build/terminal-mock
 build/terminal-mock/KetPlusTerminalMock.app/Contents/MacOS/KetPlusTerminalMock
 ```
 
-The kit and libvterm are pinned by commit in `CMakeLists.txt` (libvterm at the
-commit `core/cmake/Dependencies.cmake` uses). `-DFETCHCONTENT_SOURCE_DIR_FAIFOQT`
-points at a local kit checkout; `-DKETPLUS_MOCK_KET_SANS_ARCHIVE` at an offline
-KÉT Sans archive. The KÉT Sans Mono TTF is shared from `core/assets/fonts`.
+The mock adds `core/` as a subdirectory with its application, tests and
+benchmarks off, and builds only the libraries it links, never the editor. The
+terminal and its theme therefore build from core's own target list, and the
+kit, libvterm and KÉT Sans come with core's pins
+(`core/cmake/Dependencies.cmake`, `core/cmake/KetFonts.cmake`); a core change
+needs no edit here. Sources are fetched into the repository's shared
+`.cache/fetchcontent`, so a tree that has built Lite or Pro fetches nothing.
+`-DFETCHCONTENT_SOURCE_DIR_FAIFOQT` points at a local kit checkout and
+`-DKETPLUS_KET_SANS_ARCHIVE` at an offline KÉT Sans archive. The KÉT Sans Mono
+TTF is shared from `core/assets/fonts`.
 
 ## Evidence
 
