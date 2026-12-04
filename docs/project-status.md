@@ -244,10 +244,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   (T-4) adds up to the room left at once on one agent: a row each names a developer and
   its lane, prefilled with the next free "Developer N" and editable; names and lanes the
   team has are refused before anything is sent, and all of them join in one change or none.
-  Member header (#467): a member's Agent Workspace header shows its role as a locked
-  label that opens the team and cannot be edited, and has no Reviewer choice (the team's
-  reviewer reviews its tasks). Leaving the team brings the Reviewer choice back with its
-  setting.
+  Member header (#467): a member's Agent Workspace header has no Reviewer choice (the
+  team's reviewer reviews its tasks); its role shows only as the locked tag of its sidebar
+  row. Leaving the team brings the Reviewer choice back with its setting.
   Team page (#466): Open team shows the team in the workspace area: what waits for the
   user (decisions with the recommended choice first, answered in place through
   `team.decision.answer`), the tasks with a state filter, the

@@ -76,7 +76,8 @@ Item {
                 return conversation;
         return ({});
     }
-    // ADR 0114 (#467): a member's role, set by its team; it cannot be edited here.
+    // ADR 0114 (#467): a member's role, set by its team. The sidebar shows it; here it takes
+    // the Reviewer choice away and can lock the worktree scope.
     readonly property var teamRole: (agentHost.teamRoles || {})[selectedConversation.sessionId || ""] || null
     readonly property var selectedWorktree: {
         for (let candidate of agentHost.worktrees) {
@@ -89,11 +90,11 @@ Item {
     readonly property string integrationBranch: teamRole ? (teamRole.integration_branch || "") : ""
     readonly property bool scopeLocked: integrationBranch.length > 0
     readonly property string scopeBranch: agentHost.executionBranch || selectedWorktree.branch || "workspace"
-    // The header gives way from the right as it narrows, in the mock's order: a member's role
-    // first, then the Reviewer label, then the title and the worktree elide, then the
-    // worktree keeps only its icon, then the number leaves (the sidebar shows it), then Compact
-    // window and New conversation (the sidebar and the menus have both). Each step is measured
-    // from implicit widths, so hiding an item cannot feed back into its own test.
+    // The header gives way from the right as it narrows, in the mock's order: the Reviewer
+    // label first, then the title and the worktree elide, then the worktree keeps only its
+    // icon, then the number leaves (the sidebar shows it), then Compact window and New
+    // conversation (the sidebar and the menus have both). Each step is measured from implicit
+    // widths, so hiding an item cannot feed back into its own test.
     readonly property real gap: titleRow.spacing
     readonly property real numberWidth: conversationNumber.number.length > 0 ? conversationNumber.implicitWidth + gap : 0
     readonly property real fixedWidth: numberWidth + Math.min(conversationTitle.implicitWidth, maximumTitleWidth) + gap + (scopeChip.visible ? scopeChip.fullWidth + gap : 0)
@@ -105,7 +106,6 @@ Item {
     // The row layout rounds every item to whole pixels, so a fit needs that much to spare.
     readonly property real slack: FaifoTheme.px(8, FaifoTheme.zoom)
     readonly property bool fullReviewer: titleRow.width >= fixedWidth + reviewerProbe.implicitWidth + gap + slack
-    readonly property bool showRole: teamRole !== null && (!reviewerButton.visible || fullReviewer) && titleRow.width >= fixedWidth + (reviewerButton.visible ? reviewerProbe.implicitWidth + gap : 0) + roleChip.implicitWidth + gap + slack
     readonly property int actionCount: (agentHost.compactMode ? 0 : 1) + (agentHost.compactWindow ? 0 : 1) + (agentHost.compactMode || agentHost.compactWindow ? 0 : 4)
     readonly property real fullActionsWidth: actionCount * atlasButton.implicitWidth + Math.max(0, actionCount - 1) * headerActions.spacing
     readonly property bool globalActions: agentHost.compactWindow || width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + gap
@@ -179,7 +179,7 @@ Item {
             id: conversationTitle
             objectName: "conversationTitle"
             // Everything else at its narrowest, each with its spacing; the trailing filler adds one more.
-            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - (reviewerButton.visible ? reviewerButton.implicitWidth + titleRow.spacing : 0) - (conversationNumber.visible ? conversationNumber.implicitWidth + titleRow.spacing : 0) - (roleChip.visible ? roleChip.implicitWidth + titleRow.spacing : 0) - titleRow.spacing))
+            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - (reviewerButton.visible ? reviewerButton.implicitWidth + titleRow.spacing : 0) - (conversationNumber.visible ? conversationNumber.implicitWidth + titleRow.spacing : 0) - titleRow.spacing))
             text: agentHost.sessionTitle
             color: FaifoTheme.t.textMain
             elide: Text.ElideRight
@@ -299,34 +299,6 @@ Item {
             }
             Accessible.name: assigned ? "Reviewer: " + name : "Reviewer"
             Accessible.description: detail
-        }
-        Kit.FaifoTag {
-            id: roleChip
-            objectName: "conversationRoleTag"
-            visible: header.showRole
-            text: header.teamRole ? header.teamRole.label : ""
-            tagColor: (header.teamRole && header.teamRole.color) || FaifoTheme.t.accent
-            maxWidth: FaifoTheme.px(100, FaifoTheme.zoom)
-            locked: true
-            filterable: false
-            // The role opens its team's page; the kit never clicks a locked tag itself.
-            Accessible.role: Accessible.Button
-            Accessible.description: header.teamRole ? header.teamRole.label + " of " + header.teamRole.team_name + ". Opens the team." : ""
-            Accessible.onPressAction: if (header.teamRole) agentHost.requestTeam(header.teamRole.team_id)
-            MouseArea {
-                id: roleMouse
-                objectName: "conversationRoleTagArea"
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: if (header.teamRole) agentHost.requestTeam(header.teamRole.team_id)
-            }
-            HeaderTip {
-                objectName: "roleTagToolTip"
-                windowed: header.windowPopups
-                visible: roleMouse.containsMouse
-                text: header.teamRole ? header.teamRole.label + " of " + header.teamRole.team_name : ""
-            }
         }
         Item {
             Layout.fillWidth: true

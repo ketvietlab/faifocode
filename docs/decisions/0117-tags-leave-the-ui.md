@@ -26,10 +26,10 @@ group the work. Jay decided that tags leave the UI and that the daemon stays as 
   sidebar, the header's tag signals and their wiring, and the client calls
   `session.tags.set`, `tags.catalog` and `tags.catalog.set`. The session manager
   no longer lists `tags` or `tagsEditable` with a conversation.
-- A team member's role is not a user tag. It stays the locked role label in the
-  conversation header (with its accessible description, opening the team, never
-  editable) and the locked role tag of its row in the team's sidebar folder
-  (ADR 0114). The sidebar draws only locked tags.
+- A team member's role is not a user tag. It stays the locked role tag of its row
+  in the team's sidebar folder (ADR 0114). The sidebar draws only locked tags.
+  Amended 2026-12-04, with the mock's per-conversation views: the conversation
+  header no longer draws the role label either; the sidebar is the role's only place.
 - The daemon is unchanged. `session.tags/1`, `session.tags.set`, `tags.catalog/1`,
   `tags.catalog`, `tags.catalog.set`, the `tags.changed` push and the sealed `tags`
   in the phone metadata keep working and keep their tests. `DaemonClient` still
