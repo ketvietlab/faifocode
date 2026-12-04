@@ -1,8 +1,11 @@
 #include "workspace/ExplorerPanel.h"
 #include "FaifoAvatar.h"
 #include "FaifoBanner.h"
+#include "FaifoButton.h"
 #include "FaifoProfile.h"
 #include "FaifoSidebarTree.h"
+#include "SidebarDestinations.h"
+#include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SymbolIcons.h"
 
@@ -175,32 +178,41 @@ void ExplorerPanelTest::switchesActivityModes() {
     ketplus::ActivityBar bar;
     QSignalSpy requested(&bar, &ketplus::ActivityBar::modeRequested);
     QVERIFY(bar.findChild<QToolButton*>(QStringLiteral("atlasActivityButton")) == nullptr);
-    auto* agent = bar.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"));
-    auto* source = bar.findChild<QAbstractButton*>(QStringLiteral("sourceControlActivityButton"));
-    auto* remote = bar.findChild<QAbstractButton*>(QStringLiteral("remoteActivityButton"));
-    QVERIFY(agent != nullptr);
-    QVERIFY(source != nullptr);
-    QVERIFY(remote != nullptr);
+    // Files and changes left the sidebar for the View menu; the top band switches between the
+    // Agent Workspace and Connections.
+    for (const char* removed : {"agentWorkspaceActivityButton", "explorerActivityButton",
+                                "sourceControlActivityButton", "remoteActivityButton"})
+        QVERIFY(bar.findChild<QAbstractButton*>(QString::fromLatin1(removed)) == nullptr);
+    auto* destinations = sidebar_destinations::destinationSwitch(bar);
+    QVERIFY(destinations != nullptr);
+    QVERIFY(destinations->parentWidget() == bar.titleBand());
+    QCOMPARE(destinations->options(),
+             QStringList({QStringLiteral("Agent Workspace"), QStringLiteral("Connections")}));
+    QVERIFY(destinations->iconOnly());
+    // Explorer is neither destination.
+    QCOMPARE(destinations->currentIndex(), -1);
 
-    agent->click();
+    QVERIFY(sidebar_destinations::openAgentWorkspace(bar));
     QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
     QCOMPARE(requested.count(), 1);
-    remote->click();
+    QVERIFY(sidebar_destinations::openConnections(bar));
     QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::Remote);
-    QVERIFY(remote->isChecked());
-    QVERIFY(!agent->isChecked());
+    QCOMPARE(destinations->currentIndex(), 1);
     QCOMPARE(requested.count(), 2);
-
-    bar.setSourceControlAvailable(false);
-    QVERIFY(!source->isEnabled());
-    bar.setSourceControlAvailable(true);
-    source->click();
-    QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::SourceControl);
+    // A click on the selected destination still asks for it, as from another screen.
+    QVERIFY(sidebar_destinations::openConnections(bar));
     QCOMPARE(requested.count(), 3);
-    remote->click();
-    QCOMPARE(requested.count(), 4);
-    QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::Remote);
-    QVERIFY(!source->isChecked());
+    QCOMPARE(requested.last().first().value<ketplus::ActivityBar::Mode>(),
+             ketplus::ActivityBar::Mode::Remote);
+
+    // The shell's mode moves the selection without asking again; Atlas is the Agent Workspace's.
+    bar.setMode(ketplus::ActivityBar::Mode::SourceControl);
+    QCOMPARE(destinations->currentIndex(), -1);
+    bar.setMode(ketplus::ActivityBar::Mode::Atlas);
+    QCOMPARE(destinations->currentIndex(), 0);
+    bar.setMode(ketplus::ActivityBar::Mode::Settings);
+    QCOMPARE(destinations->currentIndex(), -1);
+    QCOMPARE(requested.count(), 3);
 
     // Repository > conversation; each conversation names the worktree it runs in.
     const QVariantList conversations = {
@@ -309,6 +321,32 @@ void ExplorerPanelTest::switchesActivityModes() {
     QCOMPARE(widthChanged.last().first().toInt(), scaled);
     bar.applyPalette(theme.palette(), ketplus::InterfaceZoomMetrics::defaultPercent);
     QCOMPARE(bar.width(), ketplus::ActivityBar::kWidth);
+
+    // In a window narrower than 1600 points the sidebar gives up 15% and keeps the chosen width;
+    // from 1600 it shows all of it.
+    QWidget window;
+    window.resize(1200, 700);
+    auto* hosted = new ketplus::ActivityBar(&window);
+    hosted->setSidebarWidth(ketplus::ActivityBar::kWidth);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTRY_COMPARE(hosted->width(), 204);
+    QCOMPARE(hosted->widthFactor(), ketplus::ActivityBar::kNarrowFactor);
+    window.resize(ketplus::ActivityBar::kWideWindow, 700);
+    QTRY_COMPARE(hosted->width(), ketplus::ActivityBar::kWidth);
+    QCOMPARE(hosted->sidebarWidth(), ketplus::ActivityBar::kWidth);
+    window.resize(1200, 700);
+    QTRY_COMPARE(hosted->width(), 204);
+    // Never so narrow that the switch runs under the toggle.
+    hosted->setSidebarWidth(ketplus::ActivityBar::kMinWidth);
+    auto* toggle = hosted->titleBand()->sidebarToggle();
+    auto* hostedSwitch = hosted->destinationSwitch();
+    QTRY_COMPARE(hostedSwitch->size(), hostedSwitch->sizeHint());
+    QVERIFY(hostedSwitch->mapTo(hosted, QPoint()).x() >=
+            toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 8);
+    QCOMPARE(hosted->width(), qMax(qRound(ketplus::ActivityBar::kMinWidth * 0.85),
+                                   qRound(hosted->titleBand()->toggleRight()) + 18 +
+                                       hostedSwitch->sizeHint().width()));
 }
 
 void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {

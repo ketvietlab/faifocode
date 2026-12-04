@@ -323,7 +323,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Compact conversation window preserves the mounted session/draft and restores
   window geometry. The macOS window has no title bar: the window buttons sit in the
   sidebar's top band, followed by the sidebar toggle (View > Hide Sidebar, ⌃⌘S), as in
-  the Qt mock. The repository/worktree picker follows the mock: it lists
+  the Qt mock, and the band ends with the Agent Workspace | Connections switch. Files and
+  changes left the sidebar for the View and Git menus; below a 1600-point window width the
+  sidebar is 15% narrower. The repository/worktree picker follows the mock: it lists
   another repository before switching (ADR 0105). Native acceptance and release
   remain deferred.
 

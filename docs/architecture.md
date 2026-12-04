@@ -504,7 +504,7 @@ Known no-repository is distinct from legacy unknown placement. Local and paired 
 metadata preserve this distinction without changing execution routing or authorization
 ([decision](decisions/2026-11-17-sidebar-origin-placement.md)).
 
-The native sidebar composes Két NavItem, GroupHeader, ConversationRow and UpdatePill controls; the standalone Agent Workspace uses their QML counterparts. Conversation selection, context actions, collapsed repositories and preview limits keep their existing session-manager routing. Rows draw no user tags and the sidebar has no tag filter (ADR 0117); a team member's row draws only its locked role tag. This UI does not infer a finished turn's approval intent. The `awaitingReply` projection has a distinct kit state when supplied.
+The native sidebar composes Két SegmentedControl, GroupHeader, ConversationRow and UpdatePill controls; the standalone Agent Workspace uses their QML counterparts. Conversation selection, context actions, collapsed repositories and preview limits keep their existing session-manager routing. Rows draw no user tags and the sidebar has no tag filter (ADR 0117); a team member's row draws only its locked role tag. This UI does not infer a finished turn's approval intent. The `awaitingReply` projection has a distinct kit state when supplied.
 
 The sidebar reads the local daemon's `storage.size.read` capability through the existing CodexAppServer facade. The adapter accepts only read/apply operation names and requires a ready daemon advertising the exact operation. A visible window refreshes advisory status at most once a minute, with one in-flight request, a deadline and stale-response fencing. It shows the warning only from an authoritative successful response, hides stale status on disconnect, and links to Settings. This does not change retention policy or start a provider turn.
 
@@ -554,6 +554,13 @@ after the window buttons (at the top left elsewhere, and in full screen, where m
 the buttons) in whichever of them shows, so it stays put; View > Hide Sidebar and ⌃⌘S do the same (`MainWindowChrome.cpp`, remembered
 as `sidebar/open`). The compact window and distraction-free mode hide the sidebar without
 a toggle; the compact header then starts after the window buttons.
+
+The sidebar's band ends with an icon-only Agent Workspace | Connections switch
+(`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while
+files, changes or Settings show. The sidebar has no other destination rows: files and changes
+open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
+(`sidebar/width`, 240 by default) shows 15% narrower (204) while the window is under
+1600 points wide, and never so narrow that the switch runs under the toggle (`ActivityBar`).
 
 Worktree and Connections presentation consumes kit buttons, inputs/selects,
 status badges and palette/profile values. The execution picker retains its

@@ -1,6 +1,7 @@
 #include "FaifoDialog.h"
 #include "FaifoIcons.h"
 #include "FaifoTokens.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/ApplicationAttributes.h"
 #include "app/AtlasBuilderTab.h"
@@ -92,9 +93,7 @@ class AtlasWorkspaceTest final : public QObject {
         window.show();
         auto* bar = window.findChild<ketplus::ActivityBar*>();
         QVERIFY(bar);
-        auto* agent = bar->findChild<QAbstractButton*>("agentWorkspaceActivityButton");
-        QVERIFY(agent);
-        agent->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
         auto* chat = window.findChild<ketplus::AgentWorkspaceView*>();
         QVERIFY(chat);
         chat->setActivePath(workspace.path());
@@ -139,9 +138,7 @@ class AtlasWorkspaceTest final : public QObject {
         window.openFolder(workspace.path());
         auto* bar = window.findChild<ketplus::ActivityBar*>();
         QVERIFY(bar);
-        auto* agentButton = bar->findChild<QAbstractButton*>("agentWorkspaceActivityButton");
-        QVERIFY(agentButton);
-        agentButton->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
         auto* chat = window.findChild<ketplus::AgentWorkspaceView*>();
         QVERIFY(chat);
         chat->setActivePath(workspace.path());
@@ -194,10 +191,7 @@ class AtlasWorkspaceTest final : public QObject {
         auto* bar = window.findChild<ketplus::ActivityBar*>();
         QVERIFY(bar);
         QVERIFY(!bar->findChild<QAbstractButton*>(QStringLiteral("atlasActivityButton")));
-        auto* agentButton =
-            bar->findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"));
-        QVERIFY(agentButton);
-        agentButton->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
         auto* workspaceView = window.findChild<ketplus::AgentWorkspaceView*>();
         QVERIFY(workspaceView);
         auto* headerAtlas = workspaceView->quickView()->rootObject()->findChild<QQuickItem*>(
@@ -259,7 +253,7 @@ class AtlasWorkspaceTest final : public QObject {
              page = page->parentWidget())
             QVERIFY2(page->internalWinId() == 0 || nativeBefore.contains(page),
                      page->metaObject()->className());
-        agentButton->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
         QTRY_VERIFY(workspaceView->isVisible());
     }
 
@@ -273,15 +267,20 @@ class AtlasWorkspaceTest final : public QObject {
         window.show();
         auto* bar = window.findChild<ketplus::ActivityBar*>();
         QVERIFY(bar);
-        // The mock's places, 35 px lower since the 44 px top band (window buttons and the
-        // sidebar toggle) sits above the brand.
+        // The mock's places, 35 px lower since the 44 px top band (window buttons, the sidebar
+        // toggle and the Agent Workspace | Connections switch) sits above the brand. The
+        // machine follows the filter, as in the mock without its Brand reference row.
         const QList<QPair<QString, int>> landmarks = {
-            {QStringLiteral("agentWorkspaceActivityButton"), 129},
-            {QStringLiteral("explorerActivityButton"), 165},
-            {QStringLiteral("sourceControlActivityButton"), 201},
-            {QStringLiteral("remoteActivityButton"), 237},
-            {QStringLiteral("productMachineSelect"), 286},
+            {QStringLiteral("productMachineSelect"), 144},
         };
+        auto* destinations =
+            bar->findChild<faifo::SegmentedControl*>(QStringLiteral("sidebarDestinationSwitch"));
+        auto* band = bar->findChild<QWidget*>(QStringLiteral("sidebarTitleBand"));
+        QVERIFY(destinations && band);
+        // In the band's middle, 10 from the sidebar's edge.
+        QCOMPARE(destinations->mapTo(bar, destinations->rect().center()).y(),
+                 band->mapTo(bar, band->rect().center()).y());
+        QCOMPARE(bar->width() - destinations->mapTo(bar, QPoint(destinations->width(), 0)).x(), 10);
         for (const auto& [name, mockY] : landmarks) {
             auto* control = bar->findChild<QWidget*>(name);
             QVERIFY2(control, qPrintable(name));
@@ -329,9 +328,8 @@ class AtlasWorkspaceTest final : public QObject {
         window.show();
         auto* bar = window.findChild<ketplus::ActivityBar*>();
         auto* atlasButton = window.findChild<QAbstractButton*>("atlasActivityButton");
-        auto* explorerButton = window.findChild<QAbstractButton*>("explorerActivityButton");
         auto* newAtlas = window.findChild<QAction*>("newAtlasTabAction");
-        QVERIFY(bar && explorerButton && newAtlas);
+        QVERIFY(bar && newAtlas);
         QVERIFY(!atlasButton); // Atlas is reached from the conversation header, not the sidebar.
         newAtlas->trigger();
         auto* tabs = window.findChild<QTabWidget*>("atlasWorkspaceTabs");
@@ -437,7 +435,7 @@ class AtlasWorkspaceTest final : public QObject {
                           secondGrid->visualItemRect(secondGrid->item(secondRow)).center());
         QTRY_VERIFY(!second->atlasPath().isEmpty());
         QVERIFY(second->atlasPath() != first->atlasPath());
-        explorerButton->click();
+        QVERIFY(sidebar_destinations::openExplorer(window));
         QVERIFY(!tabs->isVisible());
         newAtlas->trigger();
         QCOMPARE(tabs->count(), 3);
@@ -454,7 +452,7 @@ class AtlasWorkspaceTest final : public QObject {
         QCOMPARE(tabs->count(), 1);
         auto* picker = qobject_cast<ketplus::AtlasTab*>(tabs->widget(0));
         QVERIFY(picker && picker->atlasId().isEmpty());
-        explorerButton->click();
+        QVERIFY(sidebar_destinations::openExplorer(window));
         newAtlas->trigger();
         QCOMPARE(bar->mode(), ketplus::ActivityBar::Mode::Atlas);
         QCOMPARE(tabs->count(), 2);
@@ -662,9 +660,7 @@ class AtlasWorkspaceTest final : public QObject {
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         auto* bar = window.findChild<ketplus::ActivityBar*>();
-        auto* agentButton =
-            bar->findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"));
-        agentButton->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
         auto* workspaceView = window.findChild<ketplus::AgentWorkspaceView*>();
         QVERIFY(workspaceView);
         const auto drawn = [&] {
@@ -692,7 +688,7 @@ class AtlasWorkspaceTest final : public QObject {
         auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("atlasWorkspaceTabs"));
         QTRY_VERIFY(tabs && qobject_cast<ketplus::AtlasBuilderTab*>(tabs->currentWidget()));
         QTest::qWait(1500);
-        agentButton->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
         QTRY_VERIFY(workspaceView->isVisible());
         QTest::qWait(1500);
         const int after = drawn();

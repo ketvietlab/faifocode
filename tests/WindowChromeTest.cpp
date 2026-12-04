@@ -1,3 +1,4 @@
+#include "SidebarDestinations.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
 #include "ui/Theme.h"
@@ -101,7 +102,7 @@ class WindowChromeTest final : public QObject {
         window.openFolder(repository_.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"))->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* view = window.findChild<AgentWorkspaceView*>();
         QVERIFY(view);
         QTRY_VERIFY(headerItem(window, "agentWorkspaceHeader"));
@@ -154,7 +155,7 @@ class WindowChromeTest final : public QObject {
         QTRY_VERIFY(productBand->isVisible());
         QTRY_COMPARE(windowX(productBand->sidebarToggle()), toggleLeft(0));
 
-        window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"))->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         QTRY_VERIFY(headerItem(window, "headerSidebarToggle"));
         auto* toggle = headerItem(window, "headerSidebarToggle");
         QTRY_VERIFY(toggle->isVisible());
@@ -173,7 +174,7 @@ class WindowChromeTest final : public QObject {
         window.openFolder(repository_.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"))->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         QTRY_VERIFY(headerItem(window, "headerSidebarToggle"));
         auto* toggle = headerItem(window, "headerSidebarToggle");
         auto* header = headerItem(window, "agentWorkspaceHeader");
