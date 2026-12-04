@@ -233,6 +233,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // Last `provider.runtime` warning journaled for this session in this daemon.
         QString noticedRuntime;
         QString leaderCheckoutWarning;
+        QDeadlineTimer leaderCheckoutReady{0};
         // `provider.protocol_error` rows already journaled, keyed by method and missing fields.
         QSet<QString> reportedProtocolErrors;
         // An assistant.delta or command.output_delta not journaled yet; its `delta` grows until
@@ -366,6 +367,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] const teams::Team* leaderIntegrationTeam(const QString& sessionId) const;
     [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
     void refreshLeaderIntegrationCheckout(const QString& sessionId);
+    [[nodiscard]] QSet<QString> busyIntegrationCheckouts() const;
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
                                  CommandCallback done);
     void noteLeaderCheckoutResult(Session& session, const QString& notice);

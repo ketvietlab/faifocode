@@ -9,6 +9,7 @@
 #include <QLocalSocket>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QtEndian>
 #include <QtTest>
 
@@ -27,10 +28,30 @@ void seedRepository(const QString& directory, bool withRemote = true) {
     git(directory, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
                     "commit.gpgsign=false", "commit", "-qm", "seed", "--allow-empty"});
     if (withRemote) {
-        git(directory, {"remote", "add", "origin", "."});
-        git(directory, {"update-ref", "refs/remotes/origin/main", "HEAD"});
-        git(directory, {"update-ref", "refs/remotes/origin/release/team", "HEAD"});
+        const QString remote = directory + ".git";
+        git(directory, {"init", "-q", "--bare", remote});
+        git(directory, {"remote", "add", "origin", remote});
+        git(directory,
+            {"push", "-q", "origin", "HEAD:refs/heads/main", "HEAD:refs/heads/release/team"});
     }
+}
+
+QString ref(const QString& path, const QString& revision) {
+    return output(path, {"rev-parse", "--verify", revision}).value_or(QString{}).trimmed();
+}
+
+void commitFile(const QString& path, const QString& name, const QByteArray& contents) {
+    QFile file(QDir(path).filePath(name));
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(contents), contents.size());
+    file.close();
+    git(path, {"add", "--", name});
+    git(path, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+               "commit.gpgsign=false", "commit", "-qm", name});
+}
+
+void clonePublisher(const QString& repository, const QString& publisher) {
+    git(repository, {"clone", "-q", "-b", "release/team", repository + ".git", publisher});
 }
 
 QString branch(const QString& path) {
@@ -95,6 +116,189 @@ class TeamLeaderCheckoutTest final : public QObject {
 
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void creationAndPollingFastForwardIntegrationWithoutMovingATask() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        const QString publisher = fixture.directory.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        git(repo, {"branch", "release/team"});
+        git(repo, {"branch", "feat/already-assigned"});
+        const QString original = ref(repo, "HEAD");
+
+        commitFile(publisher, "remote-first", "one");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        const auto created = create(fixture, repo);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE(ref(repo, "refs/heads/release/team"), ref(publisher, "HEAD"));
+        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        const QString checkout = executionOf(fixture, leader).worktreePath;
+        QVERIFY(QFileInfo::exists(QDir(checkout).filePath("remote-first")));
+
+        commitFile(publisher, "remote-second", "two");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        auto* poller = fixture.host->findChild<QTimer*>("teamIntegrationSync");
+        QVERIFY(poller);
+        QVERIFY(QMetaObject::invokeMethod(poller, "timeout"));
+        QTRY_COMPARE(ref(repo, "refs/heads/release/team"), ref(publisher, "HEAD"));
+        QCOMPARE(ref(repo, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
+        QCOMPARE(ref(repo, "refs/heads/feat/already-assigned"), original);
+        QCOMPARE(ref(repo, "HEAD"), original);
+        QCOMPARE(executionOf(fixture, leader).contextRevision, 2);
+        QVERIFY(QFileInfo::exists(QDir(checkout).filePath("remote-second")));
+    }
+
+    void assignmentRefreshesItsBaseAndStopsWhenIntegrationIsDirty() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        const QString publisher = fixture.directory.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        const auto created = create(fixture, repo);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        const QString checkout = executionOf(fixture, leader).worktreePath;
+        const QJsonObject team = created.value("team").toObject();
+        const QString teamId = team.value("id").toString();
+        const QString developer =
+            team.value("members").toArray().at(1).toObject().value("session_id").toString();
+        for (const QString title : {"Cart", "Checkout"}) {
+            const auto task = fixture.host->handleCommand(
+                request("team.task.create", {{"team_id", teamId}, {"title", title}}),
+                "desktop-test");
+            QVERIFY2(task.value("ok").toBool(), qPrintable(text(task)));
+        }
+
+        const auto assign = [&](const QString& taskId) {
+            const auto reply = std::make_shared<QJsonObject>();
+            fixture.host->handleCommandDeferred(
+                request("team.task.assign",
+                        {{"team_id", teamId}, {"task_id", taskId}, {"owner", developer}}),
+                "desktop-test", [reply](const QJsonObject& result) { *reply = result; });
+            if (!QTest::qWaitFor([reply] { return !reply->isEmpty(); }, 10000))
+                return QJsonObject{};
+            return *reply;
+        };
+
+        commitFile(publisher, "before-assignment", "one");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        const auto assigned = assign("T-1");
+        QVERIFY2(assigned.value("ok").toBool(), qPrintable(text(assigned)));
+        const auto task = assigned.value("task").toObject();
+        QCOMPARE(task.value("base_commit").toString(), ref(publisher, "HEAD"));
+        QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
+
+        QFile local(QDir(checkout).filePath("local"));
+        QVERIFY(local.open(QIODevice::WriteOnly));
+        QCOMPARE(local.write("pending"), 7);
+        local.close();
+        commitFile(publisher, "after-assignment", "two");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        const auto refused = assign("T-2");
+        QCOMPARE(refused.value("error_code").toString(), QStringLiteral("worktree_unavailable"));
+        QVERIFY(refused.value("error_message").toString().contains("uncommitted"));
+        const auto pending = fixture.host->handleCommand(
+            request("team.task.get", {{"team_id", teamId}, {"task_id", "T-2"}}), "desktop-test");
+        QVERIFY(pending.value("ok").toBool());
+        QVERIFY(pending.value("task").toObject().value("owner").toString().isEmpty());
+        QCOMPARE(ref(checkout, "HEAD"), task.value("base_commit").toString());
+        QCOMPARE(ref(repo, "refs/heads/" + task.value("branch").toString()),
+                 task.value("base_commit").toString());
+        QVERIFY(local.exists());
+    }
+
+    void unsafeIntegrationUpdatesAreRefused_data() {
+        QTest::addColumn<QString>("condition");
+        QTest::addColumn<QString>("reason");
+        QTest::newRow("dirty") << QStringLiteral("dirty") << QStringLiteral("uncommitted");
+        QTest::newRow("ahead") << QStringLiteral("ahead") << QStringLiteral("commits outside");
+        QTest::newRow("diverged") << QStringLiteral("diverged")
+                                  << QStringLiteral("commits outside");
+        QTest::newRow("merge conflict")
+            << QStringLiteral("conflict") << QStringLiteral("Finish or abort");
+    }
+
+    void unsafeIntegrationUpdatesAreRefused() {
+        QFETCH(QString, condition);
+        QFETCH(QString, reason);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        const QString publisher = fixture.directory.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        const auto created = create(fixture, repo);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        const auto initial = executionOf(fixture, leader);
+        const QString checkout = initial.worktreePath;
+        const QString original = ref(checkout, "HEAD");
+        QFile local(QDir(checkout).filePath("local"));
+        if (condition == "dirty") {
+            QVERIFY(local.open(QIODevice::WriteOnly));
+            QCOMPARE(local.write("unpushed"), 8);
+            local.close();
+        } else {
+            commitFile(checkout, "same-file", "local");
+        }
+        if (condition != "ahead") {
+            commitFile(publisher, "same-file", "remote");
+            git(publisher, {"push", "-q", "origin", "release/team"});
+        }
+        if (condition == "conflict") {
+            git(checkout, {"fetch", "-q", "origin", "release/team"});
+            QVERIFY(!output(checkout,
+                            {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                             "merge", "--no-edit", "origin/release/team"}));
+            QCOMPARE(ref(checkout, "MERGE_HEAD"), ref(publisher, "HEAD"));
+        }
+        const QString localHead = ref(checkout, "HEAD");
+        const auto state = output(checkout, {"status", "--porcelain"});
+        if (condition != "dirty")
+            QVERIFY(localHead != original);
+        const auto refused = turn(fixture, leader, initial.contextRevision);
+        QCOMPARE(refused.value("error_code").toString(), QStringLiteral("team_checkout_blocked"));
+        QVERIFY2(refused.value("error_message").toString().contains(reason),
+                 qPrintable(text(refused)));
+        QCOMPARE(ref(checkout, "HEAD"), localHead);
+        QCOMPARE(output(checkout, {"status", "--porcelain"}), state);
+        QCOMPARE(ref(checkout, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
+        QCOMPARE(fixture.count(leader, "user.message"), 0);
+        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
+    }
+
+    void taskDiffUsesTheRemoteMergeBaseWhenTheLocalBranchLags() {
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString repo = root.filePath("project");
+        const QString publisher = root.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        git(repo, {"branch", "release/team"});
+        const QString original = ref(repo, "HEAD");
+        commitFile(publisher, "integration-change", "already integrated");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        commitFile(publisher, "task-change", "review this");
+        git(publisher, {"push", "-q", "origin", "HEAD:refs/heads/feat/cart"});
+        git(repo, {"fetch", "-q", "origin"});
+        git(repo, {"branch", "feat/cart", "origin/feat/cart"});
+
+        namespace teams = ketplus::daemon::teams;
+        const teams::Team team{.repository = repo, .integrationBranch = "release/team"};
+        const teams::Task task{
+            .branch = "feat/cart", .baseCommit = original, .headCommit = ref(publisher, "HEAD")};
+        const auto diff = ketplus::daemon::team_git::taskDiff(team, task);
+        QVERIFY(diff);
+        QCOMPARE(diff->files, (QStringList{"task-change"}));
+        QVERIFY(diff->diff.contains("review this"));
+        QCOMPARE(ref(repo, "refs/heads/release/team"), original);
+    }
 
     void theLeaderUsesTheConfiguredBranchAtCreationAndTurnStart() {
         Fixture fixture;
@@ -362,6 +566,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
 
         git(repo, {"branch", "release/next"});
+        git(repo, {"push", "-q", "origin", "release/next"});
         const auto updated = fixture.host->handleCommand(
             request("team.update", {{"team_id", teamId}, {"integration_branch", "release/next"}}),
             "desktop-test");

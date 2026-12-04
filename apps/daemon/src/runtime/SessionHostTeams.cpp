@@ -205,6 +205,14 @@ void SessionHost::startTeams() {
     loadTeams();
     connect(teams_, &teams::TeamCoordinator::leaderIntegrationChanged, this,
             &SessionHost::refreshLeaderIntegrationCheckout);
+    auto* integrationSync = new QTimer(this);
+    integrationSync->setObjectName(QStringLiteral("teamIntegrationSync"));
+    connect(integrationSync, &QTimer::timeout, this, [this] {
+        for (const auto* team : teams_->teams())
+            if (const auto* leader = team->memberWithRole(teams::role::leader))
+                refreshLeaderIntegrationCheckout(leader->sessionId);
+    });
+    integrationSync->start(60000);
     connect(teams_, &teams::TeamCoordinator::teamChanged, this, [this](const QJsonObject& team) {
         // T-1: a member that left its team keeps no task for a wake.
         teamWakeTasks_.removeIf([this](const auto& entry) {
