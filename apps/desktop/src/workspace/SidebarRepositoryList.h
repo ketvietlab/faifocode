@@ -70,8 +70,8 @@ void sortSidebarRepositories(QVector<SidebarRepository>& repositories);
 // The repository list of ketPlus Pro is the tree of the Qt mock (mockups/qt, "Sidebar tree"):
 // a repository is the root, its teams are branches under it, "Conversations (n)" labels the
 // conversations of no team where the repository has teams, and every conversation is one line.
-// The parts are ket-qt's sidebar tree (FaifoSidebarTree.h); they share the columns of their level,
-// so the text edges hold at every zoom.
+// The parts are faifo-qt's sidebar tree (FaifoSidebarTree.h); they share the columns of their
+// level, so the text edges hold at every zoom.
 class SidebarRepositoryList final : public QWidget {
     Q_OBJECT
 

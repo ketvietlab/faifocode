@@ -779,8 +779,8 @@ void ThemeManager::apply(const bool notify) {
 }
 
 void ThemeManager::loadInterfaceFont() {
-    uiFontFamily_ = QFontDatabase::hasFamily(QStringLiteral("KET Sans"))
-                        ? QStringLiteral("KET Sans")
+    uiFontFamily_ = QFontDatabase::hasFamily(QStringLiteral("Porto Faifo Sans"))
+                        ? QStringLiteral("Porto Faifo Sans")
                         : QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
 
     QFont font(uiFontFamily_);

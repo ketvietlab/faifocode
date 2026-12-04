@@ -383,7 +383,7 @@ void TerminalWindow::applyTheme() {
     }
 }
 
-// The family saved under terminal/fontFamily, else the profile's monospace (KÉT Sans Mono when
+// The family saved under terminal/fontFamily, else the profile's monospace (Porto Faifo Mono when
 // it is installed, then the platform's).
 void TerminalWindow::applyTypography(TerminalTab* tab) const {
     QString family = QSettings().value(QLatin1StringView(fontFamilyKey)).toString().trimmed();

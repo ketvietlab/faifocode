@@ -9,7 +9,7 @@ KétPlus Pro's design reference was `ketplus.ketatlas`, a static HTML and
 JavaScript bundle with its own CSS copy of Két Design System. Native work then
 re-created each screen in Qt, and the two drifted: metrics, fonts and states had
 to be matched by hand and compared with screenshots. The Két Qt kit
-(`ketvietlab/ket-qt`) now has a Qt Widgets and a Qt Quick twin for every
+(`ketvietlab/faifo-qt`) now has a Qt Widgets and a Qt Quick twin for every
 component in that mock, with KetPlus metrics in `faifo::Profile`.
 
 ## Decision

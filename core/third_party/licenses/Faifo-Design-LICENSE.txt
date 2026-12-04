@@ -70,7 +70,13 @@ SOFTWARE.
 ---
 Bundled font: Inter 4.1 (foundations/fonts/InterVariable*.woff2, also embedded in styles.css).
 
-Inter is not covered by the MIT License above.
+Bundled assets: Porto Faifo Sans, Porto Faifo Mono, and Porto Faifo Symbols.
+Copyright 2026 The Porto Faifo Project Authors (https://github.com/ketvietlab/porto-faifo)
+
+Porto Faifo assets are licensed under SIL Open Font License 1.1, reproduced in
+foundations/fonts/PortoFaifo-OFL.txt.
+
+Inter notice:
 Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter).
 It is licensed under the SIL Open Font License, Version 1.1, reproduced in
 foundations/fonts/LICENSE.txt.

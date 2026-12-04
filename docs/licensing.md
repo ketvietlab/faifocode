@@ -261,10 +261,9 @@ licenses/
   Lexilla.txt
   KetPlus-Syntax-MPL-2.0.txt
   libvterm-MIT.txt
-  KET-Sans-OFL-1.1.txt
-  KET-Sans-Mono-OFL-1.1.txt
+  Porto-Faifo-OFL-1.1.txt
   FaifoQt-MPL-2.0.txt
-  Ket-Design-System-MIT.txt
+  Faifo-Design-LICENSE.txt
   Ket-Symbol-CC-BY-4.0.txt
 THIRD_PARTY_NOTICES.md
 SBOM.spdx.json

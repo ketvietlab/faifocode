@@ -3,7 +3,7 @@ import Faifo
 import QtQuick
 
 // The approved ketPlus / ketPlus Pro lockup, ported from mockups/qt/qml/parts/BrandLockup.qml:
-// the mark at 1.45× the wordmark pixel size, a 0.12× mark gap, `ketPlus` in KÉT Sans Bold 700
+// the mark at 1.45× the wordmark pixel size, a 0.12× mark gap, `ketPlus` in Porto Faifo Sans Bold 700
 // with "Plus" in the accent-text blue, and for Pro a framed "Pro" badge in the same blue.
 // `size` is the wordmark's pixel size, including the caller's zoom.
 Item {
@@ -38,7 +38,7 @@ Item {
         textFormat: Text.StyledText
         text: "ket<font color='" + lockup.brandColor + "'>Plus</font>"
         color: lockup.textColor
-        font.family: "KET Sans"
+        font.family: "Porto Faifo Sans"
         font.weight: Font.Bold
         font.pixelSize: lockup.size
         font.letterSpacing: -lockup.size * 0.015
@@ -63,7 +63,7 @@ Item {
             id: label
             anchors.centerIn: parent
             text: "Pro"
-            font.family: "KET Sans"
+            font.family: "Porto Faifo Sans"
             font.weight: Font.Bold
             font.pixelSize: lockup.size * 0.6
             color: lockup.brandColor

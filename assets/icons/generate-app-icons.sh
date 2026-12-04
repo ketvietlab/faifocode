@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 mark="$root/assets/brand/ketplus-mark.png"
 
 if [ -z "${KET_SANS_BOLD:-}" ]; then
-    # The same pinned archive as core/cmake/KetFonts.cmake.
+    # The KÉT Sans 1.1 release archive the approved icon and lockup rasters are drawn with.
     curl -fsSL -o "$work/ket-sans.zip" \
         https://github.com/ketvietlab/ket-sans-font/releases/download/v1.1.0/KETSans-1.100.zip
     echo "cc977aefc90a67bf6ba392b4845deae6750abbbb29a02097d4a848eedd25e34f  $work/ket-sans.zip" |

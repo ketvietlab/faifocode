@@ -21,12 +21,6 @@ namespace ketplus {
 
 namespace settings_fonts {
 
-QString label(const QString& family) {
-    if (family.startsWith(QLatin1String("KET Sans")))
-        return QStringLiteral("KÉT") + family.mid(3);
-    return family;
-}
-
 QString selectedFamily(const QComboBox* select) {
     const QString family = select->currentData().toString();
     return family.isEmpty() ? select->currentText() : family;
@@ -37,7 +31,7 @@ void selectFamily(QComboBox* select, const QString& family) {
     if (index < 0)
         index = select->findText(family);
     if (index < 0) {
-        select->addItem(label(family), family);
+        select->addItem(family, family);
         index = select->count() - 1;
     }
     select->setCurrentIndex(index);
@@ -71,7 +65,7 @@ class FontListLoader final : public QObject {
             const QSignalBlocker blocker(select_);
             select_->clear();
             for (const auto& family : families)
-                select_->addItem(settings_fonts::label(family), family);
+                select_->addItem(family, family);
             if (!selected.isEmpty())
                 settings_fonts::selectFamily(select_, selected);
             select_->setProperty("fontListLoaded", true);

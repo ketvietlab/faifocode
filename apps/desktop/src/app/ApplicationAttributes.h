@@ -10,7 +10,7 @@ inline void applyApplicationAttributes() {
     // window container) otherwise makes all its siblings native too. The page holding the Agent
     // Workspace's QQuickView then gets a native window above the view's, and the conversation
     // and the other pages draw blank after an Atlas has been opened. KetPlus lays pages side by
-    // side, never overlapping, so it needs no native siblings; ket-qt makes its overlays native
+    // side, never overlapping, so it needs no native siblings; faifo-qt makes its overlays native
     // itself.
     QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
 }

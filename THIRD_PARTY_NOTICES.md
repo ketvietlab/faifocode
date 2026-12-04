@@ -17,11 +17,10 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | Lexilla | `3e6f317eed854bc312b4c4453206189d381c7ae7` | `Lexilla.txt` |
 | libvterm | `9d6d2112335080312ef8c36667fa717ded4f7daf` | `libvterm-MIT.txt` |
 | miniz | 3.1.2 (`77d0dce8627735138c51770d1799a1ef48f2117d`) — https://github.com/richgel999/miniz | `miniz-MIT.txt` |
-| FaifoQt | `cf3ac4e97b1db4566568887e02bdf681012373d5` — https://github.com/ketvietlab/ket-qt | `FaifoQt-MPL-2.0.txt` |
-| Két Design System tokens (in FaifoQt) | 0.1.44 | `Ket-Design-System-MIT.txt` |
+| FaifoQt | `04b42ccb880e080e11f3df1bb10a3f48f27f7cd9` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
+| Faifo Design tokens (in FaifoQt) | 0.4.0 — https://github.com/ketvietlab/faifo-design | `Faifo-Design-LICENSE.txt` |
 | Két Symbol (in FaifoQt and the Terminal app icon) | 0.12.0 — Két Symbol © 2026 Két Việt, CC BY 4.0 | `Ket-Symbol-CC-BY-4.0.txt` |
-| KÉT Sans | 1.1.0 — https://github.com/ketvietlab/ket-sans-font/releases/tag/v1.1.0 | `KET-Sans-OFL-1.1.txt` |
-| KÉT Sans Mono | 0.10.4 Medium | `KET-Sans-Mono-OFL-1.1.txt` |
+| Porto Faifo Sans and Porto Faifo Mono | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
 | Sparkle (macOS builds with in-app updates) | 2.10.0 — https://github.com/sparkle-project/Sparkle/releases/tag/2.10.0 | `Sparkle-MIT.txt` |
 
 | libdatachannel | 0.24.6 (`6b1e2e620f1e37f0eafeee702eaea0043cb305fd`) | `libdatachannel-MPL-2.0.txt` |

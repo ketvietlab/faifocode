@@ -34,7 +34,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Core5Compat Svg SvgWid
 
 include(cmake/CompilerCache.cmake)
 include(cmake/Dependencies.cmake)
-include(cmake/KetFonts.cmake)
+include(cmake/BundledFonts.cmake)
 include(cmake/Warnings.cmake)
 include(cmake/ThemeInput.cmake)
 
@@ -62,8 +62,8 @@ add_library(ketplus_ui STATIC
     src/ui/theme/SchemeDocumentSyntax.h
     src/ui/InterfaceZoom.h
     src/ui/TypeScale.h
-    src/ui/KetFonts.cpp
-    src/ui/KetFonts.h
+    src/ui/BundledFonts.cpp
+    src/ui/BundledFonts.h
     src/ui/BrandLockup.cpp
     src/ui/BrandLockup.h
     src/ui/AboutDialog.cpp
@@ -398,7 +398,7 @@ if(KETPLUS_CM_BUILD_APP)
     )
     ketplus_enable_warnings(ketplus_cm)
 
-    ketplus_cm_add_ket_fonts(ketplus_cm ketplus_ket_fonts)
+    ketplus_cm_add_bundled_fonts(ketplus_cm ketplus_bundled_fonts)
 
     qt_add_resources(ketplus_cm "ketplus_brand"
         PREFIX "/brand"
@@ -482,7 +482,7 @@ if(APPLE AND KETPLUS_CM_BUILD_APP AND KETPLUS_CM_BUILD_TERMINAL_APP)
     )
     ketplus_enable_warnings(ketplus_terminal_app)
 
-    ketplus_cm_add_ket_fonts(ketplus_terminal_app ketplus_ket_fonts)
+    ketplus_cm_add_bundled_fonts(ketplus_terminal_app ketplus_bundled_fonts)
 
     # Finder shows the bundle's localized name instead of its ASCII file name (ADR 0029).
     foreach(ketplus_terminal_language IN ITEMS en vi)
@@ -661,7 +661,7 @@ if(KETPLUS_CM_BUILD_TESTS)
 
     add_executable(ketplus_brand_lockup_tests tests/BrandLockupTest.cpp)
     target_link_libraries(ketplus_brand_lockup_tests PRIVATE Qt6::Test ketplus_ui)
-    ketplus_cm_add_ket_fonts(ketplus_brand_lockup_tests ketplus_brand_lockup_fonts)
+    ketplus_cm_add_bundled_fonts(ketplus_brand_lockup_tests ketplus_brand_lockup_fonts)
     qt_add_resources(ketplus_brand_lockup_tests "ketplus_brand_lockup_mark"
         PREFIX "/brand"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
@@ -693,7 +693,7 @@ if(KETPLUS_CM_BUILD_TESTS)
     target_link_libraries(ketplus_scheme_library_tests PRIVATE Qt6::Test KetPlusCM::settings_ui)
     target_compile_definitions(ketplus_scheme_library_tests PRIVATE
         SCHEME_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
-    ketplus_cm_add_ket_fonts(ketplus_scheme_library_tests ketplus_ket_fonts)
+    ketplus_cm_add_bundled_fonts(ketplus_scheme_library_tests ketplus_bundled_fonts)
     ketplus_enable_warnings(ketplus_scheme_library_tests)
     ketplus_cm_add_test(ketplus_scheme_library_tests ketplus_scheme_library_tests)
     set_tests_properties(ketplus_scheme_library_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -704,7 +704,7 @@ if(KETPLUS_CM_BUILD_TESTS)
     target_link_libraries(ketplus_settings_tests
         PRIVATE Qt6::Test KetPlusCM::settings_ui
     )
-    ketplus_cm_add_ket_fonts(ketplus_settings_tests ketplus_ket_fonts)
+    ketplus_cm_add_bundled_fonts(ketplus_settings_tests ketplus_bundled_fonts)
     ketplus_enable_warnings(ketplus_settings_tests)
 
     ketplus_cm_add_test(ketplus_settings_tests ketplus_settings_tests)
@@ -789,7 +789,7 @@ if(KETPLUS_CM_BUILD_TESTS)
 
     if(APPLE AND TARGET ketplus_terminal_app_ui)
         add_executable(ketplus_terminal_app_tests tests/TerminalAppTest.cpp)
-        ketplus_cm_add_ket_fonts(ketplus_terminal_app_tests ketplus_ket_fonts)
+        ketplus_cm_add_bundled_fonts(ketplus_terminal_app_tests ketplus_bundled_fonts)
         target_link_libraries(ketplus_terminal_app_tests
             PRIVATE Qt6::Test ketplus_terminal_app_ui
         )

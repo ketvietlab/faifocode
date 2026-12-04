@@ -252,8 +252,8 @@ void MainWindow::showSettings() {
 #else
         const QString shortcut = QStringLiteral("Ctrl ,");
 #endif
-        auto* page =
-            new SettingsWorkspace(dialog, shortcut, QStringLiteral("KÉT Sans"), chromePages_);
+        auto* page = new SettingsWorkspace(dialog, shortcut, QStringLiteral("Porto Faifo Sans"),
+                                           chromePages_);
         connect(page, &SettingsWorkspace::dismissed, this, &MainWindow::showEditorSurface);
         chromePages_->addWidget(page);
         settingsPage_ = page;

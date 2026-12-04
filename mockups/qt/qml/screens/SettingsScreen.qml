@@ -300,10 +300,10 @@ Item {
         Column {
             spacing: screen.px(18)
             Body { text: "Adjust readability across your workspace." }
-            SettingRow { label: "Interface font"; help: "KetPlus uses KÉT Sans throughout the interface."; FaifoSelect { width: parent.width; model: ["KÉT Sans"] } }
+            SettingRow { label: "Interface font"; help: "KetPlus uses Porto Faifo Sans throughout the interface."; FaifoSelect { width: parent.width; model: ["Porto Faifo Sans"] } }
             SettingRow { label: "Interface font size"; FaifoSelect { width: parent.width; model: ["13 px", "14 px", "15 px", "16 px"]; currentIndex: 2 } }
             SettingRow { label: "Conversation width"; help: "Applies to Agent Workspace. Atlas keeps its compact reading column."; FaifoSelect { width: parent.width; model: ["Default · 760 px", "Wide · 864 px", "Extra wide · 1200 px", "Full width"] } }
-            SettingRow { label: "Editor font"; FaifoSelect { width: parent.width; model: ["KÉT Sans Mono", "Menlo", "Monospace"] } }
+            SettingRow { label: "Editor font"; FaifoSelect { width: parent.width; model: ["Porto Faifo Mono", "Menlo", "Monospace"] } }
             SettingRow { label: "Editor font size"; FaifoSelect { width: parent.width; model: ["12 px", "13 px", "14 px", "15 px", "16 px"]; currentIndex: 2 } }
             Rectangle {
                 width: parent.width

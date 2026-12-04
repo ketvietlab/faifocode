@@ -2,7 +2,7 @@
 
 Két Design System is the visual source for KétPlus. Native applications consume
 its tokens, component recipes and product profile through the public Két Qt kit
-(`ketvietlab/ket-qt`), pinned in `core/cmake/Dependencies.cmake`. The interactive
+(`ketvietlab/faifo-qt`), pinned in `core/cmake/Dependencies.cmake`. The interactive
 design reference is `mockups/qt`; the older HTML Atlas is frozen
 ([ADR 0033](decisions/0033-qt-design-mock.md)). A mock demonstrates a design, not
 production implementation or backend support.

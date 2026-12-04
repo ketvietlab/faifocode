@@ -1,7 +1,7 @@
 # KétPlus Terminal · Qt mock
 
 KetPlus Terminal restyled with the
-[Két Qt kit](https://github.com/ketvietlab/ket-qt) Widgets
+[Faifo Qt kit](https://github.com/ketvietlab/faifo-qt) Widgets
 ([ADR 0034](../../docs/decisions/0034-terminal-mock.md)). Unlike `mockups/qt`
 it runs a real shell: it links the shipped terminal from `core/`
 (`KetPlusCM::terminal_ui`: `PtyProcess`, `TerminalSession`, `TerminalView`,
@@ -58,6 +58,6 @@ the first tab. The prompt and tab titles come from your own shell, so captures
 show your user and host name: do not commit them.
 
 The shipped terminal now takes its font family and its 16 ANSI colours from the
-Két Qt kit (`terminal-ansi-0` … `terminal-ansi-15`), so the mock no longer works
+Faifo Qt kit (`terminal-ansi-0` … `terminal-ansi-15`), so the mock no longer works
 around either. Since #146 the shipped `TerminalWindow` is a port of this mock's
 window; a change to one belongs in the other.

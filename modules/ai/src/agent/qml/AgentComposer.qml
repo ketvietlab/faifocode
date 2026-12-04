@@ -52,6 +52,7 @@ Item {
             shadowX: composer.recipe.shadowX
             shadowY: composer.recipe.shadowY
             shadowBlur: composer.recipe.shadowBlur
+            shadowSpread: composer.recipe.shadowSpread
             shadowColor: composer.recipe.shadowColor
         }
 

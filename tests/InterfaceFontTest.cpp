@@ -37,7 +37,7 @@ class InterfaceFontTest final : public QObject {
     void initTestCase();
     // Run first: another font test must not preload fonts and hide a startup failure.
     void agentThemeUsesKitAndEditorMono();
-    void resolvedFamilyPrefersEmbeddedKetSans();
+    void resolvedFamilyPrefersEmbeddedPortoFaifoSans();
     void embeddedWeightsCoverVietnamese_data();
     void embeddedWeightsCoverVietnamese();
     void typeScaleApplyAndLiteralScalingAreMediumInert();
@@ -49,19 +49,19 @@ void InterfaceFontTest::initTestCase() {
     QCoreApplication::setApplicationName(QStringLiteral("KetPlus"));
 }
 
-void InterfaceFontTest::resolvedFamilyPrefersEmbeddedKetSans() {
+void InterfaceFontTest::resolvedFamilyPrefersEmbeddedPortoFaifoSans() {
     const QString family = ketplus::InterfaceUiFont::resolvedFamily();
-    QCOMPARE(family, QStringLiteral("KET Sans"));
-    QCOMPARE(ketplus::InterfaceUiFont::settingsLabel(), QStringLiteral("KÉT Sans"));
+    QCOMPARE(family, QStringLiteral("Porto Faifo Sans"));
+    QCOMPARE(ketplus::InterfaceUiFont::settingsLabel(), QStringLiteral("Porto Faifo Sans"));
     const QString sheet = ketplus::InterfaceUiFont::styleSheetFamilyList();
-    QVERIFY(sheet.startsWith(QStringLiteral("\"KET Sans\",")));
+    QVERIFY(sheet.startsWith(QStringLiteral("\"Porto Faifo Sans\",")));
     QVERIFY(!sheet.contains(QStringLiteral("SF Pro")));
     QVERIFY(sheet.contains(QStringLiteral("sans-serif")));
 #ifdef Q_OS_MACOS
     if (QGuiApplication::platformName() != QStringLiteral("offscreen")) {
         QVERIFY(family != QStringLiteral("Sans Serif"));
         const QString label = ketplus::InterfaceUiFont::settingsLabel();
-        QCOMPARE(label, QStringLiteral("KÉT Sans"));
+        QCOMPARE(label, QStringLiteral("Porto Faifo Sans"));
     }
 #endif
 }
@@ -71,6 +71,7 @@ void InterfaceFontTest::embeddedWeightsCoverVietnamese_data() {
     QTest::newRow("light") << int(QFont::Light);
     QTest::newRow("regular") << int(QFont::Normal);
     QTest::newRow("medium") << int(QFont::Medium);
+    QTest::newRow("semibold") << int(QFont::DemiBold);
     QTest::newRow("bold") << int(QFont::Bold);
 }
 
@@ -81,7 +82,7 @@ void InterfaceFontTest::embeddedWeightsCoverVietnamese() {
     font.setWeight(QFont::Weight(weight));
     const auto raw = QRawFont::fromFont(font);
     QVERIFY(raw.isValid());
-    QCOMPARE(raw.familyName(), QStringLiteral("KET Sans"));
+    QCOMPARE(raw.familyName(), QStringLiteral("Porto Faifo Sans"));
     QCOMPARE(int(raw.weight()), weight);
     const auto sample =
         QStringLiteral("Két Việt — Cộng hoà, quyền sở hữu, dữ liệu, ĐƯỜNG ₫ a\u0306\u0301");
@@ -215,7 +216,7 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     faifo::Profile::setCurrent(custom);
     kit.setZoom(18.0 / 14);
     QTRY_COMPARE(title->property("font").value<QFont>().pixelSize(), qRound(19 * 18.0 / 14));
-    appearance.editor.fontFamily = QStringLiteral("KÉT Sans Mono");
+    appearance.editor.fontFamily = QStringLiteral("Menlo");
     appearance.save();
     view.applyTheme(ketplus::currentThemePalette());
     QTRY_COMPARE(number->property("font").value<QFont>().family(),

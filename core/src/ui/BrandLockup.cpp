@@ -17,8 +17,8 @@ constexpr qreal badgeGapScale = 0.3; // wordmark → badge gap / wordmark pixel 
 constexpr qreal badgeTextScale = 0.6;
 constexpr qreal letterSpacingScale = -0.015;
 
-QFont ketSansBold(qreal pixelSize) {
-    QFont font(QStringLiteral("KET Sans"));
+QFont wordmarkFont(qreal pixelSize) {
+    QFont font(QStringLiteral("Porto Faifo Sans"));
     font.setWeight(QFont::Bold);
     font.setPixelSize(qMax(1, qRound(pixelSize)));
     return font;
@@ -62,12 +62,12 @@ qreal BrandLockup::scaledWordSize() const {
 qreal BrandLockup::markSize() const { return scaledWordSize() * markScale; }
 
 QFont BrandLockup::wordFont() const {
-    QFont font = ketSansBold(scaledWordSize());
+    QFont font = wordmarkFont(scaledWordSize());
     font.setLetterSpacing(QFont::AbsoluteSpacing, scaledWordSize() * letterSpacingScale);
     return font;
 }
 
-QFont BrandLockup::badgeFont() const { return ketSansBold(scaledWordSize() * badgeTextScale); }
+QFont BrandLockup::badgeFont() const { return wordmarkFont(scaledWordSize() * badgeTextScale); }
 
 QColor BrandLockup::textColor() const {
     return faifo::Tokens::color(u"text-main", faifo::Appearance::instance().theme());

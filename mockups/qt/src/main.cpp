@@ -118,21 +118,21 @@ int main(int argc, char* argv[]) {
 
     previousHandler = qInstallMessageHandler(countQmlProblems);
 
-    // Register KÉT Sans and KÉT Sans Mono before FaifoTheme reads its font families.
+    // Register Porto Faifo Sans and Mono before FaifoTheme reads its font families.
     QDirIterator fonts(QStringLiteral(":/fonts"), {QStringLiteral("*.ttf")}, QDir::Files);
     while (fonts.hasNext())
         if (QFontDatabase::addApplicationFont(fonts.next()) < 0)
             std::fprintf(stderr, "Could not load %s\n", qPrintable(fonts.filePath()));
 
     if (parser.isSet(smoke)) {
-        QFont brandFont(QStringLiteral("KET Sans"));
+        QFont brandFont(QStringLiteral("Porto Faifo Sans"));
         brandFont.setWeight(QFont::Bold);
         brandFont.setPixelSize(32);
         const QFontInfo resolved(brandFont);
         const QRawFont face = QRawFont::fromFont(brandFont);
         std::fprintf(stderr, "Brand font: %s / %s / weight %d\n", qPrintable(resolved.family()),
                      qPrintable(face.styleName()), face.weight());
-        if (resolved.family() != QStringLiteral("KET Sans") ||
+        if (resolved.family() != QStringLiteral("Porto Faifo Sans") ||
             !face.styleName().contains(QStringLiteral("Bold")) || face.weight() != 700)
             return 1;
     }

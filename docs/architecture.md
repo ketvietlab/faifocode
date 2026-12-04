@@ -571,6 +571,6 @@ ThemeManager delegates canonical selection and snapshot preparation to
 `ThemeSchemeController` in `core/src/ui/theme/`. A revisioned selection store owns
 committed process-wide preferences; temporary previews never write it. User
 schemes are prepared on Qt Concurrent workers and generation-checked before one
-GUI-thread publication through ket-qt runtime color overrides. Consumers retain
+GUI-thread publication through faifo-qt runtime color overrides. Consumers retain
 their existing documents and terminal sessions. See `color-schemes.md` for the
 current API and integration limits.
