@@ -780,6 +780,10 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
   observes unread bytes with dispatch paused before/after hello, then verifies
   exact-limit pipelined frames and subsequent delivery without reconnect.
 - `core/` change: the Lite suite (`ctest --preset lite-dev`), then the full Pro suite.
+- C/C++ definition navigation: run `ketplus_lite_window_tests` with `clangd` on
+  `PATH`. Its disposable compilation database and source files exercise exact
+  overload selection, unsaved edits before and between requests, UTF-16 position
+  conversion and navigation without opening Search.
 - Git/workspace symlink fixtures use native filesystem symbolic links, including
   directory and dangling links. `QFile::link()` creates Windows shortcuts and
   must not substitute for these fixtures. Git fixtures set repository-local

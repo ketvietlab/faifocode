@@ -58,6 +58,13 @@ Qt application shell
 - `core/src/editor` adapts Scintilla to KetPlus concepts. Scintilla API calls must not
   leak into the application shell. Editor typography is normalized and persisted
   here, then shared with read-only diff views.
+- Lite and Pro share a local clangd client in `core/src/editor` for C/C++ Go to
+  Definition. The client starts on demand when it can find clangd and a compilation
+  database, with the source file's own Git worktree as the language-server root.
+  It sends the source buffer and modified C/C++ buffers in that root over stdio,
+  uses UTF-16 positions, and discards cancelled responses and replies to changed
+  source buffers. The existing declaration index and text lookup remain available
+  when the language server is unavailable ([ADR 0135](decisions/0135-local-clangd-definition-navigation.md)).
 - `core/src/core` owns documents and persistence. It must not depend on Qt Widgets.
   A `Document` remembers the size and SHA-256 of the bytes it last loaded or saved.
   Saving over a file that changed since then (an agent's edit, a branch switch) asks

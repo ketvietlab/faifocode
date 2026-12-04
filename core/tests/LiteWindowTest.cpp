@@ -25,6 +25,10 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMouseEvent>
@@ -33,6 +37,7 @@
 #include <QSignalSpy>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -127,6 +132,73 @@ class LiteWindowTest final : public QObject {
             << QStringLiteral("pages.tsx")
             << QByteArray("export const render = () => <main>{homePage()}</main>;\n") << QString()
             << QByteArray() << 1;
+    }
+
+    void clangdNavigatesToExactOverloadFromUnsavedText() {
+        if (QStandardPaths::findExecutable(QStringLiteral("clangd")).isEmpty()) {
+            QSKIP("clangd is not installed");
+        }
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        const QString source = workspace.filePath(QStringLiteral("source.cpp"));
+        const QString declarations = workspace.filePath(QStringLiteral("defs.h"));
+        const QByteArray body =
+            "namespace Alpha { inline int pick(int) { return 1; } }\n"
+            "namespace Alpha { /* \xe2\x9c\x93 */ inline int pick(double) { return 2; } }\n"
+            "namespace Beta { inline int pick(int) { return 3; } }\n";
+        const QByteArray prefix =
+            "#include \"defs.h\"\nint main() { /* \xf0\x9f\xa7\xaa */ return ";
+        write(declarations, body);
+        write(source, prefix + "Alpha::pick(0); }\n");
+        const QJsonObject command{
+            {QStringLiteral("directory"), workspace.path()},
+            {QStringLiteral("file"), source},
+            {QStringLiteral("arguments"),
+             QJsonArray{QStringLiteral("clang++"), QStringLiteral("-std=c++17"),
+                        QStringLiteral("-c"), source}}};
+        write(workspace.filePath(QStringLiteral("compile_commands.json")),
+              QJsonDocument(QJsonArray{command}).toJson());
+
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        window.resize(1000, 800);
+        window.openFolder(workspace.path());
+        window.openFile(source);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* tabs = window.findChild<QTabWidget*>();
+        QVERIFY(tabs);
+        auto* editor = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        QVERIFY(editor);
+        const QByteArray firstEdit = prefix + "Alpha::pick(0.0); }\n";
+        editor->setText(firstEdit);
+        const auto word = firstEdit.indexOf("pick") + 2;
+        const QPointF point(
+            editor->send(static_cast<unsigned int>(Scintilla::Message::PointXFromPosition), 0,
+                         word),
+            editor->send(static_cast<unsigned int>(Scintilla::Message::PointYFromPosition), 0,
+                         word) +
+                2);
+        QMouseEvent click(QEvent::MouseButtonPress, point, editor->viewport()->mapToGlobal(point),
+                          Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
+        QApplication::sendEvent(editor->viewport(), &click);
+        QTRY_VERIFY_WITH_TIMEOUT(tabs->currentWidget() != editor, 10000);
+        auto* target = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        QVERIFY(target);
+        QCOMPARE(QFileInfo(target->document().filePath()).canonicalFilePath(),
+                 QFileInfo(declarations).canonicalFilePath());
+        QCOMPARE(target->caretPosition(), body.indexOf("pick(double)"));
+
+        window.openFile(source);
+        QCOMPARE(tabs->currentWidget(), editor);
+        const QByteArray secondEdit = prefix + "Beta::pick(0); }\n";
+        editor->setText(secondEdit);
+        editor->setCaretPosition(secondEdit.indexOf("pick") + 2);
+        editor->setFocus();
+        QTest::keyClick(editor, Qt::Key_F12);
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->currentWidget(), target, 10000);
+        QCOMPARE(target->caretPosition(), body.lastIndexOf("pick(int)"));
+        QVERIFY(!window.findChild<ketplus::SearchPanel*>());
     }
 
     void modifierClickResolvesDefinitionWithoutOpeningSearch() {

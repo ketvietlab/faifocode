@@ -746,9 +746,9 @@ bool EditorWidget::eventFilter(QObject* watched, QEvent* event) {
                                            static_cast<sptr_t>(mouse->position().y()));
                 clearLinkHighlight();
                 if (position >= 0) {
-                    emit definitionRequested(wordAtPosition(position),
-                                             fileTokenAtPosition(position),
-                                             lineTextAtPosition(position));
+                    emit definitionRequested(
+                        wordAtPosition(position), fileTokenAtPosition(position),
+                        lineTextAtPosition(position), documentPosition(position));
                 }
                 // Scintilla treats Ctrl+click as a selection gesture, so the click stops here.
                 return true;
@@ -1425,6 +1425,15 @@ int EditorWidget::currentLine() const {
     return static_cast<int>(
                send(message(Scintilla::Message::LineFromPosition), static_cast<uptr_t>(caret))) +
            1;
+}
+
+QPoint EditorWidget::documentPosition(const sptr_t position) const {
+    const auto line =
+        send(message(Scintilla::Message::LineFromPosition), static_cast<uptr_t>(position));
+    const auto start =
+        send(message(Scintilla::Message::PositionFromLine), static_cast<uptr_t>(line));
+    const auto column = QString::fromUtf8(textRange(start, position)).size();
+    return {static_cast<int>(column), static_cast<int>(line)};
 }
 
 void EditorWidget::goToLine(const int line) {
