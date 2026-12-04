@@ -1990,9 +1990,15 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
+        // T-10: a team deleted with its done tasks' worktrees answers once they are removed.
+        const bool withWorktrees =
+            type == QStringLiteral("team.delete") && request.value(QStringLiteral("payload"))
+                                                         .toObject()
+                                                         .value(QStringLiteral("remove_worktrees"))
+                                                         .toBool();
         if (type == QStringLiteral("team.storage.get") ||
             type == QStringLiteral("team.worktree.remove") ||
-            type == QStringLiteral("team.worktree.cleanup")) {
+            type == QStringLiteral("team.worktree.cleanup") || withWorktrees) {
             teamStorageCommand(request, std::move(done));
             return;
         }

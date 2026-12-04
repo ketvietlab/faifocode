@@ -4,10 +4,11 @@
 #include "KetDialog.h"
 #include "KetIcons.h"
 #include "KetStyle.h"
+#include "KetToggle.h"
 #include "teams/TeamDirectory.h"
 
+#include <QAbstractButton>
 #include <QAction>
-#include <QCheckBox>
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QLabel>
@@ -15,6 +16,8 @@
 #include <QSet>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace ketplus {
 namespace {
@@ -211,13 +214,17 @@ teamMemberConversations(const QJsonObject& team,
 
 ket::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
                                     const TeamMemberConversations& members) {
-    QCheckBox* option = nullptr;
+    auto* options = new QWidget;
+    auto* layout = new QVBoxLayout(options);
+    layout->setContentsMargins(0, 0, 0, 0);
     if (!members.conversations.isEmpty()) {
         const int count = static_cast<int>(members.conversations.size());
-        option = new QCheckBox(
+        auto* option = new ket::Checkbox(
             count == 1 ? tr("Also delete its conversation and its history")
-                       : tr("Also delete its %1 conversations and their history").arg(count));
+                       : tr("Also delete its %1 conversations and their history").arg(count),
+            options);
         option->setObjectName(QStringLiteral("teamDeleteConversations"));
+        option->setWordWrap(true);
         if (members.running > 0) {
             // A running conversation cannot be deleted; deleting the others would leave the
             // team half gone.
@@ -225,20 +232,93 @@ ket::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
             option->setToolTip(tr("Stop its running conversations first."));
             option->setText(option->text() + tr(" · stop its running conversations first"));
         }
+        layout->addWidget(option);
+    }
+    // T-10: on unless the user turns it off. The daemon removes only done tasks' worktrees
+    // without changes or unpushed commits, and says which it kept.
+    const QJsonArray tasks = team.value(QStringLiteral("tasks")).toArray();
+    if (std::ranges::any_of(tasks, [](const QJsonValue& task) {
+            return task.toObject().value(QStringLiteral("state")).toString() ==
+                       QStringLiteral("done") &&
+                   !task.toObject().value(QStringLiteral("worktree")).toString().isEmpty();
+        })) {
+        auto* option =
+            new ket::Checkbox(tr("Also remove the worktrees of its merged tasks"), options);
+        option->setObjectName(QStringLiteral("teamDeleteWorktrees"));
+        option->setWordWrap(true);
+        option->setChecked(true);
+        layout->addWidget(option);
+    }
+    if (layout->count() == 0) {
+        delete options;
+        options = nullptr;
     }
     return confirmation(anchor, tr("Delete %1?").arg(name(team)),
                         tr("The team, its tasks and its decisions are deleted. Unless you tick "
                            "the box, its conversations and their history stay, back among the "
-                           "repository's conversations. Their worktrees stay either way."),
-                        tr("Delete team"), "teamDeleteDialog", option);
+                           "repository's conversations. A worktree with uncommitted changes or "
+                           "unpushed commits always stays."),
+                        tr("Delete team"), "teamDeleteDialog", options);
 }
 
-bool deletesTeamConversations(const ket::Dialog* dialog) {
-    const auto* option =
-        dialog == nullptr
-            ? nullptr
-            : dialog->findChild<QCheckBox*>(QStringLiteral("teamDeleteConversations"));
+namespace {
+
+bool ticked(const ket::Dialog* dialog, const QString& name) {
+    const auto* option = dialog == nullptr ? nullptr : dialog->findChild<QAbstractButton*>(name);
     return option != nullptr && option->isEnabled() && option->isChecked();
+}
+
+} // namespace
+
+bool deletesTeamConversations(const ket::Dialog* dialog) {
+    return ticked(dialog, QStringLiteral("teamDeleteConversations"));
+}
+
+bool removesTeamWorktrees(const ket::Dialog* dialog) {
+    return ticked(dialog, QStringLiteral("teamDeleteWorktrees"));
+}
+
+QString teamWorktreesSummary(const QJsonObject& answer) {
+    if (!answer.value(QStringLiteral("worktrees")).isObject())
+        return tr("Its worktrees stay: this KetPlus daemon does not remove them.");
+    const QJsonObject worktrees = answer.value(QStringLiteral("worktrees")).toObject();
+    const auto removed = worktrees.value(QStringLiteral("removed")).toArray().size();
+    const auto kept = worktrees.value(QStringLiteral("kept")).toArray().size();
+    QStringList parts;
+    if (removed > 0)
+        parts.append(removed == 1 ? tr("Removed 1 worktree.")
+                                  : tr("Removed %1 worktrees.").arg(removed));
+    if (kept > 0)
+        parts.append(kept == 1 ? tr("Kept 1 worktree.") : tr("Kept %1 worktrees.").arg(kept));
+    if (parts.isEmpty())
+        parts.append(tr("No worktree to remove."));
+    return parts.join(QLatin1Char(' '));
+}
+
+ket::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer) {
+    const QJsonObject worktrees = answer.value(QStringLiteral("worktrees")).toObject();
+    const QJsonArray kept = worktrees.value(QStringLiteral("kept")).toArray();
+    const QJsonArray notes = worktrees.value(QStringLiteral("notes")).toArray();
+    if (kept.isEmpty() && notes.isEmpty())
+        return nullptr;
+    QStringList lines;
+    for (const QJsonValue& row : kept)
+        lines.append(tr("%1 — %2").arg(row.toObject().value(QStringLiteral("path")).toString(),
+                                       row.toObject().value(QStringLiteral("reason")).toString()));
+    for (const QJsonValue& note : notes)
+        lines.append(note.toString());
+    auto* dialog = new ket::Dialog(tr("Some worktrees stay"), anchor);
+    dialog->setObjectName(QStringLiteral("teamKeptWorktreesDialog"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto* text = new QLabel(lines.join(QStringLiteral("\n\n")));
+    text->setObjectName(QStringLiteral("teamKeptWorktreesText"));
+    text->setWordWrap(true);
+    text->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    dialog->setBody(text);
+    dialog->setCardWidth(480);
+    auto* close = dialog->addButton(tr("OK"), ket::ButtonVariant::Primary);
+    QObject::connect(close, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
+    return dialog;
 }
 
 ket::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,

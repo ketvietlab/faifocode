@@ -15,6 +15,7 @@
 class QTimer;
 
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace ketplus::daemon {
@@ -689,6 +690,15 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] QJsonObject cleanupJson(qint64 teamId) const;
     // The done tasks whose worktree is a folder on disk other than the main checkout.
     [[nodiscard]] static QList<const Task*> doneWorktrees(const Team& team);
+    // T-10 (TeamCoordinatorDelete.cpp): team.delete with its done tasks' worktrees, the user's
+    // only, from the desktop. Each worktree goes through removeWorktree and its checks, one after
+    // another, while the team still says whose it is; then the team is deleted as remove() does.
+    // `worktrees` is {removed: [path], kept: [{path, reason}], notes: [text]}, also with an
+    // error: a worktree with changes, with commits on no remote branch, or that an open task
+    // also uses is kept.
+    using DeleteAnswer =
+        std::function<void(const std::optional<TeamError>&, const QJsonObject& worktrees)>;
+    void removeWithWorktrees(qint64 teamId, DeleteAnswer done);
 
     // A deleted conversation leaves its team (ADR 0114, open point 4).
     void conversationDeleted(const QString& sessionId);
@@ -940,6 +950,8 @@ class TeamCoordinator : public QObject {
     qint64 cleanupRuns_{0};
     void pumpCleanup(qint64 teamId);
     void finishCleanup(qint64 teamId);
+    struct DeleteRun;
+    void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,
                          RemovalAnswer done);
     // ADR 0114 §10: the size of each done worktree, measured once when it is first listed, so

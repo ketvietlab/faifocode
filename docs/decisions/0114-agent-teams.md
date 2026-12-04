@@ -934,8 +934,17 @@ conversation never reaches that point.
    atomic. Deleting a team deletes its three kinds of rows and no conversation. Delete
    team… offers "Also delete its conversations", off by default and unavailable while a
    member runs a turn; with it the desktop deletes each member's conversation after
-   `team.delete` succeeds, the same way as the conversation's own Delete, and keeps their
-   worktrees.
+   `team.delete` succeeds, the same way as the conversation's own Delete. When a done task
+   records a worktree, the dialog also offers "Also remove the worktrees of its merged
+   tasks", on by default (T-10). The desktop then sends `remove_worktrees: true`, and the
+   daemon removes each done task's worktree before it deletes the team. It goes through the
+   single removal of §10, one after another, so `git worktree remove` runs without force and
+   then `git worktree prune`, and an idle conversation in the folder moves to the main
+   checkout. A worktree is kept, with its reason, when it has uncommitted or untracked
+   changes, has commits on no remote branch, has a conversation running in it, or an open
+   task also works in it. The team is deleted after the last one either way. The answer
+   lists `worktrees: {removed, kept: [{path, reason}], notes}`, and the desktop shows the
+   kept ones with their reasons. The phone's `team.delete` removes no worktree.
    - A **deleted** conversation leaves its team: a developer as if removed (its open
      tasks become unassigned); for the leader or the last reviewer the team is paused and
      a decision names the empty role; one of two reviewers leaves as if removed.
