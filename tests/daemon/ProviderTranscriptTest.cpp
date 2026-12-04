@@ -858,7 +858,7 @@ class ProviderTranscriptTest : public QObject {
                                "n1");
         QCOMPARE(attention.value("title").toString(), QStringLiteral("Background task"));
         QCOMPARE(attention.value("summary").toString(),
-                 QStringLiteral("Background task job-42 was ended by KetPlus."));
+                 QStringLiteral("Background task job-42 was ended by FaifoCode."));
         const auto wake = agentMessageNotice(
             {{"kind", "background_wake_failed"}, {"task_id", "job-43"}, {"event_id", "wake"}},
             "n3");

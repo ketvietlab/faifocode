@@ -255,7 +255,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         for (auto* label : page.findChildren<QLabel*>())
             help = help ||
                    label->text() ==
-                       QStringLiteral("KetPlus uses Porto Faifo Sans throughout the interface.");
+                       QStringLiteral("FaifoCode uses Porto Faifo Sans throughout the interface.");
         QVERIFY(help);
     }
     // Account & devices names the account the daemon reports (ADR 0109) and leaves signing

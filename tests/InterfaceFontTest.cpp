@@ -205,7 +205,13 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
             QTRY_VERIFY(documentGeometryMatches());
             auto* logo = findVisual(findVisual, root, "productBrandLockup");
             QVERIFY(logo);
-            QVERIFY(logo->x() >= 0 && logo->x() + logo->width() <= logo->parentItem()->width());
+            // The sidebar's minimum follows the zoom; its layout settles after the zoom change.
+            QTRY_VERIFY2(logo->x() >= 0 && logo->x() + logo->width() <= logo->parentItem()->width(),
+                         qPrintable(QStringLiteral("lockup x %1 width %2 in %3 at zoom %4")
+                                        .arg(logo->x())
+                                        .arg(logo->width())
+                                        .arg(logo->parentItem()->width())
+                                        .arg(zoom)));
             const auto capture = qEnvironmentVariable("KETPLUS_THEME_AUTHORITY_CAPTURE");
             if (!capture.isEmpty()) {
                 QTest::qWait(60);

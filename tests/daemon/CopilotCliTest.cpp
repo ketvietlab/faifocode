@@ -293,7 +293,7 @@ class CopilotCliTest final : public QObject {
         const auto guidance = authenticationGuidance(
             {{{"message", "Authentication required"}}, "sensitive provider diagnostic", 1});
         QVERIFY(guidance.contains("copilot login"));
-        QVERIFY(guidance.contains("machine running the FaifoCode daemon"));
+        QVERIFY(guidance.contains("machine running the KetPlus daemon"));
         QVERIFY(!guidance.contains("sensitive provider diagnostic"));
     }
 
