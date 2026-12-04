@@ -4,6 +4,7 @@
 #include "runtime/ApprovalBroker.h"
 #include "runtime/SessionHost.h"
 #include "runtime/TeamWorktreeRemoval.h"
+#include "teams/TeamRules.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -97,6 +98,29 @@ void SessionHost::teamStorageCommand(const QJsonObject& request, CommandCallback
                                        : QJsonObject{{QStringLiteral("ok"), true},
                                                      {QStringLiteral("storage"), storage}});
                         });
+        return;
+    }
+    if (type == QStringLiteral("team.delete")) {
+        // T-10: as team.delete in teamCommand, fenced the same way, after the done tasks'
+        // worktrees were removed or kept.
+        if (const teams::Team* fenced = teams_->team(teamId)) {
+            if (const auto stale = teams::rules::fence(*fenced, type, payload)) {
+                QJsonObject refusal = refusedAnswer(*stale);
+                refusal.insert(QStringLiteral("team"), teams_->teamJson(*fenced));
+                done(refusal);
+                return;
+            }
+        }
+        teams_->removeWithWorktrees(
+            teamId, [teamId, done = std::move(done)](const std::optional<teams::TeamError>& error,
+                                                     const QJsonObject& worktrees) {
+                QJsonObject answer =
+                    error ? refusedAnswer(*error)
+                          : QJsonObject{{QStringLiteral("ok"), true},
+                                        {QStringLiteral("team_id"), QString::number(teamId)}};
+                answer.insert(QStringLiteral("worktrees"), worktrees);
+                done(answer);
+            });
         return;
     }
     if (type == QStringLiteral("team.worktree.cleanup")) {

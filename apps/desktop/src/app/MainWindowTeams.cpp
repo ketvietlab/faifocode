@@ -324,12 +324,27 @@ void MainWindow::deleteTeam(const QString& teamId) {
     auto* dialog = teamDeleteConfirmation(this, *team, members);
     connect(dialog, &ket::Dialog::accepted, this, [this, teamId, dialog, members] {
         const bool withConversations = deletesTeamConversations(dialog);
+        const bool withWorktrees = removesTeamWorktrees(dialog);
+        QJsonObject payload{{QStringLiteral("team_id"), teamId}};
+        if (withWorktrees)
+            payload.insert(QStringLiteral("remove_worktrees"), true);
         teams_->commands()->send(
             TeamCommands::key(teamId, QStringLiteral("delete")), {}, QStringLiteral("team.delete"),
-            {{QStringLiteral("team_id"), teamId}},
-            [this, withConversations, members](const QJsonObject&, const QString& error) {
+            payload,
+            [this, withConversations, withWorktrees, members](const QJsonObject& result,
+                                                              const QString& error) {
+                // T-10: the worktrees were removed or kept before the team was deleted, so
+                // they are reported also when the deletion failed.
+                if (withWorktrees) {
+                    const QString summary = teamWorktreesSummary(result);
+                    statusBar()->showMessage(
+                        error.isEmpty() ? summary : error + QLatin1Char(' ') + summary, 10000);
+                    if (auto* kept = teamKeptWorktrees(this, result))
+                        kept->open();
+                }
                 if (!error.isEmpty()) {
-                    statusBar()->showMessage(error, 7000);
+                    if (!withWorktrees)
+                        statusBar()->showMessage(error, 7000);
                     return;
                 }
                 // After the team is gone, so a deleted leader or reviewer does not pause it

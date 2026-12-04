@@ -92,11 +92,18 @@ teamMemberConversations(const QJsonObject& team,
 // Delete team… and Remove from team… ask first and say what stays. The caller connects
 // accepted() and opens it. Delete team… offers to delete the members' conversations too
 // (the "teamDeleteConversations" check box, off by default); it is unavailable while any of
-// them runs. Their worktrees stay either way.
+// them runs. When a done task records a worktree it also offers to remove the done tasks'
+// worktrees (T-10: "teamDeleteWorktrees", on by default).
 ket::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
                                     const TeamMemberConversations& members = {});
 // Whether the user ticked "Also delete its conversations" in a Delete team… dialog.
 [[nodiscard]] bool deletesTeamConversations(const ket::Dialog* dialog);
+// Whether "Also remove the worktrees of its merged tasks" is ticked in a Delete team… dialog.
+[[nodiscard]] bool removesTeamWorktrees(const ket::Dialog* dialog);
+// T-10: team.delete's answer with remove_worktrees in a line for the status bar, and a dialog
+// that names each worktree kept with its reason (null when none was kept).
+[[nodiscard]] QString teamWorktreesSummary(const QJsonObject& answer);
+ket::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer);
 ket::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
                                    const QString& memberName);
 

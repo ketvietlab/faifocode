@@ -605,6 +605,99 @@ class TeamStorageTest final : public QObject {
         QVERIFY(git(main, {"rev-parse", "--verify", "team/1/T-1"}) != "<failed>");
     }
 
+    // T-10: deleting a team with its worktrees removes each done task's worktree first, through
+    // the single removal and its checks, keeps the ones a check refuses with the reason, and
+    // deletes the team once the last one answered.
+    void aDeletedTeamTakesItsDoneWorktrees() {
+        const QString removable = taskWithWorktree("Cart");
+        const QString busy = taskWithWorktree("Search");
+        const QString shared = taskWithWorktree("Pay");
+        const QString open = taskWithWorktree("Docs", false);
+        const QString removablePath = get(removable).worktree;
+        const QString busyPath = get(busy).worktree;
+        const QString sharedPath = get(shared).worktree;
+        // The open task works in Pay's folder, so that folder holds work not merged yet.
+        QVERIFY(QDir(get(open).worktree).removeRecursively());
+        QVERIFY(QFile::link(sharedPath, get(open).worktree));
+        host_.runningIn.insert(busyPath, QStringLiteral("“dev2” is running a turn"));
+        host_.inFolder.insert(removablePath, {QStringLiteral("dev1")});
+        host_.holdAnswers = true;
+        std::optional<TeamError> error = TeamError{"unanswered", {}};
+        QJsonObject worktrees;
+        teams_->removeWithWorktrees(team_,
+                                    [&](const std::optional<TeamError>& e, const QJsonObject& w) {
+                                        error = e;
+                                        worktrees = w;
+                                    });
+        // The team is there while its worktree is removed.
+        QVERIFY(error && error->code == QStringLiteral("unanswered"));
+        QVERIFY(teams_->team(team_) != nullptr);
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(host_.removals.first().second, removablePath);
+        host_.answer();
+        QVERIFY2(!error, qPrintable(error ? error->message : QString()));
+        QVERIFY(teams_->team(team_) == nullptr);
+        QCOMPARE(worktrees.value("removed").toArray(), QJsonArray{removablePath});
+        QMap<QString, QString> kept;
+        for (const QJsonValue& row : worktrees.value("kept").toArray())
+            kept.insert(row.toObject().value("path").toString(),
+                        row.toObject().value("reason").toString());
+        QStringList expected{busyPath, sharedPath};
+        expected.sort();
+        QCOMPARE(kept.keys(), expected);
+        QVERIFY2(kept.value(busyPath).contains("running a turn"), qPrintable(kept.value(busyPath)));
+        QVERIFY2(kept.value(sharedPath).contains(open + " also works in it"),
+                 qPrintable(kept.value(sharedPath)));
+        QVERIFY(worktrees.value("notes").toArray().isEmpty());
+        // Only the clean one was asked of the host; the idle developer in it moved home.
+        QCOMPARE(host_.removals.size(), 1);
+        QVERIFY(!QFileInfo(removablePath).exists());
+        QVERIFY(QFileInfo(busyPath).isDir());
+        QVERIFY(QFileInfo(sharedPath).isDir());
+        QCOMPARE(host_.pointed.value("dev1"), host_.repository);
+    }
+
+    // T-10: a worktree git refuses stays, and the team is deleted all the same; without a done
+    // worktree the team goes at once; an unknown team changes nothing.
+    void aKeptWorktreeDoesNotKeepTheTeam() {
+        const QString failing = taskWithWorktree("Cart");
+        const QString path = get(failing).worktree;
+        host_.removalError =
+            QStringLiteral("The worktree has commits that are on no remote branch.");
+        std::optional<TeamError> error = TeamError{"unanswered", {}};
+        QJsonObject worktrees;
+        const auto answer = [&](const std::optional<TeamError>& e, const QJsonObject& w) {
+            error = e;
+            worktrees = w;
+        };
+        teams_->removeWithWorktrees(team_, answer);
+        QVERIFY(!error);
+        QVERIFY(teams_->team(team_) == nullptr);
+        QVERIFY(worktrees.value("removed").toArray().isEmpty());
+        const QJsonArray kept = worktrees.value("kept").toArray();
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(kept.first().toObject().value("path").toString(), path);
+        QCOMPARE(kept.first().toObject().value("reason").toString(), host_.removalError);
+        QVERIFY(QFileInfo(path).isDir());
+
+        teams_->removeWithWorktrees(team_, answer);
+        QVERIFY(error && error->code == QStringLiteral("team_not_found"));
+        QCOMPARE(host_.removals.size(), 1);
+
+        Team made = standardTeam();
+        made.repository = host_.repository;
+        made.name = QStringLiteral("Second");
+        team_ = teams_->create(made, "user").teamId;
+        QVERIFY(team_ > 0);
+        (void)taskWithWorktree("Open", false);
+        teams_->removeWithWorktrees(team_, answer);
+        QVERIFY(!error);
+        QVERIFY(teams_->team(team_) == nullptr);
+        QVERIFY(worktrees.value("removed").toArray().isEmpty());
+        QVERIFY(worktrees.value("kept").toArray().isEmpty());
+        QCOMPARE(host_.removals.size(), 1);
+    }
+
     // Criterion 5: the daemon serves the commands only to the desktop user. An agent has no
     // tool for them, and neither its own channel nor another client reaches them.
     void anAgentCannotRemoveAWorktree() {
@@ -662,6 +755,15 @@ class TeamStorageTest final : public QObject {
             "desktop-test", [&](const QJsonObject& result) { reply = result; });
         QTRY_VERIFY(!reply.isEmpty());
         QCOMPARE(reply.value("error_code").toString(), QStringLiteral("team_not_found"));
+        // T-10: a team deleted with its worktrees is answered once they were removed, with what
+        // was removed and kept even when refused.
+        reply = {};
+        fixture.host->handleCommandDeferred(
+            agent_test::request("team.delete", {{"team_id", "1"}, {"remove_worktrees", true}}),
+            "desktop-test", [&](const QJsonObject& result) { reply = result; });
+        QTRY_VERIFY(!reply.isEmpty());
+        QCOMPARE(reply.value("error_code").toString(), QStringLiteral("team_not_found"));
+        QVERIFY(reply.value("worktrees").isObject());
     }
 
     // T-23: a desktop learns the background cleanup from the daemon's features.
