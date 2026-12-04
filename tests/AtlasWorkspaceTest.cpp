@@ -273,12 +273,14 @@ class AtlasWorkspaceTest final : public QObject {
         window.show();
         auto* bar = window.findChild<ketplus::ActivityBar*>();
         QVERIFY(bar);
+        // The mock's places, 35 px lower since the 44 px top band (window buttons and the
+        // sidebar toggle) sits above the brand.
         const QList<QPair<QString, int>> landmarks = {
-            {QStringLiteral("agentWorkspaceActivityButton"), 94},
-            {QStringLiteral("explorerActivityButton"), 130},
-            {QStringLiteral("sourceControlActivityButton"), 166},
-            {QStringLiteral("remoteActivityButton"), 202},
-            {QStringLiteral("productMachineSelect"), 251},
+            {QStringLiteral("agentWorkspaceActivityButton"), 129},
+            {QStringLiteral("explorerActivityButton"), 165},
+            {QStringLiteral("sourceControlActivityButton"), 201},
+            {QStringLiteral("remoteActivityButton"), 237},
+            {QStringLiteral("productMachineSelect"), 286},
         };
         for (const auto& [name, mockY] : landmarks) {
             auto* control = bar->findChild<QWidget*>(name);
