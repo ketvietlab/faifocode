@@ -13,7 +13,6 @@ void MainWindow::setCompactConversationWindow(const bool enabled) {
         normalConversationGeometry_ = saveGeometry();
         normalConversationMinimum_ = minimumSize();
         normalConversationSize_ = size();
-        compactSidebarVisible_ = activityBar_->isVisible();
         compactStatusVisible_ = statusBar()->isVisible();
         compactDetailsVisible_ = agentDetailPane_ && agentDetailPane_->isVisible();
         if (isFullScreen())
@@ -24,7 +23,7 @@ void MainWindow::setCompactConversationWindow(const bool enabled) {
         if (!agentWorkspaceMode_)
             setAgentWorkspaceVisible(true);
         compactConversationWindow_ = true;
-        activityBar_->hide();
+        applySidebarVisibility();
         statusBar()->hide();
         if (agentDetailPane_)
             agentDetailPane_->hide();
@@ -35,7 +34,7 @@ void MainWindow::setCompactConversationWindow(const bool enabled) {
     } else {
         compactConversationWindow_ = false;
         setMinimumSize(normalConversationMinimum_);
-        activityBar_->setVisible(compactSidebarVisible_);
+        applySidebarVisibility();
         statusBar()->setVisible(compactStatusVisible_);
         if (agentDetailPane_)
             agentDetailPane_->setVisible(compactDetailsVisible_);

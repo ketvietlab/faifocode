@@ -321,7 +321,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
-  window geometry. The repository/worktree picker follows the mock: it lists
+  window geometry. The macOS window has no title bar: the window buttons sit in the
+  sidebar's top band, followed by the sidebar toggle (View > Hide Sidebar, ⌃⌘S), as in
+  the Qt mock. The repository/worktree picker follows the mock: it lists
   another repository before switching (ADR 0105). Native acceptance and release
   remain deferred.
 

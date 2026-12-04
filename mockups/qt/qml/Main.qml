@@ -204,11 +204,13 @@ Basic.ApplicationWindow {
     // which stays in place either way (View > Hide Sidebar, ⌃⌘S).
     property bool sidebarOpen: true
     readonly property real titleBandHeight: Math.max(Mock.titleBand, FaifoTheme.px(44, FaifoTheme.zoom))
+    // In full screen macOS hides the window buttons, and the toggle takes their place.
+    readonly property real windowButtonsRight: visibility === Window.FullScreen ? 0 : Mock.windowButtonsRight
     // Where what sits at the top left ends when the sidebar is hidden (the window buttons and
     // the toggle): the conversation header and the band over other screens start after it.
     readonly property real titleInset: sidebar.visible ? 0
         : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width
-        : Mock.windowButtonsRight
+        : windowButtonsRight
     // Below 1600 points the sidebars give up 15% to the content; from 1600 the conversation
     // beside Editor and Git takes 20% more (WorkspaceScreen.preferredChat).
     readonly property bool wide: width >= 1600
@@ -731,12 +733,12 @@ Basic.ApplicationWindow {
     }
 
     // The sidebar toggle, after the window buttons in the top band (Mock.titleBand), or at the
-    // top left without them. It stays put when the sidebar hides, as the system's sidebar
+    // top left without them (and in full screen, which hides them). It stays put when the sidebar hides, as the system's sidebar
     // apps keep theirs.
     FaifoIconButton {
         id: sidebarToggle
         objectName: "sidebarToggle"
-        x: Mock.windowButtonsRight > 0 ? Mock.windowButtonsRight + FaifoTheme.px(10, FaifoTheme.zoom)
+        x: app.windowButtonsRight > 0 ? app.windowButtonsRight + FaifoTheme.px(10, FaifoTheme.zoom)
                                        : FaifoTheme.px(8, FaifoTheme.zoom)
         y: Math.round((app.titleBandHeight - height) / 2)
         visible: app.screen !== "mobile-picker" && !app.compact

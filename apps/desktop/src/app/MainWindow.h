@@ -60,6 +60,7 @@ class SymbolIndex;
 class AgentWorktreeCreator;
 class AgentSessionManager;
 class AgentWorkspaceView;
+class TitleBand;
 class FindReplaceBar;
 class MachineComposition;
 class ExplorerPanel;
@@ -226,6 +227,14 @@ class MainWindow final : public QMainWindow {
     void setFullScreen(bool fullScreen);
     void setDistractionFree(bool enabled);
     void setCompactConversationWindow(bool enabled);
+    // MainWindowChrome.cpp: the window without a title bar on macOS, and the sidebar toggle.
+    void setupWindowChrome();
+    void setSidebarOpen(bool open);
+    // Shows or hides the sidebar, the band over the screens and the header's room for the
+    // window buttons from the sidebar toggle, the compact window and distraction-free mode.
+    void applySidebarVisibility();
+    [[nodiscard]] bool sidebarShown() const;
+    void titleBandRequested(const QString& action);
     SearchPanel* ensureSearchPanel();
     void setSearchPanelVisible(bool visible);
     void hideSearchPanel();
@@ -543,10 +552,15 @@ class MainWindow final : public QMainWindow {
     QByteArray normalConversationGeometry_;
     QSize normalConversationMinimum_;
     QSize normalConversationSize_;
-    bool compactSidebarVisible_{true};
     bool compactStatusVisible_{false};
     bool compactDetailsVisible_{false};
     QAction* compactConversationAction_{nullptr};
+    // View > Hide Sidebar (⌃⌘S) and the toggle after the window buttons.
+    QAction* sidebarAction_{nullptr};
+    bool sidebarOpen_{true};
+    // With the sidebar hidden, the band over every screen but the conversation, whose header
+    // stands in for the title bar.
+    TitleBand* productBand_{nullptr};
     // Diffs requested while the agent workspace is shown. Its status bar is hidden, so a
     // file with no uncommitted changes opens instead of reporting that nowhere visible.
     QSet<QString> agentDiffRequests_;

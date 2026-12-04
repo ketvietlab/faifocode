@@ -11,7 +11,8 @@
 class QButtonGroup;
 namespace ketplus {
 class BrandLockup;
-}
+class TitleBand;
+} // namespace ketplus
 class QComboBox;
 class QLabel;
 class QMenu;
@@ -52,6 +53,8 @@ class ActivityBar final : public QWidget {
     void setSourceControlCount(int count);
     void setRepositories(const QVector<SidebarRepository>& repositories);
     [[nodiscard]] SidebarRepositoryList* repositoryList() const { return repositoryList_; }
+    // The top band, which holds the sidebar toggle.
+    [[nodiscard]] TitleBand* titleBand() const { return titleBand_; }
     void setMachines(const QStringList& machineIds, const QStringList& names,
                      const QString& selectedId);
     // A remote machine is picked: no Add repository, and a notice while it lists none.
@@ -96,6 +99,7 @@ class ActivityBar final : public QWidget {
     QButtonGroup* group_{nullptr};
     SidebarFilterField* repositoryFilter_{nullptr};
     BrandLockup* brandLockup_{nullptr};
+    TitleBand* titleBand_{nullptr};
     faifo::NavItem* explorerButton_{nullptr};
     faifo::NavItem* sourceControlButton_{nullptr};
     faifo::NavItem* agentButton_{nullptr};

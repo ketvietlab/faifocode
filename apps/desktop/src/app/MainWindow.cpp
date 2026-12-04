@@ -27,6 +27,7 @@
 #include "ui/FindReplaceBar.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
+#include "ui/TitleBand.h"
 #include "update/AppUpdater.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
@@ -148,12 +149,17 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     auto* productLayout = new QVBoxLayout(productSurface);
     productLayout->setContentsMargins(0, 0, 0, 0);
     productLayout->setSpacing(0);
+    productBand_ = new TitleBand(TitleBand::Surface::Page, productSurface);
+    productBand_->setObjectName(QStringLiteral("productTitleBand"));
+    productBand_->hide();
+    productLayout->addWidget(productBand_);
     productLayout->addWidget(mainSplit_, 1);
     shellLayout->addWidget(productSurface, 1);
     setCentralWidget(central);
 
     git_ = new GitService(this);
     createActions();
+    setupWindowChrome();
     activityBar_->applyPalette(theme_.palette(), theme_.interfaceZoomPercent());
     connect(activityBar_, &ActivityBar::repositoryRequested, this, &MainWindow::chooseFolder);
     connect(activityBar_, &ActivityBar::machineRequested, this, &MainWindow::selectMachine);
@@ -257,8 +263,9 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     });
     statusBar()->setSizeGripEnabled(false);
     statusBar()->setContentsMargins(activityBar_->width(), 0, 0, 0);
-    connect(activityBar_, &ActivityBar::sidebarWidthChanged, this,
-            [this](const int width) { statusBar()->setContentsMargins(width, 0, 0, 0); });
+    connect(activityBar_, &ActivityBar::sidebarWidthChanged, this, [this](const int width) {
+        statusBar()->setContentsMargins(sidebarShown() ? width : 0, 0, 0, 0);
+    });
     statusBar()->showMessage(QStringLiteral("Ready"));
     gitButton_->setProperty("kvRole", QStringLiteral("statusGit"));
     gitButton_->setPopupMode(QToolButton::InstantPopup);
@@ -550,13 +557,11 @@ void MainWindow::setShellMode(const ActivityBar::Mode mode) {
     if (mode != ActivityBar::Mode::Settings)
         hideUtilityWorkspaces();
     activityBar_->setMode(mode);
-    activityBar_->show();
     // Search keeps the editor on screen, so its encoding/EOL/language controls stay reachable.
     const bool explorerStatus =
         mode == ActivityBar::Mode::Explorer || mode == ActivityBar::Mode::Search;
     statusBar()->setVisible(explorerStatus);
-    if (explorerStatus)
-        statusBar()->setContentsMargins(activityBar_->width(), 0, 0, 0);
+    applySidebarVisibility();
 }
 
 bool MainWindow::restoreLastWorkspace() {

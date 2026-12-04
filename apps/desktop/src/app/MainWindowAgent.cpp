@@ -179,6 +179,8 @@ void MainWindow::ensureAgentWorkspace() {
         });
     connect(agentWorkspace_, &AgentWorkspaceView::compactWindowRequested, this,
             [this] { setCompactConversationWindow(!compactConversationWindow_); });
+    connect(agentWorkspace_, &AgentWorkspaceView::titleBandRequested, this,
+            &MainWindow::titleBandRequested);
     connect(agentWorkspace_, &AgentWorkspaceView::executionWorktreeRequested, this, [this] {
         const auto path = agentWorkspace_->activePath();
         const auto conversation = agentManager_->activeConversationId(path);
@@ -780,6 +782,7 @@ void MainWindow::setAgentWorkspaceVisible(const bool visible) {
         const QSignalBlocker blocker(agentWorkspaceAction_);
         agentWorkspaceAction_->setChecked(false);
         updateAgentDetailTabs();
+        applySidebarVisibility();
         return;
     }
 

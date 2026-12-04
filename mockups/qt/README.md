@@ -183,8 +183,8 @@ and back after launch and prints the button frames to stderr. The sidebar has no
 Connections, Files & Editor or Source Control entries. Captures (`--screenshot`) leave out the
 window buttons, which the system draws. Older Qt and KétPlus keep the system title bar.
 
-The sidebar toggle sits after the window buttons (at the top left without them) and stays there
-when the sidebar hides, as in the system's sidebar apps; View › Hide Sidebar and ⌃⌘S do the same.
+The sidebar toggle sits after the window buttons (at the top left without them, and in full screen,
+where macOS hides them) and stays there when the sidebar hides, as in the system's sidebar apps; View › Hide Sidebar and ⌃⌘S do the same.
 The window buttons' right edge comes from AppKit (`macWindowButtonsRight`), and the sidebar never
 narrows so far that its switch runs under the toggle. With the sidebar hidden, the conversation
 header starts after the toggle, and the other screens get a band of the header's height above
