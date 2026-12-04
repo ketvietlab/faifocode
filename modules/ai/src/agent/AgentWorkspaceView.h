@@ -528,7 +528,6 @@ class AgentWorkspaceView final : public QWidget {
             emit teamRolesChanged();
         }
     }
-    Q_INVOKABLE void requestTeam(const QString& teamId) { emit teamRequested(teamId); }
     // #468: a team block's Open T-n. The task is of the open conversation's team, or else of
     // the member team named in the block.
     Q_INVOKABLE void requestTeamTask(const QString& teamName, const QString& taskId);
@@ -628,7 +627,6 @@ class AgentWorkspaceView final : public QWidget {
 
   signals:
     void teamRolesChanged();
-    void teamRequested(const QString& teamId);
     void teamTaskRequested(const QString& teamId, const QString& taskId);
     void activityGroupRequested(const QString& scope, const QString& key, bool expanded);
     void historyStateChanged();
