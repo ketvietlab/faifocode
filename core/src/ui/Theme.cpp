@@ -425,7 +425,7 @@ QPushButton:focus, QToolButton:focus, QComboBox:focus, QLineEdit:focus, QSpinBox
 }
 
 /* faifo::TextField draws its own field and leading icon from the kit recipe. */
-ket--TextField, ket--TextField:hover, ket--TextField:focus {
+faifo--TextField, faifo--TextField:hover, faifo--TextField:focus {
     min-height: 0;
     padding: 0;
     border: 0;
