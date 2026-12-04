@@ -11,6 +11,7 @@
 #include <QAction>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -21,7 +22,9 @@ namespace {
 // Where a widget's left edge sits in its window.
 int windowX(const QWidget* widget) { return widget->mapTo(widget->window(), QPoint()).x(); }
 
-int toggleLeft() { return qRound(TitleBand::toggleLeft(faifo::Appearance::instance().zoom())); }
+int toggleLeft(const qreal buttonsRight = TitleBand::windowButtonsRight()) {
+    return qRound(TitleBand::toggleLeft(faifo::Appearance::instance().zoom(), buttonsRight));
+}
 
 QAction* sidebarAction(const MainWindow& window) {
     return window.findChild<QAction*>(QStringLiteral("toggleSidebarAction"));
@@ -125,6 +128,43 @@ class WindowChromeTest final : public QObject {
         QVERIFY(window.findChild<ActivityBar*>()->isVisible());
         QTRY_VERIFY(!toggle->isVisible());
         QTRY_COMPARE(header->property("contentStart").toReal(), px(16));
+    }
+
+    // In full screen macOS hides the window buttons: the toggle takes their place, in the bands
+    // and the conversation header, and goes back after them on the way out.
+    void fullScreenMovesTheToggleToTheStart() {
+        // Offscreen has no title bar to take away; stand in for the buttons a Mac would show.
+        const qreal systemButtons = TitleBand::windowButtonsRight();
+        TitleBand::setWindowButtonsRight(68);
+        const auto restore =
+            qScopeGuard([systemButtons] { TitleBand::setWindowButtonsRight(systemButtons); });
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* sidebarToggle = window.findChild<ActivityBar*>()->titleBand()->sidebarToggle();
+        QTRY_COMPARE(windowX(sidebarToggle), toggleLeft(68));
+
+        window.showFullScreen();
+        QTRY_VERIFY(window.isFullScreen());
+        QTRY_COMPARE(windowX(sidebarToggle), toggleLeft(0));
+        sidebarAction(window)->trigger();
+        auto* productBand = window.findChild<TitleBand*>(QStringLiteral("productTitleBand"));
+        QTRY_VERIFY(productBand->isVisible());
+        QTRY_COMPARE(windowX(productBand->sidebarToggle()), toggleLeft(0));
+
+        window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"))->click();
+        QTRY_VERIFY(headerItem(window, "headerSidebarToggle"));
+        auto* toggle = headerItem(window, "headerSidebarToggle");
+        QTRY_VERIFY(toggle->isVisible());
+        QTRY_COMPARE(qRound(toggle->x()), toggleLeft(0));
+
+        window.showNormal();
+        QTRY_VERIFY(!window.isFullScreen());
+        QTRY_COMPARE(qRound(toggle->x()), toggleLeft(68));
+        sidebarAction(window)->trigger();
+        QTRY_COMPARE(windowX(sidebarToggle), toggleLeft(68));
     }
 
     void compactWindowHasNoToggle() {

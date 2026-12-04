@@ -550,8 +550,8 @@ On macOS (Qt 6.9 or later) the Pro window has no title bar, as in the Qt mock:
 over every screen but the conversation, whose header takes its place
 (`AgentWorkspaceView.titleBand`). Dragging a band's or the header's empty space moves the
 window; a double-click does the System Settings title bar action. The sidebar toggle sits
-after the window buttons (at the top left elsewhere) in whichever of them shows, so it
-stays put; View > Hide Sidebar and ⌃⌘S do the same (`MainWindowChrome.cpp`, remembered
+after the window buttons (at the top left elsewhere, and in full screen, where macOS hides
+the buttons) in whichever of them shows, so it stays put; View > Hide Sidebar and ⌃⌘S do the same (`MainWindowChrome.cpp`, remembered
 as `sidebar/open`). The compact window and distraction-free mode hide the sidebar without
 a toggle; the compact header then starts after the window buttons.
 

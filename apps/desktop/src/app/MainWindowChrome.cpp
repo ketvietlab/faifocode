@@ -47,10 +47,14 @@ void MainWindow::applySidebarVisibility() {
     // The compact window and distraction-free mode hide the sidebar on their own; the toggle
     // has nothing to show there.
     const bool toggleAvailable = !compactConversationWindow_ && !distractionFree_;
+    // In full screen macOS hides the window buttons, and the toggle moves to where they were.
+    const bool buttonsShown = !isFullScreen();
     activityBar_->setVisible(shown);
     activityBar_->titleBand()->setSidebarOpen(sidebarOpen_);
+    activityBar_->titleBand()->setWindowButtonsShown(buttonsShown);
     if (productBand_ != nullptr) {
         productBand_->setSidebarOpen(sidebarOpen_);
+        productBand_->setWindowButtonsShown(buttonsShown);
         productBand_->setVisible(!shown && toggleAvailable && !agentWorkspaceMode_);
     }
     if (sidebarAction_ != nullptr) {
@@ -62,11 +66,12 @@ void MainWindow::applySidebarVisibility() {
     // buttons, and its header draws the toggle after them.
     if (agentWorkspace_ != nullptr) {
         const qreal buttonsRight = TitleBand::windowButtonsRight();
-        agentWorkspace_->setTitleBand({{QStringLiteral("leading"), !shown},
-                                       {QStringLiteral("buttonsRight"), buttonsRight},
-                                       {QStringLiteral("toggle"), toggleAvailable},
-                                       {QStringLiteral("sidebarOpen"), sidebarOpen_},
-                                       {QStringLiteral("movable"), buttonsRight > 0}});
+        agentWorkspace_->setTitleBand(
+            {{QStringLiteral("leading"), !shown},
+             {QStringLiteral("buttonsRight"), buttonsShown ? buttonsRight : 0},
+             {QStringLiteral("toggle"), toggleAvailable},
+             {QStringLiteral("sidebarOpen"), sidebarOpen_},
+             {QStringLiteral("movable"), buttonsRight > 0}});
     }
 }
 

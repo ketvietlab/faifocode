@@ -28,9 +28,16 @@ int TitleBand::bandHeight(const qreal zoom) {
     return buttonsRight > 0 ? qMax(kHeight, scaled) : scaled;
 }
 
-qreal TitleBand::toggleLeft(const qreal zoom) {
+qreal TitleBand::toggleLeft(const qreal zoom, const qreal buttonsRight) {
     return buttonsRight > 0 ? buttonsRight + faifo::Appearance::scale(10, zoom)
                             : faifo::Appearance::scale(8, zoom);
+}
+
+void TitleBand::setWindowButtonsShown(const bool shown) {
+    if (shown == buttonsShown_)
+        return;
+    buttonsShown_ = shown;
+    relayout();
 }
 
 TitleBand::TitleBand(const Surface surface, QWidget* parent)
@@ -55,7 +62,8 @@ void TitleBand::relayout() {
     toggle_->resize(toggle_->sizeHint());
     // The toggle keeps its place in the window, wherever the band starts.
     const int origin = window() == this ? 0 : mapTo(window(), QPoint()).x();
-    toggle_->move(qRound(toggleLeft(zoom)) - origin, (height() - toggle_->height()) / 2);
+    toggle_->move(qRound(toggleLeft(zoom, buttonsShown_ ? buttonsRight : 0)) - origin,
+                  (height() - toggle_->height()) / 2);
 }
 
 void TitleBand::paintEvent(QPaintEvent*) {

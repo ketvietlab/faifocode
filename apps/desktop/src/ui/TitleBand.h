@@ -28,9 +28,14 @@ class TitleBand final : public QWidget {
     // keeps its title bar. Set once by the main window before it shows.
     static void setWindowButtonsRight(qreal points);
     [[nodiscard]] static qreal windowButtonsRight();
-    // The band's height and the toggle's left edge (from the window's) at an interface zoom.
+    // The band's height at an interface zoom, and the toggle's left edge (from the window's)
+    // after window buttons that end at `buttonsRight` (0: none shown).
     [[nodiscard]] static int bandHeight(qreal zoom);
-    [[nodiscard]] static qreal toggleLeft(qreal zoom);
+    [[nodiscard]] static qreal toggleLeft(qreal zoom, qreal buttonsRight);
+
+    // False in full screen, where macOS hides the window buttons: the toggle then takes their
+    // place at the start of the band.
+    void setWindowButtonsShown(bool shown);
 
     [[nodiscard]] faifo::IconButton* sidebarToggle() const { return toggle_; }
     // Names the toggle for what a click does.
@@ -54,6 +59,7 @@ class TitleBand final : public QWidget {
 
     Surface surface_;
     faifo::IconButton* toggle_{nullptr};
+    bool buttonsShown_{true};
     QPoint pressed_;
     bool pressing_{false};
 };

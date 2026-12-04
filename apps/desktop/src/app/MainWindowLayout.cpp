@@ -226,6 +226,8 @@ void MainWindow::changeEvent(QEvent* event) {
     if (!isFullScreen() && distractionFree_) {
         setDistractionFree(false);
     }
+    // The window buttons hide in full screen; the sidebar toggle takes their place.
+    applySidebarVisibility();
 }
 
 } // namespace ketplus
