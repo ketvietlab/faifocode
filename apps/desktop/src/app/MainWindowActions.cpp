@@ -419,6 +419,7 @@ void MainWindow::createActions() {
 
     gitMenu_ = menuBar()->addMenu(QStringLiteral("&Git"));
     sourceControlAction_ = gitMenu_->addAction(QStringLiteral("Source Control"));
+    sourceControlAction_->setObjectName(QStringLiteral("sourceControlAction"));
     sourceControlAction_->setCheckable(true);
     sourceControlAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+G")));
     connect(sourceControlAction_, &QAction::toggled, this, [this](const bool checked) {
@@ -454,6 +455,7 @@ void MainWindow::createActions() {
     connect(sidebarAction_, &QAction::triggered, this, [this] { setSidebarOpen(!sidebarOpen_); });
     viewMenu->addSeparator();
     explorerAction_ = viewMenu->addAction(QStringLiteral("Explorer"));
+    explorerAction_->setObjectName(QStringLiteral("explorerAction"));
     explorerAction_->setCheckable(true);
     explorerAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+B")));
     connect(explorerAction_, &QAction::toggled, this, &MainWindow::setExplorerVisible);
@@ -481,6 +483,7 @@ void MainWindow::createActions() {
     installConversationViewActions(viewMenu);
 
     remoteControlAction_ = viewMenu->addAction(QStringLiteral("Connections"));
+    remoteControlAction_->setObjectName(QStringLiteral("connectionsAction"));
     remoteControlAction_->setCheckable(true);
     remoteControlAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+R")));
     connect(remoteControlAction_, &QAction::toggled, this, [this](const bool checked) {
@@ -492,6 +495,7 @@ void MainWindow::createActions() {
     });
 
     auto* focusExplorerAction = viewMenu->addAction(QStringLiteral("Focus Explorer"));
+    focusExplorerAction->setObjectName(QStringLiteral("focusExplorerAction"));
     focusExplorerAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
     connect(focusExplorerAction, &QAction::triggered, this, &MainWindow::focusExplorer);
 

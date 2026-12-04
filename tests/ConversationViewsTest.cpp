@@ -7,8 +7,8 @@
 #include "workspace/ExplorerPanel.h"
 
 #include "FaifoAppearance.h"
+#include "SidebarDestinations.h"
 
-#include <QAbstractButton>
 #include <QAction>
 #include <QFile>
 #include <QGuiApplication>
@@ -166,7 +166,7 @@ class ConversationViewsTest final : public QObject {
         window.openFolder(repository_.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"))->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* view = window.findChild<AgentWorkspaceView*>();
         QVERIFY(view);
         auto* split = qobject_cast<QSplitter*>(view->parentWidget());

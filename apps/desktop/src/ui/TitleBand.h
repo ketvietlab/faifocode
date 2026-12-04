@@ -40,9 +40,17 @@ class TitleBand final : public QWidget {
     [[nodiscard]] faifo::IconButton* sidebarToggle() const { return toggle_; }
     // Names the toggle for what a click does.
     void setSidebarOpen(bool open);
+    // Where the toggle ends, in pixels from the window's left edge.
+    [[nodiscard]] qreal toggleRight() const;
+
+    // Places `widget` at the band's right, `margin` points (at 100% zoom) from its edge, centred
+    // in its height at its size hint.
+    void setTrailing(QWidget* widget, int margin);
 
   signals:
     void sidebarToggleClicked();
+    // The toggle moved within the window: the window buttons were hidden or shown again.
+    void toggleMoved();
 
   protected:
     void paintEvent(QPaintEvent* event) override;
@@ -59,6 +67,8 @@ class TitleBand final : public QWidget {
 
     Surface surface_;
     faifo::IconButton* toggle_{nullptr};
+    QWidget* trailing_{nullptr};
+    int trailingMargin_{0};
     bool buttonsShown_{true};
     QPoint pressed_;
     bool pressing_{false};

@@ -21,7 +21,7 @@ include(FetchContent)
 set(FAIFOQT_BUILD_WIDGETS ON CACHE BOOL "" FORCE)
 FetchContent_Declare(faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG 4d9b0f1f714f1a6c8a6fc05fc77d0170fdcec099 # Same revision as core/cmake/Dependencies.cmake
+    GIT_TAG 24a52a853420f498bcbdda6ab5a1f05e80c3c5d3 # Same revision as core/cmake/Dependencies.cmake
 )
 FetchContent_MakeAvailable(faifoqt)
 

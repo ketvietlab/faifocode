@@ -1,4 +1,5 @@
 #include "FaifoDialog.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -44,7 +45,7 @@ class WorktreePickerTest : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(first);
         window.show();
-        window.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         QVERIFY(agent);
         const auto before = agent->activePath();
@@ -78,7 +79,7 @@ class WorktreePickerTest : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(a);
         window.show();
-        window.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         auto* manager = window.findChild<ketplus::AgentSessionManager*>();
         auto* server = manager->findChild<ketplus::CodexAppServer*>();
@@ -161,7 +162,7 @@ class WorktreePickerTest : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(first);
         window.show();
-        window.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         auto* service = window.findChild<ketplus::GitService*>();
         QVERIFY(agent && service);

@@ -8,7 +8,6 @@
 #include <QVector>
 #include <QWidget>
 
-class QButtonGroup;
 namespace ketplus {
 class BrandLockup;
 class TitleBand;
@@ -19,7 +18,7 @@ class QMenu;
 class QResizeEvent;
 class QToolButton;
 namespace faifo {
-class NavItem;
+class SegmentedControl;
 class UpdatePill;
 class Banner;
 } // namespace faifo
@@ -41,6 +40,10 @@ class ActivityBar final : public QWidget {
     static constexpr int kWidth = 240;
     static constexpr int kMinWidth = 180;
     static constexpr int kMaxWidth = 360;
+    // Below this window width, in points, the sidebar gives up 15% to the content (the mock's
+    // 1600 pt breakpoint): 240 becomes 204.
+    static constexpr int kWideWindow = 1600;
+    static constexpr qreal kNarrowFactor = 0.85;
 
     explicit ActivityBar(QWidget* parent = nullptr);
 
@@ -49,12 +52,14 @@ class ActivityBar final : public QWidget {
     void setSidebarWidth(int width);
     // Unscaled (Medium) width, persisted as `sidebar/width`.
     [[nodiscard]] int sidebarWidth() const noexcept { return sidebarWidth_; }
-    void setSourceControlAvailable(bool available);
-    void setSourceControlCount(int count);
+    // The share of the persisted width shown at this window width: 1, or kNarrowFactor below
+    // kWideWindow.
+    [[nodiscard]] qreal widthFactor() const noexcept { return narrow_ ? kNarrowFactor : 1.0; }
     void setRepositories(const QVector<SidebarRepository>& repositories);
     [[nodiscard]] SidebarRepositoryList* repositoryList() const { return repositoryList_; }
-    // The top band, which holds the sidebar toggle.
+    // The top band, which holds the sidebar toggle and the Agent Workspace | Connections switch.
     [[nodiscard]] TitleBand* titleBand() const { return titleBand_; }
+    [[nodiscard]] faifo::SegmentedControl* destinationSwitch() const { return destinationSwitch_; }
     void setMachines(const QStringList& machineIds, const QStringList& names,
                      const QString& selectedId);
     // A remote machine is picked: no Add repository, and a notice while it lists none.
@@ -87,23 +92,22 @@ class ActivityBar final : public QWidget {
 
   protected:
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
     void refreshMachineNotice();
     void syncShownWidth();
+    // Shows the persisted width at the zoom and window width, never so narrow that the switch
+    // runs under the sidebar toggle.
+    void refreshWidth();
     void refreshIdentityText();
-    faifo::NavItem* addModeButton(const QByteArray& svgBody, const QString& label, Mode mode);
     void refreshIcons();
 
-    QButtonGroup* group_{nullptr};
     SidebarFilterField* repositoryFilter_{nullptr};
     BrandLockup* brandLockup_{nullptr};
     TitleBand* titleBand_{nullptr};
-    faifo::NavItem* explorerButton_{nullptr};
-    faifo::NavItem* sourceControlButton_{nullptr};
-    faifo::NavItem* agentButton_{nullptr};
-    faifo::NavItem* remoteButton_{nullptr};
+    faifo::SegmentedControl* destinationSwitch_{nullptr};
     QWidget* storageNotice_{nullptr};
     faifo::Banner* storageBanner_{nullptr};
     SidebarRepositoryList* repositoryList_{nullptr};
@@ -122,9 +126,9 @@ class ActivityBar final : public QWidget {
     QWidget* resizeHandle_{nullptr};
     int sidebarWidth_{kWidth};
     int shownWidth_{0};
+    bool narrow_{false};
     QString iconMainColor_;
     QString iconMutedColor_;
-    QString iconDisabledColor_;
     QString iconAccentColor_;
     QString iconPositiveColor_;
     QString iconWarningColor_;

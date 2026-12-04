@@ -38,6 +38,22 @@ void TitleBand::setWindowButtonsShown(const bool shown) {
         return;
     buttonsShown_ = shown;
     relayout();
+    emit toggleMoved();
+}
+
+qreal TitleBand::toggleRight() const {
+    return toggleLeft(faifo::Appearance::instance().zoom(), buttonsShown_ ? buttonsRight : 0) +
+           toggle_->sizeHint().width();
+}
+
+void TitleBand::setTrailing(QWidget* widget, const int margin) {
+    trailing_ = widget;
+    trailingMargin_ = margin;
+    if (widget != nullptr) {
+        widget->setParent(this);
+        widget->show();
+    }
+    relayout();
 }
 
 TitleBand::TitleBand(const Surface surface, QWidget* parent)
@@ -64,6 +80,12 @@ void TitleBand::relayout() {
     const int origin = window() == this ? 0 : mapTo(window(), QPoint()).x();
     toggle_->move(qRound(toggleLeft(zoom, buttonsShown_ ? buttonsRight : 0)) - origin,
                   (height() - toggle_->height()) / 2);
+    if (trailing_ != nullptr) {
+        trailing_->resize(trailing_->sizeHint());
+        trailing_->move(width() - qRound(faifo::Appearance::scale(trailingMargin_, zoom)) -
+                            trailing_->width(),
+                        (height() - trailing_->height()) / 2);
+    }
 }
 
 void TitleBand::paintEvent(QPaintEvent*) {
