@@ -154,7 +154,8 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     auto* brand = new QWidget(this);
     brand->setObjectName(QStringLiteral("productBrand"));
     brand->setProperty("kvRole", QStringLiteral("productBrand"));
-    chrome_geometry::fixedHeight(brand, 42); // the mock: 4 above the 24 px mark, 14 below
+    // The mock: 4 above the lockup and 14 below, at the lockup's own height at every zoom.
+    brand->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto* brandLayout = new QHBoxLayout(brand);
     chrome_geometry::margins(brandLayout, 4, 4, 2, 14);
     chrome_geometry::spacing(brandLayout, 6);
