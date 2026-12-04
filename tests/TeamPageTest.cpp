@@ -3,8 +3,10 @@
 // Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamPage.h"
 #include "KetAppearance.h"
+#include "KetBadge.h"
 #include "KetBanner.h"
 #include "KetButton.h"
+#include "KetChoice.h"
 #include "KetDialog.h"
 #include "KetEmptyState.h"
 #include "KetExpandableText.h"
@@ -21,6 +23,7 @@
 #include "teams/TeamPageParts.h"
 #include "teams/TeamTaskDialog.h"
 #include "teams/TeamTurnBudget.h"
+#include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
 
 #include <QApplication>
@@ -91,7 +94,7 @@ QJsonObject fixture(int revision = 1, int developers = 2, bool paused = false,
     if (decision)
         decisions.append(QJsonObject{{"id", "D-1"},
                                      {"kind", "question"},
-                                     {"question", "Use Stripe?"},
+                                     {"question", "FEATURE-001: Use Stripe?"},
                                      {"context", "Payments need a provider."},
                                      {"choices", QJsonArray{"PayPal", "Stripe"}},
                                      {"recommended", "Stripe"},
@@ -215,11 +218,13 @@ class TeamPageTest final : public QObject {
         // Waiting for you: the recommended choice first and marked.
         auto* card = page.findChild<QFrame*>("teamDecision_D-1");
         QVERIFY(card);
-        const auto choices = card->findChildren<ket::Button*>("teamDecisionChoice");
+        QCOMPARE(card->findChild<QLabel*>("teamDecisionQuestion")->text(), "Use Stripe?");
+        const auto choices = card->findChildren<ket::Choice*>("teamDecisionChoice");
         QCOMPARE(choices.size(), 2);
         QCOMPARE(choices.first()->property("choice").toString(), QStringLiteral("Stripe"));
-        QVERIFY(choices.first()->text().contains("recommended"));
-        QVERIFY(card->findChild<QLabel*>("teamDecisionAbout")->text().contains("blocks T-2"));
+        QVERIFY(choices.first()->text().contains("Recommended"));
+        QCOMPARE(card->findChild<ket::Badge*>("teamDecisionBlockedTask")->accessibleName(),
+                 "Blocks T-2");
         // Tasks and Ready to merge. T-10: the lane flag and lane paths an older daemon still
         // sends are not shown.
         auto* table = page.tasksTable();
@@ -257,6 +262,60 @@ class TeamPageTest final : public QObject {
 
     // What a live team writes: choices that are sentences, long lanes and paths, an update
     // that is a paragraph and one that is a single unbreakable word. Nothing may leave the page.
+    void captureDecisionCardAtEachZoom() {
+        const QString directory = qEnvironmentVariable("KETPLUS_TEAM_DECISION_GRABS");
+        if (directory.isEmpty())
+            QSKIP("Set KETPLUS_TEAM_DECISION_GRABS to capture native Qt evidence.");
+
+        auto& appearance = ket::Appearance::instance();
+        const auto oldMode = appearance.mode();
+        const auto oldZoom = appearance.zoom();
+        const auto restore = qScopeGuard([&] {
+            appearance.setMode(oldMode);
+            appearance.setZoom(oldZoom);
+        });
+        QJsonObject team = fixture();
+        QJsonObject decision = team.value("decisions").toArray().first().toObject();
+        const QString recommended =
+            "Theo nhóm sản phẩm: mỗi nhóm một lệnh, gom mọi món hết tồn trong 15 phút";
+        decision.insert("question",
+                        "FEATURE-001: Khi bán hàng chế biến mà hết tồn, hệ thống tự mở lệnh "
+                        "sản xuất theo cách nào?");
+        decision.insert("context", "Nhà bếp cần nhận đủ món mà không phải xử lý nhiều lệnh nhỏ.");
+        decision.insert("choices",
+                        QJsonArray{recommended, "Theo từng sản phẩm: mỗi món mở một lệnh riêng",
+                                   "Không tự mở"});
+        decision.insert("recommended", recommended);
+        team.insert("decisions", QJsonArray{decision});
+        start(team);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(800, 1000);
+        page.show();
+        QTRY_COMPARE(page.updates().size(), 2);
+        auto* choice = page.findChild<QAbstractButton*>("teamDecisionChoice");
+        QVERIFY(choice);
+        choice->click();
+        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark}) {
+            appearance.setMode(mode);
+            const QString name = mode == ket::Appearance::Mode::Light ? "light" : "dark";
+            for (const int zoom : InterfaceZoomMetrics::steps()) {
+                appearance.setZoom(InterfaceZoomMetrics::factor(zoom));
+                QApplication::processEvents();
+                auto* column = page.findChild<QWidget*>("teamPageColumn");
+                QVERIFY(column);
+                auto* heading = column->findChild<QWidget*>("teamWaitingHeading");
+                auto* submit = column->findChild<QWidget*>("teamDecisionSubmitAll");
+                QVERIFY(heading && submit && submit->isEnabled());
+                const int top = heading->mapTo(column, QPoint()).y() - 6;
+                const int bottom = submit->mapTo(column, QPoint()).y() + submit->height() + 6;
+                const QRect area(0, top, column->width(), bottom - top);
+                QVERIFY(column->rect().contains(area));
+                QVERIFY(column->grab(area).save(
+                    QStringLiteral("%1/%2-%3.png").arg(directory, name).arg(zoom)));
+            }
+        }
+    }
+
     void longContentStaysInsideThePage() {
         QJsonObject team = fixture();
         const QString longest =
@@ -350,11 +409,14 @@ class TeamPageTest final : public QObject {
         }
         // Sentences are rows, the recommended one first; each still answers the decision.
         auto* card = page.findChild<QFrame*>("teamDecision_D-1");
-        const auto rows = card->findChildren<team_page::ChoiceRow*>("teamDecisionChoice");
+        const auto rows = card->findChildren<ket::Choice*>("teamDecisionChoice");
         QCOMPARE(rows.size(), 3);
         QCOMPARE(rows.first()->property("choice").toString(), longest);
         QVERIFY(rows.first()->accessibleName().endsWith("recommended"));
-        QVERIFY(card->findChildren<ket::Button*>("teamDecisionChoice").isEmpty());
+        QCOMPARE(rows.first()->kind(), ket::ToggleKind::Radio);
+        QCOMPARE(rows.first()->text(), "Theo nhóm sản phẩm · Recommended");
+        QCOMPARE(rows.first()->description(),
+                 "mỗi nhóm một lệnh, gom mọi món hết tồn trong 15 phút");
         // A paragraph shows three lines and the rest on request.
         auto* more = page.findChildren<ket::Button*>("teamUpdateMore").last();
         auto* text = more->parentWidget()->findChild<team_page::Text*>("teamUpdate");
@@ -504,7 +566,7 @@ class TeamPageTest final : public QObject {
             "team.decisions.answer_batch",
             {{"ok", true}, {"team", fixture(2, 2, false, false)}, {"accepted", QJsonArray{"D-1"}}});
         page.findChild<QFrame*>("teamDecision_D-1")
-            ->findChildren<ket::Button*>("teamDecisionChoice")
+            ->findChildren<ket::Choice*>("teamDecisionChoice")
             .first()
             ->click();
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
@@ -521,10 +583,16 @@ class TeamPageTest final : public QObject {
         start(fixture());
         {
             TeamPage page(teams_.get(), "7", "/work/shop");
+            auto* choice = page.findChild<ket::Choice*>("teamDecisionChoice");
+            choice->click();
+            QVERIFY(choice->isChecked());
+            QVERIFY(page.findChild<ket::Button*>("teamDecisionSubmitAll")->isEnabled());
             page.findChild<QAbstractButton*>("teamDecisionOther")->click();
             QTRY_VERIFY(page.findChild<ket::TextArea*>("teamDecisionOtherText"));
             auto* submit = page.findChild<ket::Button*>("teamDecisionSubmitAll");
             QVERIFY(!submit->isEnabled());
+            QVERIFY(page.findChild<ket::Choice*>("teamDecisionOther")->isChecked());
+            QVERIFY(!page.findChild<ket::Choice*>("teamDecisionChoice")->isChecked());
             page.findChild<ket::TextArea*>("teamDecisionOtherText")->setText("Adyen");
             QVERIFY(submit->isEnabled());
             QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
@@ -543,11 +611,57 @@ class TeamPageTest final : public QObject {
         teams_->applyEvent("team.changed", {{"team", updated}});
         QTRY_VERIFY(page.findChild<QFrame*>("teamDecision_D-2"));
         QCOMPARE(page.findChild<ket::TextArea*>("teamDecisionOtherText")->text(), "Adyen");
-        page.findChild<QFrame*>("teamDecision_D-1")
-            ->findChild<ket::Button*>("teamDecisionSkip")
-            ->click();
+        auto* skip = page.findChild<QFrame*>("teamDecision_D-1")
+                         ->findChild<ket::Button*>("teamDecisionSkip");
+        QVERIFY(!skip->accessibleName().isEmpty());
+        QVERIFY(skip->accessibleDescription().contains("T-2 stays blocked"));
+        QTest::keyClick(skip, Qt::Key_Space);
         QTRY_VERIFY(!page.findChild<ket::Button*>("teamDecisionSubmitAll")->isEnabled());
         QVERIFY(page.findChild<QFrame*>("teamDecision_D-1"));
+        QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
+    }
+
+    void decisionControlsFollowAppearanceAndKeepTheSelection() {
+        start(fixture());
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(520, 720);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        auto& appearance = ket::Appearance::instance();
+        const auto oldMode = appearance.mode();
+        const auto oldZoom = appearance.zoom();
+        const auto restore = qScopeGuard([&] {
+            appearance.setMode(oldMode);
+            appearance.setZoom(oldZoom);
+        });
+        auto choices = page.findChildren<ket::Choice*>("teamDecisionChoice");
+        QCOMPARE(choices.size(), 2);
+        QCOMPARE(choices.at(1)->accessibleName(), "PayPal");
+        choices.at(1)->setFocus();
+        QTest::keyClick(choices.at(1), Qt::Key_Space);
+        QVERIFY(choices.at(1)->isChecked());
+        QVERIFY(!choices.at(0)->isChecked());
+        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark,
+                                ket::Appearance::Mode::System}) {
+            appearance.setMode(mode);
+            for (const int zoom : InterfaceZoomMetrics::steps()) {
+                appearance.setZoom(InterfaceZoomMetrics::factor(zoom));
+                QApplication::processEvents();
+                const auto* card = page.findChild<QFrame*>("teamDecision_D-1");
+                choices = card->findChildren<ket::Choice*>("teamDecisionChoice");
+                QVERIFY(choices.at(1)->isChecked());
+                QVERIFY(!choices.at(0)->isChecked());
+                const auto* other = card->findChild<ket::Choice*>("teamDecisionOther");
+                QVERIFY(!other->isChecked());
+                QVERIFY(!other->accessibleName().isEmpty());
+                QVERIFY(other->description().contains("Opens a field"));
+                QVERIFY(card->rect().contains(other->geometry()));
+                QVERIFY(other->height() >= other->heightForWidth(other->width()));
+                QCOMPARE(page.focusWidget(), static_cast<QWidget*>(choices.at(1)));
+            }
+        }
+        QTest::keyClick(page.findChild<ket::Choice*>("teamDecisionOther"), Qt::Key_Space);
+        QTRY_VERIFY(page.findChild<ket::TextArea*>("teamDecisionOtherText"));
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
     }
 

@@ -1,10 +1,9 @@
 #include "teams/TeamPageParts.h"
 
 #include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetIcon.h"
 #include "KetTokens.h"
 
+#include <QDateTime>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -35,6 +34,13 @@ QFont typeFont(QFont font, const qreal pixels, const int weight, const bool mono
 } // namespace
 
 int px(const qreal logical) { return qRound(ket::Appearance::instance().scaled(logical)); }
+
+// Today's time alone; an earlier day with its date.
+QString shortDateTime(const QString& iso) {
+    const QDateTime at = QDateTime::fromString(iso, Qt::ISODateWithMs).toLocalTime();
+    return at.toString(at.date() == QDate::currentDate() ? QStringLiteral("HH:mm")
+                                                         : QStringLiteral("d MMM, HH:mm"));
+}
 
 Text::Text(const QString& value, QWidget* parent, const Fit fit)
     : QLabel(value, parent), fit_(fit) {
@@ -261,89 +267,6 @@ int Flow::place(const QRect& rect, const bool apply) const {
     }
     finish();
     return y + lineHeight - rect.y();
-}
-
-ChoiceButton::ChoiceButton(const QString& label, const ket::ButtonVariant variant, QWidget* parent)
-    : ket::Button(label, variant, parent), label_(label), full_(ket::Button::sizeHint()) {
-    setAccessibleName(label);
-}
-
-QSize ChoiceButton::minimumSizeHint() const {
-    return {qMin(full_.width(), px(96)), full_.height()};
-}
-
-void ChoiceButton::resizeEvent(QResizeEvent* event) {
-    ket::Button::resizeEvent(event);
-    if (width() >= full_.width()) {
-        if (text() != label_)
-            setText(label_);
-        setToolTip({});
-        return;
-    }
-    // The longest beginning of the label that fits, measured by the button itself.
-    qsizetype fits = 1;
-    qsizetype tooLong = label_.size();
-    while (tooLong - fits > 1) {
-        const qsizetype half = (fits + tooLong) / 2;
-        setText(label_.left(half).trimmed() + QChar(0x2026));
-        (ket::Button::sizeHint().width() <= width() ? fits : tooLong) = half;
-    }
-    setText(label_.left(fits).trimmed() + QChar(0x2026));
-    setToolTip(label_);
-}
-
-ChoiceRow::ChoiceRow(const QString& label, const bool recommended, QWidget* parent)
-    : QAbstractButton(parent), recommended_(recommended) {
-    setText(label);
-    setAccessibleName(recommended ? tr("%1, recommended").arg(label) : label);
-    setCursor(Qt::PointingHandCursor);
-    setFocusPolicy(Qt::StrongFocus);
-    QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-    policy.setHeightForWidth(true);
-    setSizePolicy(policy);
-    auto* line = new QHBoxLayout(this);
-    line->setContentsMargins(px(14), px(10), px(12), px(10));
-    line->setSpacing(px(12));
-    auto* sentence = new Text(label, this);
-    sentence->setType(13, recommended ? QFont::Medium : QFont::Normal);
-    line->addWidget(sentence, 1);
-    if (recommended)
-        line->addWidget(new ket::Badge(tr("Recommended"), ket::BadgeTone::Accent, this));
-    auto* chevron = new ket::Icon(QStringLiteral("chevron-right"), 14, this);
-    chevron->setColor(token(QStringLiteral("text-muted")));
-    line->addWidget(chevron);
-    // The row is the button; what it shows takes no click of its own.
-    for (QWidget* child : findChildren<QWidget*>())
-        child->setAttribute(Qt::WA_TransparentForMouseEvents);
-}
-
-void ChoiceRow::paintEvent(QPaintEvent*) {
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const bool focused = hasFocus();
-    // A choice whose answer is on its way keeps its pressed look (TeamCommands).
-    const bool pressed = isDown() || isChecked() || property("teamCommandPending").toBool();
-    painter.setBrush(pressed        ? token(QStringLiteral("surface-inset"))
-                     : underMouse() ? token(QStringLiteral("surface-hover"))
-                     : recommended_ ? token(QStringLiteral("accent-subtle"))
-                                    : QColor(Qt::transparent));
-    painter.setPen(QPen(token(focused        ? QStringLiteral("focus-border")
-                              : recommended_ ? QStringLiteral("accent-border")
-                                             : QStringLiteral("panel-border")),
-                        focused ? 2 : 1));
-    const qreal inset = focused ? 1 : 0.5;
-    const qreal radius = px(6);
-    painter.drawRoundedRect(QRectF(rect()).adjusted(inset, inset, -inset, -inset), radius, radius);
-}
-
-void ChoiceRow::enterEvent(QEnterEvent* event) {
-    QAbstractButton::enterEvent(event);
-    update();
-}
-
-void ChoiceRow::leaveEvent(QEvent* event) {
-    QAbstractButton::leaveEvent(event);
-    update();
 }
 
 TaskRows::TaskRows(QTableWidget* table) : QStyledItemDelegate(table), table_(table) {

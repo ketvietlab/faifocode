@@ -247,9 +247,10 @@ goes to Updates as "D-N answered: <text>", as a choice does. The card no longer 
 "Answer in the conversation"; a decision is answered on its card. The phone sends choices only
 for now; the phone app tracks a written answer as a follow-up.
 
-**Decision batches.** The team page stages choice and free-text answers locally. The Other editor keeps
-Enter for typing and has no Cancel or Escape action. Skip
-clears that draft and leaves the question open. Submit all sends
+**Decision batches.** The team page stages radio selections and free-text answers locally.
+The card shows the question and highlights the task it blocks. Other opens a field where
+Enter adds a line. Skip for now clears that draft and leaves the question open and its
+task blocked. Submit all sends
 `team.decisions.answer_batch {team_id, answers: [{decision_id, answer}]}` once.
 The user is the only caller. Each valid open answer is applied in the same journal
 transaction as its Updates entry. The response includes accepted decision IDs and
