@@ -66,6 +66,7 @@ bool replaysAfterDisconnect(const QString& type) {
                                           QStringLiteral("session.media.read"),
                                           QStringLiteral("session.task.output"),
                                           QStringLiteral("workspace.list"),
+                                          QStringLiteral("workspace.repository.preview"),
                                           QStringLiteral("provider.models"),
                                           QStringLiteral("provider.rate_limits"),
                                           QStringLiteral("provider.runtime_status"),
@@ -567,6 +568,13 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
             QStringLiteral("runner.pairing.changed") &&
         !envelope.contains(QStringLiteral("correlation_id"))) {
         emit noticeReceived(QStringLiteral("runner.pairing.changed"),
+                            envelope.value(QStringLiteral("payload")).toObject());
+        return;
+    }
+    if (envelope.value(QStringLiteral("message_type")).toString() ==
+            QStringLiteral("workspace.repository.changed") &&
+        !envelope.contains(QStringLiteral("correlation_id"))) {
+        emit noticeReceived(QStringLiteral("workspace.repository.changed"),
                             envelope.value(QStringLiteral("payload")).toObject());
         return;
     }

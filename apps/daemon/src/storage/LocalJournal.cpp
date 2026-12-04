@@ -162,6 +162,8 @@ bool LocalJournal::initialize() {
                        "path TEXT PRIMARY KEY, catalog_revision INTEGER NOT NULL DEFAULT 0, "
                        "lifecycle_revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, "
                        "repository_path TEXT NOT NULL DEFAULT '')"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS removed_workspace_repositories ("
+                       "path TEXT PRIMARY KEY)"),
         QStringLiteral(
             "CREATE TABLE IF NOT EXISTS events ("
             "session_id TEXT NOT NULL, generation INTEGER NOT NULL, cursor INTEGER NOT NULL, "

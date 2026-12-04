@@ -1,7 +1,9 @@
 #include "workspace/SidebarRepositoryList.h"
 #include "KetAppearance.h"
 #include "KetButton.h"
+#include "KetIcons.h"
 #include "KetSidebarTree.h"
+#include "KetStyle.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "workspace/SidebarPinMark.h"
@@ -314,6 +316,14 @@ QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget*
     pin->setObjectName(QStringLiteral("productRepositoryPinAction"));
     connect(pin, &QAction::triggered, this,
             [this, path, pinned] { setRepositoryPinned(path, !pinned); });
+    if (repositoryRemovalAvailable_) {
+        menu->addSeparator();
+        auto* remove = menu->addAction(ket::Icons::icon(u"trash"), tr("Remove from workspace…"));
+        remove->setObjectName(QStringLiteral("productRepositoryRemoveAction"));
+        remove->setProperty(ket::Style::kDangerProperty, true);
+        connect(remove, &QAction::triggered, this,
+                [this, path] { emit repositoryRemovalRequested(path); });
+    }
     return menu;
 }
 

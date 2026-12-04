@@ -335,6 +335,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     teamWorktreeRemovals_.setMaxThreadCount(1);
     teamBranchNames_.setMaxThreadCount(1);
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
+    workspaceRepositoryGit_.setMaxThreadCount(1);
     teamRemote_.setMaxThreadCount(1);
     // A generated image whose inline pixels history retention drops keeps a 512 px preview.
     journal_->setImagePreviewWriter([this](const QByteArray& image, const QString& sessionId) {
@@ -1308,6 +1309,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             QStringLiteral("invalid_worktree"),
             QStringLiteral("worktree_path must identify an existing directory for a new session."));
     }
+    if (workspaceWorktreeRemovalPending(worktree))
+        return error("repository_busy", "This worktree is being removed. Choose another worktree.");
     QJsonObject options = payload.value(QStringLiteral("options")).toObject();
     // T-2: a team member's pending provider switch takes this turn to the new provider. It is
     // only looked at for a turn the session can take; a refused start_turn keeps it pending.
@@ -1367,6 +1370,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         }
         preparedSessions_.remove(sessionId);
         it = sessions_.insert(sessionId, session);
+        restoreWorkspaceForConversation(it->stored);
         QString numberError;
         if (journal_->assignConversationNumber(sessionId, session.stored.generation, &numberError)
                 .isEmpty())
@@ -1944,6 +1948,12 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         done(failure);
         return;
     }
+    const auto type = request.value("message_type").toString();
+    if (localClient(clientId) &&
+        (type == "workspace.repository.preview" || type == "workspace.repository.remove")) {
+        workspaceRepositoryRemoval(type, request.value("payload").toObject(), std::move(done));
+        return;
+    }
     if (request.value("message_type") == "session.configuration.read" &&
         request.value("payload").toObject().value("include_claude_usage").toBool()) {
         readClaudeAccountUsage(request, clientId, std::move(done));
@@ -1979,7 +1989,6 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
-        const QString type = request.value(QStringLiteral("message_type")).toString();
         if (type == QStringLiteral("team.storage.get") ||
             type == QStringLiteral("team.worktree.remove") ||
             type == QStringLiteral("team.worktree.cleanup")) {

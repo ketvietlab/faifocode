@@ -1754,6 +1754,16 @@ Native signed upgrades and platform packaging remain separate acceptance checks.
 
 ## Conversation deletion and next-turn defaults
 
+Repository removal also runs `ketplus_headless_daemon_tests` (preview versus
+apply, clean/dirty/ignored/unpushed worktrees, active team/turn/job, partial
+failure and retry, restart and restore by opening or creating a conversation,
+and responsiveness while Git is blocked), `ketplus_team_storage_tests` (the
+existing worktree cleanup path), and
+`ketplus_team_sidebar_window_tests` (menu, confirmation details, destructive
+button, Cancel focus, immediate removal and reopening). The repository fixtures
+use a temporary Git remote and a fake provider. The desktop-shell wiring runs
+the full Pro suite.
+
 `ketplus_provider_deletion_tests` uses fake providers and temporary journals to
 check historical-provider cleanup, shared references, restart retry and unsupported
 provider rejection. `ketplus_desktop_daemon_client_tests` covers deletion reaching

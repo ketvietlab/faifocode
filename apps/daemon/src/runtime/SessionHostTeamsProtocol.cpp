@@ -74,6 +74,10 @@ QString SessionHost::createMemberConversation(const QString& worktree, const QSt
         *problem = QStringLiteral("The team's repository is not an existing directory.");
         return {};
     }
+    if (workspaceWorktreeRemovalPending(directory)) {
+        *problem = QStringLiteral("This worktree is being removed. Choose another worktree.");
+        return {};
+    }
     Session session;
     session.stored.id = reservedSessionId.isEmpty()
                             ? QUuid::createUuid().toString(QUuid::WithoutBraces)
@@ -100,6 +104,7 @@ QString SessionHost::createMemberConversation(const QString& worktree, const QSt
         return {};
     }
     auto it = sessions_.insert(session.stored.id, session);
+    restoreWorkspaceForConversation(it->stored);
     QString numberError;
     if (journal_->assignConversationNumber(it->stored.id, 1, &numberError).isEmpty())
         qWarning("Unable to number conversation %s: %s", qUtf8Printable(it->stored.id),

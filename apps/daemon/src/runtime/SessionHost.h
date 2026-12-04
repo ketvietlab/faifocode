@@ -41,6 +41,9 @@ class CodexAdapter;
 class CursorAdapter;
 class ProviderAdapter;
 class ManagedTaskBridge;
+namespace team_git {
+struct Checkout;
+}
 namespace runner::entry {
 class RemoteJobPort;
 }
@@ -262,6 +265,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     JournalStorageJobs& storageJobs();
     std::unique_ptr<JournalStorageJobs> storageJobs_;
     QJsonObject workspaceCatalog(const QString& type, const QJsonObject& payload);
+    void workspaceRepositoryRemoval(const QString& type, const QJsonObject& payload,
+                                    CommandCallback done);
+    QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
+                                               const QString& confirmedPlan,
+                                               QList<team_git::Checkout>& checkouts);
+    void removeWorkspaceWorktrees(const QString& repository, QList<team_git::Checkout> checkouts,
+                                  QJsonObject result, CommandCallback done);
+    [[nodiscard]] bool workspaceWorktreeRemovalPending(const QString& path) const;
+    [[nodiscard]] bool restoreRemovedWorkspace(const QString& repository, const QString& worktree);
+    void restoreWorkspaceForConversation(const StoredSession& session);
     [[nodiscard]] QJsonObject eventsAfter(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject transcriptPage(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject activityGroupPage(const QJsonObject& request) const;
@@ -814,8 +827,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     mutable QHash<QString, BranchNames> branchNames_;
     // One thread for what a team's own checks ask git, in the order they were asked.
     QThreadPool teamGit_;
-    // T-23: a done worktree's removal, apart from teamGit_, so deleting several gigabytes holds
-    // no worktree, switch, merge check or review diff of any team behind it. One at a time.
+    // Worktree deletions for teams and repository removal. Kept apart from Git checks so a
+    // large deletion does not block worktree switches, merge checks or review diffs.
     QThreadPool teamWorktreeRemovals_;
     // T-93: one thread for the branch listings, apart from teamGit_ so a listing never holds
     // a worktree, a switch or a merge check behind it.
@@ -826,6 +839,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // session.worktrees listings, apart from the team's git so a picker never waits on a team.
     static constexpr int worktreeListingThreads = 2;
     QThreadPool worktreeListingReads_;
+    QSet<QString> workspaceRepositoryOperations_;
+    QSet<QString> workspaceWorktreesBeingRemoved_;
+    // Scan worktrees for repository removal without holding the session host or team Git queues.
+    QThreadPool workspaceRepositoryGit_;
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{
         std::make_shared<std::atomic_bool>(false)};
 };

@@ -206,6 +206,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
             });
     connect(activityBar_, &ActivityBar::settingsRequested, this, &MainWindow::showSettings);
     setupTeams();
+    setupRepositoryRemoval();
     setupSchedules();
     // The status bar shows only with the editor; elsewhere its messages show as the mock's
     // app-wide toasts, so the Agent Workspace, Worktrees and Settings still give feedback.
@@ -500,6 +501,10 @@ void MainWindow::openFile(const QString& filePath) {
 }
 
 void MainWindow::openFolder(const QString& folderPath) {
+    openWorkspaceFolder(folderPath, !restoringWorkspaceState_);
+}
+
+void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool explicitlyOpened) {
     const QFileInfo folder(folderPath);
     if (!folder.isDir()) {
         QMessageBox::critical(this, QStringLiteral("Unable to open folder"),
@@ -513,6 +518,8 @@ void MainWindow::openFolder(const QString& folderPath) {
     const QString cachedRepositoryRoot = RepositoryRouter::cachedRepositoryRoot(workspaceRoot_);
     repositoryDisplayRoot_ = cachedRepositoryRoot.isEmpty() ? workspaceRoot_ : cachedRepositoryRoot;
     rememberRecentFolder(workspaceRoot_);
+    if (explicitlyOpened)
+        restoreSidebarRepository(workspaceRoot_);
     scheduleSidebarRefresh(true);
     workspaceFilesIndexedAt_ = 0;
     const bool keepAgentWorkspace = agentWorkspaceMode_;
@@ -557,7 +564,7 @@ bool MainWindow::restoreLastWorkspace() {
     if (path.isEmpty() || !QFileInfo(path).isDir()) {
         return false;
     }
-    openFolder(path);
+    openWorkspaceFolder(path, false);
     return true;
 }
 

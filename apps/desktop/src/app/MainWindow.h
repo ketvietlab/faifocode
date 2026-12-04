@@ -353,6 +353,10 @@ class MainWindow final : public QMainWindow {
     void refreshAgentWorktrees();
     void scheduleSidebarRefresh(bool repositoriesChanged = false);
     void refreshSidebarRepositories();
+    void setupRepositoryRemoval();
+    void removeSidebarRepository(const QString& path);
+    void restoreSidebarRepository(const QString& path);
+    void openWorkspaceFolder(const QString& folderPath, bool explicitlyOpened);
     void openSidebarConversation(const QString& worktreePath, const QString& conversationId);
     [[nodiscard]] QString sidebarRepositoryForPath(const QString& path);
     [[nodiscard]] QString activeSidebarRepository() const;
@@ -525,6 +529,9 @@ class MainWindow final : public QMainWindow {
     bool pendingDeleteWorktreeForce_{false};
     QStringList pendingDeleteWorktreeSkipped_;
     QStringList sidebarRepositoryRoots_;
+    QSet<QString> removedSidebarRepositories_;
+    QSet<QString> pendingRepositoryRemovals_;
+    QSet<QString> explicitlyOpenedRepositories_;
     QHash<QString, QString> sidebarRepositoryByPath_;
     QSet<QString> sidebarRepositoryLookups_;
     bool sidebarRefreshPending_{false};
