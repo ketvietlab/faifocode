@@ -8,7 +8,7 @@ KétPlus and in the browser:
   ELK layout package it installs with Mermaid; no extra install is needed.
 - `look: neo` with the `redux` (light) or `redux-dark` theme: square white- or
   dark-bordered nodes, boxed edge labels and outlined subgraphs.
-- KÉT Sans (then Inter), so the widths Mermaid measures in its browser match the font
+- Porto Faifo Sans (then Inter), so the widths Mermaid measures in its browser match the font
   Qt draws with.
 
 The configuration keeps the security settings: strict security level, SVG text labels

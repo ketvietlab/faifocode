@@ -99,7 +99,7 @@ Qt application shell
   live theme and typography controls as the non-modal, full-page Két settings
   page that both editions show inside the window; the Pro
   `SettingsWorkspacePage` derives from it and adds its own sections, while the hidden public host continues to own preview, validation,
-  reset, and save behavior. Both editions embed KÉT Sans and fall back to the
+  reset, and save behavior. Both editions embed Porto Faifo Sans and fall back to the
   platform UI face. Agent Workspace uses `FaifoTheme.fontFamily`, `FaifoTheme.t` and
   component recipe typography directly; it does not receive a host palette/type
   map. The host exposes only the configured editor mono family for transcript

@@ -55,9 +55,9 @@ Status text or an icon must accompany colour.
 
 ## Fonts and zoom
 
-Both editions use bundled KÉT Sans, then the platform UI fallback. The Inter
+Both editions use bundled Porto Faifo Sans, then the platform UI fallback. The Inter
 download, Qt resources and product license entry have been removed.
-New editor/diff settings use KÉT Sans Mono Medium at 14 px; saved font and size
+New editor/diff settings use Porto Faifo Mono at 14 px; saved font and size
 choices are preserved. Empty terminal family settings use the profile's mono
 family. The product and mock share the profile overrides for code, conversation
 numbers, sidebar weights and the compact composer usage ring.
@@ -99,8 +99,11 @@ Typography uses `faifo::Select`, with a small `PixelSelect` adapter for bounded
 integer preferences. Every supported integer, including saved custom sizes,
 remains selectable; line heights clamp to their font size. The font menu loads
 fixed-pitch families on interaction and preserves a saved custom family.
-The registered code-font family is `KET Sans Mono`. The old display spelling
-`KÉT Sans Mono` normalizes to that family; unrelated user choices are preserved.
+The registered code-font family is `Porto Faifo Mono`. KÉT Sans Mono, the code font of
+older builds, is no longer shipped: a saved editor family under either of its spellings
+(`KET Sans Mono`, `KÉT Sans Mono`) normalizes to Porto Faifo Mono, and a saved terminal
+family that is not installed falls back to the profile's monospace. Unrelated user choices
+are preserved.
 
 ## Live updates and persistence
 

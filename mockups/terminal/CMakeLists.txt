@@ -21,7 +21,7 @@ if(NOT DEFINED FETCHCONTENT_BASE_DIR)
 endif()
 
 # The shipped terminal and the theme it takes its colours from, as core builds them for Lite and
-# Pro: the kit, libvterm and KÉT Sans come with core's own pins. EXCLUDE_FROM_ALL builds only the
+# Pro: the kit, libvterm and Porto Faifo come with core's own pins. EXCLUDE_FROM_ALL builds only the
 # libraries the mock links, never the editor.
 set(KETPLUS_CM_BUILD_APP OFF CACHE BOOL "" FORCE)
 set(KETPLUS_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)

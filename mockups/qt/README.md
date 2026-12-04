@@ -37,8 +37,9 @@ cmake --build build/mock-interactive
 ```
 
 The kit is pinned by commit in `CMakeLists.txt`. Use a local checkout with
-`-DFETCHCONTENT_SOURCE_DIR_FAIFOQT=<path to faifo-qt>`, and an offline copy of the
-KÉT Sans archive with `-DKETPLUS_MOCK_KET_SANS_ARCHIVE=<path>/KETSans-1.100.zip`.
+`-DFETCHCONTENT_SOURCE_DIR_FAIFOQT=<path to faifo-qt>`, and offline copies of the
+Porto Faifo archives with `-DKETPLUS_MOCK_PORTO_FAIFO_SANS_ARCHIVE=<path>/PFSans-1.1.1.zip`
+and `-DKETPLUS_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.1.1.zip`.
 
 ## Product screenshot scenes
 
@@ -476,11 +477,11 @@ its original hue to the interface accent blue (hue 228.7°, the kit's `accent-te
 hue changes, saturation, value and alpha are kept, and all three sizes come from
 the one 1024 px master.
 
-`BrandLockup` owns mark geometry and wordmark spacing. KÉT Sans Bold (700,
-registered by Qt as `KET Sans`) is embedded; smoke checks the resolved family,
+`BrandLockup` owns mark geometry and wordmark spacing. Porto Faifo Sans Bold (700) is
+embedded; smoke checks the resolved family,
 Bold face and weight. `Faifo` follows the main text colour, `Code` the kit's
 `accent-text` token (`#1238DB` light, 7.4:1 on the sidebar `#F7F5F5`; `#9EB5FF`
-dark, 8.65:1 on `#171B20`), with −0.015 em letter spacing. Pro uses KÉT Sans Bold (700) at 0.6×,
+dark, 8.65:1 on `#171B20`), with −0.015 em letter spacing. Pro uses Porto Faifo Sans Bold (700) at 0.6×,
 a transparent rounded frame with a 1.5 px stroke scaled with interface zoom,
 0.35 em horizontal / 0.12 em vertical padding, and a 0.3 em wordmark gap.
 The frame and Pro text use the same token; there is no separate brand colour.

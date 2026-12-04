@@ -9,6 +9,10 @@ past that change: `namespace faifo`, `Faifo*` types and headers, the QML module 
 `tools/rename_ket_to_faifo.py` made the change here. The repository is still `ketvietlab/ket-qt`,
 and the Két Symbol icons and Két Design System tokens keep their names.
 
+Update (2026-12-04, later): the repository is now `ketvietlab/faifo-qt`, its tokens come
+from Faifo Design 0.4.0 (faifo-qt decision 0006), and KetPlus embeds Porto Faifo instead of
+KÉT Sans (ADR 0134).
+
 ## Context
 
 The Qt mock (`mockups/qt`, ADR 0033) and the Terminal mock (`mockups/terminal`,

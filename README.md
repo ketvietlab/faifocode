@@ -39,7 +39,7 @@ the platform WebView (WebKit on macOS).
 - CMake
 
 The shared editor lives in `core/`. Its build fetches the pinned Scintilla,
-Lexilla, libvterm, FaifoQt and KÉT Sans revisions.
+Lexilla, libvterm, FaifoQt and Porto Faifo revisions.
 
 ## Prerequisites
 
@@ -239,8 +239,8 @@ read [SECURITY.md](SECURITY.md) before sharing any details.
 ## License
 
 KetPlus is licensed under the [Mozilla Public License 2.0](LICENSE).
-Third-party components retain their respective licenses, and the KÉT Sans font
-is fetched from its official release at build time under its own license. See
+Third-party components retain their respective licenses, and the Porto Faifo fonts
+are fetched from their official release at build time under their own license. See
 [docs/licensing.md](docs/licensing.md) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
