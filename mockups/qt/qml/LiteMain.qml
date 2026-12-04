@@ -43,6 +43,12 @@ Basic.ApplicationWindow {
 
     function px(value) { return KetTheme.px(value, KetTheme.zoom) }
 
+    // A file from Source Control: the editor opens it.
+    function openFile(name) {
+        showScreen("editor")
+        editor.openFile(name)
+    }
+
     function showScreen(id) {
         const parts = String(id).split("/")
         // "editor" is the Explorer screen with the side panel closed.

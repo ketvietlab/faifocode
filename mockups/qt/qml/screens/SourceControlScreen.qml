@@ -11,6 +11,8 @@ Item {
     id: screen
 
     required property var window
+    // The change list, as wide as the Explorer.
+    property real listWidth: px(248)
     property string selected: Fixtures.changedFiles[0].name
     readonly property var selectedFile: Fixtures.changedFiles.concat(Fixtures.stagedFiles).find(file => file.name === selected)
     property int mode: 0 // 0 inline, 1 side by side (shown inline in the mock)
@@ -103,7 +105,7 @@ Item {
 
         Rectangle {
             Layout.fillHeight: true
-            Layout.preferredWidth: screen.px(248) // as wide as the Explorer
+            Layout.preferredWidth: screen.listWidth
             color: KetTheme.t.sidebarBg
 
             ColumnLayout {
@@ -166,7 +168,7 @@ Item {
                     iconName: "arrow-up-right"
                     variant: KetTheme.ButtonVariant.Ghost
                     controlSize: KetTheme.ControlSize.Small
-                    onClicked: screen.window.showScreen("editor")
+                    onClicked: screen.window.openFile(screen.selected)
                 }
                 Item { width: screen.px(8) }
             }
@@ -226,7 +228,7 @@ Item {
                             text: "Open full file"
                             iconName: "arrow-up-right"
                             variant: KetTheme.ButtonVariant.Ghost
-                            onClicked: screen.window.showScreen("editor")
+                            onClicked: screen.window.openFile(screen.selected)
                         }
                     }
                 }

@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Ket
 import KetPlusMock
+import KetPlusMock.Native
 
 // One editor-style tab per open document/session, scoped to the conversation.
 Rectangle {
@@ -15,15 +16,25 @@ Rectangle {
     property bool reportEvidence: false
     readonly property var document: session ? session.current : null
     readonly property string tab: document ? document.kind : ""
+    // The close action: hides the pane beside the conversation, or leaves the Editor view.
+    property string closeText: "Hide content pane"
     signal closeRequested()
     signal planRequested()
     function px(n) { return KetTheme.px(n, KetTheme.zoom) }
     function icon(kind) {
         return ({ terminal: "terminal", plan: "check-all", report: "view-list", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
     }
-    function openFile(name) {
-        const code = name === "TrailList.qml" ? Fixtures.trailList : Fixtures.trailRow
-        session.open("file", "src/trails/" + name, name, code)
+    // A file of the worktree; `path` is its folder (Fixtures.explorer), src/trails by default.
+    function openFile(name, path) {
+        const folder = path === undefined ? "src/trails" : path
+        const known = {
+            "TrailList.qml": Fixtures.trailList,
+            "TrailRow.qml": Fixtures.trailRow,
+            "release-checklist.md": Fixtures.releaseChecklist,
+            "design-system.md": Fixtures.designSystem,
+            "licensing.md": Mock.resourceText(":/docs/licensing.md")
+        }
+        session.open("file", (folder ? folder + "/" : "") + name, name, known[name] || name + " · sample file\n")
     }
     function openContent(kind) {
         if (!session) return
@@ -94,7 +105,7 @@ Rectangle {
                     anchors.centerIn: parent
                     KetIconButton { id: addButton; iconName: "plus"; text: "Open content"; onClicked: addMenu.popup(addButton, 0, addButton.height) }
                     KetIconButton { id: allTabsButton; iconName: "chevron-down"; text: "Open tabs"; onClicked: pane.openTabMenu() }
-                    KetIconButton { iconName: "panel-right-close"; text: "Hide content pane"; onClicked: pane.closeRequested() }
+                    KetIconButton { iconName: "panel-right-close"; text: pane.closeText; onClicked: pane.closeRequested() }
                 }
             }
         }
@@ -133,7 +144,7 @@ Rectangle {
                     footer: KetButton {
                         text: "Open Source Control"
                         controlSize: KetTheme.ControlSize.Small
-                        onClicked: pane.window.showScreen("changes")
+                        onClicked: pane.window.openSourceControl()
                     }
                 }
                 KetPaneHeader {

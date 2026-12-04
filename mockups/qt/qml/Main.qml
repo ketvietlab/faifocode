@@ -18,7 +18,7 @@ Basic.ApplicationWindow {
         "schedules", "schedules/empty", "schedules/failure", "schedules/team",
         "workspace/scheduled", "workspace/schedule-failure", "workspace/schedule-new", "workspace/schedule-repeat", "workspace/schedule-ready", "workspace/schedule-existing", "teams/scheduled", "teams/recurring",
         "workspace/plan-ready", "workspace/plan-planning", "workspace/plan-running", "workspace/plan-continuing", "workspace/plan-blocked", "workspace/plan-paused", "workspace/plan-limit", "workspace/plan-complete",
-        "workspace/content-tabs", "workspace/content-terminal", "workspace/content-file",
+        "workspace/content-tabs", "workspace/content-terminal", "workspace/content-file", "workspace/editor", "workspace/git",
         "workspace", "workspace/welcome", "workspace/running", "workspace/question",
         "workspace/error", "workspace/atlas", "workspace/details", "workspace/report",
         "workspace/report-running", "workspace/report-details", "workspace/claude",
@@ -180,6 +180,9 @@ Basic.ApplicationWindow {
     }
     function teamOf(number) { return teamList.find(t => t.members.some(m => m.number === number)) || null }
     property bool compact: false
+    // Below 1600 points the sidebars give up 15% to the content; from 1600 the conversation
+    // beside Editor and Git takes 20% more (WorkspaceScreen.preferredChat).
+    readonly property bool wide: width >= 1600
     property size wideSize: Qt.size(1440, 900)
 
     function setCompact(on) {
@@ -343,6 +346,22 @@ Basic.ApplicationWindow {
         Qt.callLater(() => workspace.openComposerPanel(name))
     }
 
+    // A worktree file opens in the current conversation's Editor view; its folder comes from
+    // the explorer when not given.
+    function openFile(name, path) {
+        const row = Fixtures.explorer.find(r => !r.folder && r.name === name)
+        setCompact(false)
+        screen = "workspace"
+        workspace.openFile(name, path !== undefined ? path : row ? row.path : undefined)
+    }
+    // The current conversation in the Editor or Git view.
+    function openView(mode) {
+        setCompact(false)
+        screen = "workspace"
+        workspace.setViewMode(mode)
+    }
+    function openSourceControl() { openView("git") }
+
     function showScreen(id) {
         schedules.hide()
         scheduledTranscript = false
@@ -371,6 +390,17 @@ Basic.ApplicationWindow {
         const parts = String(id).split("/")
         const name = parts[0]
         const state = parts[1] || ""
+        // A preview state starts from the Chat view; workspace/editor and workspace/git open
+        // that view of a conversation.
+        if (name === "workspace" && state)
+            workspace.viewModes = ({})
+        if (name === "workspace" && (state === "editor" || state === "git")) {
+            setCompact(false)
+            const repo = Fixtures.repositories[0]
+            openConversation(repo.name, repo.conversations.find(c => c.number === "4821"))
+            workspace.setViewMode(state)
+            return
+        }
         jobState = name === "workspace" && Fixtures.jobStates[state] ? state : ""
         if (jobState) {
             setCompact(false)
@@ -499,6 +529,20 @@ Basic.ApplicationWindow {
         Qt.callLater(() => workspace.openComposerPanel("model"))
     }
 
+    // No title bar on macOS: the sidebar's top band holds the window buttons (Mock.titleBand).
+    flags: Mock.windowFlags
+    // ApplicationWindow pads its content by the safe area, which is the title bar here; the
+    // content runs under the window buttons instead. Without the band (offscreen, other
+    // platforms) the padding is left alone: its default also keeps the content below a menu
+    // bar drawn in the window, which a binding cannot restore.
+    Component.onCompleted: {
+        if (Mock.titleBand > 0) {
+            topPadding = 0
+            leftPadding = 0
+            rightPadding = 0
+            bottomPadding = 0
+        }
+    }
     width: 1440
     height: 900
     minimumWidth: compact ? 360 : 1024
@@ -561,13 +605,15 @@ Basic.ApplicationWindow {
         KetMenu { title: "File"; KetMenuItem { text: "New Conversation"; onTriggered: app.showScreen("workspace/welcome") } }
         KetMenu { title: "Edit"; KetMenuItem { text: "Settings…"; onTriggered: app.showScreen("settings") } }
         KetMenu { title: "Go"; KetMenuItem { text: "Quick Open…"; onTriggered: spotlight.open() } }
-        KetMenu { title: "Git"; KetMenuItem { text: "Source Control"; onTriggered: app.showScreen("changes") } }
+        KetMenu { title: "Git"; KetMenuItem { text: "Source Control"; onTriggered: app.openSourceControl() } }
         KetMenu {
             id: viewMenu
             title: "View"
             KetMenuItem { text: "Agent Workspace"; onTriggered: app.showScreen("workspace") }
-            KetMenuItem { text: "Files & Editor"; onTriggered: app.showScreen("editor") }
-            KetMenuItem { text: "Source Control"; onTriggered: app.showScreen("changes") }
+            // The conversation's views; Files & Editor and Source Control are gone from the sidebar.
+            KetMenuItem { text: "Git View"; onTriggered: app.openView("git") }
+            KetMenuItem { text: "Editor View"; onTriggered: app.openView("editor") }
+            KetMenuItem { text: "Chat View"; onTriggered: app.openView("chat") }
             KetMenuItem { text: "Connections"; onTriggered: app.showScreen("connections") }
             KetMenuSeparator {}
             KetMenuItem { text: "Schedules…"; shortcut: "⇧⌘J"; iconName: "clock"; onTriggered: app.openSchedules() }
@@ -582,7 +628,8 @@ Basic.ApplicationWindow {
         Sidebar {
             id: sidebar
             Layout.fillHeight: true
-            Layout.preferredWidth: KetTheme.px(240, KetTheme.zoom) // 283 less 15%
+            // 283 less 15%; below the 1600 breakpoint, 15% less again (204).
+            Layout.preferredWidth: KetTheme.px(app.wide ? 240 : 204, KetTheme.zoom)
             visible: app.screen !== "mobile-picker" && !app.compact
             window: app
         }
@@ -626,6 +673,10 @@ Basic.ApplicationWindow {
         }
         placeholderText: "Search files, conversations, Atlases and commands"
         onActivated: item => {
+            if (item.id.startsWith("file:")) {
+                app.openFile(item.title)
+                return
+            }
             app.showScreen(item.screen)
             if (item.id.startsWith("chat:")) {
                 const number = item.id.slice(5)

@@ -4,9 +4,11 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Ket
 import KetPlusMock
+import KetPlusMock.Native
 
-// The main sidebar: brand, Quick search, the four destinations, the machine and its
-// repositories with their conversations, the update notice and the account.
+// The main sidebar: the top band (the window buttons and the Agent Workspace | Connections
+// switch), brand, Quick search, the machine and its repositories with their conversations,
+// the update notice and the account.
 Rectangle {
     id: sidebar
     property alias brandLockup: brand
@@ -138,6 +140,31 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
+        // The window has no title bar (Mock.titleBand): the band holds the macOS window
+        // buttons on the left, moves the window when dragged, and switches between Agent
+        // Workspace and Connections on the right.
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.max(Mock.titleBand, sidebar.px(44))
+
+            TitleBarArea { anchors.fill: parent }
+
+            DestinationSwitch {
+                id: destinations
+                objectName: "destinationSwitch"
+                anchors.right: parent.right
+                anchors.rightMargin: sidebar.px(10)
+                anchors.verticalCenter: parent.verticalCenter
+                options: [
+                    { id: "workspace", icon: "chats", text: "Agent Workspace" },
+                    { id: "connections", icon: "network", text: "Connections" }
+                ]
+                currentIndex: sidebar.window.screen === "connections" ? 1
+                            : ["workspace", "atlas", "teams"].includes(sidebar.window.screen) ? 0 : -1
+                onActivated: index => sidebar.window.showScreen(options[index].id)
+            }
+        }
+
         // Brand.
         BrandLockup {
             id: brand
@@ -145,7 +172,7 @@ Rectangle {
             edition: "pro"
             size: sidebar.px(17)
             Layout.leftMargin: sidebar.px(11)
-            Layout.topMargin: sidebar.px(16)
+            Layout.topMargin: sidebar.px(4)
             Layout.bottomMargin: sidebar.px(14)
         }
 
@@ -198,7 +225,8 @@ Rectangle {
             }
         }
 
-        // Destinations.
+        // Other destinations. Agent Workspace and Connections are the top band's switch; files
+        // and changes open from a conversation's Editor and Git views.
         Column {
             Layout.fillWidth: true
             Layout.leftMargin: sidebar.inset
@@ -208,10 +236,6 @@ Rectangle {
 
             Repeater {
                 model: [
-                    { id: "workspace", text: "Agent Workspace", icon: "chats" },
-                    { id: "editor", text: "Files & Editor", icon: "folder" },
-                    { id: "changes", text: "Source Control", icon: "branch", count: 3 },
-                    { id: "connections", text: "Connections", icon: "network" },
                     // Approved brand reference specimens.
                     { id: "brand", text: "Brand", icon: "palette" }
                 ]
@@ -225,8 +249,6 @@ Rectangle {
                     count: modelData.count || -1
                     checkable: false
                     checked: sidebar.window.screen === modelData.id
-                             || (modelData.id === "workspace"
-                                 && ["atlas", "teams"].includes(sidebar.window.screen))
                     onClicked: sidebar.window.showScreen(modelData.id)
                 }
             }

@@ -45,7 +45,15 @@ FetchContent_Declare(ketplus_mock_ket_sans
 FetchContent_MakeAvailable(ketplus_mock_ket_sans)
 
 qt_add_executable(ketplus_qt_mock MACOSX_BUNDLE src/main.cpp src/MockController.h
-                  src/MockController.cpp)
+                  src/MockController.cpp src/MacTitleBar.h)
+# The window buttons in the sidebar's top band (MacTitleBar.h); a no-op elsewhere.
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(ketplus_qt_mock PRIVATE src/MacTitleBar.mm)
+    target_link_libraries(ketplus_qt_mock PRIVATE "-framework AppKit")
+else()
+    target_sources(ketplus_qt_mock PRIVATE src/MacTitleBarStub.cpp)
+endif()
 set_target_properties(ketplus_qt_mock PROPERTIES OUTPUT_NAME "KetPlusMock")
 
 # Share T-56's product wording; keep only additional mock copy in the local catalog.

@@ -13,6 +13,7 @@
 //   --keys                     with --smoke and --edition=lite: drive the menu bar by keyboard
 #include "KetAppearance.h"
 #include "KetProfile.h"
+#include "MacTitleBar.h"
 #include "MockController.h"
 
 #include <QApplication>
@@ -171,6 +172,16 @@ int main(int argc, char* argv[]) {
     controller.initialPanel = parser.value(open);
     if (parser.isSet(scroll))
         controller.initialScroll = parser.value(scroll).toDouble();
+#if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    // No title bar: the window buttons sit in the sidebar's top band, as the app's toolbar.
+    // Only on the Cocoa platform: offscreen captures keep a plain window.
+    if (controller.edition != QLatin1String("lite") &&
+        QGuiApplication::platformName() == QLatin1String("cocoa")) {
+        controller.windowFlags =
+            Qt::Window | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint;
+        controller.titleBand = 44; // The conversation header height at zoom 1.
+    }
+#endif
     qmlRegisterSingletonInstance("KetPlusMock.Native", 1, 0, "Mock", &controller);
 
     QQmlApplicationEngine engine;
@@ -179,6 +190,8 @@ int main(int argc, char* argv[]) {
     if (engine.rootObjects().isEmpty())
         return 1;
     auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+    if (controller.titleBand > 0)
+        placeMacWindowButtons(window, controller.titleBand);
     // Initialize only after every QML Component.onCompleted handler has finished.
     if (window->metaObject()->indexOfMethod("initializeMock()") >= 0)
         QMetaObject::invokeMethod(window, "initializeMock");

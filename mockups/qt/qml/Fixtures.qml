@@ -250,7 +250,7 @@ QtObject {
         + "+        }\n"
         + "     }\n"
 
-    // Files & Editor.
+    // The explorer (a conversation's Editor view, and the editor in KétPlus).
     readonly property var explorer: [
         { name: "cinder-trail", folder: true, depth: 0, open: true, root: true },
         { name: "src", folder: true, depth: 1, open: true },
@@ -336,13 +336,14 @@ QtObject {
 
     // Quick search (Spotlight).
     readonly property var spotlightGroups: [
+        // A file opens in the current conversation's Editor view.
         { title: "Files", items: [
             { id: "file:rail", title: "TrailList.qml", detail: "src/trails",
-              iconName: "file-code", screen: "editor" },
+              iconName: "file-code", screen: "workspace" },
             { id: "file:worktree", title: "TrailRow.qml", detail: "src/trails",
-              iconName: "file-code", screen: "editor" },
+              iconName: "file-code", screen: "workspace" },
             { id: "file:readme", title: "README.md", detail: "cinder-trail", iconName: "file",
-              screen: "editor" }] },
+              screen: "workspace" }] },
         { title: "Conversations", items: [
             { id: "chat:2035", title: "Trail picker focus", detail: "@agent/2035 · cinder-trail",
               iconName: "bot", screen: "workspace" },
