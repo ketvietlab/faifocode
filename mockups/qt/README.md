@@ -478,7 +478,7 @@ the one 1024 px master.
 
 `BrandLockup` owns mark geometry and wordmark spacing. KÉT Sans Bold (700,
 registered by Qt as `KET Sans`) is embedded; smoke checks the resolved family,
-Bold face and weight. `ket` follows the main text colour, `Plus` the kit's
+Bold face and weight. `Faifo` follows the main text colour, `Code` the kit's
 `accent-text` token (`#1238DB` light, 7.4:1 on the sidebar `#F7F5F5`; `#9EB5FF`
 dark, 8.65:1 on `#171B20`), with −0.015 em letter spacing. Pro uses KÉT Sans Bold (700) at 0.6×,
 a transparent rounded frame with a 1.5 px stroke scaled with interface zoom,
@@ -486,6 +486,13 @@ a transparent rounded frame with a 1.5 px stroke scaled with interface zoom,
 The frame and Pro text use the same token; there is no separate brand colour.
 
 The Brand navigation entry retains the approved lockup specimens.
+
+The product is being renamed from ketPlus to **FaifoCode** (FaifoCode Pro); the mark is
+unchanged. `qml/parts/BrandData.js` holds the branding data: the name and editions, the
+wordmark parts, typeface and proportions, the light and dark colours, the mark files and the
+rights notice. `BrandLockup` draws from it, and the Brand screen's **Branding data** section
+lists each value with a Copy button and copies all of it as JSON (`Mock.copyText`).
+[TRADEMARKS.md](../../TRADEMARKS.md) still names ketPlus until the product itself is renamed.
 The badge is centred on the wordmark’s x-height; its fractional
 stroke disables pixel alignment to preserve 1.5 px at 100% zoom. Jay’s direct
 review changed the original Black 900 requirement to Bold 700 and increased the

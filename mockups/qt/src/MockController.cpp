@@ -5,7 +5,9 @@
 #include "FaifoPrint.h"
 #include "MacTitleBar.h"
 
+#include <QClipboard>
 #include <QFile>
+#include <QGuiApplication>
 
 using faifo::Appearance;
 
@@ -63,4 +65,8 @@ bool MockController::printImage(const QUrl& source, int rotation, const QString&
 
 void MockController::titleBarDoubleClicked(QWindow* window) const {
     ::titleBarDoubleClicked(window);
+}
+
+void MockController::copyText(const QString& text) const {
+    QGuiApplication::clipboard()->setText(text);
 }
