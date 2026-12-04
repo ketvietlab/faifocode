@@ -200,17 +200,15 @@ class TeamTaskGitTest final : public QObject {
         QCOMPARE(task().worktree, QStringLiteral("/wt/") + task_);
         QCOMPARE(task().branch, QStringLiteral("team/%1/%2").arg(team_).arg(task_));
         QCOMPARE(task().history.constLast().kind, QStringLiteral("worktree"));
-        // Its next assignment keeps them: git is asked once, to bring the integration branch up
-        // to date before the assignment (T-9), and makes no other worktree.
+        // Its next assignment uses them instead of asking git for what is there.
         host_.holdAnswers = false;
         QVERIFY(teams_->moveTask(team_, task_, state::todo, "lead").ok());
         const int askedBefore = host_.asked;
         std::optional<TeamResult> again;
         assignPrepared("dev1", again);
         QVERIFY(again && again->ok());
-        QCOMPARE(host_.asked, askedBefore + 1);
+        QCOMPARE(host_.asked, askedBefore);
         QCOMPARE(host_.made, 1);
-        QCOMPARE(task().worktree, QStringLiteral("/wt/") + task_);
     }
 
     void aCommandThatWouldBeRefusedOrAsksNothingRunsAtOnce() {

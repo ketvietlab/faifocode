@@ -60,14 +60,15 @@ and a digest instead of status messages — and leaves messaging as it is.
   tooltip. Other conversations can still choose their worktrees. The daemon marks
   linked checkouts it creates and can remove one after selecting a different checkout
   if no conversation uses it and Git permits removal without force.
-  On creation, before leader turns (including merge wakes), before task assignment
-  or handover, and every minute for idle leaders, the daemon fetches the named
+  On creation, before leader turns (including merge wakes), before an assignment or
+  handover makes a task's worktree, and every minute for idle leaders, the daemon fetches the named
   integration branch from `origin` on the Git worker. It creates a missing local
   branch from that ref or fast-forwards a clean checkout. Dirty checkouts, unfinished
   Git operations, unpublished or diverging commits, and an active checkout that needs
   to move pause synchronization and surface a reason. Without an origin the existing
   local checkout rules apply. Assignment checks the task's own repository and
-  integration branch when it has them. Existing task branches keep their commits.
+  integration branch when it has them. Existing task branches keep their commits, and a
+  task that already has its branch is assigned or handed over without asking git.
   Review patches and Changed files use the merge base between the reviewed commit
   and the latest fetched `origin/<integration>`, including while the local branch
   needs attention. When no remote-tracking ref is available the review uses the local
