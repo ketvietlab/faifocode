@@ -8,7 +8,9 @@ namespace ketplus::tree_rows {
 // Where a tree row puts its parts, in pixels from the row's left edge. `px` turns a kit length
 // into device-independent pixels at the interface zoom. A file and a folder at one depth share
 // the icon and the name columns: the file keeps the width of the folder's chevron free, so
-// nothing about a row's kind moves what follows it.
+// nothing about a row's kind moves what follows it. Depths indent as faifo::FileRow does: the
+// open folder's own entries are depth 0 and start at the row's padding, under the folder's
+// name, and deeper rows follow the kit's `.indent-N` steps.
 struct ExplorerColumns final {
     int chevron = 0;
     int icon = 0;
@@ -20,7 +22,8 @@ template <typename Scale>
                                               Scale&& px) {
     const int gap = px(recipe.folderSpacing);
     ExplorerColumns columns;
-    columns.chevron = px(recipe.indentStart + depth * recipe.indentStep);
+    columns.chevron =
+        px(depth == 0 ? recipe.paddingInline : recipe.indentStart + depth * recipe.indentStep);
     columns.icon = columns.chevron + px(recipe.chevronSize) + gap;
     columns.text = columns.icon + px(recipe.iconSize) + gap;
     return columns;

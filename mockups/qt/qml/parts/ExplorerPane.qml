@@ -57,7 +57,9 @@ Rectangle {
                 width: parent.width
                 text: modelData.root ? modelData.name.toUpperCase() : modelData.name
                 folder: !!modelData.folder
-                depth: modelData.depth
+                // The worktree's name has no icons, so its entries start under it.
+                iconsVisible: !modelData.root
+                depth: Math.max(0, modelData.depth - 1)
                 status: modelData.status || ""
                 checked: pane.openFolders.includes(modelData.name)
                 active: !modelData.folder && pane.current === modelData.name

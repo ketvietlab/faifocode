@@ -1,5 +1,6 @@
 #include "workspace/ExplorerPanel.h"
 #include "FaifoAppearance.h"
+#include "FaifoFileRow.h"
 #include "FaifoSurfaceRecipes.h"
 #include "workspace/TreeRowColumns.h"
 
@@ -118,14 +119,19 @@ void ExplorerPanelTest::filesAndFoldersShareTheIconAndNameColumns() {
         const QImage image = tree->viewport()->grab().toImage();
         const auto px = [&appearance](qreal v) { return qRound(appearance.scaled(v)); };
         const auto recipe = faifo::fileRowRecipe(false, {}, appearance.theme());
-        // Entries of the open folder are depth 1; the ones inside `docs` are depth 2.
+        // Entries of the open folder are depth 0; the ones inside `docs` are depth 1.
         const struct {
             QString name;
             bool isFolder;
             int depth;
-        } rows[] = {{QStringLiteral("docs"), true, 1},
-                    {QStringLiteral("a.txt"), false, 1},
-                    {QStringLiteral("b.txt"), false, 2}};
+        } rows[] = {{QStringLiteral("docs"), true, 0},
+                    {QStringLiteral("a.txt"), false, 0},
+                    {QStringLiteral("b.txt"), false, 1}};
+        // The folder's name above the tree has no icons; its entries start under it.
+        auto* root = panel.findChild<faifo::FileRow*>(QStringLiteral("explorerRoot"));
+        QVERIFY(root != nullptr && !root->iconsVisible());
+        QCOMPARE(ketplus::tree_rows::explorerColumns(recipe, 0, px).chevron,
+                 qRound(root->indent()));
         for (const auto& row : rows) {
             QTRY_VERIFY_WITH_TIMEOUT(!rowOf(row.name).second.isEmpty(), 3000);
             const QRect rect = rowOf(row.name).second;

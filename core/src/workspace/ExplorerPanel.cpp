@@ -89,8 +89,10 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
         new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")),
                               tr("Refresh Explorer"), header);
     header->actions()->addWidget(refreshButton);
-    // The open folder is the tree's expanded root row; unchecking it folds the tree away.
+    // The open folder's name above the tree, with no chevron or icon so the narrow pane keeps
+    // its width for the entries; clicking it still folds the tree away.
     rootRow_->setObjectName(QStringLiteral("explorerRoot"));
+    rootRow_->setIconsVisible(false);
     rootRow_->setChecked(true);
     rootRow_->setContextMenuPolicy(Qt::CustomContextMenu);
     rootRow_->hide();

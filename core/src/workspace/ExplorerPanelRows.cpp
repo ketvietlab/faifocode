@@ -11,9 +11,9 @@
 namespace ketplus {
 namespace {
 // FileRow recipes on a virtualized filesystem model; inline edits keep QFileSystemModel's
-// rename operation instead of creating a widget for every file. Laid out as FaifoFileRow: the
-// folder row above the tree is depth 0, its entries start at depth 1, and folders lead with
-// a chevron and read as open while expanded.
+// rename operation instead of creating a widget for every file. The folder's name above the tree
+// has no icons, so its entries start at depth 0 under that name; folders lead with a chevron
+// and read as open while expanded.
 class ExplorerRowDelegate final : public QStyledItemDelegate {
   public:
     ExplorerRowDelegate(QFileSystemModel* model, QTreeView* tree,
@@ -93,13 +93,13 @@ class ExplorerRowDelegate final : public QStyledItemDelegate {
     }
 
   private:
-    // Entries of the open folder are depth 1; the folder itself is the row above the tree.
+    // Entries of the open folder are depth 0; the folder itself is the name above the tree.
     int depth(QModelIndex index) const {
-        int value = 0;
+        int value = -1;
         for (const auto root = tree_->rootIndex(); index.isValid() && index != root;
              index = index.parent())
             ++value;
-        return value;
+        return qMax(0, value);
     }
 
     QFileSystemModel* model_;
