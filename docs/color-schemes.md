@@ -58,8 +58,8 @@ Other groups use a flat object and flat C++ map:
 | terminal | bg, fg, cursor, selection, ansi0 through ansi15 |
 | diff | added, removed |
 
-`syntax` maps `keyword`, `string`, `number`, `type`, `comment`, `attribute`,
-`function`, `variable`, `constant`, and `operator` to objects with optional `fg`,
+`syntax` maps `keyword`, `declaration`, `string`, `number`, `type`, `comment`,
+`attribute`, `function`, `variable`, `constant`, and `operator` to objects with optional `fg`,
 `bold`, `italic`, `underline`. Style flags must be booleans: explicit `false`
 resets an inherited style, while omission inherits it. `metadata` accepts
 `sourceApp`, `sourceFile`, and `license` strings plus arbitrary importer data.
@@ -89,7 +89,10 @@ only authored values. It returns every documented color and every syntax style
 property, without modifying the original sparse definition. Invalid in-memory
 colors cannot clear defaults. Missing syntax foregrounds and flags inherit the
 same role from the base. New roles added in later versions can receive defaults
-without rewriting installed files. `colorSchemePalette` is the temporary RGB
+without rewriting installed files. `declaration` (words that declare or qualify,
+such as TypeScript `const`, `function`, `interface`, `async`) is the exception: a
+scheme that styles `keyword` but not `declaration` resolves `declaration` to its
+own resolved keyword style, so schemes written before the role look unchanged. `colorSchemePalette` is the temporary RGB
 compatibility projection; component consumers should use the resolved QColor
 values for alpha support. The legacy projection composites alpha over the resolved panel and emits opaque
 hex RGB. A translucent panel is first composited over its embedded base panel.
@@ -156,10 +159,11 @@ Supported TextMate selectors are single dotted scope atoms matching these prefix
 | --- | --- |
 | keyword.operator | operator |
 | constant.numeric | number |
-| entity.name.type, entity.name.class, support.type, support.class, storage.type | type |
+| entity.name.type, entity.name.class, support.type, support.class | type |
 | entity.name.function, support.function | function |
 | entity.other.attribute-name, meta.annotation | attribute |
-| keyword, storage.modifier | keyword |
+| storage.type, storage.modifier | declaration |
+| keyword | keyword |
 | string, comment, variable, constant | same-named role |
 
 Comma alternatives and arrays of strings are supported. Whitespace is allowed
@@ -441,7 +445,7 @@ only target and does not launch providers or native windows.
 `EditorWidget::applyColorScheme` and `TerminalView::applyColorScheme` accept the
 canonical scheme without modifying buffers, selection or terminal process state.
 The explicit Lexilla adapter uses the pinned syntax library's lexer-style tables;
-keyword/string/number/type/comment/attribute roles carry color and bold/italic/
+keyword/declaration/string/number/type/comment/attribute roles carry color and bold/italic/
 underline independently of UI accent. Roles the lexer cannot distinguish retain
 plain-text fallback; semantic highlighting is not claimed. Embedded gutter and
 caret-line tokens retain legacy light/dark colors and caret-line alpha, with a
@@ -451,7 +455,9 @@ for RGB-only Scintilla/vterm paths is composited onto the component background.
 The main-window hosts pass canonical snapshots to these consumers. Reserved
 built-ins retain legacy per-lexer bold/italic defaults; imported/custom schemes
 honor explicit role flags. Python definition names, lexical operators and shell/
-CSS variables use dedicated roles where the lexer exposes distinct styles. Other
+CSS variables use dedicated roles where the lexer exposes distinct styles; the
+JavaScript/TypeScript definition lists its declaration words in the cpp lexer's
+global-class set, which the syntax library reports as `declaration`. Other
 functions/constants remain deterministic lexical fallbacks, without semantic
 inference. Standalone Terminal preserves its historical page background only for
 reserved built-ins; custom schemes use their canonical terminal background.

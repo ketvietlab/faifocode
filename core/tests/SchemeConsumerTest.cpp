@@ -108,6 +108,8 @@ class SchemeConsumerTest final : public QObject {
             << QByteArray("json") << SCE_JSON_STRING << QStringLiteral("string");
         QTest::newRow("python-function")
             << QByteArray("python") << SCE_P_DEFNAME << QStringLiteral("function");
+        QTest::newRow("cpp-declaration")
+            << QByteArray("cpp") << SCE_C_GLOBALCLASS << QStringLiteral("declaration");
         QTest::newRow("cpp-operator")
             << QByteArray("cpp") << SCE_C_OPERATOR << QStringLiteral("operator");
         QTest::newRow("bash-variable")
@@ -147,6 +149,39 @@ class SchemeConsumerTest final : public QObject {
             editor.applyColorScheme(scheme);
             QCOMPARE(state(), legacy);
         }
+    }
+    void typescriptDeclarationsUseTheirOwnRole() {
+        EditorWidget editor;
+        editor.replaceAllText(QByteArrayLiteral("const forms: Record<string, number> = {};\n"
+                                                "export function load() { return forms; }\n"));
+        editor.configureLexerForPath(QStringLiteral("forms.ts"));
+        const auto styleAt = [&](int position) {
+            editor.send(message(Scintilla::Message::Colourise), 0, -1);
+            return int(editor.send(message(Scintilla::Message::GetStyleAt), position));
+        };
+        const auto fore = [&](int style) {
+            return int(editor.send(message(Scintilla::Message::StyleGetFore), style));
+        };
+        const int exportAt = int(QByteArray("const forms: Record<string, number> = {};\n").size());
+        QCOMPARE(styleAt(0), SCE_C_GLOBALCLASS);
+        QCOMPARE(styleAt(exportAt), SCE_C_WORD);
+        QCOMPARE(styleAt(13), SCE_C_WORD2);
+        QCOMPARE(styleAt(6), SCE_C_IDENTIFIER);
+        for (const auto kind : {SchemeKind::Light, SchemeKind::Dark}) {
+            const auto scheme = builtinColorScheme(kind);
+            editor.applyColorScheme(scheme);
+            QCOMPARE(fore(SCE_C_GLOBALCLASS), rgb(*scheme.syntax.value("declaration").fg));
+            QCOMPARE(fore(SCE_C_WORD), rgb(*scheme.syntax.value("keyword").fg));
+            QVERIFY(fore(SCE_C_GLOBALCLASS) != fore(SCE_C_WORD));
+        }
+        // A scheme written before the declaration role shows declarations as keywords.
+        auto older = builtinColorScheme(SchemeKind::Dark);
+        older.id = QStringLiteral("older-scheme");
+        older.syntax.remove(QStringLiteral("declaration"));
+        older.syntax[QStringLiteral("keyword")].fg = QColor(10, 20, 30);
+        editor.applyColorScheme(older);
+        QCOMPARE(fore(SCE_C_GLOBALCLASS), rgb(QColor(10, 20, 30)));
+        QCOMPARE(fore(SCE_C_WORD), rgb(QColor(10, 20, 30)));
     }
     void builtinsRetainLexerFontDefaults() {
         for (const auto kind : {SchemeKind::Light, SchemeKind::Dark}) {

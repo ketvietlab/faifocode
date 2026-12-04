@@ -8,6 +8,8 @@ const char* roleFor(syntax::Token token) {
     switch (token) {
     case syntax::Token::keyword:
         return "keyword";
+    case syntax::Token::declaration:
+        return "declaration";
     case syntax::Token::string:
         return "string";
     case syntax::Token::number:

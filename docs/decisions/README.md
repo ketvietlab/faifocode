@@ -33,6 +33,7 @@ decision, retain the old record and link both documents.
 - [0128: Authorize each Atlas renderer launch](0128-atlas-renderer-per-launch-consent.md)
 - [0131: Paged live session catalog](0131-paged-live-session-catalog.md)
 - [0135: Use local clangd for C/C++ definition navigation](0135-local-clangd-definition-navigation.md)
+- [0136: Highlight with tree-sitter, keep Lexilla as the fallback](0136-tree-sitter-highlighting.md) (proposed)
 
 - [English UI and prompt-driven team content](2026-11-18-english-ui-team-content.md)
 - [The leader keeps its context, team messages arrive in batches, the leader can interrupt](2026-11-25-team-batched-delivery-and-leader-interrupt.md)

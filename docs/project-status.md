@@ -78,6 +78,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   diagnostics, unknown-data preservation, complete built-in inheritance, embedded
   light/dark palette snapshots and an atomic local catalog (ADR 0121). Importers,
   selection UI and consumer adapters are tracked separately.
+- JavaScript/TypeScript highlighting tells declaration words (`const`, `function`,
+  `interface`, `async`) from control keywords and colours built-in types such as
+  `string` and `Record` as types. The `declaration` syntax role falls back to the
+  scheme's own keyword style, and the VS Code importer maps `storage.type` and
+  `storage.modifier` to it. Identifiers still share one colour; ADR 0136 proposes
+  tree-sitter highlighting with Lexilla as the fallback.
 
 - GitHub Copilot daemon foundation (ADR 0120): the user-installed CLI runs as
   `copilot --acp --stdio` through the shared ACP engine. Executable overrides,
