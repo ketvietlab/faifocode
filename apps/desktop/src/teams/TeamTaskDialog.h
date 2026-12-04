@@ -9,11 +9,11 @@
 class QLabel;
 class QScrollArea;
 
-namespace ket {
+namespace faifo {
 class Dialog;
 class Select;
 class TextField;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -31,11 +31,11 @@ class TeamTaskDialog final : public QWidget {
     TeamTaskDialog(TeamDirectory* teams, const QString& teamId, const QString& taskId,
                    QWidget* parent = nullptr);
 
-    [[nodiscard]] ket::Select* handoverOwner() const { return owner_; }
-    [[nodiscard]] ket::TextField* handoverReason() const { return reason_; }
+    [[nodiscard]] faifo::Select* handoverOwner() const { return owner_; }
+    [[nodiscard]] faifo::TextField* handoverReason() const { return reason_; }
     [[nodiscard]] QString error() const;
     // Opens the handover dialog over this one; null when the task cannot change hands.
-    ket::Dialog* openHandover();
+    faifo::Dialog* openHandover();
     void handOver();
     // The handover command's key: one handover of this task at a time (TeamCommands).
     [[nodiscard]] QString handoverKey() const;
@@ -46,8 +46,8 @@ class TeamTaskDialog final : public QWidget {
     // How many times the details were built; the tests count rebuilds with it.
     [[nodiscard]] int buildsForTesting() const { return builds_; }
 
-    static ket::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
-                                const QString& taskId);
+    static faifo::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
+                                  const QString& taskId);
 
   signals:
     // Open the owner: the page opens that conversation.
@@ -79,10 +79,10 @@ class TeamTaskDialog final : public QWidget {
     QWidget* details_{nullptr};
     // The handover's fields live here between two openings of its dialog.
     QWidget* form_;
-    ket::Select* owner_;
-    ket::TextField* reason_;
+    faifo::Select* owner_;
+    faifo::TextField* reason_;
     QLabel* error_;
-    QPointer<ket::Dialog> handover_;
+    QPointer<faifo::Dialog> handover_;
     // History entries [historyStart_, historyStart_ + history_.size()) of historyTotal_. The
     // history only grows, so a newer page joins the entries read before.
     QJsonArray history_;

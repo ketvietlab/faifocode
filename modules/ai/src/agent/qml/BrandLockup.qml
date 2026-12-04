@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import Ket
+import Faifo
 import QtQuick
 
 // The approved ketPlus / ketPlus Pro lockup, ported from mockups/qt/qml/parts/BrandLockup.qml:
@@ -10,8 +10,8 @@ Item {
     id: lockup
     property string edition: "pro"
     property real size: 17
-    property color textColor: KetTheme.t.textMain
-    readonly property color brandColor: KetTheme.t.accentText
+    property color textColor: FaifoTheme.t.textMain
+    readonly property color brandColor: FaifoTheme.t.accentText
     readonly property real markSize: size * 1.45
     readonly property string productName: edition === "pro" ? "ketPlus Pro" : "ketPlus"
     implicitWidth: markSize * 1.12 + word.implicitWidth
@@ -56,7 +56,7 @@ Item {
         radius: height * 0.25
         color: "transparent"
         border.color: lockup.brandColor
-        border.width: 1.5 * KetTheme.zoom
+        border.width: 1.5 * FaifoTheme.zoom
         border.pixelAligned: false
         antialiasing: true
         Text {

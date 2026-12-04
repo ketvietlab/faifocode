@@ -8,7 +8,7 @@
 #include <QVector>
 #include <memory>
 
-namespace ket::theme::io {
+namespace faifo::theme::io {
 inline constexpr qint64 MaxArchiveBytes = 25 * 1024 * 1024;
 inline constexpr quint64 MaxExpandedBytes = 100 * 1024 * 1024;
 inline constexpr qint64 MaxFileBytes = 5 * 1024 * 1024;
@@ -79,4 +79,4 @@ class IncludeResolver {
     QString root;
     const ZipArchive* archive = nullptr;
 };
-} // namespace ket::theme::io
+} // namespace faifo::theme::io

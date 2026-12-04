@@ -11,7 +11,7 @@ desktop mock and of the Lite and Pro builds.
 What the mock owns:
 
 - the window: the menus and shortcuts of `core/src/terminal_app/TerminalWindow`,
-  document tabs drawn by `ket::Style`, and the embedded panel's New tab, Find,
+  document tabs drawn by `faifo::Style`, and the embedded panel's New tab, Find,
   Clear scrollback and Restart actions on the tab strip;
 - colours: the terminal roles come from Két Design System tokens (`text-main`
   on `page-bg`, `accent` cursor, `accent-muted` selection, `warning` matches);
@@ -32,7 +32,7 @@ build/terminal-mock/KetPlusTerminalMock.app/Contents/MacOS/KetPlusTerminalMock
 ```
 
 The kit and libvterm are pinned by commit in `CMakeLists.txt` (libvterm at the
-commit `core/cmake/Dependencies.cmake` uses). `-DFETCHCONTENT_SOURCE_DIR_KETQT`
+commit `core/cmake/Dependencies.cmake` uses). `-DFETCHCONTENT_SOURCE_DIR_FAIFOQT`
 points at a local kit checkout; `-DKETPLUS_MOCK_KET_SANS_ARCHIVE` at an offline
 KÉT Sans archive. The KÉT Sans Mono TTF is shared from `core/assets/fonts`.
 

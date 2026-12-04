@@ -1,6 +1,6 @@
 #include "app/MainWindow.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include "workspace/SearchPanel.h"
 

@@ -10,10 +10,10 @@
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 
-#include "KetNavItem.h"
-#include "KetProfile.h"
-#include "KetSegmentedControl.h"
-#include "KetSidebarTree.h"
+#include "FaifoNavItem.h"
+#include "FaifoProfile.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSidebarTree.h"
 
 #include "app/PixelSelect.h"
 #include <QAbstractButton>
@@ -119,7 +119,7 @@ class DesktopZoomTest final : public QObject {
             bar->applyPalette(theme.palette(), zoom);
             agent->applyTheme(theme.palette(), zoom);
             QTest::qWait(80);
-            QCOMPARE(ket::Appearance::instance().zoom(), InterfaceZoomMetrics::factor(zoom));
+            QCOMPARE(faifo::Appearance::instance().zoom(), InterfaceZoomMetrics::factor(zoom));
             const auto px = [zoom](int n) { return InterfaceZoomMetrics::geometry(n, zoom); };
             QCOMPARE(inherited.font().pixelSize(), InterfaceZoomMetrics::scale(14, zoom));
             QCOMPARE(nav->height(), nav->sizeHint().height());
@@ -130,10 +130,10 @@ class DesktopZoomTest final : public QObject {
             QVERIFY(lockup);
             QCOMPARE(lockup->edition(), BrandLockup::Edition::Pro);
             QCOMPARE(lockup->scaledWordSize(),
-                     ket::Appearance::scale(17, InterfaceZoomMetrics::factor(zoom)));
+                     faifo::Appearance::scale(17, InterfaceZoomMetrics::factor(zoom)));
             QTRY_COMPARE(lockup->size(), lockup->sizeHint());
             QVERIFY(lockup->mapTo(bar, QPoint(lockup->width(), 0)).x() <= bar->width());
-            auto* row = bar->findChild<ket::SidebarRow*>("productConversationButton");
+            auto* row = bar->findChild<faifo::SidebarRow*>("productConversationButton");
             QVERIFY(row);
             QCOMPARE(row->height(), row->sizeHint().height());
             QCOMPARE(row->text(), title);
@@ -242,7 +242,7 @@ class DesktopZoomTest final : public QObject {
         auto* two = second.findChild<AgentWorkspaceView*>();
         QVERIFY(one && two);
         openSettings(first);
-        auto* zoom = first.findChild<ket::SegmentedControl*>("interfaceZoom");
+        auto* zoom = first.findChild<faifo::SegmentedControl*>("interfaceZoom");
         QVERIFY(zoom);
         zoom->setCurrentIndex(int(InterfaceZoomMetrics::steps().indexOf(125)));
         expectApplied(first);
@@ -255,10 +255,10 @@ class DesktopZoomTest final : public QObject {
                 .pixelSize();
         };
         QTRY_COMPARE(readingPixels(one), InterfaceZoomMetrics::scale(
-                                             qRound(ket::Profile::current().readingPixels), 125));
+                                             qRound(faifo::Profile::current().readingPixels), 125));
         QTRY_COMPARE(readingPixels(two), readingPixels(one));
         openSettings(second);
-        auto* secondZoom = second.findChild<ket::SegmentedControl*>("interfaceZoom");
+        auto* secondZoom = second.findChild<faifo::SegmentedControl*>("interfaceZoom");
         QVERIFY(secondZoom);
         QCOMPARE(secondZoom->currentIndex(), int(InterfaceZoomMetrics::steps().indexOf(125)));
         auto* family = second.findChild<QComboBox*>("editorFontFamily");

@@ -1,5 +1,5 @@
 import QtQuick
-import Ket
+import Faifo
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -14,7 +14,7 @@ Rectangle {
         return taskScope + ":" + String(task.task_id) + ":" + String(task.started_at || "") + ":" + String(task.ended_at || "");
     }
     readonly property var tasks: (agentHost.backgroundTasks || []).filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
-    readonly property var barRecipe: KetTheme.taskBarRecipe(KetTheme.dark, KetTheme.zoom, false, false, true, false)
+    readonly property var barRecipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
     readonly property var pane: agentHost.backgroundTaskOutput || ({})
     readonly property bool offline: registry.connected === false || agentHost.presentationState.connection === "unavailable"
     readonly property int liveCount: tasks.filter(task => bar.live(task)).length
@@ -47,16 +47,16 @@ Rectangle {
     }
     function rowStatus(task) {
         if (live(task) && !canStop(task))
-            return KetTheme.TaskStatus.Stopping;
+            return FaifoTheme.TaskStatus.Stopping;
         return ({
-                queued: KetTheme.TaskStatus.Running,
-                starting: KetTheme.TaskStatus.Running,
-                running: KetTheme.TaskStatus.Running,
-                stopping: KetTheme.TaskStatus.Stopping,
-                completed: KetTheme.TaskStatus.Completed,
-                failed: KetTheme.TaskStatus.Failed,
-                timed_out: KetTheme.TaskStatus.Failed
-            })[state(task)] ?? KetTheme.TaskStatus.Stopped;
+                queued: FaifoTheme.TaskStatus.Running,
+                starting: FaifoTheme.TaskStatus.Running,
+                running: FaifoTheme.TaskStatus.Running,
+                stopping: FaifoTheme.TaskStatus.Stopping,
+                completed: FaifoTheme.TaskStatus.Completed,
+                failed: FaifoTheme.TaskStatus.Failed,
+                timed_out: FaifoTheme.TaskStatus.Failed
+            })[state(task)] ?? FaifoTheme.TaskStatus.Stopped;
     }
     // Only what a reader must act on or know about this task sits under its card.
     function details(task) {
@@ -134,17 +134,17 @@ Rectangle {
     }
     function statusColor(task) {
         if (bar.offline && live(task))
-            return KetTheme.t.textMuted;
+            return FaifoTheme.t.textMuted;
         return ({
-                running: KetTheme.t.accent,
-                stopping: KetTheme.t.warning,
-                completed: KetTheme.t.positive,
-                failed: KetTheme.t.danger,
-                stopped: KetTheme.t.textMuted,
-                cancelled: KetTheme.t.textMuted,
-                timed_out: KetTheme.t.danger,
-                interrupted: KetTheme.t.warning
-            })[state(task)] || KetTheme.t.textMuted;
+                running: FaifoTheme.t.accent,
+                stopping: FaifoTheme.t.warning,
+                completed: FaifoTheme.t.positive,
+                failed: FaifoTheme.t.danger,
+                stopped: FaifoTheme.t.textMuted,
+                cancelled: FaifoTheme.t.textMuted,
+                timed_out: FaifoTheme.t.danger,
+                interrupted: FaifoTheme.t.warning
+            })[state(task)] || FaifoTheme.t.textMuted;
     }
     function openTask(task) {
         if (pane.taskId === task.task_id)
@@ -213,7 +213,7 @@ Rectangle {
         AbstractButton {
             id: toggle
             objectName: "backgroundTaskBarHeader"
-            readonly property var recipe: KetTheme.taskBarRecipe(KetTheme.dark, KetTheme.zoom, hovered, down, enabled, visualFocus)
+            readonly property var recipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, hovered, down, enabled, visualFocus)
             Layout.maximumWidth: parent.width
             hoverEnabled: true
             opacity: recipe.opacity
@@ -226,9 +226,9 @@ Rectangle {
             contentItem: Row {
                 id: toggleContent
                 spacing: toggle.recipe.spacing
-                KetIcon {
+                FaifoIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    name: bar.liveCount > 0 ? "loading" : KetTheme.iconForLucide("circle-check")
+                    name: bar.liveCount > 0 ? "loading" : FaifoTheme.iconForLucide("circle-check")
                     box: toggle.recipe.iconSize
                     color: toggle.recipe.text
                 }
@@ -237,11 +237,11 @@ Rectangle {
                     width: Math.min(implicitWidth, toggle.Layout.maximumWidth - toggle.leftPadding - toggle.rightPadding - 2 * toggle.recipe.spacing - toggle.recipe.iconSize - toggle.recipe.chevronSize)
                     text: bar.headline
                     color: toggle.recipe.text
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: toggle.recipe.fontPixels
                     elide: Text.ElideRight
                 }
-                KetIcon {
+                FaifoIcon {
                     anchors.verticalCenter: parent.verticalCenter
                     name: bar.collapsed ? "chevron-up" : "chevron-down"
                     box: toggle.recipe.chevronSize
@@ -260,7 +260,7 @@ Rectangle {
             id: taskScroll
             objectName: "backgroundTaskRows"
             Layout.fillWidth: true
-            Layout.preferredHeight: bar.collapsed ? 0 : Math.min(taskRows.implicitHeight, KetTheme.px(bar.openedTask ? 160 : 240, KetTheme.zoom))
+            Layout.preferredHeight: bar.collapsed ? 0 : Math.min(taskRows.implicitHeight, FaifoTheme.px(bar.openedTask ? 160 : 240, FaifoTheme.zoom))
             visible: !bar.collapsed
             clip: true
             contentWidth: availableWidth
@@ -282,29 +282,29 @@ Rectangle {
             leftPadding: bar.barRecipe.paddingInline
             rightPadding: bar.barRecipe.paddingInline
             text: (bar.registry.activeCount !== undefined ? plural(bar.registry.activeCount, "active task") + " · " : "") + plural(bar.tasks.length, "task") + " shown · more available"
-            color: KetTheme.t.textMuted
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textMuted
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: bar.barRecipe.fontPixels
             wrapMode: Text.Wrap
         }
         Flow {
             Layout.fillWidth: true
             visible: !bar.collapsed && (!!bar.registry.nextCursor || !!bar.registry.error || !!bar.registry.loading)
-            spacing: KetTheme.px(4, KetTheme.zoom)
-            KetButton {
+            spacing: FaifoTheme.px(4, FaifoTheme.zoom)
+            FaifoButton {
                 objectName: "backgroundTasksLoadMore"
                 visible: !!bar.registry.nextCursor
                 text: "Load more tasks"
                 enabled: !bar.offline && bar.canRead && !bar.registry.loading
-                controlSize: KetTheme.ControlSize.Small
+                controlSize: FaifoTheme.ControlSize.Small
                 onClicked: agentHost.loadBackgroundTasks(true)
             }
-            KetButton {
+            FaifoButton {
                 objectName: "backgroundTasksRetry"
                 visible: !!bar.registry.error
                 text: "Retry task list"
                 enabled: !bar.offline && bar.canRead && !bar.registry.loading
-                controlSize: KetTheme.ControlSize.Small
+                controlSize: FaifoTheme.ControlSize.Small
                 onClicked: agentHost.loadBackgroundTasks(false)
             }
         }
@@ -313,9 +313,9 @@ Rectangle {
             visible: !bar.collapsed && (!!bar.registry.error || !!bar.registry.loading)
             text: bar.registry.error || "Loading task registry…"
             textFormat: Text.PlainText
-            color: bar.registry.error ? KetTheme.t.danger : KetTheme.t.textMuted
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+            color: bar.registry.error ? FaifoTheme.t.danger : FaifoTheme.t.textMuted
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
             wrapMode: Text.Wrap
         }
 
@@ -325,28 +325,28 @@ Rectangle {
             readonly property var task: bar.openedTask
             visible: !bar.collapsed && task !== undefined
             Layout.fillWidth: true
-            Layout.topMargin: KetTheme.px(4, KetTheme.zoom)
-            Layout.preferredHeight: visible ? paneColumn.implicitHeight + KetTheme.px(16, KetTheme.zoom) : 0
-            radius: KetTheme.px(8, KetTheme.zoom)
-            color: KetTheme.codeBlockRecipe(KetTheme.dark, KetTheme.zoom).background
+            Layout.topMargin: FaifoTheme.px(4, FaifoTheme.zoom)
+            Layout.preferredHeight: visible ? paneColumn.implicitHeight + FaifoTheme.px(16, FaifoTheme.zoom) : 0
+            radius: FaifoTheme.px(8, FaifoTheme.zoom)
+            color: FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom).background
             border.width: 1
-            border.color: KetTheme.codeBlockRecipe(KetTheme.dark, KetTheme.zoom).border
+            border.color: FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom).border
 
             ColumnLayout {
                 id: paneColumn
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: KetTheme.px(8, KetTheme.zoom)
-                spacing: KetTheme.px(6, KetTheme.zoom)
+                anchors.margins: FaifoTheme.px(8, FaifoTheme.zoom)
+                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
 
                 Text {
                     Layout.fillWidth: true
                     visible: text.length > 0
                     text: !outputPane.task ? "" : outputPane.task.kind === "agent" ? [outputPane.task.summary, outputPane.task.last_tool ? "Last tool: " + outputPane.task.last_tool : "", outputPane.task.result || outputPane.task.error || ""].filter(line => line).join("\n") : (outputPane.task.command || "")
-                    color: KetTheme.t.textSecondary
-                    font.family: outputPane.task && outputPane.task.kind === "agent" ? KetTheme.fontFamily : agentHost.monoFontFamily
-                    font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                    color: FaifoTheme.t.textSecondary
+                    font.family: outputPane.task && outputPane.task.kind === "agent" ? FaifoTheme.fontFamily : agentHost.monoFontFamily
+                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                     wrapMode: Text.Wrap
                     maximumLineCount: 6
                     elide: Text.ElideRight
@@ -360,7 +360,7 @@ Rectangle {
                     id: outputScroll
                     visible: outputPane.task !== undefined && (outputPane.task.kind !== "agent" || outputPane.task.schema_version !== undefined)
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(outputText.implicitHeight, KetTheme.px(220, KetTheme.zoom))
+                    Layout.preferredHeight: Math.min(outputText.implicitHeight, FaifoTheme.px(220, FaifoTheme.zoom))
                     clip: true
                     TextEdit {
                         id: outputText
@@ -371,9 +371,9 @@ Rectangle {
                         selectByMouse: true
                         wrapMode: TextEdit.WrapAnywhere
                         text: bar.pane.output !== undefined ? (bar.pane.output || "No output yet.") : bar.pane.loading ? "Loading output…" : "No output read."
-                        color: bar.pane.error ? KetTheme.t.danger : KetTheme.t.textMain
+                        color: bar.pane.error ? FaifoTheme.t.danger : FaifoTheme.t.textMain
                         font.family: agentHost.monoFontFamily
-                        font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                        font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                         // New output lands at the bottom; keep it in view as it refreshes.
                         onTextChanged: Qt.callLater(() => {
                             const flick = outputScroll.contentItem;
@@ -386,16 +386,16 @@ Rectangle {
                     visible: !!bar.pane.error
                     text: bar.pane.error || ""
                     textFormat: Text.PlainText
-                    color: KetTheme.t.danger
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                    color: FaifoTheme.t.danger
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                     wrapMode: Text.Wrap
                 }
-                KetButton {
+                FaifoButton {
                     objectName: "backgroundTaskOutputRetry"
                     visible: !!bar.pane.error
                     text: "Retry output"
-                    controlSize: KetTheme.ControlSize.Small
+                    controlSize: FaifoTheme.ControlSize.Small
                     enabled: !bar.offline && bar.canRead && !bar.pane.loading
                     onClicked: agentHost.requestBackgroundTaskOutput(bar.pane.taskId)
                 }
@@ -405,23 +405,23 @@ Rectangle {
                     Text {
                         Layout.fillWidth: true
                         text: (bar.pane.truncated ? "Some output is no longer retained" : bar.pane.hasMore ? "Output page · more available" : "Output read") + (bar.pane.displayTruncated ? " · showing the latest 64K characters" : "") + (outputPane.task && bar.live(outputPane.task) && !bar.offline ? " · refreshes every 2 s" : "")
-                        color: KetTheme.t.textMuted
-                        font.family: KetTheme.fontFamily
-                        font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                        color: FaifoTheme.t.textMuted
+                        font.family: FaifoTheme.fontFamily
+                        font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                         elide: Text.ElideRight
                     }
-                    KetButton {
+                    FaifoButton {
                         objectName: "backgroundTaskOutputMore"
                         visible: !!bar.pane.nextCursor
                         text: bar.pane.loading ? "Loading…" : bar.pane.hasMore ? "Read more" : "Refresh"
                         enabled: !bar.offline && bar.canRead && !bar.pane.loading && !bar.pane.error
-                        controlSize: KetTheme.ControlSize.Small
+                        controlSize: FaifoTheme.ControlSize.Small
                         onClicked: agentHost.requestBackgroundTaskOutput(bar.pane.taskId)
                     }
-                    KetButton {
-                        variant: KetTheme.ButtonVariant.Ghost
+                    FaifoButton {
+                        variant: FaifoTheme.ButtonVariant.Ghost
                         text: "Copy output"
-                        font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                        font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                         onClicked: agentHost.copyText(bar.pane.output || "")
                     }
                 }
@@ -434,8 +434,8 @@ Rectangle {
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.WrapAnywhere // a task id has no break points
                     text: outputPane.task ? bar.outputFooter(outputPane.task) : ""
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.fontFamily
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: bar.barRecipe.fontPixels
                 }
             }
@@ -444,11 +444,11 @@ Rectangle {
         Text {
             visible: bar.offline && !bar.collapsed
             Layout.fillWidth: true
-            Layout.margins: KetTheme.px(4, KetTheme.zoom)
+            Layout.margins: FaifoTheme.px(4, FaifoTheme.zoom)
             text: "The daemon is unreachable. These tasks may have ended; Stop and live output return when it reconnects."
-            color: KetTheme.t.textMuted
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+            color: FaifoTheme.t.textMuted
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
             wrapMode: Text.Wrap
         }
     }

@@ -2,7 +2,7 @@
 
 #include <QWidget>
 
-namespace ket {
+namespace faifo {
 class SidebarRepositoryHeader;
 }
 
@@ -20,7 +20,7 @@ class SidebarPinMark final : public QWidget {
     Q_OBJECT
 
   public:
-    explicit SidebarPinMark(ket::SidebarRepositoryHeader* header);
+    explicit SidebarPinMark(faifo::SidebarRepositoryHeader* header);
 
     // Puts the mark just after the drawn name, shortening the name when both do not fit.
     void place();
@@ -34,7 +34,7 @@ class SidebarPinMark final : public QWidget {
   private:
     void placeLater();
 
-    ket::SidebarRepositoryHeader* header_;
+    faifo::SidebarRepositoryHeader* header_;
     QString fullName_;
     bool placing_ = false;
 };

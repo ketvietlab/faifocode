@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import Ket
+import Faifo
 
 // A borderless control in the row below the composer card, as KetPlus desktop draws its
 // mode and model buttons: an optional leading icon, the label and a chevron. `warning`
@@ -14,25 +14,25 @@ Basic.AbstractButton {
     property bool warning: false
     property bool open: false
     property bool showLabel: true
-    readonly property color tint: warning ? KetTheme.t.warning : KetTheme.t.textSecondary
+    readonly property color tint: warning ? FaifoTheme.t.warning : FaifoTheme.t.textSecondary
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     implicitHeight: px(28)
     implicitWidth: row.implicitWidth + 2 * px(7)
     hoverEnabled: true
     Accessible.name: text
 
-    KetToolTip {
+    FaifoToolTip {
         visible: control.hovered && !control.open && control.Accessible.description !== ""
         text: control.Accessible.description
     }
 
     background: Rectangle {
         radius: control.px(6)
-        color: control.hovered || control.open || control.down ? KetTheme.t.surfaceHover : "transparent"
+        color: control.hovered || control.open || control.down ? FaifoTheme.t.surfaceHover : "transparent"
         border.width: control.visualFocus ? 1 : 0
-        border.color: KetTheme.t.accent
+        border.color: FaifoTheme.t.accent
     }
 
     contentItem: Item {
@@ -41,11 +41,11 @@ Basic.AbstractButton {
             anchors.centerIn: parent
             spacing: control.px(6)
 
-            KetIcon {
+            FaifoIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: control.iconName !== ""
                 name: control.iconName
-                weight: KetTheme.IconWeight.Regular
+                weight: FaifoTheme.IconWeight.Regular
                 box: control.px(14)
                 color: control.tint
             }
@@ -54,16 +54,16 @@ Basic.AbstractButton {
                 visible: control.showLabel
                 text: control.text
                 color: control.tint
-                font.family: KetTheme.fontFamily
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: control.px(13)
             }
-            KetIcon {
+            FaifoIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: "chevron-down"
-                weight: KetTheme.IconWeight.Regular
+                weight: FaifoTheme.IconWeight.Regular
                 box: control.px(14)
                 rotation: control.open ? 180 : 0
-                color: control.warning ? KetTheme.t.warning : KetTheme.t.textMuted
+                color: control.warning ? FaifoTheme.t.warning : FaifoTheme.t.textMuted
             }
         }
     }

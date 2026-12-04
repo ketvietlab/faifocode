@@ -1,11 +1,11 @@
 // ADR 0114 §10 (T-37): the team page's disk warning at its two levels and the removal of a
 // done task's worktree, confirmed in a dialog, against a fake daemon.
 // Run with QT_QPA_PLATFORM=offscreen.
-#include "KetAppearance.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoStyle.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamWorktreeDialog.h"
@@ -166,7 +166,7 @@ class TeamStoragePageTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
     }
 
     void sizesReadInDecimalUnits() {
@@ -182,9 +182,9 @@ class TeamStoragePageTest final : public QObject {
         QTest::addColumn<QString>("title");
         QTest::addColumn<int>("tone");
         QTest::newRow("low") << 18'400'000'000LL << "low" << "Disk space is low: 18.4 GB free"
-                             << static_cast<int>(ket::BannerTone::Warning);
+                             << static_cast<int>(faifo::BannerTone::Warning);
         QTest::newRow("stop") << 9'600'000'000LL << "stop" << "Builds should stop: 9.6 GB free"
-                              << static_cast<int>(ket::BannerTone::Danger);
+                              << static_cast<int>(faifo::BannerTone::Danger);
         QTest::newRow("enough") << 64'200'000'000LL << "" << "" << -1;
     }
     void theDiskBannerHasTwoLevels() {
@@ -198,7 +198,7 @@ class TeamStoragePageTest final : public QObject {
         page.show();
         QTRY_VERIFY(daemon_.count("team.storage.get") >= 1);
         QTRY_VERIFY(page.findChild<QWidget*>("teamDoneWorktrees"));
-        auto* banner = page.findChild<ket::Banner*>("teamDiskBanner");
+        auto* banner = page.findChild<faifo::Banner*>("teamDiskBanner");
         if (title.isEmpty()) {
             QVERIFY(!banner);
             return;
@@ -227,17 +227,17 @@ class TeamStoragePageTest final : public QObject {
                  QStringLiteral("Quick search"));
 
         const auto open = [&] {
-            page.findChild<ket::Button*>("teamDoneWorktreeRemove")->click();
-            auto* dialog = page.findChild<ket::Dialog*>("teamWorktreeDialog");
+            page.findChild<faifo::Button*>("teamDoneWorktreeRemove")->click();
+            auto* dialog = page.findChild<faifo::Dialog*>("teamWorktreeDialog");
             return dialog;
         };
-        QPointer<ket::Dialog> dialog = open();
+        QPointer<faifo::Dialog> dialog = open();
         QVERIFY(dialog);
         QCOMPARE(dialog->findChild<QLabel*>("teamWorktreePath")->text(),
                  QStringLiteral("/work/shop-quick-search"));
         QVERIFY(dialog->findChild<QLabel*>("teamWorktreeConsequence")->text().contains("4.2 GB"));
         QCOMPARE(daemon_.count("team.worktree.remove"), 0);
-        dialog->findChild<ket::Button*>("teamWorktreeCancel")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeCancel")->click();
         QTRY_VERIFY(!dialog);
         QCOMPARE(daemon_.count("team.worktree.remove"), 0);
 
@@ -248,19 +248,19 @@ class TeamStoragePageTest final : public QObject {
              {"error_message", "The worktree has uncommitted or untracked changes (2 files)."}});
         dialog = open();
         QVERIFY(dialog);
-        auto* remove = dialog->findChild<ket::Button*>("teamWorktreeRemove");
+        auto* remove = dialog->findChild<faifo::Button*>("teamWorktreeRemove");
         remove->click();
         QCOMPARE(daemon_.count("team.worktree.remove"), 1);
         QCOMPARE(daemon_.sent.last().second.value("task_id").toString(), QStringLiteral("T-2"));
         QCOMPARE(daemon_.sent.last().second.value("team_id").toString(), QStringLiteral("7"));
-        auto* refusal = dialog->findChild<ket::Banner*>("teamWorktreeRefusal");
+        auto* refusal = dialog->findChild<faifo::Banner*>("teamWorktreeRefusal");
         QVERIFY(dialog->isVisible());
         QVERIFY(!refusal->isHidden());
         QCOMPARE(refusal->title(), QStringLiteral("Not removed"));
         QVERIFY(refusal->message().contains("2 files"));
         QVERIFY(!remove->isEnabled());
         QVERIFY(page.findChild<QWidget*>("teamDoneWorktree_T-2"));
-        dialog->findChild<ket::Button*>("teamWorktreeCancel")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeCancel")->click();
         QTRY_VERIFY(!dialog);
 
         QJsonObject removed = team();
@@ -273,12 +273,12 @@ class TeamStoragePageTest final : public QObject {
         daemon_.answers.insert("team.worktree.remove", {{"ok", true}, {"team", removed}});
         daemon_.answers.insert("team.storage.get", storage(22'600'000'000LL, "", false));
         dialog = open();
-        dialog->findChild<ket::Button*>("teamWorktreeRemove")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeRemove")->click();
         QTRY_VERIFY(!dialog);
         // The task forgot its worktree, so the page measured again: the offer and the banner
         // are gone.
         QTRY_VERIFY(!page.findChild<QWidget*>("teamDoneWorktrees"));
-        QVERIFY(!page.findChild<ket::Banner*>("teamDiskBanner"));
+        QVERIFY(!page.findChild<faifo::Banner*>("teamDiskBanner"));
     }
 
     // T-62: no worktree listed, no section and no Remove all….
@@ -290,7 +290,7 @@ class TeamStoragePageTest final : public QObject {
         QTRY_VERIFY(daemon_.count("team.storage.get") >= 1);
         QTest::qWait(50);
         QVERIFY(!page.findChild<QWidget*>("teamDoneWorktrees"));
-        QVERIFY(!page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll"));
+        QVERIFY(!page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll"));
     }
 
     // T-62: one confirmation names the count and the total size; Cancel sends nothing; Remove
@@ -301,39 +301,39 @@ class TeamStoragePageTest final : public QObject {
         page.resize(1024, 900);
         page.show();
         QTRY_VERIFY(page.findChild<QWidget*>("teamDoneWorktree_T-4"));
-        auto* all = page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll");
+        auto* all = page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll");
         QVERIFY(all && all->isVisible() && all->isEnabled());
         all->click();
-        QPointer<ket::Dialog> dialog = page.findChild<ket::Dialog*>("teamWorktreeAllDialog");
+        QPointer<faifo::Dialog> dialog = page.findChild<faifo::Dialog*>("teamWorktreeAllDialog");
         QVERIFY(dialog);
         QCOMPARE(dialog->title(), QStringLiteral("Remove 2 worktrees?"));
         const QString consequence =
             dialog->findChild<QLabel*>("teamWorktreeAllConsequence")->text();
         QVERIFY2(consequence.contains("T-2, T-4") && consequence.contains("6.0 GB"),
                  qPrintable(consequence));
-        dialog->findChild<ket::Button*>("teamWorktreeAllCancel")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeAllCancel")->click();
         QTRY_VERIFY(!dialog);
         QCOMPARE(daemon_.count("team.worktree.remove"), 0);
 
         daemon_.answers.insert("team.storage.get", storage(24'400'000'000LL, "", false));
-        page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll")->click();
-        dialog = page.findChild<ket::Dialog*>("teamWorktreeAllDialog");
-        dialog->findChild<ket::Button*>("teamWorktreeAllRemove")->click();
+        page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll")->click();
+        dialog = page.findChild<faifo::Dialog*>("teamWorktreeAllDialog");
+        dialog->findChild<faifo::Button*>("teamWorktreeAllRemove")->click();
         QCOMPARE(daemon_.removed(), (QStringList{"T-2", "T-4"}));
         for (const auto& [type, payload] : daemon_.sent)
             if (type == "team.worktree.remove")
                 QCOMPARE(payload.value("team_id").toString(), QStringLiteral("7"));
-        auto* result = dialog->findChild<ket::Banner*>("teamWorktreeAllResult");
+        auto* result = dialog->findChild<faifo::Banner*>("teamWorktreeAllResult");
         QVERIFY(!result->isHidden());
         QCOMPARE(result->title(), QStringLiteral("Removed 2 worktrees."));
-        QCOMPARE(static_cast<int>(result->tone()), static_cast<int>(ket::BannerTone::Info));
+        QCOMPARE(static_cast<int>(result->tone()), static_cast<int>(faifo::BannerTone::Info));
         // Measured again: nothing left to offer, and the page still sums the run up.
         QTRY_VERIFY(!page.findChild<QWidget*>("teamDoneWorktrees"));
-        QVERIFY(!page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll"));
-        auto* summary = page.findChild<ket::Banner*>("teamDoneWorktreesSummary");
+        QVERIFY(!page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll"));
+        auto* summary = page.findChild<faifo::Banner*>("teamDoneWorktreesSummary");
         QVERIFY(summary);
         QCOMPARE(summary->title(), QStringLiteral("Removed 2 worktrees."));
-        dialog->findChild<ket::Button*>("teamWorktreeAllCancel")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeAllCancel")->click();
         QTRY_VERIFY(!dialog);
     }
 
@@ -349,26 +349,26 @@ class TeamStoragePageTest final : public QObject {
         page.resize(1024, 900);
         page.show();
         QTRY_VERIFY(page.findChild<QWidget*>("teamDoneWorktree_T-4"));
-        page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll")->click();
-        QPointer<ket::Dialog> dialog = page.findChild<ket::Dialog*>("teamWorktreeAllDialog");
+        page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll")->click();
+        QPointer<faifo::Dialog> dialog = page.findChild<faifo::Dialog*>("teamWorktreeAllDialog");
         daemon_.hold = true;
-        dialog->findChild<ket::Button*>("teamWorktreeAllRemove")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeAllRemove")->click();
         // The first removal waits: nothing else can start a removal.
         QCOMPARE(daemon_.removed(), QStringList{"T-2"});
-        QTRY_VERIFY(!page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll")->isEnabled());
-        for (auto* remove : page.findChildren<ket::Button*>("teamDoneWorktreeRemove"))
+        QTRY_VERIFY(!page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll")->isEnabled());
+        for (auto* remove : page.findChildren<faifo::Button*>("teamDoneWorktreeRemove"))
             QVERIFY(!remove->isEnabled());
-        QVERIFY(!dialog->findChild<ket::Button*>("teamWorktreeAllCancel")->isEnabled());
+        QVERIFY(!dialog->findChild<faifo::Button*>("teamWorktreeAllCancel")->isEnabled());
 
         daemon_.answers.insert("team.storage.get", storage(22'600'000'000LL, "", true, false));
         daemon_.release();
         QTRY_COMPARE(daemon_.removed(), (QStringList{"T-2", "T-4"}));
         daemon_.release();
-        auto* result = dialog->findChild<ket::Banner*>("teamWorktreeAllResult");
+        auto* result = dialog->findChild<faifo::Banner*>("teamWorktreeAllResult");
         QTRY_VERIFY(!result->isHidden());
         QCOMPARE(result->title(), QStringLiteral("Removed 1 worktree. Kept 1 with its reason."));
         QVERIFY(result->message().contains(QStringLiteral("T-2: ") + dirty));
-        QCOMPARE(static_cast<int>(result->tone()), static_cast<int>(ket::BannerTone::Warning));
+        QCOMPARE(static_cast<int>(result->tone()), static_cast<int>(faifo::BannerTone::Warning));
 
         // The page lists T-2 again from the daemon's measure, with the reason, and sums up.
         QTRY_VERIFY(!page.findChild<QWidget*>("teamDoneWorktree_T-4"));
@@ -376,11 +376,11 @@ class TeamStoragePageTest final : public QObject {
         QVERIFY(kept);
         QTRY_VERIFY(kept->findChild<QLabel*>("teamDoneWorktreeReason"));
         QCOMPARE(kept->findChild<QLabel*>("teamDoneWorktreeReason")->text(), dirty);
-        auto* summary = page.findChild<ket::Banner*>("teamDoneWorktreesSummary");
+        auto* summary = page.findChild<faifo::Banner*>("teamDoneWorktreesSummary");
         QVERIFY(summary);
         QCOMPARE(summary->title(), QStringLiteral("Removed 1 worktree. Kept 1 with its reason."));
-        QVERIFY(page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll")->isEnabled());
-        dialog->findChild<ket::Button*>("teamWorktreeAllCancel")->click();
+        QVERIFY(page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll")->isEnabled());
+        dialog->findChild<faifo::Button*>("teamWorktreeAllCancel")->click();
         QTRY_VERIFY(!dialog);
 
         // T-2 was removed since, by hand: "Kept 1" is not true any more, so the summary goes.
@@ -389,7 +389,7 @@ class TeamStoragePageTest final : public QObject {
             if (timer->interval() == 60 * 1000)
                 timer->setInterval(1);
         QTRY_VERIFY(!page.findChild<QWidget*>("teamDoneWorktree_T-2"));
-        QTRY_VERIFY(!page.findChild<ket::Banner*>("teamDoneWorktreesSummary"));
+        QTRY_VERIFY(!page.findChild<faifo::Banner*>("teamDoneWorktreesSummary"));
         QTRY_VERIFY(!page.findChild<QWidget*>("teamDoneWorktreesHeading"));
     }
 
@@ -403,14 +403,14 @@ class TeamStoragePageTest final : public QObject {
         page.resize(1024, 900);
         page.show();
         QTRY_VERIFY(page.findChild<QWidget*>("teamDoneWorktree_T-4"));
-        page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll")->click();
-        QPointer<ket::Dialog> dialog = page.findChild<ket::Dialog*>("teamWorktreeAllDialog");
+        page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll")->click();
+        QPointer<faifo::Dialog> dialog = page.findChild<faifo::Dialog*>("teamWorktreeAllDialog");
         QVERIFY(dialog);
         // The daemon will report the run when the page reads again.
         daemon_.answers.insert("team.storage.get",
                                storage(18'400'000'000LL, "low", true, true, cleanupRunning(),
                                        {{"T-2", "removing"}, {"T-4", "queued"}}));
-        dialog->findChild<ket::Button*>("teamWorktreeAllRemove")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeAllRemove")->click();
         QCOMPARE(daemon_.count("team.worktree.cleanup"), 1);
         QCOMPARE(daemon_.count("team.worktree.remove"), 0);
         for (const auto& [type, payload] : daemon_.sent)
@@ -424,23 +424,23 @@ class TeamStoragePageTest final : public QObject {
         QTRY_VERIFY(page.findChild<QWidget*>("teamCleanupRunning"));
         QWidget* removing = page.findChild<QWidget*>("teamDoneWorktree_T-2");
         QWidget* queued = page.findChild<QWidget*>("teamDoneWorktree_T-4");
-        auto* removingButton = removing->findChild<ket::Button*>("teamDoneWorktreeRemove");
-        auto* queuedButton = queued->findChild<ket::Button*>("teamDoneWorktreeRemove");
+        auto* removingButton = removing->findChild<faifo::Button*>("teamDoneWorktreeRemove");
+        auto* queuedButton = queued->findChild<faifo::Button*>("teamDoneWorktreeRemove");
         QCOMPARE(removingButton->text(), QStringLiteral("Removing…"));
         QCOMPARE(queuedButton->text(), QStringLiteral("Queued"));
         QVERIFY(!removingButton->isEnabled() && !queuedButton->isEnabled());
         QVERIFY(!removingButton->icon().isNull() && !queuedButton->icon().isNull());
         QVERIFY(removingButton->accessibleName().contains("being removed"));
         QVERIFY(queuedButton->accessibleName().contains("waits to be removed"));
-        auto* running = page.findChild<ket::Banner*>("teamCleanupRunning");
+        auto* running = page.findChild<faifo::Banner*>("teamCleanupRunning");
         QCOMPARE(running->title(), QStringLiteral("Removing 2 worktrees in the background"));
         // Remove all… cannot run twice, and the rest of the page is not locked.
-        auto* all = page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll");
+        auto* all = page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll");
         QVERIFY(!all->isEnabled());
         all->click();
         removingButton->click();
         QCOMPARE(daemon_.count("team.worktree.cleanup"), 1);
-        QVERIFY(!page.findChild<ket::Dialog*>("teamWorktreeAllDialog"));
+        QVERIFY(!page.findChild<faifo::Dialog*>("teamWorktreeAllDialog"));
         QVERIFY(page.isEnabled());
         QVERIFY(page.findChild<QLabel*>("teamPageName")->isVisible());
     }
@@ -475,25 +475,25 @@ class TeamStoragePageTest final : public QObject {
                     kept, 4'200'000'000LL)));
         teams_->applyEvent("team.storage.changed", {{"team_id", "7"}});
         QTRY_VERIFY(!page.findChild<QWidget*>("teamCleanupRunning"));
-        auto* summary = page.findChild<ket::Banner*>("teamDoneWorktreesSummary");
+        auto* summary = page.findChild<faifo::Banner*>("teamDoneWorktreesSummary");
         QVERIFY(summary);
         QCOMPARE(summary->title(),
                  QStringLiteral("Removed 1 worktree, freeing 4.2 GB. Kept 1 with its reason."));
         QVERIFY(summary->message().contains("T-4: The worktree has uncommitted or untracked"));
-        QCOMPARE(static_cast<int>(summary->tone()), static_cast<int>(ket::BannerTone::Warning));
+        QCOMPARE(static_cast<int>(summary->tone()), static_cast<int>(faifo::BannerTone::Warning));
         // The kept worktree is unlocked again and can be asked for again.
         auto* button = page.findChild<QWidget*>("teamDoneWorktree_T-4")
-                           ->findChild<ket::Button*>("teamDoneWorktreeRemove");
+                           ->findChild<faifo::Button*>("teamDoneWorktreeRemove");
         QCOMPARE(button->text(), QStringLiteral("Remove…"));
         QVERIFY(button->isEnabled());
-        QVERIFY(page.findChild<ket::Button*>("teamDoneWorktreesRemoveAll")->isEnabled());
+        QVERIFY(page.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll")->isEnabled());
 
         // Closed, it stays closed for that run, whenever the page reads again.
         summary->action()->click();
-        QTRY_VERIFY(!page.findChild<ket::Banner*>("teamDoneWorktreesSummary"));
+        QTRY_VERIFY(!page.findChild<faifo::Banner*>("teamDoneWorktreesSummary"));
         teams_->applyEvent("team.storage.changed", {{"team_id", "7"}});
         QTest::qWait(50);
-        QVERIFY(!page.findChild<ket::Banner*>("teamDoneWorktreesSummary"));
+        QVERIFY(!page.findChild<faifo::Banner*>("teamDoneWorktreesSummary"));
         // The next run has its own.
         daemon_.answers.insert(
             "team.storage.get",
@@ -503,11 +503,12 @@ class TeamStoragePageTest final : public QObject {
                         QJsonArray{QJsonObject{{"task_id", "T-4"}, {"size_bytes", QJsonValue()}}},
                         QJsonArray{}, 0, false)));
         teams_->applyEvent("team.storage.changed", {{"team_id", "7"}});
-        QTRY_VERIFY(page.findChild<ket::Banner*>("teamDoneWorktreesSummary"));
-        QCOMPARE(page.findChild<ket::Banner*>("teamDoneWorktreesSummary")->title(),
+        QTRY_VERIFY(page.findChild<faifo::Banner*>("teamDoneWorktreesSummary"));
+        QCOMPARE(page.findChild<faifo::Banner*>("teamDoneWorktreesSummary")->title(),
                  QStringLiteral("Removed 1 worktree."));
-        QCOMPARE(static_cast<int>(page.findChild<ket::Banner*>("teamDoneWorktreesSummary")->tone()),
-                 static_cast<int>(ket::BannerTone::Info));
+        QCOMPARE(
+            static_cast<int>(page.findChild<faifo::Banner*>("teamDoneWorktreesSummary")->tone()),
+            static_cast<int>(faifo::BannerTone::Info));
         QVERIFY(page.findChild<QWidget*>("teamDoneWorktreesHeading"));
     }
 
@@ -528,10 +529,10 @@ class TeamStoragePageTest final : public QObject {
         again.show();
         QTRY_VERIFY(again.findChild<QWidget*>("teamCleanupRunning"));
         QCOMPARE(again.findChild<QWidget*>("teamDoneWorktree_T-2")
-                     ->findChild<ket::Button*>("teamDoneWorktreeRemove")
+                     ->findChild<faifo::Button*>("teamDoneWorktreeRemove")
                      ->text(),
                  QStringLiteral("Removing…"));
-        QVERIFY(!again.findChild<ket::Button*>("teamDoneWorktreesRemoveAll")->isEnabled());
+        QVERIFY(!again.findChild<faifo::Button*>("teamDoneWorktreesRemoveAll")->isEnabled());
 
         // It ended while no page was open: the page opened then shows the summary.
         daemon_.answers.insert(
@@ -546,8 +547,8 @@ class TeamStoragePageTest final : public QObject {
         TeamPage later(teams_.get(), "7", "/work/shop");
         later.resize(1024, 900);
         later.show();
-        QTRY_VERIFY(later.findChild<ket::Banner*>("teamDoneWorktreesSummary"));
-        QCOMPARE(later.findChild<ket::Banner*>("teamDoneWorktreesSummary")->title(),
+        QTRY_VERIFY(later.findChild<faifo::Banner*>("teamDoneWorktreesSummary"));
+        QCOMPARE(later.findChild<faifo::Banner*>("teamDoneWorktreesSummary")->title(),
                  QStringLiteral("Removed 2 worktrees, freeing 6.0 GB."));
         QVERIFY(!later.findChild<QWidget*>("teamCleanupRunning"));
     }
@@ -565,16 +566,16 @@ class TeamStoragePageTest final : public QObject {
                                {{"ok", false},
                                 {"error_code", "team_not_found"},
                                 {"error_message", "The team no longer exists."}});
-        page.findChild<ket::Button*>("teamDoneWorktreeRemove")->click();
-        QPointer<ket::Dialog> dialog = page.findChild<ket::Dialog*>("teamWorktreeDialog");
+        page.findChild<faifo::Button*>("teamDoneWorktreeRemove")->click();
+        QPointer<faifo::Dialog> dialog = page.findChild<faifo::Dialog*>("teamWorktreeDialog");
         QVERIFY(dialog);
-        dialog->findChild<ket::Button*>("teamWorktreeRemove")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeRemove")->click();
         QVERIFY(dialog->isVisible());
-        auto* refusal = dialog->findChild<ket::Banner*>("teamWorktreeRefusal");
+        auto* refusal = dialog->findChild<faifo::Banner*>("teamWorktreeRefusal");
         QVERIFY(!refusal->isHidden());
         QVERIFY(refusal->message().contains("no longer exists"));
         QCOMPARE(daemon_.count("team.worktree.remove"), 0);
-        dialog->findChild<ket::Button*>("teamWorktreeCancel")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeCancel")->click();
         QTRY_VERIFY(!dialog);
 
         daemon_.answers.insert("team.worktree.cleanup",
@@ -582,9 +583,9 @@ class TeamStoragePageTest final : public QObject {
         daemon_.answers.insert(
             "team.storage.get",
             storage(18'400'000'000LL, "low", true, false, cleanupRunning(), {{"T-2", "removing"}}));
-        page.findChild<ket::Button*>("teamDoneWorktreeRemove")->click();
-        dialog = page.findChild<ket::Dialog*>("teamWorktreeDialog");
-        dialog->findChild<ket::Button*>("teamWorktreeRemove")->click();
+        page.findChild<faifo::Button*>("teamDoneWorktreeRemove")->click();
+        dialog = page.findChild<faifo::Dialog*>("teamWorktreeDialog");
+        dialog->findChild<faifo::Button*>("teamWorktreeRemove")->click();
         QTRY_VERIFY(!dialog);
         QCOMPARE(daemon_.count("team.worktree.cleanup"), 2);
         QJsonObject lastCleanup;
@@ -593,7 +594,7 @@ class TeamStoragePageTest final : public QObject {
                 lastCleanup = payload;
         QCOMPARE(lastCleanup.value("task_ids").toArray(), QJsonArray{"T-2"});
         QTRY_COMPARE(page.findChild<QWidget*>("teamDoneWorktree_T-2")
-                         ->findChild<ket::Button*>("teamDoneWorktreeRemove")
+                         ->findChild<faifo::Button*>("teamDoneWorktreeRemove")
                          ->text(),
                      QStringLiteral("Removing…"));
     }
@@ -604,15 +605,15 @@ class TeamStoragePageTest final : public QObject {
         const QString folder = qEnvironmentVariable("KETPLUS_TEAM_STORAGE_CAPTURE");
         if (folder.isEmpty())
             QSKIP("KETPLUS_TEAM_STORAGE_CAPTURE is not set.");
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         const auto save = [&](QWidget& page, const QString& name) {
-            for (const auto& [mode, suffix] : {std::pair(ket::Appearance::Mode::Light, "light"),
-                                               std::pair(ket::Appearance::Mode::Dark, "dark")}) {
+            for (const auto& [mode, suffix] : {std::pair(faifo::Appearance::Mode::Light, "light"),
+                                               std::pair(faifo::Appearance::Mode::Dark, "dark")}) {
                 appearance.setMode(mode);
                 QTest::qWait(200);
                 QVERIFY(page.grab().save(QDir(folder).filePath(name + "-" + suffix + ".png")));
             }
-            appearance.setMode(ket::Appearance::Mode::Light);
+            appearance.setMode(faifo::Appearance::Mode::Light);
         };
         for (const auto& [free, level] : {std::pair(18'400'000'000LL, QStringLiteral("low")),
                                           std::pair(9'600'000'000LL, QStringLiteral("stop"))}) {
@@ -634,14 +635,14 @@ class TeamStoragePageTest final : public QObject {
         page.resize(1280, 900);
         page.show();
         QTRY_VERIFY(page.findChild<QWidget*>("teamDoneWorktrees"));
-        page.findChild<ket::Button*>("teamDoneWorktreeRemove")->click();
-        auto* dialog = page.findChild<ket::Dialog*>("teamWorktreeDialog");
+        page.findChild<faifo::Button*>("teamDoneWorktreeRemove")->click();
+        auto* dialog = page.findChild<faifo::Dialog*>("teamWorktreeDialog");
         QVERIFY(dialog);
         save(page, "remove-worktree");
-        dialog->findChild<ket::Button*>("teamWorktreeRemove")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeRemove")->click();
         save(page, "remove-worktree-refused");
-        dialog->findChild<ket::Button*>("teamWorktreeCancel")->click();
-        QTRY_VERIFY(!page.findChild<ket::Dialog*>("teamWorktreeDialog"));
+        dialog->findChild<faifo::Button*>("teamWorktreeCancel")->click();
+        QTRY_VERIFY(!page.findChild<faifo::Dialog*>("teamWorktreeDialog"));
         daemon_.answers.insert(
             "team.worktree.remove",
             {{"ok", true},
@@ -649,12 +650,12 @@ class TeamStoragePageTest final : public QObject {
              {"note", "“Dev 1” (Wait for startup to finish.) could not be moved to the main "
                       "checkout and still points at the removed folder. Open it on another folder "
                       "before its next turn."}});
-        page.findChild<ket::Button*>("teamDoneWorktreeRemove")->click();
-        dialog = page.findChild<ket::Dialog*>("teamWorktreeDialog");
+        page.findChild<faifo::Button*>("teamDoneWorktreeRemove")->click();
+        dialog = page.findChild<faifo::Dialog*>("teamWorktreeDialog");
         QVERIFY(dialog);
-        dialog->findChild<ket::Button*>("teamWorktreeRemove")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeRemove")->click();
         save(page, "remove-worktree-note");
-        dialog->findChild<ket::Button*>("teamWorktreeCancel")->click();
+        dialog->findChild<faifo::Button*>("teamWorktreeCancel")->click();
 
         // T-23: the background cleanup, while it runs and once it ended.
         start(storage(18'400'000'000LL, "low", true, true, cleanupRunning(),
@@ -677,7 +678,7 @@ class TeamStoragePageTest final : public QObject {
         TeamPage finished(teams_.get(), "7", "/work/shop");
         finished.resize(1280, 900);
         finished.show();
-        QTRY_VERIFY(finished.findChild<ket::Banner*>("teamDoneWorktreesSummary"));
+        QTRY_VERIFY(finished.findChild<faifo::Banner*>("teamDoneWorktreesSummary"));
         save(finished, "cleanup-done");
     }
 
@@ -696,19 +697,19 @@ class TeamStoragePageTest final : public QObject {
         page.resize(1024, 900);
         page.show();
         QTRY_VERIFY(page.findChild<QWidget*>("teamDoneWorktrees"));
-        page.findChild<ket::Button*>("teamDoneWorktreeRemove")->click();
-        QPointer<ket::Dialog> dialog = page.findChild<ket::Dialog*>("teamWorktreeDialog");
+        page.findChild<faifo::Button*>("teamDoneWorktreeRemove")->click();
+        QPointer<faifo::Dialog> dialog = page.findChild<faifo::Dialog*>("teamWorktreeDialog");
         QVERIFY(dialog);
-        auto* remove = dialog->findChild<ket::Button*>("teamWorktreeRemove");
+        auto* remove = dialog->findChild<faifo::Button*>("teamWorktreeRemove");
         remove->click();
         QCOMPARE(daemon_.count("team.worktree.remove"), 1);
         QVERIFY(dialog->isVisible());
-        auto* note = dialog->findChild<ket::Banner*>("teamWorktreeNote");
+        auto* note = dialog->findChild<faifo::Banner*>("teamWorktreeNote");
         QVERIFY(!note->isHidden());
         QVERIFY(note->message().startsWith("“Dev 1”"));
-        QVERIFY(dialog->findChild<ket::Banner*>("teamWorktreeRefusal")->isHidden());
+        QVERIFY(dialog->findChild<faifo::Banner*>("teamWorktreeRefusal")->isHidden());
         QVERIFY(remove->isHidden());
-        auto* close = dialog->findChild<ket::Button*>("teamWorktreeCancel");
+        auto* close = dialog->findChild<faifo::Button*>("teamWorktreeCancel");
         QCOMPARE(close->text(), QStringLiteral("Close"));
         close->click();
         QTRY_VERIFY(!dialog);
@@ -722,7 +723,7 @@ class TeamStoragePageTest final : public QObject {
         page.show();
         QTRY_VERIFY(daemon_.count("team.storage.get") >= 1);
         QVERIFY(page.findChild<QLabel*>("teamPageName"));
-        QVERIFY(!page.findChild<ket::Banner*>("teamDiskBanner"));
+        QVERIFY(!page.findChild<faifo::Banner*>("teamDiskBanner"));
         QVERIFY(!page.findChild<QWidget*>("teamDoneWorktrees"));
     }
 };

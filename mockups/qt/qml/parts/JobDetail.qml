@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import Ket
+import Faifo
 import KetPlusMock
 
 // One managed job opened from the task bar or the turn's Show job (ADR 0127 §7a): what it
@@ -15,16 +15,16 @@ Rectangle {
     required property var window
     property var job: null
     readonly property var info: job ? job.detail : ({})
-    readonly property var code: KetTheme.codeBlockRecipe(KetTheme.dark, KetTheme.zoom)
+    readonly property var code: FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom)
 
     signal closeRequested()
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     implicitHeight: content.implicitHeight + px(20)
     radius: px(8)
-    color: KetTheme.t.panelBgSubtle
-    border.color: KetTheme.t.panelBorder
+    color: FaifoTheme.t.panelBgSubtle
+    border.color: FaifoTheme.t.panelBorder
     Accessible.role: Accessible.Grouping
     Accessible.name: "Background task " + Fixtures.jobTitle
 
@@ -42,34 +42,34 @@ Rectangle {
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: detail.px(8)
-                KetIcon {
+                FaifoIcon {
                     anchors.verticalCenter: parent.verticalCenter
                     name: "terminal"
                     box: detail.px(14)
-                    color: KetTheme.t.textSecondary
+                    color: FaifoTheme.t.textSecondary
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Fixtures.jobTitle
-                    color: KetTheme.t.textMain
-                    font.family: KetTheme.fontFamily
+                    color: FaifoTheme.t.textMain
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: detail.px(13)
                     font.weight: Font.DemiBold
                 }
-                KetBadge {
+                FaifoBadge {
                     anchors.verticalCenter: parent.verticalCenter
                     text: detail.info.state || ""
-                    tone: detail.info.tone !== undefined ? detail.info.tone : KetTheme.BadgeTone.Neutral
+                    tone: detail.info.tone !== undefined ? detail.info.tone : FaifoTheme.BadgeTone.Neutral
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: detail.info.id || ""
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.monoFontFamily
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.monoFontFamily
                     font.pixelSize: detail.px(11)
                 }
             }
-            KetIconButton {
+            FaifoIconButton {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 iconName: "close"
@@ -79,10 +79,10 @@ Rectangle {
         }
 
         // What only the user can do: unverified cleanup.
-        KetBanner {
+        FaifoBanner {
             visible: !!detail.info.banner
             width: parent.width
-            tone: KetTheme.BannerTone.Warning
+            tone: FaifoTheme.BannerTone.Warning
             title: detail.info.banner ? detail.info.banner.title : ""
             message: detail.info.banner ? detail.info.banner.message : ""
         }
@@ -100,16 +100,16 @@ Rectangle {
                     Text {
                         width: detail.px(92)
                         text: modelData[0]
-                        color: KetTheme.t.textMuted
-                        font.family: KetTheme.fontFamily
+                        color: FaifoTheme.t.textMuted
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: detail.px(12)
                     }
                     Text {
                         width: parent.width - detail.px(100)
                         text: modelData[1]
                         wrapMode: Text.Wrap
-                        color: KetTheme.t.textSecondary
-                        font.family: KetTheme.fontFamily
+                        color: FaifoTheme.t.textSecondary
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: detail.px(12)
                     }
                 }
@@ -133,8 +133,8 @@ Rectangle {
                     width: parent.width
                     text: "$ " + (detail.info.command || "")
                     wrapMode: Text.WrapAnywhere
-                    color: KetTheme.t.textSecondary
-                    font.family: KetTheme.monoFontFamily
+                    color: FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.monoFontFamily
                     font.pixelSize: detail.px(11)
                 }
                 Basic.ScrollView {
@@ -150,8 +150,8 @@ Rectangle {
                         textFormat: TextEdit.PlainText
                         wrapMode: TextEdit.WrapAnywhere
                         text: detail.info.output || "No output yet."
-                        color: detail.info.output ? KetTheme.t.textMain : KetTheme.t.textMuted
-                        font.family: KetTheme.monoFontFamily
+                        color: detail.info.output ? FaifoTheme.t.textMain : FaifoTheme.t.textMuted
+                        font.family: FaifoTheme.monoFontFamily
                         font.pixelSize: detail.px(11)
                     }
                 }
@@ -169,8 +169,8 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: detail.info.footer || ""
                 elide: Text.ElideRight
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: detail.px(11)
             }
             Row {
@@ -179,13 +179,13 @@ Rectangle {
                 spacing: detail.px(6)
                 Repeater {
                     model: detail.info.actions || []
-                    KetButton {
+                    FaifoButton {
                         required property var modelData
                         required property int index
                         text: modelData
-                        controlSize: KetTheme.ControlSize.Small
-                        variant: index === 0 && detail.info.banner ? KetTheme.ButtonVariant.Secondary
-                                                                   : KetTheme.ButtonVariant.Ghost
+                        controlSize: FaifoTheme.ControlSize.Small
+                        variant: index === 0 && detail.info.banner ? FaifoTheme.ButtonVariant.Secondary
+                                                                   : FaifoTheme.ButtonVariant.Ghost
                         onClicked: detail.window.notify(modelData + " · " + Fixtures.jobTitle)
                     }
                 }

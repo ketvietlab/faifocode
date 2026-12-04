@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Layouts
-import Ket
+import Faifo
 
 // The top of the KétPlus window on Windows and Linux, where the system has no global menu
 // bar: the title bar (drawn here because the mock window is frameless) and the menu bar in
@@ -15,7 +15,7 @@ Column {
     property string platform: "windows" // or "linux"
     property string title: "KétPlus"
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     readonly property real barHeight: px(32)
 
@@ -23,15 +23,15 @@ Column {
     Rectangle {
         width: chrome.width
         height: chrome.barHeight
-        color: KetTheme.t.sidebarBg
+        color: FaifoTheme.t.sidebarBg
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            x: chrome.platform === "linux" ? (parent.width - width) / 2 : chrome.px(KetTheme.t.space3)
+            x: chrome.platform === "linux" ? (parent.width - width) / 2 : chrome.px(FaifoTheme.t.space3)
             text: chrome.title
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: chrome.px(KetTheme.t.textSm)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: chrome.px(FaifoTheme.t.textSm)
             font.weight: chrome.platform === "linux" ? Font.Medium : Font.Normal
         }
 
@@ -48,13 +48,13 @@ Column {
                     width: chrome.px(46)
                     height: parent.height
                     color: !hover.hovered ? "transparent"
-                           : modelData === "close" ? KetTheme.t.danger : KetTheme.t.surfaceHover
+                           : modelData === "close" ? FaifoTheme.t.danger : FaifoTheme.t.surfaceHover
                     HoverHandler { id: hover }
                     Rectangle {
                         visible: caption.modelData === "minimize"
                         anchors.centerIn: parent
                         width: chrome.px(10); height: 1
-                        color: KetTheme.t.textMain
+                        color: FaifoTheme.t.textMain
                     }
                     Rectangle {
                         visible: caption.modelData === "maximize"
@@ -62,14 +62,14 @@ Column {
                         width: chrome.px(10); height: chrome.px(10)
                         color: "transparent"
                         border.width: 1
-                        border.color: KetTheme.t.textMain
+                        border.color: FaifoTheme.t.textMain
                     }
-                    KetIcon {
+                    FaifoIcon {
                         visible: caption.modelData === "close"
                         anchors.centerIn: parent
                         name: "close"
                         size: 14
-                        color: hover.hovered ? "white" : KetTheme.t.textMain
+                        color: hover.hovered ? "white" : FaifoTheme.t.textMain
                     }
                     TapHandler { onTapped: chrome.window.notify("The system handles " + caption.modelData) }
                 }
@@ -80,9 +80,9 @@ Column {
         Row {
             visible: chrome.platform === "linux"
             anchors.right: parent.right
-            anchors.rightMargin: chrome.px(KetTheme.t.space2)
+            anchors.rightMargin: chrome.px(FaifoTheme.t.space2)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: chrome.px(KetTheme.t.space2)
+            spacing: chrome.px(FaifoTheme.t.space2)
             Repeater {
                 model: ["minimize", "maximize", "close"]
                 Rectangle {
@@ -90,13 +90,13 @@ Column {
                     required property string modelData
                     width: chrome.px(24); height: width
                     radius: width / 2
-                    color: roundHover.hovered ? KetTheme.t.interactiveHover : KetTheme.t.interactiveActive
+                    color: roundHover.hovered ? FaifoTheme.t.interactiveHover : FaifoTheme.t.interactiveActive
                     HoverHandler { id: roundHover }
                     Rectangle {
                         visible: round.modelData === "minimize"
                         anchors.centerIn: parent
                         width: chrome.px(8); height: 1
-                        color: KetTheme.t.textMain
+                        color: FaifoTheme.t.textMain
                     }
                     Rectangle {
                         visible: round.modelData === "maximize"
@@ -104,9 +104,9 @@ Column {
                         width: chrome.px(8); height: chrome.px(8)
                         color: "transparent"
                         border.width: 1
-                        border.color: KetTheme.t.textMain
+                        border.color: FaifoTheme.t.textMain
                     }
-                    KetIcon {
+                    FaifoIcon {
                         visible: round.modelData === "close"
                         anchors.centerIn: parent
                         name: "close"
@@ -219,25 +219,25 @@ Column {
 
     Component {
         id: itemComponent
-        KetMenuItem {
+        FaifoMenuItem {
             property var item
             onTriggered: chrome.run(item)
         }
     }
     Component {
         id: separatorComponent
-        KetMenuSeparator {}
+        FaifoMenuSeparator {}
     }
 
     // Menu bar.
     Rectangle {
         width: chrome.width
         height: chrome.px(28)
-        color: KetTheme.t.sidebarBg
+        color: FaifoTheme.t.sidebarBg
 
         Row {
             anchors.left: parent.left
-            anchors.leftMargin: chrome.px(KetTheme.t.space1)
+            anchors.leftMargin: chrome.px(FaifoTheme.t.space1)
             height: parent.height
             Accessible.role: Accessible.MenuBar
             Accessible.name: "Menu bar"
@@ -252,11 +252,11 @@ Column {
                     required property int index
                     function open() { menu.popup(entry, 0, entry.height) }
 
-                    width: label.implicitWidth + chrome.px(KetTheme.t.space4)
+                    width: label.implicitWidth + chrome.px(FaifoTheme.t.space4)
                     height: parent.height
-                    radius: chrome.px(KetTheme.t.radiusSm)
-                    color: menu.visible || entry.activeFocus ? KetTheme.t.interactiveActive
-                           : entryHover.hovered ? KetTheme.t.surfaceHover : "transparent"
+                    radius: chrome.px(FaifoTheme.t.radiusSm)
+                    color: menu.visible || entry.activeFocus ? FaifoTheme.t.interactiveActive
+                           : entryHover.hovered ? FaifoTheme.t.surfaceHover : "transparent"
                     activeFocusOnTab: true
                     Accessible.role: Accessible.MenuItem
                     Accessible.name: modelData.title
@@ -274,14 +274,14 @@ Column {
                         id: label
                         anchors.centerIn: parent
                         text: entry.modelData.title
-                        color: KetTheme.t.textMain
-                        font.family: KetTheme.fontFamily
-                        font.pixelSize: chrome.px(KetTheme.t.textSm)
+                        color: FaifoTheme.t.textMain
+                        font.family: FaifoTheme.fontFamily
+                        font.pixelSize: chrome.px(FaifoTheme.t.textSm)
                     }
                     HoverHandler { id: entryHover }
                     TapHandler { onTapped: entry.open() }
 
-                    KetMenu {
+                    FaifoMenu {
                         id: menu
                         objectName: "menu-" + entry.modelData.title
                         // Escape closes the menu and gives the heading its focus back.
@@ -301,6 +301,6 @@ Column {
             }
         }
 
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: KetTheme.t.sidebarBorder }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: FaifoTheme.t.sidebarBorder }
     }
 }

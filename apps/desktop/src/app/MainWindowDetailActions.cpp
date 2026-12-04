@@ -1,7 +1,7 @@
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetRecipes.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoRecipes.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
 #include "ui/Theme.h"
@@ -16,12 +16,14 @@ namespace ketplus {
 namespace {
 
 void styleTabScrollButton(QToolButton& button) {
-    const auto& appearance = ket::Appearance::instance();
+    const auto& appearance = faifo::Appearance::instance();
     const auto theme = appearance.theme();
-    const auto rest = ket::iconButtonRecipe(ket::ControlSize::Small, {}, theme);
-    const auto hover = ket::iconButtonRecipe(ket::ControlSize::Small, {.hovered = true}, theme);
-    const auto pressed = ket::iconButtonRecipe(ket::ControlSize::Small, {.pressed = true}, theme);
-    const auto disabled = ket::iconButtonRecipe(ket::ControlSize::Small, {.enabled = false}, theme);
+    const auto rest = faifo::iconButtonRecipe(faifo::ControlSize::Small, {}, theme);
+    const auto hover = faifo::iconButtonRecipe(faifo::ControlSize::Small, {.hovered = true}, theme);
+    const auto pressed =
+        faifo::iconButtonRecipe(faifo::ControlSize::Small, {.pressed = true}, theme);
+    const auto disabled =
+        faifo::iconButtonRecipe(faifo::ControlSize::Small, {.enabled = false}, theme);
     auto disabledInk = disabled.text;
     disabledInk.setAlphaF(disabledInk.alphaF() * disabled.opacity);
 
@@ -65,8 +67,8 @@ void MainWindow::installAgentDetailActions() {
     layout->setSpacing(0);
     const auto button = [actions, layout](const char16_t* icon, const QString& text,
                                           const QString& name) {
-        auto* action =
-            new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(icon)), text, actions);
+        auto* action = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(icon)),
+                                             text, actions);
         action->setObjectName(name);
         layout->addWidget(action);
         return action;

@@ -1,6 +1,6 @@
 #include "app/MainWindow.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
@@ -88,7 +88,7 @@ void MainWindow::setSearchPanelVisible(bool visible) {
         panel->show();
         QList<int> sizes(workspaceSplit_->count(), 0);
         // The mock's 280 px column, at the interface zoom.
-        const int searchPanelWidth = qRound(ket::Appearance::instance().scaled(280));
+        const int searchPanelWidth = qRound(faifo::Appearance::instance().scaled(280));
         sizes[workspaceSplit_->indexOf(panel)] = searchPanelWidth;
         sizes[workspaceSplit_->indexOf(editorColumn_)] =
             qMax(420, workspaceSplit_->width() - searchPanelWidth);

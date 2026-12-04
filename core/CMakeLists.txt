@@ -69,7 +69,7 @@ add_library(ketplus_ui STATIC
     src/ui/AboutDialog.cpp
     src/ui/AboutDialog.h
 )
-target_link_libraries(ketplus_ui PUBLIC Qt6::Widgets PRIVATE Qt6::Concurrent PUBLIC KetQt::Tokens KetQt::Icons KetQt::Widgets)
+target_link_libraries(ketplus_ui PUBLIC Qt6::Widgets PRIVATE Qt6::Concurrent PUBLIC FaifoQt::Tokens FaifoQt::Icons FaifoQt::Widgets)
 target_include_directories(ketplus_ui PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )

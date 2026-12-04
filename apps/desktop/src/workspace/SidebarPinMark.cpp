@@ -1,8 +1,8 @@
 #include "workspace/SidebarPinMark.h"
 
-#include "KetAppearance.h"
-#include "KetSidebarTree.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoSidebarTree.h"
+#include "FaifoTokens.h"
 
 #include <QEvent>
 #include <QFontMetrics>
@@ -17,9 +17,9 @@ namespace {
 constexpr qreal kMarkSize = 11;
 
 // The header's name font: its recipe's size, weight and spacing, in capitals.
-QFont nameFontOf(const ket::SidebarRepositoryHeader& header) {
-    const ket::SidebarRepositoryRecipe r = header.recipe();
-    const ket::Appearance& appearance = ket::Appearance::instance();
+QFont nameFontOf(const faifo::SidebarRepositoryHeader& header) {
+    const faifo::SidebarRepositoryRecipe r = header.recipe();
+    const faifo::Appearance& appearance = faifo::Appearance::instance();
     QFont font = header.font();
     font.setPixelSize(qRound(appearance.scaled(r.namePixels)));
     font.setWeight(QFont::Weight(r.nameWeight));
@@ -30,10 +30,11 @@ QFont nameFontOf(const ket::SidebarRepositoryHeader& header) {
 
 } // namespace
 
-SidebarPinMark::SidebarPinMark(ket::SidebarRepositoryHeader* header)
+SidebarPinMark::SidebarPinMark(faifo::SidebarRepositoryHeader* header)
     : QWidget(header), header_(header), fullName_(header->text()) {
     setAttribute(Qt::WA_TransparentForMouseEvents);
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this, [this] { place(); });
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
+            [this] { place(); });
     // The header names itself again when it folds or unfolds; it keeps the full name.
     connect(header, &QAbstractButton::toggled, this,
             [this] { header_->setAccessibleName(fullName_); });
@@ -43,7 +44,7 @@ void SidebarPinMark::place() {
     if (placing_)
         return;
     placing_ = true;
-    const qreal zoom = ket::Appearance::instance().zoom();
+    const qreal zoom = faifo::Appearance::instance().zoom();
     const int side = qRound(kMarkSize * zoom);
     const int gap = qRound(3 * zoom);
     const QRect name = header_->nameRect();
@@ -90,7 +91,7 @@ bool SidebarPinMark::eventFilter(QObject* watched, QEvent* event) {
 void SidebarPinMark::paintEvent(QPaintEvent* /*event*/) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    const QColor color = ket::Tokens::color(u"text-muted", ket::Appearance::instance().theme());
+    const QColor color = faifo::Tokens::color(u"text-muted", faifo::Appearance::instance().theme());
     // A push pin leaning right: a round head, a collar and a needle, in a 12-unit box.
     const qreal unit = width() / 12.0;
     painter.scale(unit, unit);

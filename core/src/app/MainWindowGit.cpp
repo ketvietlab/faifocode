@@ -1,7 +1,7 @@
 #include "app/MainWindow.h"
 
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
 #include "app/SettingsDialog.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
@@ -239,10 +239,10 @@ void MainWindow::rememberActiveFileForWorktree() {
 }
 
 void MainWindow::addViewDiffButton(EditorWidget* editor) {
-    auto* button = new ket::Button(tr("View diff"), ket::ButtonVariant::Ghost, editor);
-    button->setControlSize(ket::ControlSize::Small);
+    auto* button = new faifo::Button(tr("View diff"), faifo::ButtonVariant::Ghost, editor);
+    button->setControlSize(faifo::ControlSize::Small);
     button->setObjectName(QStringLiteral("viewDiffButton"));
-    button->setIcon(ket::Icons::icon(ket::Icons::codeForLucide(u"git-compare-arrows")));
+    button->setIcon(faifo::Icons::icon(faifo::Icons::codeForLucide(u"git-compare-arrows")));
     button->hide();
     connect(button, &QAbstractButton::clicked, viewDiffAction_, &QAction::trigger);
     editor->addBreadcrumbAction(button);

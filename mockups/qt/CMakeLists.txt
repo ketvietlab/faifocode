@@ -14,16 +14,16 @@ qt_standard_project_setup(REQUIRES 6.8)
 include(FetchContent)
 
 # Match the app pin: develop includes #55 (multi-line fields/mentions), #56
-# (toast bottom avoidance used by this mock) and #60 (the notched KetStepSlider of
-# the Model & context dialog). FETCHCONTENT_SOURCE_DIR_KETQT
-# points at a local checkout instead. KetQt::Widgets provides ket::printImage():
+# (toast bottom avoidance used by this mock) and #60 (the notched FaifoStepSlider of
+# the Model & context dialog). FETCHCONTENT_SOURCE_DIR_FAIFOQT
+# points at a local checkout instead. FaifoQt::Widgets provides faifo::printImage():
 # the image viewer uses the system widget print dialog, as in the app.
-set(KETQT_BUILD_WIDGETS ON CACHE BOOL "" FORCE)
-FetchContent_Declare(ketqt
+set(FAIFOQT_BUILD_WIDGETS ON CACHE BOOL "" FORCE)
+FetchContent_Declare(faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/ket-qt.git
-    GIT_TAG 3cda91866b307cc2be33c371b9c15ff3a23b0269 # Same revision as core/cmake/Dependencies.cmake
+    GIT_TAG f60adedebf71266b1bbb5b1a63981dea0b091a24 # Same revision as core/cmake/Dependencies.cmake
 )
-FetchContent_MakeAvailable(ketqt)
+FetchContent_MakeAvailable(faifoqt)
 
 # KÉT Sans 1.1 (SIL OFL 1.1), the official release archive. KÉT Sans Mono 0.10.4 (SIL OFL
 # 1.1) has no public release, so its Medium TTF is committed once under core/assets/fonts with
@@ -108,7 +108,7 @@ qt_add_resources(ketplus_qt_mock mock_docs
     FILES ../../docs/licensing.md
 )
 
-target_link_libraries(ketplus_qt_mock PRIVATE KetQt::Quick KetQt::QuickPlugin KetQt::Widgets Qt6::Gui
+target_link_libraries(ketplus_qt_mock PRIVATE FaifoQt::Quick FaifoQt::QuickPlugin FaifoQt::Widgets Qt6::Gui
                                               Qt6::Qml Qt6::Test Qt6::Widgets
                                               Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 

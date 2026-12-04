@@ -1,14 +1,14 @@
 #include "app/theme/SchemeLibrary.h"
-#include "KetAppearance.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetCommandPalette.h"
-#include "KetDialog.h"
-#include "KetSelect.h"
-#include "KetTextArea.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
+#include "FaifoAppearance.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoCommandPalette.h"
+#include "FaifoDialog.h"
+#include "FaifoSelect.h"
+#include "FaifoTextArea.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include "app/SettingsDialog.h"
 #include "app/theme/SchemeLibraryPanel.h"
 #include "app/theme/SchemeQuickPicker.h"
@@ -93,7 +93,7 @@ void SchemeLibraryTest::selectionSyncKeepsBuiltinsReadOnly() {
     SchemeLibraryPanel panel(root.path(), nullptr, &theme);
     panel.resize(900, 700);
     panel.show();
-    auto* remove = panel.findChild<ket::Button*>(QStringLiteral("deleteScheme"));
+    auto* remove = panel.findChild<faifo::Button*>(QStringLiteral("deleteScheme"));
     QVERIFY(remove);
     for (const auto& id : protectedIds) {
         auto selection = theme.schemeSelection();
@@ -145,21 +145,21 @@ void SchemeLibraryTest::importsOnlyChosenVariants() {
     panel.resize(900, 700);
     panel.show();
     panel.inspectFile(QStringLiteral(SCHEME_FIXTURES "/scheme-ui/variants.vsix"));
-    ket::Dialog* variants = nullptr;
-    QTRY_VERIFY((variants = panel.findChild<ket::Dialog*>(QStringLiteral("schemeVariants"))));
-    const auto choices = variants->findChildren<ket::Checkbox*>();
+    faifo::Dialog* variants = nullptr;
+    QTRY_VERIFY((variants = panel.findChild<faifo::Dialog*>(QStringLiteral("schemeVariants"))));
+    const auto choices = variants->findChildren<faifo::Checkbox*>();
     QCOMPARE(choices.size(), 2);
     choices.last()->setChecked(false);
-    for (auto* button : variants->findChildren<ket::Button*>())
+    for (auto* button : variants->findChildren<faifo::Button*>())
         if (button->text() == QStringLiteral("Review import"))
             QTest::mouseClick(button, Qt::LeftButton);
-    ket::Dialog* report = nullptr;
-    QTRY_VERIFY((report = panel.findChild<ket::Dialog*>(QStringLiteral("schemeImportReport"))));
+    faifo::Dialog* report = nullptr;
+    QTRY_VERIFY((report = panel.findChild<faifo::Dialog*>(QStringLiteral("schemeImportReport"))));
     const auto text =
-        report->findChild<ket::TextArea*>(QStringLiteral("schemeImportDetails"))->text();
+        report->findChild<faifo::TextArea*>(QStringLiteral("schemeImportDetails"))->text();
     QVERIFY(text.contains(QStringLiteral("Night variant")));
     QVERIFY(!text.contains(QStringLiteral("Paper variant")));
-    QTest::mouseClick(report->findChild<ket::Button*>(QStringLiteral("acceptSchemeImport")),
+    QTest::mouseClick(report->findChild<faifo::Button*>(QStringLiteral("acceptSchemeImport")),
                       Qt::LeftButton);
     const auto schemes = ColorSchemeCatalog(root.path()).list();
     QCOMPARE(schemes.size(), embeddedSchemeCount() + 1);
@@ -191,9 +191,9 @@ void SchemeLibraryTest::cancelDoesNotImportAndAcceptWritesNewIdentity() {
     QSignalSpy changed(&panel, &SchemeLibraryPanel::catalogChanged);
     QSignalSpy finished(&panel, &SchemeLibraryPanel::previewFinished);
     panel.inspectFile(path);
-    auto* dialog = panel.findChild<ket::Dialog*>(QStringLiteral("schemeImportReport"));
-    QTRY_VERIFY((dialog = panel.findChild<ket::Dialog*>(QStringLiteral("schemeImportReport"))));
-    QVERIFY(dialog->findChild<ket::TextArea*>(QStringLiteral("schemeImportDetails"))
+    auto* dialog = panel.findChild<faifo::Dialog*>(QStringLiteral("schemeImportReport"));
+    QTRY_VERIFY((dialog = panel.findChild<faifo::Dialog*>(QStringLiteral("schemeImportReport"))));
+    QVERIFY(dialog->findChild<faifo::TextArea*>(QStringLiteral("schemeImportDetails"))
                 ->text()
                 .contains("Mapped"));
     QCOMPARE(ColorSchemeCatalog(root.path()).list().size(), embeddedSchemeCount());
@@ -203,8 +203,8 @@ void SchemeLibraryTest::cancelDoesNotImportAndAcceptWritesNewIdentity() {
     QCOMPARE(ColorSchemeCatalog(root.path()).list().size(), embeddedSchemeCount());
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     panel.inspectFile(path);
-    QTRY_VERIFY((dialog = panel.findChild<ket::Dialog*>(QStringLiteral("schemeImportReport"))));
-    auto* accept = dialog->findChild<ket::Button*>(QStringLiteral("acceptSchemeImport"));
+    QTRY_VERIFY((dialog = panel.findChild<faifo::Dialog*>(QStringLiteral("schemeImportReport"))));
+    auto* accept = dialog->findChild<faifo::Button*>(QStringLiteral("acceptSchemeImport"));
     QVERIFY(accept);
     QTest::mouseClick(accept, Qt::LeftButton);
     QCOMPARE(changed.count(), 1);
@@ -221,19 +221,19 @@ void SchemeLibraryTest::searchesBySourceAndProtectsBuiltins() {
     SchemeLibraryPanel panel(root.path());
     panel.resize(900, 700);
     panel.show();
-    QVERIFY(!panel.findChild<ket::Button*>(QStringLiteral("deleteScheme"))->isEnabled());
-    auto* search = panel.findChild<ket::TextField*>(QStringLiteral("schemeSearch"));
+    QVERIFY(!panel.findChild<faifo::Button*>(QStringLiteral("deleteScheme"))->isEnabled());
+    auto* search = panel.findChild<faifo::TextField*>(QStringLiteral("schemeSearch"));
     qsizetype matching = 0;
     for (const auto& scheme : library.catalog().list())
         if (SchemeLibrary::sourceLabel(scheme) == u"JetBrains" ||
             scheme.name.contains(QStringLiteral("JetBrains"), Qt::CaseInsensitive))
             ++matching;
     search->setText(QStringLiteral("JetBrains"));
-    QCOMPARE(panel.findChildren<ket::Choice*>().size(), matching);
+    QCOMPARE(panel.findChildren<faifo::Choice*>().size(), matching);
     search->setText(QStringLiteral("nonexistent-name"));
-    QCOMPARE(panel.findChildren<ket::Choice*>().size(), 0);
+    QCOMPARE(panel.findChildren<faifo::Choice*>().size(), 0);
     panel.inspectFile(root.filePath(QStringLiteral("missing.json")));
-    auto* error = panel.findChild<ket::Banner*>(QStringLiteral("schemeError"));
+    auto* error = panel.findChild<faifo::Banner*>(QStringLiteral("schemeError"));
     QTRY_COMPARE(error->title(), QStringLiteral("Color scheme error"));
     QVERIFY(!error->isHidden());
 }
@@ -242,22 +242,22 @@ void SchemeLibraryTest::duplicatesAndDeletesAfterConfirmation() {
     SchemeLibraryPanel panel(root.path());
     panel.resize(900, 700);
     panel.show();
-    QTest::mouseClick(panel.findChild<ket::Button*>(QStringLiteral("duplicateScheme")),
+    QTest::mouseClick(panel.findChild<faifo::Button*>(QStringLiteral("duplicateScheme")),
                       Qt::LeftButton);
-    auto* dialog = panel.findChild<ket::Dialog*>(QStringLiteral("duplicateSchemeDialog"));
+    auto* dialog = panel.findChild<faifo::Dialog*>(QStringLiteral("duplicateSchemeDialog"));
     QVERIFY(dialog);
-    auto* name = dialog->findChild<ket::TextField*>(QStringLiteral("duplicateSchemeName"));
+    auto* name = dialog->findChild<faifo::TextField*>(QStringLiteral("duplicateSchemeName"));
     name->setText(QStringLiteral("My scheme"));
-    for (auto* button : dialog->findChildren<ket::Button*>())
+    for (auto* button : dialog->findChildren<faifo::Button*>())
         if (button->text() == QStringLiteral("Duplicate"))
             QTest::mouseClick(button, Qt::LeftButton);
     QCOMPARE(ColorSchemeCatalog(root.path()).list().size(), embeddedSchemeCount() + 1);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     const auto duplicated = panel.selectedId();
     QSignalSpy removed(&panel, &SchemeLibraryPanel::schemeRemoved);
-    QTest::mouseClick(panel.findChild<ket::Button*>(QStringLiteral("deleteScheme")),
+    QTest::mouseClick(panel.findChild<faifo::Button*>(QStringLiteral("deleteScheme")),
                       Qt::LeftButton);
-    auto* confirm = panel.findChild<ket::Button*>(QStringLiteral("confirmDeleteScheme"));
+    auto* confirm = panel.findChild<faifo::Button*>(QStringLiteral("confirmDeleteScheme"));
     QVERIFY(confirm);
     QTest::mouseClick(confirm, Qt::LeftButton);
     QCOMPARE(removed.count(), 1);
@@ -282,13 +282,13 @@ void SchemeLibraryTest::persistsSelectionAndResetsRemovedPreferences() {
     panel.resize(900, 900);
     panel.show();
     QCOMPARE(panel.selectedId(), added.scheme.id);
-    auto* dark = panel.findChild<ket::Select*>(QStringLiteral("preferredDarkScheme"));
+    auto* dark = panel.findChild<faifo::Select*>(QStringLiteral("preferredDarkScheme"));
     QVERIFY(dark);
     QCOMPARE(dark->currentData().toString(), added.scheme.id);
-    auto* remove = panel.findChild<ket::Button*>(QStringLiteral("deleteScheme"));
+    auto* remove = panel.findChild<faifo::Button*>(QStringLiteral("deleteScheme"));
     QVERIFY(remove->isEnabled());
     QTest::mouseClick(remove, Qt::LeftButton);
-    auto* confirm = panel.findChild<ket::Button*>(QStringLiteral("confirmDeleteScheme"));
+    auto* confirm = panel.findChild<faifo::Button*>(QStringLiteral("confirmDeleteScheme"));
     QVERIFY(confirm);
     QTest::mouseClick(confirm, Qt::LeftButton);
     QCOMPARE(store.schemeSelection().schemeId, QStringLiteral("builtin-dark"));
@@ -311,14 +311,14 @@ void SchemeLibraryTest::lockedSelectionKeepsActiveScheme() {
     SchemeLibraryPanel panel(root.path(), nullptr, &store);
     panel.resize(900, 900);
     panel.show();
-    QTest::mouseClick(panel.findChild<ket::Button*>(QStringLiteral("deleteScheme")),
+    QTest::mouseClick(panel.findChild<faifo::Button*>(QStringLiteral("deleteScheme")),
                       Qt::LeftButton);
-    auto* confirm = panel.findChild<ket::Button*>(QStringLiteral("confirmDeleteScheme"));
+    auto* confirm = panel.findChild<faifo::Button*>(QStringLiteral("confirmDeleteScheme"));
     QVERIFY(confirm);
     QTest::mouseClick(confirm, Qt::LeftButton);
     QCOMPARE(catalog.list().size(), embeddedSchemeCount() + 1);
     QCOMPARE(store.schemeSelection().schemeId, added.scheme.id);
-    auto* error = panel.findChild<ket::Banner*>(QStringLiteral("schemeError"));
+    auto* error = panel.findChild<faifo::Banner*>(QStringLiteral("schemeError"));
     QVERIFY(error->message().contains(QStringLiteral("busy")));
     QVERIFY(!error->isHidden());
 }
@@ -338,8 +338,8 @@ void SchemeLibraryTest::appliesSelectedSchemeAndPreferredVariant() {
     SchemeLibraryPanel panel(root.path(), nullptr, &theme);
     panel.resize(900, 700);
     panel.show();
-    ket::Choice* row = nullptr;
-    for (auto* candidate : panel.findChildren<ket::Choice*>())
+    faifo::Choice* row = nullptr;
+    for (auto* candidate : panel.findChildren<faifo::Choice*>())
         if (candidate->property("schemeId").toString() == custom.scheme.id)
             row = candidate;
     QVERIFY(row);
@@ -347,7 +347,7 @@ void SchemeLibraryTest::appliesSelectedSchemeAndPreferredVariant() {
     QCOMPARE(theme.schemeSelection().schemeId, custom.scheme.id);
     QTRY_COMPARE(theme.colorScheme().id, custom.scheme.id);
     QCOMPARE(theme.colorScheme().editor.value("bg"), QColor("#101820"));
-    auto* dark = panel.findChild<ket::Select*>(QStringLiteral("preferredDarkScheme"));
+    auto* dark = panel.findChild<faifo::Select*>(QStringLiteral("preferredDarkScheme"));
     QVERIFY(dark);
     const int index = dark->findData(custom.scheme.id);
     QVERIFY(index >= 0);
@@ -366,16 +366,16 @@ void SchemeLibraryTest::previewsImportAndRestoresOnCancel() {
     panel.resize(900, 700);
     panel.show();
     panel.inspectFile(QStringLiteral(SCHEME_FIXTURES "/jetbrains/dark.icls"));
-    ket::Dialog* dialog = nullptr;
-    QTRY_VERIFY((dialog = panel.findChild<ket::Dialog*>(QStringLiteral("schemeImportReport"))));
-    auto* preview = dialog->findChild<ket::Button*>(QStringLiteral("previewImportedScheme"));
+    faifo::Dialog* dialog = nullptr;
+    QTRY_VERIFY((dialog = panel.findChild<faifo::Dialog*>(QStringLiteral("schemeImportReport"))));
+    auto* preview = dialog->findChild<faifo::Button*>(QStringLiteral("previewImportedScheme"));
     QVERIFY(preview);
     QTest::mouseClick(preview, Qt::LeftButton);
     QTRY_COMPARE(theme.colorScheme().editor.value("bg"), QColor("#101820"));
     QVERIFY(theme.hasSchemePreview());
     QCOMPARE(theme.schemeSelection(), initial);
     QVERIFY(!dialog->isVisible());
-    auto* notice = panel.findChild<ket::Banner*>(QStringLiteral("schemePreviewBanner"));
+    auto* notice = panel.findChild<faifo::Banner*>(QStringLiteral("schemePreviewBanner"));
     QVERIFY(notice && notice->isVisible());
     QCOMPARE(ColorSchemeCatalog(root.path()).list().size(), embeddedSchemeCount());
     QTest::mouseClick(notice->action(), Qt::LeftButton);
@@ -387,11 +387,11 @@ void SchemeLibraryTest::previewsImportAndRestoresOnCancel() {
     QCOMPARE(ColorSchemeCatalog(root.path()).list().size(), embeddedSchemeCount());
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     panel.inspectFile(QStringLiteral(SCHEME_FIXTURES "/jetbrains/dark.icls"));
-    QTRY_VERIFY((dialog = panel.findChild<ket::Dialog*>(QStringLiteral("schemeImportReport"))));
-    QTest::mouseClick(dialog->findChild<ket::Button*>(QStringLiteral("previewImportedScheme")),
+    QTRY_VERIFY((dialog = panel.findChild<faifo::Dialog*>(QStringLiteral("schemeImportReport"))));
+    QTest::mouseClick(dialog->findChild<faifo::Button*>(QStringLiteral("previewImportedScheme")),
                       Qt::LeftButton);
     QTRY_VERIFY(theme.hasSchemePreview());
-    notice = panel.findChild<ket::Banner*>(QStringLiteral("schemePreviewBanner"));
+    notice = panel.findChild<faifo::Banner*>(QStringLiteral("schemePreviewBanner"));
     QVERIFY(notice && notice->isVisible());
     QTest::keyClick(notice->action(), Qt::Key_Escape);
     QTRY_VERIFY(!theme.hasSchemePreview());
@@ -492,7 +492,7 @@ void SchemeLibraryTest::appearanceLayoutAndReviewCaptures() {
             if (!SchemeLibrary::isBuiltinId(scheme.id) && scheme.kind == SchemeKind::Dark)
                 preferred.darkSchemeId = scheme.id;
         QVERIFY(theme.setSchemeSelection(preferred));
-        auto* reset = dialog.findChild<ket::Button*>(QStringLiteral("settingsResetButton"));
+        auto* reset = dialog.findChild<faifo::Button*>(QStringLiteral("settingsResetButton"));
         QVERIFY(reset);
         QTest::mouseClick(reset, Qt::LeftButton);
         QCOMPARE(theme.schemeSelection(), ThemeSelection{});
@@ -515,17 +515,17 @@ void SchemeLibraryTest::appearanceLayoutAndReviewCaptures() {
                     }
                     QTRY_COMPARE(scroll->horizontalScrollBar()->maximum(), 0);
                     auto* search =
-                        panel->findChild<ket::TextField*>(QStringLiteral("schemeSearch"));
-                    auto* import = panel->findChild<ket::Button*>(QStringLiteral("importScheme"));
+                        panel->findChild<faifo::TextField*>(QStringLiteral("schemeSearch"));
+                    auto* import = panel->findChild<faifo::Button*>(QStringLiteral("importScheme"));
                     QVERIFY(search && import);
                     QVERIFY(!search->geometry().intersects(import->geometry()));
                 }
             }
             theme.setInterfaceScale(14, 100);
             QCoreApplication::processEvents();
-            QTRY_VERIFY(panel->findChild<ket::Select*>(QStringLiteral("preferredLightScheme"))
+            QTRY_VERIFY(panel->findChild<faifo::Select*>(QStringLiteral("preferredLightScheme"))
                             ->isVisibleTo(&dialog));
-            QTRY_VERIFY(panel->findChild<ket::Select*>(QStringLiteral("preferredDarkScheme"))
+            QTRY_VERIFY(panel->findChild<faifo::Select*>(QStringLiteral("preferredDarkScheme"))
                             ->isVisibleTo(&dialog));
             if (!output.isEmpty())
                 QVERIFY(dialog.grab().save(QDir(output).filePath(
@@ -533,9 +533,9 @@ void SchemeLibraryTest::appearanceLayoutAndReviewCaptures() {
                                                       : QStringLiteral("appearance-dark.png"))));
         }
         panel->inspectFile(QStringLiteral(SCHEME_FIXTURES "/jetbrains/dark.icls"));
-        ket::Dialog* report = nullptr;
+        faifo::Dialog* report = nullptr;
         QTRY_VERIFY(
-            (report = dialog.findChild<ket::Dialog*>(QStringLiteral("schemeImportReport"))));
+            (report = dialog.findChild<faifo::Dialog*>(QStringLiteral("schemeImportReport"))));
         QVERIFY(report->isVisible());
         QCoreApplication::processEvents();
         if (!output.isEmpty())

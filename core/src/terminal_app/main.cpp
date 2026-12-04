@@ -2,8 +2,8 @@
 #include "terminal_app/TerminalWindow.h"
 #include "ui/KetFonts.h"
 
-#include "KetProfile.h"
-#include "KetStyle.h"
+#include "FaifoProfile.h"
+#include "FaifoStyle.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -53,9 +53,9 @@ int main(int argc, char* argv[]) {
     // The kit draws the window: the KÉT fonts (its font-sans and the profile's monospace), the
     // KétPlus metrics, the saved appearance, then the style.
     ketplus::registerKetFonts();
-    ket::Profile::setCurrent(ket::Profile::ketPlus());
+    faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     ketplus::restoreTerminalAppearance();
-    ket::Style::install(app);
+    faifo::Style::install(app);
 
     QVector<QPointer<ketplus::TerminalWindow>> windows;
     bool openedWindow = false;

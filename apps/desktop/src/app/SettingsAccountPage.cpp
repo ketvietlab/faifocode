@@ -1,7 +1,7 @@
 #include "app/SettingsAccountPage.h"
-#include "KetAvatar.h"
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoAvatar.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -39,7 +39,7 @@ SettingsAccountPage::SettingsAccountPage(StatusReader reader, QWidget* parent)
 
     auto* identity = new QHBoxLayout;
     identity->setSpacing(12);
-    avatar_ = new ket::Avatar({}, this);
+    avatar_ = new faifo::Avatar({}, this);
     avatar_->setObjectName(QStringLiteral("accountAvatar"));
     avatar_->setDiameter(40);
     identity->addWidget(avatar_, 0, Qt::AlignVCenter);
@@ -57,13 +57,14 @@ SettingsAccountPage::SettingsAccountPage(StatusReader reader, QWidget* parent)
 
     auto* actions = new QHBoxLayout;
     actions->setSpacing(8);
-    auto* manage = new ket::Button(tr("Manage connections"), ket::ButtonVariant::Secondary, this);
+    auto* manage =
+        new faifo::Button(tr("Manage connections"), faifo::ButtonVariant::Secondary, this);
     manage->setObjectName(QStringLiteral("accountManageConnections"));
-    manage->setIcon(ket::Icons::icon(u"network"));
+    manage->setIcon(faifo::Icons::icon(u"network"));
     manage_ = manage;
-    auto* signOut = new ket::Button(tr("Sign out"), ket::ButtonVariant::Ghost, this);
+    auto* signOut = new faifo::Button(tr("Sign out"), faifo::ButtonVariant::Ghost, this);
     signOut->setObjectName(QStringLiteral("accountSignOut"));
-    signOut->setIcon(ket::Icons::icon(u"log-out"));
+    signOut->setIcon(faifo::Icons::icon(u"log-out"));
     signOut_ = signOut;
     actions->addWidget(manage_);
     actions->addWidget(signOut_);

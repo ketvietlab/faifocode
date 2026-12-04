@@ -1,13 +1,13 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 import QtQuick.Layouts
 
 Item {
     id: header
     required property var workspace
     objectName: "agentWorkspaceHeader"
-    implicitHeight: KetTheme.px(44, KetTheme.zoom)
+    implicitHeight: FaifoTheme.px(44, FaifoTheme.zoom)
 
     readonly property var selectedConversation: {
         for (const conversation of agentHost.conversations || [])
@@ -24,7 +24,7 @@ Item {
         }
         return ({});
     }
-    readonly property real maximumTitleWidth: Math.max(KetTheme.px(160, KetTheme.zoom), Math.min(KetTheme.px(420, KetTheme.zoom), width * 0.45))
+    readonly property real maximumTitleWidth: Math.max(FaifoTheme.px(160, FaifoTheme.zoom), Math.min(FaifoTheme.px(420, FaifoTheme.zoom), width * 0.45))
     readonly property string integrationBranch: teamRole ? (teamRole.integration_branch || "") : ""
     readonly property bool scopeLocked: integrationBranch.length > 0
     readonly property string scopeBranch: agentHost.executionBranch || selectedWorktree.branch || "workspace"
@@ -36,13 +36,13 @@ Item {
     readonly property real gap: titleRow.spacing
     readonly property real numberWidth: conversationNumber.number.length > 0 ? conversationNumber.implicitWidth + gap : 0
     readonly property real fixedWidth: numberWidth + Math.min(conversationTitle.implicitWidth, maximumTitleWidth) + gap + (scopeChip.visible ? scopeChip.fullWidth + gap : 0)
-    readonly property real minimumTitle: KetTheme.px(80, KetTheme.zoom)
+    readonly property real minimumTitle: FaifoTheme.px(80, FaifoTheme.zoom)
     // What the row needs besides the worktree with the title at its minimum.
     readonly property real narrowWidth: numberWidth + minimumTitle + gap + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + slack
     readonly property bool fullWorktree: titleRow.width >= narrowWidth + Math.min(scopeChip.fullWidth, minimumTitle) + gap
     readonly property bool showNumber: titleRow.width >= narrowWidth + scopeChip.iconWidth + gap
     // The row layout rounds every item to whole pixels, so a fit needs that much to spare.
-    readonly property real slack: KetTheme.px(8, KetTheme.zoom)
+    readonly property real slack: FaifoTheme.px(8, FaifoTheme.zoom)
     readonly property bool fullReviewer: titleRow.width >= fixedWidth + reviewerProbe.implicitWidth + gap + slack
     readonly property bool showRole: teamRole !== null && (!reviewerButton.visible || fullReviewer) && titleRow.width >= fixedWidth + (reviewerButton.visible ? reviewerProbe.implicitWidth + gap : 0) + roleChip.implicitWidth + gap + slack
     readonly property int actionCount: (agentHost.compactMode ? 0 : 1) + (agentHost.compactWindow ? 0 : 1) + (agentHost.compactMode || agentHost.compactWindow ? 0 : 4)
@@ -65,10 +65,10 @@ Item {
         id: titleRow
         anchors.left: parent.left
         anchors.right: headerActions.left
-        anchors.leftMargin: KetTheme.px(16, KetTheme.zoom)
-        anchors.rightMargin: KetTheme.px(8, KetTheme.zoom)
+        anchors.leftMargin: FaifoTheme.px(16, FaifoTheme.zoom)
+        anchors.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
-        spacing: KetTheme.px(8, KetTheme.zoom)
+        spacing: FaifoTheme.px(8, FaifoTheme.zoom)
 
         Text {
             id: conversationNumber
@@ -85,9 +85,9 @@ Item {
             visible: number.length > 0 && (agentHost.compactWindow || header.showNumber)
             // Jay's choice for agent references, as in the mock's header and the sidebar.
             text: "@agent/" + number
-            color: KetTheme.t.textMuted
+            color: FaifoTheme.t.textMuted
             font.family: agentHost.monoFontFamily
-            font.pixelSize: KetTheme.px(14, KetTheme.zoom)
+            font.pixelSize: FaifoTheme.px(14, FaifoTheme.zoom)
             Accessible.name: "Conversation number " + number
         }
         Text {
@@ -96,19 +96,19 @@ Item {
             // Everything else at its narrowest, each with its spacing; the trailing filler adds one more.
             Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - (reviewerButton.visible ? reviewerButton.implicitWidth + titleRow.spacing : 0) - (conversationNumber.visible ? conversationNumber.implicitWidth + titleRow.spacing : 0) - (roleChip.visible ? roleChip.implicitWidth + titleRow.spacing : 0) - titleRow.spacing))
             text: agentHost.sessionTitle
-            color: KetTheme.t.textMain
+            color: FaifoTheme.t.textMain
             elide: Text.ElideRight
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.markdownRecipe(KetTheme.dark, KetTheme.zoom).bodyPixels
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
             font.weight: Font.Medium
             Accessible.role: Accessible.Heading
             Accessible.name: text
         }
-        // The mock's worktree KetButton (Secondary, Small): the branch, with the repository in its tooltip.
+        // The mock's worktree FaifoButton (Secondary, Small): the branch, with the repository in its tooltip.
         Rectangle {
             id: scopeChip
             objectName: "workspaceScopeChip"
-            readonly property var recipe: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Small, scopeMouse.containsMouse, scopeMouse.pressed, true, activeFocus)
+            readonly property var recipe: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Small, scopeMouse.containsMouse, scopeMouse.pressed, true, activeFocus)
             readonly property real chevronWidth: header.scopeLocked ? 0 : recipe.spacing + scopeChevron.implicitWidth
             readonly property real chrome: 2 * recipe.paddingInline + recipe.iconSize + recipe.spacing + chevronWidth
             visible: !agentHost.compactWindow
@@ -136,7 +136,7 @@ Item {
                 anchors.leftMargin: scopeChip.recipe.paddingInline
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: scopeChip.recipe.spacing
-                KetIcon {
+                FaifoIcon {
                     anchors.verticalCenter: parent.verticalCenter
                     width: scopeChip.recipe.iconSize
                     height: scopeChip.recipe.iconSize
@@ -153,7 +153,7 @@ Item {
                     text: header.scopeBranch
                     color: scopeChip.recipe.text
                     elide: Text.ElideMiddle
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: scopeChip.recipe.fontPixels
                     font.weight: scopeChip.recipe.fontWeight
                 }
@@ -163,7 +163,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "\u25BE"
                     color: scopeChip.recipe.text
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: scopeChip.recipe.fontPixels
                 }
             }
@@ -175,7 +175,7 @@ Item {
                 cursorShape: header.scopeLocked ? Qt.ArrowCursor : Qt.PointingHandCursor
                 onClicked: agentHost.requestExecutionWorktree()
             }
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "ketToolTip"
                 visible: scopeMouse.containsMouse
                 text: header.scopeLabel
@@ -188,7 +188,7 @@ Item {
                     agentHost.requestExecutionWorktree();
             }
         }
-        Kit.KetButton {
+        Kit.FaifoButton {
             id: reviewerButton
             objectName: "headerReviewerButton"
             // ADR 0067: the conversation that reviews each finished turn and replies here.
@@ -200,12 +200,12 @@ Item {
             // The team's reviewer reviews a member's tasks (#460); its room goes to the title.
             visible: !agentHost.compactWindow && agentHost.reviewerState.available === true && !header.teamRole
             enabled: agentHost.reviewerState.pending !== true
-            controlSize: Kit.KetTheme.ControlSize.Small
-            variant: assigned ? Kit.KetTheme.ButtonVariant.Secondary : Kit.KetTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
+            variant: assigned ? Kit.FaifoTheme.ButtonVariant.Secondary : Kit.FaifoTheme.ButtonVariant.Ghost
             iconName: "eye"
             text: full ? fullText : "▾"
             onClicked: header.openReviewerMenu()
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "reviewerToolTip"
                 visible: reviewerButton.hovered && !reviewerMenu.visible
                 text: agentHost.reviewerState.error ? agentHost.reviewerState.error : (reviewerButton.full ? "" : (reviewerButton.assigned ? "Reviewer: " + reviewerButton.name + ". " : "Reviewer. ")) + reviewerButton.detail
@@ -213,13 +213,13 @@ Item {
             Accessible.name: assigned ? "Reviewer: " + name : "Reviewer"
             Accessible.description: detail
         }
-        Kit.KetTag {
+        Kit.FaifoTag {
             id: roleChip
             objectName: "conversationRoleTag"
             visible: header.showRole
             text: header.teamRole ? header.teamRole.label : ""
-            tagColor: (header.teamRole && header.teamRole.color) || KetTheme.t.accent
-            maxWidth: KetTheme.px(100, KetTheme.zoom)
+            tagColor: (header.teamRole && header.teamRole.color) || FaifoTheme.t.accent
+            maxWidth: FaifoTheme.px(100, FaifoTheme.zoom)
             locked: true
             filterable: false
             // The role opens its team's page; the kit never clicks a locked tag itself.
@@ -234,7 +234,7 @@ Item {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: if (header.teamRole) agentHost.requestTeam(header.teamRole.team_id)
             }
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "roleTagToolTip"
                 visible: roleMouse.containsMouse
                 text: header.teamRole ? header.teamRole.label + " of " + header.teamRole.team_name : ""
@@ -248,25 +248,25 @@ Item {
     Row {
         id: headerActions
         anchors.right: parent.right
-        anchors.rightMargin: KetTheme.px(10, KetTheme.zoom)
+        anchors.rightMargin: FaifoTheme.px(10, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
-        spacing: KetTheme.px(2, KetTheme.zoom)
+        spacing: FaifoTheme.px(2, FaifoTheme.zoom)
 
-        Kit.KetIconButton {
+        Kit.FaifoIconButton {
             objectName: "headerCompactWindowButton"
             visible: !agentHost.compactMode && header.globalActions
             iconName: agentHost.compactWindow ? "fullscreen" : "panel-left"
             text: agentHost.compactWindow ? "Leave compact window" : "Compact window"
             onClicked: agentHost.requestCompactWindow()
         }
-        Kit.KetIconButton {
+        Kit.FaifoIconButton {
             objectName: "headerNewConversationButton"
             visible: !agentHost.compactMode && !agentHost.compactWindow && header.globalActions
             iconName: "compose"
             text: "New conversation"
             onClicked: agentHost.requestNewSession()
         }
-        Kit.KetIconButton {
+        Kit.FaifoIconButton {
             id: atlasButton
             objectName: "headerAtlasButton"
             visible: !agentHost.compactWindow
@@ -279,25 +279,25 @@ Item {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 text: agentHost.atlasRunningCount
-                color: KetTheme.t.accent
-                font.pixelSize: KetTheme.dayDividerRecipe(KetTheme.dark, KetTheme.zoom).fontPixels
+                color: FaifoTheme.t.accent
+                font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
             }
         }
-        Kit.KetIconButton {
+        Kit.FaifoIconButton {
             objectName: "headerChangesButton"
             visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "compare"
             text: "Changes"
             onClicked: agentHost.requestChanges()
         }
-        Kit.KetIconButton {
+        Kit.FaifoIconButton {
             objectName: "headerTerminalButton"
             visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "terminal"
             text: "Open terminal"
             onClicked: agentHost.requestTerminal()
         }
-        Kit.KetIconButton {
+        Kit.FaifoIconButton {
             objectName: "headerWorkReportButton"
             visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "view-list"
@@ -307,18 +307,18 @@ Item {
     }
 
     // Off-screen measure of the full Reviewer button.
-    Kit.KetButton {
+    Kit.FaifoButton {
         id: reviewerProbe
         visible: false
-        controlSize: Kit.KetTheme.ControlSize.Small
+        controlSize: Kit.FaifoTheme.ControlSize.Small
         iconName: "eye"
         text: reviewerButton.fullText
     }
 
-    Kit.KetButton {
+    Kit.FaifoButton {
         id: collapsedReviewerProbe
         visible: false
-        controlSize: Kit.KetTheme.ControlSize.Small
+        controlSize: Kit.FaifoTheme.ControlSize.Small
         iconName: "eye"
         text: "▾"
     }
@@ -328,7 +328,7 @@ Item {
         reviewerMenu.popup(reviewerButton, 0, reviewerButton.height);
     }
 
-    Kit.KetMenu {
+    Kit.FaifoMenu {
         id: reviewerMenu
         objectName: "reviewerMenu"
         property var candidates: []
@@ -342,7 +342,7 @@ Item {
                     item.checked = item.reviewerNumber === assignedNumber;
             }
         }
-        Kit.KetMenuItem {
+        Kit.FaifoMenuItem {
             id: noReviewerItem
             objectName: "noReviewerItem"
             text: "No reviewer"
@@ -350,12 +350,12 @@ Item {
             checkable: true
             onTriggered: agentHost.chooseReviewer("", "")
         }
-        Kit.KetMenuSection {
+        Kit.FaifoMenuSection {
             text: "New review agent"
         }
         // As the mock, each provider names the model a new reviewer starts with: the
         // provider's default, which the daemon uses.
-        Kit.KetMenuItem {
+        Kit.FaifoMenuItem {
             objectName: "newClaudeReviewerItem"
             text: header.reviewerTitle("claude", "Claude")
             description: "Starts a reviewer in this worktree, read only"
@@ -365,14 +365,14 @@ Item {
         // ketplus#295: Codex reviews only with Full access, and a new reviewer starts read only,
         // so a new Codex reviewer is listed but cannot be chosen; pick a Codex conversation with
         // Full access below.
-        Kit.KetMenuItem {
+        Kit.FaifoMenuItem {
             objectName: "newCodexReviewerItem"
             text: header.reviewerTitle("codex", "Codex")
             description: "Codex can review only with Full access. Choose a Codex conversation with Full access below."
             iconName: "bot"
             enabled: false
         }
-        Kit.KetMenuSection {
+        Kit.FaifoMenuSection {
             text: "Existing conversation"
         }
         // Appended in order after the section: a Repeater inside a Menu misplaces its items.
@@ -385,7 +385,7 @@ Item {
             ]
             onObjectAdded: (index, object) => reviewerMenu.addItem(object)
             onObjectRemoved: (index, object) => reviewerMenu.removeItem(object)
-            Kit.KetMenuItem {
+            Kit.FaifoMenuItem {
                 required property var modelData
                 readonly property string reviewerNumber: String(modelData.number)
                 objectName: "existingReviewerItem_" + reviewerNumber
@@ -403,6 +403,6 @@ Item {
         anchors.bottom: parent.bottom
         width: parent.width
         height: 1
-        color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBorder
     }
 }

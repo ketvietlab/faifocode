@@ -5,7 +5,7 @@
 #include <functional>
 
 class QWidget;
-namespace ket {
+namespace faifo {
 class Dialog;
 }
 namespace ketplus::remote {
@@ -37,9 +37,9 @@ enum class LinuxConnectMode { Ssh, Relay };
 
 // Opens the card on `anchor`'s window; it deletes itself when it closes. With `sshHost` the SSH
 // mode connects to that host at once (after a forgotten host key, to show the new one).
-ket::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
-                                    remote::ControlV2Client* client, LinuxConnectHooks hooks,
-                                    LinuxConnectMode mode = LinuxConnectMode::Ssh,
-                                    const QString& sshHost = {}, bool manageDaemon = false);
+faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
+                                      remote::ControlV2Client* client, LinuxConnectHooks hooks,
+                                      LinuxConnectMode mode = LinuxConnectMode::Ssh,
+                                      const QString& sshHost = {}, bool manageDaemon = false);
 
 } // namespace ketplus

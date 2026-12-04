@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
@@ -76,7 +76,7 @@ Item {
             openSignIn()
     }
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     function activityTitle(kind) {
         return ({ "turn.start": "Sent a message",
                   "turn.interrupt": "Stopped a turn",
@@ -93,12 +93,12 @@ Item {
     // device it claimed, so it is marked as a danger.
     function activityOutcome(result) {
         if (result === "ok")
-            return { text: "Done", tone: KetTheme.BadgeTone.Success, reason: "" }
+            return { text: "Done", tone: FaifoTheme.BadgeTone.Success, reason: "" }
         if (result === "worktree_quota_exceeded")
-            return { text: "Refused", tone: KetTheme.BadgeTone.Warning, reason: "Worktree limit reached" }
+            return { text: "Refused", tone: FaifoTheme.BadgeTone.Warning, reason: "Worktree limit reached" }
         if (result === "invalid_encrypted_command" || result === "sender_key_unavailable")
-            return { text: "Refused", tone: KetTheme.BadgeTone.Danger, reason: "Sender not verified" }
-        return { text: "Refused", tone: KetTheme.BadgeTone.Warning, reason: result }
+            return { text: "Refused", tone: FaifoTheme.BadgeTone.Danger, reason: "Sender not verified" }
+        return { text: "Refused", tone: FaifoTheme.BadgeTone.Warning, reason: result }
     }
     function openActivity(device) {
         screen.activityDevice = device
@@ -117,8 +117,8 @@ Item {
         property string count
         width: parent.width
         height: screen.px(28)
-        Text { anchors.verticalCenter: parent.verticalCenter; text: title; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(17); font.weight: Font.Medium }
-        Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: count; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+        Text { anchors.verticalCenter: parent.verticalCenter; text: title; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(17); font.weight: Font.Medium }
+        Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: count; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
     }
 
     component DeviceCard: Rectangle {
@@ -130,15 +130,15 @@ Item {
         width: parent.width
         height: screen.px(94)
         radius: screen.px(7)
-        color: KetTheme.t.panelBg
-        border.color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBg
+        border.color: FaifoTheme.t.panelBorder
         Rectangle {
             x: screen.px(22)
             anchors.verticalCenter: parent.verticalCenter
             width: screen.px(40); height: width; radius: screen.px(7)
-            color: KetTheme.t.panelBgSubtle
-            border.color: KetTheme.t.panelBorder
-            KetIcon { anchors.centerIn: parent; name: iconName; box: screen.px(18); color: KetTheme.t.textSecondary }
+            color: FaifoTheme.t.panelBgSubtle
+            border.color: FaifoTheme.t.panelBorder
+            FaifoIcon { anchors.centerIn: parent; name: iconName; box: screen.px(18); color: FaifoTheme.t.textSecondary }
         }
         Column {
             x: screen.px(80)
@@ -146,10 +146,10 @@ Item {
             spacing: screen.px(6)
             Row {
                 spacing: screen.px(8)
-                Text { anchors.verticalCenter: parent.verticalCenter; text: name; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(14); font.weight: Font.Medium }
-                Repeater { model: badges; KetBadge { required property var modelData; text: modelData.text; tone: modelData.tone } }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: name; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(14); font.weight: Font.Medium }
+                Repeater { model: badges; FaifoBadge { required property var modelData; text: modelData.text; tone: modelData.tone } }
             }
-            Text { text: detail; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+            Text { text: detail; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
         }
         Row { id: trailingRow; anchors.right: parent.right; anchors.rightMargin: screen.px(22); anchors.verticalCenter: parent.verticalCenter; spacing: screen.px(8) }
     }
@@ -190,14 +190,14 @@ Item {
             radius: screen.px(5)
             color: "transparent"
             border.width: screen.px(2)
-            border.color: activityRow.activeFocus ? KetTheme.t.focusBorder : "transparent"
+            border.color: activityRow.activeFocus ? FaifoTheme.t.focusBorder : "transparent"
         }
-        KetIcon {
+        FaifoIcon {
             x: screen.px(18)
             anchors.verticalCenter: parent.verticalCenter
             name: screen.activityIcon(entry.kind)
             box: screen.px(16)
-            color: KetTheme.t.textSecondary
+            color: FaifoTheme.t.textSecondary
         }
         Column {
             x: screen.px(50)
@@ -208,8 +208,8 @@ Item {
             Row {
                 width: parent.width
                 spacing: screen.px(8)
-                Text { id: titleText; width: Math.min(implicitWidth, parent.width - whenText.width - parent.spacing); elide: Text.ElideRight; text: screen.activityTitle(entry.kind); color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.Medium }
-                Text { id: whenText; anchors.baseline: titleText.baseline; text: entry.when; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(12) }
+                Text { id: titleText; width: Math.min(implicitWidth, parent.width - whenText.width - parent.spacing); elide: Text.ElideRight; text: screen.activityTitle(entry.kind); color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.Medium }
+                Text { id: whenText; anchors.baseline: titleText.baseline; text: entry.when; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(12) }
             }
             Text {
                 id: detailText
@@ -217,22 +217,22 @@ Item {
                 elide: Text.ElideRight
                 text: (outcome.reason ? outcome.reason + " · " : "") + (showDevice ? entry.device + " · " : "")
                       + entry.target
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: screen.px(12)
             }
         }
         HoverHandler { id: rowHover }
         // The full detail when it is cut short.
-        KetToolTip {
+        FaifoToolTip {
             id: rowToolTip
             // At once for keyboard focus, which has no pointer to rest on the row.
             delay: activityRow.activeFocus ? 0 : recipe.delayMs
             visible: (rowHover.hovered || activityRow.activeFocus) && (detailText.truncated || titleText.truncated)
             text: titleText.text + ", " + whenText.text + "\n" + detailText.text
         }
-        KetBadge { id: outcomeBadge; anchors.right: parent.right; anchors.rightMargin: screen.px(18); anchors.verticalCenter: parent.verticalCenter; text: outcome.text; tone: outcome.tone }
-        Rectangle { visible: !last; anchors.bottom: parent.bottom; x: screen.px(18); width: parent.width - 2 * x; height: 1; color: KetTheme.t.panelBorder }
+        FaifoBadge { id: outcomeBadge; anchors.right: parent.right; anchors.rightMargin: screen.px(18); anchors.verticalCenter: parent.verticalCenter; text: outcome.text; tone: outcome.tone }
+        Rectangle { visible: !last; anchors.bottom: parent.bottom; x: screen.px(18); width: parent.width - 2 * x; height: 1; color: FaifoTheme.t.panelBorder }
     }
 
     // Signed out: what connecting gives, the pairing steps and the Sign in action.
@@ -275,11 +275,11 @@ Item {
                 width: parent.width
                 title: "Connections"
                 description: "Phones that access this Mac and Linux machines this desktop can use."
-                KetButton {
+                FaifoButton {
                     id: addButton
                     text: "Add"
                     iconName: "plus"
-                    variant: KetTheme.ButtonVariant.Primary
+                    variant: FaifoTheme.ButtonVariant.Primary
                     onClicked: addMenu.popup(addButton, addButton.width - addMenu.width, addButton.height + screen.px(4))
                 }
             }
@@ -290,23 +290,23 @@ Item {
                 spacing: screen.px(38)
                 Rectangle {
                     width: screen.px(84); height: width; radius: screen.px(10)
-                    color: KetTheme.t.accentSubtle
-                    border.color: KetTheme.t.accentBorder
-                    KetIcon { anchors.centerIn: parent; name: "display"; box: screen.px(40); color: KetTheme.t.accentText }
+                    color: FaifoTheme.t.accentSubtle
+                    border.color: FaifoTheme.t.accentBorder
+                    FaifoIcon { anchors.centerIn: parent; name: "display"; box: screen.px(40); color: FaifoTheme.t.accentText }
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: screen.px(10)
-                    Text { text: "This Mac"; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(22); font.weight: Font.Medium }
-                    Text { text: "Ready for your connected devices"; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(14) }
-                    KetBadge { text: "Connected"; tone: KetTheme.BadgeTone.Success }
+                    Text { text: "This Mac"; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(22); font.weight: Font.Medium }
+                    Text { text: "Ready for your connected devices"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(14) }
+                    FaifoBadge { text: "Connected"; tone: FaifoTheme.BadgeTone.Success }
                 }
             }
 
-            Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+            Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
 
             SectionTitle { visible: !screen.machinesOnly; title: "Phones & tablets"; count: screen.phones.length + " paired" }
-            KetEmptyState {
+            FaifoEmptyState {
                 visible: !screen.machinesOnly && screen.phones.length === 0
                 width: parent.width
                 iconName: "smartphone"
@@ -323,11 +323,11 @@ Item {
                     iconName: "smartphone"
                     name: modelData.name
                     detail: modelData.detail
-                    KetButton { text: "Details"; variant: KetTheme.ButtonVariant.Ghost; onClicked: screen.openActivity(modelData.name) }
-                    KetButton {
+                    FaifoButton { text: "Details"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: screen.openActivity(modelData.name) }
+                    FaifoButton {
                         text: "Revoke access"
                         iconName: "wifi-off"
-                        variant: KetTheme.ButtonVariant.GhostDanger
+                        variant: FaifoTheme.ButtonVariant.GhostDanger
                         onClicked: {
                             screen.phones = screen.phones.filter((p, i) => i !== index)
                             screen.window.notify("Revoked " + modelData.name)
@@ -337,7 +337,7 @@ Item {
             }
 
             SectionTitle { visible: !screen.machinesOnly; title: "Activity from paired devices"; count: "Last 90 days" }
-            KetEmptyState {
+            FaifoEmptyState {
                 visible: !screen.machinesOnly && screen.activity.length === 0
                 width: parent.width
                 iconName: "clock"
@@ -349,8 +349,8 @@ Item {
                 width: parent.width
                 height: recentColumn.height
                 radius: screen.px(7)
-                color: KetTheme.t.panelBg
-                border.color: KetTheme.t.panelBorder
+                color: FaifoTheme.t.panelBg
+                border.color: FaifoTheme.t.panelBorder
                 Column {
                     id: recentColumn
                     width: parent.width
@@ -375,16 +375,16 @@ Item {
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: screen.px(8)
-                    KetIcon { name: "shield"; box: screen.px(13); color: KetTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Recorded on this Mac as each request finishes. Reading files and transcripts is not listed."; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+                    FaifoIcon { name: "shield"; box: screen.px(13); color: FaifoTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Recorded on this Mac as each request finishes. Reading files and transcripts is not listed."; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                 }
-                KetButton {
+                FaifoButton {
                     id: showAll
                     anchors.right: parent.right
                     visible: screen.activity.length > screen.recentLimit
                     text: "Show all"
-                    variant: KetTheme.ButtonVariant.Ghost
-                    controlSize: KetTheme.ControlSize.Small
+                    variant: FaifoTheme.ButtonVariant.Ghost
+                    controlSize: FaifoTheme.ControlSize.Small
                     onClicked: screen.openActivity("")
                 }
             }
@@ -401,19 +401,19 @@ Item {
                     badges: [{ text: modelData.error !== "" ? modelData.error
                                      : modelData.state === "Connecting" || modelData.state === "Reconnecting" ? modelData.state + "…"
                                      : modelData.state,
-                               tone: modelData.error !== "" ? KetTheme.BadgeTone.Danger
-                                     : modelData.state === "Connected" ? KetTheme.BadgeTone.Success
-                                     : modelData.state === "Offline" ? KetTheme.BadgeTone.Neutral
-                                     : KetTheme.BadgeTone.Warning },
-                             { text: modelData.via, tone: KetTheme.BadgeTone.Neutral }]
-                    KetButton {
+                               tone: modelData.error !== "" ? FaifoTheme.BadgeTone.Danger
+                                     : modelData.state === "Connected" ? FaifoTheme.BadgeTone.Success
+                                     : modelData.state === "Offline" ? FaifoTheme.BadgeTone.Neutral
+                                     : FaifoTheme.BadgeTone.Warning },
+                             { text: modelData.via, tone: FaifoTheme.BadgeTone.Neutral }]
+                    FaifoButton {
                         text: "Details"
-                        variant: KetTheme.ButtonVariant.Ghost
+                        variant: FaifoTheme.ButtonVariant.Ghost
                         onClicked: { screen.detailsMachine = modelData; linuxDetailsDialog.open() }
                     }
-                    KetButton {
+                    FaifoButton {
                         text: modelData.state === "Offline" ? "Connect" : "Disconnect"
-                        variant: KetTheme.ButtonVariant.Ghost
+                        variant: FaifoTheme.ButtonVariant.Ghost
                         onClicked: {
                             const next = screen.machines.slice()
                             next[index] = Object.assign({}, modelData, { state: modelData.state === "Offline" ? "Connected" : "Offline", error: "" })
@@ -425,8 +425,8 @@ Item {
             Row {
                 visible: !screen.devicesOnly
                 spacing: screen.px(8)
-                KetIcon { name: "shield"; box: screen.px(13); color: KetTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: "Linux machines connect over your SSH access (free) or through the ketPlus Relay (Pro). Verify the host fingerprint or pairing code before trusting one."; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+                FaifoIcon { name: "shield"; box: screen.px(13); color: FaifoTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: "Linux machines connect over your SSH access (free) or through the ketPlus Relay (Pro). Verify the host fingerprint or pairing code before trusting one."; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
             }
 
             Item {
@@ -435,19 +435,19 @@ Item {
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: screen.px(12)
-                    KetAvatar { name: Fixtures.accountName; anchors.verticalCenter: parent.verticalCenter }
+                    FaifoAvatar { name: Fixtures.accountName; anchors.verticalCenter: parent.verticalCenter }
                     Column {
-                        Text { text: Fixtures.accountName; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.Medium }
-                        Text { text: "Cinder Trail workspace"; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(12) }
+                        Text { text: Fixtures.accountName; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.Medium }
+                        Text { text: "Cinder Trail workspace"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(12) }
                     }
                 }
-                KetButton { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "Sign out"; iconName: "log-out"; variant: KetTheme.ButtonVariant.Ghost; onClicked: { screen.window.signInExpired = false; screen.window.signedIn = false } }
+                FaifoButton { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "Sign out"; iconName: "log-out"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: { screen.window.signInExpired = false; screen.window.signedIn = false } }
             }
 
-            KetButton {
+            FaifoButton {
                 text: (screen.historyOpen ? "▾  " : "▸  ") + "About your history"
-                variant: KetTheme.ButtonVariant.Ghost
-                controlSize: KetTheme.ControlSize.Small
+                variant: FaifoTheme.ButtonVariant.Ghost
+                controlSize: FaifoTheme.ControlSize.Small
                 onClicked: screen.historyOpen = !screen.historyOpen
             }
             Text {
@@ -455,8 +455,8 @@ Item {
                 width: parent.width
                 wrapMode: Text.Wrap
                 text: "Conversations, transcripts and files stay on this Mac. A paired phone reads them through an end-to-end encrypted session; the relay sees only ciphertext."
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: screen.px(13)
                 lineHeight: 1.4
             }
@@ -464,15 +464,15 @@ Item {
         }
     }
 
-    KetMenu {
+    FaifoMenu {
         id: addMenu
-        KetMenuItem { text: "Pair a phone or tablet"; description: "Scan a code with the KetPlus App"; iconName: "smartphone"; onTriggered: pairDialog.open() }
-        KetMenuItem { text: "Connect a Linux machine"; description: "Over SSH or the ketPlus Relay"; iconName: "terminal"; onTriggered: linuxDialog.open() }
+        FaifoMenuItem { text: "Pair a phone or tablet"; description: "Scan a code with the KetPlus App"; iconName: "smartphone"; onTriggered: pairDialog.open() }
+        FaifoMenuItem { text: "Connect a Linux machine"; description: "Over SSH or the ketPlus Relay"; iconName: "terminal"; onTriggered: linuxDialog.open() }
     }
 
     // The app's pairing: scan the code, then compare the confirmation code on both screens
     // and approve. There is no typed pairing code.
-    KetDialog {
+    FaifoDialog {
         id: pairDialog
         title: screen.pairClaimed ? "Confirm device" : "Connect your phone"
         onOpened: screen.pairClaimed = false
@@ -485,11 +485,11 @@ Item {
                 width: pairCopy.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: screen.px(13)
             }
-            PairText { text: screen.pairClaimed ? "Is this your phone?" : "Take your workspace with you."; color: KetTheme.t.textMain; font.pixelSize: screen.px(17); font.weight: Font.DemiBold }
+            PairText { text: screen.pairClaimed ? "Is this your phone?" : "Take your workspace with you."; color: FaifoTheme.t.textMain; font.pixelSize: screen.px(17); font.weight: Font.DemiBold }
             PairText { text: screen.pairClaimed ? "Compare the code on both devices." : "In KetPlus on your phone, choose Scan QR code." }
             Item { width: 1; height: screen.px(12) }
             Grid {
@@ -501,24 +501,24 @@ Item {
                     Rectangle {
                         required property int index
                         width: screen.px(19); height: width
-                        color: ((index * 7919) % 13 < 6 || [0, 1, 2, 9, 18, 6, 7, 8, 17, 26, 54, 63, 72, 73, 74].includes(index)) ? KetTheme.t.textMain : KetTheme.t.panelBg
+                        color: ((index * 7919) % 13 < 6 || [0, 1, 2, 9, 18, 6, 7, 8, 17, 26, 54, 63, 72, 73, 74].includes(index)) ? FaifoTheme.t.textMain : FaifoTheme.t.panelBg
                     }
                 }
             }
-            PairText { visible: screen.pairClaimed; text: "482 913"; color: KetTheme.t.textMain; font.family: KetTheme.monoFontFamily; font.pixelSize: screen.px(28) }
+            PairText { visible: screen.pairClaimed; text: "482 913"; color: FaifoTheme.t.textMain; font.family: FaifoTheme.monoFontFamily; font.pixelSize: screen.px(28) }
             PairText { visible: screen.pairClaimed; text: "Device     iPad Air" }
             Item { width: 1; height: screen.px(12) }
-            PairText { visible: !screen.pairClaimed; text: "Code expires in 04:59"; color: KetTheme.t.textMuted }
+            PairText { visible: !screen.pairClaimed; text: "Code expires in 04:59"; color: FaifoTheme.t.textMuted }
             Item { width: 1; height: screen.px(12) }
-            PairText { visible: !screen.pairClaimed; color: KetTheme.t.textMain; horizontalAlignment: Text.AlignLeft; leftPadding: screen.px(64); lineHeight: 1.3; text: "1.  Scan this code.\n2.  Compare the confirmation codes.\n3.  Approve this device on your Mac." }
+            PairText { visible: !screen.pairClaimed; color: FaifoTheme.t.textMain; horizontalAlignment: Text.AlignLeft; leftPadding: screen.px(64); lineHeight: 1.3; text: "1.  Scan this code.\n2.  Compare the confirmation codes.\n3.  Approve this device on your Mac." }
             Item { width: 1; height: screen.px(12) }
-            PairText { text: "Closing or declining cancels this pairing ticket."; color: KetTheme.t.textMuted }
+            PairText { text: "Closing or declining cancels this pairing ticket."; color: FaifoTheme.t.textMuted }
         }
         actions: [
-            KetButton { text: screen.pairClaimed ? "Decline" : "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: pairDialog.reject() },
-            KetButton {
+            FaifoButton { text: screen.pairClaimed ? "Decline" : "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: pairDialog.reject() },
+            FaifoButton {
                 text: screen.pairClaimed ? "Yes, connect this device" : "Simulate scan"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     if (!screen.pairClaimed) {
                         screen.pairClaimed = true
@@ -532,21 +532,21 @@ Item {
         ]
     }
 
-    KetDialog {
+    FaifoDialog {
         id: activityDialog
         title: screen.activityDevice === "" ? "Activity from paired devices" : screen.activityDevice
-        // KetDialog lays its body out with no spacing; one column keeps the gaps and the sizes.
+        // FaifoDialog lays its body out with no spacing; one column keeps the gaps and the sizes.
         Column {
             width: activityDialog.availableWidth
             spacing: screen.px(12)
             Text {
                 visible: screen.activityDevice !== ""
                 text: "KetPlus App · Paired · Last seen 2 minutes ago"
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: screen.px(13)
             }
-            KetEmptyState {
+            FaifoEmptyState {
                 visible: screen.activityShown.length === 0
                 width: parent.width
                 iconName: "clock"
@@ -559,8 +559,8 @@ Item {
                 width: parent.width
                 height: activityList.height
                 radius: screen.px(7)
-                color: KetTheme.t.panelBg
-                border.color: KetTheme.t.panelBorder
+                color: FaifoTheme.t.panelBg
+                border.color: FaifoTheme.t.panelBorder
                 ListView {
                     id: activityList
                     width: parent.width
@@ -584,11 +584,11 @@ Item {
             }
         }
         actions: [
-            KetButton {
+            FaifoButton {
                 visible: screen.activityDevice !== ""
                 text: "Revoke access"
                 iconName: "wifi-off"
-                variant: KetTheme.ButtonVariant.GhostDanger
+                variant: FaifoTheme.ButtonVariant.GhostDanger
                 onClicked: {
                     const device = screen.activityDevice
                     screen.phones = screen.phones.filter(p => p.name !== device)
@@ -596,36 +596,36 @@ Item {
                     screen.window.notify("Revoked " + device)
                 }
             },
-            KetButton { text: "Close"; variant: KetTheme.ButtonVariant.Primary; onClicked: activityDialog.accept() }
+            FaifoButton { text: "Close"; variant: FaifoTheme.ButtonVariant.Primary; onClicked: activityDialog.accept() }
         ]
     }
 
     // The app's "Connect a Linux machine": SSH (free) with the user's own keys and a
     // first-use host key, or the ketPlus Relay (Pro) pairing link from ketplusctl. No password.
-    KetDialog {
+    FaifoDialog {
         id: linuxDialog
         title: "Connect a Linux machine"
         onOpened: { screen.linuxLinkChecked = false; screen.linuxHostKeyShown = false; screen.linuxMode = 0; identityMatch.checked = false }
-        KetSegmentedControl {
+        FaifoSegmentedControl {
             options: ["SSH (free)", "ketPlus Relay (Pro)"]
             currentIndex: screen.linuxMode
             onActivated: index => screen.linuxMode = index
         }
-        KetFieldRow {
+        FaifoFieldRow {
             visible: screen.linuxMode === 0
             // The dialog body is a ColumnLayout: a width binding would let the row overflow.
             Layout.fillWidth: true
             label: "Host"
             help: "A host from ~/.ssh/config or user@host[:port]. ketPlus uses your SSH keys, agent and known_hosts and never asks for a password."
-            KetTextField { width: parent.width; enabled: !screen.linuxHostKeyShown; placeholderText: "build-node-02 or user@host:22" }
+            FaifoTextField { width: parent.width; enabled: !screen.linuxHostKeyShown; placeholderText: "build-node-02 or user@host:22" }
         }
         Rectangle {
             visible: screen.linuxMode === 0 && screen.linuxHostKeyShown
             Layout.fillWidth: true
             implicitHeight: hostKeyColumn.implicitHeight + screen.px(28)
             radius: screen.px(8)
-            color: KetTheme.t.surfaceRaised
-            border.color: KetTheme.t.panelBorder
+            color: FaifoTheme.t.surfaceRaised
+            border.color: FaifoTheme.t.panelBorder
             Column {
                 id: hostKeyColumn
                 x: screen.px(16); y: screen.px(14)
@@ -635,16 +635,16 @@ Item {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     text: "This is the first connection to build-node-03. Compare its host key with the one on the machine (ssh-keygen -lf on its public host key) before you accept it."
-                    color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13)
+                    color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13)
                 }
-                Text { text: "SHA256:Zx9yW8vU7tS6rQ5pO4nM3lK2jI1hG0fE9dC8bA7"; color: KetTheme.t.textMain; font.family: KetTheme.monoFontFamily; font.pixelSize: screen.px(13) }
+                Text { text: "SHA256:Zx9yW8vU7tS6rQ5pO4nM3lK2jI1hG0fE9dC8bA7"; color: FaifoTheme.t.textMain; font.family: FaifoTheme.monoFontFamily; font.pixelSize: screen.px(13) }
                 Row {
                     anchors.right: parent.right
                     spacing: screen.px(8)
-                    KetButton { text: "Reject"; variant: KetTheme.ButtonVariant.Ghost; onClicked: screen.linuxHostKeyShown = false }
-                    KetButton {
+                    FaifoButton { text: "Reject"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: screen.linuxHostKeyShown = false }
+                    FaifoButton {
                         text: "Accept and connect"
-                        variant: KetTheme.ButtonVariant.Primary
+                        variant: FaifoTheme.ButtonVariant.Primary
                         onClicked: {
                             screen.machines = screen.machines.concat([{ name: "build-node-03", detail: "Debian 13 · Ready for remote work", via: "SSH", state: "Connected", fingerprint: "SHA256:Zx9yW8vU7tS6rQ5pO4nM3lK2jI1hG0fE9dC8bA7", error: "" }])
                             linuxDialog.accept()
@@ -654,35 +654,35 @@ Item {
                 }
             }
         }
-        KetFieldRow {
+        FaifoFieldRow {
             visible: screen.linuxMode === 1
             Layout.fillWidth: true
             label: "Pairing link"
             help: "Run ketplusctl pairing create on the machine and paste the ketplus:// link it shows."
-            KetTextField { width: parent.width; echoMode: TextInput.Password; placeholderText: "ketplus://pair?ticket=…&secret=…" }
+            FaifoTextField { width: parent.width; echoMode: TextInput.Password; placeholderText: "ketplus://pair?ticket=…&secret=…" }
         }
         Text {
             visible: screen.linuxMode === 1 && screen.linuxLinkChecked
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: "Compare the first six characters of claimDigest shown by ketplusctl pairing status: 7F3A9C"
-            color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13)
+            color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13)
         }
-        KetCheckbox { id: identityMatch; visible: screen.linuxMode === 1 && screen.linuxLinkChecked; text: "I checked the identity on both machines." }
+        FaifoCheckbox { id: identityMatch; visible: screen.linuxMode === 1 && screen.linuxLinkChecked; text: "I checked the identity on both machines." }
         actions: [
-            KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: linuxDialog.reject() },
-            KetButton {
+            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: linuxDialog.reject() },
+            FaifoButton {
                 visible: screen.linuxMode === 0
                 text: "Connect"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 enabled: !screen.linuxHostKeyShown
                 onClicked: screen.linuxHostKeyShown = true
             },
-            KetButton { visible: screen.linuxMode === 1; text: "Check link"; onClicked: screen.linuxLinkChecked = true },
-            KetButton {
+            FaifoButton { visible: screen.linuxMode === 1; text: "Check link"; onClicked: screen.linuxLinkChecked = true },
+            FaifoButton {
                 visible: screen.linuxMode === 1
                 text: "Check approval"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 enabled: identityMatch.checked
                 onClicked: {
                     screen.machines = screen.machines.concat([{ name: "build-node-04", detail: "Linux · Trusted", via: "Relay", state: "Connected", fingerprint: "SHA256:Lp4uT0cN8mVq2rXs6yZa1bC5dE9fG3hJ7kM2nP6qR0s", error: "" }])
@@ -694,7 +694,7 @@ Item {
     }
 
     // The app's Linux machine Details: the route and the verified fingerprint.
-    KetDialog {
+    FaifoDialog {
         id: linuxDetailsDialog
         title: screen.detailsMachine ? screen.detailsMachine.name : ""
         GridLayout {
@@ -702,34 +702,34 @@ Item {
             columns: 2
             columnSpacing: screen.px(18)
             rowSpacing: screen.px(10)
-            Text { text: "Route"; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+            Text { text: "Route"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
             Text {
                 Layout.fillWidth: true
                 text: screen.detailsMachine && screen.detailsMachine.via === "SSH" ? "SSH, with your SSH keys and known_hosts" : "ketPlus Relay, end-to-end encrypted"
-                color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13)
+                color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13)
             }
-            Text { text: "State"; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
-            Text { text: screen.detailsMachine ? (screen.detailsMachine.error || screen.detailsMachine.state) : ""; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
-            Text { text: screen.detailsMachine && screen.detailsMachine.via === "SSH" ? "Host key" : "Host identity"; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+            Text { text: "State"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
+            Text { text: screen.detailsMachine ? (screen.detailsMachine.error || screen.detailsMachine.state) : ""; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
+            Text { text: screen.detailsMachine && screen.detailsMachine.via === "SSH" ? "Host key" : "Host identity"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
             Text {
                 Layout.fillWidth: true
                 wrapMode: Text.WrapAnywhere
                 text: screen.detailsMachine && screen.detailsMachine.fingerprint !== "" ? screen.detailsMachine.fingerprint : "Not verified yet"
-                color: KetTheme.t.textMain; font.family: KetTheme.monoFontFamily; font.pixelSize: screen.px(13)
+                color: FaifoTheme.t.textMain; font.family: FaifoTheme.monoFontFamily; font.pixelSize: screen.px(13)
             }
             Item { implicitWidth: 1; implicitHeight: 1; visible: screen.detailsMachine && screen.detailsMachine.fingerprint !== "" }
-            Text { visible: screen.detailsMachine && screen.detailsMachine.fingerprint !== ""; text: "Verified"; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+            Text { visible: screen.detailsMachine && screen.detailsMachine.fingerprint !== ""; text: "Verified"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
         }
         actions: [
-            KetButton { text: "Close"; variant: KetTheme.ButtonVariant.Ghost; onClicked: linuxDetailsDialog.reject() },
-            KetButton { text: "Disconnect"; enabled: screen.detailsMachine && screen.detailsMachine.state !== "Offline"; onClicked: linuxDetailsDialog.accept() },
-            KetButton { text: "Connect"; variant: KetTheme.ButtonVariant.Primary; enabled: screen.detailsMachine && screen.detailsMachine.state === "Offline"; onClicked: linuxDetailsDialog.accept() }
+            FaifoButton { text: "Close"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: linuxDetailsDialog.reject() },
+            FaifoButton { text: "Disconnect"; enabled: screen.detailsMachine && screen.detailsMachine.state !== "Offline"; onClicked: linuxDetailsDialog.accept() },
+            FaifoButton { text: "Connect"; variant: FaifoTheme.ButtonVariant.Primary; enabled: screen.detailsMachine && screen.detailsMachine.state === "Offline"; onClicked: linuxDetailsDialog.accept() }
         ]
     }
 
     // The app's sign-in dialog: the browser signs in with the KetSuite account, and the
     // mock's browser returns after a moment.
-    KetDialog {
+    FaifoDialog {
         id: signInDialog
         title: "Sign in"
         onClosed: { screen.signInWaiting = false; browserReturn.stop() }
@@ -738,9 +738,9 @@ Item {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: "Continue in your browser to sign in with your KetSuite account. KetPlus never sees your password."
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(KetTheme.t.textMd, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(FaifoTheme.t.textMd, FaifoTheme.zoom)
             lineHeight: 1.4
         }
         Text {
@@ -749,15 +749,15 @@ Item {
             Layout.topMargin: screen.px(12)
             wrapMode: Text.Wrap
             text: "Finish signing in in your browser, then return here."
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(KetTheme.t.textMd, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(FaifoTheme.t.textMd, FaifoTheme.zoom)
         }
         actions: [
-            KetButton {
+            FaifoButton {
                 text: screen.signInWaiting ? "Waiting for your browser…" : "Continue in browser"
                 iconName: "log-in"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     if (screen.signInWaiting)
                         return

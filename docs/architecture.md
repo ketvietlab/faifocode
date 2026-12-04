@@ -75,7 +75,7 @@ Qt application shell
   Search decodes files as the editor does. Replace All is off when results reached
   the match limit.
 - `modules/ai/src` owns the GPU-rendered Agent Workspace shell. QML consumes semantic
-  `KetTheme.t` tokens and kit recipes under the shared `ket::Appearance`; it does not own file persistence,
+  `FaifoTheme.t` tokens and kit recipes under the shared `faifo::Appearance`; it does not own file persistence,
   terminal processes, or editor state. `AgentSessionManager` owns the transcript
   and per-worktree lifecycle. Its `CodexAppServer` compatibility facade maps the
   existing UI lifecycle to the authenticated `DaemonClient`; only the daemon
@@ -100,14 +100,14 @@ Qt application shell
   page that both editions show inside the window; the Pro
   `SettingsWorkspacePage` derives from it and adds its own sections, while the hidden public host continues to own preview, validation,
   reset, and save behavior. Both editions embed KÉT Sans and fall back to the
-  platform UI face. Agent Workspace uses `KetTheme.fontFamily`, `KetTheme.t` and
+  platform UI face. Agent Workspace uses `FaifoTheme.fontFamily`, `FaifoTheme.t` and
   component recipe typography directly; it does not receive a host palette/type
   map. The host exposes only the configured editor mono family for transcript
   code and conversation numbers, and retains the HTML/Mermaid renderer palette.
   Shared Appearance theme/zoom changes reformat mounted documents and update QML
   without a per-view theme call. `TypeScale` remains a QWidget compatibility
   adapter to kit profile roles. Product geometry uses the same shared interface
-  zoom through `chrome_geometry` in Widgets and `KetTheme.px` in QML. Saved
+  zoom through `chrome_geometry` in Widgets and `FaifoTheme.px` in QML. Saved
   snapshots publish to all live MainWindow instances before theme signals and
   propagate to editor, diff, preview and Agent Workspace terminal surfaces
   without duplicating persistence code.

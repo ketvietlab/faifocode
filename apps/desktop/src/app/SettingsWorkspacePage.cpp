@@ -1,7 +1,7 @@
 #include "app/SettingsWorkspacePage.h"
 
 #include "ComputerToolLaunch.h"
-#include "KetSelect.h"
+#include "FaifoSelect.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentConversationWidth.h"
 #include "app/SettingsBrowserPage.h"
@@ -125,7 +125,7 @@ QLabel#teamsTurnBudgetError { font-size:{{body}}px; }
 void SettingsWorkspacePage::addConversationWidth() {
     auto* widthState = new ConversationWidthState;
     dialog()->addPage(widthState);
-    auto* conversationWidth = new ket::Select(this);
+    auto* conversationWidth = new faifo::Select(this);
     for (const auto& choice : AgentConversationWidth::choices())
         conversationWidth->addItem(choice.pixels > 0
                                        ? tr("%1 · %2 px").arg(choice.label).arg(choice.pixels)

@@ -1,5 +1,5 @@
 import QtQuick
-import Ket
+import Faifo
 import QtQuick.Layouts
 
 // The opened managed job's facts, one a line: when it was queued or created, its timeout,
@@ -45,8 +45,8 @@ GridLayout {
     objectName: "backgroundTaskFacts"
     visible: rows.length > 0
     columns: 2
-    columnSpacing: KetTheme.px(8, KetTheme.zoom)
-    rowSpacing: KetTheme.px(2, KetTheme.zoom)
+    columnSpacing: FaifoTheme.px(8, FaifoTheme.zoom)
+    rowSpacing: FaifoTheme.px(2, FaifoTheme.zoom)
     Accessible.role: Accessible.List
     Accessible.name: "Task details"
 
@@ -57,13 +57,13 @@ GridLayout {
             readonly property bool name: index % 2 === 0
             Layout.alignment: Qt.AlignTop
             Layout.fillWidth: !name
-            Layout.preferredWidth: name ? KetTheme.px(84, KetTheme.zoom) : -1
+            Layout.preferredWidth: name ? FaifoTheme.px(84, FaifoTheme.zoom) : -1
             text: facts.rows[Math.floor(index / 2)][name ? 0 : 1]
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: name ? KetTheme.t.textMuted : KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+            color: name ? FaifoTheme.t.textMuted : FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
         }
     }
 }

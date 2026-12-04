@@ -1,5 +1,5 @@
 import QtQuick
-import Ket
+import Faifo
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -12,9 +12,9 @@ ColumnLayout {
     readonly property real noteInset: taskRow.recipe.paddingStart
     readonly property real notePixels: taskRow.recipe.metaPixels
     Layout.fillWidth: true
-    spacing: KetTheme.px(4, KetTheme.zoom)
+    spacing: FaifoTheme.px(4, FaifoTheme.zoom)
     objectName: "backgroundTask_" + modelData.task_id
-    KetTaskRow {
+    FaifoTaskRow {
         id: taskRow
         objectName: "backgroundTaskCard_" + row.modelData.task_id
         Layout.fillWidth: true
@@ -48,7 +48,7 @@ ColumnLayout {
             radius: taskRow.radius + 2
             color: "transparent"
             border.width: 2
-            border.color: KetTheme.t.focusBorder
+            border.color: FaifoTheme.t.focusBorder
         }
         MouseArea {
             objectName: "backgroundTaskOpen"
@@ -78,10 +78,10 @@ ColumnLayout {
     Flow {
         visible: !taskBar.canControl && taskBar.canRead
         Layout.fillWidth: true
-        spacing: KetTheme.px(4, KetTheme.zoom)
-        KetButton {
+        spacing: FaifoTheme.px(4, FaifoTheme.zoom)
+        FaifoButton {
             text: taskBar.pane.taskId === row.modelData.task_id ? "Hide output" : "Show output"
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             enabled: !taskBar.offline
             onClicked: taskBar.openTask(row.modelData)
         }
@@ -93,8 +93,8 @@ ColumnLayout {
         leftPadding: row.noteInset
         text: row.action.error || ""
         textFormat: Text.PlainText
-        color: KetTheme.t.danger
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.danger
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: row.notePixels
         wrapMode: Text.Wrap
     }
@@ -108,8 +108,8 @@ ColumnLayout {
         rightPadding: taskRow.recipe.paddingEnd
         text: taskBar.details(row.modelData)
         textFormat: Text.PlainText
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: row.notePixels
         wrapMode: Text.Wrap
     }
@@ -118,25 +118,25 @@ ColumnLayout {
         Layout.fillWidth: true
         leftPadding: row.noteInset
         text: "Stop “" + row.modelData.title + "”? " + (row.modelData.kind === "agent" ? "The subagent stops after its current step." : "The command is terminated. Output so far stays readable.")
-        color: KetTheme.t.textSecondary
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textSecondary
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: row.notePixels
         wrapMode: Text.Wrap
     }
     RowLayout {
         Layout.leftMargin: row.noteInset
         visible: row.confirming
-        KetButton {
+        FaifoButton {
             text: "Keep running"
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             onClicked: taskBar.confirmingStop = ""
         }
-        KetButton {
+        FaifoButton {
             objectName: "confirmStopBackgroundTask"
             text: "Stop task"
             enabled: !taskBar.offline && taskBar.canControl && !row.action.pending
-            controlSize: KetTheme.ControlSize.Small
-            variant: KetTheme.ButtonVariant.Danger
+            controlSize: FaifoTheme.ControlSize.Small
+            variant: FaifoTheme.ButtonVariant.Danger
             onClicked: {
                 taskBar.confirmingStop = "";
                 agentHost.stopBackgroundTask(row.modelData.task_id);

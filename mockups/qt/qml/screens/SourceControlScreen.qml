@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 
 // Source Control: the repository's changes and staged changes, and the selected file's diff.
@@ -17,7 +17,7 @@ Item {
     readonly property var selectedFile: Fixtures.changedFiles.concat(Fixtures.stagedFiles).find(file => file.name === selected)
     property int mode: 0 // 0 inline, 1 side by side (shown inline in the mock)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     component Section: Item {
         property string title
@@ -30,9 +30,9 @@ Item {
             onClicked: parent.open = !parent.open
             background: null
             contentItem: Item {
-                KetIcon { x: screen.px(12); anchors.verticalCenter: parent.verticalCenter; name: open ? "chevron-down" : "chevron-right"; box: screen.px(12); color: KetTheme.t.textMuted }
-                Text { x: screen.px(30); anchors.verticalCenter: parent.verticalCenter; text: title; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.Medium }
-                KetBadge { anchors.right: parent.right; anchors.rightMargin: screen.px(12); anchors.verticalCenter: parent.verticalCenter; text: count }
+                FaifoIcon { x: screen.px(12); anchors.verticalCenter: parent.verticalCenter; name: open ? "chevron-down" : "chevron-right"; box: screen.px(12); color: FaifoTheme.t.textMuted }
+                Text { x: screen.px(30); anchors.verticalCenter: parent.verticalCenter; text: title; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.Medium }
+                FaifoBadge { anchors.right: parent.right; anchors.rightMargin: screen.px(12); anchors.verticalCenter: parent.verticalCenter; text: count }
             }
         }
     }
@@ -78,7 +78,7 @@ Item {
         width: parent.width
         Repeater {
             model: screen.treeRows(parent.files, parent.section)
-            KetFileRow {
+            FaifoFileRow {
                 required property var modelData
                 width: parent.width
                 text: modelData.name
@@ -106,16 +106,16 @@ Item {
         Rectangle {
             Layout.fillHeight: true
             Layout.preferredWidth: screen.listWidth
-            color: KetTheme.t.sidebarBg
+            color: FaifoTheme.t.sidebarBg
 
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 0
 
-                KetPaneHeader {
+                FaifoPaneHeader {
                     Layout.fillWidth: true
                     title: "SOURCE CONTROL"
-                    KetIconButton { controlSize: KetTheme.ControlSize.Small; iconName: "refresh"; text: "Refresh"; onClicked: screen.window.notify("Status refreshed") }
+                    FaifoIconButton { controlSize: FaifoTheme.ControlSize.Small; iconName: "refresh"; text: "Refresh"; onClicked: screen.window.notify("Status refreshed") }
                 }
 
                 Column {
@@ -123,10 +123,10 @@ Item {
                     Layout.margins: screen.px(14)
                     Row {
                         spacing: screen.px(8)
-                        KetIcon { name: "folder-open"; box: screen.px(14); color: KetTheme.t.textSecondary; anchors.verticalCenter: parent.verticalCenter }
-                        Text { text: screen.window.repository; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(14); font.weight: Font.Medium }
+                        FaifoIcon { name: "folder-open"; box: screen.px(14); color: FaifoTheme.t.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: screen.window.repository; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(14); font.weight: Font.Medium }
                     }
-                    Text { leftPadding: screen.px(22); text: "develop"; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+                    Text { leftPadding: screen.px(22); text: "develop"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                 }
 
                 Column {
@@ -143,12 +143,12 @@ Item {
                     Layout.fillWidth: true
                     Layout.margins: screen.px(14)
                     spacing: screen.px(10)
-                    Text { text: "Run Git commands in the terminal"; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(12) }
-                    KetButton { text: "Open terminal"; iconName: "terminal"; onClicked: screen.window.notify("Terminal opened in develop") }
+                    Text { text: "Run Git commands in the terminal"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(12) }
+                    FaifoButton { text: "Open terminal"; iconName: "terminal"; onClicked: screen.window.notify("Terminal opened in develop") }
                 }
             }
 
-            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: KetTheme.t.panelBorder }
+            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: FaifoTheme.t.panelBorder }
         }
 
         ColumnLayout {
@@ -159,24 +159,24 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 0
-                KetTabBar {
+                FaifoTabBar {
                     Layout.fillWidth: true
-                    KetTabButton { text: screen.selected + "  ·  Working tree"; iconName: "compare"; width: implicitWidth }
+                    FaifoTabButton { text: screen.selected + "  ·  Working tree"; iconName: "compare"; width: implicitWidth }
                 }
-                KetButton {
+                FaifoButton {
                     text: "Open file"
                     iconName: "arrow-up-right"
-                    variant: KetTheme.ButtonVariant.Ghost
-                    controlSize: KetTheme.ControlSize.Small
+                    variant: FaifoTheme.ButtonVariant.Ghost
+                    controlSize: FaifoTheme.ControlSize.Small
                     onClicked: screen.window.openFile(screen.selected)
                 }
                 Item { width: screen.px(8) }
             }
 
-            KetBreadcrumb {
+            FaifoBreadcrumb {
                 Layout.fillWidth: true
                 path: screen.selectedFile ? screen.selectedFile.path.split("/") : []
-                KetSegmentedControl {
+                FaifoSegmentedControl {
                     options: ["Inline", "Side by side"]
                     currentIndex: screen.mode
                     onActivated: index => screen.mode = index
@@ -195,17 +195,17 @@ Item {
                     Item {
                         width: parent.width
                         height: screen.px(46)
-                        Text { x: screen.px(20); anchors.verticalCenter: parent.verticalCenter; text: "Working tree · develop"; color: KetTheme.t.textSecondary; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+                        Text { x: screen.px(20); anchors.verticalCenter: parent.verticalCenter; text: "Working tree · develop"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                         Row {
                             anchors.right: parent.right
                             anchors.rightMargin: screen.px(20)
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: screen.px(8)
-                            Text { text: "+" + (screen.selectedFile ? screen.selectedFile.added : 0); color: KetTheme.t.success; font.family: KetTheme.monoFontFamily; font.pixelSize: screen.px(14) }
-                            Text { text: "−" + (screen.selectedFile ? screen.selectedFile.removed : 0); color: KetTheme.t.danger; font.family: KetTheme.monoFontFamily; font.pixelSize: screen.px(14) }
+                            Text { text: "+" + (screen.selectedFile ? screen.selectedFile.added : 0); color: FaifoTheme.t.success; font.family: FaifoTheme.monoFontFamily; font.pixelSize: screen.px(14) }
+                            Text { text: "−" + (screen.selectedFile ? screen.selectedFile.removed : 0); color: FaifoTheme.t.danger; font.family: FaifoTheme.monoFontFamily; font.pixelSize: screen.px(14) }
                         }
                     }
-                    KetDiffView {
+                    FaifoDiffView {
                         id: diff
                         width: parent.width
                         lines: parseUnified(screen.selectedFile ? screen.selectedFile.diff : "")
@@ -213,21 +213,21 @@ Item {
                     Item {
                         width: parent.width
                         height: screen.px(48)
-                        Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+                        Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                         Row {
                             x: screen.px(20)
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: screen.px(8)
-                            KetIcon { name: "check"; box: screen.px(12); color: KetTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: "End of changes"; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+                            FaifoIcon { name: "check"; box: screen.px(12); color: FaifoTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: "End of changes"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                         }
-                        KetButton {
+                        FaifoButton {
                             anchors.right: parent.right
                             anchors.rightMargin: screen.px(12)
                             anchors.verticalCenter: parent.verticalCenter
                             text: "Open full file"
                             iconName: "arrow-up-right"
-                            variant: KetTheme.ButtonVariant.Ghost
+                            variant: FaifoTheme.ButtonVariant.Ghost
                             onClicked: screen.window.openFile(screen.selected)
                         }
                     }

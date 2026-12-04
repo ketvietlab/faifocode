@@ -1,4 +1,4 @@
-#include "KetCommandPalette.h"
+#include "FaifoCommandPalette.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
 #include "app/SpotlightDialog.h"

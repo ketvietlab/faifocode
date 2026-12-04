@@ -1,12 +1,12 @@
 #include "ComputerToolLaunch.h"
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetChoice.h"
-#include "KetSegmentedControl.h"
-#include "KetThemeCard.h"
-#include "KetToast.h"
-#include "KetTokens.h"
-#include "KetUpdateCard.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoChoice.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoThemeCard.h"
+#include "FaifoToast.h"
+#include "FaifoTokens.h"
+#include "FaifoUpdateCard.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentConversationWidth.h"
 #include "app/AppearanceSettings.h"
@@ -167,9 +167,9 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
     QCOMPARE(page.providers().size(), 3);
     auto* codex = page.findChild<QWidget*>(QStringLiteral("providerRuntime-codex"));
     QVERIFY(codex != nullptr);
-    auto* codexBadge = codex->findChild<ket::Badge*>(QStringLiteral("providerRuntimeStatus"));
+    auto* codexBadge = codex->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"));
     QCOMPARE(codexBadge->text(), QStringLiteral("Update required"));
-    QCOMPARE(codexBadge->tone(), ket::BadgeTone::Danger);
+    QCOMPARE(codexBadge->tone(), faifo::BadgeTone::Danger);
     QCOMPARE(codex->findChild<QLabel*>(QStringLiteral("providerRuntimeUpdate"))->text(),
              QStringLiteral("npm install -g @openai/codex@latest"));
     auto* claude = page.findChild<QWidget*>(QStringLiteral("providerRuntime-claude"));
@@ -178,7 +178,7 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
                 ->text()
                 .contains(QStringLiteral("Claude Code 2.1.1")));
     QVERIFY(claude->findChild<QLabel*>(QStringLiteral("providerRuntimeUpdate")) == nullptr);
-    QCOMPARE(claude->findChild<ket::Badge*>(QStringLiteral("providerRuntimeStatus"))->text(),
+    QCOMPARE(claude->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"))->text(),
              QStringLiteral("Ready")); // the mock's badge for the bundled runtime
     auto* cursor = page.findChild<QWidget*>(QStringLiteral("providerRuntime-cursor"));
     QVERIFY(cursor != nullptr);
@@ -238,7 +238,7 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
     QVERIFY(codex->findChild<ketplus::ProviderSetupCard*>() == nullptr);
 
     auto* cursor = page.findChild<QWidget*>(QStringLiteral("providerRuntime-cursor"));
-    auto* cursorBadge = cursor->findChild<ket::Badge*>(QStringLiteral("providerRuntimeStatus"));
+    auto* cursorBadge = cursor->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"));
     QCOMPARE(cursorBadge->text(), QStringLiteral("Not installed"));
     QCOMPARE(cursorBadge->property("setupId").toString(), QStringLiteral("cli-missing"));
     auto* cursorSetup = cursor->findChild<ketplus::ProviderSetupCard*>();
@@ -280,15 +280,15 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
         page.resize(760, 2400);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
-        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark}) {
-            ket::Appearance::instance().setMode(mode);
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+            faifo::Appearance::instance().setMode(mode);
             QCoreApplication::processEvents();
             QVERIFY(page.grab().save(QDir(directory).filePath(
                 QStringLiteral("providers-setup-%1.png")
-                    .arg(mode == ket::Appearance::Mode::Dark ? QStringLiteral("dark")
-                                                             : QStringLiteral("light")))));
+                    .arg(mode == faifo::Appearance::Mode::Dark ? QStringLiteral("dark")
+                                                               : QStringLiteral("light")))));
         }
-        ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     }
 
     // Check again probes; a guide that comes back says it is still failing.
@@ -313,7 +313,7 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
     QTRY_COMPARE(still.count(), 2);
     claude = page.findChild<QWidget*>(QStringLiteral("providerRuntime-claude"));
     QVERIFY(claude->findChild<ketplus::ProviderSetupCard*>() == nullptr);
-    QCOMPARE(claude->findChild<ket::Badge*>(QStringLiteral("providerRuntimeStatus"))->text(),
+    QCOMPARE(claude->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"))->text(),
              QStringLiteral("Ready"));
 }
 
@@ -356,8 +356,8 @@ void MainWindowSettingsTest::browserPageDefaultsOnAndPersistsChoices() {
     QVERIFY(page.runtimeSource().isEmpty());
     // The mock's layout: choices, 200 px fields, and the one-line status keeps its text in
     // the tooltip.
-    QVERIFY(qobject_cast<ket::Choice*>(enabled) && qobject_cast<ket::Choice*>(all) &&
-            qobject_cast<ket::Choice*>(only));
+    QVERIFY(qobject_cast<faifo::Choice*>(enabled) && qobject_cast<faifo::Choice*>(all) &&
+            qobject_cast<faifo::Choice*>(only));
     QCOMPARE(origins->width(), 200);
     QCOMPARE(status->toolTip(), status->text());
     QVERIFY(enabled->isEnabled()); // never gated on the runtime
@@ -608,7 +608,7 @@ void MainWindowSettingsTest::appliesSavedAppearanceToPublicAndPrivateSurfaces() 
         if (dialog == nullptr) {
             return;
         }
-        window.findChild<ket::SegmentedControl*>(QStringLiteral("interfaceZoom"))
+        window.findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"))
             ->setCurrentIndex(2);
         window.findChild<ketplus::PixelSelect*>(QStringLiteral("editorFontSize"))->setValue(17);
         window.findChild<ketplus::PixelSelect*>(QStringLiteral("editorLineHeight"))->setValue(29);
@@ -698,11 +698,13 @@ void MainWindowSettingsTest::themeSwitchRecoloursAnOpenDiff() {
         }
         return QColor();
     };
-    QCOMPARE(contextBackground(), QColor(ket::Tokens::color(u"panel-bg", ket::Theme::Light)));
+    QCOMPARE(contextBackground(), QColor(faifo::Tokens::color(u"panel-bg", faifo::Theme::Light)));
     theme.setMode(ketplus::ThemeManager::Mode::Dark);
-    QTRY_COMPARE(contextBackground(), QColor(ket::Tokens::color(u"panel-bg", ket::Theme::Dark)));
+    QTRY_COMPARE(contextBackground(),
+                 QColor(faifo::Tokens::color(u"panel-bg", faifo::Theme::Dark)));
     theme.setMode(ketplus::ThemeManager::Mode::Light);
-    QTRY_COMPARE(contextBackground(), QColor(ket::Tokens::color(u"panel-bg", ket::Theme::Light)));
+    QTRY_COMPARE(contextBackground(),
+                 QColor(faifo::Tokens::color(u"panel-bg", faifo::Theme::Light)));
 }
 
 void MainWindowSettingsTest::settingsUsesWorkspacePage() {
@@ -794,8 +796,8 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QTRY_VERIFY(!providersPage->isVisible());
     QCOMPARE(settingsNavigation->currentItem()->data(Qt::UserRole).toString(),
              QStringLiteral("appearance"));
-    auto* lightTheme = settingsPage->findChild<ket::ThemeCard*>(QStringLiteral("lightThemeCard"));
-    auto* darkTheme = settingsPage->findChild<ket::ThemeCard*>(QStringLiteral("darkThemeCard"));
+    auto* lightTheme = settingsPage->findChild<faifo::ThemeCard*>(QStringLiteral("lightThemeCard"));
+    auto* darkTheme = settingsPage->findChild<faifo::ThemeCard*>(QStringLiteral("darkThemeCard"));
     auto* settingsTitle =
         settingsPage->findChild<QLabel*>(QStringLiteral("settingsWorkspaceTitle"));
     auto* sectionTitle =
@@ -828,7 +830,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     followSystem->click();
     QVERIFY(!followSystem->isChecked());
     // Appearance has the mock's zoom steps (ADR 0104).
-    auto* zoom = window.findChild<ket::SegmentedControl*>(QStringLiteral("interfaceZoom"));
+    auto* zoom = window.findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"));
     QVERIFY(zoom != nullptr);
     QTRY_VERIFY(zoom->isVisible());
     QCOMPARE(zoom->options(), QStringList({"90%", "100%", "110%", "125%"}));
@@ -849,7 +851,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QCOMPARE(ketplus::AppearanceSettings::load().interfaceZoomPercent, 110);
     QCOMPARE(theme.interfaceTextPixels(), 18);
     QCOMPARE(QApplication::font().pixelSize(), 18);
-    QCOMPARE(ket::Appearance::instance().zoom(), 1.1);
+    QCOMPARE(faifo::Appearance::instance().zoom(), 1.1);
     interfaceSize->setValue(14);
     QVERIFY(settingsPage->findChild<QComboBox*>(QStringLiteral("settingsInterfaceFont")) !=
             nullptr);
@@ -1005,10 +1007,10 @@ void MainWindowSettingsTest::hiddenStatusMessagesShowAsToasts() {
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     const auto toasts = [&window] {
         QStringList texts;
-        for (auto* toast : window.findChildren<ket::Toast*>()) {
+        for (auto* toast : window.findChildren<faifo::Toast*>()) {
             texts.append(toast->text());
             // Status messages include failures, so none reads as a success.
-            if (toast->tone() != ket::ToastTone::Neutral)
+            if (toast->tone() != faifo::ToastTone::Neutral)
                 texts.append(QStringLiteral("not neutral"));
         }
         return texts;
@@ -1108,7 +1110,7 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
     auto* checkNow = page->findChild<QAbstractButton*>(QStringLiteral("updatesCheckNow"));
     auto* automaticDownloads =
         page->findChild<QAbstractButton*>(QStringLiteral("updatesAutomaticDownloads"));
-    auto* card = page->findChild<ket::UpdateCard*>(QStringLiteral("updatesCard"));
+    auto* card = page->findChild<faifo::UpdateCard*>(QStringLiteral("updatesCard"));
     auto* restart = page->findChild<QAbstractButton*>(QStringLiteral("updatesRestart"));
     auto* later = page->findChild<QAbstractButton*>(QStringLiteral("updatesLater"));
     QVERIFY(status != nullptr);
@@ -1125,7 +1127,7 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
                 texts.append(label->text());
         return texts.join(QLatin1Char('\n'));
     };
-    const auto badge = [card] { return card->findChild<ket::Badge*>()->text(); };
+    const auto badge = [card] { return card->findChild<faifo::Badge*>()->text(); };
     QCOMPARE(status->text(), QStringLiteral("ketPlus checks for updates every day and installs "
                                             "them when you restart."));
     QVERIFY(card->isVisible());

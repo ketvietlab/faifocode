@@ -1,12 +1,12 @@
 #include "git/GitChangesPanel.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetChrome.h"
-#include "KetControlRecipes.h"
-#include "KetIcon.h"
-#include "KetIcons.h"
-#include "KetSurfaceRecipes.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoChrome.h"
+#include "FaifoControlRecipes.h"
+#include "FaifoIcon.h"
+#include "FaifoIcons.h"
+#include "FaifoSurfaceRecipes.h"
 #include "ui/Theme.h"
 #include "workspace/TreeRowColumns.h"
 #include <QAbstractItemView>
@@ -43,25 +43,25 @@ class SourceControlDelegate final : public QStyledItemDelegate {
   public:
     using QStyledItemDelegate::QStyledItemDelegate;
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const override {
-        auto& a = ket::Appearance::instance();
+        auto& a = faifo::Appearance::instance();
         const qreal height = index.parent().isValid()
-                                 ? ket::fileRowRecipe(false, {}, a.theme()).height
-                                 : ket::groupHeaderRecipe(false, {}, a.theme()).height;
+                                 ? faifo::fileRowRecipe(false, {}, a.theme()).height
+                                 : faifo::groupHeaderRecipe(false, {}, a.theme()).height;
         return {0, qRound(a.scaled(height))};
     }
     void paint(QPainter* p, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override {
-        auto& a = ket::Appearance::instance();
+        auto& a = faifo::Appearance::instance();
         const auto px = [&a](qreal n) { return qRound(a.scaled(n)); };
         const bool group = !index.parent().isValid();
         if (group && index.column() != 0)
             return;
         const bool selected = option.state.testFlag(QStyle::State_Selected);
-        const auto r = ket::fileRowRecipe(selected,
-                                          {option.state.testFlag(QStyle::State_MouseOver), false,
-                                           true, option.state.testFlag(QStyle::State_HasFocus)},
-                                          a.theme());
-        const auto g = ket::groupHeaderRecipe(false, {}, a.theme());
+        const auto r = faifo::fileRowRecipe(selected,
+                                            {option.state.testFlag(QStyle::State_MouseOver), false,
+                                             true, option.state.testFlag(QStyle::State_HasFocus)},
+                                            a.theme());
+        const auto g = faifo::groupHeaderRecipe(false, {}, a.theme());
         p->save();
         p->setClipRect(option.rect);
         p->fillRect(option.rect, r.background);
@@ -74,7 +74,7 @@ class SourceControlDelegate final : public QStyledItemDelegate {
                                               int(GitDiffMode::Staged)
                                           ? QStringLiteral("positive")
                                           : QStringLiteral("warning"),
-                                      a.theme() == ket::Theme::Dark));
+                                      a.theme() == faifo::Theme::Dark));
             p->drawText(option.rect, Qt::AlignCenter, index.data().toString());
         } else {
             const int icon = px(group ? g.iconSize : r.iconSize);
@@ -82,13 +82,13 @@ class SourceControlDelegate final : public QStyledItemDelegate {
             const auto columns = tree_rows::sourceControlColumns(r, g, px);
             const int iconX = group ? columns.groupChevron : columns.fileIcon;
             const int textX = group ? columns.groupText : columns.fileText;
-            const QString code = ket::Icons::codeForLucide(
+            const QString code = faifo::Icons::codeForLucide(
                 group ? (option.state.testFlag(QStyle::State_Open) ? u"chevron-down"
                                                                    : u"chevron-right")
                       : u"file");
             p->drawPixmap(option.rect.left() + iconX, option.rect.center().y() - icon / 2,
-                          ket::Icons::pixmap(code, icon, p->device()->devicePixelRatioF(),
-                                             group ? g.text : r.text));
+                          faifo::Icons::pixmap(code, icon, p->device()->devicePixelRatioF(),
+                                               group ? g.text : r.text));
             const QString title =
                 index.data().toString() +
                 (group ? QStringLiteral("  %1").arg(index.data(countRole).toInt()) : QString{});
@@ -141,18 +141,18 @@ GitChangesPanel::GitChangesPanel(QWidget* parent)
     branchLabel_->setProperty("kvRole", QStringLiteral("gitRepositoryBranch"));
     branchLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
-    auto* header = new ket::PaneHeader(tr("SOURCE CONTROL"), {}, this);
+    auto* header = new faifo::PaneHeader(tr("SOURCE CONTROL"), {}, this);
     header->setObjectName(QStringLiteral("sourceControlHeader"));
     auto* refreshButton =
-        new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"refresh-cw")),
-                            tr("Refresh Git status"), header);
+        new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")),
+                              tr("Refresh Git status"), header);
     header->actions()->addWidget(refreshButton);
 
     auto* repositoryLayout = new QHBoxLayout(repositorySummary_);
     repositoryLayout->setContentsMargins(14, 10, 14, 19);
     repositoryLayout->setSpacing(8);
     repositoryLayout->addWidget(
-        new ket::Icon(ket::Icons::codeForLucide(u"folder"), 18, repositorySummary_), 0,
+        new faifo::Icon(faifo::Icons::codeForLucide(u"folder"), 18, repositorySummary_), 0,
         Qt::AlignTop);
     auto* repositoryText = new QVBoxLayout;
     repositoryText->setContentsMargins(0, 0, 0, 0);
@@ -178,9 +178,9 @@ GitChangesPanel::GitChangesPanel(QWidget* parent)
     tree_->header()->setStretchLastSection(false);
     tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     tree_->header()->setSectionResizeMode(1, QHeaderView::Fixed);
-    tree_->header()->resizeSection(1, qRound(ket::Appearance::instance().scaled(32)));
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, tree_, [this] {
-        tree_->header()->resizeSection(1, qRound(ket::Appearance::instance().scaled(32)));
+    tree_->header()->resizeSection(1, qRound(faifo::Appearance::instance().scaled(32)));
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, tree_, [this] {
+        tree_->header()->resizeSection(1, qRound(faifo::Appearance::instance().scaled(32)));
         tree_->doItemsLayout();
     });
 

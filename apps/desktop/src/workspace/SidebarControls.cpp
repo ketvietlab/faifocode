@@ -1,18 +1,18 @@
 #include "workspace/SidebarControls.h"
-#include "KetAppearance.h"
-#include "KetIcons.h"
-#include "KetTextField.h"
+#include "FaifoAppearance.h"
+#include "FaifoIcons.h"
+#include "FaifoTextField.h"
 #include "workspace/SidebarFilterText.h"
 #include <QKeyEvent>
 #include <QLabel>
 namespace ketplus {
 QKeySequence SidebarFilterField::shortcut() { return QKeySequence(QStringLiteral("Ctrl+Alt+K")); }
 SidebarFilterField::SidebarFilterField(QWidget* parent)
-    : QWidget(parent), field_(new ket::TextField(this)), hint_(new QLabel(field_)) {
+    : QWidget(parent), field_(new faifo::TextField(this)), hint_(new QLabel(field_)) {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setFocusProxy(field_);
     field_->setObjectName(QStringLiteral("sidebarRepositoryFilter"));
-    field_->setLeadingIcon(ket::Icons::codeForLucide(u"search"));
+    field_->setLeadingIcon(faifo::Icons::codeForLucide(u"search"));
     field_->setClearButtonEnabled(true);
     field_->setAccessibleName(sidebar_filter::text(sidebar_filter::name));
     field_->setPlaceholderText(sidebar_filter::text(sidebar_filter::placeholder));
@@ -27,11 +27,11 @@ SidebarFilterField::SidebarFilterField(QWidget* parent)
         refresh();
         emit filterTextChanged(text);
     });
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this, [this] {
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, [this] {
         updateGeometry();
         refresh();
     });
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             [this] { refresh(); });
     refresh();
 }
@@ -43,7 +43,7 @@ void SidebarFilterField::focusFilter() {
 }
 void SidebarFilterField::refresh() {
     field_->setGeometry(rect());
-    const auto& appearance = ket::Appearance::instance();
+    const auto& appearance = faifo::Appearance::instance();
     const auto recipe = field_->recipe();
     auto font = field_->font();
     font.setPixelSize(qRound(appearance.scaled(11)));

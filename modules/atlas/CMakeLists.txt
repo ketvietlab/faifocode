@@ -20,7 +20,7 @@ target_link_libraries(ketplus_atlas PUBLIC
     Qt6::Widgets
     ketplus_tool_locations
     ketplus_typography
-    KetQt::Widgets
+    FaifoQt::Widgets
 )
 target_include_directories(ketplus_atlas PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"

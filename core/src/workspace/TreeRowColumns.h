@@ -1,7 +1,7 @@
 #pragma once
 
-#include "KetControlRecipes.h"
-#include "KetSurfaceRecipes.h"
+#include "FaifoControlRecipes.h"
+#include "FaifoSurfaceRecipes.h"
 
 namespace ketplus::tree_rows {
 
@@ -16,7 +16,7 @@ struct ExplorerColumns final {
 };
 
 template <typename Scale>
-[[nodiscard]] ExplorerColumns explorerColumns(const ket::FileRowRecipe& recipe, const int depth,
+[[nodiscard]] ExplorerColumns explorerColumns(const faifo::FileRowRecipe& recipe, const int depth,
                                               Scale&& px) {
     const int gap = px(recipe.folderSpacing);
     ExplorerColumns columns;
@@ -36,8 +36,8 @@ struct SourceControlColumns final {
 };
 
 template <typename Scale>
-[[nodiscard]] SourceControlColumns sourceControlColumns(const ket::FileRowRecipe& file,
-                                                        const ket::GroupHeaderRecipe& group,
+[[nodiscard]] SourceControlColumns sourceControlColumns(const faifo::FileRowRecipe& file,
+                                                        const faifo::GroupHeaderRecipe& group,
                                                         Scale&& px) {
     SourceControlColumns columns;
     columns.groupChevron = px(file.paddingInline);

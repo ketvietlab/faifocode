@@ -1,4 +1,4 @@
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "agent/CodexAppServer.h"
 #include "app/AgentConversationWidth.h"
 #include "app/AgentWorktreeCreator.h"
@@ -672,7 +672,7 @@ void MainWindow::createAgentWorktree() {
         return;
     const QString repositoryPath = workspaceRoot_;
     auto* form = new AgentWorktreeDialog(repositoryPath);
-    connect(form->present(this), &ket::Dialog::accepted, this, [this, form, repositoryPath] {
+    connect(form->present(this), &faifo::Dialog::accepted, this, [this, form, repositoryPath] {
         // The folder can change while the card is open.
         if (workspaceRoot_ != repositoryPath)
             return;
@@ -724,7 +724,7 @@ void MainWindow::startNewAgentConversation() {
     // repository watcher sees, so the cached list can miss them: list them again and
     // update the form in place rather than delay it.
     connect(git_, &GitService::worktreesChanged, form, &AgentWorktreeDialog::setWorktrees);
-    connect(form->present(this), &ket::Dialog::accepted, this, [this, form, repositoryPath] {
+    connect(form->present(this), &faifo::Dialog::accepted, this, [this, form, repositoryPath] {
         // The worktree list belongs to the repository the card opened on.
         if (workspaceRoot_ != repositoryPath)
             return;

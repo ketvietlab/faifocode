@@ -1,6 +1,6 @@
 #include "ui/InterfaceFont.h"
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AppearanceSettings.h"
 #include "ui/InterfaceZoom.h"
@@ -106,12 +106,12 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     QCOMPARE(ketplus::AppearanceSettings::load().editor.fontFamily, QStringLiteral("Courier New"));
 
     ketplus::ThemeManager theme(*qApp);
-    auto& kit = ket::Appearance::instance();
+    auto& kit = faifo::Appearance::instance();
     const auto previousMode = kit.mode();
     const auto previousZoom = kit.zoom();
-    const auto original = ket::Profile::current();
+    const auto original = faifo::Profile::current();
     const auto restore = qScopeGuard([&] {
-        ket::Profile::setCurrent(original);
+        faifo::Profile::setCurrent(original);
         kit.setMode(previousMode);
         kit.setZoom(previousZoom);
     });
@@ -185,18 +185,18 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     };
     // No host applyTheme call: every mounted view must react to the shared authority.
     for (bool dark : {false, true}) {
-        kit.setMode(dark ? ket::Appearance::Mode::Dark : ket::Appearance::Mode::Light);
+        kit.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
         for (qreal zoom : {1.0, 1.25, 1.0}) {
             kit.setZoom(zoom);
             QTRY_COMPARE(title->property("font").value<QFont>().pixelSize(),
-                         qRound(ket::Appearance::scale(original.readingPixels, zoom)));
+                         qRound(faifo::Appearance::scale(original.readingPixels, zoom)));
             QTRY_COMPARE(number->property("font").value<QFont>().pixelSize(),
-                         qRound(ket::Appearance::scale(original.buttonFontPixels, zoom)));
+                         qRound(faifo::Appearance::scale(original.buttonFontPixels, zoom)));
             QTRY_COMPARE(title->property("color").value<QColor>(),
-                         ket::Tokens::color(u"text-main", kit.theme()));
+                         faifo::Tokens::color(u"text-main", kit.theme()));
             QTRY_COMPARE(pane->property("color").value<QColor>(),
-                         ket::Tokens::color(u"page-bg", kit.theme()));
-            QCOMPARE(view.quickView()->color(), ket::Tokens::color(u"page-bg", kit.theme()));
+                         faifo::Tokens::color(u"page-bg", kit.theme()));
+            QCOMPARE(view.quickView()->color(), faifo::Tokens::color(u"page-bg", kit.theme()));
             QTRY_VERIFY(documentGeometryMatches());
             auto* logo = findVisual(findVisual, root, "productBrandLockup");
             QVERIFY(logo);
@@ -212,7 +212,7 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     }
     auto custom = original;
     custom.readingPixels = 19;
-    ket::Profile::setCurrent(custom);
+    faifo::Profile::setCurrent(custom);
     kit.setZoom(18.0 / 14);
     QTRY_COMPARE(title->property("font").value<QFont>().pixelSize(), qRound(19 * 18.0 / 14));
     appearance.editor.fontFamily = QStringLiteral("KÉT Sans Mono");
@@ -228,7 +228,7 @@ void InterfaceFontTest::typeScaleApplyAndLiteralScalingAreMediumInert() {
         "QToolButton { font-size: {{title}}px; }");
     const QString medium =
         ketplus::TypeScale::apply(templateSheet, ketplus::InterfaceZoomMetrics::defaultPercent);
-    const auto& p = ket::Profile::current();
+    const auto& p = faifo::Profile::current();
     const auto expected = [&p](int zoom) {
         const auto px = [zoom](qreal n) {
             return ketplus::InterfaceZoomMetrics::scale(qRound(n), zoom);

@@ -5,10 +5,10 @@
 #include "app/SettingsWorkspacePage.h"
 #include "ui/Theme.h"
 
-#include "KetAppearance.h"
-#include "KetAvatar.h"
-#include "KetBadge.h"
-#include "KetThemeCard.h"
+#include "FaifoAppearance.h"
+#include "FaifoAvatar.h"
+#include "FaifoBadge.h"
+#include "FaifoThemeCard.h"
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QDir>
@@ -38,7 +38,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         theme.setMode(ketplus::ThemeManager::Mode::Light);
         QVERIFY(!theme.palette().dark);
         ketplus::SettingsDialog dialog(ketplus::AppearanceSettings{}, theme);
-        auto* dark = dialog.findChild<ket::ThemeCard*>("darkThemeCard");
+        auto* dark = dialog.findChild<faifo::ThemeCard*>("darkThemeCard");
         QVERIFY(dark);
         dark->click();
         QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
@@ -50,7 +50,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
     }
     // The workspace preview is drawn at the interface zoom, its badge included.
     void workspacePreviewFollowsTheZoom() {
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         const qreal zoom = appearance.zoom();
         const auto restore = qScopeGuard([&] { appearance.setZoom(zoom); });
         appearance.setZoom(1.0);
@@ -63,7 +63,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QVERIFY(preview.codeFont().pixelSize() > codePixels);
         QVERIFY(preview.sizeHint().height() > height);
         // The badge takes its zoomed size at once, before any resize of the preview.
-        auto* badge = preview.findChild<ket::Badge*>();
+        auto* badge = preview.findChild<faifo::Badge*>();
         QVERIFY(badge);
         QTRY_COMPARE(badge->size(), badge->sizeHint());
         preview.resize(preview.sizeHint());
@@ -290,7 +290,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
                  {"account", QJsonObject{{"display_name", "Minh Tran"}, {"username", "minh"}}}});
         QCOMPARE(role("name")->text(), QStringLiteral("Minh Tran"));
         QCOMPARE(role("meta")->text(), QStringLiteral("minh · ketPlus Pro"));
-        QCOMPARE(account->findChild<ket::Avatar*>()->initials(), QStringLiteral("MT"));
+        QCOMPARE(account->findChild<faifo::Avatar*>()->initials(), QStringLiteral("MT"));
         QVERIFY(signOut->isVisible());
         QCOMPARE(manage->text(), QStringLiteral("Manage connections"));
         QCOMPARE(role("name")->textFormat(), Qt::PlainText);
@@ -310,7 +310,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         pending({{"configured", false}});
         QCOMPARE(role("name")->text(), QStringLiteral("Not signed in"));
         QVERIFY(!signOut->isVisible());
-        QVERIFY(!account->findChild<ket::Avatar*>()->isVisible());
+        QVERIFY(!account->findChild<faifo::Avatar*>()->isVisible());
         QCOMPARE(manage->text(), QStringLiteral("Sign in…"));
         manage->click();
         QCOMPARE(manageSpy.size(), 1);

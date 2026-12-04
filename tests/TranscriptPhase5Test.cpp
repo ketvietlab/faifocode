@@ -1,6 +1,6 @@
 #include "AgentWorkspaceViewTest.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentMessageModel.h"
@@ -441,7 +441,7 @@ void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows_data() {
 void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows() {
     QFETCH(qreal, zoom);
     QFETCH(int, width);
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const qreal previousZoom = appearance.zoom();
     appearance.setZoom(zoom);
     const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });
@@ -474,19 +474,20 @@ void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows() {
     const qreal composerX = composer->mapToScene(QPointF{}).x();
     // The rows themselves stay where they were: the reading column plus its inset.
     const qreal pane = transcript->width();
-    const qreal inset = ket::Appearance::scale(20, zoom);
+    const qreal inset = faifo::Appearance::scale(20, zoom);
     const qreal column = qMin<qreal>(
-        pane, ket::Appearance::scale(ketplus::AgentWorkspaceView::defaultConversationWidth, zoom) +
-                  2 * inset);
+        pane,
+        faifo::Appearance::scale(ketplus::AgentWorkspaceView::defaultConversationWidth, zoom) +
+            2 * inset);
     QCOMPARE(summaryX - transcript->mapToScene(QPointF{}).x(), (pane - column) / 2 + inset);
     // The composer's box keeps its own ring outside the column.
     QVERIFY(composerX >= summaryX);
     // Opt-in capture for the pull request, dark and at the default zoom.
     const QString capture = qEnvironmentVariable("KETPLUS_RUN_STATUS_CAPTURE");
     if (!capture.isEmpty() && zoom == 1.0 && width == 900) {
-        auto& mode = ket::Appearance::instance();
+        auto& mode = faifo::Appearance::instance();
         const auto previousMode = mode.mode();
-        mode.setMode(ket::Appearance::Mode::Dark);
+        mode.setMode(faifo::Appearance::Mode::Dark);
         const auto restoreMode = qScopeGuard([&] { mode.setMode(previousMode); });
         view.applyTheme(ketplus::currentThemePalette());
         QTest::qWait(200);
@@ -1790,9 +1791,9 @@ void AgentWorkspaceViewTest::runningGroupHeadingFollowsItsLatestStep() {
     const auto grab = [&](const QString& state) {
         if (capture.isEmpty())
             return;
-        auto& mode = ket::Appearance::instance();
+        auto& mode = faifo::Appearance::instance();
         const auto previous = mode.mode();
-        mode.setMode(ket::Appearance::Mode::Dark);
+        mode.setMode(faifo::Appearance::Mode::Dark);
         view.applyTheme(ketplus::currentThemePalette());
         QTest::qWait(200);
         QVERIFY(view.quickView()->grabWindow().save(capture + "-" + state + ".png"));

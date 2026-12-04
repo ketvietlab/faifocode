@@ -1,5 +1,5 @@
 #include "AgentWorkspaceViewTest.h"
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 
 #include <QQuickView>
@@ -198,7 +198,7 @@ void AgentWorkspaceViewTest::reviewerLabelCollapsesBeforeTheTitleSqueezes_data()
 // "Reviewer · @agent/N" label shows only when every visible header item fits.
 void AgentWorkspaceViewTest::reviewerLabelCollapsesBeforeTheTitleSqueezes() {
     QFETCH(qreal, zoom);
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const qreal previousZoom = appearance.zoom();
     appearance.setZoom(zoom);
     const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });

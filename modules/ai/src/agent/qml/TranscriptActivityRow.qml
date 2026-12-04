@@ -1,5 +1,5 @@
-import Ket
-import Ket as Kit
+import Faifo
+import Faifo as Kit
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -8,7 +8,7 @@ import "TranscriptRenderers.js" as Renderers
 Column {
     id: root
 
-    readonly property var filesRecipe: Kit.KetTheme.changedFilesRecipe(KetTheme.dark, KetTheme.zoom)
+    readonly property var filesRecipe: Kit.FaifoTheme.changedFilesRecipe(FaifoTheme.dark, FaifoTheme.zoom)
 
     required property var host
     required property string messageKey
@@ -173,7 +173,7 @@ Column {
     // kind's icon as in the mock.
     property bool compact: false
     // Where the title starts; details and images line up under it.
-    readonly property real contentInset: KetTheme.px(30, KetTheme.zoom)
+    readonly property real contentInset: FaifoTheme.px(30, FaifoTheme.zoom)
 
     function parseObject(text) {
         try {
@@ -203,14 +203,14 @@ Column {
     }
     // The kit icon of the step's kind.
     function iconName() {
-        return KetTheme.iconForLucide(Renderers.icon(root));
+        return FaifoTheme.iconForLucide(Renderers.icon(root));
     }
     function detailText() {
         return Renderers.detail(root);
     }
 
     width: parent ? parent.width : implicitWidth
-    spacing: KetTheme.px(7, KetTheme.zoom)
+    spacing: FaifoTheme.px(7, FaifoTheme.zoom)
 
     TranscriptActivityHeader {
         visible: !root.fileSteps
@@ -266,9 +266,9 @@ Column {
         x: root.contentInset
         width: parent.width - x
         text: root.statusLine
-        color: root.status === "failed" ? KetTheme.t.danger : KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(12, KetTheme.zoom)
+        color: root.status === "failed" ? FaifoTheme.t.danger : FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
         elide: Text.ElideRight
     }
 
@@ -277,33 +277,33 @@ Column {
         width: parent.width - root.contentInset
         x: root.contentInset
         visible: root.expanded && !root.browserOpenAction && !root.imageStep && root.subtype !== "command" && root.subtype !== "fileChange" && !root.describedCommand && root.target.length > 0
-        spacing: KetTheme.px(8, KetTheme.zoom)
+        spacing: FaifoTheme.px(8, FaifoTheme.zoom)
         Text {
             width: parent.width - (openTarget.visible ? openTarget.width + parent.spacing : 0)
             text: root.target
             textFormat: Text.PlainText
-            color: KetTheme.t.textMuted
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+            color: FaifoTheme.t.textMuted
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
             elide: Text.ElideMiddle
         }
         Basic.Button {
             id: openTarget
             visible: /^https?:\/\//.test(root.target)
             text: "Open"
-            height: KetTheme.px(26, KetTheme.zoom)
-            horizontalPadding: KetTheme.px(8, KetTheme.zoom)
+            height: FaifoTheme.px(26, FaifoTheme.zoom)
+            horizontalPadding: FaifoTheme.px(8, FaifoTheme.zoom)
             verticalPadding: 0
             contentItem: Text {
                 text: openTarget.text
-                color: KetTheme.t.accentText
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                color: FaifoTheme.t.accentText
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                 verticalAlignment: Text.AlignVCenter
             }
             background: Rectangle {
-                color: openTarget.hovered ? KetTheme.t.surfaceHover : "transparent"
-                radius: KetTheme.px(5, KetTheme.zoom)
+                color: openTarget.hovered ? FaifoTheme.t.surfaceHover : "transparent"
+                radius: FaifoTheme.px(5, FaifoTheme.zoom)
             }
             Accessible.name: "Open " + root.target
             onClicked: root.host.openRelativeFile(root.target)
@@ -321,9 +321,9 @@ Column {
         text: visible ? Renderers.browserError(root) : ""
         textFormat: Text.PlainText
         wrapMode: Text.WrapAnywhere
-        color: KetTheme.t.danger
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+        color: FaifoTheme.t.danger
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
     }
 
     // Visual evidence remains visible independently of the technical receipt.
@@ -331,7 +331,7 @@ Column {
         width: parent.width - root.contentInset
         x: root.contentInset
         visible: root.images.length > 0
-        spacing: KetTheme.px(6, KetTheme.zoom)
+        spacing: FaifoTheme.px(6, FaifoTheme.zoom)
         MessageImageGallery {
             id: gallery
             objectName: "transcriptActivityGallery"
@@ -356,15 +356,15 @@ Column {
             objectName: "imagePromptLine"
             visible: root.subtype === "imageGeneration" && root.commandDescription.length > 0
             width: parent.width
-            topPadding: KetTheme.px(2, KetTheme.zoom)
+            topPadding: FaifoTheme.px(2, FaifoTheme.zoom)
             text: "<b>Prompt</b>&nbsp;&nbsp;" + root.commandDescription.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
             textFormat: Text.StyledText
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
         }
     }
 
@@ -381,9 +381,9 @@ Column {
             width: parent.width
             height: commandInputText.height
             visible: root.subtype === "command" && root.command.length > 0
-            readonly property real buttonGap: KetTheme.px(8, KetTheme.zoom)
+            readonly property real buttonGap: FaifoTheme.px(8, FaifoTheme.zoom)
             readonly property bool needsExpansion: root.command.indexOf("\n") >= 0 ||
-                                                   commandMeasure.implicitWidth > width - KetTheme.px(84, KetTheme.zoom)
+                                                   commandMeasure.implicitWidth > width - FaifoTheme.px(84, FaifoTheme.zoom)
             FontMetrics {
                 id: commandMetrics
                 font: commandInputText.font
@@ -407,11 +407,11 @@ Column {
                 selectByMouse: true
                 persistentSelection: true
                 wrapMode: root.commandExpanded ? TextEdit.WrapAnywhere : TextEdit.NoWrap
-                color: KetTheme.t.textSecondary
-                selectionColor: KetTheme.t.accent
-                selectedTextColor: KetTheme.t.actionPrimaryInk
+                color: FaifoTheme.t.textSecondary
+                selectionColor: FaifoTheme.t.accent
+                selectedTextColor: FaifoTheme.t.actionPrimaryInk
                 font.family: agentHost.monoFontFamily
-                font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                 Keys.onShortcutOverride: event => event.accepted = (event.matches(StandardKey.Copy) && selectedText.length > 0) || event.matches(StandardKey.SelectAll)
                 // Export the exact selection; Qt rich fragments can prepend a list paragraph.
                 Keys.onPressed: event => {
@@ -427,15 +427,15 @@ Column {
                 visible: commandInputRow.needsExpansion
                 anchors.right: parent.right
                 y: 0
-                width: KetTheme.px(76, KetTheme.zoom)
+                width: FaifoTheme.px(76, FaifoTheme.zoom)
                 height: commandMetrics.height
                 text: root.commandExpanded ? "Show less" : "Show more"
                 background: Item {}
                 contentItem: Text {
                     text: commandMore.text
-                    color: KetTheme.t.accentText
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                    color: FaifoTheme.t.accentText
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter
                 }
@@ -472,28 +472,28 @@ Column {
             selectByMouse: true
             persistentSelection: true
             wrapMode: TextEdit.WrapAnywhere
-            color: KetTheme.t.textMuted
-            selectionColor: KetTheme.t.accent
-            selectedTextColor: KetTheme.t.actionPrimaryInk
-            font.family: root.subtype === "command" || root.subtype === "generic" ? agentHost.monoFontFamily : KetTheme.fontFamily
-            font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+            color: FaifoTheme.t.textMuted
+            selectionColor: FaifoTheme.t.accent
+            selectedTextColor: FaifoTheme.t.actionPrimaryInk
+            font.family: root.subtype === "command" || root.subtype === "generic" ? agentHost.monoFontFamily : FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
         }
 
         Rectangle {
             id: commandOutputFrame
             objectName: "transcriptCommandOutput"
             width: parent.width
-            height: visible ? Math.min(KetTheme.px(300, KetTheme.zoom), commandOutputFlick.contentHeight + KetTheme.px(16, KetTheme.zoom)) : 0
+            height: visible ? Math.min(FaifoTheme.px(300, FaifoTheme.zoom), commandOutputFlick.contentHeight + FaifoTheme.px(16, FaifoTheme.zoom)) : 0
             visible: root.expanded && root.commandOutput.length > 0
-            color: KetTheme.t.panelBg || KetTheme.t.surfaceRaised
-            border.color: KetTheme.t.panelBorder
+            color: FaifoTheme.t.panelBg || FaifoTheme.t.surfaceRaised
+            border.color: FaifoTheme.t.panelBorder
             border.width: 1
-            radius: KetTheme.px(7, KetTheme.zoom)
+            radius: FaifoTheme.px(7, FaifoTheme.zoom)
             clip: true
             Flickable {
                 id: commandOutputFlick
                 anchors.fill: parent
-                anchors.margins: KetTheme.px(8, KetTheme.zoom)
+                anchors.margins: FaifoTheme.px(8, FaifoTheme.zoom)
                 clip: true
                 contentWidth: width
                 contentHeight: commandOutputText.contentHeight
@@ -516,11 +516,11 @@ Column {
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.WrapAnywhere
-                    color: KetTheme.t.textMuted
-                    selectionColor: KetTheme.t.accent
-                    selectedTextColor: KetTheme.t.actionPrimaryInk
+                    color: FaifoTheme.t.textMuted
+                    selectionColor: FaifoTheme.t.accent
+                    selectedTextColor: FaifoTheme.t.actionPrimaryInk
                     font.family: agentHost.monoFontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                 }
             }
         }
@@ -541,25 +541,25 @@ Column {
             height: visible ? implicitHeight : 0
         }
 
-        Kit.KetButton {
+        Kit.FaifoButton {
             id: copyDetailsButton
             objectName: "copyActivityDetails"
-            variant: Kit.KetTheme.ButtonVariant.Ghost
-            controlSize: Kit.KetTheme.ControlSize.Small
+            variant: Kit.FaifoTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             visible: root.subtype !== "fileChange" && !root.imageStep && (root.command.length > 0 || root.detailText().length > 0)
             text: root.subtype === "command" ? "Copy command" : "Copy details"
             Accessible.name: text
-            padding: KetTheme.px(6, KetTheme.zoom)
+            padding: FaifoTheme.px(6, FaifoTheme.zoom)
             contentItem: Text {
                 text: copyDetailsButton.text
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
             }
             background: Rectangle {
-                color: copyDetailsButton.hovered ? KetTheme.t.interactiveHover : "transparent"
-                border.color: copyDetailsButton.activeFocus ? KetTheme.t.colorFocus : KetTheme.t.panelBorder
-                radius: KetTheme.px(4, KetTheme.zoom)
+                color: copyDetailsButton.hovered ? FaifoTheme.t.interactiveHover : "transparent"
+                border.color: copyDetailsButton.activeFocus ? FaifoTheme.t.colorFocus : FaifoTheme.t.panelBorder
+                radius: FaifoTheme.px(4, FaifoTheme.zoom)
             }
             onClicked: root.host.copyText(root.subtype === "command" ? root.command : root.detailText())
         }
@@ -570,21 +570,21 @@ Column {
             visible: resource.length > 0
             text: "Open resource"
             Accessible.name: text + ": " + resource
-            padding: KetTheme.px(6, KetTheme.zoom)
+            padding: FaifoTheme.px(6, FaifoTheme.zoom)
             onClicked: root.host.openRelativeFile(resource)
             HoverHandler {
                 cursorShape: Qt.PointingHandCursor
             }
             contentItem: Text {
                 text: openResource.text
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
             }
             background: Rectangle {
-                color: openResource.hovered ? KetTheme.t.interactiveHover : "transparent"
-                border.color: openResource.activeFocus ? KetTheme.t.colorFocus : KetTheme.t.panelBorder
-                radius: KetTheme.px(4, KetTheme.zoom)
+                color: openResource.hovered ? FaifoTheme.t.interactiveHover : "transparent"
+                border.color: openResource.activeFocus ? FaifoTheme.t.colorFocus : FaifoTheme.t.panelBorder
+                radius: FaifoTheme.px(4, FaifoTheme.zoom)
             }
         }
     }

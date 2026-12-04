@@ -9,10 +9,10 @@
 class QFileSystemModel;
 class QLabel;
 class QLineEdit;
-namespace ket {
+namespace faifo {
 class Banner;
 class FileRow;
-} // namespace ket
+} // namespace faifo
 class QStackedWidget;
 class QTreeView;
 
@@ -63,7 +63,7 @@ class ExplorerPanel final : public QWidget {
     QWidget* entryRow_{nullptr};
     QLineEdit* entryName_{nullptr};
     QLabel* entryLocation_{nullptr};
-    ket::Banner* entryError_{nullptr};
+    faifo::Banner* entryError_{nullptr};
     QString entryParent_;
     bool entryDirectory_{false};
     void renameSelected();
@@ -80,7 +80,7 @@ class ExplorerPanel final : public QWidget {
     QTreeView* tree_{nullptr};
     QStackedWidget* pages_{nullptr};
     QWidget* emptyPage_{nullptr};
-    ket::FileRow* rootRow_{nullptr};
+    faifo::FileRow* rootRow_{nullptr};
     QString rootPath_;
     QString pendingReveal_;
     bool rootPending_{false};

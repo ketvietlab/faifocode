@@ -572,7 +572,7 @@ current-window value.
   had kept the colour from the theme in use when the answer was parsed.
   The layout trace (`KETPLUS_CHAT_LAYOUT_TRACE`) is off unless that variable names a
   file. It records geometry and keys, never message text.
-  Their fill and border come directly from `KetTheme.codeBlockRecipe`, using the
+  Their fill and border come directly from `FaifoTheme.codeBlockRecipe`, using the
   kit's panel-subtle surface in each theme. Appearance-driven rich-text formatting
   waits until QML font and width bindings settle before measuring overlay frames.
   `TranscriptTableStyle` removes Qt 6.11's extra empty paragraph in a populated

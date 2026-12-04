@@ -14,7 +14,7 @@
 
 ## Fixture and scope
 
-The editable scene is `workspace/turn-report` in the native Qt mock (ADR 0033). It reuses the existing `TranscriptBlock` final-answer renderer and Két `KetMarkdown`; this is not a new dashboard or a claim that structured task tracking has been implemented. The report is an agent response shaped by response preferences. No provider, signing service or deployment is called.
+The editable scene is `workspace/turn-report` in the native Qt mock (ADR 0033). It reuses the existing `TranscriptBlock` final-answer renderer and Két `FaifoMarkdown`; this is not a new dashboard or a claim that structured task tracking has been implemented. The report is an agent response shaped by response preferences. No provider, signing service or deployment is called.
 
 The release task, conversation number, branch, test count and timings are fictional sample data. “Turn complete” describes the conversation turn; the table explicitly leaves signing and device verification open. All sample text is English. Captures demonstrate the desktop mock, not iPhone installation or parity with the mobile client.
 

@@ -39,7 +39,7 @@ the platform WebView (WebKit on macOS).
 - CMake
 
 The shared editor lives in `core/`. Its build fetches the pinned Scintilla,
-Lexilla, libvterm, KetQt and KÉT Sans revisions.
+Lexilla, libvterm, FaifoQt and KÉT Sans revisions.
 
 ## Prerequisites
 

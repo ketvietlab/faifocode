@@ -1,6 +1,6 @@
 #include "agent/AgentWorkspaceView.h"
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 #include "agent/AgentMessageFormatter.h"
 #include "preview/MermaidRenderer.h"
 #include "ui/theme/ColorScheme.h"
@@ -60,7 +60,7 @@
 #include <cmath>
 #include <utility>
 
-Q_IMPORT_QML_PLUGIN(KetPlugin)
+Q_IMPORT_QML_PLUGIN(FaifoPlugin)
 
 namespace ketplus {
 namespace {
@@ -158,16 +158,16 @@ AgentWorkspaceView::AgentWorkspaceView(QWidget* parent)
     view_->setResizeMode(QQuickView::SizeRootObjectToView);
     view_->setPersistentGraphics(true);
     view_->setPersistentSceneGraph(true);
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this, [this] {
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this, [this] {
         if (!colorScheme_)
             applyTheme(currentThemePalette());
     });
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &AgentWorkspaceView::documentStyleChanged);
     // Bootstrap from the same semantic palette as Widgets; no second hard-coded theme.
     applyTheme(currentThemePalette(), AppearanceSettings::load().interfaceFontSizePixels);
     view_->rootContext()->setContextProperty(QStringLiteral("agentHost"), this);
-    // KetTheme's font families are CONSTANT QML properties. Register the bundled
+    // FaifoTheme's font families are CONSTANT QML properties. Register the bundled
     // faces before the first component reads them, including standalone/Atlas hosts.
     static_cast<void>(InterfaceUiFont::resolvedFamily());
     view_->setSource(QUrl(QStringLiteral("qrc:/agent/AgentWorkspace.qml")));
@@ -303,7 +303,7 @@ void AgentWorkspaceView::applyDocumentPalette(const ThemePalette& palette, bool 
     mermaidRenderer_->invalidateColors();
     ++mermaidRevision_;
     emit mermaidChanged();
-    view_->setColor(ket::Tokens::color(u"page-bg", ket::Appearance::instance().theme()));
+    view_->setColor(faifo::Tokens::color(u"page-bg", faifo::Appearance::instance().theme()));
     if (fontChanged)
         emit monoFontFamilyChanged();
     emit documentStyleChanged();

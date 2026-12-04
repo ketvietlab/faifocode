@@ -485,7 +485,7 @@ installs fresh local IDs before committing the selected installed scheme. A
 selection-write failure is reported separately from a successful catalog save.
 
 View > Appearance > Color Scheme… is also available in the command palette in
-Lite and Pro. The shared KetQt picker previews with Up/Down, commits with Enter,
+Lite and Pro. The shared FaifoQt picker previews with Up/Down, commits with Enter,
 and restores committed state with Escape or backdrop dismissal. A newer external
 selection dismisses the picker and retains that committed state.
 

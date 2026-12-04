@@ -868,7 +868,7 @@ stopped transcript measurement, expected activity-clock ownership and stable
 window state are required. Working QML sidebar rows hold the animation clock
 beside the running transcript, so a running sample reports three
 `sidebarClockHolders`. The desktop shell draws its sidebar with Widgets
-`ket::ConversationRow`, which this fixture does not measure.
+`faifo::ConversationRow`, which this fixture does not measure.
 
 The #126 targets are ≤7% running in front or behind another app, and
 approximately zero with no running work or when hidden or minimized. They were
@@ -2166,7 +2166,7 @@ busy stop refusal, downgrade refusal, upgrade rollback and data retention.
 `daemon.stop_if_idle` gates, including an active provider fixture.
 
 The Connections target is part of normal desktop test builds/ctest and reuses
-`KetQt::Widgets` from the desktop. Its consent/decline routing tests always run;
+`FaifoQt::Widgets` from the desktop. Its consent/decline routing tests always run;
 the full host proof additionally needs the explicit QA inputs below.
 For the Linux Connections proof without the full editor's WebView/compat SDK,
 configure `KETPLUS_BUILD_DESKTOP=OFF`, `KETPLUS_BUILD_SSH_INSTALL_UI_TESTS=ON` and

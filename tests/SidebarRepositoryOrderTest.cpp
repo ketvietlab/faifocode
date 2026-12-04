@@ -2,9 +2,9 @@
 // to the top. A conversation stays in the group of the repository it was created in, whatever
 // worktree it runs in later. Offscreen, with settings in a temporary INI file and synthetic data
 // only.
-#include "KetAppearance.h"
-#include "KetSidebarTree.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoSidebarTree.h"
+#include "FaifoStyle.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -97,11 +97,11 @@ class SidebarRepositoryOrderTest final : public QObject {
             paths << group->property("repositoryPath").toString();
         return paths;
     }
-    ket::SidebarRepositoryHeader* headerOf(ketplus::SidebarRepositoryList& list,
-                                           const QString& path) {
+    faifo::SidebarRepositoryHeader* headerOf(ketplus::SidebarRepositoryList& list,
+                                             const QString& path) {
         for (auto* group : list.findChildren<QWidget*>(QStringLiteral("productRepositoryGroup")))
             if (group->property("repositoryPath").toString() == path)
-                return group->findChild<ket::SidebarRepositoryHeader*>(
+                return group->findChild<faifo::SidebarRepositoryHeader*>(
                     QStringLiteral("productRepositoryGroupButton"));
         return nullptr;
     }
@@ -109,7 +109,7 @@ class SidebarRepositoryOrderTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
     }
 
     void init() {
@@ -120,7 +120,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_->path());
         QSettings().clear();
-        ket::Appearance::instance().setZoom(1.0);
+        faifo::Appearance::instance().setZoom(1.0);
     }
 
     void teamActivityDoesNotPromoteItsRepository() {
@@ -201,7 +201,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&list));
         const QStringList expected{alpha, beta, zed};
         QCOMPARE(shownOrder(list), expected);
-        const QPointer<ket::SidebarRepositoryHeader> alphaHeader = headerOf(list, alpha);
+        const QPointer<faifo::SidebarRepositoryHeader> alphaHeader = headerOf(list, alpha);
         QVariantList& rows =
             teamMember ? repositories[2].teams[0].members : repositories[2].conversations;
         QVariantMap updated = rows[0].toMap();
@@ -361,7 +361,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&list));
         const auto clear = [&](const QString& path, const char* state) {
             QCoreApplication::processEvents();
-            ket::SidebarRepositoryHeader* header = headerOf(list, path);
+            faifo::SidebarRepositoryHeader* header = headerOf(list, path);
             QVERIFY(header != nullptr);
             auto* mark = header->findChild<QWidget*>("productRepositoryPinMark");
             QVERIFY2(mark != nullptr, state);
@@ -380,7 +380,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         };
         clear(shortName, "short name");
         clear(longName, "long name");
-        ket::SidebarRepositoryHeader* header = headerOf(list, longName);
+        faifo::SidebarRepositoryHeader* header = headerOf(list, longName);
         QVERIFY(header->text() != full);
         QCOMPARE(header->accessibleName(), full);
         header->setExpanded(!header->isExpanded());

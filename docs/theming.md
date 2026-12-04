@@ -96,7 +96,7 @@ First release:
   eight-digit ARGB string convention.
 
 Theme input infrastructure is exported as `KetPlusCM::theme_io`, with
-`ui/theme/io/ThemeInput.h` in namespace `ket::theme::io`. `parseJsonc` uses a
+`ui/theme/io/ThemeInput.h` in namespace `faifo::theme::io`. `parseJsonc` uses a
 string/escape-aware tokenizer to replace comments and trailing commas with spaces,
 then delegates JSON grammar validation to Qt. It preserves offsets and reports
 line/column errors. No regex stripping is used.

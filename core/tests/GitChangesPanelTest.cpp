@@ -2,9 +2,9 @@
 #include "ui/Theme.h"
 #include "workspace/TreeRowColumns.h"
 
-#include "KetAppearance.h"
-#include "KetControlRecipes.h"
-#include "KetSurfaceRecipes.h"
+#include "FaifoAppearance.h"
+#include "FaifoControlRecipes.h"
+#include "FaifoSurfaceRecipes.h"
 #include <QAction>
 #include <QImage>
 #include <QLabel>
@@ -75,11 +75,11 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
     QCOMPARE(staged->child(0)->text(1), QStringLiteral("M"));
     QCOMPARE(tree->columnWidth(1), 32);
     QCOMPARE(tree->itemDelegate()->sizeHint({}, tree->model()->index(0, 0)).height(),
-             qRound(ket::groupHeaderRecipe(false, {}, ket::Theme::Light).height));
+             qRound(faifo::groupHeaderRecipe(false, {}, faifo::Theme::Light).height));
     QCOMPARE(tree->itemDelegate()
                  ->sizeHint({}, tree->model()->index(0, 0, tree->model()->index(0, 0)))
                  .height(),
-             qRound(ket::fileRowRecipe(false, {}, ket::Theme::Light).height));
+             qRound(faifo::fileRowRecipe(false, {}, faifo::Theme::Light).height));
 
     panel.focusChanges();
     QCOMPARE(tree->currentItem(), changes->child(0));
@@ -156,15 +156,15 @@ void GitChangesPanelTest::aFilesIconSitsUnderItsGroupsTitle() {
                     return true;
         return false;
     };
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const qreal zoom = appearance.zoom();
     for (const qreal step : {1.0, 1.25, 1.5}) {
         appearance.setZoom(step);
         QTest::qWait(50);
         const QImage image = tree->viewport()->grab().toImage();
         const auto px = [&appearance](qreal v) { return qRound(appearance.scaled(v)); };
-        const auto file = ket::fileRowRecipe(false, {}, appearance.theme());
-        const auto header = ket::groupHeaderRecipe(false, {}, appearance.theme());
+        const auto file = faifo::fileRowRecipe(false, {}, appearance.theme());
+        const auto header = faifo::groupHeaderRecipe(false, {}, appearance.theme());
         const auto columns = ketplus::tree_rows::sourceControlColumns(file, header, px);
         const QRect groupRow = tree->visualItemRect(group);
         const QRect fileRow = tree->visualItemRect(group->child(0));

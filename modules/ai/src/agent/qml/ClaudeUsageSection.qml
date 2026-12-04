@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -9,7 +9,7 @@ ColumnLayout {
     property var session: ({})
     property var account: ({})
     signal refreshRequested
-    spacing: KetTheme.px(8, KetTheme.zoom)
+    spacing: FaifoTheme.px(8, FaifoTheme.zoom)
     readonly property var report: account.report || ({})
     function dollars(value) {
         return typeof value === "number" && isFinite(value) && value >= 0 ? "$" + value.toFixed(4) : "Not reported";
@@ -24,9 +24,9 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         text: "Conversation · " + (root.session.mode === "api_key" ? "API key" : root.session.mode === "runtime" ? "Runtime authentication" : "Awaiting usage")
-        color: KetTheme.t.textMain
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.markdownRecipe(KetTheme.dark, KetTheme.zoom).bodyPixels
+        color: FaifoTheme.t.textMain
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
         wrapMode: Text.WordWrap
     }
     Repeater {
@@ -58,76 +58,76 @@ ColumnLayout {
             Text {
                 Layout.fillWidth: true
                 text: modelData.name
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
             }
             Text {
                 objectName: modelData.id
                 text: modelData.value
-                color: KetTheme.t.textMain
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                color: FaifoTheme.t.textMain
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
             }
         }
     }
     Text {
         Layout.fillWidth: true
         text: "Session totals include restored history and subagents. The query budget counts only the current query's spend, so these values are not a budget progress ratio. SDK cost is an estimate."
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
         wrapMode: Text.WordWrap
     }
     Rectangle {
         Layout.fillWidth: true
-        Layout.topMargin: KetTheme.px(4, KetTheme.zoom)
-        Layout.bottomMargin: KetTheme.px(4, KetTheme.zoom)
+        Layout.topMargin: FaifoTheme.px(4, FaifoTheme.zoom)
+        Layout.bottomMargin: FaifoTheme.px(4, FaifoTheme.zoom)
         Layout.preferredHeight: 1
-        color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBorder
     }
     Text {
         text: "Organization · month to date (UTC)"
-        color: KetTheme.t.textMain
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.markdownRecipe(KetTheme.dark, KetTheme.zoom).bodyPixels
+        color: FaifoTheme.t.textMain
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
     }
     Text {
         objectName: "claudeAccountSummary"
         Layout.fillWidth: true
         text: root.account.loading ? "Loading organization usage…" : root.account.error || (!root.account.configured ? "Add a separate Admin API key in Settings → Providers." : typeof root.report.costUsd !== "number" ? "No organization report yet. Refresh to load it." : root.dollars(root.report.costUsd) + " · " + root.tokens(root.report.totalTokens) + " tokens")
-        color: root.account.error ? KetTheme.t.warning : KetTheme.t.textMain
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+        color: root.account.error ? FaifoTheme.t.warning : FaifoTheme.t.textMain
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
         wrapMode: Text.WordWrap
     }
     Text {
         Layout.fillWidth: true
         visible: typeof root.report.costUsd === "number"
         text: "Period: " + (root.report.startingAt || "").slice(0, 10) + " → " + (root.report.endingAt || "").slice(0, 10) + " UTC · Data updated " + root.timestamp(root.report.dataRefreshedAt) + (root.account.stale ? " · Stale; refresh needed" : "")
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
         wrapMode: Text.WordWrap
     }
     Text {
         Layout.fillWidth: true
         text: "All products and keys in the Admin key's organization, which may differ from the inference key's account. Cost is after discounts, before credits; balance and spending limits are available in Console."
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
         wrapMode: Text.WordWrap
     }
     RowLayout {
-        Kit.KetButton {
-            variant: Kit.KetTheme.ButtonVariant.Secondary
+        Kit.FaifoButton {
+            variant: Kit.FaifoTheme.ButtonVariant.Secondary
             objectName: "claudeAccountRefresh"
             text: "Refresh"
             enabled: !root.account.loading
             onClicked: root.refreshRequested()
         }
-        Kit.KetButton {
-            variant: Kit.KetTheme.ButtonVariant.Secondary
+        Kit.FaifoButton {
+            variant: Kit.FaifoTheme.ButtonVariant.Secondary
             objectName: "claudeAccountConsole"
             text: "Open Anthropic Console"
             onClicked: Qt.openUrlExternally("https://platform.claude.com/usage")

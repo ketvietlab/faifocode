@@ -7,7 +7,7 @@ bool Session::read(const QString& path, QByteArray& bytes, ImportReport& out) {
         failure(out, path, QStringLiteral("Import read budget exhausted"));
         return false;
     }
-    ket::theme::io::Error error;
+    faifo::theme::io::Error error;
     if (!resolver.read(path, &bytes, &error)) {
         failure(out, path, error.message);
         return false;
@@ -28,8 +28,8 @@ bool Session::convert(const QString& path, const QString& label, const QString& 
         failure(out, path, QStringLiteral("Import read budget exhausted"));
         return false;
     }
-    QVector<ket::theme::io::JsonSource> chain;
-    ket::theme::io::Error error;
+    QVector<faifo::theme::io::JsonSource> chain;
+    faifo::theme::io::Error error;
     if (!resolver.loadJsonChain(path, &chain, &error, &remaining)) {
         auto message = error.message;
         if (error.line > 0)

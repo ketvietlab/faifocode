@@ -2,16 +2,16 @@
 # Uses the same kit revision as core/cmake/Dependencies.cmake, and the actual production files.
 find_package(Qt6 6.11 REQUIRED COMPONENTS Widgets Svg SvgWidgets Test)
 # Desktop builds reuse the already configured kit; only headless builds fetch it.
-if(NOT TARGET KetQt::Widgets)
+if(NOT TARGET FaifoQt::Widgets)
     include(FetchContent)
-    set(KETQT_BUILD_QUICK OFF CACHE BOOL "" FORCE)
-    set(KETQT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    set(KETQT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(KETQT_INSTALL OFF CACHE BOOL "" FORCE)
-    FetchContent_Declare(ketqt
+    set(FAIFOQT_BUILD_QUICK OFF CACHE BOOL "" FORCE)
+    set(FAIFOQT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(FAIFOQT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(FAIFOQT_INSTALL OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(faifoqt
         GIT_REPOSITORY https://github.com/ketvietlab/ket-qt.git
-        GIT_TAG cf3ac4e97b1db4566568887e02bdf681012373d5)
-    FetchContent_MakeAvailable(ketqt)
+        GIT_TAG f60adedebf71266b1bbb5b1a63981dea0b091a24)
+    FetchContent_MakeAvailable(faifoqt)
 endif()
 qt_add_executable(ketplus_ssh_install_ui_tests
     SshInstallUiTest.cpp
@@ -24,7 +24,7 @@ qt_add_executable(ketplus_ssh_install_ui_tests
 target_include_directories(ketplus_ssh_install_ui_tests PRIVATE
     ../../apps/desktop/src ../daemon)
 target_link_libraries(ketplus_ssh_install_ui_tests PRIVATE Qt6::Test Qt6::Widgets
-    KetQt::Widgets ketplus_remote_ssh_backend ketplus_remote_control)
+    FaifoQt::Widgets ketplus_remote_ssh_backend ketplus_remote_control)
 target_compile_definitions(ketplus_ssh_install_ui_tests PRIVATE
     KETPLUS_TEST_CTL="$<TARGET_FILE:ketplusctl>")
 add_dependencies(ketplus_ssh_install_ui_tests ketplusctl)

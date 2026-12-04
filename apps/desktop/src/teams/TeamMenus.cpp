@@ -1,10 +1,10 @@
 #include "teams/TeamMenus.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetIcons.h"
-#include "KetStyle.h"
-#include "KetToggle.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoIcons.h"
+#include "FaifoStyle.h"
+#include "FaifoToggle.h"
 #include "teams/TeamDirectory.h"
 
 #include <QAbstractButton>
@@ -25,23 +25,23 @@ namespace {
 QString tr(const char* text) { return QCoreApplication::translate("TeamMenus", text); }
 
 QAction* entry(QMenu& menu, const QString& text, QStringView icon, const char* name) {
-    auto* action = menu.addAction(ket::Icons::icon(icon), text);
+    auto* action = menu.addAction(faifo::Icons::icon(icon), text);
     action->setObjectName(QLatin1String(name));
     return action;
 }
 
 void refuse(QAction* action, const QString& reason) {
     action->setEnabled(reason.isEmpty());
-    action->setProperty(ket::Style::kDescriptionProperty, reason);
+    action->setProperty(faifo::Style::kDescriptionProperty, reason);
     action->setToolTip(reason);
 }
 
 QString name(const QJsonObject& team) { return team.value(QStringLiteral("name")).toString(); }
 
-ket::Dialog* confirmation(QWidget* anchor, const QString& title, const QString& text,
-                          const QString& confirm, const char* objectName,
-                          QWidget* option = nullptr) {
-    auto* dialog = new ket::Dialog(title, anchor);
+faifo::Dialog* confirmation(QWidget* anchor, const QString& title, const QString& text,
+                            const QString& confirm, const char* objectName,
+                            QWidget* option = nullptr) {
+    auto* dialog = new faifo::Dialog(title, anchor);
     dialog->setObjectName(QLatin1String(objectName));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto* body = new QWidget;
@@ -58,10 +58,10 @@ ket::Dialog* confirmation(QWidget* anchor, const QString& title, const QString& 
     dialog->setBody(body);
     dialog->setCardWidth(420);
     auto* cancel = dialog->addButton(tr("Cancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* accept = dialog->addButton(confirm, ket::ButtonVariant::Danger);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* accept = dialog->addButton(confirm, faifo::ButtonVariant::Danger);
     accept->setObjectName(QStringLiteral("teamConfirmationAccept"));
-    QObject::connect(accept, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
+    QObject::connect(accept, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
     return dialog;
 }
 
@@ -128,7 +128,7 @@ TeamFolderMenuActions addTeamFolderMenuActions(QMenu& menu, const QJsonObject& t
     refuse(actions.addMember, team_roles::fullReason(team));
     menu.addSeparator();
     actions.remove = entry(menu, tr("Delete team…"), u"trash", "deleteTeamAction");
-    actions.remove->setProperty(ket::Style::kDangerProperty, true);
+    actions.remove->setProperty(faifo::Style::kDangerProperty, true);
     for (QAction* action : {actions.open, actions.addMember, actions.remove})
         action->setData(team.value(QStringLiteral("id")).toString());
     return actions;
@@ -212,14 +212,14 @@ teamMemberConversations(const QJsonObject& team,
     return found;
 }
 
-ket::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
-                                    const TeamMemberConversations& members) {
+faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
+                                      const TeamMemberConversations& members) {
     auto* options = new QWidget;
     auto* layout = new QVBoxLayout(options);
     layout->setContentsMargins(0, 0, 0, 0);
     if (!members.conversations.isEmpty()) {
         const int count = static_cast<int>(members.conversations.size());
-        auto* option = new ket::Checkbox(
+        auto* option = new faifo::Checkbox(
             count == 1 ? tr("Also delete its conversation and its history")
                        : tr("Also delete its %1 conversations and their history").arg(count),
             options);
@@ -243,7 +243,7 @@ ket::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
                    !task.toObject().value(QStringLiteral("worktree")).toString().isEmpty();
         })) {
         auto* option =
-            new ket::Checkbox(tr("Also remove the worktrees of its merged tasks"), options);
+            new faifo::Checkbox(tr("Also remove the worktrees of its merged tasks"), options);
         option->setObjectName(QStringLiteral("teamDeleteWorktrees"));
         option->setWordWrap(true);
         option->setChecked(true);
@@ -263,18 +263,18 @@ ket::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
 
 namespace {
 
-bool ticked(const ket::Dialog* dialog, const QString& name) {
+bool ticked(const faifo::Dialog* dialog, const QString& name) {
     const auto* option = dialog == nullptr ? nullptr : dialog->findChild<QAbstractButton*>(name);
     return option != nullptr && option->isEnabled() && option->isChecked();
 }
 
 } // namespace
 
-bool deletesTeamConversations(const ket::Dialog* dialog) {
+bool deletesTeamConversations(const faifo::Dialog* dialog) {
     return ticked(dialog, QStringLiteral("teamDeleteConversations"));
 }
 
-bool removesTeamWorktrees(const ket::Dialog* dialog) {
+bool removesTeamWorktrees(const faifo::Dialog* dialog) {
     return ticked(dialog, QStringLiteral("teamDeleteWorktrees"));
 }
 
@@ -295,7 +295,7 @@ QString teamWorktreesSummary(const QJsonObject& answer) {
     return parts.join(QLatin1Char(' '));
 }
 
-ket::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer) {
+faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer) {
     const QJsonObject worktrees = answer.value(QStringLiteral("worktrees")).toObject();
     const QJsonArray kept = worktrees.value(QStringLiteral("kept")).toArray();
     const QJsonArray notes = worktrees.value(QStringLiteral("notes")).toArray();
@@ -307,7 +307,7 @@ ket::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer) {
                                        row.toObject().value(QStringLiteral("reason")).toString()));
     for (const QJsonValue& note : notes)
         lines.append(note.toString());
-    auto* dialog = new ket::Dialog(tr("Some worktrees stay"), anchor);
+    auto* dialog = new faifo::Dialog(tr("Some worktrees stay"), anchor);
     dialog->setObjectName(QStringLiteral("teamKeptWorktreesDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto* text = new QLabel(lines.join(QStringLiteral("\n\n")));
@@ -316,13 +316,13 @@ ket::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer) {
     text->setTextInteractionFlags(Qt::TextSelectableByMouse);
     dialog->setBody(text);
     dialog->setCardWidth(480);
-    auto* close = dialog->addButton(tr("OK"), ket::ButtonVariant::Primary);
-    QObject::connect(close, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
+    auto* close = dialog->addButton(tr("OK"), faifo::ButtonVariant::Primary);
+    QObject::connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
     return dialog;
 }
 
-ket::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
-                                   const QString& memberName) {
+faifo::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
+                                     const QString& memberName) {
     return confirmation(
         anchor, tr("Remove %1 from %2?").arg(memberName, name(team)),
         tr("The conversation and its history stay, back among the repository's "

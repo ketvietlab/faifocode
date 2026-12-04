@@ -2,12 +2,12 @@
 
 #include "terminal/TerminalSession.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetProfile.h"
-#include "KetTextField.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoProfile.h"
+#include "FaifoTextField.h"
+#include "FaifoTokens.h"
 
 #include <QAction>
 #include <QApplication>
@@ -45,7 +45,7 @@ namespace ketplus {
 TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
     : QAbstractScrollArea(parent), session_(session), cursorTimer_(new QTimer(this)),
       renderTimer_(new QTimer(this)), searchTimer_(new QTimer(this)),
-      searchBar_(new QWidget(viewport())), searchEdit_(new ket::TextField(searchBar_)),
+      searchBar_(new QWidget(viewport())), searchEdit_(new faifo::TextField(searchBar_)),
       searchStatus_(new QLabel(searchBar_)) {
     setProperty("kvRole", QStringLiteral("terminalView"));
     setAccessibleName(QStringLiteral("Terminal"));
@@ -77,9 +77,9 @@ TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
     searchStatus_->setObjectName(QStringLiteral("terminalSearchStatus"));
     searchStatus_->setAlignment(Qt::AlignCenter);
     const auto iconButton = [this](QStringView name, const QString& label) {
-        auto* button = new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(name)), label,
-                                           searchBar_);
-        button->setControlSize(ket::ControlSize::Small);
+        auto* button = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(name)),
+                                             label, searchBar_);
+        button->setControlSize(faifo::ControlSize::Small);
         return button;
     };
     auto* previousButton = iconButton(u"chevron-up", QStringLiteral("Previous match"));
@@ -91,7 +91,7 @@ TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
     searchLayout->addWidget(nextButton);
     searchLayout->addWidget(closeButton);
     searchBar_->hide();
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             [this] { updateSearchGeometry(); });
 
     connect(searchEdit_, &QLineEdit::textChanged, this, [this] { searchTimer_->start(); });
@@ -166,10 +166,10 @@ void TerminalView::applyTheme(const ThemePalette& palette) {
     viewportPalette.setColor(QPalette::Base, background_);
     viewport()->setPalette(viewportPalette);
     // The 16 ANSI colours are Két DS tokens chosen to read on the terminal background.
-    const ket::Theme theme = palette.dark ? ket::Theme::Dark : ket::Theme::Light;
+    const faifo::Theme theme = palette.dark ? faifo::Theme::Dark : faifo::Theme::Light;
     for (int index = 0; index < 16; ++index) {
         const QColor ansi =
-            ket::Tokens::color(QStringLiteral("terminal-ansi-%1").arg(index), theme);
+            faifo::Tokens::color(QStringLiteral("terminal-ansi-%1").arg(index), theme);
         session_.setAnsiColor(index, ansi.red(), ansi.green(), ansi.blue());
     }
     session_.setDefaultColors(foreground_.red(), foreground_.green(), foreground_.blue(),
@@ -180,7 +180,7 @@ void TerminalView::applyTheme(const ThemePalette& palette) {
 void TerminalView::setTypography(const int fontSizePixels, const int lineHeightPixels,
                                  const QString& fontFamily) {
     QFont terminalFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    const QString family = fontFamily.trimmed().isEmpty() ? ket::Profile::current().monoFamily()
+    const QString family = fontFamily.trimmed().isEmpty() ? faifo::Profile::current().monoFamily()
                                                           : fontFamily.trimmed();
     if (!family.isEmpty() && QFontDatabase::hasFamily(family)) {
         terminalFont = QFont(family);
@@ -907,7 +907,7 @@ void TerminalView::updateSearchGeometry() {
     if (!searchBar_->isVisible()) {
         return;
     }
-    const auto px = [](int value) { return qRound(ket::Appearance::instance().scaled(value)); };
+    const auto px = [](int value) { return qRound(faifo::Appearance::instance().scaled(value)); };
     const int width = qMax(1, qMin(px(430), viewport()->width() - px(24)));
     searchBar_->adjustSize();
     searchBar_->resize(width, searchBar_->sizeHint().height());

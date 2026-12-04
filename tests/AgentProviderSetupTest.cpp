@@ -5,7 +5,7 @@
 #include "agent/ProviderRuntimeStatus.h"
 #include "agent/ProviderSetupGuide.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include <QJsonArray>
 #include <QQuickView>
@@ -400,7 +400,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
          "Cursor blocked this model for the Cursor Agent CLI account.",
          "The Cursor CLI account can't use Composer 2"},
     };
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const auto originalMode = appearance.mode();
     const qreal originalZoom = appearance.zoom();
     const auto restore = qScopeGuard([&] {
@@ -418,7 +418,8 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
     };
     for (const bool dark : {false, true}) {
         for (const qreal zoom : {1.0, 1.25}) {
-            appearance.setMode(dark ? ket::Appearance::Mode::Dark : ket::Appearance::Mode::Light);
+            appearance.setMode(dark ? faifo::Appearance::Mode::Dark
+                                    : faifo::Appearance::Mode::Light);
             appearance.setZoom(zoom);
             const QString suffix =
                 QStringLiteral("-%1-%2.png").arg(dark ? "dark" : "light").arg(qRound(zoom * 100));

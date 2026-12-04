@@ -128,7 +128,7 @@ void AgentWorkspaceViewTest::agentQmlUsesBoundedAnimationsAndKitPrimitives() {
     QVERIFY(files.size() > 20);
     QVERIFY(!QFile::exists(QStringLiteral(":/agent/ChromeMetrics.js")));
     QVERIFY(!QFile::exists(QStringLiteral(":/agent/TintedIcon.qml")));
-    QVERIFY(!QFile::exists(QStringLiteral(":/agent/KetToolTip.qml")));
+    QVERIFY(!QFile::exists(QStringLiteral(":/agent/FaifoToolTip.qml")));
     const QRegularExpression frames(QStringLiteral("FrameAnimation\\s*\\{\\s*id:\\s*(\\w+)"));
     int frameCount = 0;
     for (const QString& file : files) {

@@ -5,9 +5,9 @@
 #include "app/TranscriptFileType.h"
 #include "editor/EditorWidget.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetTextArea.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoTextArea.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -149,35 +149,36 @@ void MainWindow::previewRecordedTranscriptFile(const QString& path, int line, bo
                                                    5000);
                     return;
                 }
-                auto* dialog = new ket::Dialog(self->tr("Open file outside the worktree?"), self);
+                auto* dialog = new faifo::Dialog(self->tr("Open file outside the worktree?"), self);
                 dialog->setObjectName(QStringLiteral("transcriptFileViewerConfirmation"));
                 auto* text = new QLabel(self->tr("Open a copy of %1 with its default app?")
                                             .arg(reply.value("path").toString()));
                 text->setTextFormat(Qt::PlainText);
                 text->setWordWrap(true);
                 dialog->setBody(text);
-                auto* cancel = dialog->addButton(self->tr("Cancel"), ket::ButtonVariant::Secondary);
+                auto* cancel =
+                    dialog->addButton(self->tr("Cancel"), faifo::ButtonVariant::Secondary);
                 cancel->setObjectName(QStringLiteral("cancelTranscriptFileViewer"));
-                auto* open = dialog->addButton(self->tr("Open"), ket::ButtonVariant::Primary);
+                auto* open = dialog->addButton(self->tr("Open"), faifo::ButtonVariant::Primary);
                 open->setObjectName(QStringLiteral("openTranscriptFileViewer"));
-                connect(cancel, &ket::Button::clicked, dialog, &ket::Dialog::reject);
-                connect(open, &ket::Button::clicked, dialog, [self, dialog, copy] {
+                connect(cancel, &faifo::Button::clicked, dialog, &faifo::Dialog::reject);
+                connect(open, &faifo::Button::clicked, dialog, [self, dialog, copy] {
                     dialog->accept();
                     if (self && !QDesktopServices::openUrl(QUrl::fromLocalFile(copy)))
                         self->statusBar()->showMessage(
                             self->tr("Could not open the verified copy."), 5000);
                 });
-                connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+                connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
                 dialog->open();
                 cancel->setFocus();
                 return;
             }
-            auto* dialog = new ket::Dialog(
+            auto* dialog = new faifo::Dialog(
                 self->tr("%1 — Read only").arg(reply.value("path").toString()), self);
             dialog->setObjectName(QStringLiteral("transcriptFilePreview"));
             dialog->setCardWidth(690);
-            connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
-            auto* preview = new ket::TextArea;
+            connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
+            auto* preview = new faifo::TextArea;
             preview->editor()->setReadOnly(true);
             preview->editor()->setAcceptRichText(false);
             preview->editor()->setPlainText(reply.value("content").toString());
@@ -187,8 +188,8 @@ void MainWindow::previewRecordedTranscriptFile(const QString& path, int line, bo
                     preview->editor()->setTextCursor(QTextCursor(block));
             }
             dialog->setBody(preview);
-            auto* close = dialog->addButton(self->tr("Close"), ket::ButtonVariant::Secondary);
-            connect(close, &ket::Button::clicked, dialog, &ket::Dialog::reject);
+            auto* close = dialog->addButton(self->tr("Close"), faifo::ButtonVariant::Secondary);
+            connect(close, &faifo::Button::clicked, dialog, &faifo::Dialog::reject);
             dialog->open();
         });
 }

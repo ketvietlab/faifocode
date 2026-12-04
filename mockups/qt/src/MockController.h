@@ -7,7 +7,7 @@
 
 class QWindow;
 
-// The mock's link to the kit's appearance: QML reads KetTheme, and changes the theme or the
+// The mock's link to the kit's appearance: QML reads FaifoTheme, and changes the theme or the
 // zoom through this object (QML singleton `Mock` in KetPlusMock.Native).
 class MockController final : public QObject {
     Q_OBJECT
@@ -41,6 +41,8 @@ class MockController final : public QObject {
     Q_INVOKABLE bool printImage(const QUrl& source, int rotation, const QString& title) const;
     // A double-click on the sidebar's top band or a header, as on a system title bar.
     Q_INVOKABLE void titleBarDoubleClicked(QWindow* window) const;
+    // The Brand screen's Copy buttons: the text goes to the system clipboard.
+    Q_INVOKABLE void copyText(const QString& text) const;
 
     QString initialScreen = QStringLiteral("workspace");
     QString initialState;

@@ -1,5 +1,5 @@
 // The ketPlus (Lite) window against the Lite mock (mockups/qt, --edition=lite).
-#include "KetCommandPalette.h"
+#include "FaifoCommandPalette.h"
 #include "TestSymlink.h"
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
@@ -13,11 +13,11 @@
 #include "workspace/NavigationPanelWidth.h"
 #include "workspace/SearchPanel.h"
 
-#include "KetAppearance.h"
-#include "KetChrome.h"
-#include "KetFileRow.h"
-#include "KetNavItem.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoChrome.h"
+#include "FaifoFileRow.h"
+#include "FaifoNavItem.h"
+#include "FaifoTokens.h"
 #include <ScintillaMessages.h>
 
 #include <QAbstractButton>
@@ -70,7 +70,7 @@ QAbstractButton* activityButton(QMainWindow& window, const QString& name) {
 
 // The 2 px accent rule at the left edge marks the panel on screen.
 bool marked(QAbstractButton* button) {
-    const auto accent = ket::Tokens::color(u"accent", ket::Appearance::instance().theme());
+    const auto accent = faifo::Tokens::color(u"accent", faifo::Appearance::instance().theme());
     return button->grab().toImage().pixelColor(0, button->height() / 2) == accent;
 }
 
@@ -196,7 +196,8 @@ class LiteWindowTest final : public QObject {
         auto* action = window.findChild<QAction*>(QStringLiteral("selectColorScheme"));
         QVERIFY(action && action->isEnabled());
         action->trigger();
-        auto* picker = window.findChild<ket::CommandPalette*>(QStringLiteral("schemeQuickPicker"));
+        auto* picker =
+            window.findChild<faifo::CommandPalette*>(QStringLiteral("schemeQuickPicker"));
         QVERIFY(picker && picker->isOpen());
         QTest::keyClick(picker->searchField(), Qt::Key_Escape);
         QTRY_VERIFY(!theme.hasSchemePreview());
@@ -273,7 +274,7 @@ class LiteWindowTest final : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(workspace_.path());
         viewAction(window, QStringLiteral("Explorer"))->trigger();
-        auto* root = window.findChild<ket::FileRow*>(QStringLiteral("explorerRoot"));
+        auto* root = window.findChild<faifo::FileRow*>(QStringLiteral("explorerRoot"));
         QVERIFY(root != nullptr);
         QCOMPARE(root->text(), QFileInfo(workspace_.path()).fileName().toUpper());
         QVERIFY(root->isChecked());
@@ -285,7 +286,7 @@ class LiteWindowTest final : public QObject {
         QVERIFY(tree->isVisibleTo(&window));
 
         // The mock's header: EXPLORER with Refresh; the other actions are in the context menu.
-        auto* header = root->parentWidget()->findChild<ket::PaneHeader*>();
+        auto* header = root->parentWidget()->findChild<faifo::PaneHeader*>();
         QCOMPARE(header->title(), QStringLiteral("EXPLORER"));
         QStringList actions;
         for (auto* button : header->findChildren<QAbstractButton*>())
@@ -307,8 +308,8 @@ class LiteWindowTest final : public QObject {
         QVERIFY(!marked(search));
         // The shared navigation width, at the interface zoom.
         QCOMPARE(window.findChild<QTreeView*>(QStringLiteral("explorerTree"))->window(), &window);
-        QCOMPARE(window.findChild<ket::FileRow*>(QStringLiteral("explorerRoot"))->width(),
-                 qRound(ket::Appearance::instance().scaled(
+        QCOMPARE(window.findChild<faifo::FileRow*>(QStringLiteral("explorerRoot"))->width(),
+                 qRound(faifo::Appearance::instance().scaled(
                      ketplus::NavigationPanelWidth::defaultWidth)));
 
         // Switching panels sets the actions under signal blockers; the buttons still repaint.
@@ -340,8 +341,8 @@ class LiteWindowTest final : public QObject {
         window.openFolder(repository.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        const int standard =
-            qRound(ket::Appearance::instance().scaled(ketplus::NavigationPanelWidth::defaultWidth));
+        const int standard = qRound(
+            faifo::Appearance::instance().scaled(ketplus::NavigationPanelWidth::defaultWidth));
         viewAction(window, QStringLiteral("Explorer"))->trigger();
         auto* explorer = window.findChild<ketplus::ExplorerPanel*>();
         ketplus::GitChangesPanel* changes = nullptr;
@@ -392,9 +393,9 @@ class LiteWindowTest final : public QObject {
         sizes[panel] = 300;
         split->setSizes(sizes);
         QCOMPARE(explorer->width(), 300);
-        ket::Appearance::instance().setZoom(1.25);
+        faifo::Appearance::instance().setZoom(1.25);
         QTRY_COMPARE(explorer->width(), 375);
-        ket::Appearance::instance().setZoom(1.0);
+        faifo::Appearance::instance().setZoom(1.0);
         QTRY_COMPARE(explorer->width(), 300);
     }
 
@@ -403,7 +404,7 @@ class LiteWindowTest final : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(workspace_.path());
         viewAction(window, QStringLiteral("Explorer"))->trigger();
-        auto* root = window.findChild<ket::FileRow*>(QStringLiteral("explorerRoot"));
+        auto* root = window.findChild<faifo::FileRow*>(QStringLiteral("explorerRoot"));
         auto* tree = window.findChild<QTreeView*>(QStringLiteral("explorerTree"));
         root->click();
         QVERIFY(!tree->isVisibleTo(&window));
@@ -435,13 +436,13 @@ class LiteWindowTest final : public QObject {
 
         // One status bar, as the Lite mock: nothing else in the editor column.
         QCOMPARE(window.findChild<QWidget*>(QStringLiteral("editorColumn"))
-                     ->findChildren<ket::StatusBar*>()
+                     ->findChildren<faifo::StatusBar*>()
                      .size(),
                  0);
-        auto* row = window.statusBar()->findChild<ket::StatusBar*>();
+        auto* row = window.statusBar()->findChild<faifo::StatusBar*>();
         QVERIFY(row != nullptr);
         QStringList items;
-        for (auto* item : row->findChildren<ket::StatusItem*>())
+        for (auto* item : row->findChildren<faifo::StatusItem*>())
             items.append(item->text());
         QVERIFY(items.contains(QStringLiteral("Ln 1, Col 1")));
         QVERIFY(!items.contains(QStringLiteral("ketPlus")));
@@ -574,11 +575,12 @@ class LiteWindowTest final : public QObject {
         QVERIFY(marked(settings));
         QVERIFY(settings->isChecked());
         QVERIFY(!window.statusBar()->isVisible());
-        QVERIFY(page->findChild<ket::Kbd*>(QStringLiteral("settingsWorkspaceShortcut")) != nullptr);
+        QVERIFY(page->findChild<faifo::Kbd*>(QStringLiteral("settingsWorkspaceShortcut")) !=
+                nullptr);
 
         // Lite's sections, and Typography without Pro's Conversation width.
         QStringList sections;
-        for (auto* item : page->findChildren<ket::NavItem*>())
+        for (auto* item : page->findChildren<faifo::NavItem*>())
             if (item->isVisibleTo(page))
                 sections.append(item->text());
         QCOMPARE(sections,

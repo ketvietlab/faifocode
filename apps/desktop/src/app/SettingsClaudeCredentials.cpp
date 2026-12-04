@@ -1,7 +1,7 @@
 #include "app/SettingsClaudeCredentials.h"
-#include "KetButton.h"
-#include "KetSelect.h"
-#include "KetTextField.h"
+#include "FaifoButton.h"
+#include "FaifoSelect.h"
+#include "FaifoTextField.h"
 #include "app/SettingsRows.h"
 #include <QAbstractButton>
 #include <QComboBox>
@@ -33,11 +33,11 @@ SettingsClaudeCredentials::SettingsClaudeCredentials(Requester requester, QWidge
         label(tr("Use your own Anthropic API key on this Mac. Paired phones use the same "
                  "configuration. Changes apply to new queries after current work finishes."),
               "settingsWorkspaceHelp"));
-    mode_ = new ket::Select(this);
+    mode_ = new faifo::Select(this);
     mode_->setObjectName("claudeAuthenticationMode");
     mode_->addItem(tr("Existing Claude runtime authentication"));
     mode_->addItem(tr("My Anthropic API key"));
-    key_ = new ket::TextField(this);
+    key_ = new faifo::TextField(this);
     key_->setObjectName("claudeApiKey");
     key_->setEchoMode(QLineEdit::Password);
     key_->setMaxLength(512);
@@ -64,13 +64,13 @@ SettingsClaudeCredentials::SettingsClaudeCredentials(Requester requester, QWidge
     auto* buttons = new QHBoxLayout(actions);
     buttons->setContentsMargins(0, 0, 0, 0);
     buttons->setSpacing(8);
-    save_ = new ket::Button(tr("Save Claude settings"), ket::ButtonVariant::Primary, actions);
+    save_ = new faifo::Button(tr("Save Claude settings"), faifo::ButtonVariant::Primary, actions);
     save_->setObjectName("claudeCredentialsSave");
-    check_ = new ket::Button(tr("Check connection"), ket::ButtonVariant::Secondary, actions);
+    check_ = new faifo::Button(tr("Check connection"), faifo::ButtonVariant::Secondary, actions);
     check_->setObjectName("claudeCredentialsCheck");
-    remove_ = new ket::Button(tr("Remove key…"), ket::ButtonVariant::GhostDanger, actions);
+    remove_ = new faifo::Button(tr("Remove key…"), faifo::ButtonVariant::GhostDanger, actions);
     remove_->setObjectName("claudeCredentialsRemove");
-    refresh_ = new ket::Button(tr("Refresh"), ket::ButtonVariant::Ghost, actions);
+    refresh_ = new faifo::Button(tr("Refresh"), faifo::ButtonVariant::Ghost, actions);
     refresh_->setObjectName("claudeCredentialsRefresh");
     for (QWidget* button : {save_, check_, remove_, refresh_})
         buttons->addWidget(button);

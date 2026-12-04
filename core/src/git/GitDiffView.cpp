@@ -10,9 +10,9 @@
 #include <ScintillaMessages.h>
 #include <ScintillaStructures.h>
 
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetSurfaceRecipes.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoSurfaceRecipes.h"
 #include <QAbstractTableModel>
 #include <QApplication>
 #include <QClipboard>
@@ -348,7 +348,7 @@ class GitDiffModel final : public QAbstractTableModel {
 
     void applyTheme(const ThemePalette& palette, const ColorScheme* scheme = nullptr) {
         palette_ = palette;
-        recipe_ = ket::diffRecipe(palette.dark ? ket::Theme::Dark : ket::Theme::Light);
+        recipe_ = faifo::diffRecipe(palette.dark ? faifo::Theme::Dark : faifo::Theme::Light);
         // A supplied theme may override semantic text/panel roles (installable themes).
         recipe_.text = QColor(palette.textMain);
         recipe_.number = QColor(palette.textMuted);
@@ -447,7 +447,7 @@ class GitDiffModel final : public QAbstractTableModel {
     QVector<DiffLine> lines_;
     QString rawDiff_;
     ThemePalette palette_;
-    ket::DiffRecipe recipe_{ket::diffRecipe(ket::Theme::Light)};
+    faifo::DiffRecipe recipe_{faifo::diffRecipe(faifo::Theme::Light)};
     QFont codeFont_;
     int additions_{0};
     int deletions_{0};
@@ -507,8 +507,8 @@ GitDiffView::GitDiffView(QWidget* parent)
     : QWidget(parent), model_(new GitDiffModel(this)), table_(new QTableView(this)),
       syntaxEngine_(new EditorWidget(this)), fileLabel_(new QLabel(this)),
       pathLabel_(new QLabel(this)), scopeLabel_(new QLabel(this)), statsLabel_(new QLabel(this)),
-      openButton_(new ket::Button({}, ket::ButtonVariant::Ghost, this)),
-      contextButton_(new ket::Button({}, ket::ButtonVariant::Ghost, this)) {
+      openButton_(new faifo::Button({}, faifo::ButtonVariant::Ghost, this)),
+      contextButton_(new faifo::Button({}, faifo::ButtonVariant::Ghost, this)) {
     revisionContent_ = new GitRevisionContent(this);
     markdownModes_ = new MarkdownModeController(table_, [this] { return revisionText_; }, true);
     connect(markdownModes_, &MarkdownModeController::fileOpenRequested, this,
@@ -545,12 +545,12 @@ GitDiffView::GitDiffView(QWidget* parent)
     contextButton_->setToolTip(QStringLiteral("Toggle unchanged context rows"));
     updateContextButton();
 
-    auto* copyButton = new ket::Button({}, ket::ButtonVariant::Ghost, this);
+    auto* copyButton = new faifo::Button({}, faifo::ButtonVariant::Ghost, this);
     copyButton->setText(QStringLiteral("Copy Diff"));
     copyButton->setProperty("kvRole", QStringLiteral("diffAction"));
 
-    auto* refreshButton = new ket::Button({}, ket::ButtonVariant::Ghost, this);
-    refreshButton->setIcon(ket::Icons::icon(ket::Icons::codeForLucide(u"refresh-cw")));
+    auto* refreshButton = new faifo::Button({}, faifo::ButtonVariant::Ghost, this);
+    refreshButton->setIcon(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")));
     refreshButton->setProperty("kvRole", QStringLiteral("sidebarAction"));
     refreshButton->setToolTip(QStringLiteral("Refresh this diff"));
     refreshButton->setAccessibleName(QStringLiteral("Refresh this diff"));

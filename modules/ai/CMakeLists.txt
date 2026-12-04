@@ -129,9 +129,9 @@ target_link_libraries(ketplus_ai
         Qt6::Qml
         Qt6::Quick
         Qt6::QuickControls2
-        KetQt::Quick
-        KetQt::QuickPlugin
-        KetQt::Widgets
+        FaifoQt::Quick
+        FaifoQt::QuickPlugin
+        FaifoQt::Widgets
         Qt6::Sql
         Qt6::Widgets
         ketplus_browser_tools

@@ -2,10 +2,10 @@
 
 #include "agent/ProviderDisplay.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetSelect.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoSelect.h"
 
 #include <QCoreApplication>
 #include <QHBoxLayout>
@@ -117,8 +117,8 @@ team_agents::Defaults team_agents::defaults(const QVariantList& models) {
 
 TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& current,
                                    const AgentChoice choice, QWidget* parent)
-    : QWidget(parent), entries_(models), providers_(new ket::Select(this)),
-      models_(new ket::Select(this)), efforts_(new ket::Select(this)) {
+    : QWidget(parent), entries_(models), providers_(new faifo::Select(this)),
+      models_(new faifo::Select(this)), efforts_(new faifo::Select(this)) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     providers_->setObjectName(QStringLiteral("teamAgentProvider"));
@@ -175,7 +175,7 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
     for (auto [label, control, hint] :
          {std::tuple{tr("Provider"), providers_, help}, std::tuple{tr("Model"), models_, QString{}},
           std::tuple{tr("Effort"), efforts_, QString{}}}) {
-        auto* row = new ket::FieldRow(label, control, hint, this);
+        auto* row = new faifo::FieldRow(label, control, hint, this);
         row->setStacked(true);
         if (choice == AgentChoice::team && control != providers_)
             details->addWidget(row, control == models_ ? 3 : 2);
@@ -245,19 +245,19 @@ TeamAgent TeamAgentChooser::agent() const {
             efforts_->currentData().toString()};
 }
 
-ket::Dialog* TeamAgentChooser::present(QWidget* anchor, const QString& role,
-                                       const QVariantList& models, const TeamAgent& current,
-                                       const AgentChoice choice,
-                                       std::function<void(const TeamAgent&)> chosen) {
-    auto* dialog = new ket::Dialog(tr("Model & context · %1").arg(role), anchor);
+faifo::Dialog* TeamAgentChooser::present(QWidget* anchor, const QString& role,
+                                         const QVariantList& models, const TeamAgent& current,
+                                         const AgentChoice choice,
+                                         std::function<void(const TeamAgent&)> chosen) {
+    auto* dialog = new faifo::Dialog(tr("Model & context · %1").arg(role), anchor);
     dialog->setObjectName(QStringLiteral("teamAgentDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto* chooser = new TeamAgentChooser(models, current, choice);
     dialog->setBody(chooser);
     dialog->setCardWidth(420);
     auto* cancel = dialog->addButton(tr("Cancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* use = dialog->addButton(tr("Use"), ket::ButtonVariant::Primary);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* use = dialog->addButton(tr("Use"), faifo::ButtonVariant::Primary);
     use->setObjectName(QStringLiteral("teamAgentUse"));
     use->setEnabled(chooser->hasChoice());
     QObject::connect(use, &QAbstractButton::clicked, dialog,

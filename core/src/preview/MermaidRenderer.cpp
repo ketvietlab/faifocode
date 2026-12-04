@@ -1,5 +1,5 @@
 #include "preview/MermaidRenderer.h"
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "preview/MermaidLaunch.h"
 
 #include "ui/Theme.h"
@@ -103,7 +103,7 @@ QByteArray mermaidConfiguration(const bool darkTheme) {
 
 MermaidRenderer::MermaidRenderer(QObject* parent)
     : QObject(parent), executablePath_(discoverExecutable()), process_(new QProcess(this)) {
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &MermaidRenderer::invalidateColors);
     cacheDirectory_ = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     if (cacheDirectory_.isEmpty()) {

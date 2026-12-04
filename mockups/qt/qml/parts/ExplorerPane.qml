@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock
 
 // The explorer: the worktree's folders and files (Fixtures.explorer). Folders open and close
@@ -16,7 +16,7 @@ Rectangle {
 
     signal fileActivated(string name, string path)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     // A row shows when every folder above it is open.
     readonly property var visibleRows: {
@@ -34,16 +34,16 @@ Rectangle {
         return result
     }
 
-    color: KetTheme.t.sidebarBg
+    color: FaifoTheme.t.sidebarBg
 
     Column {
         anchors.fill: parent
 
-        KetPaneHeader {
+        FaifoPaneHeader {
             width: parent.width
             title: "EXPLORER"
-            KetIconButton {
-                controlSize: KetTheme.ControlSize.Small
+            FaifoIconButton {
+                controlSize: FaifoTheme.ControlSize.Small
                 iconName: "refresh"
                 text: "Refresh"
                 onClicked: pane.window.notify("Explorer refreshed")
@@ -52,7 +52,7 @@ Rectangle {
 
         Repeater {
             model: pane.visibleRows
-            KetFileRow {
+            FaifoFileRow {
                 required property var modelData
                 width: parent.width
                 text: modelData.root ? modelData.name.toUpperCase() : modelData.name
@@ -74,5 +74,5 @@ Rectangle {
         }
     }
 
-    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: KetTheme.t.panelBorder }
+    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: FaifoTheme.t.panelBorder }
 }

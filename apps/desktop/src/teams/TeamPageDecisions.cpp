@@ -1,7 +1,7 @@
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetTextArea.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoTextArea.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
@@ -183,7 +183,7 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
         }
         if (!task.isEmpty()) {
             const QString label = tr("Blocks %1").arg(task);
-            auto* blocked = new ket::Badge(label, ket::BadgeTone::Warning, card);
+            auto* blocked = new faifo::Badge(label, faifo::BadgeTone::Warning, card);
             blocked->setObjectName(QStringLiteral("teamDecisionBlockedTask"));
             blocked->setAccessibleName(label);
             column->addWidget(blocked, 0, Qt::AlignLeft);
@@ -206,8 +206,8 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
             const bool best = choice == recommended;
             const auto copy = choiceCopy(choice);
             auto* option =
-                new ket::Choice(best ? tr("%1 · Recommended").arg(copy.title) : copy.title,
-                                copy.description, ket::ToggleKind::Radio, card);
+                new faifo::Choice(best ? tr("%1 · Recommended").arg(copy.title) : copy.title,
+                                  copy.description, faifo::ToggleKind::Radio, card);
             option->setObjectName(QStringLiteral("teamDecisionChoice"));
             option->setProperty("choice", choice);
             option->setAccessibleName(best ? tr("%1, recommended").arg(choice) : choice);
@@ -233,7 +233,7 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
         const QString skipEffect = task.isEmpty()
                                        ? tr("Clears this answer. The decision stays open.")
                                        : tr("Clears this answer. %1 stays blocked.").arg(task);
-        auto* skip = new ket::Button(tr("Skip for now"), ket::ButtonVariant::Secondary, card);
+        auto* skip = new faifo::Button(tr("Skip for now"), faifo::ButtonVariant::Secondary, card);
         skip->setObjectName(QStringLiteral("teamDecisionSkip"));
         skip->setAccessibleName(tr("Skip for now"));
         skip->setAccessibleDescription(skipEffect);
@@ -273,7 +273,7 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
         status->setText(decisionRejections_);
         status->show();
     }
-    decisionSubmit_ = new ket::Button({}, ket::ButtonVariant::Primary, column_);
+    decisionSubmit_ = new faifo::Button({}, faifo::ButtonVariant::Primary, column_);
     decisionSubmit_->setObjectName(QStringLiteral("teamDecisionSubmitAll"));
     layout_->addWidget(decisionSubmit_, 0, Qt::AlignLeft);
     teams_->commands()->bind(decisionSubmit_, submitKey, QStringLiteral("submit"));
@@ -319,9 +319,9 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
     });
 }
 
-ket::Choice* TeamPage::decisionOther(QWidget* card, const QString& id, const QString& what) {
-    auto* other = new ket::Choice(tr("Other…"), tr("Opens a field for your own answer."),
-                                  ket::ToggleKind::Radio, card);
+faifo::Choice* TeamPage::decisionOther(QWidget* card, const QString& id, const QString& what) {
+    auto* other = new faifo::Choice(tr("Other…"), tr("Opens a field for your own answer."),
+                                    faifo::ToggleKind::Radio, card);
     other->setObjectName(QStringLiteral("teamDecisionOther"));
     other->setAccessibleName(tr("Other, write your own answer"));
     teams_->commands()->bind(other, commandKey(what));
@@ -343,7 +343,7 @@ QWidget* TeamPage::decisionDraft(QWidget* card, const QString& id, const QString
     auto* column = new QVBoxLayout(box);
     column->setContentsMargins(0, px(4), 0, 0);
     column->setSpacing(px(8));
-    auto* field = new ket::TextArea(box);
+    auto* field = new faifo::TextArea(box);
     field->setObjectName(QStringLiteral("teamDecisionOtherText"));
     field->setAccessibleName(tr("Your answer"));
     field->setPlaceholderText(tr("Write your answer…"));
@@ -375,8 +375,8 @@ QWidget* TeamPage::decisionDraft(QWidget* card, const QString& id, const QString
     connect(field->editor(), &QTextEdit::selectionChanged, this, remember);
     column->addWidget(field);
 
-    const QPointer<ket::TextArea> alive(field);
-    connect(field, &ket::TextArea::textChanged, this, [this, alive, id] {
+    const QPointer<faifo::TextArea> alive(field);
+    connect(field, &faifo::TextArea::textChanged, this, [this, alive, id] {
         if (!alive)
             return;
         decisionDrafts_[id].text = alive->text();

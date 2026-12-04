@@ -1,5 +1,5 @@
 #include "AgentWorkspaceViewTest.h"
-#include "KetProfile.h"
+#include "FaifoProfile.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentTranscriptWindowBudget.h"
@@ -1773,8 +1773,8 @@ void AgentWorkspaceViewTest::keepsSteeringDrafts() {
     }
     auto* attachGlyph = root->findChild<QQuickItem*>("attachGlyph");
     QVERIFY(attachGlyph);
-    QCOMPARE(attachGlyph->size(), QSizeF(ket::Profile::current().composerAttachIconSize,
-                                         ket::Profile::current().composerAttachIconSize));
+    QCOMPARE(attachGlyph->size(), QSizeF(faifo::Profile::current().composerAttachIconSize,
+                                         faifo::Profile::current().composerAttachIconSize));
     QSignalSpy configuration(&view,
                              &ketplus::AgentWorkspaceView::conversationConfigurationRequested);
     view.updateConversationConfiguration("next-model", "high", "read-only");

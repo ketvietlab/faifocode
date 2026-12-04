@@ -1,14 +1,14 @@
 #include "remote/LinuxConnectDialog.h"
 #include "remote/LinuxDaemonInstallCard.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetProfile.h"
-#include "KetSegmentedControl.h"
-#include "KetTextField.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoProfile.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoTextField.h"
+#include "FaifoTokens.h"
 #include "control/ControlV2Client.h"
 #include "remote/LinuxMachineModel.h"
 
@@ -35,7 +35,7 @@ void showFeedback(QLabel* feedback, const QString& text, const bool error = fals
     feedback->setText(text);
     auto palette = feedback->palette();
     palette.setColor(QPalette::WindowText,
-                     ket::Tokens::color(u"text-main", ket::Appearance::instance().theme()));
+                     faifo::Tokens::color(u"text-main", faifo::Appearance::instance().theme()));
     feedback->setPalette(palette);
     feedback->setProperty("remoteTone", error ? QStringLiteral("danger") : QString());
     feedback->style()->unpolish(feedback);
@@ -50,7 +50,7 @@ QLabel* feedbackLabel(const char* objectName, QWidget* parent) {
     feedback->setTextFormat(Qt::PlainText);
     feedback->setTextInteractionFlags(Qt::TextSelectableByMouse);
     feedback->hide(); // no gap under the field until there is something to say
-    QObject::connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, feedback,
+    QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, feedback,
                      [feedback] {
                          showFeedback(feedback, feedback->text(),
                                       feedback->property("remoteTone").toString() == "danger");
@@ -61,13 +61,13 @@ QLabel* feedbackLabel(const char* objectName, QWidget* parent) {
 // The SSH page: host, then a first-use host key to accept or reject.
 struct SshPage final {
     QWidget* page;
-    ket::TextField* host;
+    faifo::TextField* host;
     QLabel* feedback;
     QFrame* hostKey;
     QLabel* hostKeyPrompt;
     QLabel* fingerprint;
-    ket::Button* accept;
-    ket::Button* reject;
+    faifo::Button* accept;
+    faifo::Button* reject;
 };
 
 SshPage makeSshPage(QWidget* parent) {
@@ -77,15 +77,16 @@ SshPage makeSshPage(QWidget* parent) {
     auto* layout = new QVBoxLayout(ssh.page);
     layout->setContentsMargins(QMargins());
     layout->setSpacing(12);
-    ssh.host = new ket::TextField(ssh.page);
+    ssh.host = new faifo::TextField(ssh.page);
     ssh.host->setObjectName(QStringLiteral("linuxSshHost"));
     ssh.host->setAccessibleName(tr("SSH host"));
     ssh.host->setPlaceholderText(QStringLiteral("build-node-02 or user@host:22"));
-    auto* row = new ket::FieldRow(tr("Host"), ssh.host,
-                                  tr("A host from ~/.ssh/config or user@host[:port]. ketPlus uses "
-                                     "your SSH keys, agent and known_hosts and never asks for a "
-                                     "password."),
-                                  ssh.page);
+    auto* row =
+        new faifo::FieldRow(tr("Host"), ssh.host,
+                            tr("A host from ~/.ssh/config or user@host[:port]. ketPlus uses "
+                               "your SSH keys, agent and known_hosts and never asks for a "
+                               "password."),
+                            ssh.page);
     row->setObjectName(QStringLiteral("linuxSshRow"));
     layout->addWidget(row);
     ssh.feedback = feedbackLabel("linuxSshFeedback", ssh.page);
@@ -104,7 +105,7 @@ SshPage makeSshPage(QWidget* parent) {
     ssh.fingerprint->setObjectName(QStringLiteral("linuxSshFingerprint"));
     ssh.fingerprint->setTextInteractionFlags(Qt::TextSelectableByMouse);
     QFont mono = ssh.fingerprint->font();
-    if (const QString family = ket::Profile::current().monoFamily(); !family.isEmpty())
+    if (const QString family = faifo::Profile::current().monoFamily(); !family.isEmpty())
         mono.setFamily(family);
     mono.setStyleHint(QFont::Monospace);
     mono.setPixelSize(13); // the mock's 13 px
@@ -112,10 +113,10 @@ SshPage makeSshPage(QWidget* parent) {
     keyLayout->addWidget(ssh.fingerprint);
     auto* decision = new QHBoxLayout;
     decision->setSpacing(8);
-    ssh.reject = new ket::Button(tr("Reject"), ket::ButtonVariant::Ghost, ssh.hostKey);
+    ssh.reject = new faifo::Button(tr("Reject"), faifo::ButtonVariant::Ghost, ssh.hostKey);
     ssh.reject->setObjectName(QStringLiteral("linuxSshRejectKey"));
     ssh.accept =
-        new ket::Button(tr("Accept and connect"), ket::ButtonVariant::Primary, ssh.hostKey);
+        new faifo::Button(tr("Accept and connect"), faifo::ButtonVariant::Primary, ssh.hostKey);
     ssh.accept->setObjectName(QStringLiteral("linuxSshAcceptKey"));
     decision->addStretch(1);
     decision->addWidget(ssh.reject);
@@ -130,11 +131,11 @@ SshPage makeSshPage(QWidget* parent) {
 struct RelayPage final {
     QWidget* page;
     QWidget* pairing;
-    ket::TextField* link;
+    faifo::TextField* link;
     QLabel* feedback;
     QCheckBox* match;
     QLabel* gate;
-    ket::Button* signIn;
+    faifo::Button* signIn;
 };
 
 RelayPage makeRelayPage(QWidget* parent) {
@@ -149,24 +150,24 @@ RelayPage makeRelayPage(QWidget* parent) {
     relay.gate->setWordWrap(true);
     relay.gate->hide();
     layout->addWidget(relay.gate);
-    relay.signIn = new ket::Button(tr("Sign in"), ket::ButtonVariant::Secondary, relay.page);
+    relay.signIn = new faifo::Button(tr("Sign in"), faifo::ButtonVariant::Secondary, relay.page);
     relay.signIn->setObjectName(QStringLiteral("linuxRelaySignIn"));
     relay.signIn->hide();
     layout->addWidget(relay.signIn, 0, Qt::AlignLeft);
     relay.pairing = new QWidget(relay.page);
     auto* pairing = new QVBoxLayout(relay.pairing);
     pairing->setContentsMargins(QMargins());
-    relay.link = new ket::TextField(relay.pairing);
+    relay.link = new faifo::TextField(relay.pairing);
     relay.link->setObjectName(QStringLiteral("linuxPairingLink"));
     relay.link->setAccessibleName(tr("One-time Linux pairing link"));
     // A one-time secret, not a password: it is masked while it sits in the field.
     relay.link->setEchoMode(QLineEdit::Password);
     relay.link->setPlaceholderText(QStringLiteral("ketplus://pair?ticket=…&secret=…"));
     // The mock's field row: the label beside the field, the instruction as its help.
-    auto* row = new ket::FieldRow(tr("Pairing link"), relay.link,
-                                  tr("Run ketplusctl pairing create on the machine and paste "
-                                     "the ketplus:// link it shows."),
-                                  relay.pairing);
+    auto* row = new faifo::FieldRow(tr("Pairing link"), relay.link,
+                                    tr("Run ketplusctl pairing create on the machine and paste "
+                                       "the ketplus:// link it shows."),
+                                    relay.pairing);
     row->setObjectName(QStringLiteral("linuxPairingRow"));
     pairing->addWidget(row);
     relay.feedback = feedbackLabel("linuxPairingFeedback", relay.pairing);
@@ -180,20 +181,20 @@ RelayPage makeRelayPage(QWidget* parent) {
 
 } // namespace
 
-ket::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
-                                    remote::ControlV2Client* client, LinuxConnectHooks hooks,
-                                    const LinuxConnectMode initialMode, const QString& sshHost,
-                                    bool manageDaemon) {
+faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
+                                      remote::ControlV2Client* client, LinuxConnectHooks hooks,
+                                      const LinuxConnectMode initialMode, const QString& sshHost,
+                                      bool manageDaemon) {
     // An in-window card like the other dialogs (#422); it goes once it finishes.
-    auto* dialog = new ket::Dialog(tr("Connect a Linux machine"), anchor);
+    auto* dialog = new faifo::Dialog(tr("Connect a Linux machine"), anchor);
     dialog->setObjectName(QStringLiteral("linuxPairingDialog"));
     dialog->setCardWidth(500);
-    QObject::connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new QWidget;
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(QMargins());
     layout->setSpacing(16);
-    auto* modes = new ket::SegmentedControl({tr("SSH (free)"), tr("ketPlus Relay (Pro)")}, body);
+    auto* modes = new faifo::SegmentedControl({tr("SSH (free)"), tr("ketPlus Relay (Pro)")}, body);
     modes->setObjectName(QStringLiteral("linuxConnectMode"));
     layout->addWidget(modes, 0, Qt::AlignLeft);
     // Without an attached SSH backend nothing would answer Connect, so only the Relay is offered.
@@ -206,14 +207,14 @@ ket::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
     layout->addWidget(relay.page);
     dialog->setBody(body);
 
-    auto* cancel = dialog->addButton(tr("Cancel"), ket::ButtonVariant::Ghost);
-    auto* sshConnect = dialog->addButton(tr("Connect"), ket::ButtonVariant::Primary);
+    auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
+    auto* sshConnect = dialog->addButton(tr("Connect"), faifo::ButtonVariant::Primary);
     sshConnect->setObjectName(QStringLiteral("linuxSshConnect"));
     auto* check = dialog->addButton(tr("Check link"));
-    auto* approve = dialog->addButton(tr("Check approval"), ket::ButtonVariant::Primary);
+    auto* approve = dialog->addButton(tr("Check approval"), faifo::ButtonVariant::Primary);
     approve->setEnabled(false);
 
-    const QPointer<ket::Dialog> dialogGuard(dialog);
+    const QPointer<faifo::Dialog> dialogGuard(dialog);
     const QPointer<LinuxMachineModel> modelGuard(model);
     const QPointer<remote::ControlV2Client> clientGuard(client);
     auto shared = std::make_shared<LinuxConnectHooks>(std::move(hooks));
@@ -248,7 +249,7 @@ ket::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
         if (!isSsh)
             applyRelayGate();
     };
-    QObject::connect(modes, &ket::SegmentedControl::currentChanged, dialog, showMode);
+    QObject::connect(modes, &faifo::SegmentedControl::currentChanged, dialog, showMode);
     if (model)
         QObject::connect(model, &LinuxMachineModel::relayEntitledChanged, dialog, applyRelayGate);
     if (client)
@@ -372,7 +373,7 @@ ket::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
     QObject::connect(ssh.reject, &QAbstractButton::clicked, dialog, [decide] { decide(false); });
 
     // Closing the card ends whatever it started.
-    QObject::connect(dialog, &ket::Dialog::finished, dialog,
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog,
                      [pendingHost, modelGuard, clientGuard](const bool accepted) {
                          if (!accepted && !pendingHost->isEmpty() && modelGuard)
                              modelGuard->cancelSshConnect(*pendingHost);
@@ -384,7 +385,7 @@ ket::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
             if (clientGuard)
                 clientGuard->cancelPairing();
         });
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
 
     // Relay: the existing pairing flow (#88): check the link, compare the digest, approve.
     QObject::connect(relay.match, &QCheckBox::toggled, approve, &QAbstractButton::setEnabled);
