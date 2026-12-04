@@ -108,6 +108,9 @@ void MainWindow::installAgentDetailActions() {
 }
 
 void MainWindow::hideAgentDetailPane() {
+    // The Editor and Git views always show their content: hiding it goes back to the chat.
+    if (conversationView() != conversation_view::View::Chat)
+        showConversationView(conversation_view::View::Chat);
     agentDetailPaneHidden_ = true;
     updateAgentDetailTabs();
     if (agentWorkspace_ != nullptr)

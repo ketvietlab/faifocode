@@ -123,7 +123,7 @@ void MainWindow::showSpotlight() {
         } else if (type == "file") {
             if (auto* editor = currentEditor(); editor != nullptr && !editor->isHibernated())
                 pushNavigationLocation(locationOf(editor));
-            openFile(path);
+            openFileInEditorView(path);
         }
     });
     dialog->show();

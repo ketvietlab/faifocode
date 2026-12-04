@@ -44,6 +44,8 @@ void MainWindow::setCompactConversationWindow(const bool enabled) {
     }
     if (agentWorkspace_)
         agentWorkspace_->setCompactWindow(enabled);
+    // The compact window always shows the chat; leaving it brings the conversation's view back.
+    applyConversationView();
     if (compactConversationAction_) {
         const QSignalBlocker blocker(compactConversationAction_);
         compactConversationAction_->setChecked(enabled);

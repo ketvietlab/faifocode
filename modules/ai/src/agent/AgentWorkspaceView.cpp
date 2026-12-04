@@ -226,6 +226,7 @@ AgentWorkspaceView::~AgentWorkspaceView() {
     // once more against a destroyed agentHost during native-window teardown.
     stopToastAvoidance();
     transcriptPolish_ = nullptr;
+    destroyHeaderBar();
     view_->setSource(QUrl());
     if (mermaidInstaller_ && mermaidInstaller_->state() != QProcess::NotRunning) {
         disconnect(mermaidInstaller_, nullptr, this, nullptr);
