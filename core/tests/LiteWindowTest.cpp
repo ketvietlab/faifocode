@@ -349,6 +349,8 @@ class LiteWindowTest final : public QObject {
         auto* root = window.findChild<faifo::FileRow*>(QStringLiteral("explorerRoot"));
         QVERIFY(root != nullptr);
         QCOMPARE(root->text(), QFileInfo(workspace_.path()).fileName().toUpper());
+        // Only the name: the chevron and folder icon would take the narrow pane's width.
+        QVERIFY(!root->iconsVisible());
         QVERIFY(root->isChecked());
         auto* tree = window.findChild<QTreeView*>(QStringLiteral("explorerTree"));
         QVERIFY(tree->isVisibleTo(&window));
