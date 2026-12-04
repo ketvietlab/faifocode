@@ -57,6 +57,7 @@ ketplus_worktree_picker_tests 17
 ketplus_atlas_tests 16
 ketplus_credential_batch_tests 15
 ketplus_desktop_zoom_tests 15
+ketplus_window_chrome_tests 2
 ketplus_daemon_size_policy_tests 14
 ketplus_team_done_tests 14
 ketplus_agent_streaming_tests 13
