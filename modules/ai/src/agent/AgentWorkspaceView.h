@@ -125,6 +125,13 @@ class AgentWorkspaceView final : public QWidget {
     // with a title bar), `toggle` (the header shows the sidebar toggle there), `sidebarOpen`
     // and `movable` (dragging the header moves the window). Empty elsewhere.
     Q_PROPERTY(QVariantMap titleBand READ titleBand WRITE setTitleBand NOTIFY titleBandChanged)
+    // How the desktop shell lays out the conversation: "chat", "editor" or "git" (the mock's
+    // Git | Editor | Chat switch). The header shows the switch while the shell offers the views
+    // (`conversationViewsEnabled`); a view other than Chat shows the header in the shell's header
+    // bar (createHeaderBar) instead of above the transcript.
+    Q_PROPERTY(QString conversationView READ conversationView NOTIFY conversationViewChanged)
+    Q_PROPERTY(
+        bool conversationViewsEnabled READ conversationViewsEnabled NOTIFY conversationViewChanged)
     Q_PROPERTY(bool productSidebarVisible READ productSidebarVisible WRITE setProductSidebarVisible
                    NOTIFY productSidebarVisibleChanged)
     // Unscaled pixels; 0 lets the conversation fill the pane.
@@ -414,6 +421,19 @@ class AgentWorkspaceView final : public QWidget {
     }
     // "toggle-sidebar", "move" (from a press in the header) or "double-click".
     Q_INVOKABLE void requestTitleBand(const QString& action) { emit titleBandRequested(action); }
+    [[nodiscard]] QString conversationView() const { return conversationView_; }
+    [[nodiscard]] bool conversationViewsEnabled() const { return conversationViewsEnabled_; }
+    void setConversationView(const QString& view, bool enabled);
+    // The header's view switch: the shell decides, and answers with setConversationView.
+    Q_INVOKABLE void requestConversationView(const QString& view) {
+        emit conversationViewRequested(view);
+    }
+    // The header alone, for a shell that lays other panes beside the conversation and needs the
+    // header across all of them (AgentWorkspaceHeaderBar.cpp). It shares this view's QML engine
+    // and `agentHost`, so both headers show the same state; its menus and tooltips open as
+    // windows of their own, since the bar is only as tall as the header. Created once; the
+    // view deletes it before its engine.
+    [[nodiscard]] QWidget* createHeaderBar(QWidget* parent);
     void setConversationWidth(int pixels);
     void setConversations(const QVariantList& conversations);
     void setSessionState(const QString& title, const QString& status, bool running);
@@ -508,7 +528,6 @@ class AgentWorkspaceView final : public QWidget {
             emit teamRolesChanged();
         }
     }
-    Q_INVOKABLE void requestTeam(const QString& teamId) { emit teamRequested(teamId); }
     // #468: a team block's Open T-n. The task is of the open conversation's team, or else of
     // the member team named in the block.
     Q_INVOKABLE void requestTeamTask(const QString& teamName, const QString& taskId);
@@ -608,7 +627,6 @@ class AgentWorkspaceView final : public QWidget {
 
   signals:
     void teamRolesChanged();
-    void teamRequested(const QString& teamId);
     void teamTaskRequested(const QString& teamId, const QString& taskId);
     void activityGroupRequested(const QString& scope, const QString& key, bool expanded);
     void historyStateChanged();
@@ -690,6 +708,8 @@ class AgentWorkspaceView final : public QWidget {
     void compactWindowRequested();
     void titleBandChanged();
     void titleBandRequested(const QString& action);
+    void conversationViewChanged();
+    void conversationViewRequested(const QString& view);
     void conversationWidthChanged();
     void conversationConfigurationRequested(const QString& model, const QString& effort,
                                             const QString& permission, const QString& provider,
@@ -874,6 +894,11 @@ class AgentWorkspaceView final : public QWidget {
     bool productSidebarVisible_{true};
     bool compactWindow_{false};
     QVariantMap titleBand_;
+    QString conversationView_{QStringLiteral("chat")};
+    bool conversationViewsEnabled_{false};
+    QPointer<QWidget> headerBar_;
+    QQuickView* headerBarView_{nullptr};
+    void destroyHeaderBar();
     bool detailsOpen_{false};
     int conversationWidth_{defaultConversationWidth};
     qint64 conversationConfigurationRevision_{0};

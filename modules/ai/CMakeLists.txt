@@ -93,6 +93,7 @@ add_library(ketplus_ai STATIC
     src/agent/AgentWorkspaceUsage.cpp
     src/agent/AgentWorkspaceBackgroundTasks.cpp
     src/agent/AgentWorkspaceView.cpp
+    src/agent/AgentWorkspaceHeaderBar.cpp
     src/agent/AgentWorkspaceToast.cpp
     src/agent/AgentWorkspaceViewTeams.cpp
     src/agent/AgentWorkspaceHeldMessages.cpp
@@ -160,7 +161,7 @@ set_source_files_properties(
     src/agent/qml/AgentProductNavigation.qml
     PROPERTIES QT_RESOURCE_ALIAS "AgentProductNavigation.qml"
 )
-foreach(component AgentWorkspaceHeader AgentRunStatus AgentScopeNotice AgentEmptyState
+foreach(component AgentWorkspaceHeader AgentWorkspaceHeaderBar AgentRunStatus AgentScopeNotice AgentEmptyState
         BackgroundTaskBar BackgroundTaskItem BackgroundTaskFacts AgentComposer AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip)
     set_source_files_properties(src/agent/qml/${component}.qml
         PROPERTIES QT_RESOURCE_ALIAS "${component}.qml"
@@ -293,6 +294,7 @@ qt_add_resources(ketplus_ai "ketplus_ai_resources"
         src/agent/qml/AgentProductNavigation.qml
         src/agent/qml/BrandLockup.qml
         src/agent/qml/AgentWorkspaceHeader.qml
+        src/agent/qml/AgentWorkspaceHeaderBar.qml
         src/agent/qml/AgentRunStatus.qml
         src/agent/qml/AgentScopeNotice.qml
         src/agent/qml/AgentEmptyState.qml

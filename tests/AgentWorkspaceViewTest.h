@@ -211,7 +211,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void hiddenConversationReferenceTakesNoKeyFocus();
     void reviewerPickerFollowsTheActiveConversation();
     void agentMentionsCompleteConversations();
-    void teamMemberHeaderShowsItsRoleInsteadOfReviewer();
+    void teamMemberHeaderHasNoReviewerOrRole();
     void reviewerLabelCollapsesBeforeTheTitleSqueezes_data();
     void reviewerLabelCollapsesBeforeTheTitleSqueezes();
     void selectsModelsInUnifiedPicker();

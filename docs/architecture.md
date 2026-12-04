@@ -504,7 +504,7 @@ Known no-repository is distinct from legacy unknown placement. Local and paired 
 metadata preserve this distinction without changing execution routing or authorization
 ([decision](decisions/2026-11-17-sidebar-origin-placement.md)).
 
-The native sidebar composes Két SegmentedControl, GroupHeader, ConversationRow and UpdatePill controls; the standalone Agent Workspace uses their QML counterparts. Conversation selection, context actions, collapsed repositories and preview limits keep their existing session-manager routing. Rows draw no user tags and the sidebar has no tag filter (ADR 0117); a team member's row draws only its locked role tag. This UI does not infer a finished turn's approval intent. The `awaitingReply` projection has a distinct kit state when supplied.
+The native sidebar composes Két SegmentedControl, GroupHeader, ConversationRow and UpdatePill controls; the standalone Agent Workspace uses their QML counterparts. Conversation selection, context actions, collapsed repositories and preview limits keep their existing session-manager routing. Rows draw no user tags and the sidebar has no tag filter (ADR 0117); a team member's role is in its row's hint and accessible description, not drawn, and the conversation header does not show it either. This UI does not infer a finished turn's approval intent. The `awaitingReply` projection has a distinct kit state when supplied.
 
 The sidebar reads the local daemon's `storage.size.read` capability through the existing CodexAppServer facade. The adapter accepts only read/apply operation names and requires a ready daemon advertising the exact operation. A visible window refreshes advisory status at most once a minute, with one in-flight request, a deadline and stale-response fencing. It shows the warning only from an authoritative successful response, hides stale status on disconnect, and links to Settings. This does not change retention policy or start a provider turn.
 
@@ -561,6 +561,29 @@ files, changes or Settings show. The sidebar has no other destination rows: file
 open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
 (`sidebar/width`, 240 by default) shows 15% narrower (204) while the window is under
 1600 points wide, and never so narrow that the switch runs under the toggle (`ActivityBar`).
+
+Each conversation opens as Chat, Editor or Git, as in the mock's `WorkspaceScreen`
+(`MainWindowConversationViews.cpp`). A Git | Editor | Chat switch (the kit's
+`FaifoSegmentedControl` with icons) leads the conversation header at `contentStart`, so the
+inset for the window buttons and the sidebar toggle still applies and switching views never
+moves it; View > Git View, Editor View and Chat View do the same. Chat keeps the transcript on
+the left of `workspaceSplit_` and the content pane beside it. Editor shows the explorer, the
+content tabs (the agent detail pane) and the conversation in a column on the right; Git shows
+the worktree's changes (`GitChangesPanel`), the content tabs with the selected change's diff,
+and the conversation. Both put the header across the window: `AgentWorkspaceView` hands the
+shell a second `QQuickView` on the same QML engine (`createHeaderBar`, the same `agentHost`)
+under the title band, and the header above the transcript hides while
+`AgentWorkspaceView.conversationView` is not `chat`. That bar is only as tall as the header, so
+its menus and tooltips open as `Popup.Window`. The view is kept per conversation (worktree path
+and conversation id) for the session; a new conversation keeps its view when it is numbered.
+The compact window and a remote machine's workspace always show Chat. A file from the
+explorer, Quick search or Source Control opens in the Editor view, Open file in Git goes there
+too, and Git > Source Control and the Changes tab's Open Source Control open the Git view (a
+folder without Git keeps the Source Control screen). Column widths come from
+`ConversationViewLayout`: below a 1600-point window the explorer or change list is 211 points,
+15% narrower; from 1600 it keeps 248 and the conversation beside Editor and Git is 20% wider,
+up to 480. The content keeps at least 280 points: a narrow window drops the explorer first,
+then narrows the conversation to 240. The sidebar narrows at the same breakpoint (above).
 
 Worktree and Connections presentation consumes kit buttons, inputs/selects,
 status badges and palette/profile values. The execution picker retains its

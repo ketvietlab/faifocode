@@ -113,6 +113,7 @@ void MainWindow::ensureAgentWorkspace() {
 
     agentWorkspace_ = new AgentWorkspaceView(workspaceSplit_);
     connectAtlasResults(agentWorkspace_);
+    connectConversationViews();
     auto* atlasViewers = ManagedAtlasViewers::instance();
     agentWorkspace_->setAtlasRunningCount(atlasViewers->runningCount());
     connect(atlasViewers, &ManagedAtlasViewers::changed, agentWorkspace_, [this, atlasViewers] {
@@ -127,7 +128,6 @@ void MainWindow::ensureAgentWorkspace() {
             &AgentWorkspaceView::setConversationWidth);
     connect(agentWorkspace_, &AgentWorkspaceView::repositoryPickerRequested, this,
             &MainWindow::chooseFolder);
-    connect(agentWorkspace_, &AgentWorkspaceView::teamRequested, this, &MainWindow::openTeam);
     connect(agentWorkspace_, &AgentWorkspaceView::teamTaskRequested, this,
             &MainWindow::openTeamTask);
     auto updateRepositoryName = [this, lastPath = QString()]() mutable {
@@ -781,6 +781,7 @@ void MainWindow::setAgentWorkspaceVisible(const bool visible) {
         agentWorkspaceMode_ = false;
         const QSignalBlocker blocker(agentWorkspaceAction_);
         agentWorkspaceAction_->setChecked(false);
+        applyConversationView();
         updateAgentDetailTabs();
         applySidebarVisibility();
         return;
@@ -830,6 +831,8 @@ void MainWindow::setAgentWorkspaceVisible(const bool visible) {
         workspaceSplit_->setSizes(sizes);
         agentWorkspace_->focusPrompt();
     }
+    // The conversation's own view: Editor and Git put panes beside it again.
+    applyConversationView();
 }
 
 void MainWindow::syncAgentWorkspaceContext(const bool loadTranscript) {

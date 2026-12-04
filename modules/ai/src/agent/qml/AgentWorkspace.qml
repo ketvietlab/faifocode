@@ -1472,7 +1472,8 @@ Item {
             id: chatPane
             objectName: "chatPane"
             SplitView.fillWidth: true
-            SplitView.minimumWidth: FaifoTheme.px(260, FaifoTheme.zoom)
+            // The Editor and Git views narrow the conversation to 240 at the least.
+            SplitView.minimumWidth: FaifoTheme.px(240, FaifoTheme.zoom)
             color: FaifoTheme.t.pageBg
 
             ColumnLayout {
@@ -1484,8 +1485,9 @@ Item {
 
                 AgentWorkspaceHeader {
                     workspace: root
-                    // ketplus#598: a remote conversation's host shows its own title bar.
-                    visible: !agentHost.transcriptOnly
+                    // ketplus#598: a remote conversation's host shows its own title bar. In the
+                    // Editor and Git views the shell's header bar spans the window instead.
+                    visible: !agentHost.transcriptOnly && agentHost.conversationView === "chat"
                     Layout.fillWidth: true
                     Layout.preferredHeight: implicitHeight
                 }

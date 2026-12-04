@@ -2,6 +2,7 @@ import Faifo
 import QtQuick
 import Faifo as Kit
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 Item {
     id: header
@@ -17,6 +18,29 @@ Item {
     readonly property real buttonsRight: titleBand.buttonsRight || 0
     readonly property real inset: !leading ? 0 : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width : buttonsRight
     readonly property real contentStart: inset > 0 ? inset + FaifoTheme.px(14, FaifoTheme.zoom) : FaifoTheme.px(16, FaifoTheme.zoom)
+    // Set in the header bar (AgentWorkspaceHeaderBar.qml), whose window is only as tall as the
+    // header: its menus and tooltips then open as windows of their own.
+    property bool windowPopups: false
+    readonly property var conversationViews: ["git", "editor", "chat"]
+    readonly property int conversationViewIndex: Math.max(0, conversationViews.indexOf(agentHost.conversationView))
+    // The view switch leads the header at a fixed place, so switching views never moves it; the
+    // rest of the row starts after it.
+    readonly property real switchRoom: viewSwitch.visible ? viewSwitch.implicitWidth + FaifoTheme.px(12, FaifoTheme.zoom) : 0
+
+    component HeaderTip: FaifoToolTip {
+        property bool windowed: false
+        popupType: windowed ? T.Popup.Window : T.Popup.Item
+    }
+    component HeaderIconButton: Kit.FaifoIconButton {
+        id: iconButton
+        property bool windowPopups: false
+        showToolTip: !windowPopups
+        HeaderTip {
+            windowed: true
+            visible: iconButton.windowPopups && iconButton.hovered && iconButton.text !== ""
+            text: iconButton.text
+        }
+    }
 
     // Without a title bar, dragging the header's empty space moves the window and a
     // double-click does what a title bar's does. The controls above keep their own clicks.
@@ -34,9 +58,10 @@ Item {
 
     // In the same place as the sidebar's own toggle (TitleBand::toggleLeft), so it stays put
     // when the sidebar hides.
-    Kit.FaifoIconButton {
+    HeaderIconButton {
         id: sidebarToggle
         objectName: "headerSidebarToggle"
+        windowPopups: header.windowPopups
         visible: header.leading && !!header.titleBand.toggle
         x: header.buttonsRight > 0 ? header.buttonsRight + FaifoTheme.px(10, FaifoTheme.zoom) : FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
@@ -51,7 +76,8 @@ Item {
                 return conversation;
         return ({});
     }
-    // ADR 0114 (#467): a member's role, set by its team; it cannot be edited here.
+    // ADR 0114 (#467): a member's role, set by its team. The sidebar shows it; here it takes
+    // the Reviewer choice away and can lock the worktree scope.
     readonly property var teamRole: (agentHost.teamRoles || {})[selectedConversation.sessionId || ""] || null
     readonly property var selectedWorktree: {
         for (let candidate of agentHost.worktrees) {
@@ -64,11 +90,11 @@ Item {
     readonly property string integrationBranch: teamRole ? (teamRole.integration_branch || "") : ""
     readonly property bool scopeLocked: integrationBranch.length > 0
     readonly property string scopeBranch: agentHost.executionBranch || selectedWorktree.branch || "workspace"
-    // The header gives way from the right as it narrows, in the mock's order: a member's role
-    // first, then the Reviewer label, then the title and the worktree elide, then the
-    // worktree keeps only its icon, then the number leaves (the sidebar shows it), then Compact
-    // window and New conversation (the sidebar and the menus have both). Each step is measured
-    // from implicit widths, so hiding an item cannot feed back into its own test.
+    // The header gives way from the right as it narrows, in the mock's order: the Reviewer
+    // label first, then the title and the worktree elide, then the worktree keeps only its
+    // icon, then the number leaves (the sidebar shows it), then Compact window and New
+    // conversation (the sidebar and the menus have both). Each step is measured from implicit
+    // widths, so hiding an item cannot feed back into its own test.
     readonly property real gap: titleRow.spacing
     readonly property real numberWidth: conversationNumber.number.length > 0 ? conversationNumber.implicitWidth + gap : 0
     readonly property real fixedWidth: numberWidth + Math.min(conversationTitle.implicitWidth, maximumTitleWidth) + gap + (scopeChip.visible ? scopeChip.fullWidth + gap : 0)
@@ -80,7 +106,6 @@ Item {
     // The row layout rounds every item to whole pixels, so a fit needs that much to spare.
     readonly property real slack: FaifoTheme.px(8, FaifoTheme.zoom)
     readonly property bool fullReviewer: titleRow.width >= fixedWidth + reviewerProbe.implicitWidth + gap + slack
-    readonly property bool showRole: teamRole !== null && (!reviewerButton.visible || fullReviewer) && titleRow.width >= fixedWidth + (reviewerButton.visible ? reviewerProbe.implicitWidth + gap : 0) + roleChip.implicitWidth + gap + slack
     readonly property int actionCount: (agentHost.compactMode ? 0 : 1) + (agentHost.compactWindow ? 0 : 1) + (agentHost.compactMode || agentHost.compactWindow ? 0 : 4)
     readonly property real fullActionsWidth: actionCount * atlasButton.implicitWidth + Math.max(0, actionCount - 1) * headerActions.spacing
     readonly property bool globalActions: agentHost.compactWindow || width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + gap
@@ -96,12 +121,36 @@ Item {
               + (scopeBranch === integrationBranch ? "" : ". Current checkout: " + scopeBranch)
             : (agentHost.repositoryName || "Repository") + " · " + scopeBranch
 
+    // How the conversation lays out its content (the mock's Git | Editor | Chat); each
+    // conversation keeps its own choice. The compact window always shows the chat.
+    Kit.FaifoSegmentedControl {
+        id: viewSwitch
+        objectName: "conversationViewSwitch"
+        visible: agentHost.conversationViewsEnabled && !agentHost.compactWindow && !agentHost.compactMode
+        x: header.contentStart - FaifoTheme.px(6, FaifoTheme.zoom)
+        anchors.verticalCenter: parent.verticalCenter
+        options: ["Git", "Editor", "Chat"]
+        icons: ["branch", "code", "chat"]
+        currentIndex: header.conversationViewIndex
+        // The shell decides (a compact window keeps the chat); select() replaced the binding.
+        onActivated: index => {
+            agentHost.requestConversationView(header.conversationViews[index]);
+            currentIndex = Qt.binding(() => header.conversationViewIndex);
+        }
+        Accessible.name: "Conversation view"
+        HeaderTip {
+            windowed: header.windowPopups
+            visible: viewSwitch.hovered
+            text: "Git: changes and their diff. Editor: files and content. Both keep the conversation on the right. Chat: the conversation in the middle, content on the right."
+        }
+    }
+
     // One compact row: title and worktree scope on the left, icon actions on the right.
     RowLayout {
         id: titleRow
         anchors.left: parent.left
         anchors.right: headerActions.left
-        anchors.leftMargin: header.contentStart
+        anchors.leftMargin: header.contentStart + header.switchRoom
         anchors.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
         spacing: FaifoTheme.px(8, FaifoTheme.zoom)
@@ -130,7 +179,7 @@ Item {
             id: conversationTitle
             objectName: "conversationTitle"
             // Everything else at its narrowest, each with its spacing; the trailing filler adds one more.
-            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - (reviewerButton.visible ? reviewerButton.implicitWidth + titleRow.spacing : 0) - (conversationNumber.visible ? conversationNumber.implicitWidth + titleRow.spacing : 0) - (roleChip.visible ? roleChip.implicitWidth + titleRow.spacing : 0) - titleRow.spacing))
+            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - (reviewerButton.visible ? reviewerButton.implicitWidth + titleRow.spacing : 0) - (conversationNumber.visible ? conversationNumber.implicitWidth + titleRow.spacing : 0) - titleRow.spacing))
             text: agentHost.sessionTitle
             color: FaifoTheme.t.textMain
             elide: Text.ElideRight
@@ -211,8 +260,9 @@ Item {
                 cursorShape: header.scopeLocked ? Qt.ArrowCursor : Qt.PointingHandCursor
                 onClicked: agentHost.requestExecutionWorktree()
             }
-            FaifoToolTip {
+            HeaderTip {
                 objectName: "ketToolTip"
+                windowed: header.windowPopups
                 visible: scopeMouse.containsMouse
                 text: header.scopeLabel
             }
@@ -241,40 +291,14 @@ Item {
             iconName: "eye"
             text: full ? fullText : "▾"
             onClicked: header.openReviewerMenu()
-            FaifoToolTip {
+            HeaderTip {
                 objectName: "reviewerToolTip"
+                windowed: header.windowPopups
                 visible: reviewerButton.hovered && !reviewerMenu.visible
                 text: agentHost.reviewerState.error ? agentHost.reviewerState.error : (reviewerButton.full ? "" : (reviewerButton.assigned ? "Reviewer: " + reviewerButton.name + ". " : "Reviewer. ")) + reviewerButton.detail
             }
             Accessible.name: assigned ? "Reviewer: " + name : "Reviewer"
             Accessible.description: detail
-        }
-        Kit.FaifoTag {
-            id: roleChip
-            objectName: "conversationRoleTag"
-            visible: header.showRole
-            text: header.teamRole ? header.teamRole.label : ""
-            tagColor: (header.teamRole && header.teamRole.color) || FaifoTheme.t.accent
-            maxWidth: FaifoTheme.px(100, FaifoTheme.zoom)
-            locked: true
-            filterable: false
-            // The role opens its team's page; the kit never clicks a locked tag itself.
-            Accessible.role: Accessible.Button
-            Accessible.description: header.teamRole ? header.teamRole.label + " of " + header.teamRole.team_name + ". Opens the team." : ""
-            Accessible.onPressAction: if (header.teamRole) agentHost.requestTeam(header.teamRole.team_id)
-            MouseArea {
-                id: roleMouse
-                objectName: "conversationRoleTagArea"
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: if (header.teamRole) agentHost.requestTeam(header.teamRole.team_id)
-            }
-            FaifoToolTip {
-                objectName: "roleTagToolTip"
-                visible: roleMouse.containsMouse
-                text: header.teamRole ? header.teamRole.label + " of " + header.teamRole.team_name : ""
-            }
         }
         Item {
             Layout.fillWidth: true
@@ -288,23 +312,26 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: FaifoTheme.px(2, FaifoTheme.zoom)
 
-        Kit.FaifoIconButton {
+        HeaderIconButton {
             objectName: "headerCompactWindowButton"
+            windowPopups: header.windowPopups
             visible: !agentHost.compactMode && header.globalActions
             iconName: agentHost.compactWindow ? "fullscreen" : "panel-left"
             text: agentHost.compactWindow ? "Leave compact window" : "Compact window"
             onClicked: agentHost.requestCompactWindow()
         }
-        Kit.FaifoIconButton {
+        HeaderIconButton {
             objectName: "headerNewConversationButton"
+            windowPopups: header.windowPopups
             visible: !agentHost.compactMode && !agentHost.compactWindow && header.globalActions
             iconName: "compose"
             text: "New conversation"
             onClicked: agentHost.requestNewSession()
         }
-        Kit.FaifoIconButton {
+        HeaderIconButton {
             id: atlasButton
             objectName: "headerAtlasButton"
+            windowPopups: header.windowPopups
             visible: !agentHost.compactWindow
             iconName: "layers"
             text: agentHost.atlasRunningCount > 0 ? "Atlases, " + agentHost.atlasRunningCount + " running across worktrees" : "Atlases"
@@ -319,22 +346,25 @@ Item {
                 font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
             }
         }
-        Kit.FaifoIconButton {
+        HeaderIconButton {
             objectName: "headerChangesButton"
+            windowPopups: header.windowPopups
             visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "compare"
             text: "Changes"
             onClicked: agentHost.requestChanges()
         }
-        Kit.FaifoIconButton {
+        HeaderIconButton {
             objectName: "headerTerminalButton"
+            windowPopups: header.windowPopups
             visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "terminal"
             text: "Open terminal"
             onClicked: agentHost.requestTerminal()
         }
-        Kit.FaifoIconButton {
+        HeaderIconButton {
             objectName: "headerWorkReportButton"
+            windowPopups: header.windowPopups
             visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "view-list"
             text: "Work report"
@@ -367,6 +397,7 @@ Item {
     Kit.FaifoMenu {
         id: reviewerMenu
         objectName: "reviewerMenu"
+        popupType: header.windowPopups ? T.Popup.Window : T.Popup.Item
         property var candidates: []
         readonly property string assignedNumber: reviewerButton.assigned ? String(reviewerButton.assigned.number) : ""
         // Checks are set on every open: triggering a checkable item replaces a binding.

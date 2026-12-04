@@ -422,7 +422,15 @@ void MainWindow::createActions() {
     sourceControlAction_->setObjectName(QStringLiteral("sourceControlAction"));
     sourceControlAction_->setCheckable(true);
     sourceControlAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+G")));
-    connect(sourceControlAction_, &QAction::toggled, this, &MainWindow::setSourceControlVisible);
+    connect(sourceControlAction_, &QAction::toggled, this, [this](const bool checked) {
+        // The conversation's Git view shows Source Control; it is not the Source Control screen.
+        if (checked && showConversationSourceControl()) {
+            const QSignalBlocker blocker(sourceControlAction_);
+            sourceControlAction_->setChecked(false);
+            return;
+        }
+        setSourceControlVisible(checked);
+    });
 
     gitMenu_->addSeparator();
     viewDiffAction_ = gitMenu_->addAction(QStringLiteral("View Current File Diff"));
@@ -471,6 +479,8 @@ void MainWindow::createActions() {
             setExplorerVisible(true);
         }
     });
+
+    installConversationViewActions(viewMenu);
 
     remoteControlAction_ = viewMenu->addAction(QStringLiteral("Connections"));
     remoteControlAction_->setObjectName(QStringLiteral("connectionsAction"));

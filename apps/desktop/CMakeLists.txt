@@ -212,6 +212,9 @@ add_library(ketplus_desktop_shell STATIC
     src/app/MainWindowStorage.cpp
     src/app/MainWindowAccount.cpp
     src/app/MainWindowCompact.cpp
+    src/app/MainWindowConversationViews.cpp
+    src/app/ConversationViewLayout.cpp
+    src/app/ConversationViewLayout.h
     src/app/MainWindowChrome.cpp
     src/app/MainWindowAgent.cpp
     src/app/MainWindowConversationActions.cpp

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/AppearanceSettings.h"
+#include "app/ConversationViewLayout.h"
 #include "core/Document.h"
 #include "editor/EditorViewOptions.h"
 #include "git/GitTypes.h"
@@ -235,6 +236,25 @@ class MainWindow final : public QMainWindow {
     void applySidebarVisibility();
     [[nodiscard]] bool sidebarShown() const;
     void titleBandRequested(const QString& action);
+    // MainWindowConversationViews.cpp: each conversation's Chat, Editor or Git view, from the
+    // header's switch, View > Git/Editor/Chat View and Git > Source Control.
+    void connectConversationViews();
+    void installConversationViewActions(QMenu* viewMenu);
+    [[nodiscard]] bool conversationViewsAvailable() const;
+    // The view on screen: Chat outside Agent Workspace and in the compact window.
+    [[nodiscard]] conversation_view::View conversationView() const;
+    [[nodiscard]] QString conversationViewKey() const;
+    // `fillEditor`: an Editor view with no content opens the first changed file.
+    void showConversationView(conversation_view::View view, bool fillEditor = true);
+    // Lays the workspace out for conversationView() and shows the header where it belongs.
+    void applyConversationView();
+    // Sizes the columns of the Editor and Git views (ConversationViewLayout).
+    void layoutConversationView();
+    void scheduleConversationViewLayout();
+    // Git > Source Control: the conversation's Git view where there is one; true when shown.
+    bool showConversationSourceControl();
+    // Quick search and Source Control: a file opens in the conversation's Editor view.
+    void openFileInEditorView(const QString& filePath);
     SearchPanel* ensureSearchPanel();
     void setSearchPanelVisible(bool visible);
     void hideSearchPanel();
@@ -561,6 +581,14 @@ class MainWindow final : public QMainWindow {
     // With the sidebar hidden, the band over every screen but the conversation, whose header
     // stands in for the title bar.
     TitleBand* productBand_{nullptr};
+    // Each conversation's view other than Chat, by conversationViewKey(), for this session.
+    QHash<QString, conversation_view::View> conversationViews_;
+    QString conversationViewKey_;
+    // The view workspaceSplit_ is laid out for; Chat outside Agent Workspace.
+    conversation_view::View conversationViewShown_{conversation_view::View::Chat};
+    bool conversationViewLayoutPending_{false};
+    QPointer<QWidget> conversationHeaderBar_;
+    QList<QAction*> conversationViewActions_;
     // Diffs requested while the agent workspace is shown. Its status bar is hidden, so a
     // file with no uncommitted changes opens instead of reporting that nowhere visible.
     QSet<QString> agentDiffRequests_;

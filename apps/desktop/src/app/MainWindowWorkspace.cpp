@@ -184,7 +184,9 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(editorSplit_), 1);
     connect(gitChanges_, &GitChangesPanel::diffRequested, this,
             [this](const QString& path, const GitDiffMode mode) { requestFileDiff(path, mode); });
-    connect(gitChanges_, &GitChangesPanel::fileOpenRequested, this, &MainWindow::openFile);
+    // Open file goes to the conversation's Editor view.
+    connect(gitChanges_, &GitChangesPanel::fileOpenRequested, this,
+            &MainWindow::openFileInEditorView);
     connect(gitChanges_, &GitChangesPanel::refreshRequested, git_, &GitService::refresh);
     connect(gitChanges_, &GitChangesPanel::stageRequested, git_, &GitService::stageFile);
     connect(gitChanges_, &GitChangesPanel::unstageRequested, git_, &GitService::unstageFile);
@@ -193,8 +195,12 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
             &GitChangesPanel::setMutationRunning);
     connect(git_, &GitService::mutationFinished, gitChanges_, &GitChangesPanel::mutationFinished);
     gitChanges_->setMutationRunning(git_->mutationRunning());
-    connect(gitChanges_, &GitChangesPanel::hideRequested, this,
-            [this] { setSourceControlVisible(false); });
+    connect(gitChanges_, &GitChangesPanel::hideRequested, this, [this] {
+        if (conversationView() == conversation_view::View::Git)
+            showConversationView(conversation_view::View::Chat);
+        else
+            setSourceControlVisible(false);
+    });
     gitChanges_->setSnapshot(gitSnapshot_);
     return gitChanges_;
 }

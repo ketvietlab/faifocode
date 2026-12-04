@@ -101,8 +101,10 @@ void MainWindow::openAgentChangesTab() {
         pane = new ConversationChangesPane(tabs);
         connect(pane, &ConversationChangesPane::fileDiffRequested, this,
                 [this](const QString& path) { openTranscriptFile(path, true); });
-        connect(pane, &ConversationChangesPane::sourceControlRequested, this,
-                [this] { setSourceControlVisible(true); });
+        connect(pane, &ConversationChangesPane::sourceControlRequested, this, [this] {
+            if (!showConversationSourceControl())
+                setSourceControlVisible(true);
+        });
         const int index = tabs->addTab(pane, tr("Changes"));
         tabs->setTabToolTip(index, tr("Uncommitted changes of the selected worktree"));
     }
