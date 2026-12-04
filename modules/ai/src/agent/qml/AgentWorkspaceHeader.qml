@@ -9,6 +9,42 @@ Item {
     objectName: "agentWorkspaceHeader"
     implicitHeight: FaifoTheme.px(44, FaifoTheme.zoom)
 
+    // The desktop shell's stand-in for the title bar (AgentWorkspaceView.titleBand): with the
+    // sidebar hidden, the window buttons and the sidebar toggle sit over the header's left, as
+    // in the mock, and the header's content starts after them.
+    readonly property var titleBand: agentHost.titleBand || ({})
+    readonly property bool leading: !!titleBand.leading
+    readonly property real buttonsRight: titleBand.buttonsRight || 0
+    readonly property real inset: !leading ? 0 : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width : buttonsRight
+    readonly property real contentStart: inset > 0 ? inset + FaifoTheme.px(14, FaifoTheme.zoom) : FaifoTheme.px(16, FaifoTheme.zoom)
+
+    // Without a title bar, dragging the header's empty space moves the window and a
+    // double-click does what a title bar's does. The controls above keep their own clicks.
+    Item {
+        anchors.fill: parent
+        enabled: !!header.titleBand.movable
+        DragHandler {
+            target: null
+            onActiveChanged: if (active) agentHost.requestTitleBand("move")
+        }
+        TapHandler {
+            onDoubleTapped: agentHost.requestTitleBand("double-click")
+        }
+    }
+
+    // In the same place as the sidebar's own toggle (TitleBand::toggleLeft), so it stays put
+    // when the sidebar hides.
+    Kit.FaifoIconButton {
+        id: sidebarToggle
+        objectName: "headerSidebarToggle"
+        visible: header.leading && !!header.titleBand.toggle
+        x: header.buttonsRight > 0 ? header.buttonsRight + FaifoTheme.px(10, FaifoTheme.zoom) : FaifoTheme.px(8, FaifoTheme.zoom)
+        anchors.verticalCenter: parent.verticalCenter
+        iconName: "panel-left"
+        text: header.titleBand.sidebarOpen === false ? "Show sidebar" : "Hide sidebar"
+        onClicked: agentHost.requestTitleBand("toggle-sidebar")
+    }
+
     readonly property var selectedConversation: {
         for (const conversation of agentHost.conversations || [])
             if (conversation.active)
@@ -65,7 +101,7 @@ Item {
         id: titleRow
         anchors.left: parent.left
         anchors.right: headerActions.left
-        anchors.leftMargin: FaifoTheme.px(16, FaifoTheme.zoom)
+        anchors.leftMargin: header.contentStart
         anchors.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
         spacing: FaifoTheme.px(8, FaifoTheme.zoom)

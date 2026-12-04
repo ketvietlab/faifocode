@@ -120,6 +120,11 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(bool detailsOpen READ detailsOpen NOTIFY detailsOpenChanged)
     Q_PROPERTY(
         bool compactWindow READ compactWindow WRITE setCompactWindow NOTIFY compactWindowChanged)
+    // The window's stand-in for a title bar, from the desktop shell: `leading` (the header sits
+    // at the window's top left, under the window buttons), `buttonsRight` (where they end, 0
+    // with a title bar), `toggle` (the header shows the sidebar toggle there), `sidebarOpen`
+    // and `movable` (dragging the header moves the window). Empty elsewhere.
+    Q_PROPERTY(QVariantMap titleBand READ titleBand WRITE setTitleBand NOTIFY titleBandChanged)
     Q_PROPERTY(bool productSidebarVisible READ productSidebarVisible WRITE setProductSidebarVisible
                    NOTIFY productSidebarVisibleChanged)
     // Unscaled pixels; 0 lets the conversation fill the pane.
@@ -400,6 +405,15 @@ class AgentWorkspaceView final : public QWidget {
         emit detailsOpenChanged();
     }
     Q_INVOKABLE void requestCompactWindow() { emit compactWindowRequested(); }
+    [[nodiscard]] QVariantMap titleBand() const { return titleBand_; }
+    void setTitleBand(const QVariantMap& band) {
+        if (band == titleBand_)
+            return;
+        titleBand_ = band;
+        emit titleBandChanged();
+    }
+    // "toggle-sidebar", "move" (from a press in the header) or "double-click".
+    Q_INVOKABLE void requestTitleBand(const QString& action) { emit titleBandRequested(action); }
     void setConversationWidth(int pixels);
     void setConversations(const QVariantList& conversations);
     void setSessionState(const QString& title, const QString& status, bool running);
@@ -674,6 +688,8 @@ class AgentWorkspaceView final : public QWidget {
     void compactWindowChanged();
     void detailsOpenChanged();
     void compactWindowRequested();
+    void titleBandChanged();
+    void titleBandRequested(const QString& action);
     void conversationWidthChanged();
     void conversationConfigurationRequested(const QString& model, const QString& effort,
                                             const QString& permission, const QString& provider,
@@ -857,6 +873,7 @@ class AgentWorkspaceView final : public QWidget {
     QString composerHint_;
     bool productSidebarVisible_{true};
     bool compactWindow_{false};
+    QVariantMap titleBand_;
     bool detailsOpen_{false};
     int conversationWidth_{defaultConversationWidth};
     qint64 conversationConfigurationRevision_{0};

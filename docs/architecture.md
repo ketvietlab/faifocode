@@ -543,6 +543,18 @@ It hides sidebar/details, restores prior geometry on exit and expands when openi
 a file detail. This is distinct from the provider context-token compactWindow in
 ADR 0021 and from Atlas Builder's restricted compactMode.
 
+On macOS (Qt 6.9 or later) the Pro window has no title bar, as in the Qt mock:
+`Qt::ExpandedClientAreaHint`, with `ui/MacTitleBar.mm` centring the window buttons in a
+44-point band at the top left and putting them back whenever AppKit lays them out again.
+`ui/TitleBand` is that band: the top of the sidebar, and, with the sidebar hidden, a band
+over every screen but the conversation, whose header takes its place
+(`AgentWorkspaceView.titleBand`). Dragging a band's or the header's empty space moves the
+window; a double-click does the System Settings title bar action. The sidebar toggle sits
+after the window buttons (at the top left elsewhere) in whichever of them shows, so it
+stays put; View > Hide Sidebar and ⌃⌘S do the same (`MainWindowChrome.cpp`, remembered
+as `sidebar/open`). The compact window and distraction-free mode hide the sidebar without
+a toggle; the compact header then starts after the window buttons.
+
 Worktree and Connections presentation consumes kit buttons, inputs/selects,
 status badges and palette/profile values. The execution picker retains its
 paginated QListWidget model and paints visible rows from treeItemRecipe; search,

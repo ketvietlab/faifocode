@@ -27,6 +27,7 @@
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
 
+#include "FaifoIcons.h"
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -438,6 +439,12 @@ void MainWindow::createActions() {
     });
 
     auto* viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
+    // ⌃⌘S on macOS, as in the system's sidebar apps (Qt's Meta is the Control key there).
+    sidebarAction_ = viewMenu->addAction(faifo::Icons::icon(u"panel-left"), tr("Hide Sidebar"));
+    sidebarAction_->setObjectName(QStringLiteral("toggleSidebarAction"));
+    sidebarAction_->setShortcut(QKeySequence(Qt::MetaModifier | Qt::ControlModifier | Qt::Key_S));
+    connect(sidebarAction_, &QAction::triggered, this, [this] { setSidebarOpen(!sidebarOpen_); });
+    viewMenu->addSeparator();
     explorerAction_ = viewMenu->addAction(QStringLiteral("Explorer"));
     explorerAction_->setCheckable(true);
     explorerAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+B")));

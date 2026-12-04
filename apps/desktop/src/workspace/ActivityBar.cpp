@@ -3,6 +3,7 @@
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/SymbolIcon.h"
+#include "ui/TitleBand.h"
 #include <QApplication>
 
 #include "FaifoAvatar.h"
@@ -144,12 +145,18 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     chrome_geometry::margins(layout, 6, 0, 4, 0);
     chrome_geometry::spacing(layout, 0);
 
+    // The mock's top band: the window buttons (when the window has no title bar) and the
+    // sidebar toggle on the left, above the brand.
+    titleBand_ = new TitleBand(TitleBand::Surface::Clear, this);
+    titleBand_->setObjectName(QStringLiteral("sidebarTitleBand"));
+    layout->addWidget(titleBand_);
+
     auto* brand = new QWidget(this);
     brand->setObjectName(QStringLiteral("productBrand"));
     brand->setProperty("kvRole", QStringLiteral("productBrand"));
-    chrome_geometry::fixedHeight(brand, 54); // the mock: 16 above the 24 px mark, 14 below
+    chrome_geometry::fixedHeight(brand, 42); // the mock: 4 above the 24 px mark, 14 below
     auto* brandLayout = new QHBoxLayout(brand);
-    chrome_geometry::margins(brandLayout, 4, 0, 2, 0);
+    chrome_geometry::margins(brandLayout, 4, 4, 2, 14);
     chrome_geometry::spacing(brandLayout, 6);
     // The approved ketPlus Pro lockup at the mock sidebar's 17 px wordmark; it follows the
     // theme and the interface zoom itself.

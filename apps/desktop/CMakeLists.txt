@@ -1,6 +1,9 @@
 set(ketplus_pairing_qr_source src/remote/PairingQrCode.cpp)
+set(ketplus_title_bar_source src/ui/MacTitleBarStub.cpp)
 if(APPLE)
     set(ketplus_pairing_qr_source src/remote/PairingQrCode.mm)
+    set(ketplus_title_bar_source src/ui/MacTitleBar.mm)
+    set_source_files_properties(src/ui/MacTitleBar.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 
 add_library(ketplus_desktop_support STATIC
@@ -30,6 +33,10 @@ add_library(ketplus_desktop_support STATIC
     src/machine/MachineWorkspaceView.h
     src/remote/PairingQrCode.h
     ${ketplus_pairing_qr_source}
+    ${ketplus_title_bar_source}
+    src/ui/MacTitleBar.h
+    src/ui/TitleBand.cpp
+    src/ui/TitleBand.h
     src/remote/RemoteControlView.cpp
     src/remote/RemoteControlView.h
     src/remote/AccountEntitlements.h
@@ -146,7 +153,7 @@ target_link_libraries(ketplus_desktop_support PUBLIC
     KetPlusCM::workspace
 )
 if(APPLE)
-    target_link_libraries(ketplus_desktop_support PUBLIC "-framework CoreImage")
+    target_link_libraries(ketplus_desktop_support PUBLIC "-framework CoreImage" "-framework AppKit")
 endif()
 target_include_directories(ketplus_desktop_support PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -205,6 +212,7 @@ add_library(ketplus_desktop_shell STATIC
     src/app/MainWindowStorage.cpp
     src/app/MainWindowAccount.cpp
     src/app/MainWindowCompact.cpp
+    src/app/MainWindowChrome.cpp
     src/app/MainWindowAgent.cpp
     src/app/MainWindowConversationActions.cpp
     src/app/ConversationMenu.cpp
