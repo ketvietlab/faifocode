@@ -158,6 +158,26 @@ Basic.ApplicationWindow {
     // Run by --smoke after a pointer dragged a conversation onto a team's folder.
     function prepareTeamDrag() { sidebar.foldTeamsExcept("release") }
     function teamDragPoints() { return sidebar.dragCheckPoints("9410", "release") }
+    // Run by --smoke at each zoom: the toggle clears the sidebar's switch, and with the
+    // sidebar hidden the header starts after it.
+    function sidebarChecks() {
+        const failures = []
+        const toggleRight = sidebarToggle.mapToItem(null, sidebarToggle.width, 0).x
+        const switcher = sidebar.destinationSwitch
+        if (switcher.mapToItem(null, 0, 0).x < toggleRight + FaifoTheme.px(4, FaifoTheme.zoom))
+            failures.push("the toggle overlaps the Agent Workspace | Connections switch")
+        const previous = app.screen
+        showScreen("workspace")
+        sidebarOpen = false
+        if (sidebar.visible || titleInset < toggleRight)
+            failures.push("hiding the sidebar left it in place")
+        if (workspace.headerStart < titleInset)
+            failures.push("the conversation header starts under the toggle")
+        sidebarOpen = true
+        showScreen(previous)
+        for (const failure of failures)
+            console.warn("QML sidebar check failed: " + failure + " (zoom " + FaifoTheme.zoom + ")")
+    }
     function brandChecks() {
         const brand = sidebar.brandLockup
         if (brand.x < 0 || brand.x + brand.width > sidebar.width || brand.height < brand.implicitHeight)
@@ -180,6 +200,15 @@ Basic.ApplicationWindow {
     }
     function teamOf(number) { return teamList.find(t => t.members.some(m => m.number === number)) || null }
     property bool compact: false
+    // The sidebar shows or hides from its toggle at the top left, after the window buttons,
+    // which stays in place either way (View > Hide Sidebar, ⌃⌘S).
+    property bool sidebarOpen: true
+    readonly property real titleBandHeight: Math.max(Mock.titleBand, FaifoTheme.px(44, FaifoTheme.zoom))
+    // Where what sits at the top left ends when the sidebar is hidden (the window buttons and
+    // the toggle): the conversation header and the band over other screens start after it.
+    readonly property real titleInset: sidebar.visible ? 0
+        : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width
+        : Mock.windowButtonsRight
     // Below 1600 points the sidebars give up 15% to the content; from 1600 the conversation
     // beside Editor and Git takes 20% more (WorkspaceScreen.preferredChat).
     readonly property bool wide: width >= 1600
@@ -569,6 +598,8 @@ Basic.ApplicationWindow {
             Qt.callLater(() => viewMenu.open())
         else if (Mock.initialPanel === "schedule-editor")
             Qt.callLater(() => schedules.showState("edit"))
+        else if (Mock.initialPanel === "sidebar-hidden")
+            sidebarOpen = false
         else if (Mock.initialPanel === "rename")
             Qt.callLater(() => renameDialog.open())
         else if (Mock.initialPanel === "delete")
@@ -597,6 +628,12 @@ Basic.ApplicationWindow {
         onActivated: app.setCompact(!app.compact)
     }
     Shortcut {
+        // ⌃⌘S on macOS, as the system's sidebar apps.
+        sequences: ["Ctrl+Meta+S"]
+        enabled: sidebarToggle.visible
+        onActivated: app.sidebarOpen = !app.sidebarOpen
+    }
+    Shortcut {
         sequence: "Ctrl+,"
         onActivated: app.showScreen("settings")
     }
@@ -609,6 +646,14 @@ Basic.ApplicationWindow {
         FaifoMenu {
             id: viewMenu
             title: "View"
+            FaifoMenuItem {
+                text: app.sidebarOpen ? "Hide Sidebar" : "Show Sidebar"
+                shortcut: "⌃⌘S"
+                iconName: "panel-left"
+                enabled: sidebarToggle.visible
+                onTriggered: app.sidebarOpen = !app.sidebarOpen
+            }
+            FaifoMenuSeparator {}
             FaifoMenuItem { text: "Agent Workspace"; onTriggered: app.showScreen("workspace") }
             // The conversation's views; Files & Editor and Source Control are gone from the sidebar.
             FaifoMenuItem { text: "Git View"; onTriggered: app.openView("git") }
@@ -628,9 +673,11 @@ Basic.ApplicationWindow {
         Sidebar {
             id: sidebar
             Layout.fillHeight: true
-            // 283 less 15%; below the 1600 breakpoint, 15% less again (204).
-            Layout.preferredWidth: FaifoTheme.px(app.wide ? 240 : 204, FaifoTheme.zoom)
-            visible: app.screen !== "mobile-picker" && !app.compact
+            // 283 less 15%; below the 1600 breakpoint, 15% less again (204). Never so narrow
+            // that its switch runs under the toggle.
+            Layout.preferredWidth: Math.max(FaifoTheme.px(app.wide ? 240 : 204, FaifoTheme.zoom),
+                                            sidebar.bandWidthAfter(sidebarToggle.x + sidebarToggle.width))
+            visible: app.sidebarOpen && app.screen !== "mobile-picker" && !app.compact
             window: app
         }
 
@@ -641,22 +688,61 @@ Basic.ApplicationWindow {
             color: FaifoTheme.t.sidebarBorder
         }
 
-        StackLayout {
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: ["workspace", "editor", "changes", "connections", "settings",
-                           "atlas", "mobile-picker", "teams", "brand"].indexOf(app.screen)
+            spacing: 0
 
-            WorkspaceScreen { id: workspace; window: app; toastCoordinateSpace: toast.parent }
-            EditorScreen { window: app }
-            SourceControlScreen { window: app }
-            ConnectionsScreen { id: connections; window: app }
-            SettingsScreen { window: app }
-            AtlasBuilderScreen { id: atlas; window: app }
-            MobilePickerScreen { window: app }
-            TeamsScreen { id: teams; window: app }
-            BrandScreen { }
+            // With the sidebar hidden, a band over the screens other than the conversation (whose
+            // header is the title bar) keeps their tops clear of the window buttons and toggle.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: app.titleBandHeight
+                visible: !sidebar.visible && sidebarToggle.visible && app.screen !== "workspace"
+                color: FaifoTheme.t.pageBg
+
+                TitleBarArea { anchors.fill: parent }
+
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: FaifoTheme.t.panelBorder
+                }
+            }
+
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: ["workspace", "editor", "changes", "connections", "settings",
+                               "atlas", "mobile-picker", "teams", "brand"].indexOf(app.screen)
+
+                WorkspaceScreen { id: workspace; window: app; toastCoordinateSpace: toast.parent }
+                EditorScreen { window: app }
+                SourceControlScreen { window: app }
+                ConnectionsScreen { id: connections; window: app }
+                SettingsScreen { window: app }
+                AtlasBuilderScreen { id: atlas; window: app }
+                MobilePickerScreen { window: app }
+                TeamsScreen { id: teams; window: app }
+                BrandScreen { }
+            }
         }
+    }
+
+    // The sidebar toggle, after the window buttons in the top band (Mock.titleBand), or at the
+    // top left without them. It stays put when the sidebar hides, as the system's sidebar
+    // apps keep theirs.
+    FaifoIconButton {
+        id: sidebarToggle
+        objectName: "sidebarToggle"
+        x: Mock.windowButtonsRight > 0 ? Mock.windowButtonsRight + FaifoTheme.px(10, FaifoTheme.zoom)
+                                       : FaifoTheme.px(8, FaifoTheme.zoom)
+        y: Math.round((app.titleBandHeight - height) / 2)
+        visible: app.screen !== "mobile-picker" && !app.compact
+        iconName: "panel-left"
+        text: app.sidebarOpen ? "Hide sidebar" : "Show sidebar"
+        onClicked: app.sidebarOpen = !app.sidebarOpen
     }
 
     FaifoCommandPalette {

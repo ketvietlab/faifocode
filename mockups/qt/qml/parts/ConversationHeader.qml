@@ -55,6 +55,11 @@ Rectangle {
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
+    // With the sidebar hidden, the window buttons and the sidebar toggle sit over the
+    // header's left (Main.titleInset); its content starts after them.
+    readonly property real inset: window && window.titleInset ? window.titleInset : 0
+    readonly property real start: inset > 0 ? inset + px(8) : px(10)
+
     implicitHeight: px(44)
     color: FaifoTheme.t.pageBg
 
@@ -76,7 +81,7 @@ Rectangle {
     readonly property real gap: px(8)
     // The view switch leads the header at a fixed place, so switching views never moves it.
     readonly property real switchRoom: viewSwitch.visible ? viewSwitch.implicitWidth + px(12) : 0
-    readonly property real room: width - px(16) - switchRoom - actions.width - px(10) - px(24)
+    readonly property real room: width - start - px(6) - switchRoom - actions.width - px(10) - px(24)
     readonly property real minimumTitle: px(80)
     // Measured from the buttons, not the row, so hiding the global pair cannot feed back.
     readonly property int iconActions: 2 + (window.compact ? 0 : 1) + 3
@@ -84,7 +89,7 @@ Rectangle {
         + (planButton.visible ? planButton.implicitWidth + actions.spacing : 0)
         + (iconActions - 1) * actions.spacing
     readonly property bool globalActions: window.compact
-        || width - px(16) - switchRoom - fullActionsWidth - px(10) - px(24) >= compactWorktreeProbe.implicitWidth
+        || width - start - px(6) - switchRoom - fullActionsWidth - px(10) - px(24) >= compactWorktreeProbe.implicitWidth
            + minimumTitle + compactReviewerProbe.implicitWidth + 2 * gap
     readonly property bool fullWorktree: numberLabel.implicitWidth + worktreeProbe.implicitWidth
                                          + minimumTitle + compactReviewerProbe.implicitWidth + 3 * gap <= room
@@ -130,7 +135,7 @@ Rectangle {
     FaifoSegmentedControl {
         id: viewSwitch
         visible: !header.window.compact
-        x: header.px(10)
+        x: header.start
         anchors.verticalCenter: parent.verticalCenter
         options: ["Git", "Editor", "Chat"]
         currentIndex: header.viewModes.indexOf(header.viewMode)
@@ -143,7 +148,7 @@ Rectangle {
     }
 
     Row {
-        x: header.px(16) + header.switchRoom
+        x: header.start + header.px(6) + header.switchRoom
         anchors.verticalCenter: parent.verticalCenter
         spacing: header.gap
 

@@ -5,6 +5,8 @@
 
 void placeMacWindowButtons(QWindow*, double) {}
 
+double macWindowButtonsRight() { return 0; }
+
 void titleBarDoubleClicked(QWindow* window) {
     if (!window)
         return;

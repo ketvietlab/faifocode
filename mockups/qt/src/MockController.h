@@ -22,6 +22,7 @@ class MockController final : public QObject {
     Q_PROPERTY(QString chrome MEMBER chrome CONSTANT)
     Q_PROPERTY(int windowFlags MEMBER windowFlags CONSTANT)
     Q_PROPERTY(qreal titleBand MEMBER titleBand CONSTANT)
+    Q_PROPERTY(qreal windowButtonsRight MEMBER windowButtonsRight CONSTANT)
 
   public:
     explicit MockController(QObject* parent = nullptr);
@@ -57,6 +58,8 @@ class MockController final : public QObject {
     // top band, titleBand points tall, holds the window buttons. 0 keeps the system title bar.
     int windowFlags = Qt::Window;
     qreal titleBand = 0;
+    // Where the window buttons in that band end, in points from the left; 0 without the band.
+    qreal windowButtonsRight = 0;
 
   signals:
     void appearanceChanged();
