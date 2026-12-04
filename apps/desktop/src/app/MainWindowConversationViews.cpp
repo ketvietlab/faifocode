@@ -5,6 +5,7 @@
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
+#include "ui/TitleBand.h"
 #include "workspace/ExplorerPanel.h"
 
 #include <QAction>
