@@ -74,6 +74,8 @@ class VsCodeImportTest : public QObject {
         QVERIFY(s.syntax["comment"].italic.value());
         QCOMPARE(s.syntax["number"].fg.value(), QColor("#EEAA77"));
         QCOMPARE(s.syntax["operator"].fg.value(), QColor("#887766"));
+        // storage.type and storage.modifier declare; they no longer recolour types or keywords.
+        QCOMPARE(s.syntax["declaration"].fg.value(), QColor("#55CCEE"));
         const auto semantic = s.metadata["vscodeSemanticTokenColors"].toObject();
         QCOMPARE(semantic["variable.readonly"].toString(), QStringLiteral("#00FF00"));
         QVERIFY(semantic.contains("function"));

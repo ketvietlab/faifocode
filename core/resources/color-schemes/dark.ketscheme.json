@@ -78,6 +78,12 @@
       "italic": false,
       "underline": false
     },
+    "declaration": {
+      "fg": "#B389E8",
+      "bold": false,
+      "italic": false,
+      "underline": false
+    },
     "string": {
       "fg": "#3FC98A",
       "bold": false,

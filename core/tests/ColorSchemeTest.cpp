@@ -138,6 +138,30 @@ class ColorSchemeTest : public QObject {
         for (int i = 0; i < 16; ++i)
             QVERIFY(resolved.terminal.value(QStringLiteral("ansi%1").arg(i)).isValid());
     }
+    void declarationFollowsKeywordUntilStyled() {
+        const auto builtin = builtinColorScheme(SchemeKind::Dark);
+        QVERIFY(builtin.syntax.value("declaration") != builtin.syntax.value("keyword"));
+        // A scheme that styles neither role inherits both from its base.
+        auto scheme = ColorSchemeReader::read(sparse()).scheme;
+        QCOMPARE(resolveColorScheme(scheme).syntax.value("declaration"),
+                 builtin.syntax.value("declaration"));
+        // A scheme that predates the role shows declarations in its keyword style.
+        scheme.syntax["keyword"] = {QColor(1, 2, 3), true, false, false};
+        auto resolved = resolveColorScheme(scheme);
+        QCOMPARE(resolved.syntax.value("declaration"), resolved.syntax.value("keyword"));
+        QVERIFY(!scheme.syntax.contains("declaration"));
+        // An authored declaration style wins over the keyword fallback.
+        scheme.syntax["declaration"] = {QColor(4, 5, 6), std::nullopt, true, std::nullopt};
+        resolved = resolveColorScheme(scheme);
+        QCOMPARE(resolved.syntax.value("declaration").fg, std::optional<QColor>(QColor(4, 5, 6)));
+        QCOMPARE(resolved.syntax.value("declaration").italic, std::optional<bool>(true));
+        QCOMPARE(resolved.syntax.value("declaration").bold,
+                 builtin.syntax.value("declaration").bold);
+        const auto written = ColorSchemeReader::read(ColorSchemeWriter::write(scheme));
+        QVERIFY(written.ok());
+        QVERIFY(written.diagnostics.isEmpty());
+        QCOMPARE(written.scheme.syntax.value("declaration"), scheme.syntax.value("declaration"));
+    }
     void highContrastKeepsBaseBrightness() {
         auto scheme = ColorSchemeReader::read(sparse()).scheme;
         QVERIFY(colorSchemePalette(scheme).dark);

@@ -356,6 +356,12 @@ ColorScheme resolveColorScheme(const ColorScheme& scheme) {
         if (it->underline)
             style.underline = it->underline;
     }
+    // Schemes written before the declaration role keep their look: declarations
+    // follow the scheme's own keyword style unless it styles them itself.
+    if (scheme.syntax.contains(QStringLiteral("keyword")) &&
+        !scheme.syntax.contains(QStringLiteral("declaration")))
+        resolved.syntax.insert(QStringLiteral("declaration"),
+                               resolved.syntax.value(QStringLiteral("keyword")));
     return resolved;
 }
 ThemePalette colorSchemePalette(const ColorScheme& scheme) {
