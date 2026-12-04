@@ -174,6 +174,9 @@ Item {
     readonly property real halfWidth: Math.floor((width - 1) / 2)
     readonly property bool paneVisible: editorView || (detailsOpen && !sideChat)
 
+    // Where the header's own content starts, for --smoke's sidebar check.
+    readonly property real headerStart: conversationHeader.start
+
     ConversationHeader {
         id: conversationHeader
         width: screen.sideChat ? screen.width : chatColumn.width

@@ -12,6 +12,7 @@ import KetPlusMock.Native
 Rectangle {
     id: sidebar
     property alias brandLockup: brand
+    property alias destinationSwitch: destinations
 
     required property var window
     property var expanded: ({})
@@ -24,6 +25,9 @@ Rectangle {
     readonly property real inset: FaifoTheme.px(6, FaifoTheme.zoom)
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
+    // The width the top band needs when what sits over its left (the window buttons and the
+    // sidebar toggle) ends at `left`: the switch keeps its margin and a gap from it.
+    function bandWidthAfter(left) { return left + px(8) + destinations.implicitWidth + px(10) }
 
     // `--open=repo-menu|team-menu|row-menu` opens a sidebar menu for review captures.
     function developersOf(team) { return team.members.filter(m => m.role === "developer").length }
@@ -141,8 +145,8 @@ Rectangle {
         spacing: 0
 
         // The window has no title bar (Mock.titleBand): the band holds the macOS window
-        // buttons on the left, moves the window when dragged, and switches between Agent
-        // Workspace and Connections on the right.
+        // buttons and the sidebar toggle (Main) on the left, moves the window when dragged,
+        // and switches between Agent Workspace and Connections on the right.
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.max(Mock.titleBand, sidebar.px(44))

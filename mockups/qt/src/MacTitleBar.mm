@@ -24,6 +24,7 @@ NSView* titlebarContainer(NSWindow* window) {
 }
 
 constexpr CGFloat kButtonsLeft = 20;
+constexpr CGFloat kButtonsGap = 8;
 
 // Whether the close button sits where place() puts it, in window coordinates.
 bool placed(NSWindow* window, CGFloat bandHeight) {
@@ -60,7 +61,7 @@ void place(NSWindow* window, CGFloat bandHeight) {
         const NSPoint center =
             [button.superview convertPoint:NSMakePoint(x + size.width / 2, centerY) fromView:nil];
         [button setFrameOrigin:NSMakePoint(center.x - size.width / 2, center.y - size.height / 2)];
-        x += size.width + 8;
+        x += size.width + kButtonsGap;
     }
 }
 
@@ -82,6 +83,15 @@ void report(NSWindow* window, const char* when) {
 }
 
 } // namespace
+
+double macWindowButtonsRight() {
+    const NSWindowStyleMask mask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                                   NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable;
+    CGFloat x = kButtonsLeft;
+    for (NSWindowButton kind : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton})
+        x += [NSWindow standardWindowButton:kind forStyleMask:mask].frame.size.width + kButtonsGap;
+    return x - kButtonsGap;
+}
 
 void placeMacWindowButtons(QWindow* qwindow, double bandHeight) {
     NSView* view = reinterpret_cast<NSView*>(qwindow->winId());

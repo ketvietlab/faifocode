@@ -180,6 +180,7 @@ int main(int argc, char* argv[]) {
         controller.windowFlags =
             Qt::Window | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint;
         controller.titleBand = 44; // The conversation header height at zoom 1.
+        controller.windowButtonsRight = macWindowButtonsRight();
     }
 #endif
     qmlRegisterSingletonInstance("KetPlusMock.Native", 1, 0, "Mock", &controller);
@@ -347,6 +348,8 @@ int main(int argc, char* argv[]) {
                     faifo::Appearance::instance().setZoom(scale);
                     QTest::qWait(100);
                     QMetaObject::invokeMethod(window, "brandChecks");
+                    if (window->metaObject()->indexOfMethod("sidebarChecks()") >= 0)
+                        QMetaObject::invokeMethod(window, "sidebarChecks");
                 }
             }
         }
