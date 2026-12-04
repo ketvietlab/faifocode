@@ -241,7 +241,10 @@ The following gaps exist in the current tree and packaging configuration:
   makes them directly accessible from the running application.
 - The referenced libvterm repository is archived. This does not change its MIT
   license, but upgrades and security maintenance need an explicit upstream or
-  maintained fork.
+  maintained fork. KetPlus compiles a copy of its `src/screen.c` with a
+  one-character fix to the reflow cursor check, the same one Neovim's copy
+  carries, so that a reflowing resize cannot abort the process
+  (`core/cmake/Dependencies.cmake`).
 - No release SBOM or automated license-policy check is currently generated.
 
 ## Required distribution files

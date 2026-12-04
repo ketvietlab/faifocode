@@ -52,13 +52,39 @@ endif()
 
 FetchContent_MakeAvailable(scintilla ketplus_syntax libvterm faifoqt)
 
+# libvterm aborts the process when a reflowing resize pushes the cursor's wrapped line off the
+# top of the screen with the cursor on that line's last row: the check that places the cursor at
+# the top excludes the last row, so no position is found and resize_buffer() calls abort(). A
+# terminal shrunk to a few rows under a long prompt hits it. Neovim's copy of libvterm includes
+# the last row (src/nvim/vterm/screen.c); upstream is archived, so compile a copy with that
+# fix. The pinned upstream file stays untouched in the shared dependency cache.
+file(READ "${libvterm_SOURCE_DIR}/src/screen.c" libvterm_screen)
+set(libvterm_reflow_cursor_upstream
+    "if(old_row_start <= old_cursor.row && old_cursor.row < old_row_end) {")
+set(libvterm_reflow_cursor_fixed
+    "if(old_row_start <= old_cursor.row && old_cursor.row <= old_row_end) { /* KetPlus: last row too (core/cmake/Dependencies.cmake) */")
+string(FIND "${libvterm_screen}" "${libvterm_reflow_cursor_upstream}" libvterm_reflow_cursor_at)
+if(libvterm_reflow_cursor_at EQUAL -1)
+    message(FATAL_ERROR "libvterm's reflow cursor check changed; review the resize abort fix")
+endif()
+string(REPLACE "${libvterm_reflow_cursor_upstream}" "${libvterm_reflow_cursor_fixed}"
+               libvterm_screen "${libvterm_screen}")
+set(libvterm_screen_copy "${CMAKE_CURRENT_BINARY_DIR}/libvterm/screen.c")
+if(EXISTS "${libvterm_screen_copy}")
+    file(READ "${libvterm_screen_copy}" libvterm_screen_written)
+endif()
+if(NOT libvterm_screen_written STREQUAL libvterm_screen)
+    file(WRITE "${libvterm_screen_copy}" "${libvterm_screen}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${libvterm_SOURCE_DIR}/src/screen.c")
+
 add_library(ketplus_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/encoding.c"
     "${libvterm_SOURCE_DIR}/src/keyboard.c"
     "${libvterm_SOURCE_DIR}/src/mouse.c"
     "${libvterm_SOURCE_DIR}/src/parser.c"
     "${libvterm_SOURCE_DIR}/src/pen.c"
-    "${libvterm_SOURCE_DIR}/src/screen.c"
+    "${libvterm_screen_copy}"
     "${libvterm_SOURCE_DIR}/src/state.c"
     "${libvterm_SOURCE_DIR}/src/unicode.c"
     "${libvterm_SOURCE_DIR}/src/vterm.c"
