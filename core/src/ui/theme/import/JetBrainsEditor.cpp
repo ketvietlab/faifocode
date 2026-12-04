@@ -2,7 +2,7 @@
 #include "JetBrainsMapping.h"
 
 namespace ketplus::jetbrains_detail {
-using ket::theme::io::XmlNode;
+using faifo::theme::io::XmlNode;
 namespace {
 QString optionName(const XmlNode& node) { return node.attributes.value(QStringLiteral("name")); }
 const SyntaxMapping* syntaxMapping(const QString& name) {
@@ -144,9 +144,9 @@ void attribute(JetBrainsImportedScheme& output, const XmlNode& node, const QStri
 }
 } // namespace
 bool parseEditor(const QByteArray& bytes, const QString& path, JetBrainsImportedScheme& output) {
-    ket::theme::io::Error ioError;
+    faifo::theme::io::Error ioError;
     XmlNode root;
-    if (!ket::theme::io::parseXml(bytes, &root, &ioError)) {
+    if (!faifo::theme::io::parseXml(bytes, &root, &ioError)) {
         error(output.report, path,
               QStringLiteral("%1 (line %2, column %3)")
                   .arg(ioError.message)

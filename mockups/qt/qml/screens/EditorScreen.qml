@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
@@ -24,7 +24,7 @@ Item {
     property string current: "TrailList.qml"
     property int cursorLine: 8
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     readonly property var sources: ({
         "TrailList.qml": Fixtures.trailList,
@@ -80,15 +80,15 @@ Item {
     readonly property var lines: source.replace(/\n$/, "").split("\n")
 
     // Code lines coloured by the kit's syntax highlighter (Két tokens), as code blocks are.
-    readonly property var highlighted: markdown ? [] : KetTheme.highlightedLines(
-        source.replace(/\n$/, ""), current.split(".").pop(), KetTheme.dark)
+    readonly property var highlighted: markdown ? [] : FaifoTheme.highlightedLines(
+        source.replace(/\n$/, ""), current.split(".").pop(), FaifoTheme.dark)
 
     // Markdown source: headings in the accent, the rest plain (URLs are not comments).
     function highlight(line, index) {
         if (!markdown)
             return highlighted[index] || ""
         const escape = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/ /g, "&nbsp;")
-        return /^#{1,6} /.test(line) ? "<font color='" + KetTheme.t.accentText + "'>" + escape(line) + "</font>"
+        return /^#{1,6} /.test(line) ? "<font color='" + FaifoTheme.t.accentText + "'>" + escape(line) + "</font>"
                                      : escape(line)
     }
 
@@ -119,12 +119,12 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 0
-                    KetTabBar {
+                    FaifoTabBar {
                         Layout.fillWidth: true
                         currentIndex: screen.tabs.indexOf(screen.current)
                         Repeater {
                             model: screen.tabs
-                            KetTabButton {
+                            FaifoTabButton {
                                 required property string modelData
                                 text: modelData
                                 iconName: modelData.endsWith(".md") ? "file-text" : "file-code"
@@ -141,13 +141,13 @@ Item {
                     }
                     // The strip's own fill and rule, so overflowing tabs pass beneath the button.
                     Rectangle {
-                        readonly property var strip: KetTheme.tabBarRecipe(KetTheme.dark, KetTheme.zoom)
+                        readonly property var strip: FaifoTheme.tabBarRecipe(FaifoTheme.dark, FaifoTheme.zoom)
                         implicitHeight: strip.height
                         implicitWidth: terminalButton.implicitWidth + screen.px(8)
                         color: strip.background
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: parent.strip.border }
                         Rectangle { width: 1; height: parent.height - 1; color: parent.strip.border }
-                        KetIconButton {
+                        FaifoIconButton {
                             id: terminalButton
                             anchors.centerIn: parent
                             iconName: "terminal"
@@ -157,22 +157,22 @@ Item {
                     }
                 }
 
-                KetBreadcrumb {
+                FaifoBreadcrumb {
                     Layout.fillWidth: true
                     visible: screen.current !== ""
                     path: screen.markdown ? ["docs", screen.current]
                           : ["src", "trails", screen.current]
-                    KetButton {
+                    FaifoButton {
                         visible: !screen.current.endsWith(".md")
                         text: "View diff"
                         iconName: "compare"
-                        variant: KetTheme.ButtonVariant.Ghost
-                        controlSize: KetTheme.ControlSize.Small
+                        variant: FaifoTheme.ButtonVariant.Ghost
+                        controlSize: FaifoTheme.ControlSize.Small
                         onClicked: screen.window.showScreen("changes")
                     }
                 }
 
-                KetEmptyState {
+                FaifoEmptyState {
                     visible: screen.current === ""
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -203,14 +203,14 @@ Item {
                             required property int index
                             width: code.width
                             height: screen.px(24.6)
-                            color: index + 1 === screen.cursorLine ? KetTheme.t.accentSubtle : "transparent"
+                            color: index + 1 === screen.cursorLine ? FaifoTheme.t.accentSubtle : "transparent"
                             Text {
                                 width: screen.px(48)
                                 anchors.verticalCenter: parent.verticalCenter
                                 horizontalAlignment: Text.AlignRight
                                 text: index + 1
-                                color: index + 1 === screen.cursorLine ? KetTheme.t.textSecondary : KetTheme.t.textMuted
-                                font.family: KetTheme.monoFontFamily
+                                color: index + 1 === screen.cursorLine ? FaifoTheme.t.textSecondary : FaifoTheme.t.textMuted
+                                font.family: FaifoTheme.monoFontFamily
                                 font.pixelSize: screen.px(14)
                             }
                             Text {
@@ -218,8 +218,8 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 textFormat: Text.StyledText
                                 text: screen.highlight(modelData, index)
-                                color: KetTheme.t.textMain
-                                font.family: KetTheme.monoFontFamily
+                                color: FaifoTheme.t.textMain
+                                font.family: FaifoTheme.monoFontFamily
                                 font.pixelSize: screen.px(14)
                             }
                             TapHandler { onTapped: screen.cursorLine = index + 1 }
@@ -256,9 +256,9 @@ Item {
                         width: modeSwitch.implicitWidth + screen.px(8)
                         height: modeSwitch.implicitHeight + screen.px(8)
                         radius: screen.px(10)
-                        color: KetTheme.t.panelBg
-                        border.color: KetTheme.t.panelBorder
-                        KetSegmentedControl {
+                        color: FaifoTheme.t.panelBg
+                        border.color: FaifoTheme.t.panelBorder
+                        FaifoSegmentedControl {
                             id: modeSwitch
                             anchors.centerIn: parent
                             options: ["Preview", "Source"]
@@ -277,42 +277,42 @@ Item {
                     onHideRequested: screen.window.editorTerminal = false
                 }
 
-                KetStatusBar {
+                FaifoStatusBar {
                     Layout.fillWidth: true
                     visible: screen.current !== "" && !screen.singleStatusBar
                     trailing: [
-                        KetStatusItem { text: "Ln " + screen.cursorLine + ", Col 34" },
-                        KetStatusItem { text: "Spaces: 4" },
-                        KetStatusItem { text: screen.current.endsWith(".md") ? "Markdown" : "QML" },
-                        KetStatusItem { text: "UTF-8" }
+                        FaifoStatusItem { text: "Ln " + screen.cursorLine + ", Col 34" },
+                        FaifoStatusItem { text: "Spaces: 4" },
+                        FaifoStatusItem { text: screen.current.endsWith(".md") ? "Markdown" : "QML" },
+                        FaifoStatusItem { text: "UTF-8" }
                     ]
                 }
             }
         }
 
-        KetStatusBar {
+        FaifoStatusBar {
             Layout.fillWidth: true
             visible: !screen.singleStatusBar
-            KetStatusItem { text: "Local workspace"; iconName: "success" }
+            FaifoStatusItem { text: "Local workspace"; iconName: "success" }
             trailing: [
-                KetStatusItem { text: "UTF-8" },
-                KetStatusItem { text: "LF" },
-                KetStatusItem { text: screen.productName }
+                FaifoStatusItem { text: "UTF-8" },
+                FaifoStatusItem { text: "LF" },
+                FaifoStatusItem { text: screen.productName }
             ]
         }
-        KetStatusBar {
+        FaifoStatusBar {
             Layout.fillWidth: true
             visible: screen.singleStatusBar
-            KetStatusItem { text: "develop"; iconName: "branch" }
+            FaifoStatusItem { text: "develop"; iconName: "branch" }
             trailing: [
-                KetStatusItem { text: "Ln " + screen.cursorLine + ", Col 34"; visible: screen.current !== "" },
-                KetStatusItem { text: "Spaces: 4"; visible: screen.current !== "" },
-                KetStatusItem {
+                FaifoStatusItem { text: "Ln " + screen.cursorLine + ", Col 34"; visible: screen.current !== "" },
+                FaifoStatusItem { text: "Spaces: 4"; visible: screen.current !== "" },
+                FaifoStatusItem {
                     text: screen.current.endsWith(".md") ? "Markdown" : "QML"
                     visible: screen.current !== ""
                 },
-                KetStatusItem { text: "UTF-8"; visible: screen.current !== "" },
-                KetStatusItem { text: "LF"; visible: screen.current !== "" }
+                FaifoStatusItem { text: "UTF-8"; visible: screen.current !== "" },
+                FaifoStatusItem { text: "LF"; visible: screen.current !== "" }
             ]
         }
     }

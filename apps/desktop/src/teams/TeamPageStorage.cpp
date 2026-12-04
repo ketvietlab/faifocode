@@ -1,14 +1,14 @@
 // ADR 0114 §10 (T-37): the team page's disk warning and its worktrees of done tasks. The daemon
 // measures; the page only shows it and offers each removal, which the user confirms.
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamWorktreeDialog.h"
 
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -67,8 +67,8 @@ void TeamPage::buildDiskBanner() {
     if (warning.title.isEmpty())
         return;
     auto* banner =
-        new ket::Banner(warning.stop ? ket::BannerTone::Danger : ket::BannerTone::Warning,
-                        warning.title, warning.message, column_);
+        new faifo::Banner(warning.stop ? faifo::BannerTone::Danger : faifo::BannerTone::Warning,
+                          warning.title, warning.message, column_);
     banner->setObjectName(QStringLiteral("teamDiskBanner"));
     layout_->addWidget(banner);
 }
@@ -91,9 +91,9 @@ void TeamPage::forgetStaleRemoval() {
 void TeamPage::buildRemovalSummary() {
     if (!removalOutcome_)
         return;
-    auto* summary = new ket::Banner(removalOutcome_->kept.isEmpty() ? ket::BannerTone::Info
-                                                                    : ket::BannerTone::Warning,
-                                    team_storage::summary(*removalOutcome_), {}, column_);
+    auto* summary = new faifo::Banner(removalOutcome_->kept.isEmpty() ? faifo::BannerTone::Info
+                                                                      : faifo::BannerTone::Warning,
+                                      team_storage::summary(*removalOutcome_), {}, column_);
     summary->setObjectName(QStringLiteral("teamDoneWorktreesSummary"));
     layout_->addWidget(summary);
 }
@@ -111,9 +111,9 @@ void TeamPage::buildDoneWorktrees(const QJsonObject& team) {
         return;
     }
     // T-62: every listed worktree through the same removal, after one confirmation.
-    auto* removeAll = new ket::Button(tr("Remove all…"), ket::ButtonVariant::Ghost, column_);
+    auto* removeAll = new faifo::Button(tr("Remove all…"), faifo::ButtonVariant::Ghost, column_);
     removeAll->setObjectName(QStringLiteral("teamDoneWorktreesRemoveAll"));
-    removeAll->setIcon(ket::Icons::icon(u"trash"));
+    removeAll->setIcon(faifo::Icons::icon(u"trash"));
     // T-23: not while the daemon cleans up, so a cleanup is never started twice.
     removeAll->setEnabled(!removingAll_ && !cleanupRuns());
     connect(removeAll, &QAbstractButton::clicked, this, [this, worktrees] {
@@ -203,9 +203,9 @@ void TeamPage::buildDoneWorktrees(const QJsonObject& team) {
         size->setObjectName(QStringLiteral("teamDoneWorktreeSize"));
         size->setTone(QStringLiteral("text-secondary"));
         line->addWidget(size);
-        auto* remove = new ket::Button(tr("Remove…"), ket::ButtonVariant::Ghost, row);
+        auto* remove = new faifo::Button(tr("Remove…"), faifo::ButtonVariant::Ghost, row);
         remove->setObjectName(QStringLiteral("teamDoneWorktreeRemove"));
-        remove->setIcon(ket::Icons::icon(u"trash"));
+        remove->setIcon(faifo::Icons::icon(u"trash"));
         remove->setAccessibleName(tr("Remove the worktree of %1…").arg(taskId));
         remove->setEnabled(!removingAll_);
         // T-23: a worktree the daemon holds for a cleanup is locked, in words and an icon.

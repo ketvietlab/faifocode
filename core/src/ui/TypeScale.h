@@ -1,6 +1,6 @@
 #pragma once
 
-#include "KetProfile.h"
+#include "FaifoProfile.h"
 #include "ui/InterfaceZoom.h"
 
 #include <QRegularExpression>
@@ -25,7 +25,7 @@ enum class TypeStep {
 
 struct TypeScale final {
     [[nodiscard]] static int designed(const TypeStep step) {
-        const auto& p = ket::Profile::current();
+        const auto& p = faifo::Profile::current();
         switch (step) {
         case TypeStep::Micro:
             return qRound(p.dayDividerPixels);

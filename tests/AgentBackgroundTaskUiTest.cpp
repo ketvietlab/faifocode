@@ -1,5 +1,5 @@
 #include "AgentWorkspaceViewTest.h"
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 
 #include <QDateTime>
@@ -261,9 +261,9 @@ void AgentWorkspaceViewTest::managedTaskStatesRender_data() {
 void AgentWorkspaceViewTest::managedTaskStatesRender() {
     QFETCH(bool, dark);
     QFETCH(int, width);
-    ket::Appearance::instance().setMode(dark ? ket::Appearance::Mode::Dark
-                                             : ket::Appearance::Mode::Light);
-    ket::Appearance::instance().setZoom(width == 390 ? 1.25 : 1.0);
+    faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                               : faifo::Appearance::Mode::Light);
+    faifo::Appearance::instance().setZoom(width == 390 ? 1.25 : 1.0);
     ketplus::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
@@ -362,9 +362,9 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
     QCOMPARE(findVisualItem(root, "backgroundTaskCard_queued"), focused.data());
     page.insert("loading", false);
     view.setBackgroundTaskState(page);
-    ket::Appearance::instance().setMode(dark ? ket::Appearance::Mode::Light
-                                             : ket::Appearance::Mode::Dark);
-    ket::Appearance::instance().setZoom(width == 390 ? 1.0 : 1.25);
+    faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Light
+                                               : faifo::Appearance::Mode::Dark);
+    faifo::Appearance::instance().setZoom(width == 390 ? 1.0 : 1.25);
     view.applyTheme(testPalette());
     QTRY_VERIFY(bar->mapToScene(QPointF(bar->width(), 0)).x() <= view.quickView()->width() + 1);
     QCOMPARE(view.backgroundTasks().size(), 24);

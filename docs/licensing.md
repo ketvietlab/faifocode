@@ -51,9 +51,9 @@ application.
 | libvterm | `v0.3.3`, commit `9d6d2112335080312ef8c36667fa717ded4f7daf` | Compiled statically | MIT | Include its copyright and license text |
 | miniz | 3.1.2, commit `77d0dce8627735138c51770d1799a1ef48f2117d` | Compiled statically for bounded ZIP theme reads; no executable or network transport | MIT | Ship `miniz-MIT.txt` complete with Lite and Pro |
 | KetPlus Syntax | commit `cb7435c1e9237ee32d3459a58917b0e84b8b6025` | Compiled statically; brings Lexilla as its submodule | MPL 2.0 | Ship the license text; publish source for any modified file |
-| KetQt | commit `cf3ac4e97b1db4566568887e02bdf681012373d5` (develop merge of PR #57) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified KetQt file |
-| Két Design System tokens | 0.1.44, inside KetQt | Compiled into KetQt | MIT | Include the copyright and license text |
-| Két Symbol | 0.12.0 SVGs, inside KetQt; `core/assets/brand/ketplus-terminal.svg` | Embedded in KetQt Qt resources; rendered into the Terminal app icon | CC BY 4.0 | Credit "Két Symbol © 2026 Két Việt, CC BY 4.0" and ship the license text |
+| FaifoQt | commit `cf3ac4e97b1db4566568887e02bdf681012373d5` (develop merge of PR #57) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
+| Két Design System tokens | 0.1.44, inside FaifoQt | Compiled into FaifoQt | MIT | Include the copyright and license text |
+| Két Symbol | 0.12.0 SVGs, inside FaifoQt; `core/assets/brand/ketplus-terminal.svg` | Embedded in FaifoQt Qt resources; rendered into the Terminal app icon | CC BY 4.0 | Credit "Két Symbol © 2026 Két Việt, CC BY 4.0" and ship the license text |
 | KÉT Sans | 1.1 official ZIP pinned by SHA-256 | Four unmodified hinted TTF faces fetched at build time and embedded in Qt resources of KétPlus, KétPlus Terminal and KétPlus Pro | SIL OFL 1.1, Reserved Font Names "KÉT" and "KET" | Ship the copyright and complete OFL text; a modified font must not use the reserved names |
 | KÉT Sans Mono | 0.10.4 Medium TTF in `core/assets/fonts` | Embedded in the same Qt resources | SIL OFL 1.1, Reserved Font Names "KÉT" and "KET" | As KÉT Sans; never use 0.10.3, which carries the old licence |
 | Két Design System | 0.1.44 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
@@ -260,7 +260,7 @@ licenses/
   libvterm-MIT.txt
   KET-Sans-OFL-1.1.txt
   KET-Sans-Mono-OFL-1.1.txt
-  KetQt-MPL-2.0.txt
+  FaifoQt-MPL-2.0.txt
   Ket-Design-System-MIT.txt
   Ket-Symbol-CC-BY-4.0.txt
 THIRD_PARTY_NOTICES.md

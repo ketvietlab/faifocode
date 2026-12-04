@@ -2,9 +2,9 @@
 // how many and their size; then each worktree goes through team.worktree.remove, the same
 // daemon path and guards as a single Remove, one after another. A refusal keeps its worktree
 // and its reason; the others are still removed.
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetDialog.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamWorktreeDialog.h"
@@ -46,14 +46,14 @@ QString team_storage::summary(const Outcome& outcome) {
                       : tr("Kept %1 with their reasons.").arg(kept));
 }
 
-ket::Dialog* teamWorktreeRemovalAll(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
-                                    const QJsonArray& entries, std::function<void()> started,
-                                    std::function<void(const team_storage::Outcome&)> finished) {
+faifo::Dialog* teamWorktreeRemovalAll(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
+                                      const QJsonArray& entries, std::function<void()> started,
+                                      std::function<void(const team_storage::Outcome&)> finished) {
     const qsizetype count = entries.size();
-    auto* dialog = new ket::Dialog(
+    auto* dialog = new faifo::Dialog(
         count == 1 ? tr("Remove 1 worktree?") : tr("Remove %1 worktrees?").arg(count), anchor);
     dialog->setObjectName(QStringLiteral("teamWorktreeAllDialog"));
-    QObject::connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new QWidget;
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -98,23 +98,23 @@ ket::Dialog* teamWorktreeRemovalAll(QWidget* anchor, TeamDirectory* teams, const
     how->setTone(QStringLiteral("text-muted"));
     how->setType(12);
     layout->addWidget(how);
-    auto* result = new ket::Banner(ket::BannerTone::Info, {}, {}, body);
+    auto* result = new faifo::Banner(faifo::BannerTone::Info, {}, {}, body);
     result->setObjectName(QStringLiteral("teamWorktreeAllResult"));
     result->hide();
     layout->addWidget(result);
     dialog->setBody(body);
     dialog->setCardWidth(500);
 
-    auto* cancel = dialog->addButton(tr("Cancel"), ket::ButtonVariant::Ghost);
+    auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
     cancel->setObjectName(QStringLiteral("teamWorktreeAllCancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
     auto* remove =
         dialog->addButton(count == 1 ? tr("Remove worktree") : tr("Remove %1 worktrees").arg(count),
-                          ket::ButtonVariant::Danger);
+                          faifo::ButtonVariant::Danger);
     remove->setObjectName(QStringLiteral("teamWorktreeAllRemove"));
 
     auto run = std::make_shared<Run>(Run{.teamId = teamId, .entries = entries});
-    const QPointer<ket::Dialog> alive(dialog);
+    const QPointer<faifo::Dialog> alive(dialog);
     // Shows the outcome in the dialog and hands it to the page, which keeps the reasons.
     const auto done = [=] {
         if (finished)
@@ -129,8 +129,8 @@ ket::Dialog* teamWorktreeRemovalAll(QWidget* anchor, TeamDirectory* teams, const
                 if (reasons->contains(taskId))
                     lines.append(QStringLiteral("%1: %2").arg(taskId, reasons->value(taskId)));
         }
-        result->setTone(run->outcome.kept.isEmpty() ? ket::BannerTone::Info
-                                                    : ket::BannerTone::Warning);
+        result->setTone(run->outcome.kept.isEmpty() ? faifo::BannerTone::Info
+                                                    : faifo::BannerTone::Warning);
         result->setTitle(team_storage::summary(run->outcome));
         result->setMessage(lines.join(QLatin1Char('\n')));
         result->show();
@@ -188,7 +188,7 @@ ket::Dialog* teamWorktreeRemovalAll(QWidget* anchor, TeamDirectory* teams, const
                         alive->accept();
                         return;
                     }
-                    result->setTone(ket::BannerTone::Danger);
+                    result->setTone(faifo::BannerTone::Danger);
                     result->setTitle(tr("Not removed"));
                     result->setMessage(error);
                     result->show();

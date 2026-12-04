@@ -1,7 +1,7 @@
 #include "app/theme/SchemeQuickPicker.h"
-#include "KetButton.h"
-#include "KetCommandPalette.h"
-#include "KetDialog.h"
+#include "FaifoButton.h"
+#include "FaifoCommandPalette.h"
+#include "FaifoDialog.h"
 #include "app/theme/SchemeLibrary.h"
 #include "ui/Theme.h"
 #include <QKeyEvent>
@@ -10,19 +10,19 @@
 
 namespace ketplus {
 SchemeQuickPicker::SchemeQuickPicker(ThemeManager& theme, QWidget* anchor, QString directory)
-    : QObject(anchor->window()), theme_(&theme), palette_(new ket::CommandPalette(anchor)),
+    : QObject(anchor->window()), theme_(&theme), palette_(new faifo::CommandPalette(anchor)),
       schemes_(ColorSchemeCatalog(std::move(directory)).list()), initial_(theme.schemeSelection()) {
     setObjectName(QStringLiteral("schemePickerController"));
     palette_->setObjectName(QStringLiteral("schemeQuickPicker"));
     palette_->setPlaceholderText(tr("Choose a color scheme"));
     palette_->setEmptyText(tr("No matching schemes"), tr("Search by name or source."));
     palette_->searchField()->installEventFilter(this);
-    connect(palette_, &ket::CommandPalette::queryChanged, this, &SchemeQuickPicker::filter);
-    connect(palette_, &ket::CommandPalette::activated, this,
-            [this](const ket::CommandItem& item) { activate(item.id); });
+    connect(palette_, &faifo::CommandPalette::queryChanged, this, &SchemeQuickPicker::filter);
+    connect(palette_, &faifo::CommandPalette::activated, this,
+            [this](const faifo::CommandItem& item) { activate(item.id); });
     // The kit closes before emitting activated. Defer cancellation until an
     // activation in the same event has had a chance to commit.
-    connect(palette_, &ket::CommandPalette::closed, this, [this] {
+    connect(palette_, &faifo::CommandPalette::closed, this, [this] {
         QMetaObject::invokeMethod(
             this,
             [this] {
@@ -42,7 +42,7 @@ SchemeQuickPicker::~SchemeQuickPicker() {
         theme_->cancelPreview();
     delete palette_.data();
 }
-ket::CommandPalette* SchemeQuickPicker::palette() const { return palette_; }
+faifo::CommandPalette* SchemeQuickPicker::palette() const { return palette_; }
 void SchemeQuickPicker::open() {
     filter({});
     palette_->open();
@@ -52,7 +52,7 @@ void SchemeQuickPicker::open() {
         palette_->setHighlightedIndex(int(index));
 }
 void SchemeQuickPicker::filter(const QString& query) {
-    ket::CommandGroup group{tr("Color schemes"), {}};
+    faifo::CommandGroup group{tr("Color schemes"), {}};
     filteredIds_.clear();
     for (const auto& scheme : schemes_) {
         const auto source = SchemeLibrary::sourceLabel(scheme);
@@ -102,14 +102,14 @@ void SchemeQuickPicker::activate(const QString& id) {
     committed_ = theme_->commitSchemePreview();
     if (!committed_) {
         auto* error =
-            new ket::Dialog(tr("Could not select color scheme"), palette_->parentWidget());
+            new faifo::Dialog(tr("Could not select color scheme"), palette_->parentWidget());
         auto* text = new QLabel(theme_->schemeError());
         text->setTextFormat(Qt::PlainText);
         text->setWordWrap(true);
         error->setBody(text);
-        auto* close = error->addButton(tr("OK"), ket::ButtonVariant::Primary);
-        connect(close, &QAbstractButton::clicked, error, &ket::Dialog::accept);
-        connect(error, &ket::Dialog::finished, error, &QObject::deleteLater);
+        auto* close = error->addButton(tr("OK"), faifo::ButtonVariant::Primary);
+        connect(close, &QAbstractButton::clicked, error, &faifo::Dialog::accept);
+        connect(error, &faifo::Dialog::finished, error, &QObject::deleteLater);
         error->open();
     }
 }

@@ -2,7 +2,7 @@
 // page reads and saves the daemon's value, refuses one out of range in words before anything
 // is sent and shows the daemon's own refusal. Run with QT_QPA_PLATFORM=offscreen.
 #include "app/SettingsTeamsPage.h"
-#include "KetTextField.h"
+#include "FaifoTextField.h"
 #include "app/SettingsDialog.h"
 #include "app/SettingsWorkspacePage.h"
 #include "ui/Theme.h"

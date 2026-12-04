@@ -6,11 +6,11 @@
 #include "ui/KetFonts.h"
 #include "ui/theme/ThemeSchemeController.h"
 
-#include "KetAppearance.h"
-#include "KetDialog.h"
-#include "KetProfile.h"
-#include "KetStyle.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoDialog.h"
+#include "FaifoProfile.h"
+#include "FaifoStyle.h"
+#include "FaifoTokens.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -57,14 +57,14 @@ void TerminalAppTest::initTestCase() {
     QSettings().clear();
     // The app's own setup (main.cpp), so the window is tested under the profile and style it
     // ships with.
-    ket::Profile::setCurrent(ket::Profile::ketPlus());
-    ket::Style::install(*qApp);
+    faifo::Profile::setCurrent(faifo::Profile::ketPlus());
+    faifo::Style::install(*qApp);
 }
 
 void TerminalAppTest::cleanup() {
     QSettings().clear();
-    ket::Appearance::instance().setZoom(1);
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+    faifo::Appearance::instance().setZoom(1);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
 }
 
 void TerminalAppTest::createsAndClosesTabs() {
@@ -113,7 +113,7 @@ void TerminalAppTest::drawsTheTabStripActions() {
 
 void TerminalAppTest::followsTheKitAppearance() {
     // The grid is drawn on page-bg and recolours when the kit appearance changes.
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     TerminalWindow window(QDir::tempPath());
     window.resize(640, 400);
     window.show();
@@ -122,10 +122,10 @@ void TerminalAppTest::followsTheKitAppearance() {
         const QImage image = view->viewport()->grab().toImage();
         return QColor(image.pixel(image.width() - 4, image.height() - 4));
     };
-    QTRY_COMPARE(background(), ket::Tokens::color(u"page-bg", ket::Theme::Light));
+    QTRY_COMPARE(background(), faifo::Tokens::color(u"page-bg", faifo::Theme::Light));
 
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
-    QTRY_COMPARE(background(), ket::Tokens::color(u"page-bg", ket::Theme::Dark));
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
+    QTRY_COMPARE(background(), faifo::Tokens::color(u"page-bg", faifo::Theme::Dark));
 }
 
 void TerminalAppTest::newTabsInheritAnUnsavedSchemePreview() {
@@ -165,17 +165,17 @@ void TerminalAppTest::savesAndRestoresTheAppearance() {
     }
     QCOMPARE(QSettings().value(QStringLiteral("appearance/theme")).toString(),
              QStringLiteral("dark"));
-    QCOMPARE(ket::Appearance::instance().mode(), ket::Appearance::Mode::Dark);
+    QCOMPARE(faifo::Appearance::instance().mode(), faifo::Appearance::Mode::Dark);
 
     // A value ThemeManager saved before the move to the kit still applies.
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     QSettings().setValue(QStringLiteral("appearance/theme"), QStringLiteral("light"));
     restoreTerminalAppearance();
-    QCOMPARE(ket::Appearance::instance().mode(), ket::Appearance::Mode::Light);
+    QCOMPARE(faifo::Appearance::instance().mode(), faifo::Appearance::Mode::Light);
 
     QSettings().setValue(QStringLiteral("appearance/theme"), QStringLiteral("sepia"));
     restoreTerminalAppearance();
-    QCOMPARE(ket::Appearance::instance().mode(), ket::Appearance::Mode::Light);
+    QCOMPARE(faifo::Appearance::instance().mode(), faifo::Appearance::Mode::Light);
 }
 
 void TerminalAppTest::interfaceZoomPersistsWithoutChangingTerminalText() {
@@ -184,11 +184,11 @@ void TerminalAppTest::interfaceZoomPersistsWithoutChangingTerminalText() {
     QVERIFY(zoom);
     const int textSize = window.currentTab()->view()->font().pixelSize();
     zoom->trigger();
-    QCOMPARE(ket::Appearance::instance().zoom(), 1.25);
+    QCOMPARE(faifo::Appearance::instance().zoom(), 1.25);
     QCOMPARE(window.currentTab()->view()->font().pixelSize(), textSize);
-    ket::Appearance::instance().setZoom(1);
+    faifo::Appearance::instance().setZoom(1);
     restoreTerminalAppearance();
-    QCOMPARE(ket::Appearance::instance().zoom(), 1.25);
+    QCOMPARE(faifo::Appearance::instance().zoom(), 1.25);
     QVERIFY(zoom->isChecked());
 }
 
@@ -237,7 +237,7 @@ void TerminalAppTest::aboutUsesTheKitDialog() {
     QString title;
     QString body;
     QTimer::singleShot(0, &window, [&] {
-        auto* dialog = window.findChild<ket::Dialog*>();
+        auto* dialog = window.findChild<faifo::Dialog*>();
         if (dialog == nullptr)
             return;
         title = dialog->title();

@@ -2,12 +2,12 @@
 #include "ui/InterfaceZoom.h"
 #include "ui/theme/ThemeSchemeController.h"
 
-#include "KetAppearance.h"
-#include "KetProfile.h"
-#include "KetRecipes.h"
-#include "KetStyle.h"
-#include "KetSyntax.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoProfile.h"
+#include "FaifoRecipes.h"
+#include "FaifoStyle.h"
+#include "FaifoSyntax.h"
+#include "FaifoTokens.h"
 
 #include <QApplication>
 #include <QColor>
@@ -28,10 +28,10 @@ namespace {
 
 // One Két DS token in a theme, opaque: a translucent token (dark borders) is composited
 // over the panel, so stylesheets, HTML and QML read the same #RRGGBB everywhere.
-QString tokenColor(const QString& name, const ket::Theme theme) {
-    QColor color = ket::Tokens::color(name, theme);
+QString tokenColor(const QString& name, const faifo::Theme theme) {
+    QColor color = faifo::Tokens::color(name, theme);
     if (color.alpha() < 255) {
-        const QColor base = ket::Tokens::color(QStringLiteral("panel-bg"), theme);
+        const QColor base = faifo::Tokens::color(QStringLiteral("panel-bg"), theme);
         const qreal alpha = color.alphaF();
         color = QColor::fromRgbF(color.redF() * alpha + base.redF() * (1 - alpha),
                                  color.greenF() * alpha + base.greenF() * (1 - alpha),
@@ -40,16 +40,16 @@ QString tokenColor(const QString& name, const ket::Theme theme) {
     return color.name(QColor::HexRgb).toUpper();
 }
 
-// The palette of a theme, from Két DS tokens (ket::Tokens) and the kit's syntax recipe;
+// The palette of a theme, from Két DS tokens (faifo::Tokens) and the kit's syntax recipe;
 // the roles keep their names so the widgets that read them do not change.
-ThemePalette paletteFor(const ket::Theme theme) {
+ThemePalette paletteFor(const faifo::Theme theme) {
     const auto token = [theme](const char* name) {
         return tokenColor(QString::fromLatin1(name), theme);
     };
-    const ket::SyntaxRecipe syntax = ket::syntaxRecipe(theme);
+    const faifo::SyntaxRecipe syntax = faifo::syntaxRecipe(theme);
     const auto hex = [](const QColor& color) { return color.name(QColor::HexRgb).toUpper(); };
     return {
-        .dark = theme == ket::Theme::Dark,
+        .dark = theme == faifo::Theme::Dark,
         .appBackground = token("page-bg"),
         .pageBackground = token("page-bg"),
         .sidebarBackground = token("sidebar-bg"),
@@ -94,16 +94,16 @@ ThemePalette paletteFor(const ket::Theme theme) {
 } // namespace
 
 QString themeTokenColor(const QString& name, bool dark) {
-    return tokenColor(name, dark ? ket::Theme::Dark : ket::Theme::Light);
+    return tokenColor(name, dark ? faifo::Theme::Dark : faifo::Theme::Light);
 }
 
-ThemePalette currentThemePalette() { return paletteFor(ket::Appearance::instance().theme()); }
+ThemePalette currentThemePalette() { return paletteFor(faifo::Appearance::instance().theme()); }
 
 // The tooltip size of the kit's recipe. The base QWidget rule would otherwise set tooltip
 // labels to the interface size: a stylesheet font wins over QToolTip::setFont.
 int tooltipFontPixels() {
-    const ket::Appearance& appearance = ket::Appearance::instance();
-    return qRound(appearance.scaled(ket::tooltipRecipe(appearance.theme()).fontPixels));
+    const faifo::Appearance& appearance = faifo::Appearance::instance();
+    return qRound(appearance.scaled(faifo::tooltipRecipe(appearance.theme()).fontPixels));
 }
 
 namespace {
@@ -424,7 +424,7 @@ QPushButton:focus, QToolButton:focus, QComboBox:focus, QLineEdit:focus, QSpinBox
     border-color: {{focus}};
 }
 
-/* ket::TextField draws its own field and leading icon from the kit recipe. */
+/* faifo::TextField draws its own field and leading icon from the kit recipe. */
 ket--TextField, ket--TextField:hover, ket--TextField:focus {
     min-height: 0;
     padding: 0;
@@ -629,8 +629,9 @@ QToolButton[kvRole="sidebarAction"]:hover {
         {"{{terminalFontFamily}}", terminalFontFamily},
         {"{{interfaceFontSize}}", QString::number(interfaceTextPixels)},
         {"{{tooltipFontSize}}",
-         QString::number(qRound(ket::tooltipRecipe(ket::Appearance::instance().theme()).fontPixels *
-                                InterfaceZoomMetrics::factor(zoomPercent)))},
+         QString::number(
+             qRound(faifo::tooltipRecipe(faifo::Appearance::instance().theme()).fontPixels *
+                    InterfaceZoomMetrics::factor(zoomPercent)))},
         {"{{pageBackground}}", palette.pageBackground},
         {"{{panelBackground}}", palette.panelBackground},
         {"{{panelSubtle}}", palette.panelSubtle},
@@ -671,9 +672,9 @@ QToolButton[kvRole="sidebarAction"]:hover {
 ThemeManager::ThemeManager(QApplication& application, QObject* parent, QString schemeDirectory)
     : QObject(parent), application_(application) {
     // The kit's style draws menus, tooltips, tab bars, select popups, progress bars and
-    // sliders from Két DS recipes, and keeps the application palette on ket::Appearance;
+    // sliders from Két DS recipes, and keeps the application palette on faifo::Appearance;
     // the stylesheet below styles the rest. The profile goes first: the style reads it.
-    auto profile = ket::Profile::ketPlus();
+    auto profile = faifo::Profile::ketPlus();
     profile.codePixels = 14;
     profile.conversationNumberPixels = 14;
     profile.usageRingSize = 15;
@@ -682,9 +683,9 @@ ThemeManager::ThemeManager(QApplication& application, QObject* parent, QString s
     profile.conversationSelectedTitleWeight = 500;
     profile.conversationMetaWeight = 500;
     profile.navItemActiveWeight = 500;
-    ket::Profile::setCurrent(profile);
-    ket::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(interfaceZoomPercent_));
-    ket::Style::install(application_);
+    faifo::Profile::setCurrent(profile);
+    faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(interfaceZoomPercent_));
+    faifo::Style::install(application_);
     loadInterfaceFont();
 
     schemes_ = new ThemeSchemeController(
@@ -759,7 +760,7 @@ void ThemeManager::setInterfaceScale(const int fontSizePixels, const int zoomPer
     font.setPixelSize(interfaceTextPixels());
     setApplicationFont(font);
     apply(false);
-    ket::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(zoom));
+    faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(zoom));
     // apply() sized the tooltip font from the previous zoom.
     restoreTooltipFont();
     emit themeChanged();
@@ -790,13 +791,13 @@ void ThemeManager::loadInterfaceFont() {
 
 void ThemeManager::setApplicationFont(const QFont& font) {
     // QApplication::setFont without a class drops the per-class fonts, including the
-    // tooltip font ket::Style sets; put it back as the style does on a theme change.
+    // tooltip font faifo::Style sets; put it back as the style does on a theme change.
     application_.setFont(font);
     restoreTooltipFont();
 }
 
 void ThemeManager::restoreTooltipFont() {
-    QFont tooltipFont = ket::Style::interfaceFont();
+    QFont tooltipFont = faifo::Style::interfaceFont();
     tooltipFont.setPixelSize(tooltipFontPixels());
     QToolTip::setFont(tooltipFont);
 }

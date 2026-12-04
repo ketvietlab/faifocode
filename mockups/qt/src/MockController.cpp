@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "MockController.h"
 
-#include "KetAppearance.h"
-#include "KetPrint.h"
+#include "FaifoAppearance.h"
+#include "FaifoPrint.h"
 #include "MacTitleBar.h"
 
 #include <QFile>
 
-using ket::Appearance;
+using faifo::Appearance;
 
 MockController::MockController(QObject* parent) : QObject(parent) {
     if (!teamCatalog_.load(QStringLiteral(":/mock/i18n/ketplus_teams_vi.qm")) ||
@@ -19,7 +19,7 @@ MockController::MockController(QObject* parent) : QObject(parent) {
             &MockController::appearanceChanged);
 }
 
-bool MockController::dark() const { return Appearance::instance().theme() == ket::Theme::Dark; }
+bool MockController::dark() const { return Appearance::instance().theme() == faifo::Theme::Dark; }
 
 bool MockController::followSystem() const {
     return Appearance::instance().mode() == Appearance::Mode::System;
@@ -58,7 +58,7 @@ QString MockController::teamText(const QString& language, const QString& source)
 }
 
 bool MockController::printImage(const QUrl& source, int rotation, const QString& title) const {
-    return ket::printImage(source, rotation, title);
+    return faifo::printImage(source, rotation, title);
 }
 
 void MockController::titleBarDoubleClicked(QWindow* window) const {

@@ -2,13 +2,13 @@
 // actions behind their confirmations, and adding a runner with a pairing token that only a
 // click approves. Run with QT_QPA_PLATFORM=offscreen.
 #include "runners/SettingsRunnersPage.h"
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetEmptyState.h"
-#include "KetTextField.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoEmptyState.h"
+#include "FaifoTextField.h"
 #include "app/SettingsDialog.h"
 #include "app/SettingsWorkspacePage.h"
 #include "runners/RunnerPairingDialog.h"
@@ -149,7 +149,7 @@ class SettingsRunnersPageTest final : public QObject {
         for (QLabel* label : root->findChildren<QLabel*>())
             // The kit's empty state escapes its message itself and only holds the page's own
             // sentences.
-            if (!qobject_cast<ket::EmptyState*>(label->parent()) &&
+            if (!qobject_cast<faifo::EmptyState*>(label->parent()) &&
                 label->textFormat() != Qt::PlainText && label->text().contains('<'))
                 return label->objectName() + QLatin1Char(' ') +
                        QString::fromLatin1(label->parent()->metaObject()->className()) +
@@ -182,15 +182,15 @@ class SettingsRunnersPageTest final : public QObject {
         auto* trusted = page.row("r1");
         auto* notPaired = page.row("r2");
         auto* mismatch = page.row("r3");
-        QCOMPARE(trusted->findChild<ket::Badge*>("runnerRelation")->text(),
+        QCOMPARE(trusted->findChild<faifo::Badge*>("runnerRelation")->text(),
                  QStringLiteral("Trusted"));
-        QCOMPARE(notPaired->findChild<ket::Badge*>("runnerRelation")->text(),
+        QCOMPARE(notPaired->findChild<faifo::Badge*>("runnerRelation")->text(),
                  QStringLiteral("Not paired"));
-        QCOMPARE(mismatch->findChild<ket::Badge*>("runnerRelation")->text(),
+        QCOMPARE(mismatch->findChild<faifo::Badge*>("runnerRelation")->text(),
                  QStringLiteral("Pairing mismatch"));
-        QVERIFY(!trusted->findChild<ket::Banner*>("runnerMismatch"));
-        QVERIFY(!notPaired->findChild<ket::Banner*>("runnerMismatch"));
-        QVERIFY(mismatch->findChild<ket::Banner*>("runnerMismatch"));
+        QVERIFY(!trusted->findChild<faifo::Banner*>("runnerMismatch"));
+        QVERIFY(!notPaired->findChild<faifo::Banner*>("runnerMismatch"));
+        QVERIFY(mismatch->findChild<faifo::Banner*>("runnerMismatch"));
         // Pair is offered to every runner that is not trusted, never to a trusted one.
         QVERIFY(!trusted->button(RowAction::Pair));
         QVERIFY(notPaired->button(RowAction::Pair));
@@ -215,7 +215,8 @@ class SettingsRunnersPageTest final : public QObject {
         auto* row = page.row("r1");
         QVERIFY(row);
         QCOMPARE(row->displayName(), htmlName);
-        QCOMPARE(row->findChild<ket::Badge*>("runnerState")->text(), QStringLiteral("<i>odd</i>"));
+        QCOMPARE(row->findChild<faifo::Badge*>("runnerState")->text(),
+                 QStringLiteral("<i>odd</i>"));
         QCOMPARE(richLabel(&page), QString());
         // The confirmation names the runner as it came, as plain text.
         row->button(RowAction::Remove)->click();
@@ -239,9 +240,9 @@ class SettingsRunnersPageTest final : public QObject {
         SettingsRunnersPage page(daemon.requester());
         page.show();
         QCOMPARE(page.rows().size(), 2);
-        QCOMPARE(page.row("r1")->findChild<ket::Badge*>("runnerRelation")->text(),
+        QCOMPARE(page.row("r1")->findChild<faifo::Badge*>("runnerRelation")->text(),
                  QStringLiteral("Not paired"));
-        QCOMPARE(page.row("r2")->findChild<ket::Badge*>("runnerRelation")->text(),
+        QCOMPARE(page.row("r2")->findChild<faifo::Badge*>("runnerRelation")->text(),
                  QStringLiteral("Pairing mismatch"));
     }
 
@@ -266,7 +267,7 @@ class SettingsRunnersPageTest final : public QObject {
         page.show();
         QVERIFY(page.note().contains("only part"));
         QVERIFY(page.note().contains("2 runners"));
-        QVERIFY(page.findChild<ket::Banner*>("runnersPinWarning")->isVisible());
+        QVERIFY(page.findChild<faifo::Banner*>("runnersPinWarning")->isVisible());
     }
 
     void unavailableCasesHaveTheirOwnWords_data() {
@@ -373,13 +374,13 @@ class SettingsRunnersPageTest final : public QObject {
         QCOMPARE(daemon.count(type), 0);
         QTRY_VERIFY(!page.confirmDialog());
         page.row("r1")->button(RowAction(action))->click();
-        page.confirmDialog()->findChild<ket::Button*>("runnersConfirmCancel")->click();
+        page.confirmDialog()->findChild<faifo::Button*>("runnersConfirmCancel")->click();
         QCOMPARE(daemon.count(type), 0);
         QTRY_VERIFY(!page.confirmDialog());
         page.row("r1")->button(RowAction(action))->click();
         QTest::keyClick(page.confirmDialog(), Qt::Key_Return);
         QCOMPARE(daemon.count(type), 0);
-        page.confirmDialog()->findChild<ket::Button*>("runnersConfirmAction")->click();
+        page.confirmDialog()->findChild<faifo::Button*>("runnersConfirmAction")->click();
         QCOMPARE(daemon.count(type), 1);
         QCOMPARE(daemon.last(type), QJsonObject({{"runner_id", "r1"}}));
         QCOMPARE(daemon.count("runner.list"), 2);
@@ -509,7 +510,7 @@ class SettingsRunnersPageTest final : public QObject {
         page.resize(800, 600);
         page.show();
         auto* pairing = startPairing(page);
-        QPointer<ket::TextField> field = pairing->tokenField();
+        QPointer<faifo::TextField> field = pairing->tokenField();
         QCOMPARE(field->text(), token);
         if (how == "claimed")
             pairing->checkButton()->click();
@@ -553,7 +554,7 @@ class SettingsRunnersPageTest final : public QObject {
         page.show();
         auto* pairing = startPairing(page);
         pairing->checkButton()->click(); // claimed: the token leaves the screen
-        ket::TextField* field = pairing->tokenField();
+        faifo::TextField* field = pairing->tokenField();
         QVERIFY(field->text().isEmpty());
         // A read-only field never reports undo; lift it to see what the history holds.
         field->setReadOnly(false);
@@ -623,7 +624,7 @@ class SettingsRunnersPageTest final : public QObject {
         SettingsRunnersPage page(daemon.requester());
         page.resize(900, 700);
         page.show();
-        for (ket::Button* button : page.findChildren<ket::Button*>()) {
+        for (faifo::Button* button : page.findChildren<faifo::Button*>()) {
             if (!button->isVisible())
                 continue;
             QVERIFY2(button->focusPolicy() & Qt::TabFocus, qPrintable(button->text()));
@@ -649,7 +650,7 @@ class SettingsRunnersPageTest final : public QObject {
         QFETCH(bool, dark);
         ThemeManager theme(*qApp);
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
-        ket::Appearance& appearance = ket::Appearance::instance();
+        faifo::Appearance& appearance = faifo::Appearance::instance();
         const qreal zoom = appearance.zoom();
         const auto restore = qScopeGuard([&] { appearance.setZoom(zoom); });
         FakeDaemon daemon;

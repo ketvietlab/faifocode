@@ -1,5 +1,5 @@
 #include "preview/MarkdownPreviewPane.h"
-#include "KetRichRecipes.h"
+#include "FaifoRichRecipes.h"
 #include "preview/MermaidDiagramDialog.h"
 #include "preview/MermaidRenderer.h"
 #include "ui/Theme.h"

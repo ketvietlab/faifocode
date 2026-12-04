@@ -1,6 +1,6 @@
 #include "ui/BrandLockup.h"
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 #include "ui/AboutDialog.h"
 #include "ui/KetFonts.h"
 
@@ -30,12 +30,12 @@ class BrandLockupTest : public QObject {
     }
     void geometryFollowsTheApprovedRatios() {
         QFETCH(qreal, zoom);
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         appearance.setZoom(zoom);
         BrandLockup lockup(BrandLockup::Edition::Pro);
         lockup.setWordSize(17);
         lockup.resize(lockup.sizeHint());
-        const qreal word = ket::Appearance::scale(17, zoom);
+        const qreal word = faifo::Appearance::scale(17, zoom);
         QCOMPARE(lockup.scaledWordSize(), word);
         QCOMPARE(lockup.markRect().width(), word * 1.45);
         QCOMPARE(lockup.markRect().height(), word * 1.45);
@@ -64,14 +64,14 @@ class BrandLockupTest : public QObject {
     }
 
     void coloursFollowTheTheme() {
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         BrandLockup lockup(BrandLockup::Edition::Pro);
-        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark}) {
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
             appearance.setMode(mode);
-            QCOMPARE(lockup.brandColor(), ket::Tokens::color(u"accent-text", appearance.theme()));
-            QCOMPARE(lockup.textColor(), ket::Tokens::color(u"text-main", appearance.theme()));
+            QCOMPARE(lockup.brandColor(), faifo::Tokens::color(u"accent-text", appearance.theme()));
+            QCOMPARE(lockup.textColor(), faifo::Tokens::color(u"text-main", appearance.theme()));
         }
-        appearance.setMode(ket::Appearance::Mode::Light);
+        appearance.setMode(faifo::Appearance::Mode::Light);
     }
 
     void rendersTheMarkAndWordmark() {

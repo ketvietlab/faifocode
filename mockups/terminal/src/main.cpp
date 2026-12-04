@@ -5,8 +5,8 @@
 //   --demo                          run sample output in the first tab and open a second tab
 //   --find=<text>                   open Find in terminal with <text>
 //   --screenshot=<file>             save the window and exit
-#include "KetAppearance.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoStyle.h"
 #include "TerminalMockWindow.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -71,11 +71,11 @@ int main(int argc, char* argv[]) {
             std::fprintf(stderr, "Could not load %s\n", qPrintable(fonts.filePath()));
 
     if (parser.isSet(dark))
-        ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     else if (parser.isSet(light))
-        ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
-    ket::Appearance::instance().setZoom(parser.value(zoom).toDouble());
-    ket::Style::install(application);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+    faifo::Appearance::instance().setZoom(parser.value(zoom).toDouble());
+    faifo::Style::install(application);
 
     const auto openWindow = [](const QString& directory) {
         auto* window = new TerminalMockWindow(directory);

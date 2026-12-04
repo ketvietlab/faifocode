@@ -6,10 +6,10 @@
 #include <QWidget>
 #include <functional>
 
-namespace ket {
+namespace faifo {
 class Dialog;
 class Select;
-} // namespace ket
+} // namespace faifo
 class QLabel;
 
 namespace ketplus {
@@ -64,24 +64,24 @@ class TeamAgentChooser final : public QWidget {
                      AgentChoice choice = AgentChoice::member, QWidget* parent = nullptr);
 
     [[nodiscard]] TeamAgent agent() const;
-    [[nodiscard]] ket::Select* providers() const { return providers_; }
-    [[nodiscard]] ket::Select* modelSelect() const { return models_; }
+    [[nodiscard]] faifo::Select* providers() const { return providers_; }
+    [[nodiscard]] faifo::Select* modelSelect() const { return models_; }
     // Whether any provider offered can be chosen.
     [[nodiscard]] bool hasChoice() const;
 
     // Opens the chooser in a dialog over `anchor`; `chosen` runs on Use.
-    static ket::Dialog* present(QWidget* anchor, const QString& role, const QVariantList& models,
-                                const TeamAgent& current, AgentChoice choice,
-                                std::function<void(const TeamAgent&)> chosen);
+    static faifo::Dialog* present(QWidget* anchor, const QString& role, const QVariantList& models,
+                                  const TeamAgent& current, AgentChoice choice,
+                                  std::function<void(const TeamAgent&)> chosen);
 
   private:
     void fillModels(const QString& model);
     void fillEfforts(const QString& effort);
 
     QVariantList entries_;
-    ket::Select* providers_;
-    ket::Select* models_;
-    ket::Select* efforts_;
+    faifo::Select* providers_;
+    faifo::Select* models_;
+    faifo::Select* efforts_;
 };
 
 } // namespace ketplus

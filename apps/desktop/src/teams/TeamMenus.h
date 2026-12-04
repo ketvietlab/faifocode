@@ -14,14 +14,14 @@ class QAction;
 class QMenu;
 class QWidget;
 
-namespace ket {
+namespace faifo {
 class Dialog;
 }
 
 namespace ketplus {
 
 // ADR 0114 and #464: the sidebar's team entries. Every disabled entry says why in
-// ket::Style::kDescriptionProperty, as the conversation menu does.
+// faifo::Style::kDescriptionProperty, as the conversation menu does.
 namespace team_roles {
 inline constexpr int maximumDevelopers = 5;
 // T-23: a team has one or two reviewers.
@@ -56,7 +56,7 @@ struct RepositoryAddMenuActions {
 };
 RepositoryAddMenuActions addRepositoryAddMenuActions(QMenu& menu);
 
-// Runs a menu's choice once the closed menu has left the screen. A ket::Dialog over the Agent
+// Runs a menu's choice once the closed menu has left the screen. A faifo::Dialog over the Agent
 // Workspace draws a snapshot of the screen beneath its backdrop; opened while the menu was still
 // on screen, the snapshot kept the menu, which then seemed not to close.
 inline constexpr int kMenuCloseMs = 150;
@@ -94,17 +94,17 @@ teamMemberConversations(const QJsonObject& team,
 // (the "teamDeleteConversations" check box, off by default); it is unavailable while any of
 // them runs. When a done task records a worktree it also offers to remove the done tasks'
 // worktrees (T-10: "teamDeleteWorktrees", on by default).
-ket::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
-                                    const TeamMemberConversations& members = {});
+faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
+                                      const TeamMemberConversations& members = {});
 // Whether the user ticked "Also delete its conversations" in a Delete team… dialog.
-[[nodiscard]] bool deletesTeamConversations(const ket::Dialog* dialog);
+[[nodiscard]] bool deletesTeamConversations(const faifo::Dialog* dialog);
 // Whether "Also remove the worktrees of its merged tasks" is ticked in a Delete team… dialog.
-[[nodiscard]] bool removesTeamWorktrees(const ket::Dialog* dialog);
+[[nodiscard]] bool removesTeamWorktrees(const faifo::Dialog* dialog);
 // T-10: team.delete's answer with remove_worktrees in a line for the status bar, and a dialog
 // that names each worktree kept with its reason (null when none was kept).
 [[nodiscard]] QString teamWorktreesSummary(const QJsonObject& answer);
-ket::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer);
-ket::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
-                                   const QString& memberName);
+faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer);
+faifo::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
+                                     const QString& memberName);
 
 } // namespace ketplus

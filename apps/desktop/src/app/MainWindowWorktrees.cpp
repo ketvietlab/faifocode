@@ -1,4 +1,4 @@
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeCreator.h"
@@ -281,7 +281,7 @@ void MainWindow::createConversationWorktree(const QString& repository, const qin
     auto* form = new AgentWorktreeDialog(repository, nullptr,
                                          AgentWorktreeDialog::Purpose::Worktree, primary);
     form->useForThisConversation();
-    connect(form->present(this), &ket::Dialog::accepted, this,
+    connect(form->present(this), &faifo::Dialog::accepted, this,
             [this, form, agentPath, conversation, revision, primary] {
                 // The reader can open another conversation while the card is open.
                 if (agentWorkspace_->activePath() != agentPath ||

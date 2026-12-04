@@ -1,11 +1,11 @@
 // T30: English chrome coexists with multilingual stored content under a Vietnamese OS locale.
 // Run offscreen; KETPLUS_T56_CAPTURE saves real Qt page/dialog captures for inspection.
-#include "KetDialog.h"
-#include "KetExpandableText.h"
-#include "KetSelect.h"
-#include "KetStyle.h"
-#include "KetTextArea.h"
-#include "KetTextField.h"
+#include "FaifoDialog.h"
+#include "FaifoExpandableText.h"
+#include "FaifoSelect.h"
+#include "FaifoStyle.h"
+#include "FaifoTextArea.h"
+#include "FaifoTextField.h"
 #include "TeamLanguage.h"
 #include "app/SettingsTeamsPage.h"
 #include "teams/TeamDialogs.h"
@@ -121,7 +121,7 @@ QStringList shown(QWidget* root) {
     for (auto* button : root->findChildren<QAbstractButton*>())
         if (button->isVisibleTo(root) && !button->text().isEmpty())
             texts << button->text();
-    for (auto* text : root->findChildren<ket::ExpandableText*>())
+    for (auto* text : root->findChildren<faifo::ExpandableText*>())
         if (text->isVisibleTo(root))
             texts << text->text();
     for (auto* field : root->findChildren<QLineEdit*>())
@@ -235,7 +235,7 @@ class TeamPageLanguageTest final : public QObject {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         QLocale::setDefault(QLocale("vi_VN"));
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
         QVERIFY2(catalog().size() > 300, "the Vietnamese team catalog is read");
     }
 

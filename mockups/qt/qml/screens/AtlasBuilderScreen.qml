@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 
 // Edit an Atlas in KétPlus: flows on the left, the map of screens, and the AI Chat that
@@ -15,7 +15,7 @@ Item {
     property real zoom: 1
     property bool chatOpen: true
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     property int selectedStep: 0
     property string selectedTrail: "Ember Ridge Loop"
@@ -55,12 +55,12 @@ Item {
                 x: screen.px(10)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: screen.px(10)
-                KetIconButton { iconName: "arrow-left"; text: "Back to the conversation"; onClicked: screen.window.showScreen("workspace/atlas") }
-                KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "branch"; box: screen.px(14); color: KetTheme.t.textSecondary }
+                FaifoIconButton { iconName: "arrow-left"; text: "Back to the conversation"; onClicked: screen.window.showScreen("workspace/atlas") }
+                FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "branch"; box: screen.px(14); color: FaifoTheme.t.textSecondary }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    Text { text: "First field entry"; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.DemiBold }
-                    Text { text: screen.currentFlow.title + " · " + screen.currentFlow.nodes.length + " screens"; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(11) }
+                    Text { text: "First field entry"; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.DemiBold }
+                    Text { text: screen.currentFlow.title + " · " + screen.currentFlow.nodes.length + " screens"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(11) }
                 }
             }
             Row {
@@ -68,10 +68,10 @@ Item {
                 anchors.rightMargin: screen.px(12)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: screen.px(8)
-                KetBadge { anchors.verticalCenter: parent.verticalCenter; text: "Validated preview"; tone: KetTheme.BadgeTone.Success }
-                KetButton { text: screen.chatOpen ? "Hide AI Chat" : "Show AI Chat"; iconName: "chat"; controlSize: KetTheme.ControlSize.Small; onClicked: screen.chatOpen = !screen.chatOpen }
+                FaifoBadge { anchors.verticalCenter: parent.verticalCenter; text: "Validated preview"; tone: FaifoTheme.BadgeTone.Success }
+                FaifoButton { text: screen.chatOpen ? "Hide AI Chat" : "Show AI Chat"; iconName: "chat"; controlSize: FaifoTheme.ControlSize.Small; onClicked: screen.chatOpen = !screen.chatOpen }
             }
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
         }
 
         RowLayout {
@@ -82,19 +82,19 @@ Item {
             Rectangle {
                 Layout.fillHeight: true
                 Layout.preferredWidth: screen.px(174)
-                color: KetTheme.t.sidebarBg
+                color: FaifoTheme.t.sidebarBg
                 Column {
                     x: screen.px(10); y: screen.px(14)
                     width: parent.width - 2 * x
                     spacing: screen.px(4)
                     Item {
                         width: parent.width; height: screen.px(28)
-                        Text { x: screen.px(8); anchors.verticalCenter: parent.verticalCenter; text: "Flows"; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.Medium }
-                        Text { anchors.right: parent.right; anchors.rightMargin: screen.px(8); anchors.verticalCenter: parent.verticalCenter; text: Fixtures.atlasFlows.length; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
+                        Text { x: screen.px(8); anchors.verticalCenter: parent.verticalCenter; text: "Flows"; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.Medium }
+                        Text { anchors.right: parent.right; anchors.rightMargin: screen.px(8); anchors.verticalCenter: parent.verticalCenter; text: Fixtures.atlasFlows.length; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                     }
                     Repeater {
                         model: Fixtures.atlasFlows
-                        KetTreeItem {
+                        FaifoTreeItem {
                             required property var modelData
                             required property int index
                             width: parent.width
@@ -106,7 +106,7 @@ Item {
                         }
                     }
                 }
-                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: KetTheme.t.panelBorder }
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: FaifoTheme.t.panelBorder }
             }
 
             // The map: a dotted canvas with the flow's screens and transitions.
@@ -117,7 +117,7 @@ Item {
 
                 Canvas {
                     anchors.fill: parent
-                    property color dot: KetTheme.t.borderDefault
+                    property color dot: FaifoTheme.t.borderDefault
                     onDotChanged: requestPaint()
                     onPaint: {
                         const ctx = getContext("2d")
@@ -151,8 +151,8 @@ Item {
                                 width: parent.width
                                 text: screen.currentFlow.title
                                 wrapMode: Text.WordWrap
-                                color: KetTheme.t.textMain
-                                font.family: KetTheme.fontFamily
+                                color: FaifoTheme.t.textMain
+                                font.family: FaifoTheme.fontFamily
                                 font.pixelSize: screen.px(22)
                                 font.weight: Font.DemiBold
                             }
@@ -160,8 +160,8 @@ Item {
                                 width: parent.width
                                 text: screen.currentFlow.summary
                                 wrapMode: Text.WordWrap
-                                color: KetTheme.t.textSecondary
-                                font.family: KetTheme.fontFamily
+                                color: FaifoTheme.t.textSecondary
+                                font.family: FaifoTheme.fontFamily
                                 font.pixelSize: screen.px(14)
                             }
                         }
@@ -215,8 +215,8 @@ Item {
                                             anchors.bottom: connection.top
                                             anchors.bottomMargin: screen.px(6)
                                             text: step.modelData.transition || ""
-                                            color: KetTheme.t.textSecondary
-                                            font.family: KetTheme.fontFamily
+                                            color: FaifoTheme.t.textSecondary
+                                            font.family: FaifoTheme.fontFamily
                                             font.pixelSize: screen.px(11)
                                         }
                                         Rectangle {
@@ -224,14 +224,14 @@ Item {
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: parent.width
                                             height: 1
-                                            color: KetTheme.t.accent
+                                            color: FaifoTheme.t.accent
                                         }
-                                        KetIcon {
+                                        FaifoIcon {
                                             anchors.right: parent.right
                                             anchors.verticalCenter: connection.verticalCenter
                                             name: "chevron-right"
                                             box: screen.px(12)
-                                            color: KetTheme.t.accentText
+                                            color: FaifoTheme.t.accentText
                                         }
                                     }
                                 }
@@ -247,16 +247,16 @@ Item {
                     width: zoomRow.implicitWidth + screen.px(16)
                     height: screen.px(40)
                     radius: screen.px(7)
-                    color: KetTheme.t.panelBg
-                    border.color: KetTheme.t.panelBorder
+                    color: FaifoTheme.t.panelBg
+                    border.color: FaifoTheme.t.panelBorder
                     Row {
                         id: zoomRow
                         anchors.centerIn: parent
                         spacing: screen.px(4)
-                        KetIconButton { iconName: "zoom-out"; text: "Zoom out"; onClicked: screen.zoom = Math.max(0.5, screen.zoom - 0.1) }
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: Math.round(screen.zoom * 100) + "%"; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: screen.px(13) }
-                        KetIconButton { iconName: "zoom-in"; text: "Zoom in"; onClicked: screen.zoom = Math.min(1.6, screen.zoom + 0.1) }
-                        KetButton { text: "Fit map"; iconName: "fullscreen"; variant: KetTheme.ButtonVariant.Ghost; onClicked: screen.zoom = 1 }
+                        FaifoIconButton { iconName: "zoom-out"; text: "Zoom out"; onClicked: screen.zoom = Math.max(0.5, screen.zoom - 0.1) }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: Math.round(screen.zoom * 100) + "%"; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
+                        FaifoIconButton { iconName: "zoom-in"; text: "Zoom in"; onClicked: screen.zoom = Math.min(1.6, screen.zoom + 0.1) }
+                        FaifoButton { text: "Fit map"; iconName: "fullscreen"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: screen.zoom = 1 }
                     }
                 }
             }
@@ -266,17 +266,17 @@ Item {
                 visible: screen.chatOpen
                 Layout.fillHeight: true
                 Layout.preferredWidth: screen.px(344)
-                color: KetTheme.t.panelBg
-                Rectangle { width: 1; height: parent.height; color: KetTheme.t.panelBorder }
+                color: FaifoTheme.t.panelBg
+                Rectangle { width: 1; height: parent.height; color: FaifoTheme.t.panelBorder }
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 1
                     spacing: 0
-                    KetPaneHeader {
+                    FaifoPaneHeader {
                         Layout.fillWidth: true
                         title: "AI Chat"
                         iconName: "chat"
-                        KetIconButton { controlSize: KetTheme.ControlSize.Small; iconName: "panel-right-close"; text: "Hide AI Chat"; onClicked: screen.chatOpen = false }
+                        FaifoIconButton { controlSize: FaifoTheme.ControlSize.Small; iconName: "panel-right-close"; text: "Hide AI Chat"; onClicked: screen.chatOpen = false }
                     }
                     Basic.ScrollView {
                         id: chatScroll
@@ -288,18 +288,18 @@ Item {
                             x: screen.px(16); y: screen.px(14)
                             width: chatScroll.availableWidth - 2 * x
                             spacing: screen.px(14)
-                            KetUserMessage { width: parent.width; text: Fixtures.atlasPrompt }
-                            KetMarkdown { width: parent.width; markdown: "The first flow now ends with a local receipt. The sync flow picks up the same observation and confirms it uploaded." }
-                            KetActivityGroup {
+                            FaifoUserMessage { width: parent.width; text: Fixtures.atlasPrompt }
+                            FaifoMarkdown { width: parent.width; markdown: "The first flow now ends with a local receipt. The sync flow picks up the same observation and confirms it uploaded." }
+                            FaifoActivityGroup {
                                 width: parent.width
                                 text: "Built the Atlas in 4 steps"
                                 expanded: true
-                                KetActivityRow { text: "Read the field-note release brief"; iconName: "success" }
-                                KetActivityRow { text: "Applied Két Design System"; iconName: "success" }
-                                KetActivityRow { text: "Connected the field and sync flows"; iconName: "success" }
-                                KetActivityRow { text: "Validated the bundle structure"; iconName: "success" }
+                                FaifoActivityRow { text: "Read the field-note release brief"; iconName: "success" }
+                                FaifoActivityRow { text: "Applied Két Design System"; iconName: "success" }
+                                FaifoActivityRow { text: "Connected the field and sync flows"; iconName: "success" }
+                                FaifoActivityRow { text: "Validated the bundle structure"; iconName: "success" }
                             }
-                            KetBanner { width: parent.width; tone: KetTheme.BannerTone.Info; title: "Preview validated"; message: Fixtures.atlasSummary + " · Két Design System" }
+                            FaifoBanner { width: parent.width; tone: FaifoTheme.BannerTone.Info; title: "Preview validated"; message: Fixtures.atlasSummary + " · Két Design System" }
                         }
                     }
                     ComposerBar {

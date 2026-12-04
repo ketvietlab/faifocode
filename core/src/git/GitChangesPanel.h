@@ -8,7 +8,7 @@ class QVBoxLayout;
 class QLabel;
 class QLineEdit;
 class QAbstractButton;
-namespace ket {
+namespace faifo {
 class Banner;
 }
 class QStackedWidget;
@@ -48,7 +48,7 @@ class GitChangesPanel final : public QWidget {
     void updateCommitEnabled();
     QLineEdit* commitMessage_{nullptr};
     QAbstractButton* commitButton_{nullptr};
-    ket::Banner* mutationNotice_{nullptr};
+    faifo::Banner* mutationNotice_{nullptr};
     bool mutationRunning_{false};
     bool hasStagedChanges_{false};
     QLabel* repositoryLabel_{nullptr};

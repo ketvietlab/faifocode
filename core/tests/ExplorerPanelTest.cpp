@@ -1,6 +1,6 @@
 #include "workspace/ExplorerPanel.h"
-#include "KetAppearance.h"
-#include "KetSurfaceRecipes.h"
+#include "FaifoAppearance.h"
+#include "FaifoSurfaceRecipes.h"
 #include "workspace/TreeRowColumns.h"
 
 #include <QDir>
@@ -110,14 +110,14 @@ void ExplorerPanelTest::filesAndFoldersShareTheIconAndNameColumns() {
     };
     QTRY_VERIFY_WITH_TIMEOUT(rowOf(QStringLiteral("b.txt")).first.isValid(), 3000);
 
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const qreal zoom = appearance.zoom();
     for (const qreal step : {1.0, 1.25, 1.5}) {
         appearance.setZoom(step);
         QTest::qWait(50);
         const QImage image = tree->viewport()->grab().toImage();
         const auto px = [&appearance](qreal v) { return qRound(appearance.scaled(v)); };
-        const auto recipe = ket::fileRowRecipe(false, {}, appearance.theme());
+        const auto recipe = faifo::fileRowRecipe(false, {}, appearance.theme());
         // Entries of the open folder are depth 1; the ones inside `docs` are depth 2.
         const struct {
             QString name;

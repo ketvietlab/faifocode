@@ -1,10 +1,10 @@
 // T-89: in the real window, the + on a team folder in the sidebar opens Add a member. Against a
 // scripted daemon on a private socket that offers teams/1, from the editor as well. Run with
 // QT_QPA_PLATFORM=offscreen.
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetProfile.h"
-#include "KetStyle.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoProfile.h"
+#include "FaifoStyle.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
@@ -144,8 +144,8 @@ class TeamSidebarWindowTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
-        ket::Profile::setCurrent(ket::Profile::ketPlus());
+        faifo::Style::install(*qApp);
+        faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     }
 
   private:
@@ -228,48 +228,48 @@ class TeamSidebarWindowTest final : public QObject {
     }
 
     void repositoryRemovalConfirmsDaemonPlanAndRefreshesTheSidebar() {
-        withSidebarWindow(
-            [](ketplus::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
-                auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
-                QVERIFY(list);
-                std::unique_ptr<QMenu> menu;
-                QAction* remove = nullptr;
-                const auto menuAction = [&] {
-                    menu.reset(list->createRepositoryMenu(repository, &window));
-                    remove =
-                        menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
-                    return remove != nullptr;
-                };
-                QTRY_VERIFY(menuAction());
-                remove->trigger();
-                ket::Dialog* dialog = nullptr;
-                QTRY_VERIFY((dialog = window.findChild<ket::Dialog*>("repositoryRemovalDialog")) &&
-                            dialog->isOpen());
-                auto* details = dialog->findChild<QLabel*>("repositoryRemovalDetails");
-                QVERIFY(details);
-                QVERIFY(details->text().contains("2 conversation(s) and 1 team(s)"));
-                QVERIFY(details->text().contains("/fixture/clean"));
-                QVERIFY(details->text().contains("/fixture/dirty"));
-                QVERIFY(details->text().contains("Untracked files"));
-                auto* cancel = dialog->findChild<ket::Button*>("repositoryRemovalCancel");
-                QVERIFY(cancel);
-                QTRY_COMPARE(window.focusWidget(), cancel);
-                auto* confirm = dialog->findChild<ket::Button*>("repositoryRemovalConfirm");
-                QVERIFY(confirm);
-                QCOMPARE(confirm->variant(), ket::ButtonVariant::Danger);
-                cancel->click();
-                QTRY_VERIFY(!window.findChild<ket::Dialog*>("repositoryRemovalDialog"));
-                QCOMPARE(daemon.removals, 0);
-                QVERIFY(menuAction());
-                remove->trigger();
-                QTRY_VERIFY((dialog = window.findChild<ket::Dialog*>("repositoryRemovalDialog")) &&
-                            dialog->isOpen());
-                dialog->findChild<ket::Button*>("repositoryRemovalConfirm")->click();
-                QTRY_COMPARE(daemon.removals, 1);
-                QTRY_VERIFY(!menuAction());
-                window.openFolder(repository);
-                QTRY_VERIFY(menuAction());
-            });
+        withSidebarWindow([](ketplus::MainWindow& window, ScriptedDaemon& daemon,
+                             const QString& repository) {
+            auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+            QVERIFY(list);
+            std::unique_ptr<QMenu> menu;
+            QAction* remove = nullptr;
+            const auto menuAction = [&] {
+                menu.reset(list->createRepositoryMenu(repository, &window));
+                remove =
+                    menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
+                return remove != nullptr;
+            };
+            QTRY_VERIFY(menuAction());
+            remove->trigger();
+            faifo::Dialog* dialog = nullptr;
+            QTRY_VERIFY((dialog = window.findChild<faifo::Dialog*>("repositoryRemovalDialog")) &&
+                        dialog->isOpen());
+            auto* details = dialog->findChild<QLabel*>("repositoryRemovalDetails");
+            QVERIFY(details);
+            QVERIFY(details->text().contains("2 conversation(s) and 1 team(s)"));
+            QVERIFY(details->text().contains("/fixture/clean"));
+            QVERIFY(details->text().contains("/fixture/dirty"));
+            QVERIFY(details->text().contains("Untracked files"));
+            auto* cancel = dialog->findChild<faifo::Button*>("repositoryRemovalCancel");
+            QVERIFY(cancel);
+            QTRY_COMPARE(window.focusWidget(), cancel);
+            auto* confirm = dialog->findChild<faifo::Button*>("repositoryRemovalConfirm");
+            QVERIFY(confirm);
+            QCOMPARE(confirm->variant(), faifo::ButtonVariant::Danger);
+            cancel->click();
+            QTRY_VERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+            QCOMPARE(daemon.removals, 0);
+            QVERIFY(menuAction());
+            remove->trigger();
+            QTRY_VERIFY((dialog = window.findChild<faifo::Dialog*>("repositoryRemovalDialog")) &&
+                        dialog->isOpen());
+            dialog->findChild<faifo::Button*>("repositoryRemovalConfirm")->click();
+            QTRY_COMPARE(daemon.removals, 1);
+            QTRY_VERIFY(!menuAction());
+            window.openFolder(repository);
+            QTRY_VERIFY(menuAction());
+        });
     }
 };
 

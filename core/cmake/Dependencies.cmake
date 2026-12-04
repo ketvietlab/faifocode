@@ -34,23 +34,23 @@ FetchContent_Declare(
 
 # Két Design System tokens, Két Symbol icons and Qt Widgets components (ADR 0035). The kit is
 # linked statically, so its tests, examples and install rules stay off; an app that needs the QML
-# module sets KETQT_BUILD_QUICK before including core.
+# module sets FAIFOQT_BUILD_QUICK before including core.
 FetchContent_Declare(
-    ketqt
+    faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/ket-qt.git
-    GIT_TAG 3cda91866b307cc2be33c371b9c15ff3a23b0269 # ket-qt develop: merged #63 (job conversation statuses)
+    GIT_TAG f60adedebf71266b1bbb5b1a63981dea0b091a24 # ket-qt develop: merged #64 (rename to Faifo)
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
-    BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/ketqt-build"
+    BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"
 )
-set(KETQT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(KETQT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(KETQT_INSTALL OFF CACHE BOOL "" FORCE)
-if(NOT DEFINED KETQT_BUILD_QUICK)
-    set(KETQT_BUILD_QUICK OFF CACHE BOOL "Build the Ket QML module (KetQt::Quick)")
+set(FAIFOQT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(FAIFOQT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(FAIFOQT_INSTALL OFF CACHE BOOL "" FORCE)
+if(NOT DEFINED FAIFOQT_BUILD_QUICK)
+    set(FAIFOQT_BUILD_QUICK OFF CACHE BOOL "Build the Faifo QML module (FaifoQt::Quick)")
 endif()
 
-FetchContent_MakeAvailable(scintilla ketplus_syntax libvterm ketqt)
+FetchContent_MakeAvailable(scintilla ketplus_syntax libvterm faifoqt)
 
 add_library(ketplus_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/encoding.c"

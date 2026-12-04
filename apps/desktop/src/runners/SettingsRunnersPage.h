@@ -1,6 +1,6 @@
 #pragma once
 
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "runners/RunnerListModel.h"
 #include "runners/RunnerPairingDialog.h"
 #include "runners/RunnerRowWidget.h"
@@ -14,11 +14,11 @@
 class QLabel;
 class QVBoxLayout;
 
-namespace ket {
+namespace faifo {
 class Banner;
 class Button;
 class EmptyState;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -41,10 +41,10 @@ class SettingsRunnersPage final : public QWidget {
     [[nodiscard]] QList<runners::RunnerRowWidget*> rows() const;
     [[nodiscard]] runners::RunnerRowWidget* row(const QString& runnerId) const;
     [[nodiscard]] runners::RunnerPairingDialog* pairingDialog() const { return pairing_; }
-    [[nodiscard]] ket::Dialog* confirmDialog() const { return confirm_; }
-    [[nodiscard]] ket::EmptyState* emptyState() const { return empty_; }
-    [[nodiscard]] ket::Button* addRunnerButton() const { return add_; }
-    [[nodiscard]] ket::Button* refreshButton() const { return refresh_; }
+    [[nodiscard]] faifo::Dialog* confirmDialog() const { return confirm_; }
+    [[nodiscard]] faifo::EmptyState* emptyState() const { return empty_; }
+    [[nodiscard]] faifo::Button* addRunnerButton() const { return add_; }
+    [[nodiscard]] faifo::Button* refreshButton() const { return refresh_; }
     // The error shown above the list, or empty.
     [[nodiscard]] QString error() const;
     [[nodiscard]] QString note() const;
@@ -74,13 +74,13 @@ class SettingsRunnersPage final : public QWidget {
     runners::RunnerList list_;
     QSet<QString> busy_;
     QPointer<runners::RunnerPairingDialog> pairing_;
-    QPointer<ket::Dialog> confirm_;
+    QPointer<faifo::Dialog> confirm_;
 
-    ket::Button* add_;
-    ket::Button* refresh_;
-    ket::Banner* error_;
-    ket::Banner* pinWarning_;
-    ket::EmptyState* empty_;
+    faifo::Button* add_;
+    faifo::Button* refresh_;
+    faifo::Banner* error_;
+    faifo::Banner* pinWarning_;
+    faifo::EmptyState* empty_;
     QWidget* listBox_;
     QVBoxLayout* listLayout_;
     QLabel* note_;

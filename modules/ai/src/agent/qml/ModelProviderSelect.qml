@@ -1,10 +1,10 @@
-import Ket
+import Faifo
 import QtQuick
 
 // The provider of Model & context: a select box with its label above, as the mock's. Four
 // providers or more do not fit a row of tabs. A provider that cannot be chosen is listed
 // disabled with the reason as its secondary line.
-KetFieldRow {
+FaifoFieldRow {
     id: providerSelect
 
     // provider_display's table, from agentHost.providerChoices: [{id, label, name}].
@@ -52,14 +52,14 @@ KetFieldRow {
     stacked: true
     label: "Provider"
 
-    KetSelect {
+    FaifoSelect {
         id: select
         objectName: "providerSelect"
         model: providerSelect.choices
         textRole: "label"
         currentIndex: providerSelect.indexOf(providerSelect.selectedProvider)
         Accessible.name: "Provider"
-        delegate: KetMenuItem {
+        delegate: FaifoMenuItem {
             required property var modelData
             required property int index
             objectName: "providerChoice_" + modelData.id

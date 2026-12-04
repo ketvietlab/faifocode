@@ -1,9 +1,9 @@
 #include "runners/SettingsRunnersPage.h"
 
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetEmptyState.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoEmptyState.h"
 #include "app/SettingsRows.h"
 #include "runners/RunnerDialogText.h"
 #include "runners/RunnerMessages.h"
@@ -76,15 +76,15 @@ SettingsRunnersPage::SettingsRunnersPage(runners::Requester requester, QWidget* 
 
     auto* toolbar = new QHBoxLayout;
     toolbar->setSpacing(8);
-    add_ = new ket::Button(tr("Add runner"), ket::ButtonVariant::Primary, this);
+    add_ = new faifo::Button(tr("Add runner"), faifo::ButtonVariant::Primary, this);
     add_->setObjectName(QStringLiteral("runnersAdd"));
-    add_->setControlSize(ket::ControlSize::Small);
+    add_->setControlSize(faifo::ControlSize::Small);
     add_->setAccessibleName(tr("Add a runner"));
     add_->setFocusPolicy(Qt::StrongFocus);
     toolbar->addWidget(add_);
-    refresh_ = new ket::Button(tr("Refresh"), ket::ButtonVariant::Secondary, this);
+    refresh_ = new faifo::Button(tr("Refresh"), faifo::ButtonVariant::Secondary, this);
     refresh_->setObjectName(QStringLiteral("runnersRefresh"));
-    refresh_->setControlSize(ket::ControlSize::Small);
+    refresh_->setControlSize(faifo::ControlSize::Small);
     refresh_->setAccessibleName(tr("Refresh the runner list"));
     refresh_->setFocusPolicy(Qt::StrongFocus);
     toolbar->addWidget(refresh_);
@@ -92,20 +92,20 @@ SettingsRunnersPage::SettingsRunnersPage(runners::Requester requester, QWidget* 
     layout->addLayout(toolbar);
     layout->addSpacing(10);
 
-    error_ = new ket::Banner(ket::BannerTone::Danger, tr("Something went wrong"), {}, this);
+    error_ = new faifo::Banner(faifo::BannerTone::Danger, tr("Something went wrong"), {}, this);
     error_->setObjectName(QStringLiteral("runnersError"));
     error_->hide();
     layout->addWidget(error_);
     pinWarning_ =
-        new ket::Banner(ket::BannerTone::Warning, tr("Some runner keys could not be read"),
-                        tr("Runners whose key this computer could not read are not "
-                           "trusted, and jobs do not go to them."),
-                        this);
+        new faifo::Banner(faifo::BannerTone::Warning, tr("Some runner keys could not be read"),
+                          tr("Runners whose key this computer could not read are not "
+                             "trusted, and jobs do not go to them."),
+                          this);
     pinWarning_->setObjectName(QStringLiteral("runnersPinWarning"));
     pinWarning_->hide();
     layout->addWidget(pinWarning_);
 
-    empty_ = new ket::EmptyState({}, {}, {}, this);
+    empty_ = new faifo::EmptyState({}, {}, {}, this);
     empty_->setObjectName(QStringLiteral("runnersEmpty"));
     empty_->setAction(tr("Refresh"));
     empty_->action()->setFocusPolicy(Qt::StrongFocus);
@@ -126,9 +126,9 @@ SettingsRunnersPage::SettingsRunnersPage(runners::Requester requester, QWidget* 
     layout->addWidget(note_);
     layout->addStretch(1);
 
-    connect(add_, &ket::Button::clicked, this, [this] { openPairing({}, {}); });
-    connect(refresh_, &ket::Button::clicked, this, &SettingsRunnersPage::refresh);
-    connect(empty_->action(), &ket::Button::clicked, this, [this] {
+    connect(add_, &faifo::Button::clicked, this, [this] { openPairing({}, {}); });
+    connect(refresh_, &faifo::Button::clicked, this, &SettingsRunnersPage::refresh);
+    connect(empty_->action(), &faifo::Button::clicked, this, [this] {
         switch (emptyAction_) {
         case EmptyAction::Account:
             emit accountRequested();
@@ -347,9 +347,9 @@ void SettingsRunnersPage::confirm(const RowAction action, const QString& runnerI
         return;
     const QString name = row->displayName();
     const bool removing = action == RowAction::Remove;
-    auto* dialog = new ket::Dialog(removing ? tr("Remove %1 from your account?").arg(name)
-                                            : tr("Unpair %1 from this computer?").arg(name),
-                                   this);
+    auto* dialog = new faifo::Dialog(removing ? tr("Remove %1 from your account?").arg(name)
+                                              : tr("Unpair %1 from this computer?").arg(name),
+                                     this);
     dialog->setObjectName(QStringLiteral("runnersConfirm"));
     dialog->setCardWidth(440);
     auto* body = new QWidget(dialog);
@@ -368,17 +368,17 @@ void SettingsRunnersPage::confirm(const RowAction action, const QString& runnerI
     layout->addWidget(text);
     dialog->setBody(body);
     runners::dialog_text::follow(body);
-    auto* cancel = dialog->addButton(tr("Cancel"), ket::ButtonVariant::Secondary);
+    auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Secondary);
     cancel->setObjectName(QStringLiteral("runnersConfirmCancel"));
     auto* go =
-        dialog->addButton(removing ? tr("Remove") : tr("Unpair"), ket::ButtonVariant::Danger);
+        dialog->addButton(removing ? tr("Remove") : tr("Unpair"), faifo::ButtonVariant::Danger);
     go->setObjectName(QStringLiteral("runnersConfirmAction"));
     go->setAccessibleName(removing ? tr("Remove %1").arg(name) : tr("Unpair %1").arg(name));
-    connect(cancel, &ket::Button::clicked, dialog, &ket::Dialog::reject);
-    connect(go, &ket::Button::clicked, dialog, &ket::Dialog::accept);
+    connect(cancel, &faifo::Button::clicked, dialog, &faifo::Dialog::reject);
+    connect(go, &faifo::Button::clicked, dialog, &faifo::Dialog::accept);
     const QString type =
         removing ? QStringLiteral("runner.remove") : QStringLiteral("runner.unpair");
-    connect(dialog, &ket::Dialog::finished, this, [this, dialog, type, runnerId](bool accepted) {
+    connect(dialog, &faifo::Dialog::finished, this, [this, dialog, type, runnerId](bool accepted) {
         dialog->deleteLater();
         if (accepted)
             send(type, runnerId);

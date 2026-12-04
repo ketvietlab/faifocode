@@ -1,9 +1,9 @@
 #include "app/MainWindow.h"
 
 #include "DaemonClient.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetDialog.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "app/ConversationRepository.h"
 #include "teams/TeamMenus.h"
 
@@ -33,11 +33,11 @@ QStringList keptWorktrees(const QJsonObject& result) {
     return kept;
 }
 
-void setDetails(ket::Dialog* dialog, const QString& text, const QString& name) {
+void setDetails(faifo::Dialog* dialog, const QString& text, const QString& name) {
     auto* scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setMaximumHeight(qRound(ket::Appearance::instance().scaled(250)));
+    scroll->setMaximumHeight(qRound(faifo::Appearance::instance().scaled(250)));
     auto* details = new QLabel(text);
     details->setObjectName(name);
     details->setTextFormat(Qt::PlainText);
@@ -138,21 +138,21 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                 tr("\n\nWorktrees to delete\n%1")
                     .arg(worktrees.isEmpty() ? tr("None") : worktrees.join('\n')) +
                 tr("\n\nWorktrees to keep\n%1").arg(kept.isEmpty() ? tr("None") : kept.join('\n'));
-            auto* dialog = new ket::Dialog(tr("Remove repository from workspace?"), window);
+            auto* dialog = new faifo::Dialog(tr("Remove repository from workspace?"), window);
             dialog->setObjectName(QStringLiteral("repositoryRemovalDialog"));
-            connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+            connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
             dialog->setCardWidth(560);
             setDetails(dialog, details, QStringLiteral("repositoryRemovalDetails"));
             auto* cancel = dialog->addButton(tr("Cancel"));
             cancel->setObjectName(QStringLiteral("repositoryRemovalCancel"));
-            connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-            auto* remove = dialog->addButton(tr("Remove repository"), ket::ButtonVariant::Danger);
+            connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+            auto* remove = dialog->addButton(tr("Remove repository"), faifo::ButtonVariant::Danger);
             remove->setObjectName(QStringLiteral("repositoryRemovalConfirm"));
-            connect(remove, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
-            connect(dialog, &ket::Dialog::rejected, window,
+            connect(remove, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
+            connect(dialog, &faifo::Dialog::rejected, window,
                     [window, path] { window->pendingRepositoryRemovals_.remove(path); });
             const auto token = plan.value("plan").toString();
-            connect(dialog, &ket::Dialog::accepted, window, [window, path, token, kept] {
+            connect(dialog, &faifo::Dialog::accepted, window, [window, path, token, kept] {
                 auto* daemon = window->accountDaemon();
                 if (!daemon->hasFeature(feature) || window->selectedMachineId_ != "local") {
                     window->pendingRepositoryRemovals_.remove(path);
@@ -178,14 +178,14 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                             return;
                         }
                         auto* notice =
-                            new ket::Dialog(tr("Repository removed from the workspace"), window);
-                        connect(notice, &ket::Dialog::finished, notice, &QObject::deleteLater);
+                            new faifo::Dialog(tr("Repository removed from the workspace"), window);
+                        connect(notice, &faifo::Dialog::finished, notice, &QObject::deleteLater);
                         setDetails(notice,
                                    retained.join('\n') +
                                        (warning.isEmpty() ? QString{} : '\n' + warning),
                                    QStringLiteral("repositoryRemovalResult"));
                         auto* close = notice->addButton(tr("Close"));
-                        connect(close, &QAbstractButton::clicked, notice, &ket::Dialog::accept);
+                        connect(close, &QAbstractButton::clicked, notice, &faifo::Dialog::accept);
                         notice->open();
                     });
             });

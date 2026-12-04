@@ -1,4 +1,4 @@
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -218,9 +218,9 @@ class WorktreePickerTest : public QObject {
                      {});
             },
             [&](const QString& path) { selected = path; }, "/repo/tree-0");
-        auto* dialog = parent.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = parent.findChild<faifo::Dialog*>("executionWorktreeDialog");
         QVERIFY(dialog);
-        // The card pads its body, as the mock's KetDialog does.
+        // The card pads its body, as the mock's FaifoDialog does.
         QCOMPARE(dialog->body()->layout()->contentsMargins(), QMargins());
         auto* list = dialog->findChild<QListWidget*>("executionWorktreeList");
         QVERIFY(!list->isEnabled());

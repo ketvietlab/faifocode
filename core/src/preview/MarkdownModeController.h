@@ -6,7 +6,7 @@
 #include <memory>
 
 class QWidget;
-namespace ket {
+namespace faifo {
 class SegmentedControl;
 }
 class QPlainTextEdit;
@@ -43,7 +43,7 @@ class MarkdownModeController final : public QObject {
     MarkdownPreviewPane* preview_{nullptr};
     QPlainTextEdit* sourceView_{nullptr};
     QTimer* refreshTimer_;
-    ket::SegmentedControl* segments_;
+    faifo::SegmentedControl* segments_;
     Source source_;
     ThemePalette palette_;
     std::shared_ptr<const ColorScheme> scheme_;

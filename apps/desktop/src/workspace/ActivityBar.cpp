@@ -5,12 +5,12 @@
 #include "ui/SymbolIcon.h"
 #include <QApplication>
 
-#include "KetAvatar.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetNavItem.h"
-#include "KetUpdateCard.h"
+#include "FaifoAvatar.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoNavItem.h"
+#include "FaifoUpdateCard.h"
 #include "ui/Theme.h"
 #include "ui/TypeScale.h"
 #include "workspace/SidebarControls.h"
@@ -177,8 +177,8 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     sourceControlButton_->setObjectName(QStringLiteral("sourceControlActivityButton"));
     agentButton_->setObjectName(QStringLiteral("agentWorkspaceActivityButton"));
     remoteButton_->setObjectName(QStringLiteral("remoteActivityButton"));
-    const QList<ket::NavItem*> navigationButtons = {agentButton_, explorerButton_,
-                                                    sourceControlButton_, remoteButton_};
+    const QList<faifo::NavItem*> navigationButtons = {agentButton_, explorerButton_,
+                                                      sourceControlButton_, remoteButton_};
     for (int index = 0; index < navigationButtons.size(); ++index) {
         auto* button = navigationButtons.at(index);
         layout->addWidget(button);
@@ -243,10 +243,10 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     machineLayout->addWidget(machineSelect_, 1);
     // The mock's chevron beside the machine name opens the machine list.
     auto* machineChooser =
-        new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"chevron-down")),
-                            tr("Choose machine"), machineRow);
+        new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"chevron-down")),
+                              tr("Choose machine"), machineRow);
     machineChooser->setObjectName(QStringLiteral("productMachineChooser"));
-    machineChooser->setControlSize(ket::ControlSize::Small);
+    machineChooser->setControlSize(faifo::ControlSize::Small);
     connect(machineChooser, &QAbstractButton::clicked, machineSelect_, &QComboBox::showPopup);
     machineLayout->addWidget(machineChooser);
     repositoryAction_ = new QToolButton(machineRow);
@@ -295,7 +295,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     storageSettings->setFocusPolicy(Qt::StrongFocus);
     auto* bannerLayout = new QVBoxLayout(storageSettings);
     bannerLayout->setContentsMargins(0, 0, 0, 0);
-    storageBanner_ = new ket::Banner(ket::BannerTone::Warning, {}, {}, storageSettings);
+    storageBanner_ = new faifo::Banner(faifo::BannerTone::Warning, {}, {}, storageSettings);
     storageBanner_->setAttribute(Qt::WA_TransparentForMouseEvents);
     bannerLayout->addWidget(storageBanner_);
     connect(storageSettings, &QAbstractButton::clicked, this,
@@ -304,7 +304,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     storageNotice_->hide();
     layout->addWidget(storageNotice_);
 
-    updateReadyButton_ = new ket::UpdatePill(tr("Update ready"), {}, this);
+    updateReadyButton_ = new faifo::UpdatePill(tr("Update ready"), {}, this);
     updateReadyButton_->setObjectName(QStringLiteral("productUpdateReadyButton"));
     updateReadyButton_->setProperty("kvRole", QStringLiteral("productUpdateReady"));
     updateReadyButton_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -430,7 +430,7 @@ void ActivityBar::setAccount(const QString& name) {
     accountName_ = shown;
     identityButton_->setToolTip(shown);
     refreshIdentityText();
-    const QString initials = ket::Avatar::initialsOf(shown);
+    const QString initials = faifo::Avatar::initialsOf(shown);
     identityAvatar_->setText(initials.isEmpty() ? QStringLiteral("KP") : initials);
 }
 
@@ -566,10 +566,10 @@ void ActivityBar::setRepositories(const QVector<SidebarRepository>& repositories
     refreshMachineNotice();
 }
 
-ket::NavItem* ActivityBar::addModeButton(const QByteArray& symbol, const QString& label,
-                                         const Mode mode) {
+faifo::NavItem* ActivityBar::addModeButton(const QByteArray& symbol, const QString& label,
+                                           const Mode mode) {
     auto* button =
-        new ket::NavItem(label, ket::Icons::codeForLucide(QString::fromLatin1(symbol)), this);
+        new faifo::NavItem(label, faifo::Icons::codeForLucide(QString::fromLatin1(symbol)), this);
     button->setToolTip(label);
     button->setAccessibleName(label);
     button->setProperty("activityMode", static_cast<int>(mode));

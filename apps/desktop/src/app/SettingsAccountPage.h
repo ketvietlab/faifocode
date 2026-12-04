@@ -8,9 +8,9 @@
 class QAbstractButton;
 class QLabel;
 
-namespace ket {
+namespace faifo {
 class Avatar;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -39,7 +39,7 @@ class SettingsAccountPage final : public QWidget {
     void apply(const QJsonObject& status);
 
     StatusReader reader_;
-    ket::Avatar* avatar_{nullptr};
+    faifo::Avatar* avatar_{nullptr};
     QLabel* name_{nullptr};
     QLabel* meta_{nullptr};
     QAbstractButton* manage_{nullptr};

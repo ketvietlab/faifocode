@@ -1,10 +1,10 @@
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetDialog.h"
-#include "KetRecipes.h"
-#include "KetSelect.h"
-#include "KetToast.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoDialog.h"
+#include "FaifoRecipes.h"
+#include "FaifoSelect.h"
+#include "FaifoToast.h"
+#include "FaifoTokens.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -70,8 +70,8 @@
 namespace {
 
 // The card open over `window`: a closed one lingers until the event loop deletes it.
-ket::Dialog* openCard(const QWidget& window, const QString& name) {
-    for (auto* card : window.findChildren<ket::Dialog*>(name))
+faifo::Dialog* openCard(const QWidget& window, const QString& name) {
+    for (auto* card : window.findChildren<faifo::Dialog*>(name))
         if (card->isOpen())
             return card;
     return nullptr;
@@ -93,17 +93,17 @@ void captureDialog(QWidget& target, const QString& name, ketplus::ThemeManager* 
     if (directory.isEmpty())
         return;
     for (const bool dark : {false, true}) {
-        ket::Appearance::instance().setMode(dark ? ket::Appearance::Mode::Dark
-                                                 : ket::Appearance::Mode::Light);
+        faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                                   : faifo::Appearance::Mode::Light);
         if (theme != nullptr) {
             theme->previewMode(dark ? ketplus::ThemeManager::Mode::Dark
                                     : ketplus::ThemeManager::Mode::Light);
         } else {
             // A bare host has no app palette: give it the window's colours, as MainWindow does.
-            const auto tone = ket::Appearance::instance().theme();
+            const auto tone = faifo::Appearance::instance().theme();
             QPalette palette = target.palette();
-            palette.setColor(QPalette::Window, ket::Tokens::color(u"page-bg", tone));
-            palette.setColor(QPalette::WindowText, ket::Tokens::color(u"text-main", tone));
+            palette.setColor(QPalette::Window, faifo::Tokens::color(u"page-bg", tone));
+            palette.setColor(QPalette::WindowText, faifo::Tokens::color(u"text-main", tone));
             target.setPalette(palette);
             target.setAutoFillBackground(true);
         }
@@ -112,7 +112,7 @@ void captureDialog(QWidget& target, const QString& name, ketplus::ThemeManager* 
             QStringLiteral("%1-%2.png")
                 .arg(name, dark ? QStringLiteral("dark") : QStringLiteral("light"))));
     }
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     if (theme != nullptr)
         theme->previewMode(ketplus::ThemeManager::Mode::Light);
 }
@@ -162,14 +162,14 @@ class AgentWorkspaceShellTest final : public QObject {
         auto* composer = workspace->quickView()->rootObject()->findChild<QQuickItem*>(
             QStringLiteral("agentBottomComposer"));
         QVERIFY(composer);
-        ket::Toast toast(QStringLiteral("Files and Source Control"), &window,
-                         ket::ToastTone::Neutral);
+        faifo::Toast toast(QStringLiteral("Files and Source Control"), &window,
+                           faifo::ToastTone::Neutral);
         toast.popup(0);
         const auto composerTop = [&] {
             return workspace->mapTo(&window, QPoint()).y() +
                    qFloor(composer->mapToScene(QPointF()).y());
         };
-        const int gap = qRound(ket::Appearance::instance().scaled(toast.recipe().bottomOffset));
+        const int gap = qRound(faifo::Appearance::instance().scaled(toast.recipe().bottomOffset));
         // The native scene receives its viewport asynchronously. Do not use its
         // pre-layout top (zero) as the baseline for the growth regression.
         QTRY_VERIFY(composerTop() > window.height() / 2);
@@ -211,10 +211,10 @@ class AgentWorkspaceShellTest final : public QObject {
             }
         };
         const int reserved = window.height() - composerTop();
-        ket::Toast::setBottomAvoidance(&window, 0);
+        faifo::Toast::setBottomAvoidance(&window, 0);
         const int defaultYFromBottom = window.height() - toast.y();
         capture(QStringLiteral("before"));
-        ket::Toast::setBottomAvoidance(&window, reserved);
+        faifo::Toast::setBottomAvoidance(&window, reserved);
         QTRY_VERIFY(toast.geometry().bottom() < composerTop() - gap);
         capture(QStringLiteral("after"));
         window.resize(1100, 860);
@@ -240,8 +240,8 @@ class AgentWorkspaceShellTest final : public QObject {
         QTRY_COMPARE(toast.y(), composerTop() - gap - toast.height());
         workspace->hide();
         QTRY_COMPARE(toast.y(), window.height() - defaultYFromBottom);
-        ket::Toast baseline(QStringLiteral("Files and Source Control"), &window,
-                            ket::ToastTone::Neutral);
+        faifo::Toast baseline(QStringLiteral("Files and Source Control"), &window,
+                              faifo::ToastTone::Neutral);
         baseline.popup(0);
         QTRY_COMPARE(toast.geometry(), baseline.geometry());
     }
@@ -766,9 +766,9 @@ class AgentWorkspaceShellTest final : public QObject {
         host.show();
         auto* form = new ketplus::AgentConversationDeleteDialog({}, QStringLiteral("@agent/4821"));
         QSignalSpy archived(form, &ketplus::AgentConversationDeleteDialog::archiveRequested);
-        QPointer<ket::Dialog> card = form->present(&host);
+        QPointer<faifo::Dialog> card = form->present(&host);
         QVERIFY(card);
-        QSignalSpy accepted(card.data(), &ket::Dialog::accepted);
+        QSignalSpy accepted(card.data(), &faifo::Dialog::accepted);
         auto* message = form->findChild<QLabel*>(QStringLiteral("conversationDeleteMessage"));
         QVERIFY(message);
         QVERIFY(message->text().startsWith(QStringLiteral("@agent/4821 and its transcript")));
@@ -1304,13 +1304,13 @@ class AgentWorkspaceShellTest final : public QObject {
                     return value.toMap().value(QStringLiteral("title")).toString();
             return QString();
         };
-        const auto openRename = [&]() -> ket::Dialog* {
+        const auto openRename = [&]() -> faifo::Dialog* {
             emit sidebar->conversationRenameRequested(path, id);
-            ket::Dialog* dialog = nullptr;
+            faifo::Dialog* dialog = nullptr;
             QTest::qWaitFor(
                 [&] {
-                    dialog =
-                        window.findChild<ket::Dialog*>(QStringLiteral("renameConversationDialog"));
+                    dialog = window.findChild<faifo::Dialog*>(
+                        QStringLiteral("renameConversationDialog"));
                     return dialog != nullptr && dialog->isVisible();
                 },
                 2000);
@@ -1318,7 +1318,7 @@ class AgentWorkspaceShellTest final : public QObject {
         };
 
         // A card inside the window, as the mock's: title, a Name field, Cancel and Rename.
-        QPointer<ket::Dialog> dialog = openRename();
+        QPointer<faifo::Dialog> dialog = openRename();
         QVERIFY(dialog);
         QVERIFY(!dialog->isWindow());
         QCOMPARE(dialog->title(), QStringLiteral("Rename conversation"));
@@ -1545,8 +1545,8 @@ class AgentWorkspaceShellTest final : public QObject {
         const QString conversation = manager->activeConversationId(agentPath);
 
         view->requestExecutionWorktree();
-        ket::Dialog* picker = nullptr;
-        QTRY_VERIFY((picker = window.findChild<ket::Dialog*>(
+        faifo::Dialog* picker = nullptr;
+        QTRY_VERIFY((picker = window.findChild<faifo::Dialog*>(
                          QStringLiteral("executionWorktreeDialog"))) != nullptr);
         auto* createButton =
             picker->findChild<QAbstractButton*>(QStringLiteral("createWorktreeButton"));
@@ -2027,7 +2027,7 @@ class AgentWorkspaceShellTest final : public QObject {
         host.show();
         auto* dialogForm = new ketplus::AgentWorktreeDialog(repository);
         ketplus::AgentWorktreeDialog& dialog = *dialogForm;
-        QPointer<ket::Dialog> dialogCard = dialog.present(&host);
+        QPointer<faifo::Dialog> dialogCard = dialog.present(&host);
         QVERIFY(dialogCard->isOpen());
         QCOMPARE(dialogCard->parentWidget(), &host);
         QCOMPARE(dialogCard->title(), QStringLiteral("Create worktree"));
@@ -2058,7 +2058,7 @@ class AgentWorkspaceShellTest final : public QObject {
         const QImage field = bases->grab().toImage();
         const QPoint valueStart = bases->lineEdit()->geometry().topLeft() + QPoint(1, 1);
         QCOMPARE(field.pixelColor(valueStart),
-                 static_cast<ket::Select*>(bases)->recipe().background);
+                 static_cast<faifo::Select*>(bases)->recipe().background);
         if (const auto screenshot = qEnvironmentVariable("KETPLUS_WORKTREE_DIALOG_SCREENSHOT");
             !screenshot.isEmpty())
             QVERIFY(host.grab().save(screenshot));
@@ -2077,7 +2077,7 @@ class AgentWorkspaceShellTest final : public QObject {
             repository, nullptr, ketplus::AgentWorktreeDialog::Purpose::Conversation, repository,
             {current});
         ketplus::AgentWorktreeDialog& conversation = *conversationForm;
-        QPointer<ket::Dialog> conversationCard = conversation.present(&host);
+        QPointer<faifo::Dialog> conversationCard = conversation.present(&host);
         QVERIFY(conversationCard->isOpen());
         QCOMPARE(conversationCard->title(), QStringLiteral("New conversation"));
         QCOMPARE(conversationCard->card()->width(), 560);

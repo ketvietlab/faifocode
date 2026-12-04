@@ -1,8 +1,8 @@
 #include "runners/RunnerRowWidget.h"
 
-#include "KetBadge.h"
-#include "KetBanner.h"
-#include "KetButton.h"
+#include "FaifoBadge.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
 #include "runners/RunnerMessages.h"
 
 #include <QHBoxLayout>
@@ -24,30 +24,30 @@ QLabel* plainLabel(const QString& text, const QString& objectName, QWidget* pare
     return label;
 }
 
-ket::BadgeTone relationTone(const Relation relation) {
+faifo::BadgeTone relationTone(const Relation relation) {
     switch (relation) {
     case Relation::Trusted:
-        return ket::BadgeTone::Success;
+        return faifo::BadgeTone::Success;
     case Relation::NotPaired:
-        return ket::BadgeTone::Neutral;
+        return faifo::BadgeTone::Neutral;
     case Relation::PinnedOnly:
     case Relation::PairedOnly:
     case Relation::Disputed:
         break;
     }
-    return ket::BadgeTone::Warning;
+    return faifo::BadgeTone::Warning;
 }
 
-ket::BadgeTone stateTone(const QString& state) {
+faifo::BadgeTone stateTone(const QString& state) {
     if (state == QStringLiteral("idle"))
-        return ket::BadgeTone::Success;
+        return faifo::BadgeTone::Success;
     if (state == QStringLiteral("busy"))
-        return ket::BadgeTone::Info;
+        return faifo::BadgeTone::Info;
     if (state == QStringLiteral("draining"))
-        return ket::BadgeTone::Warning;
+        return faifo::BadgeTone::Warning;
     if (state == QStringLiteral("removed"))
-        return ket::BadgeTone::Danger;
-    return ket::BadgeTone::Neutral;
+        return faifo::BadgeTone::Danger;
+    return faifo::BadgeTone::Neutral;
 }
 
 QString platformLine(const RunnerRow& row, const QDateTime& now) {
@@ -79,11 +79,11 @@ RunnerRowWidget::RunnerRowWidget(const RunnerRow& row, const QDateTime& now, QWi
     auto* name = plainLabel(name_, QStringLiteral("settingsWorkspaceFieldLabel"), this);
     name->setAccessibleName(tr("Runner %1").arg(name_));
     heading->addWidget(name, 1);
-    auto* relation = new ket::Badge(relationText(row.relation), relationTone(row.relation), this);
+    auto* relation = new faifo::Badge(relationText(row.relation), relationTone(row.relation), this);
     relation->setObjectName(QStringLiteral("runnerRelation"));
     relation->setAccessibleName(relationText(row.relation));
     heading->addWidget(relation);
-    auto* state = new ket::Badge(stateText(row.state), stateTone(row.state), this);
+    auto* state = new faifo::Badge(stateText(row.state), stateTone(row.state), this);
     state->setObjectName(QStringLiteral("runnerState"));
     state->setAccessibleName(stateText(row.state));
     heading->addWidget(state);
@@ -97,13 +97,13 @@ RunnerRowWidget::RunnerRowWidget(const RunnerRow& row, const QDateTime& now, QWi
         labels->setSpacing(4);
         for (int index = 0; index < row.labels.size() && index < shownLabels; ++index) {
             auto* badge =
-                new ket::Badge(plain(row.labels.at(index), 32), ket::BadgeTone::Neutral, this);
+                new faifo::Badge(plain(row.labels.at(index), 32), faifo::BadgeTone::Neutral, this);
             badge->setObjectName(QStringLiteral("runnerLabel"));
             labels->addWidget(badge);
         }
         if (row.labels.size() > shownLabels) {
-            auto* more = new ket::Badge(tr("+%1").arg(row.labels.size() - shownLabels),
-                                        ket::BadgeTone::Neutral, this);
+            auto* more = new faifo::Badge(tr("+%1").arg(row.labels.size() - shownLabels),
+                                          faifo::BadgeTone::Neutral, this);
             more->setObjectName(QStringLiteral("runnerLabel"));
             labels->addWidget(more);
         }
@@ -113,8 +113,8 @@ RunnerRowWidget::RunnerRowWidget(const RunnerRow& row, const QDateTime& now, QWi
 
     const QString warning = relationWarning(row.relation);
     if (!warning.isEmpty()) {
-        auto* banner =
-            new ket::Banner(ket::BannerTone::Warning, relationText(row.relation), warning, this);
+        auto* banner = new faifo::Banner(faifo::BannerTone::Warning, relationText(row.relation),
+                                         warning, this);
         banner->setObjectName(QStringLiteral("runnerMismatch"));
         layout->addWidget(banner);
     }
@@ -122,9 +122,10 @@ RunnerRowWidget::RunnerRowWidget(const RunnerRow& row, const QDateTime& now, QWi
     auto* actions = new QHBoxLayout;
     actions->setSpacing(6);
     const auto add = [this, actions](const RowAction action, const QString& text,
-                                     const QString& accessible, const ket::ButtonVariant variant) {
-        auto* button = new ket::Button(text, variant, this);
-        button->setControlSize(ket::ControlSize::Small);
+                                     const QString& accessible,
+                                     const faifo::ButtonVariant variant) {
+        auto* button = new faifo::Button(text, variant, this);
+        button->setControlSize(faifo::ControlSize::Small);
         button->setAccessibleName(accessible);
         button->setFocusPolicy(Qt::StrongFocus);
         actions->addWidget(button);
@@ -132,26 +133,26 @@ RunnerRowWidget::RunnerRowWidget(const RunnerRow& row, const QDateTime& now, QWi
     };
     if (row.canPair())
         add(RowAction::Pair, tr("Pair"), tr("Pair %1 with this computer").arg(name_),
-            ket::ButtonVariant::Secondary);
+            faifo::ButtonVariant::Secondary);
     if (row.canEnable())
         add(RowAction::Enable, tr("Enable"), tr("Enable %1").arg(name_),
-            ket::ButtonVariant::Secondary);
+            faifo::ButtonVariant::Secondary);
     else if (row.canDisable())
         add(RowAction::Disable, tr("Disable"), tr("Disable %1").arg(name_),
-            ket::ButtonVariant::Secondary);
+            faifo::ButtonVariant::Secondary);
     if (row.canUnpair())
         add(RowAction::Unpair, tr("Unpair"), tr("Unpair %1 from this computer").arg(name_),
-            ket::ButtonVariant::Ghost);
+            faifo::ButtonVariant::Ghost);
     if (row.canRemove())
         add(RowAction::Remove, tr("Remove"), tr("Remove %1 from your account").arg(name_),
-            ket::ButtonVariant::GhostDanger);
+            faifo::ButtonVariant::GhostDanger);
     actions->addStretch(1);
     layout->addLayout(actions);
 }
 
-void RunnerRowWidget::addAction(const RowAction action, ket::Button* button) {
+void RunnerRowWidget::addAction(const RowAction action, faifo::Button* button) {
     buttons_.append({action, button});
-    connect(button, &ket::Button::clicked, this, [this, action] {
+    connect(button, &faifo::Button::clicked, this, [this, action] {
         if (!busy_)
             emit actionRequested(action, id_);
     });
@@ -163,7 +164,7 @@ void RunnerRowWidget::setBusy(const bool busy) {
         button->setEnabled(!busy);
 }
 
-ket::Button* RunnerRowWidget::button(const RowAction action) const {
+faifo::Button* RunnerRowWidget::button(const RowAction action) const {
     for (const auto& [kind, button] : buttons_)
         if (kind == action)
             return button;

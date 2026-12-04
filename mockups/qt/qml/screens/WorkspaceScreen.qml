@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
@@ -133,15 +133,15 @@ Item {
         const model = planStore.plans[number]
         // A plan that was never created leaves the conversation's own status.
         if (!model || model.status === "ready") return fallback
-        if (model.active) return KetTheme.ConversationStatus.Working
-        if (model.status === "complete") return KetTheme.ConversationStatus.Completed
-        if (model.status === "paused") return KetTheme.ConversationStatus.Stopped
-        return KetTheme.ConversationStatus.NeedsInput
+        if (model.active) return FaifoTheme.ConversationStatus.Working
+        if (model.status === "complete") return FaifoTheme.ConversationStatus.Completed
+        if (model.status === "paused") return FaifoTheme.ConversationStatus.Stopped
+        return FaifoTheme.ConversationStatus.NeedsInput
     }
     onConversationChanged: { detailsOpen = false; syncPlan() }
     Component.onCompleted: syncPlan()
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     function scheduleEvidenceChecks(state) { return composerBar.scheduleEvidenceChecks(state) }
     function scheduleChecks() { return composerBar.scheduleChecks() }
     function openComposerPanel(name) {
@@ -246,7 +246,7 @@ Item {
                 Loader {
                     active: screen.window.scheduledTranscript
                     visible: active
-                    width: Math.min(parent.width - KetTheme.px(48, KetTheme.zoom), KetTheme.px(760, KetTheme.zoom))
+                    width: Math.min(parent.width - FaifoTheme.px(48, FaifoTheme.zoom), FaifoTheme.px(760, FaifoTheme.zoom))
                     anchors.horizontalCenter: parent.horizontalCenter
                     sourceComponent: ScheduleRunMessage { window: screen.window }
                 }
@@ -269,7 +269,7 @@ Item {
             Layout.bottomMargin: screen.px(12)
             spacing: screen.px(8)
 
-            KetTaskBar {
+            FaifoTaskBar {
                 id: tasks
                 visible: screen.showTasks && tasks.tasks.length > 0
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -278,7 +278,7 @@ Item {
                 onStopRequested: index => {
                     const next = tasks.tasks.slice()
                     next[index] = Object.assign({}, next[index],
-                                                { status: KetTheme.TaskStatus.Stopped,
+                                                { status: FaifoTheme.TaskStatus.Stopped,
                                                   meta: "Stopped" })
                     tasks.tasks = next
                     screen.window.notify("Stopped " + next[index].title)
@@ -351,7 +351,7 @@ Item {
         y: screen.sideChat ? screen.headerHeight : 0
         width: 1
         height: screen.height - y
-        color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBorder
     }
 
     DetailsPane {

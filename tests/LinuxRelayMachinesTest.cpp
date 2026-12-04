@@ -3,7 +3,7 @@
 #include "remote/LinuxMachineModel.h"
 #include "remote/LinuxMachineRow.h"
 
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 
 #include <QAbstractButton>
 #include <QDateTime>
@@ -261,7 +261,8 @@ class LinuxRelayMachinesTest : public QObject {
         QVERIFY(toggle->toolTip().contains(QStringLiteral("wait until the host is back")));
 
         showLinuxMachineDetails(pinned, &model, row);
-        auto* dialog = window.findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
+        auto* dialog =
+            window.findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
         QVERIFY(dialog);
         auto* host = dialog->findChild<QLabel*>(QStringLiteral("linuxDetailsHost"));
         QVERIFY(host);

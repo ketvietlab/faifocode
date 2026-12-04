@@ -14,9 +14,9 @@
 
 class QWidget;
 
-namespace ket {
+namespace faifo {
 class Dialog;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -55,9 +55,9 @@ struct Outcome final {
 // sends team.worktree.cleanup instead, which answers at once: the dialog closes when the
 // daemon took it, `accepted` runs, and the page shows the worktree locked and, at the end, the
 // summary. A refusal of the request itself stays in the dialog.
-[[nodiscard]] ket::Dialog* teamWorktreeRemoval(QWidget* anchor, TeamDirectory* teams,
-                                               const QString& teamId, const QJsonObject& entry,
-                                               std::function<void()> accepted = {});
+[[nodiscard]] faifo::Dialog* teamWorktreeRemoval(QWidget* anchor, TeamDirectory* teams,
+                                                 const QString& teamId, const QJsonObject& entry,
+                                                 std::function<void()> accepted = {});
 
 // T-62: asks the user to confirm removing every one of `entries`, naming how many and their
 // total size, then sends team.worktree.remove for each, one after another in the list's order.
@@ -66,7 +66,7 @@ struct Outcome final {
 // T-23: with a daemon that cleans up in the background it sends one team.worktree.cleanup for
 // all of them and closes once the daemon took it; `started` then runs, and `finished` never
 // does: the page reads the run, its locked rows and its summary, from the daemon.
-[[nodiscard]] ket::Dialog*
+[[nodiscard]] faifo::Dialog*
 teamWorktreeRemovalAll(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
                        const QJsonArray& entries, std::function<void()> started,
                        std::function<void(const team_storage::Outcome&)> finished);

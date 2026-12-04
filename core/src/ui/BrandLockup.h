@@ -9,7 +9,7 @@ namespace ketplus {
 // mockups/qt/qml/parts/BrandLockup.qml: the mark at 1.45× the wordmark pixel size, a gap of
 // 0.12× the mark, `ketPlus` in KÉT Sans Bold 700 with "Plus" in the accent-text token, and for
 // Pro a framed "Pro" badge (1.5 px stroke, transparent fill) centred on the x-height.
-// Colours come from ket::Tokens and follow the theme; sizes follow the interface zoom.
+// Colours come from faifo::Tokens and follow the theme; sizes follow the interface zoom.
 // The mark is read from :/brand/ketplus-mark-256.png, which each application embeds.
 class BrandLockup : public QWidget {
     Q_OBJECT

@@ -1,14 +1,14 @@
 #include "remote/RemoteControlView.h"
-#include "KetAppearance.h"
-#include "KetAvatar.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetEmptyState.h"
-#include "KetIcons.h"
-#include "KetProfile.h"
-#include "KetRecipes.h"
-#include "KetTextField.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoAvatar.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoEmptyState.h"
+#include "FaifoIcons.h"
+#include "FaifoProfile.h"
+#include "FaifoRecipes.h"
+#include "FaifoTextField.h"
+#include "FaifoTokens.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/SymbolIcon.h"
 
@@ -72,11 +72,11 @@ class SymbolIconLabel final : public QLabel {
   protected:
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
-        symbol_icon::paint(painter, body_,
-                           token_.isEmpty()
-                               ? palette().color(QPalette::Highlight)
-                               : ket::Tokens::color(token_, ket::Appearance::instance().theme()),
-                           rect());
+        symbol_icon::paint(
+            painter, body_,
+            token_.isEmpty() ? palette().color(QPalette::Highlight)
+                             : faifo::Tokens::color(token_, faifo::Appearance::instance().theme()),
+            rect());
     }
 
   private:
@@ -121,7 +121,8 @@ DialogChoice runDecisionDialog(QWidget* parent, const QString& objectName, const
     chrome_geometry::margins(headerLayout, 22, 14, 14, 14);
     chrome_geometry::spacing(headerLayout, 12);
     headerLayout->addWidget(label(title, "modalTitle"), 1);
-    auto* close = new ket::IconButton(ket::Icons::icon(u"close"), QStringLiteral("Close"), header);
+    auto* close =
+        new faifo::IconButton(faifo::Icons::icon(u"close"), QStringLiteral("Close"), header);
     close->setProperty("remoteTertiary", true);
     close->setAccessibleName(QStringLiteral("Close"));
     chrome_geometry::fixedSize(close, 30, 30);
@@ -145,19 +146,20 @@ DialogChoice runDecisionDialog(QWidget* parent, const QString& objectName, const
     chrome_geometry::margins(actions, 22, 13, 22, 13);
     chrome_geometry::spacing(actions, 8);
     actions->addStretch();
-    auto* cancel = new ket::Button(cancelText, ket::ButtonVariant::Secondary, footer);
+    auto* cancel = new faifo::Button(cancelText, faifo::ButtonVariant::Secondary, footer);
     cancel->setObjectName(objectName + QStringLiteral("Cancel"));
     QObject::connect(cancel, &QAbstractButton::clicked, &dialog, &QDialog::reject);
     actions->addWidget(cancel);
-    auto* confirm = new ket::Button(
-        confirmText, danger ? ket::ButtonVariant::Danger : ket::ButtonVariant::Primary, footer);
+    auto* confirm = new faifo::Button(
+        confirmText, danger ? faifo::ButtonVariant::Danger : faifo::ButtonVariant::Primary, footer);
     confirm->setObjectName(objectName + QStringLiteral("Confirm"));
     confirm->setProperty(danger ? "remoteDanger" : "remotePrimary", true);
     if (!confirmIcon.isEmpty()) {
         confirm->setIcon(symbolIcon(
             confirmIcon,
-            danger ? ket::Tokens::color(u"danger", ket::Appearance::instance().theme())
-                   : ket::Tokens::color(u"action-primary-ink", ket::Appearance::instance().theme()),
+            danger ? faifo::Tokens::color(u"danger", faifo::Appearance::instance().theme())
+                   : faifo::Tokens::color(u"action-primary-ink",
+                                          faifo::Appearance::instance().theme()),
             14));
         chrome_geometry::iconSize(confirm, QSize(14, 14));
     }
@@ -179,9 +181,9 @@ struct KdsPalette final {
 };
 
 KdsPalette kdsPalette(const bool dark) {
-    const auto theme = dark ? ket::Theme::Dark : ket::Theme::Light;
+    const auto theme = dark ? faifo::Theme::Dark : faifo::Theme::Light;
     const auto color = [theme](QStringView name) {
-        return ket::Tokens::color(name, theme).name(QColor::HexArgb);
+        return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
     };
     return {color(u"page-bg"),
             color(u"panel-bg"),
@@ -356,9 +358,9 @@ QLabel[remoteRole="qr"] { background:white; border:10px solid white; border-radi
                                                          {"@dangerBorder@", p.dangerBorder}};
     for (const auto& replacement : replacements)
         css.replace(replacement.first, replacement.second);
-    css.replace(QStringLiteral("@mono@"), ket::Profile::current().monoFamily());
+    css.replace(QStringLiteral("@mono@"), faifo::Profile::current().monoFamily());
     css.replace(QStringLiteral("@subtle@"),
-                ket::Tokens::color(u"panel-bg-subtle", ket::Appearance::instance().theme())
+                faifo::Tokens::color(u"panel-bg-subtle", faifo::Appearance::instance().theme())
                     .name(QColor::HexRgb));
     return css;
 }
@@ -379,17 +381,17 @@ RemoteControlView::RemoteControlView(QWidget* parent)
     pages_->addWidget(createControlPage());
     pages_->setCurrentIndex(0);
     // The mock's sign-in dialog: the card's own header and close, the action in its footer.
-    signInDialog_ = new ket::Dialog(QStringLiteral("Sign in"), this);
+    signInDialog_ = new faifo::Dialog(QStringLiteral("Sign in"), this);
     signInDialog_->setObjectName(QStringLiteral("remoteSignInDialog"));
     signInDialog_->setCardWidth(500);
     signInDialog_->setBody(createSignInPage());
-    signInButton_ = signInDialog_->addButton({}, ket::ButtonVariant::Primary);
+    signInButton_ = signInDialog_->addButton({}, faifo::ButtonVariant::Primary);
     signInButton_->setObjectName(QStringLiteral("remoteSignInButton"));
-    signInButton_->setIcon(ket::Icons::icon(u"log-in"));
+    signInButton_->setIcon(faifo::Icons::icon(u"log-in"));
     resetSignInButton();
     connect(signInButton_, &QAbstractButton::clicked, this, &RemoteControlView::signIn);
-    connect(signInDialog_, &ket::Dialog::rejected, this, &RemoteControlView::cancelSignIn);
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(signInDialog_, &faifo::Dialog::rejected, this, &RemoteControlView::cancelSignIn);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &RemoteControlView::applyDesignSystemStyle);
     applyDesignSystemStyle();
 
@@ -424,13 +426,13 @@ void RemoteControlView::applyDesignSystemStyle() {
     const int zoomPercent = InterfaceZoomMetrics::current();
     // The kit's theme, as the dialog cards read it: a palette under this view's own sheet
     // can lag a theme change and leave the page and its cards in different themes.
-    const bool dark = ket::Appearance::instance().dark();
+    const bool dark = faifo::Appearance::instance().dark();
     const KdsPalette colors = kdsPalette(dark);
     const QString sheet = remoteStyle(colors, zoomPercent);
     setStyleSheet(sheet);
     // The card draws the dialog's background and rounding; the pages' bands sit inside it.
-    const int radius = qRound(ket::Appearance::instance().scaled(
-        ket::dialogRecipe(ket::Appearance::instance().theme()).radius));
+    const int radius = qRound(faifo::Appearance::instance().scaled(
+        faifo::dialogRecipe(faifo::Appearance::instance().theme()).radius));
     const QString cardSheet =
         sheet +
         QStringLiteral("QWidget[remoteRole=\"dialogPage\"], QFrame[remoteRole=\"modalHeader\"],"
@@ -440,7 +442,7 @@ void RemoteControlView::applyDesignSystemStyle() {
             .arg(radius);
     // On the bodies only: a sheet on the dialog would repolish the kit's own header and
     // drop the title's type.
-    for (ket::Dialog* dialog : {signInDialog_, pairingDialog_})
+    for (faifo::Dialog* dialog : {signInDialog_, pairingDialog_})
         if (dialog != nullptr && dialog->body() != nullptr) {
             dialog->body()->setStyleSheet(cardSheet);
             chrome_geometry::apply(dialog, zoomPercent);
@@ -516,7 +518,7 @@ QWidget* RemoteControlView::createControlPage() {
     pageSubtitle->setObjectName(QStringLiteral("remotePageSubtitle"));
     heading->addWidget(pageSubtitle);
     header->addLayout(heading, 1);
-    pairButton_ = new ket::Button(QStringLiteral("Add"), ket::ButtonVariant::Primary);
+    pairButton_ = new faifo::Button(QStringLiteral("Add"), faifo::ButtonVariant::Primary);
     pairButton_->setObjectName(QStringLiteral("remotePairButton"));
     pairButton_->setProperty("remotePrimary", true);
     pairButton_->setIcon(symbolIcon(plusIcon, symbol_icon::primaryButtonInk()));
@@ -545,11 +547,12 @@ QWidget* RemoteControlView::createControlPage() {
     headerActions->addWidget(pairButton_);
     headerActions->addStretch(1);
     header->addLayout(headerActions);
-    signOutButton_ = new ket::Button(QStringLiteral("Sign out"), ket::ButtonVariant::Ghost);
+    signOutButton_ = new faifo::Button(QStringLiteral("Sign out"), faifo::ButtonVariant::Ghost);
     signOutButton_->setObjectName(QStringLiteral("remoteSignOutButton"));
     signOutButton_->setProperty("remoteTertiary", true);
-    signOutButton_->setIcon(symbolIcon(
-        logOutIcon, ket::Tokens::color(u"text-muted", ket::Appearance::instance().theme()), 14));
+    signOutButton_->setIcon(
+        symbolIcon(logOutIcon,
+                   faifo::Tokens::color(u"text-muted", faifo::Appearance::instance().theme()), 14));
     chrome_geometry::iconSize(signOutButton_, QSize(14, 14));
     signOutButton_->hide();
     connect(signOutButton_, &QAbstractButton::clicked, this, &RemoteControlView::signOut);
@@ -672,7 +675,7 @@ QWidget* RemoteControlView::createControlPage() {
     chrome_geometry::margins(accountLayout, 0, 0, 0, 0);
     chrome_geometry::spacing(accountLayout, 12);
     // The account that signed this Mac in, from remote.status (ADR 0109).
-    accountAvatar_ = new ket::Avatar({}, account);
+    accountAvatar_ = new faifo::Avatar({}, account);
     accountAvatar_->setObjectName(QStringLiteral("remoteAccountAvatar"));
     accountLayout->addWidget(accountAvatar_);
     auto* accountCopy = new QVBoxLayout;
@@ -697,10 +700,10 @@ QWidget* RemoteControlView::createControlPage() {
     chrome_geometry::margins(historyLayout, 0, 0, 0, 0);
     chrome_geometry::spacing(historyLayout, 7);
     // The mock's disclosure: a small ghost button with the arrow in its text.
-    auto* historyButton = new ket::Button(QStringLiteral("▸  About your history"),
-                                          ket::ButtonVariant::Ghost, history);
+    auto* historyButton = new faifo::Button(QStringLiteral("▸  About your history"),
+                                            faifo::ButtonVariant::Ghost, history);
     historyButton->setObjectName(QStringLiteral("remoteHistoryButton"));
-    historyButton->setControlSize(ket::ControlSize::Small);
+    historyButton->setControlSize(faifo::ControlSize::Small);
     historyButton->setProperty("remoteTertiary", true);
     historyButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     historyLayout->addWidget(historyButton, 0, Qt::AlignLeft);
@@ -737,7 +740,7 @@ QWidget* RemoteControlView::createControlPage() {
     pairingHeading->addWidget(pairingDialogTitle_);
     pairingHeading->addStretch();
     auto* closePairing =
-        new ket::IconButton(ket::Icons::icon(u"close"), tr("Close"), pairingHeader);
+        new faifo::IconButton(faifo::Icons::icon(u"close"), tr("Close"), pairingHeader);
     closePairing->setObjectName(QStringLiteral("remotePairingCloseButton"));
     closePairing->setProperty("remoteTertiary", true);
     closePairing->setToolTip(QStringLiteral("Close"));
@@ -794,7 +797,7 @@ QWidget* RemoteControlView::createControlPage() {
     pairingConfirmationCode_->setAlignment(Qt::AlignCenter);
     pairingConfirmationCode_->hide();
     pairingBodyLayout->addWidget(pairingConfirmationCode_);
-    pairingCode_ = new ket::TextField;
+    pairingCode_ = new faifo::TextField;
     pairingCode_->setReadOnly(true);
     pairingCode_->setObjectName(QStringLiteral("remotePairingCode"));
     pairingCode_->hide();
@@ -828,7 +831,7 @@ QWidget* RemoteControlView::createControlPage() {
     chrome_geometry::spacing(pairingActions, 8);
     pairingActions->addStretch();
     pairingCancelButton_ =
-        new ket::Button(QStringLiteral("Close"), ket::ButtonVariant::Secondary, pairingFooter);
+        new faifo::Button(QStringLiteral("Close"), faifo::ButtonVariant::Secondary, pairingFooter);
     pairingCancelButton_->setObjectName(QStringLiteral("remotePairingCancelButton"));
     connect(pairingCancelButton_, &QAbstractButton::clicked, this, [this] {
         if (pairingCancelButton_->property("pairAction").toString() == QStringLiteral("expire")) {
@@ -839,7 +842,7 @@ QWidget* RemoteControlView::createControlPage() {
     });
     pairingActions->addWidget(pairingCancelButton_);
     approveButton_ =
-        new ket::Button(QStringLiteral("Allow this device"), ket::ButtonVariant::Primary);
+        new faifo::Button(QStringLiteral("Allow this device"), faifo::ButtonVariant::Primary);
     approveButton_->setObjectName(QStringLiteral("remoteApproveButton"));
     approveButton_->setProperty("remotePrimary", true);
     approveButton_->setEnabled(false);
@@ -867,13 +870,13 @@ QWidget* RemoteControlView::createControlPage() {
     });
     pairingActions->addWidget(approveButton_);
     pairing->addWidget(pairingFooter);
-    pairingDialog_ = new ket::Dialog(QStringLiteral("Connect your phone"), this);
+    pairingDialog_ = new faifo::Dialog(QStringLiteral("Connect your phone"), this);
     pairingDialog_->setObjectName(QStringLiteral("remotePairingDialog"));
     pairingDialog_->setChromeless(true);
     pairingDialog_->setCardWidth(500);
     // Every way the card closes ends the ticket, including after approval: the card ignores
     // a reject once it is closed, so nothing else would clear the shown claim.
-    connect(pairingDialog_, &ket::Dialog::finished, this, &RemoteControlView::closePairing);
+    connect(pairingDialog_, &faifo::Dialog::finished, this, &RemoteControlView::closePairing);
     pairingDialog_->setBody(pairingPanel_);
     bodyLayout->addWidget(linkedContent_);
     auto* linuxColumn = new QWidget(body);
@@ -1147,9 +1150,9 @@ void RemoteControlView::refreshDevices() {
                   });
 }
 
-ket::EmptyState* RemoteControlView::devicesEmptyState() {
+faifo::EmptyState* RemoteControlView::devicesEmptyState() {
     // The mock's empty Phones & tablets: what pairing gives, and the way to start it.
-    auto* empty = new ket::EmptyState(
+    auto* empty = new faifo::EmptyState(
         QStringLiteral("smartphone"), tr("No phone paired"),
         tr("Pair the KetPlus App to follow and steer conversations from your phone."));
     empty->setObjectName(QStringLiteral("remoteDevicesEmpty"));
@@ -1215,17 +1218,18 @@ void RemoteControlView::renderDevices(const QJsonArray& devices) {
                               "deviceMeta"));
         copy->addStretch(1);
         rowLayout->addLayout(copy, 1);
-        auto* details = new ket::Button(QStringLiteral("Details"), ket::ButtonVariant::Ghost);
+        auto* details = new faifo::Button(QStringLiteral("Details"), faifo::ButtonVariant::Ghost);
         details->setProperty("remoteTertiary", true);
         const QString deviceId = device.value(QStringLiteral("id")).toString();
         connect(details, &QAbstractButton::clicked, this,
                 [this, deviceId, name] { showDeviceDetails(deviceId, name); });
         rowLayout->addWidget(details);
         auto* revoke =
-            new ket::Button(QStringLiteral("Revoke access"), ket::ButtonVariant::GhostDanger);
+            new faifo::Button(QStringLiteral("Revoke access"), faifo::ButtonVariant::GhostDanger);
         revoke->setProperty("remoteDanger", true);
-        revoke->setIcon(symbolIcon(
-            unplugIcon, ket::Tokens::color(u"danger", ket::Appearance::instance().theme()), 14));
+        revoke->setIcon(
+            symbolIcon(unplugIcon,
+                       faifo::Tokens::color(u"danger", faifo::Appearance::instance().theme()), 14));
         chrome_geometry::iconSize(revoke, QSize(14, 14));
         revoke->setEnabled(!deviceId.isEmpty());
         connect(revoke, &QAbstractButton::clicked, this,
@@ -1446,7 +1450,7 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
         ticketId_.clear();
         devicesLoaded_ = false;
         refreshDevices();
-        QTimer::singleShot(900, pairingDialog_, &ket::Dialog::accept);
+        QTimer::singleShot(900, pairingDialog_, &faifo::Dialog::accept);
     } else if (state == QStringLiteral("expired") || state == QStringLiteral("revoked")) {
         const bool revoked = state == QStringLiteral("revoked");
         pairingDialogTitle_->setText(revoked ? QStringLiteral("Pairing cancelled")

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock
 
 // The guide for a provider that cannot work (Fixtures.providerSetup): what happened in plain
@@ -47,7 +47,7 @@ Rectangle {
     property string phase: "idle"
     property bool checkedOnce: false
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     // Primary and secondary actions; an empty action checks again (or retries a turn).
     function act(action) {
         if (!action || action === "retry") {
@@ -67,10 +67,10 @@ Rectangle {
     width: parent ? parent.width : 0
     implicitHeight: column.implicitHeight + (inDialog ? 0 : px(28))
     radius: px(8)
-    color: inDialog ? "transparent" : KetTheme.t.panelBg
+    color: inDialog ? "transparent" : FaifoTheme.t.panelBg
     border.width: inDialog ? 0 : 1
-    border.color: phase === "settled" ? KetTheme.t.panelBorder
-                : danger ? KetTheme.t.dangerBorder : KetTheme.t.warningBorder
+    border.color: phase === "settled" ? FaifoTheme.t.panelBorder
+                : danger ? FaifoTheme.t.dangerBorder : FaifoTheme.t.warningBorder
     Accessible.role: Accessible.Grouping
     Accessible.name: title.text
 
@@ -106,12 +106,12 @@ Rectangle {
             visible: !card.inSettings && !card.inDialog
             width: parent.width
             spacing: card.px(10)
-            KetIcon {
+            FaifoIcon {
                 id: icon
                 anchors.verticalCenter: parent.verticalCenter
                 box: card.px(16)
                 name: card.phase === "settled" ? "success" : card.danger ? "error" : "warning"
-                color: card.phase === "settled" ? KetTheme.t.success : card.danger ? KetTheme.t.danger : KetTheme.t.warning
+                color: card.phase === "settled" ? FaifoTheme.t.success : card.danger ? FaifoTheme.t.danger : FaifoTheme.t.warning
             }
             Text {
                 id: title
@@ -120,17 +120,17 @@ Rectangle {
                                                - (hide.visible ? hide.width + parent.spacing : 0))
                 elide: Text.ElideRight
                 text: card.phase === "settled" ? card.setup.name + " is working on your message again" : card.setup.title || ""
-                color: KetTheme.t.textMain
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMain
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: card.px(14)
                 font.weight: Font.Medium
             }
-            KetBadge {
+            FaifoBadge {
                 id: badge
                 visible: card.phase !== "settled"
                 anchors.verticalCenter: parent.verticalCenter
                 text: card.setup.badge || ""
-                tone: card.danger ? KetTheme.BadgeTone.Danger : KetTheme.BadgeTone.Warning
+                tone: card.danger ? FaifoTheme.BadgeTone.Danger : FaifoTheme.BadgeTone.Warning
             }
         }
 
@@ -140,8 +140,8 @@ Rectangle {
             wrapMode: Text.Wrap
             text: card.phase === "settled" ? "This turn ended with: " + card.setup.title + "."
                 : card.detached && card.setup.summary ? card.setup.summary : card.setup.reason || ""
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: card.px(13)
         }
 
@@ -153,16 +153,16 @@ Rectangle {
             Text {
                 id: said
                 text: (card.setup.source || card.setup.name) + " said"
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: card.px(12)
             }
             Text {
                 width: parent.width - said.width - parent.spacing
                 wrapMode: Text.Wrap
                 text: card.setup.error || ""
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.monoFontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.monoFontFamily
                 font.pixelSize: card.px(12)
             }
         }
@@ -183,13 +183,13 @@ Rectangle {
                         width: card.px(20)
                         height: width
                         radius: width / 2
-                        color: KetTheme.t.panelBgSubtle
-                        border.color: KetTheme.t.panelBorder
+                        color: FaifoTheme.t.panelBgSubtle
+                        border.color: FaifoTheme.t.panelBorder
                         Text {
                             anchors.centerIn: parent
                             text: stepRow.index + 1
-                            color: KetTheme.t.textSecondary
-                            font.family: KetTheme.fontFamily
+                            color: FaifoTheme.t.textSecondary
+                            font.family: FaifoTheme.fontFamily
                             font.pixelSize: card.px(12)
                             font.weight: Font.Medium
                         }
@@ -202,23 +202,23 @@ Rectangle {
                             topPadding: card.px(1)
                             wrapMode: Text.Wrap
                             text: stepRow.modelData.text
-                            color: KetTheme.t.textMain
-                            font.family: KetTheme.fontFamily
+                            color: FaifoTheme.t.textMain
+                            font.family: FaifoTheme.fontFamily
                             font.pixelSize: card.px(13)
                         }
-                        KetCodeBlock {
+                        FaifoCodeBlock {
                             visible: !!stepRow.modelData.command
                             width: parent.width
                             code: stepRow.modelData.command || ""
                             language: "shell"
                             onCopiedToClipboard: card.window.notify("Copied " + code)
                         }
-                        KetButton {
+                        FaifoButton {
                             visible: !!stepRow.modelData.command
                             text: "Type in Terminal"
                             iconName: "terminal"
-                            variant: KetTheme.ButtonVariant.Ghost
-                            controlSize: KetTheme.ControlSize.Small
+                            variant: FaifoTheme.ButtonVariant.Ghost
+                            controlSize: FaifoTheme.ControlSize.Small
                             Accessible.description: "Opens a terminal beside the conversation with the command typed; press Return to run it"
                             onClicked: card.window.notify("Opened a terminal with " + stepRow.modelData.command
                                                           + " typed. Press Return to run it.")
@@ -233,29 +233,29 @@ Rectangle {
             width: parent.width
             wrapMode: Text.Wrap
             text: card.setup.still || ""
-            color: KetTheme.t.danger
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.danger
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: card.px(13)
         }
 
         Row {
             visible: card.phase !== "settled"
             spacing: card.px(10)
-            KetButton {
+            FaifoButton {
                 text: card.phase === "checking" ? (card.checks ? "Checking…" : "Retrying…")
                     : card.detached && !card.navigates ? "Check again" : card.setup.primary || "Check again"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 enabled: card.phase !== "checking"
                 onClicked: card.act(card.primaryAction)
             }
-            KetActivityIndicator {
+            FaifoActivityIndicator {
                 visible: card.phase === "checking"
                 anchors.verticalCenter: parent.verticalCenter
             }
-            KetButton {
+            FaifoButton {
                 visible: !!card.setup.secondary && !card.detached
                 text: card.setup.secondary || ""
-                variant: KetTheme.ButtonVariant.Ghost
+                variant: FaifoTheme.ButtonVariant.Ghost
                 enabled: card.phase !== "checking"
                 onClicked: card.act(card.setup.secondaryAction)
             }
@@ -263,7 +263,7 @@ Rectangle {
     }
 
     // Hide, top right; the toast says where the guide comes back from.
-    KetIconButton {
+    FaifoIconButton {
         id: hide
         visible: card.canHide
         anchors.top: parent.top
@@ -271,7 +271,7 @@ Rectangle {
         anchors.topMargin: card.px(8)
         anchors.rightMargin: card.px(8)
         iconName: "close"
-        controlSize: KetTheme.ControlSize.Small
+        controlSize: FaifoTheme.ControlSize.Small
         Accessible.name: "Hide setup steps"
         onClicked: {
             card.window.hideSetup(card.setup.provider)

@@ -13,13 +13,13 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 include(FetchContent)
 
-# The kit, the same pin as mockups/qt. FETCHCONTENT_SOURCE_DIR_KETQT points at a local checkout.
-set(KETQT_BUILD_QUICK OFF CACHE BOOL "" FORCE)
-set(KETQT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(KETQT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(ketqt
+# The kit, the same pin as mockups/qt. FETCHCONTENT_SOURCE_DIR_FAIFOQT points at a local checkout.
+set(FAIFOQT_BUILD_QUICK OFF CACHE BOOL "" FORCE)
+set(FAIFOQT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(FAIFOQT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/ket-qt.git
-    GIT_TAG b286dce5344f05e55bcfd86c7c1d6e10a5ab2587 # terminal ANSI tokens, PR #29
+    GIT_TAG f60adedebf71266b1bbb5b1a63981dea0b091a24 # ket-qt develop: merged #64 (rename to Faifo)
 )
 
 # libvterm at the commit core/cmake/Dependencies.cmake pins.
@@ -42,7 +42,7 @@ FetchContent_Declare(ketplus_mock_ket_sans
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR no-cmake-project
 )
-FetchContent_MakeAvailable(ketqt libvterm ketplus_mock_ket_sans)
+FetchContent_MakeAvailable(faifoqt libvterm ketplus_mock_ket_sans)
 
 set(core_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../core")
 
@@ -78,7 +78,7 @@ add_library(terminal_mock_core STATIC
     "${core_dir}/src/ui/Theme.h"
 )
 target_include_directories(terminal_mock_core PUBLIC "${core_dir}/src")
-target_link_libraries(terminal_mock_core PUBLIC Qt6::Widgets KetQt::Tokens KetQt::Icons KetQt::Widgets
+target_link_libraries(terminal_mock_core PUBLIC Qt6::Widgets FaifoQt::Tokens FaifoQt::Icons FaifoQt::Widgets
                                                 terminal_mock_vterm)
 if(UNIX AND NOT APPLE)
     target_link_libraries(terminal_mock_core PRIVATE util)
@@ -114,4 +114,4 @@ qt_add_resources(ketplus_terminal_mock terminal_mock_demo
 )
 
 target_compile_definitions(ketplus_terminal_mock PRIVATE PROJECT_VERSION="${PROJECT_VERSION}")
-target_link_libraries(ketplus_terminal_mock PRIVATE terminal_mock_core KetQt::Widgets Qt6::Svg)
+target_link_libraries(ketplus_terminal_mock PRIVATE terminal_mock_core FaifoQt::Widgets Qt6::Svg)

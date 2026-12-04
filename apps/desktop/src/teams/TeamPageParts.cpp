@@ -1,7 +1,7 @@
 #include "teams/TeamPageParts.h"
 
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 
 #include <QDateTime>
 #include <QEvent>
@@ -19,12 +19,12 @@ namespace ketplus::team_page {
 namespace {
 
 QColor token(const QString& name) {
-    return ket::Tokens::color(name, ket::Appearance::instance().theme());
+    return faifo::Tokens::color(name, faifo::Appearance::instance().theme());
 }
 
 QFont typeFont(QFont font, const qreal pixels, const int weight, const bool mono) {
     if (mono)
-        if (const QString family = ket::Tokens::availableFamily(u"font-mono"); !family.isEmpty())
+        if (const QString family = faifo::Tokens::availableFamily(u"font-mono"); !family.isEmpty())
             font.setFamily(family);
     font.setPixelSize(px(pixels));
     font.setWeight(static_cast<QFont::Weight>(weight));
@@ -33,7 +33,7 @@ QFont typeFont(QFont font, const qreal pixels, const int weight, const bool mono
 
 } // namespace
 
-int px(const qreal logical) { return qRound(ket::Appearance::instance().scaled(logical)); }
+int px(const qreal logical) { return qRound(faifo::Appearance::instance().scaled(logical)); }
 
 // Today's time alone; an earlier day with its date.
 QString shortDateTime(const QString& iso) {
@@ -64,7 +64,7 @@ void Text::setType(const qreal pixels, const int weight, const bool mono) {
 
 void Text::setLetterSpacing(const qreal pixels) {
     QFont spaced = font();
-    spaced.setLetterSpacing(QFont::AbsoluteSpacing, ket::Appearance::instance().scaled(pixels));
+    spaced.setLetterSpacing(QFont::AbsoluteSpacing, faifo::Appearance::instance().scaled(pixels));
     setFont(spaced);
     updateGeometry();
 }

@@ -1,5 +1,5 @@
 #include "DaemonClient.h"
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -377,8 +377,8 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_COMPARE(manager->activeConversationId(agent->activePath()), conversation);
 
         agent->openRelativeFile("../notes.md:2");
-        ket::Dialog* preview = nullptr;
-        QTRY_VERIFY((preview = window.findChild<ket::Dialog*>("transcriptFilePreview")));
+        faifo::Dialog* preview = nullptr;
+        QTRY_VERIFY((preview = window.findChild<faifo::Dialog*>("transcriptFilePreview")));
         auto* editor = preview->findChild<QTextEdit*>();
         QVERIFY(editor);
         QCOMPARE(editor->toPlainText(), QString::fromUtf8(notes));
@@ -389,10 +389,10 @@ class TranscriptFileOpeningTest final : public QObject {
         agent->openRelativeFile(unverifiedPath);
         QTRY_VERIFY(window.statusBar()->currentMessage().contains("no verified access"));
         QVERIFY(opened_.isEmpty());
-        QVERIFY(!window.findChild<ket::Dialog*>("transcriptFileViewerConfirmation"));
+        QVERIFY(!window.findChild<faifo::Dialog*>("transcriptFileViewerConfirmation"));
 
         const auto confirmation = [&] {
-            return window.findChild<ket::Dialog*>("transcriptFileViewerConfirmation");
+            return window.findChild<faifo::Dialog*>("transcriptFileViewerConfirmation");
         };
         agent->openRelativeFile(reportPath);
         QTRY_VERIFY(confirmation());

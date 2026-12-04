@@ -11,13 +11,13 @@
 #include <QVector>
 #include <QWidget>
 
-namespace ket {
+namespace faifo {
 class SidebarRepositoryHeader;
 class SidebarRow;
 class SidebarSectionLabel;
 class SidebarTeamBranch;
 class SidebarTreeGuide;
-} // namespace ket
+} // namespace faifo
 class QMenu;
 class QLabel;
 class QVBoxLayout;
@@ -70,7 +70,7 @@ void sortSidebarRepositories(QVector<SidebarRepository>& repositories);
 // The repository list of ketPlus Pro is the tree of the Qt mock (mockups/qt, "Sidebar tree"):
 // a repository is the root, its teams are branches under it, "Conversations (n)" labels the
 // conversations of no team where the repository has teams, and every conversation is one line.
-// The parts are ket-qt's sidebar tree (KetSidebarTree.h); they share the columns of their level,
+// The parts are ket-qt's sidebar tree (FaifoSidebarTree.h); they share the columns of their level,
 // so the text edges hold at every zoom.
 class SidebarRepositoryList final : public QWidget {
     Q_OBJECT
@@ -128,8 +128,8 @@ class SidebarRepositoryList final : public QWidget {
 
   private:
     bool repositoryRemovalAvailable_{false};
-    ket::SidebarRow* createRow(QWidget* parent, const QVariantMap& conversation, int level);
-    void updateRow(ket::SidebarRow* row, const QVariantMap& conversation) const;
+    faifo::SidebarRow* createRow(QWidget* parent, const QVariantMap& conversation, int level);
+    void updateRow(faifo::SidebarRow* row, const QVariantMap& conversation) const;
     QWidget* createTeamFolder(QWidget* group, const SidebarRepository& repository,
                               const SidebarTeam& team);
     void updateTeamFolders(const QVector<SidebarRepository>& repositories);
@@ -152,7 +152,7 @@ class SidebarRepositoryList final : public QWidget {
     void onRepositoryHeaderClicked(const QString& path);
     void persistCollapsedRepositories() const;
     // T-92: a small pin drawn at the end of a pinned repository's name row.
-    void presentPinMark(ket::SidebarRepositoryHeader* header, bool pinned) const;
+    void presentPinMark(faifo::SidebarRepositoryHeader* header, bool pinned) const;
 
     // What a repository's group is built from: its widgets are rebuilt only when this changes.
     // Only the rows it previews are built (five, plus running and selected ones); the rest are
@@ -173,17 +173,17 @@ class SidebarRepositoryList final : public QWidget {
     QVector<SidebarRepository> repositories_;
     // Parallel to groups_: each group's structure and its built rows by conversation id.
     QVector<QStringList> groupStructures_;
-    QVector<QHash<QString, ket::SidebarRow*>> groupRows_;
+    QVector<QHash<QString, faifo::SidebarRow*>> groupRows_;
     // The group createRow registers rows in while one is built.
-    QHash<QString, ket::SidebarRow*>* buildingRows_{nullptr};
-    QVector<ket::SidebarRepositoryHeader*> headers_;
+    QHash<QString, faifo::SidebarRow*>* buildingRows_{nullptr};
+    QVector<faifo::SidebarRepositoryHeader*> headers_;
     QVector<QWidget*> groups_;
     QVector<QWidget*> folders_;
     QSet<QString> collapsedPaths_;
     SidebarRepositoryPins pins_;
     QSet<QString> collapsedTeams_;
     bool collapsedTeamsLoaded_{false};
-    QPointer<ket::SidebarRow> pressedRow_;
+    QPointer<faifo::SidebarRow> pressedRow_;
     QPoint pressPosition_;
     bool teamsAvailable_{false};
     QSet<QString> showAllPaths_;

@@ -7,8 +7,8 @@
 namespace ketplus::jetbrains_detail {
 bool parseTheme(Source& source, const QByteArray& bytes, const QString& path,
                 JetBrainsImportedScheme& output, QString* editorPath) {
-    ket::theme::io::Error ioError;
-    const auto document = ket::theme::io::parseJsonc(bytes, &ioError);
+    faifo::theme::io::Error ioError;
+    const auto document = faifo::theme::io::parseJsonc(bytes, &ioError);
     if (!document.isObject()) {
         error(output.report, path,
               document.isNull() ? QStringLiteral("%1 (line %2, column %3)")
@@ -103,7 +103,7 @@ bool parseTheme(Source& source, const QByteArray& bytes, const QString& path,
     QSet<QString> usedColors;
     std::function<std::optional<QColor>(const QString&, QSet<QString>, int)> resolveColor =
         [&](const QString& value, QSet<QString> active, int depth) -> std::optional<QColor> {
-        if (depth > ket::theme::io::MaxIncludeLevels)
+        if (depth > faifo::theme::io::MaxIncludeLevels)
             return {};
         if (palette.contains(value)) {
             if (active.contains(value) || !palette.value(value).isString())

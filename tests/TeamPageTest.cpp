@@ -2,20 +2,20 @@
 // paused states, answering, the task dialog, the handover request and a live update.
 // Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamPage.h"
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetDialog.h"
-#include "KetEmptyState.h"
-#include "KetExpandableText.h"
-#include "KetMarkdownView.h"
-#include "KetSegmentedControl.h"
-#include "KetSelect.h"
-#include "KetStyle.h"
-#include "KetTextArea.h"
-#include "KetTextField.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoDialog.h"
+#include "FaifoEmptyState.h"
+#include "FaifoExpandableText.h"
+#include "FaifoMarkdownView.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSelect.h"
+#include "FaifoStyle.h"
+#include "FaifoTextArea.h"
+#include "FaifoTextField.h"
 #include "TeamLanguage.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
@@ -194,7 +194,7 @@ class TeamPageTest final : public QObject {
 
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
     }
 
     void everySectionShowsFromTheTeam() {
@@ -204,7 +204,7 @@ class TeamPageTest final : public QObject {
         page.show();
         QTRY_COMPARE(page.updates().size(), 2);
         QCOMPARE(page.findChild<QLabel*>("teamPageName")->text(), QStringLiteral("Shop"));
-        QCOMPARE(page.findChild<ket::ExpandableText*>("teamPageGoal")->text(),
+        QCOMPARE(page.findChild<faifo::ExpandableText*>("teamPageGoal")->text(),
                  QStringLiteral("Checkout in one page"));
         QCOMPARE(page.findChild<QLabel*>("teamPageRepository")->text(), QStringLiteral("shop"));
         QCOMPARE(page.findChild<QLabel*>("teamPageBranch")->text(), QStringLiteral("team/shop"));
@@ -219,11 +219,11 @@ class TeamPageTest final : public QObject {
         auto* card = page.findChild<QFrame*>("teamDecision_D-1");
         QVERIFY(card);
         QCOMPARE(card->findChild<QLabel*>("teamDecisionQuestion")->text(), "Use Stripe?");
-        const auto choices = card->findChildren<ket::Choice*>("teamDecisionChoice");
+        const auto choices = card->findChildren<faifo::Choice*>("teamDecisionChoice");
         QCOMPARE(choices.size(), 2);
         QCOMPARE(choices.first()->property("choice").toString(), QStringLiteral("Stripe"));
         QVERIFY(choices.first()->text().contains("Recommended"));
-        QCOMPARE(card->findChild<ket::Badge*>("teamDecisionBlockedTask")->accessibleName(),
+        QCOMPARE(card->findChild<faifo::Badge*>("teamDecisionBlockedTask")->accessibleName(),
                  "Blocks T-2");
         // Tasks and Ready to merge. T-10: the lane flag and lane paths an older daemon still
         // sends are not shown.
@@ -243,21 +243,21 @@ class TeamPageTest final : public QObject {
                     ->text()
                     .contains("On T-1"));
         QVERIFY(page.findChild<QWidget*>("teamMember_dev1")
-                    ->findChild<ket::Button*>("teamMemberRemove")
+                    ->findChild<faifo::Button*>("teamMemberRemove")
                     ->isEnabled());
         QVERIFY(!page.findChild<QWidget*>("teamMember_rev")
-                     ->findChild<ket::Button*>("teamMemberRemove"));
+                     ->findChild<faifo::Button*>("teamMemberRemove"));
         QSignalSpy opened(&page, &TeamPage::conversationRequested);
         page.findChild<QWidget*>("teamMember_dev2")
-            ->findChild<ket::Button*>("teamMemberOpen")
+            ->findChild<faifo::Button*>("teamMemberOpen")
             ->click();
         QCOMPARE(opened.first().first().toString(), QStringLiteral("dev2"));
         // Updates, newest first.
         const QStringList updates = labels(&page, "teamUpdate");
         QCOMPARE(updates.size(), 2);
         QVERIFY(updates.first().endsWith("T-1 assigned"));
-        QVERIFY(!page.findChild<ket::Banner*>("teamPausedBanner"));
-        QVERIFY(!page.findChild<ket::Banner*>("teamQueueBanner"));
+        QVERIFY(!page.findChild<faifo::Banner*>("teamPausedBanner"));
+        QVERIFY(!page.findChild<faifo::Banner*>("teamQueueBanner"));
     }
 
     // What a live team writes: choices that are sentences, long lanes and paths, an update
@@ -267,7 +267,7 @@ class TeamPageTest final : public QObject {
         if (directory.isEmpty())
             QSKIP("Set KETPLUS_TEAM_DECISION_GRABS to capture native Qt evidence.");
 
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         const auto oldMode = appearance.mode();
         const auto oldZoom = appearance.zoom();
         const auto restore = qScopeGuard([&] {
@@ -295,9 +295,9 @@ class TeamPageTest final : public QObject {
         auto* choice = page.findChild<QAbstractButton*>("teamDecisionChoice");
         QVERIFY(choice);
         choice->click();
-        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark}) {
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
             appearance.setMode(mode);
-            const QString name = mode == ket::Appearance::Mode::Light ? "light" : "dark";
+            const QString name = mode == faifo::Appearance::Mode::Light ? "light" : "dark";
             for (const int zoom : InterfaceZoomMetrics::steps()) {
                 appearance.setZoom(InterfaceZoomMetrics::factor(zoom));
                 QApplication::processEvents();
@@ -409,16 +409,16 @@ class TeamPageTest final : public QObject {
         }
         // Sentences are rows, the recommended one first; each still answers the decision.
         auto* card = page.findChild<QFrame*>("teamDecision_D-1");
-        const auto rows = card->findChildren<ket::Choice*>("teamDecisionChoice");
+        const auto rows = card->findChildren<faifo::Choice*>("teamDecisionChoice");
         QCOMPARE(rows.size(), 3);
         QCOMPARE(rows.first()->property("choice").toString(), longest);
         QVERIFY(rows.first()->accessibleName().endsWith("recommended"));
-        QCOMPARE(rows.first()->kind(), ket::ToggleKind::Radio);
+        QCOMPARE(rows.first()->kind(), faifo::ToggleKind::Radio);
         QCOMPARE(rows.first()->text(), "Theo nhóm sản phẩm · Recommended");
         QCOMPARE(rows.first()->description(),
                  "mỗi nhóm một lệnh, gom mọi món hết tồn trong 15 phút");
         // A paragraph shows three lines and the rest on request.
-        auto* more = page.findChildren<ket::Button*>("teamUpdateMore").last();
+        auto* more = page.findChildren<faifo::Button*>("teamUpdateMore").last();
         auto* text = more->parentWidget()->findChild<team_page::Text*>("teamUpdate");
         QVERIFY(text->truncated() && more->isVisible());
         const int folded = text->height();
@@ -428,7 +428,7 @@ class TeamPageTest final : public QObject {
         QCOMPARE(more->text(), QStringLiteral("Show less"));
         rows.at(1)->click();
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
-        page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
+        page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
         QCOMPARE(daemon_.last("team.decisions.answer_batch")
                      .value("answers")
                      .toArray()
@@ -445,7 +445,7 @@ class TeamPageTest final : public QObject {
         data.insert("quiesced_reason", "waiting_for_external_event");
         start(data);
         TeamPage page(teams_.get(), "7", "/work/shop");
-        auto* banner = page.findChild<ket::Banner*>("teamQuiescedBanner");
+        auto* banner = page.findChild<faifo::Banner*>("teamQuiescedBanner");
         QVERIFY(banner);
         QVERIFY(banner->message().contains("external event"));
     }
@@ -453,12 +453,12 @@ class TeamPageTest final : public QObject {
     void pausedAndQueueBannersAndTheEmptyPage() {
         start(fixture(1, 4, true, false));
         TeamPage page(teams_.get(), "7", "/work/shop");
-        auto* paused = page.findChild<ket::Banner*>("teamPausedBanner");
+        auto* paused = page.findChild<faifo::Banner*>("teamPausedBanner");
         QVERIFY(paused);
         QVERIFY(paused->message().contains("automatic turns"));
         paused->action()->click();
         QCOMPARE(daemon_.last("team.update").value("paused").toBool(true), false);
-        auto* queue = page.findChild<ket::Banner*>("teamQueueBanner");
+        auto* queue = page.findChild<faifo::Banner*>("teamQueueBanner");
         QVERIFY(queue);
         QCOMPARE(queue->action()->objectName(), QStringLiteral("teamQueueAddReviewer"));
         QSignalSpy second(&page, &TeamPage::addReviewerRequested);
@@ -466,7 +466,7 @@ class TeamPageTest final : public QObject {
         QCOMPARE(second.first().first().toString(), QStringLiteral("7"));
         QVERIFY(!page.findChild<QLabel*>("teamWaitingHeading")); // nothing waits
         TeamPage empty(teams_.get(), "99", "/work/other");
-        auto* state = empty.findChild<ket::EmptyState*>("teamPageEmpty");
+        auto* state = empty.findChild<faifo::EmptyState*>("teamPageEmpty");
         QVERIFY(state);
         QSignalSpy create(&empty, &TeamPage::newTeamRequested);
         state->action()->click();
@@ -503,7 +503,7 @@ class TeamPageTest final : public QObject {
         page.resize(window.size());
         window.show();
         QTRY_VERIFY(page.findChild<QWidget*>("teamMember_rev2"));
-        QVERIFY(!page.findChild<ket::Banner*>("teamQueueBanner"));
+        QVERIFY(!page.findChild<faifo::Banner*>("teamQueueBanner"));
         QVERIFY(page.findChild<QLabel*>("teamMembersHeading")
                     ->parentWidget()
                     ->accessibleName()
@@ -516,7 +516,7 @@ class TeamPageTest final : public QObject {
         QCOMPARE(status("rev"), QStringLiteral("Reviewing T-1 +1"));
         QCOMPARE(status("rev2"), QStringLiteral("Nothing queued"));
         auto* remove = page.findChild<QWidget*>("teamMember_rev2")
-                           ->findChild<ket::Button*>("teamMemberRemove");
+                           ->findChild<faifo::Button*>("teamMemberRemove");
         QVERIFY(remove);
         QVERIFY(remove->isEnabled());
 
@@ -529,7 +529,7 @@ class TeamPageTest final : public QObject {
                                               {"displayName", "Opus"},
                                               {"isDefault", true}}};
         auto* create = NewTeamForm::present(&page, teams_.get(), "/work/shop", models);
-        auto* count = create->findChild<ket::SegmentedControl*>("teamReviewerCount");
+        auto* count = create->findChild<faifo::SegmentedControl*>("teamReviewerCount");
         QTRY_VERIFY(count && count->isVisible());
         count->setCurrentIndex(1);
         QApplication::processEvents();
@@ -547,7 +547,7 @@ class TeamPageTest final : public QObject {
         // The card follows its body on the next event loop pass: the body ends above the
         // footer's buttons.
         const auto* body = second->findChild<QScrollArea*>("teamDialogScroll");
-        const auto* add = second->findChild<ket::Button*>("addMemberButton");
+        const auto* add = second->findChild<faifo::Button*>("addMemberButton");
         QTRY_VERIFY2(body->mapTo(second, QPoint(0, body->height())).y() <=
                          add->mapTo(second, QPoint()).y(),
                      qPrintable(QStringLiteral("body ends %1, Add starts %2, card %3")
@@ -566,11 +566,11 @@ class TeamPageTest final : public QObject {
             "team.decisions.answer_batch",
             {{"ok", true}, {"team", fixture(2, 2, false, false)}, {"accepted", QJsonArray{"D-1"}}});
         page.findChild<QFrame*>("teamDecision_D-1")
-            ->findChildren<ket::Choice*>("teamDecisionChoice")
+            ->findChildren<faifo::Choice*>("teamDecisionChoice")
             .first()
             ->click();
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
-        page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
+        page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
         const auto sent = daemon_.last("team.decisions.answer_batch");
         QCOMPARE(sent.value("team_id").toString(), "7");
         const auto answer = sent.value("answers").toArray().first().toObject();
@@ -583,22 +583,22 @@ class TeamPageTest final : public QObject {
         start(fixture());
         {
             TeamPage page(teams_.get(), "7", "/work/shop");
-            auto* choice = page.findChild<ket::Choice*>("teamDecisionChoice");
+            auto* choice = page.findChild<faifo::Choice*>("teamDecisionChoice");
             choice->click();
             QVERIFY(choice->isChecked());
-            QVERIFY(page.findChild<ket::Button*>("teamDecisionSubmitAll")->isEnabled());
+            QVERIFY(page.findChild<faifo::Button*>("teamDecisionSubmitAll")->isEnabled());
             page.findChild<QAbstractButton*>("teamDecisionOther")->click();
-            QTRY_VERIFY(page.findChild<ket::TextArea*>("teamDecisionOtherText"));
-            auto* submit = page.findChild<ket::Button*>("teamDecisionSubmitAll");
+            QTRY_VERIFY(page.findChild<faifo::TextArea*>("teamDecisionOtherText"));
+            auto* submit = page.findChild<faifo::Button*>("teamDecisionSubmitAll");
             QVERIFY(!submit->isEnabled());
-            QVERIFY(page.findChild<ket::Choice*>("teamDecisionOther")->isChecked());
-            QVERIFY(!page.findChild<ket::Choice*>("teamDecisionChoice")->isChecked());
-            page.findChild<ket::TextArea*>("teamDecisionOtherText")->setText("Adyen");
+            QVERIFY(page.findChild<faifo::Choice*>("teamDecisionOther")->isChecked());
+            QVERIFY(!page.findChild<faifo::Choice*>("teamDecisionChoice")->isChecked());
+            page.findChild<faifo::TextArea*>("teamDecisionOtherText")->setText("Adyen");
             QVERIFY(submit->isEnabled());
             QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
         }
         TeamPage page(teams_.get(), "7", "/work/shop");
-        auto* field = page.findChild<ket::TextArea*>("teamDecisionOtherText");
+        auto* field = page.findChild<faifo::TextArea*>("teamDecisionOtherText");
         QVERIFY(field);
         QCOMPARE(field->text(), "Adyen");
         QJsonObject updated = fixture(2);
@@ -610,13 +610,13 @@ class TeamPageTest final : public QObject {
         updated.insert("decisions", decisions);
         teams_->applyEvent("team.changed", {{"team", updated}});
         QTRY_VERIFY(page.findChild<QFrame*>("teamDecision_D-2"));
-        QCOMPARE(page.findChild<ket::TextArea*>("teamDecisionOtherText")->text(), "Adyen");
+        QCOMPARE(page.findChild<faifo::TextArea*>("teamDecisionOtherText")->text(), "Adyen");
         auto* skip = page.findChild<QFrame*>("teamDecision_D-1")
-                         ->findChild<ket::Button*>("teamDecisionSkip");
+                         ->findChild<faifo::Button*>("teamDecisionSkip");
         QVERIFY(!skip->accessibleName().isEmpty());
         QVERIFY(skip->accessibleDescription().contains("T-2 stays blocked"));
         QTest::keyClick(skip, Qt::Key_Space);
-        QTRY_VERIFY(!page.findChild<ket::Button*>("teamDecisionSubmitAll")->isEnabled());
+        QTRY_VERIFY(!page.findChild<faifo::Button*>("teamDecisionSubmitAll")->isEnabled());
         QVERIFY(page.findChild<QFrame*>("teamDecision_D-1"));
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
     }
@@ -627,31 +627,31 @@ class TeamPageTest final : public QObject {
         page.resize(520, 720);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         const auto oldMode = appearance.mode();
         const auto oldZoom = appearance.zoom();
         const auto restore = qScopeGuard([&] {
             appearance.setMode(oldMode);
             appearance.setZoom(oldZoom);
         });
-        auto choices = page.findChildren<ket::Choice*>("teamDecisionChoice");
+        auto choices = page.findChildren<faifo::Choice*>("teamDecisionChoice");
         QCOMPARE(choices.size(), 2);
         QCOMPARE(choices.at(1)->accessibleName(), "PayPal");
         choices.at(1)->setFocus();
         QTest::keyClick(choices.at(1), Qt::Key_Space);
         QVERIFY(choices.at(1)->isChecked());
         QVERIFY(!choices.at(0)->isChecked());
-        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark,
-                                ket::Appearance::Mode::System}) {
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
+                                faifo::Appearance::Mode::System}) {
             appearance.setMode(mode);
             for (const int zoom : InterfaceZoomMetrics::steps()) {
                 appearance.setZoom(InterfaceZoomMetrics::factor(zoom));
                 QApplication::processEvents();
                 const auto* card = page.findChild<QFrame*>("teamDecision_D-1");
-                choices = card->findChildren<ket::Choice*>("teamDecisionChoice");
+                choices = card->findChildren<faifo::Choice*>("teamDecisionChoice");
                 QVERIFY(choices.at(1)->isChecked());
                 QVERIFY(!choices.at(0)->isChecked());
-                const auto* other = card->findChild<ket::Choice*>("teamDecisionOther");
+                const auto* other = card->findChild<faifo::Choice*>("teamDecisionOther");
                 QVERIFY(!other->isChecked());
                 QVERIFY(!other->accessibleName().isEmpty());
                 QVERIFY(other->description().contains("Opens a field"));
@@ -660,8 +660,8 @@ class TeamPageTest final : public QObject {
                 QCOMPARE(page.focusWidget(), static_cast<QWidget*>(choices.at(1)));
             }
         }
-        QTest::keyClick(page.findChild<ket::Choice*>("teamDecisionOther"), Qt::Key_Space);
-        QTRY_VERIFY(page.findChild<ket::TextArea*>("teamDecisionOtherText"));
+        QTest::keyClick(page.findChild<faifo::Choice*>("teamDecisionOther"), Qt::Key_Space);
+        QTRY_VERIFY(page.findChild<faifo::TextArea*>("teamDecisionOtherText"));
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
     }
 
@@ -670,8 +670,8 @@ class TeamPageTest final : public QObject {
         const QString key = QStringLiteral("teams/decisionAnswers/7");
         TeamPage page(teams_.get(), "7", "/work/shop");
         page.findChild<QAbstractButton*>("teamDecisionOther")->click();
-        QTRY_VERIFY(page.findChild<ket::TextArea*>("teamDecisionOtherText"));
-        page.findChild<ket::TextArea*>("teamDecisionOtherText")->setText("Adyen");
+        QTRY_VERIFY(page.findChild<faifo::TextArea*>("teamDecisionOtherText"));
+        page.findChild<faifo::TextArea*>("teamDecisionOtherText")->setText("Adyen");
         QTRY_VERIFY(QSettings().contains(key));
 
         auto updated = fixture(2);
@@ -699,7 +699,7 @@ class TeamPageTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&page));
         const auto field = [&] {
             auto* card = page.findChild<QFrame*>("teamDecision_D-1");
-            return card ? card->findChild<ket::TextArea*>("teamDecisionOtherText") : nullptr;
+            return card ? card->findChild<faifo::TextArea*>("teamDecisionOtherText") : nullptr;
         };
         page.findChild<QFrame*>("teamDecision_D-1")
             ->findChild<QAbstractButton*>("teamDecisionOther")
@@ -727,7 +727,7 @@ class TeamPageTest final : public QObject {
             teams_->applyEvent("team.changed", {{"team", next}});
             QApplication::processEvents();
         };
-        QPointer<ket::TextArea> before(field());
+        QPointer<faifo::TextArea> before(field());
         change();
         QVERIFY(!before); // the content was rebuilt
         QVERIFY(field());
@@ -776,21 +776,21 @@ class TeamPageTest final : public QObject {
         QCOMPARE(body->handoverOwner()->count(), 1);
         QCOMPARE(body->handoverOwner()->currentData().toString(), QStringLiteral("dev2"));
         // The handover is a dialog of its own, opened from the task's actions.
-        QVERIFY(!window.findChild<ket::Button*>("teamHandoverButton"));
-        QVERIFY(dialog->findChild<ket::Button*>("teamHandoverOpen")->isVisibleTo(dialog));
-        QVERIFY(dialog->findChild<ket::Button*>("teamTaskOpenOwner")->isVisibleTo(dialog));
-        dialog->findChild<ket::Button*>("teamHandoverOpen")->click();
-        QPointer<ket::Dialog> handover = window.findChild<ket::Dialog*>("teamHandoverDialog");
+        QVERIFY(!window.findChild<faifo::Button*>("teamHandoverButton"));
+        QVERIFY(dialog->findChild<faifo::Button*>("teamHandoverOpen")->isVisibleTo(dialog));
+        QVERIFY(dialog->findChild<faifo::Button*>("teamTaskOpenOwner")->isVisibleTo(dialog));
+        dialog->findChild<faifo::Button*>("teamHandoverOpen")->click();
+        QPointer<faifo::Dialog> handover = window.findChild<faifo::Dialog*>("teamHandoverDialog");
         QVERIFY(handover && handover->isOpen());
         // Cancelled, it opens again as a new dialog with the same fields.
         handover->reject();
         QTRY_VERIFY(!handover);
         QVERIFY(body->handoverOwner());
-        dialog->findChild<ket::Button*>("teamHandoverOpen")->click();
-        handover = window.findChild<ket::Dialog*>("teamHandoverDialog");
+        dialog->findChild<faifo::Button*>("teamHandoverOpen")->click();
+        handover = window.findChild<faifo::Dialog*>("teamHandoverDialog");
         QVERIFY(handover && handover->isOpen());
         QVERIFY(body->handoverReason()->isVisibleTo(&window));
-        window.findChild<ket::Button*>("teamHandoverButton")->click();
+        window.findChild<faifo::Button*>("teamHandoverButton")->click();
         QCOMPARE(daemon_.count("team.task.handover"), 0);
         QVERIFY(!body->error().isEmpty());
         body->handoverReason()->setText("Dev 1 is on T-3");
@@ -801,7 +801,7 @@ class TeamPageTest final : public QObject {
         tasks.replace(0, moved);
         after.insert("tasks", tasks);
         daemon_.answers.insert("team.task.handover", {{"ok", true}, {"team", after}});
-        window.findChild<ket::Button*>("teamHandoverButton")->click();
+        window.findChild<faifo::Button*>("teamHandoverButton")->click();
         const QJsonObject sent = daemon_.last("team.task.handover");
         QCOMPARE(sent.value("task_id").toString(), QStringLiteral("T-1"));
         QCOMPARE(sent.value("owner").toString(), QStringLiteral("dev2"));
@@ -815,14 +815,14 @@ class TeamPageTest final : public QObject {
         QTRY_VERIFY(!handover);
         QVERIFY(body->handoverOwner());
         // And after a handover that went through: Dev 1 can take it back.
-        dialog->findChild<ket::Button*>("teamHandoverOpen")->click();
-        handover = window.findChild<ket::Dialog*>("teamHandoverDialog");
+        dialog->findChild<faifo::Button*>("teamHandoverOpen")->click();
+        handover = window.findChild<faifo::Dialog*>("teamHandoverDialog");
         QVERIFY(handover && handover->isOpen());
         QCOMPARE(body->handoverOwner()->currentData().toString(), QStringLiteral("dev1"));
         handover->reject();
         QTRY_VERIFY(!handover);
         QSignalSpy asked(&page, &TeamPage::conversationRequested);
-        dialog->findChild<ket::Button*>("teamTaskOpenOwner")->click();
+        dialog->findChild<faifo::Button*>("teamTaskOpenOwner")->click();
         QCOMPARE(asked.size(), 1);
         QCOMPARE(asked.first().first().toString(), QStringLiteral("dev2"));
     }
@@ -850,7 +850,7 @@ class TeamPageTest final : public QObject {
         QCOMPARE(daemon_.last("team.task.get").value("task_id").toString(), QStringLiteral("T-1"));
         QTRY_COMPARE(labels(dialog, "teamTaskHistory").size(), 50);
         QVERIFY(labels(dialog, "teamTaskHistory").last().contains("Entry 119"));
-        auto* earlier = dialog->findChild<ket::Button*>("teamTaskHistoryEarlier");
+        auto* earlier = dialog->findChild<faifo::Button*>("teamTaskHistoryEarlier");
         QVERIFY(earlier);
         QJsonObject older = paged;
         QJsonArray first;
@@ -877,7 +877,7 @@ class TeamPageTest final : public QObject {
         TeamPage page(teams_.get(), "7", "/work/shop");
         page.resize(1024, 640);
         page.show();
-        QTRY_VERIFY(page.findChild<ket::Button*>("teamUpdatesOlder"));
+        QTRY_VERIFY(page.findChild<faifo::Button*>("teamUpdatesOlder"));
         daemon_.answers.insert(
             "team.updates.list",
             {{"ok", true},
@@ -885,11 +885,11 @@ class TeamPageTest final : public QObject {
               QJsonArray{QJsonObject{
                   {"id", 0}, {"at", "2026-11-10T09:00:00.000Z"}, {"text", "Team created"}}}},
              {"has_more", false}});
-        page.findChild<ket::Button*>("teamUpdatesOlder")->click();
+        page.findChild<faifo::Button*>("teamUpdatesOlder")->click();
         QCOMPARE(daemon_.last("team.updates.list").value("before_id").toInt(), 1);
         QTRY_COMPARE(labels(&page, "teamUpdate").size(), 3);
         QVERIFY(labels(&page, "teamUpdate").last().contains("Team created"));
-        QVERIFY(!page.findChild<ket::Button*>("teamUpdatesOlder"));
+        QVERIFY(!page.findChild<faifo::Button*>("teamUpdatesOlder"));
     }
 
     void aLateHandoverAnswerLeavesANewDialogAlone() {
@@ -900,7 +900,7 @@ class TeamPageTest final : public QObject {
         window.show();
         auto* dialog = page.openTask("T-1");
         auto* body = dialog->findChild<TeamTaskDialog*>();
-        QPointer<ket::Dialog> first = body->openHandover();
+        QPointer<faifo::Dialog> first = body->openHandover();
         QVERIFY(first);
         body->handoverReason()->setText("First reason");
         daemon_.hold = true;
@@ -908,7 +908,7 @@ class TeamPageTest final : public QObject {
         QCOMPARE(daemon_.late.size(), 1);
         first->reject();
         QTRY_VERIFY(!first);
-        QPointer<ket::Dialog> second = body->openHandover();
+        QPointer<faifo::Dialog> second = body->openHandover();
         QVERIFY(second && second->isOpen());
         body->handoverReason()->setText("A new draft");
         daemon_.hold = false;
@@ -945,13 +945,13 @@ class TeamPageTest final : public QObject {
             auto* dialog = page.openTask("T-1");
             auto* body = dialog->findChild<TeamTaskDialog*>();
             QCoreApplication::processEvents();
-            auto* all = dialog->findChild<ket::Button*>("teamTaskDescriptionAll");
+            auto* all = dialog->findChild<faifo::Button*>("teamTaskDescriptionAll");
             QVERIFY(all && all->isVisibleTo(dialog));
             QCOMPARE(all->text(), QStringLiteral("Show all"));
             auto* clip = dialog->findChild<QWidget*>("teamTaskDescriptionClip");
-            auto* markdown = dialog->findChild<ket::MarkdownView*>("teamTaskDescription");
+            auto* markdown = dialog->findChild<faifo::MarkdownView*>("teamTaskDescription");
             QVERIFY(markdown && markdown->isVisibleTo(dialog));
-            QVERIFY(markdown->findChild<ket::MarkdownText*>()->toPlainText().contains("Scope"));
+            QVERIFY(markdown->findChild<faifo::MarkdownText*>()->toPlainText().contains("Scope"));
             const int cut = clip->height();
             QVERIFY(cut < 200);
             if (!grabs.isEmpty())
@@ -959,7 +959,7 @@ class TeamPageTest final : public QObject {
                     QStringLiteral("%1/team-task-%2.png").arg(grabs).arg(size.width()));
             // Everything the dialog shows is inside the window, the actions included.
             const QRect frame(QPoint(0, 0), window.size());
-            for (const auto* button : dialog->findChildren<ket::Button*>())
+            for (const auto* button : dialog->findChildren<faifo::Button*>())
                 if (button->isVisibleTo(&window) && !body->isAncestorOf(button))
                     QVERIFY2(
                         frame.contains(QRect(button->mapTo(&window, QPoint(0, 0)), button->size())),
@@ -968,7 +968,7 @@ class TeamPageTest final : public QObject {
             QVERIFY(details->width() <= body->width());
             all->click();
             QCoreApplication::processEvents();
-            all = dialog->findChild<ket::Button*>("teamTaskDescriptionAll");
+            all = dialog->findChild<faifo::Button*>("teamTaskDescriptionAll");
             QCOMPARE(all->text(), QStringLiteral("Show less"));
             QVERIFY(dialog->findChild<QWidget*>("teamTaskDescriptionClip")->height() > cut);
             if (!grabs.isEmpty())
@@ -997,7 +997,7 @@ class TeamPageTest final : public QObject {
         auto* dialog = page.openTask("T-1");
         QCoreApplication::processEvents();
         auto* clip = dialog->findChild<QWidget*>("teamTaskDescriptionClip");
-        auto* prose = clip->findChild<ket::MarkdownText*>();
+        auto* prose = clip->findChild<faifo::MarkdownText*>();
         QVERIFY(prose && prose->isVisibleTo(dialog));
         const int top = prose->mapTo(clip, QPoint()).y();
         const QString grabs = qEnvironmentVariable("KETPLUS_TEAM_PAGE_GRABS");
@@ -1005,10 +1005,10 @@ class TeamPageTest final : public QObject {
             window.grab().save(grabs + "/task-prose.png");
         QVERIFY2(top >= 0 && top < team_page::px(20),
                  "The first paragraph must start inside the collapsed preview");
-        dialog->findChild<ket::Button*>("teamTaskDescriptionAll")->click();
+        dialog->findChild<faifo::Button*>("teamTaskDescriptionAll")->click();
         QCoreApplication::processEvents();
         clip = dialog->findChild<QWidget*>("teamTaskDescriptionClip");
-        prose = clip->findChild<ket::MarkdownText*>();
+        prose = clip->findChild<faifo::MarkdownText*>();
         QCOMPARE(prose->mapTo(clip, QPoint()).y(), 0);
         QVERIFY(qAbs(clip->height() - prose->height()) <= 2);
         dialog->reject();
@@ -1030,14 +1030,14 @@ class TeamPageTest final : public QObject {
         QFETCH(QSize, size);
         QFETCH(bool, dark);
         QFETCH(qreal, zoom);
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         const auto oldMode = appearance.mode();
         const auto oldZoom = appearance.zoom();
         const auto restore = qScopeGuard([&] {
             appearance.setMode(oldMode);
             appearance.setZoom(oldZoom);
         });
-        appearance.setMode(dark ? ket::Appearance::Mode::Dark : ket::Appearance::Mode::Light);
+        appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
         appearance.setZoom(zoom);
         remote::team_language::Scope speaking(language);
         QJsonObject team = fixture();
@@ -1058,16 +1058,16 @@ class TeamPageTest final : public QObject {
         auto* dialog = page.openTask("T-1");
         QCoreApplication::processEvents();
         auto description = [&] {
-            return dialog->findChild<ket::MarkdownView*>("teamTaskDescription");
+            return dialog->findChild<faifo::MarkdownView*>("teamTaskDescription");
         };
         QVERIFY(description() && description()->isVisibleTo(dialog));
         QCOMPARE(description()->markdown(), shortText);
-        auto* pr = dialog->findChild<ket::Button*>("teamTaskPullRequest");
+        auto* pr = dialog->findChild<faifo::Button*>("teamTaskPullRequest");
         QVERIFY(pr && pr->isVisibleTo(dialog));
         QCOMPARE(pr->text(), remote::team_language::text(language, "Team", "Open"));
-        QVERIFY(
-            description()->findChild<ket::MarkdownText*>()->toPlainText().contains("visible text"));
-        QVERIFY(!dialog->findChild<ket::Button*>("teamTaskDescriptionAll")->isVisibleTo(dialog));
+        QVERIFY(description()->findChild<faifo::MarkdownText*>()->toPlainText().contains(
+            "visible text"));
+        QVERIFY(!dialog->findChild<faifo::Button*>("teamTaskDescriptionAll")->isVisibleTo(dialog));
         if (size.width() > 1000)
             QVERIFY(dialog->card()->width() >= team_page::px(700));
         QVERIFY(dialog->findChild<QLabel*>("teamTaskOwner")->width() > dialog->card()->width() / 3);
@@ -1089,7 +1089,7 @@ class TeamPageTest final : public QObject {
         QVERIFY(description() && description()->isVisibleTo(dialog));
         QCOMPARE(description()->markdown(), longText);
         const int collapsed = dialog->findChild<QWidget*>("teamTaskDescriptionClip")->height();
-        auto* all = dialog->findChild<ket::Button*>("teamTaskDescriptionAll");
+        auto* all = dialog->findChild<faifo::Button*>("teamTaskDescriptionAll");
         QVERIFY(all->isVisibleTo(dialog));
         QCOMPARE(all->text(), remote::team_language::text(language, "Team", "Show all"));
         const QString grabs = qEnvironmentVariable("KETPLUS_TEAM_PAGE_GRABS");
@@ -1102,13 +1102,13 @@ class TeamPageTest final : public QObject {
         QVERIFY(description()->isVisibleTo(dialog));
         QCOMPARE(description()->markdown(), longText);
         QVERIFY(dialog->findChild<QWidget*>("teamTaskDescriptionClip")->height() > collapsed);
-        all = dialog->findChild<ket::Button*>("teamTaskDescriptionAll");
+        all = dialog->findChild<faifo::Button*>("teamTaskDescriptionAll");
         QCOMPARE(all->text(), remote::team_language::text(language, "Team", "Show less"));
         update(shortText);
         QVERIFY(description()->isVisibleTo(dialog));
-        QVERIFY(!dialog->findChild<ket::Button*>("teamTaskDescriptionAll")->isVisibleTo(dialog));
+        QVERIFY(!dialog->findChild<faifo::Button*>("teamTaskDescriptionAll")->isVisibleTo(dialog));
         update(longText);
-        all = dialog->findChild<ket::Button*>("teamTaskDescriptionAll");
+        all = dialog->findChild<faifo::Button*>("teamTaskDescriptionAll");
         all->click();
         QCoreApplication::processEvents();
         QVERIFY(description()->isVisibleTo(dialog));
@@ -1119,9 +1119,9 @@ class TeamPageTest final : public QObject {
         QVERIFY(!dialog->findChild<QWidget*>("teamTaskDescriptionHeading"));
         update(shortText);
         QVERIFY(description() && description()->isVisibleTo(dialog));
-        QVERIFY(!dialog->findChild<ket::Button*>("teamTaskDescriptionAll")->isVisibleTo(dialog));
+        QVERIFY(!dialog->findChild<faifo::Button*>("teamTaskDescriptionAll")->isVisibleTo(dialog));
         auto* body = dialog->findChild<TeamTaskDialog*>();
-        for (const auto* button : dialog->findChildren<ket::Button*>())
+        for (const auto* button : dialog->findChildren<faifo::Button*>())
             if (button->isVisibleTo(&window) && !body->isAncestorOf(button))
                 QVERIFY2(frame.contains(QRect(button->mapTo(&window, QPoint()), button->size())),
                          qPrintable(button->text()));
@@ -1145,7 +1145,7 @@ class TeamPageTest final : public QObject {
         window.show();
         auto* dialog = page.openTask("T-1");
         QCoreApplication::processEvents();
-        QVERIFY(!dialog->findChild<ket::Button*>("teamTaskPullRequest"));
+        QVERIFY(!dialog->findChild<faifo::Button*>("teamTaskPullRequest"));
         QCOMPARE(dialog->findChild<QLabel*>("teamTaskPullRequest")->text(), QString::fromUtf8("–"));
         auto update = [&](const QString& url) {
             auto tasks = team.value("tasks").toArray();
@@ -1159,7 +1159,7 @@ class TeamPageTest final : public QObject {
         };
         const QString url = "https://example.org/projects/sample/pull/42";
         update(url);
-        auto* open = dialog->findChild<ket::Button*>("teamTaskPullRequest");
+        auto* open = dialog->findChild<faifo::Button*>("teamTaskPullRequest");
         QVERIFY(open && open->isVisibleTo(dialog));
         QCOMPARE(open->toolTip(), url);
         QVERIFY(open->accessibleName().contains(url));
@@ -1168,14 +1168,15 @@ class TeamPageTest final : public QObject {
         QCOMPARE(openedUrls_, QList<QUrl>{QUrl(url)});
         const QString next = "http://example.org/changes/43";
         update(next);
-        dialog->findChild<ket::Button*>("teamTaskPullRequest")->click();
+        dialog->findChild<faifo::Button*>("teamTaskPullRequest")->click();
         QCOMPARE(openedUrls_, (QList<QUrl>{QUrl(url), QUrl(next)}));
         for (const QString invalid :
              {"javascript:alert(1)", "file:///tmp/sample", "data:text/plain,hi", "/pull/42",
               "https://", "https://bad host/pull/42", "https://user:password@example.org/pull/42",
               ""}) {
             update(invalid);
-            QVERIFY2(!dialog->findChild<ket::Button*>("teamTaskPullRequest"), qPrintable(invalid));
+            QVERIFY2(!dialog->findChild<faifo::Button*>("teamTaskPullRequest"),
+                     qPrintable(invalid));
             auto* text = dialog->findChild<QLabel*>("teamTaskPullRequest");
             QVERIFY(text);
             QCOMPARE(text->text(), invalid.isEmpty() ? QString::fromUtf8("–") : invalid);
@@ -1208,7 +1209,7 @@ class TeamPageTest final : public QObject {
         const QString capture = qEnvironmentVariable("KETPLUS_TEAM_BUDGET_CAPTURE");
         const QString name = dark ? QStringLiteral("dark") : QStringLiteral("light");
         auto* dialog = TeamTurnBudgetForm::present(&page, teams_.get(), *teams_->team("7"));
-        auto* field = dialog->findChild<ket::TextField*>("teamTurnBudget");
+        auto* field = dialog->findChild<faifo::TextField*>("teamTurnBudget");
         QTRY_VERIFY(field && field->isVisible());
         QCOMPARE(field->text(), QStringLiteral("60"));
         QVERIFY(frame.contains(QRect(field->mapTo(&window, QPoint()), field->size())));
@@ -1247,7 +1248,9 @@ class TeamPageTest final : public QObject {
         page.resize(window.size());
         window.show();
         // The page rebuilds its sections when the team changes, so the goal is looked up again.
-        const auto goal = [&page] { return page.findChild<ket::ExpandableText*>("teamPageGoal"); };
+        const auto goal = [&page] {
+            return page.findChild<faifo::ExpandableText*>("teamPageGoal");
+        };
         QTRY_VERIFY(goal() && goal()->isVisible() && goal()->text().contains("@agent/8213"));
         QTest::qWait(100);
         QVERIFY(goal()->isFoldable());
@@ -1358,7 +1361,7 @@ class TeamPageTest final : public QObject {
         QApplication::processEvents();
         for (const bool named : {true, false}) {
             const QPointer<QAbstractButton> before(
-                page.findChild<ket::Banner*>("teamPausedBanner")->action());
+                page.findChild<faifo::Banner*>("teamPausedBanner")->action());
             QCOMPARE(before->objectName(), QStringLiteral("teamPausedResume"));
             if (!named)
                 before->setObjectName(QString());
@@ -1373,7 +1376,7 @@ class TeamPageTest final : public QObject {
             QVERIFY(!before); // the content was rebuilt
             QWidget* focused = page.window()->focusWidget();
             QVERIFY(focused);
-            QCOMPARE(focused, page.findChild<ket::Banner*>("teamPausedBanner")->action());
+            QCOMPARE(focused, page.findChild<faifo::Banner*>("teamPausedBanner")->action());
             const int sent = daemon_.count("team.update");
             QTest::keyClick(focused, Qt::Key_Space);
             QCOMPARE(daemon_.count("team.update"), sent + 1);

@@ -1,12 +1,12 @@
 #include "app/MainWindow.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetEmptyState.h"
-#include "KetIcons.h"
-#include "KetRecipes.h"
-#include "KetToast.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoEmptyState.h"
+#include "FaifoIcons.h"
+#include "FaifoRecipes.h"
+#include "FaifoToast.h"
+#include "FaifoTokens.h"
 #include "app/SettingsDialog.h"
 #include "app/SettingsWorkspace.h"
 #include <QStatusBar>
@@ -31,7 +31,7 @@ class ActivityButton final : public QAbstractButton {
     // `selected` says whether this entry is on screen; it is read at each paint.
     ActivityButton(QStringView icon, const QString& label, std::function<bool()> selected,
                    QWidget* parent)
-        : QAbstractButton(parent), icon_(ket::Icons::codeForLucide(icon)),
+        : QAbstractButton(parent), icon_(faifo::Icons::codeForLucide(icon)),
           selected_(std::move(selected)) {
         setAccessibleName(label);
         setToolTip(label);
@@ -42,7 +42,7 @@ class ActivityButton final : public QAbstractButton {
         sync();
     }
     QSize sizeHint() const override {
-        auto& kit = ket::Appearance::instance();
+        auto& kit = faifo::Appearance::instance();
         return {qRound(kit.scaled(48)), qRound(kit.scaled(40))};
     }
     // The actions are set under signal blockers, so the owner calls this after each change.
@@ -55,18 +55,18 @@ class ActivityButton final : public QAbstractButton {
     // `selected` decides; a click only triggers the entry.
     void nextCheckState() override {}
     void paintEvent(QPaintEvent*) override {
-        auto& kit = ket::Appearance::instance();
+        auto& kit = faifo::Appearance::instance();
         const auto theme = kit.theme();
         // Tab focus only, so the ring marks keyboard focus.
-        const ket::InteractionState state{underMouse(), isDown(), isEnabled(), hasFocus()};
+        const faifo::InteractionState state{underMouse(), isDown(), isEnabled(), hasFocus()};
         const bool selected = isChecked();
-        const auto nav = ket::navItemRecipe(selected, state, theme);
-        const auto button = ket::iconButtonRecipe(ket::ControlSize::Medium, state, theme);
+        const auto nav = faifo::navItemRecipe(selected, state, theme);
+        const auto button = faifo::iconButtonRecipe(faifo::ControlSize::Medium, state, theme);
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setOpacity(nav.opacity);
         if (selected)
-            painter.fillRect(QRect(0, 0, 2, height()), ket::Tokens::color(u"accent", theme));
+            painter.fillRect(QRect(0, 0, 2, height()), faifo::Tokens::color(u"accent", theme));
         const int side = qRound(kit.scaled(button.height));
         const QRectF face((width() - side) / 2.0, (height() - side) / 2.0, side, side);
         painter.setPen(Qt::NoPen);
@@ -80,7 +80,7 @@ class ActivityButton final : public QAbstractButton {
         }
         const int icon = qRound(kit.scaled(nav.iconSize));
         painter.drawPixmap(QPointF(face.center().x() - icon / 2.0, face.center().y() - icon / 2.0),
-                           ket::Icons::pixmap(icon_, icon, devicePixelRatioF(), nav.text));
+                           faifo::Icons::pixmap(icon_, icon, devicePixelRatioF(), nav.text));
     }
 
   private:
@@ -97,14 +97,14 @@ class TabStripCorner final : public QWidget {
         layout->addWidget(button, 0, Qt::AlignCenter);
     }
     QSize sizeHint() const override {
-        auto& kit = ket::Appearance::instance();
+        auto& kit = faifo::Appearance::instance();
         return {QWidget::sizeHint().width(),
-                qRound(kit.scaled(ket::tabBarRecipe(kit.theme()).height))};
+                qRound(kit.scaled(faifo::tabBarRecipe(kit.theme()).height))};
     }
 
   protected:
     void paintEvent(QPaintEvent*) override {
-        const auto strip = ket::tabBarRecipe(ket::Appearance::instance().theme());
+        const auto strip = faifo::tabBarRecipe(faifo::Appearance::instance().theme());
         QPainter painter(this);
         painter.fillRect(rect(), strip.background);
         painter.fillRect(QRect(0, 0, 1, height() - 1), strip.border);
@@ -153,7 +153,7 @@ void MainWindow::createChrome() {
     });
     connect(settings, &QAbstractButton::clicked, this, &MainWindow::showSettings);
     const auto appearance = [rail, navigation] {
-        auto& kit = ket::Appearance::instance();
+        auto& kit = faifo::Appearance::instance();
         const auto px = [&kit](int n) { return qRound(kit.scaled(n)); };
         rail->setFixedWidth(px(48));
         navigation->setContentsMargins(0, px(8), 0, px(8));
@@ -165,19 +165,19 @@ void MainWindow::createChrome() {
         rail->setStyleSheet(
             QStringLiteral(
                 "QWidget#liteActivityBar { background: %1; border-right: 1px solid %2; }")
-                .arg(ket::Tokens::color(u"sidebar-bg", kit.theme()).name(QColor::HexArgb),
-                     ket::Tokens::color(u"sidebar-border", kit.theme()).name(QColor::HexArgb)));
+                .arg(faifo::Tokens::color(u"sidebar-bg", kit.theme()).name(QColor::HexArgb),
+                     faifo::Tokens::color(u"sidebar-border", kit.theme()).name(QColor::HexArgb)));
     };
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, rail, appearance);
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, rail, appearance);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, rail, appearance);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, rail, appearance);
     appearance();
     row->addWidget(rail);
     activityBar_ = rail;
     chromePages_ = new QStackedWidget(shell);
     chromePages_->setObjectName(QStringLiteral("liteWorkspacePages"));
     chromePages_->addWidget(workspaceSplit_);
-    auto* welcome = new ket::EmptyState(
-        ket::Icons::codeForLucide(u"folder"), tr("Welcome to ketPlus"),
+    auto* welcome = new faifo::EmptyState(
+        faifo::Icons::codeForLucide(u"folder"), tr("Welcome to ketPlus"),
         tr("Open a folder to start working, or create a new file."), chromePages_);
     welcome->setObjectName(QStringLiteral("liteWelcome"));
     welcome->setAttribute(Qt::WA_StyledBackground);
@@ -187,8 +187,8 @@ void MainWindow::createChrome() {
     chromePages_->setCurrentWidget(welcome);
     row->addWidget(chromePages_, 1);
     // The mock's terminal toggle at the end of the tab strip.
-    auto* terminalToggle = new ket::IconButton(
-        ket::Icons::icon(ket::Icons::codeForLucide(u"terminal")), tr("Toggle terminal"), tabs_);
+    auto* terminalToggle = new faifo::IconButton(
+        faifo::Icons::icon(faifo::Icons::codeForLucide(u"terminal")), tr("Toggle terminal"), tabs_);
     connect(terminalToggle, &QAbstractButton::clicked, terminalAction_, &QAction::trigger);
     auto* corner = new TabStripCorner(terminalToggle, tabs_);
     corner->setObjectName(QStringLiteral("tabStripCorner"));
@@ -196,8 +196,8 @@ void MainWindow::createChrome() {
     setCentralWidget(shell);
     // An open side panel keeps its width in logical pixels when the interface zoom changes,
     // including a width the user dragged; the editor column takes the difference.
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this,
-            [this, previous = ket::Appearance::instance().zoom()](const qreal zoom) mutable {
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
+            [this, previous = faifo::Appearance::instance().zoom()](const qreal zoom) mutable {
                 const qreal factor = zoom / previous;
                 previous = zoom;
                 auto sizes = workspaceSplit_->sizes();
@@ -214,7 +214,7 @@ void MainWindow::createChrome() {
             });
     connect(statusBar(), &QStatusBar::messageChanged, this, [this](const QString& message) {
         if (!message.isEmpty())
-            ket::Toast::showMessage(this, message);
+            faifo::Toast::showMessage(this, message);
     });
 }
 

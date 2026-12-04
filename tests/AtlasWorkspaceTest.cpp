@@ -1,6 +1,6 @@
-#include "KetDialog.h"
-#include "KetIcons.h"
-#include "KetTokens.h"
+#include "FaifoDialog.h"
+#include "FaifoIcons.h"
+#include "FaifoTokens.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/ApplicationAttributes.h"
 #include "app/AtlasBuilderTab.h"
@@ -107,7 +107,7 @@ class AtlasWorkspaceTest final : public QObject {
         const auto canonical = QFileInfo(path).canonicalFilePath();
         const auto stop = qScopeGuard([&] { registry->stop(canonical); });
         panel->findChild<QAbstractButton*>("conversationAtlasOpen")->click();
-        auto* dialog = window.findChild<ket::Dialog*>("atlasRendererPermission");
+        auto* dialog = window.findChild<faifo::Dialog*>("atlasRendererPermission");
         QVERIFY(dialog && dialog->isOpen());
         const auto capture = [&](const QString& entry) {
             const auto dir = qEnvironmentVariable("KETPLUS_ATLAS_PERMISSION_ENTRY_CAPTURE_DIR");
@@ -120,7 +120,7 @@ class AtlasWorkspaceTest final : public QObject {
         registry->stop(canonical);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         chat->openAtlasResult("sample.ketatlas/atlas.json", true);
-        dialog = window.findChild<ket::Dialog*>("atlasRendererPermission");
+        dialog = window.findChild<faifo::Dialog*>("atlasRendererPermission");
         QVERIFY(dialog && dialog->isOpen());
         QVERIFY(capture("transcript-result"));
         registry->stop(canonical);
@@ -336,8 +336,8 @@ class AtlasWorkspaceTest final : public QObject {
         auto* addTab = window.findChild<QAbstractButton*>("atlasNewTabButton");
         QVERIFY(tabs);
         QVERIFY(addTab);
-        QVERIFY(!ket::Icons::codeForLucide(u"plus").isEmpty());
-        QVERIFY(!ket::Icons::codeForLucide(u"x").isEmpty());
+        QVERIFY(!faifo::Icons::codeForLucide(u"plus").isEmpty());
+        QVERIFY(!faifo::Icons::codeForLucide(u"x").isEmpty());
         QCOMPARE(tabs->cornerWidget(Qt::TopRightCorner), addTab);
         QTRY_VERIFY(tabs->rect().contains(QRect(addTab->mapTo(tabs, QPoint()), addTab->size())));
         QVERIFY(tabs->isVisible());
@@ -351,10 +351,10 @@ class AtlasWorkspaceTest final : public QObject {
         QTRY_COMPARE(firstGrid->count(), 2);
         theme.setMode(ketplus::ThemeManager::Mode::Dark);
         QTRY_VERIFY(first->styleSheet().contains(
-            ket::Tokens::color(u"page-bg", ket::Theme::Dark).name(QColor::HexArgb)));
+            faifo::Tokens::color(u"page-bg", faifo::Theme::Dark).name(QColor::HexArgb)));
         theme.setMode(ketplus::ThemeManager::Mode::Light);
         QTRY_VERIFY(first->styleSheet().contains(
-            ket::Tokens::color(u"page-bg", ket::Theme::Light).name(QColor::HexArgb)));
+            faifo::Tokens::color(u"page-bg", faifo::Theme::Light).name(QColor::HexArgb)));
         auto* createAtlas = first->findChild<QAbstractButton*>("atlasCreateButton");
         QVERIFY(createAtlas);
         createAtlas->click();
@@ -363,10 +363,10 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(builder);
         theme.setMode(ketplus::ThemeManager::Mode::Dark);
         QTRY_VERIFY(builder->styleSheet().contains(
-            ket::Tokens::color(u"page-bg", ket::Theme::Dark).name(QColor::HexArgb)));
+            faifo::Tokens::color(u"page-bg", faifo::Theme::Dark).name(QColor::HexArgb)));
         theme.setMode(ketplus::ThemeManager::Mode::Light);
         QTRY_VERIFY(builder->styleSheet().contains(
-            ket::Tokens::color(u"page-bg", ket::Theme::Light).name(QColor::HexArgb)));
+            faifo::Tokens::color(u"page-bg", faifo::Theme::Light).name(QColor::HexArgb)));
         QVERIFY(builder->conversationId().size() > 0);
         QVERIFY(builder->chatView()->compactMode());
         auto* placeholder = builder->findChild<QLabel*>("atlasBuilderPlaceholderTitle");

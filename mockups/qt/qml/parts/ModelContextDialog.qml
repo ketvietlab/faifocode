@@ -2,12 +2,12 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 
 // Model & context, as KetPlus desktop's model picker: provider tabs, a model search and list,
 // the reasoning effort and the auto-compact threshold. Choices are a draft until Apply.
-KetDialog {
+FaifoDialog {
     id: dialog
 
     property string provider: "codex"
@@ -36,7 +36,7 @@ KetDialog {
 
     signal chosen(string provider, string model, string effort)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     function providerIndex(id) {
         for (let i = 0; i < Fixtures.providers.length; ++i)
             if (Fixtures.providers[i].id === id)
@@ -64,7 +64,7 @@ KetDialog {
         draftEffort = Math.max(0, Fixtures.efforts.indexOf(effort))
     }
 
-    KetRouteTabs {
+    FaifoRouteTabs {
         visible: dialog.onlyProvider === ""
         Layout.fillWidth: true
         tabs: Fixtures.providers.map(entry => entry.label)
@@ -75,12 +75,12 @@ KetDialog {
 
     // A provider with a setup state: what is wrong and the way to its guide, whether or not
     // the conversation still shows it (the user may have hidden it, or browse another tab).
-    KetBanner {
+    FaifoBanner {
         visible: !!dialog.draftSetup
         Layout.fillWidth: true
         Layout.topMargin: dialog.px(10)
         Layout.bottomMargin: dialog.px(12)
-        tone: dialog.draftSetup && dialog.draftSetup.tone === "danger" ? KetTheme.BannerTone.Danger : KetTheme.BannerTone.Warning
+        tone: dialog.draftSetup && dialog.draftSetup.tone === "danger" ? FaifoTheme.BannerTone.Danger : FaifoTheme.BannerTone.Warning
         title: dialog.draftSetup ? dialog.draftSetup.title : ""
         message: !dialog.draftSetup ? ""
                : dialog.draftSetup.blocking ? "You can choose a model now. " + dialog.draftSetup.name + " starts turns once it is set up."
@@ -96,13 +96,13 @@ KetDialog {
         bottomPadding: dialog.px(12)
         text: dialog.onlyProvider !== "" ? dialog.onlyReason
                                          : Fixtures.providers[dialog.providerIndex(dialog.draftProvider)].caption
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: dialog.px(13)
         wrapMode: Text.Wrap
     }
 
-    KetTextField {
+    FaifoTextField {
         id: search
         Layout.fillWidth: true
         visible: dialog.draftModels.length > 0
@@ -132,20 +132,20 @@ KetDialog {
 
                 background: Rectangle {
                     radius: dialog.px(6)
-                    color: row.hovered ? KetTheme.t.surfaceHover : "transparent"
+                    color: row.hovered ? FaifoTheme.t.surfaceHover : "transparent"
                     Rectangle {
                         anchors.bottom: parent.bottom
                         width: parent.width
                         height: 1
                         visible: row.index < dialog.shownModels.length - 1
-                        color: KetTheme.t.panelBorder
+                        color: FaifoTheme.t.panelBorder
                     }
                 }
 
                 contentItem: RowLayout {
                     spacing: dialog.px(10)
 
-                    KetRadio {
+                    FaifoRadio {
                         Layout.leftMargin: dialog.px(2)
                         checked: row.chosen
                         focusPolicy: Qt.NoFocus
@@ -158,8 +158,8 @@ KetDialog {
                         Text {
                             width: parent.width
                             text: row.modelData.name
-                            color: KetTheme.t.textMain
-                            font.family: KetTheme.fontFamily
+                            color: FaifoTheme.t.textMain
+                            font.family: FaifoTheme.fontFamily
                             font.pixelSize: dialog.px(15)
                             font.weight: Font.Medium
                             elide: Text.ElideRight
@@ -167,13 +167,13 @@ KetDialog {
                         Text {
                             width: parent.width
                             text: row.modelData.description
-                            color: KetTheme.t.textMuted
-                            font.family: KetTheme.fontFamily
+                            color: FaifoTheme.t.textMuted
+                            font.family: FaifoTheme.fontFamily
                             font.pixelSize: dialog.px(13)
                             elide: Text.ElideRight
                         }
                     }
-                    KetBadge {
+                    FaifoBadge {
                         Layout.rightMargin: dialog.px(2)
                         visible: row.modelData.isDefault === true
                         text: "Default"
@@ -182,7 +182,7 @@ KetDialog {
             }
         }
 
-        KetEmptyState {
+        FaifoEmptyState {
             width: parent.width
             visible: dialog.shownModels.length === 0
             iconName: dialog.draftModels.length === 0 ? "network" : "search"
@@ -193,9 +193,9 @@ KetDialog {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.topMargin: dialog.px(6); implicitHeight: 1; color: KetTheme.t.panelBorder }
+    Rectangle { Layout.fillWidth: true; Layout.topMargin: dialog.px(6); implicitHeight: 1; color: FaifoTheme.t.panelBorder }
 
-    KetStepSlider {
+    FaifoStepSlider {
         Layout.fillWidth: true
         Layout.topMargin: dialog.px(16)
         Layout.bottomMargin: dialog.px(8)
@@ -213,8 +213,8 @@ KetDialog {
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             text: "Auto-compact"
-            color: KetTheme.t.textMain
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textMain
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: dialog.px(15)
             font.weight: Font.DemiBold
         }
@@ -222,8 +222,8 @@ KetDialog {
             anchors.right: parent.right
             anchors.baseline: compactHeading.baseline
             text: "500,000 model capacity"
-            color: KetTheme.t.textMuted
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textMuted
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: dialog.px(13)
         }
     }
@@ -233,8 +233,8 @@ KetDialog {
         topPadding: dialog.px(6)
         bottomPadding: dialog.px(10)
         text: "Summarize earlier messages near this threshold. The model keeps its full context capacity."
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: dialog.px(13)
         wrapMode: Text.Wrap
     }
@@ -264,16 +264,16 @@ KetDialog {
 
                 background: Rectangle {
                     radius: dialog.px(5)
-                    color: choice.selected ? KetTheme.t.accentSubtle
-                         : choice.hovered ? KetTheme.t.surfaceHover : "transparent"
+                    color: choice.selected ? FaifoTheme.t.accentSubtle
+                         : choice.hovered ? FaifoTheme.t.surfaceHover : "transparent"
                     border.width: 1
-                    border.color: choice.visualFocus || choice.selected ? KetTheme.t.accent
-                                                                        : KetTheme.t.panelBorder
+                    border.color: choice.visualFocus || choice.selected ? FaifoTheme.t.accent
+                                                                        : FaifoTheme.t.panelBorder
                 }
                 contentItem: Text {
                     text: choice.text
-                    color: choice.enabled ? KetTheme.t.textMain : KetTheme.t.textDisabled
-                    font.family: KetTheme.fontFamily
+                    color: choice.enabled ? FaifoTheme.t.textMain : FaifoTheme.t.textDisabled
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: dialog.px(14)
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -282,7 +282,7 @@ KetDialog {
         }
     }
 
-    KetTextField {
+    FaifoTextField {
         Layout.fillWidth: true
         Layout.topMargin: dialog.px(8)
         visible: Fixtures.compactChoices[dialog.draftCompact].tokens < 0
@@ -293,25 +293,25 @@ KetDialog {
         Layout.fillWidth: true
         topPadding: dialog.px(8)
         text: "This conversation · applies from the next turn"
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: dialog.px(13)
     }
 
     actions: [
-        KetButton {
+        FaifoButton {
             text: "Restore defaults"
-            variant: KetTheme.ButtonVariant.Ghost
+            variant: FaifoTheme.ButtonVariant.Ghost
             onClicked: dialog.restoreDefaults()
         },
-        KetButton {
+        FaifoButton {
             text: "Cancel"
-            variant: KetTheme.ButtonVariant.Ghost
+            variant: FaifoTheme.ButtonVariant.Ghost
             onClicked: dialog.reject()
         },
-        KetButton {
+        FaifoButton {
             text: "Apply"
-            variant: KetTheme.ButtonVariant.Primary
+            variant: FaifoTheme.ButtonVariant.Primary
             enabled: dialog.draftModel !== ""
             onClicked: {
                 const shown = Fixtures.providerModels[dialog.draftProvider].find(

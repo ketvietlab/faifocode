@@ -5,9 +5,9 @@
 #include <QDateTime>
 #include <QWidget>
 
-namespace ket {
+namespace faifo {
 class Button;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus::runners {
 
@@ -29,17 +29,17 @@ class RunnerRowWidget final : public QWidget {
     void setBusy(bool busy);
     [[nodiscard]] bool isBusy() const { return busy_; }
     // The button for `action`, or nullptr when the runner does not allow it.
-    [[nodiscard]] ket::Button* button(RowAction action) const;
+    [[nodiscard]] faifo::Button* button(RowAction action) const;
 
   signals:
     void actionRequested(ketplus::runners::RowAction action, const QString& runnerId);
 
   private:
-    void addAction(RowAction action, ket::Button* button);
+    void addAction(RowAction action, faifo::Button* button);
 
     QString id_;
     QString name_;
-    QList<QPair<RowAction, ket::Button*>> buttons_;
+    QList<QPair<RowAction, faifo::Button*>> buttons_;
     bool busy_{false};
 };
 

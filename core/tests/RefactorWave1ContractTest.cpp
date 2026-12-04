@@ -1,9 +1,9 @@
-#include "KetAppearance.h"
-#include "KetProfile.h"
-#include "KetRecipes.h"
-#include "KetStyle.h"
-#include "KetSyntax.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoProfile.h"
+#include "FaifoRecipes.h"
+#include "FaifoStyle.h"
+#include "FaifoSyntax.h"
+#include "FaifoTokens.h"
 #include "app/SettingsDialog.h"
 #include "git/GitParser.h"
 #include "ui/InterfaceZoom.h"
@@ -213,25 +213,25 @@ void RefactorWave1ContractTest::onlyChangedExtensionPagesApply() {
 }
 
 void RefactorWave1ContractTest::themeFollowsKetAppearance() {
-    // The mode, a preview and its cancel go through ket::Appearance, which QML (KetTheme),
+    // The mode, a preview and its cancel go through faifo::Appearance, which QML (FaifoTheme),
     // the kit's style and KétPlus Terminal read; a theme change there reaches the palette.
     ketplus::ThemeManager theme(*qApp);
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     QSignalSpy changes(&theme, &ketplus::ThemeManager::themeChanged);
 
     theme.setMode(ketplus::ThemeManager::Mode::Dark);
-    QCOMPARE(appearance.mode(), ket::Appearance::Mode::Dark);
+    QCOMPARE(appearance.mode(), faifo::Appearance::Mode::Dark);
     QVERIFY(theme.palette().dark);
 
     theme.previewMode(ketplus::ThemeManager::Mode::Light);
-    QCOMPARE(appearance.mode(), ket::Appearance::Mode::Light);
+    QCOMPARE(appearance.mode(), faifo::Appearance::Mode::Light);
     QVERIFY(!theme.palette().dark);
     theme.cancelPreview();
-    QCOMPARE(appearance.mode(), ket::Appearance::Mode::Dark);
+    QCOMPARE(appearance.mode(), faifo::Appearance::Mode::Dark);
     QVERIFY(theme.palette().dark);
 
     theme.setMode(ketplus::ThemeManager::Mode::System);
-    QCOMPARE(appearance.mode(), ket::Appearance::Mode::System);
+    QCOMPARE(appearance.mode(), faifo::Appearance::Mode::System);
     QCOMPARE(theme.palette().dark, appearance.dark());
 
     // Each switch applies once, not again when Appearance reports the same change.
@@ -239,21 +239,21 @@ void RefactorWave1ContractTest::themeFollowsKetAppearance() {
     theme.setMode(ketplus::ThemeManager::Mode::Dark);
     QCOMPARE(changes.size(), 1);
 
-    // A change made on ket::Appearance itself (KétPlus Terminal, or the system scheme while
+    // A change made on faifo::Appearance itself (KétPlus Terminal, or the system scheme while
     // following it) reaches the palette.
     changes.clear();
-    appearance.setMode(ket::Appearance::Mode::Light);
+    appearance.setMode(faifo::Appearance::Mode::Light);
     QCOMPARE(changes.size(), 1);
     QVERIFY(!theme.palette().dark);
-    appearance.setMode(ket::Appearance::Mode::Dark);
+    appearance.setMode(faifo::Appearance::Mode::Dark);
     QCOMPARE(changes.size(), 2);
     QVERIFY(theme.palette().dark);
 }
 
 void RefactorWave1ContractTest::interfaceZoomUpdatesKitZoom() {
     ketplus::ThemeManager theme(*qApp);
-    auto& appearance = ket::Appearance::instance();
-    QSignalSpy changes(&appearance, &ket::Appearance::zoomChanged);
+    auto& appearance = faifo::Appearance::instance();
+    QSignalSpy changes(&appearance, &faifo::Appearance::zoomChanged);
     // Every zoom step. Repeat to catch compounded scaling, and preserve the current zoom
     // across theme changes (ADR 0104).
     for (int zoom : {90, 110, 125, 100, 90, 110, 100}) {
@@ -301,28 +301,28 @@ void RefactorWave1ContractTest::interfaceZoomUpdatesKitZoom() {
 
 void RefactorWave1ContractTest::themeInstallsTheKetStyle() {
     // KétPlus metrics (code at 14 px) and the kit's style: it keeps the application and
-    // tooltip palettes on ket::Appearance, and draws menus, tooltips and tab bars, which the
+    // tooltip palettes on faifo::Appearance, and draws menus, tooltips and tab bars, which the
     // stylesheet leaves to it.
     ketplus::ThemeManager theme(*qApp);
-    QCOMPARE(ket::Profile::current().codePixels, 14.0);
+    QCOMPARE(faifo::Profile::current().codePixels, 14.0);
     for (const auto mode :
          {ketplus::ThemeManager::Mode::Dark, ketplus::ThemeManager::Mode::Light}) {
         theme.setMode(mode);
-        const QPalette expected = ket::Style::paletteFor(ket::Appearance::instance().theme());
+        const QPalette expected = faifo::Style::paletteFor(faifo::Appearance::instance().theme());
         QCOMPARE(qApp->palette().color(QPalette::Window), expected.color(QPalette::Window));
         QCOMPARE(qApp->palette().color(QPalette::Highlight), expected.color(QPalette::Highlight));
         QCOMPARE(QToolTip::palette().color(QPalette::ToolTipBase),
                  expected.color(QPalette::ToolTipBase));
         // A theme switch rewrites the stylesheet, which drops per-class fonts.
         QCOMPARE(QToolTip::font().pixelSize(),
-                 qRound(ket::Appearance::instance().scaled(
-                     ket::tooltipRecipe(ket::Appearance::instance().theme()).fontPixels)));
+                 qRound(faifo::Appearance::instance().scaled(
+                     faifo::tooltipRecipe(faifo::Appearance::instance().theme()).fontPixels)));
     }
     // Tooltips keep the kit's font size from the start, not only after a theme change, and
     // after the interface size changes.
     const auto tooltipPixels = [] {
-        return qRound(ket::Appearance::instance().scaled(
-            ket::tooltipRecipe(ket::Appearance::instance().theme()).fontPixels));
+        return qRound(faifo::Appearance::instance().scaled(
+            faifo::tooltipRecipe(faifo::Appearance::instance().theme()).fontPixels));
     };
     // The label a tooltip shows: the stylesheet's base QWidget size must not reach it.
     const auto shownTooltipPixels = [&] {
@@ -375,21 +375,22 @@ void RefactorWave1ContractTest::themeInstallsTheKetStyle() {
 
 void RefactorWave1ContractTest::currentNativePaletteBaseline() {
     ketplus::ThemeManager theme(*qApp);
-    const auto token = [](const char* name, const ket::Theme ketTheme) {
-        return ket::Tokens::color(QString::fromLatin1(name), ketTheme).name().toUpper();
+    const auto token = [](const char* name, const faifo::Theme ketTheme) {
+        return faifo::Tokens::color(QString::fromLatin1(name), ketTheme).name().toUpper();
     };
 
     // Every role comes from a Két DS token (or the kit's syntax recipe), not a literal.
     theme.setMode(ketplus::ThemeManager::Mode::Light);
     const auto light = theme.palette();
     QVERIFY(!light.dark);
-    QCOMPARE(light.pageBackground, token("page-bg", ket::Theme::Light));
-    QCOMPARE(light.panelBackground, token("panel-bg", ket::Theme::Light));
-    QCOMPARE(light.textMain, token("text-main", ket::Theme::Light));
-    QCOMPARE(light.accent, token("accent", ket::Theme::Light));
-    QCOMPARE(light.info, token("info", ket::Theme::Light));
-    QCOMPARE(light.actionPrimaryInk, token("action-primary-ink", ket::Theme::Light));
-    QCOMPARE(light.syntaxKeyword, ket::syntaxRecipe(ket::Theme::Light).keyword.name().toUpper());
+    QCOMPARE(light.pageBackground, token("page-bg", faifo::Theme::Light));
+    QCOMPARE(light.panelBackground, token("panel-bg", faifo::Theme::Light));
+    QCOMPARE(light.textMain, token("text-main", faifo::Theme::Light));
+    QCOMPARE(light.accent, token("accent", faifo::Theme::Light));
+    QCOMPARE(light.info, token("info", faifo::Theme::Light));
+    QCOMPARE(light.actionPrimaryInk, token("action-primary-ink", faifo::Theme::Light));
+    QCOMPARE(light.syntaxKeyword,
+             faifo::syntaxRecipe(faifo::Theme::Light).keyword.name().toUpper());
     QVERIFY(light.syntaxKeyword != light.syntaxType);
     QVERIFY(light.syntaxNumber != light.syntaxKeyword);
     QVERIFY(!light.focus.isEmpty());
@@ -398,11 +399,11 @@ void RefactorWave1ContractTest::currentNativePaletteBaseline() {
     theme.setMode(ketplus::ThemeManager::Mode::Dark);
     const auto dark = theme.palette();
     QVERIFY(dark.dark);
-    QCOMPARE(dark.pageBackground, token("page-bg", ket::Theme::Dark));
-    QCOMPARE(dark.panelBackground, token("panel-bg", ket::Theme::Dark));
-    QCOMPARE(dark.accent, token("accent", ket::Theme::Dark));
-    QCOMPARE(dark.textMain, token("text-main", ket::Theme::Dark));
-    QCOMPARE(dark.info, token("info", ket::Theme::Dark));
+    QCOMPARE(dark.pageBackground, token("page-bg", faifo::Theme::Dark));
+    QCOMPARE(dark.panelBackground, token("panel-bg", faifo::Theme::Dark));
+    QCOMPARE(dark.accent, token("accent", faifo::Theme::Dark));
+    QCOMPARE(dark.textMain, token("text-main", faifo::Theme::Dark));
+    QCOMPARE(dark.info, token("info", faifo::Theme::Dark));
     // Translucent dark borders are composited over the panel: opaque #RRGGBB.
     QCOMPARE(dark.border.size(), 7);
     QVERIFY(dark.border != dark.panelBackground);

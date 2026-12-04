@@ -19,7 +19,7 @@ class QEvent;
 class QMouseEvent;
 class QPoint;
 
-namespace ket {
+namespace faifo {
 class Breadcrumb;
 }
 
@@ -257,7 +257,7 @@ class EditorWidget final : public ScintillaEditBase {
     bool foldingEnabled_{false};
     bool searchScopeActive_{false};
     void updateBreadcrumbGeometry();
-    ket::Breadcrumb* breadcrumb_{nullptr};
+    faifo::Breadcrumb* breadcrumb_{nullptr};
     bool selectionMatchesActive_{false};
     sptr_t linkStart_{-1};
     sptr_t linkEnd_{-1};

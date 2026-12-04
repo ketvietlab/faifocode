@@ -11,8 +11,8 @@
 //   --edition=lite --chrome=windows|linux       KétPlus instead of Pro, with that platform's chrome
 //   --display=secondary|<index>      open on another display, leaving the main one free
 //   --keys                     with --smoke and --edition=lite: drive the menu bar by keyboard
-#include "KetAppearance.h"
-#include "KetProfile.h"
+#include "FaifoAppearance.h"
+#include "FaifoProfile.h"
 #include "MacTitleBar.h"
 #include "MockController.h"
 
@@ -31,7 +31,7 @@
 
 #include <cstdio>
 
-Q_IMPORT_QML_PLUGIN(KetPlugin)
+Q_IMPORT_QML_PLUGIN(FaifoPlugin)
 
 namespace {
 
@@ -118,7 +118,7 @@ int main(int argc, char* argv[]) {
 
     previousHandler = qInstallMessageHandler(countQmlProblems);
 
-    // Register KÉT Sans and KÉT Sans Mono before KetTheme reads its font families.
+    // Register KÉT Sans and KÉT Sans Mono before FaifoTheme reads its font families.
     QDirIterator fonts(QStringLiteral(":/fonts"), {QStringLiteral("*.ttf")}, QDir::Files);
     while (fonts.hasNext())
         if (QFontDatabase::addApplicationFont(fonts.next()) < 0)
@@ -139,7 +139,7 @@ int main(int argc, char* argv[]) {
 
     // Mock overrides of the KetPlus profile. Monospace text (code, diffs, inline code,
     // conversation numbers) reads at 14 px.
-    ket::Profile profile = ket::Profile::ketPlus();
+    faifo::Profile profile = faifo::Profile::ketPlus();
     profile.codePixels = 14;
     profile.conversationNumberPixels = 14;
     // The composer's context ring reads lighter at 15 px with a 2 px stroke (kit: 19 and 3).
@@ -150,13 +150,13 @@ int main(int argc, char* argv[]) {
     profile.conversationSelectedTitleWeight = 500;
     profile.conversationMetaWeight = 500;
     profile.navItemActiveWeight = 500;
-    ket::Profile::setCurrent(profile);
+    faifo::Profile::setCurrent(profile);
 
     if (parser.isSet(dark))
-        ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     else if (parser.isSet(light))
-        ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
-    ket::Appearance::instance().setZoom(parser.value(zoom).toDouble());
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+    faifo::Appearance::instance().setZoom(parser.value(zoom).toDouble());
 
     MockController controller;
     controller.edition = parser.value(edition) == QLatin1String("lite") ? QStringLiteral("lite")
@@ -340,10 +340,11 @@ int main(int argc, char* argv[]) {
             }
         }
         if (window->metaObject()->indexOfMethod("brandChecks()") >= 0) {
-            for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark}) {
-                ket::Appearance::instance().setMode(mode);
+            for (const auto mode :
+                 {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+                faifo::Appearance::instance().setMode(mode);
                 for (const double scale : {1.0, 3.0}) {
-                    ket::Appearance::instance().setZoom(scale);
+                    faifo::Appearance::instance().setZoom(scale);
                     QTest::qWait(100);
                     QMetaObject::invokeMethod(window, "brandChecks");
                 }

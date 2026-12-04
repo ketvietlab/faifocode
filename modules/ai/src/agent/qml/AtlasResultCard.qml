@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 Rectangle {
     id: card
@@ -13,7 +13,7 @@ Rectangle {
     readonly property string bundle: String(result.relativePath || "").replace(/\/atlas\.json$/, "").split("/").pop()
     // The mock's Card in its transcript (parts/Transcript.qml): 15 px in, 7 px corners, the
     // panel surface, a 15 px semibold title and a 13 px caption.
-    readonly property real padding: Kit.KetTheme.px(15, KetTheme.zoom)
+    readonly property real padding: Kit.FaifoTheme.px(15, FaifoTheme.zoom)
     function refresh() { result = host.inspectAtlasResult(link); }
     Component.onCompleted: refresh()
     onLinkChanged: refresh()
@@ -24,9 +24,9 @@ Rectangle {
         function onAtlasResultsChanged() { card.refresh(); }
     }
     implicitHeight: content.implicitHeight + 2 * padding
-    radius: Kit.KetTheme.px(7, KetTheme.zoom)
-    color: KetTheme.t.panelBg
-    border.color: KetTheme.t.panelBorder
+    radius: Kit.FaifoTheme.px(7, FaifoTheme.zoom)
+    color: FaifoTheme.t.panelBg
+    border.color: FaifoTheme.t.panelBorder
     border.width: 1
     Accessible.role: Accessible.Grouping
     Accessible.name: result.title ? "Atlas result · " + result.title : "Atlas result"
@@ -35,16 +35,16 @@ Rectangle {
         x: card.padding
         y: card.padding
         width: parent.width - 2 * x
-        spacing: Kit.KetTheme.px(8, KetTheme.zoom)
+        spacing: Kit.FaifoTheme.px(8, FaifoTheme.zoom)
         Text {
             width: parent.width
             // The mock's title: the bundle passed the manifest check and has a preview.
             text: card.result.available ? "Validated preview available" : "Atlas result"
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: KetTheme.t.textMain
-            font.family: KetTheme.fontFamily
-            font.pixelSize: Kit.KetTheme.px(15, KetTheme.zoom)
+            color: FaifoTheme.t.textMain
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: Kit.FaifoTheme.px(15, FaifoTheme.zoom)
             font.weight: Font.DemiBold
         }
         Text {
@@ -55,9 +55,9 @@ Rectangle {
                 : card.result.error || "Atlas unavailable."
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: Kit.KetTheme.px(13, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: Kit.FaifoTheme.px(13, FaifoTheme.zoom)
         }
         Text {
             width: parent.width
@@ -66,31 +66,31 @@ Rectangle {
             text: card.result.viewerError || ""
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: KetTheme.t.danger
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+            color: FaifoTheme.t.danger
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
         }
         Flow {
             width: parent.width
-            spacing: Kit.KetTheme.px(8, KetTheme.zoom)
-            Kit.KetButton {
+            spacing: Kit.FaifoTheme.px(8, FaifoTheme.zoom)
+            Kit.FaifoButton {
                 objectName: "editAtlasResultButton"
                 text: "Edit in ketPlus"
                 iconName: "edit"
-                variant: Kit.KetTheme.ButtonVariant.Primary
+                variant: Kit.FaifoTheme.ButtonVariant.Primary
                 visible: !!card.result.available
                 onClicked: { card.refresh(); card.host.openAtlasResult(card.link, false); }
             }
-            Kit.KetButton {
+            Kit.FaifoButton {
                 objectName: "openAtlasResultBrowserButton"
                 text: "Open in browser"
                 iconName: "open"
                 visible: !!card.result.available
                 onClicked: { card.refresh(); card.host.openAtlasResult(card.link, true); }
             }
-            Kit.KetButton {
+            Kit.FaifoButton {
                 text: "Refresh"
-                controlSize: Kit.KetTheme.ControlSize.Small
+                controlSize: Kit.FaifoTheme.ControlSize.Small
                 visible: !card.result.available
                 onClicked: card.refresh()
             }

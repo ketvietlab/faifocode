@@ -1,7 +1,7 @@
 #include "ui/BrandLockup.h"
 
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 
 #include <QFontMetricsF>
 #include <QPainter>
@@ -32,9 +32,9 @@ BrandLockup::BrandLockup(const Edition edition, QWidget* parent)
     setAttribute(Qt::WA_TranslucentBackground);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     setAccessibleName(productName());
-    auto& appearance = ket::Appearance::instance();
-    connect(&appearance, &ket::Appearance::themeChanged, this, [this] { update(); });
-    connect(&appearance, &ket::Appearance::zoomChanged, this,
+    auto& appearance = faifo::Appearance::instance();
+    connect(&appearance, &faifo::Appearance::themeChanged, this, [this] { update(); });
+    connect(&appearance, &faifo::Appearance::zoomChanged, this,
             &BrandLockup::geometryChangedByAppearance);
 }
 
@@ -55,7 +55,9 @@ void BrandLockup::geometryChangedByAppearance() {
     update();
 }
 
-qreal BrandLockup::scaledWordSize() const { return ket::Appearance::instance().scaled(wordSize_); }
+qreal BrandLockup::scaledWordSize() const {
+    return faifo::Appearance::instance().scaled(wordSize_);
+}
 
 qreal BrandLockup::markSize() const { return scaledWordSize() * markScale; }
 
@@ -68,11 +70,11 @@ QFont BrandLockup::wordFont() const {
 QFont BrandLockup::badgeFont() const { return ketSansBold(scaledWordSize() * badgeTextScale); }
 
 QColor BrandLockup::textColor() const {
-    return ket::Tokens::color(u"text-main", ket::Appearance::instance().theme());
+    return faifo::Tokens::color(u"text-main", faifo::Appearance::instance().theme());
 }
 
 QColor BrandLockup::brandColor() const {
-    return ket::Tokens::color(u"accent-text", ket::Appearance::instance().theme());
+    return faifo::Tokens::color(u"accent-text", faifo::Appearance::instance().theme());
 }
 
 QSizeF BrandLockup::badgeSize() const {
@@ -144,7 +146,7 @@ void BrandLockup::paintEvent(QPaintEvent*) {
     if (edition_ != Edition::Pro)
         return;
     const QRectF badge = badgeRect();
-    const qreal stroke = 1.5 * ket::Appearance::instance().zoom();
+    const qreal stroke = 1.5 * faifo::Appearance::instance().zoom();
     QPen pen(brandColor(), stroke);
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);

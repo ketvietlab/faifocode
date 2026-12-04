@@ -12,7 +12,7 @@ class QBoxLayout;
 class QScrollArea;
 class QLabel;
 
-namespace ket {
+namespace faifo {
 class Button;
 class Checkbox;
 class Choice;
@@ -23,7 +23,7 @@ class SegmentedControl;
 class Select;
 class TextArea;
 class TextField;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -52,23 +52,23 @@ class NewTeamForm final : public QWidget {
     // Sends team.create; `created` runs with the new team on success.
     void submit(std::function<void(const QJsonObject& team)> created);
 
-    [[nodiscard]] ket::TextField* nameField() const { return name_; }
-    [[nodiscard]] ket::TextArea* goalField() const { return goal_; }
-    [[nodiscard]] ket::TextField* budgetField() const { return budget_; }
-    [[nodiscard]] ket::SegmentedControl* developerCount() const { return developers_; }
-    [[nodiscard]] ket::Select* languageField() const { return language_; }
+    [[nodiscard]] faifo::TextField* nameField() const { return name_; }
+    [[nodiscard]] faifo::TextArea* goalField() const { return goal_; }
+    [[nodiscard]] faifo::TextField* budgetField() const { return budget_; }
+    [[nodiscard]] faifo::SegmentedControl* developerCount() const { return developers_; }
+    [[nodiscard]] faifo::Select* languageField() const { return language_; }
     [[nodiscard]] TeamAgent agent(const QString& role) const { return agents_.value(role); }
     void setAgent(const QString& role, const TeamAgent& agent);
-    [[nodiscard]] ket::Button* agentButton(const QString& role) const {
+    [[nodiscard]] faifo::Button* agentButton(const QString& role) const {
         return agentButtons_.value(role);
     }
     [[nodiscard]] QString error(const QString& role) const { return errors_.value(role); }
     [[nodiscard]] QString hint() const;
 
-    static ket::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QString& repository,
-                                const QVariantList& models,
-                                std::function<void(const QJsonObject& team)> created = {},
-                                team_goal::ConversationDirectory conversations = {});
+    static faifo::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QString& repository,
+                                  const QVariantList& models,
+                                  std::function<void(const QJsonObject& team)> created = {},
+                                  team_goal::ConversationDirectory conversations = {});
 
   signals:
     void memberCountChanged(int count);
@@ -89,28 +89,28 @@ class NewTeamForm final : public QWidget {
     TeamDirectory* teams_;
     QString repository_;
     QVariantList models_;
-    ket::TextField* name_;
-    ket::TextArea* goal_;
+    faifo::TextField* name_;
+    faifo::TextArea* goal_;
     TeamGoalEditor* goalEditor_;
-    ket::TextField* branch_;
-    ket::Radio* leaderMerges_;
-    ket::Radio* userMerges_;
-    ket::Select* permissions_;
+    faifo::TextField* branch_;
+    faifo::Radio* leaderMerges_;
+    faifo::Radio* userMerges_;
+    faifo::Select* permissions_;
     // T-56: the team's language; a choice the user made is kept over the goal's letters.
-    ket::Select* language_{nullptr};
-    ket::FieldRow* permissionsRow_{nullptr};
+    faifo::Select* language_{nullptr};
+    faifo::FieldRow* permissionsRow_{nullptr};
     // The team's own automatic turns, filled with Settings → Teams (ADR 0114, open point 2).
-    ket::TextField* budget_{nullptr};
+    faifo::TextField* budget_{nullptr};
     TeamReviewFields* review_{nullptr};
-    ket::SegmentedControl* developers_;
+    faifo::SegmentedControl* developers_;
     // T-23: one or two reviewers; two review two tasks at the same time.
-    ket::SegmentedControl* reviewers_;
-    ket::Checkbox* requirements_;
+    faifo::SegmentedControl* reviewers_;
+    faifo::Checkbox* requirements_;
     QLabel* hint_;
     QLabel* error_;
     QHash<QString, TeamAgent> agents_;
-    QHash<QString, ket::Button*> agentButtons_;
-    QHash<QString, ket::FieldRow*> rows_;
+    QHash<QString, faifo::Button*> agentButtons_;
+    QHash<QString, faifo::FieldRow*> rows_;
     // By role, or "name" and "" for the dialog.
     QHash<QString, QString> errors_;
     // The rows that hold two controls side by side.
@@ -142,10 +142,10 @@ class AddMemberForm final : public QWidget {
     [[nodiscard]] QString role() const { return role_; }
     void setRole(const QString& role);
     [[nodiscard]] QString hint() const;
-    [[nodiscard]] ket::TextField* nameField() const { return name_; }
-    [[nodiscard]] ket::TextField* laneField() const { return lane_; }
+    [[nodiscard]] faifo::TextField* nameField() const { return name_; }
+    [[nodiscard]] faifo::TextField* laneField() const { return lane_; }
     // T-4: how many developers one Add adds (1 to the room left), and their rows past one.
-    [[nodiscard]] ket::Select* countSelect() const { return count_; }
+    [[nodiscard]] faifo::Select* countSelect() const { return count_; }
     [[nodiscard]] int developerCount() const;
     void setDeveloperCount(int count);
     [[nodiscard]] TeamDeveloperRows* developerRows() const { return rows_; }
@@ -153,9 +153,9 @@ class AddMemberForm final : public QWidget {
     void setAgent(const TeamAgent& agent);
 
     // `role` preselects Developer or Reviewer (the second one).
-    static ket::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team,
-                                const QVariantList& models,
-                                const QString& role = QStringLiteral("developer"));
+    static faifo::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team,
+                                  const QVariantList& models,
+                                  const QString& role = QStringLiteral("developer"));
 
   signals:
     void roleChanged(const QString& role);
@@ -170,19 +170,19 @@ class AddMemberForm final : public QWidget {
     QString role_;
     // Each role keeps its own agent: a reviewer is on Claude.
     QHash<QString, TeamAgent> agents_;
-    ket::Choice* developerChoice_;
-    ket::Choice* reviewerChoice_;
-    ket::TextField* name_;
-    ket::TextField* lane_;
-    ket::Button* agentButton_;
-    ket::FieldRow* roleRow_;
-    ket::FieldRow* laneRow_;
-    ket::FieldRow* agentRow_;
-    ket::FieldRow* nameRow_;
-    ket::Select* count_;
-    ket::FieldRow* countRow_;
+    faifo::Choice* developerChoice_;
+    faifo::Choice* reviewerChoice_;
+    faifo::TextField* name_;
+    faifo::TextField* lane_;
+    faifo::Button* agentButton_;
+    faifo::FieldRow* roleRow_;
+    faifo::FieldRow* laneRow_;
+    faifo::FieldRow* agentRow_;
+    faifo::FieldRow* nameRow_;
+    faifo::Select* count_;
+    faifo::FieldRow* countRow_;
     TeamDeveloperRows* rows_;
-    ket::FieldRow* rowsRow_;
+    faifo::FieldRow* rowsRow_;
     QLabel* hint_;
     QLabel* error_;
 };

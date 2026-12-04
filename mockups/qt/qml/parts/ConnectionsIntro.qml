@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Effects
-import Ket
+import Faifo
 import KetPlusMock
 
 // Connections before sign-in: what connecting gives (this Mac's Agent Workspace and
@@ -15,9 +15,9 @@ Column {
 
     // Below this width the scene goes under the copy and the steps stack.
     readonly property bool narrow: width < px(860)
-    readonly property string theme: KetTheme.dark ? "dark" : "light"
+    readonly property string theme: FaifoTheme.dark ? "dark" : "light"
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     function asset(name) { return "qrc:/qt/qml/KetPlusMock/assets/connections/" + name + "-" + theme + ".png" }
 
     spacing: 0
@@ -67,8 +67,8 @@ Column {
     // Line heights are fixed, as in CSS: Qt's proportional mode multiplies the font's own
     // line spacing.
     component Muted: Text {
-        color: KetTheme.t.textSecondary
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textSecondary
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: intro.px(12)
         wrapMode: Text.Wrap
         lineHeightMode: Text.FixedHeight
@@ -81,8 +81,8 @@ Column {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "Connections"
-            color: KetTheme.t.textMain
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textMain
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: intro.px(22)
             font.weight: Font.DemiBold
             font.letterSpacing: -0.5
@@ -91,16 +91,16 @@ Column {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             spacing: intro.px(7)
-            KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "disconnect"; box: intro.px(14); color: KetTheme.t.textMuted }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "Not connected"; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: intro.px(12) }
+            FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "disconnect"; box: intro.px(14); color: FaifoTheme.t.textMuted }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: "Not connected"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: intro.px(12) }
         }
     }
 
     Item { visible: intro.window.signInExpired; width: 1; height: intro.px(24) }
-    KetBanner {
+    FaifoBanner {
         visible: intro.window.signInExpired
         width: parent.width
-        tone: KetTheme.BannerTone.Warning
+        tone: FaifoTheme.BannerTone.Warning
         title: "Your login expired"
         message: "Please sign in again. Local work is preserved."
     }
@@ -123,8 +123,8 @@ Column {
 
             Text {
                 text: "KETPLUS CONNECTIONS"
-                color: KetTheme.t.accentText
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.accentText
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: intro.px(11)
                 font.weight: Font.Medium
                 font.letterSpacing: 1.4
@@ -133,8 +133,8 @@ Column {
             Text {
                 width: parent.width
                 text: "Your workspace.\nWithin reach."
-                color: KetTheme.t.textMain
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMain
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: intro.px(40)
                 font.weight: Font.DemiBold
                 font.letterSpacing: -1.5
@@ -145,18 +145,18 @@ Column {
             Text {
                 width: Math.min(parent.width, intro.px(intro.narrow ? 480 : 380))
                 text: "Continue a conversation from your phone, or connect a headless Linux machine to work in its repositories from this desktop."
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: intro.px(14)
                 wrapMode: Text.Wrap
                 lineHeightMode: Text.FixedHeight
                 lineHeight: Math.round(intro.px(14) * 1.7)
             }
             Item { width: 1; height: intro.px(28) }
-            KetButton {
+            FaifoButton {
                 text: "Sign in"
                 iconName: "log-in"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: intro.signInRequested()
             }
             Item { width: 1; height: intro.px(11) }
@@ -165,7 +165,7 @@ Column {
             Row {
                 width: parent.width
                 spacing: intro.px(10)
-                KetIcon { y: intro.px(2); name: "display"; box: intro.px(16); color: KetTheme.t.textMuted }
+                FaifoIcon { y: intro.px(2); name: "display"; box: intro.px(16); color: FaifoTheme.t.textMuted }
                 Muted { width: parent.width - intro.px(26); text: "Your local workspace keeps working.\nSign in when you’re ready to connect a device." }
             }
         }
@@ -178,10 +178,10 @@ Column {
             height: intro.px(intro.narrow ? 380 : 400)
             radius: intro.px(16)
             clip: true
-            border.color: KetTheme.t.panelBorder
+            border.color: FaifoTheme.t.panelBorder
             gradient: Gradient {
-                GradientStop { position: 0; color: KetTheme.t.accentSubtle }
-                GradientStop { position: 0.7; color: KetTheme.t.pageBg }
+                GradientStop { position: 0; color: FaifoTheme.t.accentSubtle }
+                GradientStop { position: 0.7; color: FaifoTheme.t.pageBg }
             }
             Accessible.role: Accessible.Graphic
             Accessible.name: "KetPlus Agent Workspace on a Mac and KetPlus Mobile on a phone"
@@ -193,11 +193,11 @@ Column {
                 width: parent.width - intro.px(24 + 55)
                 height: intro.px(286)
 
-                KetShadow { anchors.fill: parent; radius: intro.px(9); shadowY: intro.px(14); shadowBlur: intro.px(30); shadowColor: Qt.rgba(0, 0, 0, 0.05) }
+                FaifoShadow { anchors.fill: parent; radius: intro.px(9); shadowY: intro.px(14); shadowBlur: intro.px(30); shadowColor: Qt.rgba(0, 0, 0, 0.05) }
                 Rectangle {
                     anchors.fill: parent
                     radius: intro.px(9)
-                    color: KetTheme.t.panelBg
+                    color: FaifoTheme.t.panelBg
                 }
                 Rectangle {
                     id: titleBar
@@ -205,20 +205,20 @@ Column {
                     height: intro.px(26)
                     topLeftRadius: intro.px(9)
                     topRightRadius: intro.px(9)
-                    color: KetTheme.t.pageBg
+                    color: FaifoTheme.t.pageBg
                     Row {
                         x: intro.px(12)
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: intro.px(4)
-                        Repeater { model: 3; Rectangle { width: intro.px(6); height: width; radius: width / 2; color: KetTheme.t.borderStrong } }
+                        Repeater { model: 3; Rectangle { width: intro.px(6); height: width; radius: width / 2; color: FaifoTheme.t.borderStrong } }
                     }
                     Row {
                         anchors.centerIn: parent
                         spacing: intro.px(5)
-                        KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "display"; box: intro.px(12); color: KetTheme.t.textMuted }
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: "This Mac"; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: intro.px(11) }
+                        FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "display"; box: intro.px(12); color: FaifoTheme.t.textMuted }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: "This Mac"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: intro.px(11) }
                     }
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                 }
                 Capture {
                     x: 1
@@ -233,7 +233,7 @@ Column {
                     anchors.fill: parent
                     radius: intro.px(9)
                     color: "transparent"
-                    border.color: KetTheme.t.borderStrong
+                    border.color: FaifoTheme.t.borderStrong
                 }
             }
 
@@ -246,7 +246,7 @@ Column {
                 height: (width - 2 * bezel) * 852 / 393 + 2 * bezel
                 readonly property real bezel: intro.px(4)
 
-                KetShadow { anchors.fill: parent; radius: intro.px(26); shadowY: intro.px(18); shadowBlur: intro.px(36); shadowColor: Qt.rgba(0, 0, 0, 0.16) }
+                FaifoShadow { anchors.fill: parent; radius: intro.px(26); shadowY: intro.px(18); shadowBlur: intro.px(36); shadowColor: Qt.rgba(0, 0, 0, 0.16) }
                 // A phone's bezel is near-black in both themes, like the hardware.
                 Rectangle {
                     anchors.fill: parent
@@ -267,21 +267,21 @@ Column {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: intro.px(intro.narrow ? 12 : 23)
                 spacing: intro.px(7)
-                KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "chats"; box: intro.px(13); color: KetTheme.t.textMuted }
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "Your conversations. On every screen."; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: intro.px(11) }
+                FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "chats"; box: intro.px(13); color: FaifoTheme.t.textMuted }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "Your conversations. On every screen."; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: intro.px(11) }
             }
         }
     }
 
     Item { width: 1; height: intro.px(54) }
-    Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+    Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
     Item { width: 1; height: intro.px(28) }
 
     // The note sits on the heading's baseline, or under it when narrow.
     Item {
         width: parent.width
         height: intro.narrow ? stepsTitle.height + intro.px(8) + stepsNote.height : stepsTitle.height
-        Text { id: stepsTitle; text: "From this Mac to your phone"; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: intro.px(16); font.weight: Font.DemiBold; font.letterSpacing: -0.3 }
+        Text { id: stepsTitle; text: "From this Mac to your phone"; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: intro.px(16); font.weight: Font.DemiBold; font.letterSpacing: -0.3 }
         Muted {
             id: stepsNote
             y: intro.narrow ? stepsTitle.height + intro.px(8) : stepsTitle.baselineOffset - baselineOffset
@@ -313,15 +313,15 @@ Column {
                 width: steps.cell
                 spacing: intro.px(12)
                 Column {
-                    Rectangle { width: number.implicitWidth; height: intro.px(2); color: KetTheme.t.accent }
+                    Rectangle { width: number.implicitWidth; height: intro.px(2); color: FaifoTheme.t.accent }
                     Item { width: 1; height: intro.px(6) }
-                    Text { id: number; text: "0" + (index + 1); color: KetTheme.t.textMuted; font.family: KetTheme.monoFontFamily; font.pixelSize: intro.px(13) }
+                    Text { id: number; text: "0" + (index + 1); color: FaifoTheme.t.textMuted; font.family: FaifoTheme.monoFontFamily; font.pixelSize: intro.px(13) }
                 }
                 Column {
                     width: parent.width - number.implicitWidth - parent.spacing
                     spacing: intro.px(7)
                     topPadding: intro.px(8)
-                    Text { width: parent.width; text: modelData.title; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: intro.px(13); font.weight: Font.DemiBold; wrapMode: Text.Wrap }
+                    Text { width: parent.width; text: modelData.title; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: intro.px(13); font.weight: Font.DemiBold; wrapMode: Text.Wrap }
                     Muted { width: parent.width; text: modelData.text }
                 }
             }
@@ -329,13 +329,13 @@ Column {
     }
 
     Item { width: 1; height: intro.px(28) }
-    Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+    Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
     Item { width: 1; height: intro.px(16) }
 
     Row {
         width: parent.width
         spacing: intro.px(8)
-        KetIcon { y: intro.px(2); name: "shield"; box: intro.px(15); color: KetTheme.t.textMuted }
+        FaifoIcon { y: intro.px(2); name: "shield"; box: intro.px(15); color: FaifoTheme.t.textMuted }
         Muted { width: parent.width - intro.px(23); text: "You choose which devices can connect. Review or revoke their access here at any time." }
     }
 }

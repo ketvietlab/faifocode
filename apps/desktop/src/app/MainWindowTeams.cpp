@@ -1,7 +1,7 @@
 // ADR 0114 (#464): teams in the sidebar. The daemon owns each team; the window shows its
 // folder, offers its menus and sends what the user chose back as team requests.
 #include "DaemonClient.h"
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
@@ -298,7 +298,7 @@ void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
     const QString name =
         TeamDirectory::member(*team, sessionId).value(QStringLiteral("name")).toString();
     auto* dialog = teamLeaveConfirmation(this, *team, name);
-    connect(dialog, &ket::Dialog::accepted, this, [this, teamId, sessionId] {
+    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, sessionId] {
         // The page's Remove… for this member waits for the answer (TeamCommands).
         teams_->commands()->send(
             TeamCommands::key(teamId, QStringLiteral("member/%1/remove").arg(sessionId)), {},
@@ -322,7 +322,7 @@ void MainWindow::deleteTeam(const QString& teamId) {
             listed.insert(path, agentManager_->conversations(path));
     const TeamMemberConversations members = teamMemberConversations(*team, listed);
     auto* dialog = teamDeleteConfirmation(this, *team, members);
-    connect(dialog, &ket::Dialog::accepted, this, [this, teamId, dialog, members] {
+    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, dialog, members] {
         const bool withConversations = deletesTeamConversations(dialog);
         const bool withWorktrees = removesTeamWorktrees(dialog);
         QJsonObject payload{{QStringLiteral("team_id"), teamId}};

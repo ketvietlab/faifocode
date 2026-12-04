@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Effects
@@ -24,10 +24,10 @@ Item {
     // The reading column the transcript text and composer share, as in the mock: the host
     // sets its width (760 by default); 0 lets the conversation fill the pane.
     readonly property real conversationColumnWidth: agentHost.conversationWidth > 0
-        ? KetTheme.px(agentHost.conversationWidth, KetTheme.zoom) : Number.POSITIVE_INFINITY
+        ? FaifoTheme.px(agentHost.conversationWidth, FaifoTheme.zoom) : Number.POSITIVE_INFINITY
     // The inset transcript rows keep from the pane's edges either side of that column. Rows,
     // the day divider and the run line all start at transcriptRowX (T-88).
-    readonly property real transcriptRowInset: KetTheme.px(20, KetTheme.zoom)
+    readonly property real transcriptRowInset: FaifoTheme.px(20, FaifoTheme.zoom)
     function transcriptRowX(paneWidth) {
         return (paneWidth - Math.min(paneWidth, conversationColumnWidth + 2 * transcriptRowInset)) / 2
             + transcriptRowInset
@@ -145,8 +145,8 @@ Item {
     }
     readonly property bool permissionElevated: currentPermission.elevated === true
     readonly property color permissionAccent: permissionElevated
-                                              ? (KetTheme.t.warning)
-                                              : KetTheme.t.textSecondary
+                                              ? (FaifoTheme.t.warning)
+                                              : FaifoTheme.t.textSecondary
     function permissionIconSource(profileId) {
         if (profileId === "read-only")
             return "qrc:/agent/icons/lock.svg"
@@ -156,8 +156,8 @@ Item {
     }
     function permissionLabelColor(profile) {
         if (profile && profile.elevated === true)
-            return KetTheme.t.warning
-        return KetTheme.t.textMain
+            return FaifoTheme.t.warning
+        return FaifoTheme.t.textMain
     }
     property bool modelsLoading: false
     function refreshModels() {
@@ -573,7 +573,7 @@ Item {
 
     // A provider's setup guide from Model & context (Show setup steps). It closes once the
     // provider is fixed.
-    Kit.KetDialog {
+    Kit.FaifoDialog {
         id: setupGuideDialog
         objectName: "providerSetupDialog"
         property string provider: ""
@@ -590,9 +590,9 @@ Item {
             }
         }
         actions: [
-            Kit.KetButton {
+            Kit.FaifoButton {
                 text: "Close"
-                variant: KetTheme.ButtonVariant.Ghost
+                variant: FaifoTheme.ButtonVariant.Ghost
                 onClicked: setupGuideDialog.reject()
             }
         ]
@@ -664,13 +664,13 @@ Item {
             running: imageWindow.visible
             onTriggered: imageWindow.follow()
         }
-        Kit.KetLightbox {
+        Kit.FaifoLightbox {
             id: imagePreview
             objectName: "imagePreview"
-            tools: Kit.KetTheme.LightboxTool.ZoomOut | Kit.KetTheme.LightboxTool.ZoomLevel
-                   | Kit.KetTheme.LightboxTool.ZoomIn | Kit.KetTheme.LightboxTool.Rotate
-                   | Kit.KetTheme.LightboxTool.Copy | Kit.KetTheme.LightboxTool.Download
-                   | Kit.KetTheme.LightboxTool.Print | Kit.KetTheme.LightboxTool.Fullscreen
+            tools: Kit.FaifoTheme.LightboxTool.ZoomOut | Kit.FaifoTheme.LightboxTool.ZoomLevel
+                   | Kit.FaifoTheme.LightboxTool.ZoomIn | Kit.FaifoTheme.LightboxTool.Rotate
+                   | Kit.FaifoTheme.LightboxTool.Copy | Kit.FaifoTheme.LightboxTool.Download
+                   | Kit.FaifoTheme.LightboxTool.Print | Kit.FaifoTheme.LightboxTool.Fullscreen
             readonly property url imageSource: item ? item.source : ""
             // Opens image URLs at `index`; each is captioned with its file name.
             function showImages(sources, index) {
@@ -704,18 +704,18 @@ Item {
             onToolTriggered: tool => {
                 if (!item)
                     return;
-                if (tool === Kit.KetTheme.LightboxTool.Copy)
+                if (tool === Kit.FaifoTheme.LightboxTool.Copy)
                     imageToast.show(agentHost.copyImage(item.source, rotationAngle) ? "Copied the image" : "The image could not be copied");
-                else if (tool === Kit.KetTheme.LightboxTool.Download) {
+                else if (tool === Kit.FaifoTheme.LightboxTool.Download) {
                     const saved = agentHost.saveImageToDownloads(item.source);
                     imageToast.show(saved ? "Saved " + saved.split("/").pop() + " to Downloads" : "The image could not be saved");
-                } else if (tool === Kit.KetTheme.LightboxTool.Print)
+                } else if (tool === Kit.FaifoTheme.LightboxTool.Print)
                     agentHost.printImage(item.source, rotationAngle, item.caption);
-                else if (tool === Kit.KetTheme.LightboxTool.Fullscreen)
+                else if (tool === Kit.FaifoTheme.LightboxTool.Fullscreen)
                     agentHost.toggleWindowFullScreen();
             }
         }
-        Kit.KetToast {
+        Kit.FaifoToast {
             id: imageToast
             objectName: "imageToast"
         }
@@ -724,7 +724,7 @@ Item {
         target: agentHost
         function onMermaidChanged() { imagePreview.refreshMermaid() }
     }
-    Kit.KetToast {
+    Kit.FaifoToast {
         id: workspaceToast
         objectName: "workspaceToast"
         bottomAvoidance: {
@@ -1408,7 +1408,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: KetTheme.t.pageBg
+        color: FaifoTheme.t.pageBg
     }
 
     Basic.SplitView {
@@ -1420,7 +1420,7 @@ Item {
         // zoom change rescales the user's choice instead of restoring the default.
         onResizingChanged: {
             if (!resizing && sidebar.visible)
-                sidebar.unscaledWidth = Math.max(188, Math.min(320, sidebar.width / KetTheme.zoom));
+                sidebar.unscaledWidth = Math.max(188, Math.min(320, sidebar.width / FaifoTheme.zoom));
         }
         handle: Item {
             id: sidebarHandle
@@ -1429,12 +1429,12 @@ Item {
             implicitWidth: agentHost.productSidebarVisible && !agentHost.compactMode && !agentHost.transcriptOnly ? 1 : 0
             containmentMask: Item {
                 objectName: "sidebarResizeGrabArea"
-                width: sidebarHandle.implicitWidth > 0 ? KetTheme.px(6, KetTheme.zoom) : 0
+                width: sidebarHandle.implicitWidth > 0 ? FaifoTheme.px(6, FaifoTheme.zoom) : 0
                 height: sidebarHandle.height
                 x: (sidebarHandle.width - width) / 2
             }
-            readonly property color dividerColor: SplitHandle.pressed ? KetTheme.t.accent
-                                                 : SplitHandle.hovered ? KetTheme.t.borderStrong : KetTheme.t.panelBorder
+            readonly property color dividerColor: SplitHandle.pressed ? FaifoTheme.t.accent
+                                                 : SplitHandle.hovered ? FaifoTheme.t.borderStrong : FaifoTheme.t.panelBorder
             Rectangle {
                 objectName: "sidebarDivider"
                 visible: parent.implicitWidth > 0
@@ -1456,14 +1456,14 @@ Item {
             // Recipe widths follow interface zoom, as the mock's 240 px sidebar does.
             property real unscaledWidth: 240
             function applyWidth() {
-                SplitView.preferredWidth = KetTheme.px(unscaledWidth, KetTheme.zoom);
+                SplitView.preferredWidth = FaifoTheme.px(unscaledWidth, FaifoTheme.zoom);
             }
-            SplitView.minimumWidth: visible ? KetTheme.px(188, KetTheme.zoom) : 0
-            SplitView.maximumWidth: visible ? KetTheme.px(320, KetTheme.zoom) : 0
+            SplitView.minimumWidth: visible ? FaifoTheme.px(188, FaifoTheme.zoom) : 0
+            SplitView.maximumWidth: visible ? FaifoTheme.px(320, FaifoTheme.zoom) : 0
             Component.onCompleted: applyWidth()
             onUnscaledWidthChanged: applyWidth()
             Connections {
-                target: KetTheme
+                target: FaifoTheme
                 function onZoomChanged() { sidebar.applyWidth(); }
             }
         }
@@ -1472,8 +1472,8 @@ Item {
             id: chatPane
             objectName: "chatPane"
             SplitView.fillWidth: true
-            SplitView.minimumWidth: KetTheme.px(260, KetTheme.zoom)
-            color: KetTheme.t.pageBg
+            SplitView.minimumWidth: FaifoTheme.px(260, FaifoTheme.zoom)
+            color: FaifoTheme.t.pageBg
 
             ColumnLayout {
                 anchors.top: parent.top
@@ -1501,7 +1501,7 @@ Item {
                     Layout.fillHeight: true
                     // Keep the final row clear of the composer even while
                     // the viewport is pinned during streaming or a new send.
-                    Layout.bottomMargin: KetTheme.px(20, KetTheme.zoom)
+                    Layout.bottomMargin: FaifoTheme.px(20, FaifoTheme.zoom)
                     initialModel: agentHost.messageModel
                     transcriptFactory: cachedTranscriptFactory
                     onTranscriptActivated: function(view) {
@@ -1518,13 +1518,13 @@ Item {
                         z: 10
                         anchors.top: parent.top
                         anchors.right: parent.right
-                        anchors.topMargin: KetTheme.px(8, KetTheme.zoom)
-                        anchors.rightMargin: KetTheme.px(16, KetTheme.zoom)
-                        width: Math.min(parent.width - KetTheme.px(32, KetTheme.zoom), KetTheme.px(380, KetTheme.zoom))
-                        height: findRow.height + (findStatusText.visible ? findStatusText.height + KetTheme.px(4, KetTheme.zoom) : 0) + KetTheme.px(8, KetTheme.zoom)
-                        radius: KetTheme.px(7, KetTheme.zoom)
-                        color: KetTheme.t.surfaceRaised
-                        border.color: KetTheme.t.borderStrong
+                        anchors.topMargin: FaifoTheme.px(8, FaifoTheme.zoom)
+                        anchors.rightMargin: FaifoTheme.px(16, FaifoTheme.zoom)
+                        width: Math.min(parent.width - FaifoTheme.px(32, FaifoTheme.zoom), FaifoTheme.px(380, FaifoTheme.zoom))
+                        height: findRow.height + (findStatusText.visible ? findStatusText.height + FaifoTheme.px(4, FaifoTheme.zoom) : 0) + FaifoTheme.px(8, FaifoTheme.zoom)
+                        radius: FaifoTheme.px(7, FaifoTheme.zoom)
+                        color: FaifoTheme.t.surfaceRaised
+                        border.color: FaifoTheme.t.borderStrong
                         Accessible.role: Accessible.ToolBar
                         Accessible.name: "Find in conversation"
                         Connections {
@@ -1537,21 +1537,21 @@ Item {
                         }
                         Row {
                             id: findRow
-                            x: KetTheme.px(6, KetTheme.zoom)
-                            y: KetTheme.px(4, KetTheme.zoom)
-                            width: parent.width - KetTheme.px(12, KetTheme.zoom)
-                            height: KetTheme.px(30, KetTheme.zoom)
-                            spacing: KetTheme.px(4, KetTheme.zoom)
+                            x: FaifoTheme.px(6, FaifoTheme.zoom)
+                            y: FaifoTheme.px(4, FaifoTheme.zoom)
+                            width: parent.width - FaifoTheme.px(12, FaifoTheme.zoom)
+                            height: FaifoTheme.px(30, FaifoTheme.zoom)
+                            spacing: FaifoTheme.px(4, FaifoTheme.zoom)
                             Basic.TextField {
                                 id: findField
                                 objectName: "transcriptFindField"
-                                width: parent.width - findCount.width - 3 * KetTheme.px(28, KetTheme.zoom) - 3 * parent.spacing
-                                height: KetTheme.px(30, KetTheme.zoom)
+                                width: parent.width - findCount.width - 3 * FaifoTheme.px(28, FaifoTheme.zoom) - 3 * parent.spacing
+                                height: FaifoTheme.px(30, FaifoTheme.zoom)
                                 placeholderText: "Find in conversation"
-                                color: KetTheme.t.textMain
-                                placeholderTextColor: KetTheme.t.textMuted
-                                font.family: KetTheme.fontFamily
-                                font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                                color: FaifoTheme.t.textMain
+                                placeholderTextColor: FaifoTheme.t.textMuted
+                                font.family: FaifoTheme.fontFamily
+                                font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                                 background: Rectangle {
                                     color: "transparent"
                                 }
@@ -1566,62 +1566,62 @@ Item {
                                 objectName: "transcriptFindCount"
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: transcriptFindBar.view ? transcriptFindBar.view.findCountText : ""
-                                color: KetTheme.t.textMuted
-                                font.family: KetTheme.fontFamily
-                                font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                                color: FaifoTheme.t.textMuted
+                                font.family: FaifoTheme.fontFamily
+                                font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                                 Accessible.name: text
                             }
                             Basic.ToolButton {
                                 objectName: "transcriptFindPrevious"
-                                width: KetTheme.px(28, KetTheme.zoom)
-                                height: KetTheme.px(28, KetTheme.zoom)
-                                padding: KetTheme.px(7, KetTheme.zoom)
+                                width: FaifoTheme.px(28, FaifoTheme.zoom)
+                                height: FaifoTheme.px(28, FaifoTheme.zoom)
+                                padding: FaifoTheme.px(7, FaifoTheme.zoom)
                                 contentItem: Item {
-                                    implicitWidth: KetTheme.px(16, KetTheme.zoom)
+                                    implicitWidth: FaifoTheme.px(16, FaifoTheme.zoom)
                                     implicitHeight: implicitWidth
-                                    KetIcon {
+                                    FaifoIcon {
                                         anchors.centerIn: parent
                                         box: Math.min(parent.width, parent.height)
-                                        name: KetTheme.iconForLucide("arrow-up"); color: KetTheme.t.textMain
+                                        name: FaifoTheme.iconForLucide("arrow-up"); color: FaifoTheme.t.textMain
                                     }
                                 }
-                                background: Rectangle { color: parent.hovered ? KetTheme.t.surfaceHover : "transparent"; radius: KetTheme.px(4, KetTheme.zoom) }
+                                background: Rectangle { color: parent.hovered ? FaifoTheme.t.surfaceHover : "transparent"; radius: FaifoTheme.px(4, FaifoTheme.zoom) }
                                 onClicked: transcriptFindBar.view.findPrevious()
                                 Accessible.name: "Previous match"
                             }
                             Basic.ToolButton {
                                 objectName: "transcriptFindNext"
-                                width: KetTheme.px(28, KetTheme.zoom)
-                                height: KetTheme.px(28, KetTheme.zoom)
-                                padding: KetTheme.px(7, KetTheme.zoom)
+                                width: FaifoTheme.px(28, FaifoTheme.zoom)
+                                height: FaifoTheme.px(28, FaifoTheme.zoom)
+                                padding: FaifoTheme.px(7, FaifoTheme.zoom)
                                 contentItem: Item {
-                                    implicitWidth: KetTheme.px(16, KetTheme.zoom)
+                                    implicitWidth: FaifoTheme.px(16, FaifoTheme.zoom)
                                     implicitHeight: implicitWidth
-                                    KetIcon {
+                                    FaifoIcon {
                                         anchors.centerIn: parent
                                         box: Math.min(parent.width, parent.height)
-                                        name: KetTheme.iconForLucide("arrow-up"); color: KetTheme.t.textMain; rotation: 180
+                                        name: FaifoTheme.iconForLucide("arrow-up"); color: FaifoTheme.t.textMain; rotation: 180
                                     }
                                 }
-                                background: Rectangle { color: parent.hovered ? KetTheme.t.surfaceHover : "transparent"; radius: KetTheme.px(4, KetTheme.zoom) }
+                                background: Rectangle { color: parent.hovered ? FaifoTheme.t.surfaceHover : "transparent"; radius: FaifoTheme.px(4, FaifoTheme.zoom) }
                                 onClicked: transcriptFindBar.view.findNext()
                                 Accessible.name: "Next match"
                             }
                             Basic.ToolButton {
                                 objectName: "transcriptFindClose"
-                                width: KetTheme.px(28, KetTheme.zoom)
-                                height: KetTheme.px(28, KetTheme.zoom)
-                                padding: KetTheme.px(7, KetTheme.zoom)
+                                width: FaifoTheme.px(28, FaifoTheme.zoom)
+                                height: FaifoTheme.px(28, FaifoTheme.zoom)
+                                padding: FaifoTheme.px(7, FaifoTheme.zoom)
                                 contentItem: Item {
-                                    implicitWidth: KetTheme.px(16, KetTheme.zoom)
+                                    implicitWidth: FaifoTheme.px(16, FaifoTheme.zoom)
                                     implicitHeight: implicitWidth
-                                    KetIcon {
+                                    FaifoIcon {
                                         anchors.centerIn: parent
                                         box: Math.min(parent.width, parent.height)
-                                        name: KetTheme.iconForLucide("plus"); color: KetTheme.t.textMain; rotation: 45
+                                        name: FaifoTheme.iconForLucide("plus"); color: FaifoTheme.t.textMain; rotation: 45
                                     }
                                 }
-                                background: Rectangle { color: parent.hovered ? KetTheme.t.surfaceHover : "transparent"; radius: KetTheme.px(4, KetTheme.zoom) }
+                                background: Rectangle { color: parent.hovered ? FaifoTheme.t.surfaceHover : "transparent"; radius: FaifoTheme.px(4, FaifoTheme.zoom) }
                                 onClicked: transcriptFindBar.view.closeFind()
                                 Accessible.name: "Close find"
                             }
@@ -1629,14 +1629,14 @@ Item {
                         Text {
                             id: findStatusText
                             objectName: "transcriptFindStatus"
-                            x: KetTheme.px(12, KetTheme.zoom)
-                            y: findRow.y + findRow.height + KetTheme.px(2, KetTheme.zoom)
-                            width: parent.width - KetTheme.px(24, KetTheme.zoom)
+                            x: FaifoTheme.px(12, FaifoTheme.zoom)
+                            y: findRow.y + findRow.height + FaifoTheme.px(2, FaifoTheme.zoom)
+                            width: parent.width - FaifoTheme.px(24, FaifoTheme.zoom)
                             visible: text.length > 0
                             text: transcriptFindBar.view ? transcriptFindBar.view.findStatus : ""
-                            color: KetTheme.t.textMuted
-                            font.family: KetTheme.fontFamily
-                            font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                            color: FaifoTheme.t.textMuted
+                            font.family: FaifoTheme.fontFamily
+                            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                             elide: Text.ElideRight
                         }
                     }
@@ -1657,9 +1657,9 @@ Item {
                     workspace: root
                     visible: tasks.length > 0 && !agentHost.transcriptOnly
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Math.min(parent.width - KetTheme.px(40, KetTheme.zoom), root.conversationColumnWidth)
+                    Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
                     Layout.preferredHeight: implicitHeight
-                    Layout.bottomMargin: visible ? KetTheme.px(6, KetTheme.zoom) : 0
+                    Layout.bottomMargin: visible ? FaifoTheme.px(6, FaifoTheme.zoom) : 0
                 }
 
                 Loader {
@@ -1667,9 +1667,9 @@ Item {
                     active: root.providerSetupShown && !agentHost.transcriptOnly
                     visible: active
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Math.min(parent.width - KetTheme.px(40, KetTheme.zoom), root.conversationColumnWidth)
+                    Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
                     Layout.preferredHeight: active && item ? item.implicitHeight : 0
-                    Layout.bottomMargin: active ? KetTheme.px(8, KetTheme.zoom) : 0
+                    Layout.bottomMargin: active ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
                     sourceComponent: AgentProviderSetupCard {
                         shell: root
                         setup: root.providerSetup

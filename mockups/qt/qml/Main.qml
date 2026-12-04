@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 import "schedules/ScheduleRules.js" as ScheduleRules
@@ -120,9 +120,9 @@ Basic.ApplicationWindow {
     // fixtures' own. They outlive the team that started them.
     property var started: ({ [Fixtures.repositories[0].name]: [Object.assign({}, Fixtures.repositories[0].conversations[0], {
         number: "8116", title: "Retry Linux build check", transcript: "short", providerId: "codex", provider: "Codex",
-        status: KetTheme.ConversationStatus.Completed, hasPlan: false
+        status: FaifoTheme.ConversationStatus.Completed, hasPlan: false
     })].concat(ScheduleSamples.waitingTeam(Fixtures.teams[0]).members.map(m => Object.assign({}, Fixtures.repositories[0].conversations[0], {
-        number: m.number, title: m.title, transcript: "welcome", status: KetTheme.ConversationStatus.NotStarted, hasPlan: false
+        number: m.number, title: m.title, transcript: "welcome", status: FaifoTheme.ConversationStatus.NotStarted, hasPlan: false
     }))) })
     property int startedCount: 0
     function conversationsOf(repository) {
@@ -148,7 +148,7 @@ Basic.ApplicationWindow {
         } while (findConversation(number))
         const conversation = Object.assign({}, blank || {}, {
             number: number, title: title, transcript: "welcome",
-            status: KetTheme.ConversationStatus.NotStarted,
+            status: FaifoTheme.ConversationStatus.NotStarted,
             provider: agent.label, providerId: agent.id, model: agent.model, effort: agent.effort })
         const next = Object.assign({}, started)
         next[repository] = (next[repository] || []).concat([conversation])
@@ -194,8 +194,8 @@ Basic.ApplicationWindow {
             screen = "workspace"
         }
         compact = on
-        width = on ? KetTheme.px(480, KetTheme.zoom) : wideSize.width
-        height = on ? Math.min(height, KetTheme.px(760, KetTheme.zoom)) : wideSize.height
+        width = on ? FaifoTheme.px(480, FaifoTheme.zoom) : wideSize.width
+        height = on ? Math.min(height, FaifoTheme.px(760, FaifoTheme.zoom)) : wideSize.height
     }
     property var archived: [
         { number: "1022", title: "Spike the relay handshake", repository: "cinder-trail-lab", when: "Oct 28" },
@@ -284,7 +284,7 @@ Basic.ApplicationWindow {
         }
     }
 
-    function px(v) { return KetTheme.px(v, KetTheme.zoom) }
+    function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
     // Schedules are a separate non-modal window; the primary navigation stays unchanged.
     property alias scheduleStore: scheduleStore
     readonly property var evidenceWindow: schedules.visible ? schedules : app
@@ -332,7 +332,7 @@ Basic.ApplicationWindow {
         if (Mock.initialScreen === "schedules") valid = schedules.evidenceChecks(Mock.initialState)
         if (Mock.initialScreen === "workspace" && ["schedule-new", "schedule-repeat", "schedule-ready", "schedule-more", "schedule-at", "schedule-weekly", "schedule-existing"].includes(Mock.initialState)) valid = workspace.scheduleEvidenceChecks(Mock.initialState)
         if (Mock.initialScreen === "teams") valid = teams.scheduleEvidenceChecks(Mock.initialState, Mock.initialPanel)
-        if (Mock.initialScreen === "atlas" && app.width >= 1440 && app.height >= 900 && KetTheme.zoom === 1)
+        if (Mock.initialScreen === "atlas" && app.width >= 1440 && app.height >= 900 && FaifoTheme.zoom === 1)
             valid = atlas.evidenceChecks()
         if (!valid) console.warn("QML evidence check failed: " + Mock.initialScreen + "/" + Mock.initialState + "/" + Mock.initialPanel)
         return valid
@@ -549,8 +549,8 @@ Basic.ApplicationWindow {
     minimumHeight: 640
     visible: false
     title: "KétPlus Pro · Mock"
-    color: KetTheme.t.pageBg
-    font.family: KetTheme.fontFamily
+    color: FaifoTheme.t.pageBg
+    font.family: FaifoTheme.fontFamily
 
     function initializeMock() {
         showScreen(Mock.initialScreen + (Mock.initialState ? "/" + Mock.initialState : ""))
@@ -602,21 +602,21 @@ Basic.ApplicationWindow {
     }
 
     menuBar: Basic.MenuBar {
-        KetMenu { title: "File"; KetMenuItem { text: "New Conversation"; onTriggered: app.showScreen("workspace/welcome") } }
-        KetMenu { title: "Edit"; KetMenuItem { text: "Settings…"; onTriggered: app.showScreen("settings") } }
-        KetMenu { title: "Go"; KetMenuItem { text: "Quick Open…"; onTriggered: spotlight.open() } }
-        KetMenu { title: "Git"; KetMenuItem { text: "Source Control"; onTriggered: app.openSourceControl() } }
-        KetMenu {
+        FaifoMenu { title: "File"; FaifoMenuItem { text: "New Conversation"; onTriggered: app.showScreen("workspace/welcome") } }
+        FaifoMenu { title: "Edit"; FaifoMenuItem { text: "Settings…"; onTriggered: app.showScreen("settings") } }
+        FaifoMenu { title: "Go"; FaifoMenuItem { text: "Quick Open…"; onTriggered: spotlight.open() } }
+        FaifoMenu { title: "Git"; FaifoMenuItem { text: "Source Control"; onTriggered: app.openSourceControl() } }
+        FaifoMenu {
             id: viewMenu
             title: "View"
-            KetMenuItem { text: "Agent Workspace"; onTriggered: app.showScreen("workspace") }
+            FaifoMenuItem { text: "Agent Workspace"; onTriggered: app.showScreen("workspace") }
             // The conversation's views; Files & Editor and Source Control are gone from the sidebar.
-            KetMenuItem { text: "Git View"; onTriggered: app.openView("git") }
-            KetMenuItem { text: "Editor View"; onTriggered: app.openView("editor") }
-            KetMenuItem { text: "Chat View"; onTriggered: app.openView("chat") }
-            KetMenuItem { text: "Connections"; onTriggered: app.showScreen("connections") }
-            KetMenuSeparator {}
-            KetMenuItem { text: "Schedules…"; shortcut: "⇧⌘J"; iconName: "clock"; onTriggered: app.openSchedules() }
+            FaifoMenuItem { text: "Git View"; onTriggered: app.openView("git") }
+            FaifoMenuItem { text: "Editor View"; onTriggered: app.openView("editor") }
+            FaifoMenuItem { text: "Chat View"; onTriggered: app.openView("chat") }
+            FaifoMenuItem { text: "Connections"; onTriggered: app.showScreen("connections") }
+            FaifoMenuSeparator {}
+            FaifoMenuItem { text: "Schedules…"; shortcut: "⇧⌘J"; iconName: "clock"; onTriggered: app.openSchedules() }
         }
     }
     Shortcut { sequences: ["Ctrl+Shift+J", "Meta+Shift+J"]; onActivated: app.openSchedules() }
@@ -629,7 +629,7 @@ Basic.ApplicationWindow {
             id: sidebar
             Layout.fillHeight: true
             // 283 less 15%; below the 1600 breakpoint, 15% less again (204).
-            Layout.preferredWidth: KetTheme.px(app.wide ? 240 : 204, KetTheme.zoom)
+            Layout.preferredWidth: FaifoTheme.px(app.wide ? 240 : 204, FaifoTheme.zoom)
             visible: app.screen !== "mobile-picker" && !app.compact
             window: app
         }
@@ -638,7 +638,7 @@ Basic.ApplicationWindow {
             Layout.fillHeight: true
             Layout.preferredWidth: 1
             visible: sidebar.visible
-            color: KetTheme.t.sidebarBorder
+            color: FaifoTheme.t.sidebarBorder
         }
 
         StackLayout {
@@ -659,7 +659,7 @@ Basic.ApplicationWindow {
         }
     }
 
-    KetCommandPalette {
+    FaifoCommandPalette {
         id: spotlight
         groups: {
             const query = spotlight.query.toLowerCase()
@@ -695,7 +695,7 @@ Basic.ApplicationWindow {
 
     // A provider's setup guide (Model & context → Show setup steps). It closes once the
     // provider is fixed.
-    KetDialog {
+    FaifoDialog {
         id: setupDialog
         property string provider
         property string setupId
@@ -710,41 +710,41 @@ Basic.ApplicationWindow {
             inDialog: true
         }
         actions: [
-            KetButton { text: "Close"; variant: KetTheme.ButtonVariant.Ghost; onClicked: setupDialog.reject() }
+            FaifoButton { text: "Close"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: setupDialog.reject() }
         ]
     }
 
     // Worktrees are made where a conversation needs one: Repository & worktree → Create
     // worktree, or the New conversation card. There is no Worktrees screen.
-    KetDialog {
+    FaifoDialog {
         id: createWorktreeDialog
         title: "Create worktree"
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width
             label: "Branch name"
             help: "A new folder next to the repository: cinder-trail-<name>."
-            KetTextField { id: createWorktreeName; width: parent.width; placeholderText: "feature/settings-search" }
+            FaifoTextField { id: createWorktreeName; width: parent.width; placeholderText: "feature/settings-search" }
         }
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width
             label: "Start from"
-            KetSelect { width: parent.width; model: ["develop", "integration", "main"] }
+            FaifoSelect { width: parent.width; model: ["develop", "integration", "main"] }
         }
         // The picker belongs to a conversation, so the new worktree is that conversation's.
         Text {
             width: parent.width
             wrapMode: Text.Wrap
             text: "This conversation moves to the new worktree from its next turn."
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(KetTheme.t.textMd, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(FaifoTheme.t.textMd, FaifoTheme.zoom)
             lineHeight: 1.4
         }
         actions: [
-            KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: createWorktreeDialog.reject() },
-            KetButton {
+            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: createWorktreeDialog.reject() },
+            FaifoButton {
                 text: "Create"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     createWorktreeDialog.accept()
                     app.notify("Next turn: " + (createWorktreeName.text || "feature/settings-search"))
@@ -753,23 +753,23 @@ Basic.ApplicationWindow {
         ]
     }
 
-    KetDialog {
+    FaifoDialog {
         id: renameDialog
         title: "Rename conversation"
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width
             label: "Name"
-            KetTextField {
+            FaifoTextField {
                 id: renameField
                 width: parent.width
                 text: app.conversation.title
             }
         }
         actions: [
-            KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: renameDialog.reject() },
-            KetButton {
+            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: renameDialog.reject() },
+            FaifoButton {
                 text: "Rename"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     renameDialog.accept()
                     app.notify("Renamed to “" + renameField.text + "”")
@@ -778,7 +778,7 @@ Basic.ApplicationWindow {
         ]
     }
 
-    KetDialog {
+    FaifoDialog {
         id: deleteDialog
         title: "Delete conversation?"
         Text {
@@ -786,17 +786,17 @@ Basic.ApplicationWindow {
             wrapMode: Text.Wrap
             text: "@agent/" + app.conversation.number + " and its transcript are removed from this "
                   + "Mac. Its worktree and files stay. Archive keeps a conversation you may need again."
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(KetTheme.t.textMd, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(FaifoTheme.t.textMd, FaifoTheme.zoom)
             lineHeight: 1.4
         }
         actions: [
-            KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: deleteDialog.reject() },
-            KetButton { text: "Archive instead"; onClicked: { deleteDialog.reject(); app.notify("Conversation archived") } },
-            KetButton {
+            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: deleteDialog.reject() },
+            FaifoButton { text: "Archive instead"; onClicked: { deleteDialog.reject(); app.notify("Conversation archived") } },
+            FaifoButton {
                 text: "Delete"
-                variant: KetTheme.ButtonVariant.Danger
+                variant: FaifoTheme.ButtonVariant.Danger
                 onClicked: { deleteDialog.accept(); app.notify("Conversation deleted") }
             }
         ]
@@ -808,21 +808,21 @@ Basic.ApplicationWindow {
     property alias spotlight: spotlight
     property alias picker: picker
 
-    KetLightbox {
+    FaifoLightbox {
         id: imageViewer
-        tools: KetTheme.LightboxTool.ZoomOut | KetTheme.LightboxTool.ZoomLevel
-               | KetTheme.LightboxTool.ZoomIn | KetTheme.LightboxTool.Rotate
-               | KetTheme.LightboxTool.Copy | KetTheme.LightboxTool.Download
-               | KetTheme.LightboxTool.Print | KetTheme.LightboxTool.Fullscreen
+        tools: FaifoTheme.LightboxTool.ZoomOut | FaifoTheme.LightboxTool.ZoomLevel
+               | FaifoTheme.LightboxTool.ZoomIn | FaifoTheme.LightboxTool.Rotate
+               | FaifoTheme.LightboxTool.Copy | FaifoTheme.LightboxTool.Download
+               | FaifoTheme.LightboxTool.Print | FaifoTheme.LightboxTool.Fullscreen
         onToolTriggered: tool => {
-            if (tool === KetTheme.LightboxTool.Copy)
+            if (tool === FaifoTheme.LightboxTool.Copy)
                 app.notify("Copied the image")
-            else if (tool === KetTheme.LightboxTool.Download)
+            else if (tool === FaifoTheme.LightboxTool.Download)
                 app.notify("Saved " + (item ? item.caption.split(" · ").pop() : "the image")
                            + " to Downloads")
-            else if (tool === KetTheme.LightboxTool.Print && item)
+            else if (tool === FaifoTheme.LightboxTool.Print && item)
                 Mock.printImage(item.source, rotationAngle, item.caption)
-            else if (tool === KetTheme.LightboxTool.Fullscreen)
+            else if (tool === FaifoTheme.LightboxTool.Fullscreen)
                 app.visibility = app.visibility === Window.FullScreen ? Window.Windowed
                                                                       : Window.FullScreen
         }
@@ -833,7 +833,7 @@ Basic.ApplicationWindow {
         bottomAvoidance: app.screen === "workspace" ? workspace.toastBottomAvoidance : 0
         onOpenRequested: id => app.openSchedules(id)
     }
-    KetToast {
+    FaifoToast {
         id: toast
         bottomAvoidance: app.screen === "workspace" ? workspace.toastBottomAvoidance : 0
     }

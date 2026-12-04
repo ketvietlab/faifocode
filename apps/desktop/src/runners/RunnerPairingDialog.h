@@ -1,6 +1,6 @@
 #pragma once
 
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "runners/RunnerPairingModel.h"
 #include "runners/RunnersRequester.h"
 
@@ -13,10 +13,10 @@
 class QLabel;
 class QWidget;
 
-namespace ket {
+namespace faifo {
 class Button;
 class TextField;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus::runners {
 
@@ -41,13 +41,13 @@ class RunnerPairingDialog final : public QObject {
     // As Esc or the close button.
     void close();
 
-    [[nodiscard]] ket::Dialog* dialog() const { return dialog_; }
-    [[nodiscard]] ket::TextField* tokenField() const { return token_; }
-    [[nodiscard]] ket::Button* approveButton() const { return approve_; }
-    [[nodiscard]] ket::Button* rejectButton() const { return reject_; }
-    [[nodiscard]] ket::Button* checkButton() const { return check_; }
-    [[nodiscard]] ket::Button* copyTokenButton() const { return copyToken_; }
-    [[nodiscard]] ket::Button* copyCommandButton() const { return copyCommand_; }
+    [[nodiscard]] faifo::Dialog* dialog() const { return dialog_; }
+    [[nodiscard]] faifo::TextField* tokenField() const { return token_; }
+    [[nodiscard]] faifo::Button* approveButton() const { return approve_; }
+    [[nodiscard]] faifo::Button* rejectButton() const { return reject_; }
+    [[nodiscard]] faifo::Button* checkButton() const { return check_; }
+    [[nodiscard]] faifo::Button* copyTokenButton() const { return copyToken_; }
+    [[nodiscard]] faifo::Button* copyCommandButton() const { return copyCommand_; }
     [[nodiscard]] QString message() const;
     [[nodiscard]] QString error() const;
     [[nodiscard]] std::optional<PairingView> pairing() const { return view_; }
@@ -72,7 +72,7 @@ class RunnerPairingDialog final : public QObject {
     void sendReject();
 
     Requester requester_;
-    QPointer<ket::Dialog> dialog_;
+    QPointer<faifo::Dialog> dialog_;
     QString runnerId_;
     bool newRunner_;
     std::optional<PairingView> view_;
@@ -81,7 +81,7 @@ class RunnerPairingDialog final : public QObject {
     QLabel* message_;
     QLabel* error_;
     QWidget* tokenBox_;
-    ket::TextField* token_;
+    faifo::TextField* token_;
     QLabel* expires_;
     QLabel* command_;
     QWidget* runnerBox_;
@@ -89,11 +89,11 @@ class RunnerPairingDialog final : public QObject {
     QLabel* runnerDetail_;
     QLabel* fingerprint_;
     QLabel* code_;
-    ket::Button* copyToken_;
-    ket::Button* copyCommand_;
-    ket::Button* check_;
-    ket::Button* reject_;
-    ket::Button* approve_;
+    faifo::Button* copyToken_;
+    faifo::Button* copyCommand_;
+    faifo::Button* check_;
+    faifo::Button* reject_;
+    faifo::Button* approve_;
 
     bool creating_{false};
     bool reading_{false};

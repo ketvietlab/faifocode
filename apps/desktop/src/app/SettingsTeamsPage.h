@@ -7,9 +7,9 @@
 
 class QLabel;
 
-namespace ket {
+namespace faifo {
 class TextField;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -25,7 +25,7 @@ class SettingsTeamsPage final : public QWidget {
     using Requester = std::function<void(const QString& type, const QJsonObject&, Reply)>;
     explicit SettingsTeamsPage(Requester requester = {}, QWidget* parent = nullptr);
 
-    [[nodiscard]] ket::TextField* budgetField() const { return field_; }
+    [[nodiscard]] faifo::TextField* budgetField() const { return field_; }
     [[nodiscard]] QString error() const;
     void refresh();
 
@@ -39,7 +39,7 @@ class SettingsTeamsPage final : public QWidget {
     void paintError();
 
     Requester requester_;
-    ket::TextField* field_;
+    faifo::TextField* field_;
     QLabel* error_;
     int saved_;
     bool pending_{false};

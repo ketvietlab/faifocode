@@ -255,9 +255,9 @@ class VsCodeImportTest : public QObject {
         QVERIFY(write(path, "{\"tokenColors\":\"evil.tmTheme\"}"));
         QVERIFY(!VsCodeImporter::importFile(path).ok());
         QVERIFY(write(path, "{}"));
-        ket::theme::io::IncludeResolver resolver(dir.path());
-        QVector<ket::theme::io::JsonSource> chain;
-        ket::theme::io::Error error;
+        faifo::theme::io::IncludeResolver resolver(dir.path());
+        QVector<faifo::theme::io::JsonSource> chain;
+        faifo::theme::io::Error error;
         quint64 budget = 4;
         QVERIFY(resolver.loadJsonChain("bad.json", &chain, &error, &budget));
         QCOMPARE(budget, quint64(2));

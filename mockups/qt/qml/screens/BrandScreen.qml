@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Shapes
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 
 Basic.ScrollView {
@@ -28,7 +28,7 @@ Basic.ScrollView {
                     Text {
                         text: "Brand · " + (panel.modelData ? "Dark" : "Light") + " · Lite / iOS & Pro"
                         color: panel.modelData ? "#F5F5F7" : "#202024"
-                        font.family: KetTheme.fontFamily; font.pixelSize: 18
+                        font.family: FaifoTheme.fontFamily; font.pixelSize: 18
                     }
                     Repeater {
                         model: [17, 32, 64]

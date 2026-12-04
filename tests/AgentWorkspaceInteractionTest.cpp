@@ -1,8 +1,8 @@
 #include "AgentWorkspaceViewTest.h"
 #include "CodexBrowserTools.h"
-#include "KetAppearance.h"
-#include "KetRecipes.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoRecipes.h"
+#include "FaifoTokens.h"
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -271,10 +271,10 @@ for line in sys.stdin:
 }
 
 void AgentWorkspaceViewTest::answersAgentQuestionsSequentially() {
-    const auto previousMode = ket::Appearance::instance().mode();
+    const auto previousMode = faifo::Appearance::instance().mode();
     const auto restoreTheme =
-        qScopeGuard([previousMode] { ket::Appearance::instance().setMode(previousMode); });
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
+        qScopeGuard([previousMode] { faifo::Appearance::instance().setMode(previousMode); });
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto serverPath = directory.filePath("fake-codex-question");
@@ -557,7 +557,7 @@ void AgentWorkspaceViewTest::sidebarDividerRemainsResizable() {
 }
 
 void AgentWorkspaceViewTest::sidebarMatchesMockAtEveryZoom() {
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const qreal originalZoom = appearance.zoom();
     ketplus::AgentWorkspaceView view;
     view.applyTheme(testPalette());
@@ -572,7 +572,7 @@ void AgentWorkspaceViewTest::sidebarMatchesMockAtEveryZoom() {
     // The mock's sidebar recipe: 240 px scaled by interface zoom.
     for (const qreal zoom : {1.0, 1.25}) {
         appearance.setZoom(zoom);
-        QTRY_COMPARE(sidebar->width(), ket::Appearance::scale(240, zoom));
+        QTRY_COMPARE(sidebar->width(), faifo::Appearance::scale(240, zoom));
     }
     // A dragged width survives zoom changes in both directions.
     appearance.setZoom(1.0);
@@ -586,8 +586,8 @@ void AgentWorkspaceViewTest::sidebarMatchesMockAtEveryZoom() {
     QTRY_VERIFY(sidebar->width() > 290);
     const qreal dragged = sidebar->width();
     appearance.setZoom(1.25);
-    QTRY_COMPARE(sidebar->width(), std::min(ket::Appearance::scale(dragged, 1.25),
-                                            ket::Appearance::scale(320, 1.25)));
+    QTRY_COMPARE(sidebar->width(), std::min(faifo::Appearance::scale(dragged, 1.25),
+                                            faifo::Appearance::scale(320, 1.25)));
     appearance.setZoom(1.0);
     QTRY_COMPARE(sidebar->width(), dragged);
     appearance.setZoom(originalZoom);
@@ -710,8 +710,8 @@ void AgentWorkspaceViewTest::mermaidFillsGetReadableLabels() {
     const QStringList lines = withReadableMermaidLabels(diagram).split('\n');
     // Labels take Két DS main text: the light theme's on a light fill, the dark theme's on a
     // dark one.
-    const QString onLight = ket::Tokens::color(u"text-main", ket::Theme::Light).name();
-    const QString onDark = ket::Tokens::color(u"text-main", ket::Theme::Dark).name();
+    const QString onLight = faifo::Tokens::color(u"text-main", faifo::Theme::Light).name();
+    const QString onDark = faifo::Tokens::color(u"text-main", faifo::Theme::Dark).name();
     QVERIFY(onLight != onDark);
     QCOMPARE(lines.at(2), QStringLiteral("  style B fill:#fdd,stroke:#c33,color:") + onLight);
     QCOMPARE(lines.at(3), QStringLiteral("  classDef bad fill:#7a1f1f,color:") + onDark);
@@ -1295,10 +1295,10 @@ void AgentWorkspaceViewTest::loadsQmlAndMapsWorktrees() {
 }
 
 void AgentWorkspaceViewTest::sidebarGroupsConversationsWithoutWorktreeRail() {
-    const auto previousAppearance = ket::Appearance::instance().mode();
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
+    const auto previousAppearance = faifo::Appearance::instance().mode();
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     const auto restoreAppearance = qScopeGuard(
-        [previousAppearance] { ket::Appearance::instance().setMode(previousAppearance); });
+        [previousAppearance] { faifo::Appearance::instance().setMode(previousAppearance); });
     ketplus::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setRepositoryName(QStringLiteral("sample-repository"));
@@ -1349,10 +1349,10 @@ void AgentWorkspaceViewTest::restoringDoesNotCoverChatPane() {
     QVERIFY(header);
     QVERIFY(newConversation);
     QVERIFY(terminal);
-    const auto headerRecipe =
-        ket::iconButtonRecipe(ket::ControlSize::Medium, {}, ket::Appearance::instance().theme());
+    const auto headerRecipe = faifo::iconButtonRecipe(faifo::ControlSize::Medium, {},
+                                                      faifo::Appearance::instance().theme());
     const auto headerSize =
-        ket::Appearance::scale(headerRecipe.height, ket::Appearance::instance().zoom());
+        faifo::Appearance::scale(headerRecipe.height, faifo::Appearance::instance().zoom());
     QCOMPARE(newConversation->size(), QSizeF(headerSize, headerSize));
     QCOMPARE(terminal->size(), QSizeF(headerSize, headerSize));
 

@@ -1,8 +1,8 @@
 #include "workspace/ExplorerPanel.h"
-#include "KetAvatar.h"
-#include "KetBanner.h"
-#include "KetProfile.h"
-#include "KetSidebarTree.h"
+#include "FaifoAvatar.h"
+#include "FaifoBanner.h"
+#include "FaifoProfile.h"
+#include "FaifoSidebarTree.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SymbolIcons.h"
 
@@ -146,7 +146,7 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QCOMPARE(name->text(), QStringLiteral("Minh & Lan"));
     QCOMPARE(name->textFormat(), Qt::PlainText);
     QCOMPARE(identity->accessibleName(), QStringLiteral("Minh & Lan Personal workspace"));
-    QCOMPARE(avatar->text(), ket::Avatar::initialsOf(QStringLiteral("Minh & Lan")));
+    QCOMPARE(avatar->text(), faifo::Avatar::initialsOf(QStringLiteral("Minh & Lan")));
     bar.setAccount(QStringLiteral("Minh Tran"));
     QCOMPARE(avatar->text(), QStringLiteral("MT"));
     QCOMPARE(identity->toolTip(), QStringLiteral("Minh Tran"));
@@ -421,7 +421,7 @@ void ExplorerPanelTest::conversationStatusMarksUnreadCompletionAndRotatesWorking
         const auto row = std::find_if(rows.cbegin(), rows.cend(), [&id](QAbstractButton* button) {
             return button->property("conversationId").toString() == id;
         });
-        return row == rows.cend() ? nullptr : qobject_cast<ket::SidebarRow*>(*row);
+        return row == rows.cend() ? nullptr : qobject_cast<faifo::SidebarRow*>(*row);
     };
     auto* seen = statusFor(QStringLiteral("seen"));
     auto* persisted = statusFor(QStringLiteral("persisted"));
@@ -436,8 +436,8 @@ void ExplorerPanelTest::conversationStatusMarksUnreadCompletionAndRotatesWorking
     QVERIFY(!seen->property("unread").toBool());
     QVERIFY(!persisted->property("unread").toBool());
     QVERIFY(unread->property("unread").toBool());
-    QCOMPARE(working->status(), ket::ConversationStatus::Working);
-    QCOMPARE(waiting->status(), ket::ConversationStatus::NeedsInput);
+    QCOMPARE(working->status(), faifo::ConversationStatus::Working);
+    QCOMPARE(waiting->status(), faifo::ConversationStatus::NeedsInput);
     const auto unreadRow = std::find_if(rows.cbegin(), rows.cend(), [](QAbstractButton* button) {
         return button->property("conversationId").toString() == QStringLiteral("unread");
     });
@@ -472,7 +472,7 @@ void ExplorerPanelTest::runningAgentTurnNamesItsSender() {
         return bar.findChild<QAbstractButton*>(QStringLiteral("productConversationButton"));
     };
     QVERIFY(row());
-    auto* conversation = qobject_cast<ket::SidebarRow*>(row());
+    auto* conversation = qobject_cast<faifo::SidebarRow*>(row());
     QVERIFY(conversation);
     QCOMPARE(conversation->number(), QStringLiteral("1093"));
     ketplus::ThemeManager theme(*qApp);
@@ -487,7 +487,7 @@ void ExplorerPanelTest::runningAgentTurnNamesItsSender() {
     // The label belongs to the running turn; it goes when the turn ends.
     woken.insert(QStringLiteral("running"), false);
     bar.setRepositories({{QStringLiteral("/repo"), QStringLiteral("repo"), true, {woken}}});
-    QVERIFY(!qobject_cast<ket::SidebarRow*>(row())->stateText().contains("from #"));
+    QVERIFY(!qobject_cast<faifo::SidebarRow*>(row())->stateText().contains("from #"));
     QVERIFY(!row()->toolTip().contains(QStringLiteral("#4821")));
 }
 
@@ -583,7 +583,7 @@ void ExplorerPanelTest::drawsNoTagsAndUsesAuthoritativeStorageWarning() {
     // ADR 0117: no tag filter above the repositories and no user tag on a row, even when the
     // metadata still carries one.
     QVERIFY(!bar.findChild<QWidget*>("sidebarTagFilter"));
-    const auto rows = bar.findChildren<ket::SidebarRow*>("productConversationButton");
+    const auto rows = bar.findChildren<faifo::SidebarRow*>("productConversationButton");
     QCOMPARE(rows.size(), 2);
     for (auto* row : rows) {
         QTRY_VERIFY(row->isVisible());
@@ -598,7 +598,7 @@ void ExplorerPanelTest::drawsNoTagsAndUsesAuthoritativeStorageWarning() {
                                                  {"limit_bytes", 5'000'000'000LL}}}});
     QVERIFY(warning->isVisible());
     // The mock's banner text; the banner itself opens Settings → Storage.
-    auto* banner = warning->findChild<ket::Banner*>();
+    auto* banner = warning->findChild<faifo::Banner*>();
     QCOMPARE(banner->title(), QString("Journal is 9.0 GB"));
     QCOMPARE(banner->message(), QString("Over its 5 GB limit"));
     // The banner's text keeps its tone inside the clickable wrapper, as in the mock.
@@ -653,7 +653,7 @@ void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
     palette.danger = QStringLiteral("#EF665C");
     palette.dark = true;
 
-    const auto& profile = ket::Profile::current();
+    const auto& profile = faifo::Profile::current();
     QCOMPARE(ketplus::TypeScale::pixels(ketplus::TypeStep::Body, 100),
              qRound(profile.buttonFontPixels));
     QCOMPARE(ketplus::TypeScale::pixels(ketplus::TypeStep::Body, 125),

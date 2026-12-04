@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import Ket
+import Faifo
 import KetPlusMock
 
 // The conversation's 44 px header: the Git | Editor | Chat view switch, reference, title,
@@ -53,10 +53,10 @@ Rectangle {
                            : "Turns finish without a review")
     }
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     implicitHeight: px(44)
-    color: KetTheme.t.pageBg
+    color: FaifoTheme.t.pageBg
 
     // The header is the window's title bar: drag to move, double-click to zoom.
     TitleBarArea { anchors.fill: parent }
@@ -65,7 +65,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
         height: 1
-        color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBorder
     }
 
     // The header gives way from the right as the conversation narrows (the details pane takes
@@ -100,34 +100,34 @@ Rectangle {
     // Off-screen measures of the worktree and Reviewer buttons.
     Row {
         visible: false
-        KetButton {
+        FaifoButton {
             id: worktreeProbe
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             iconName: "branch"
             text: worktreeButton.fullText
         }
-        KetButton {
+        FaifoButton {
             id: compactWorktreeProbe
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             iconName: "branch"
             text: "▾"
         }
-        KetButton {
+        FaifoButton {
             id: compactReviewerProbe
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             iconName: "eye"
             text: "▾"
         }
-        KetButton {
+        FaifoButton {
             id: reviewerProbe
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             iconName: "eye"
             text: reviewerButton.fullText
         }
     }
 
     // How the conversation lays out its content; each conversation keeps its own choice.
-    KetSegmentedControl {
+    FaifoSegmentedControl {
         id: viewSwitch
         visible: !header.window.compact
         x: header.px(10)
@@ -135,7 +135,7 @@ Rectangle {
         options: ["Git", "Editor", "Chat"]
         currentIndex: header.viewModes.indexOf(header.viewMode)
         onActivated: index => header.viewModeRequested(header.viewModes[index])
-        KetToolTip {
+        FaifoToolTip {
             visible: viewSwitch.hovered
             text: "Git: changes and their diff. Editor: files and content. Both keep the "
                   + "conversation on the right. Chat: the conversation in the middle, content on the right."
@@ -152,8 +152,8 @@ Rectangle {
             visible: header.showNumber
             anchors.verticalCenter: parent.verticalCenter
             text: "@agent/" + header.conversation.number
-            color: KetTheme.t.textMuted
-            font.family: KetTheme.monoFontFamily
+            color: FaifoTheme.t.textMuted
+            font.family: FaifoTheme.monoFontFamily
             font.pixelSize: header.px(14)
         }
 
@@ -165,44 +165,44 @@ Rectangle {
             hoverEnabled: true
             text: header.conversation.title
             onDoubleClicked: header.window.renameDialog.open()
-            KetToolTip { visible: titleButton.hovered; text: "Double-click to rename" }
+            FaifoToolTip { visible: titleButton.hovered; text: "Double-click to rename" }
             background: null
             contentItem: Text {
                 text: titleButton.text
                 elide: Text.ElideRight
-                color: KetTheme.t.textMain
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMain
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: header.px(15)
                 font.weight: Font.Medium
             }
         }
 
-        KetButton {
+        FaifoButton {
             id: worktreeButton
             visible: !header.window.compact
             anchors.verticalCenter: parent.verticalCenter
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             iconName: "branch"
             readonly property string fullText: header.conversation.worktree + "  ▾"
             text: header.fullWorktree ? fullText : "▾"
             onClicked: header.window.picker.open()
-            KetToolTip {
+            FaifoToolTip {
                 visible: worktreeButton.hovered && !header.fullWorktree
                 text: "Worktree: " + header.conversation.worktree
             }
         }
 
-        KetButton {
+        FaifoButton {
             id: reviewerButton
             visible: !header.window.compact && !header.membership
             anchors.verticalCenter: parent.verticalCenter
-            controlSize: KetTheme.ControlSize.Small
-            variant: header.reviewer ? KetTheme.ButtonVariant.Secondary : KetTheme.ButtonVariant.Ghost
+            controlSize: FaifoTheme.ControlSize.Small
+            variant: header.reviewer ? FaifoTheme.ButtonVariant.Secondary : FaifoTheme.ButtonVariant.Ghost
             iconName: "eye"
             readonly property string fullText: (header.reviewer ? "Reviewer · " + header.reviewer : "Reviewer") + "  ▾"
             text: header.fullReviewer ? fullText : "▾"
             onClicked: header.openReviewerMenu()
-            KetToolTip {
+            FaifoToolTip {
                 visible: reviewerButton.hovered && !reviewerMenu.visible
                 text: (header.fullReviewer ? "" : (header.reviewer ? "Reviewer: " + header.reviewer + ". " : "Reviewer. "))
                       + "An agent reviews each finished turn and replies to this conversation. Reviewers never merge."
@@ -217,21 +217,21 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: header.px(2)
 
-        KetIconButton {
+        FaifoIconButton {
             id: compactButton
             visible: header.globalActions
             iconName: header.window.compact ? "fullscreen" : "panel-left"
             text: header.window.compact ? "Leave compact window" : "Compact window"
             onClicked: header.window.setCompact(!header.window.compact)
         }
-        KetIconButton {
+        FaifoIconButton {
             id: newButton
             visible: header.globalActions
             iconName: "compose"
             text: "New conversation"
             onClicked: header.window.showScreen("workspace/welcome")
         }
-        KetIconButton {
+        FaifoIconButton {
             visible: !header.window.compact
             iconName: "layers"
             text: "Atlases"
@@ -245,34 +245,34 @@ Rectangle {
             run: header.planRun
             onClicked: header.toggleDetails("plan")
         }
-        KetIconButton {
+        FaifoIconButton {
             iconName: "compare"
             text: "Changes"
             onClicked: header.toggleDetails("changes")
         }
-        KetIconButton {
+        FaifoIconButton {
             iconName: "terminal"
             text: "Terminal"
             onClicked: header.toggleDetails("terminal")
         }
-        KetIconButton {
+        FaifoIconButton {
             iconName: "view-list"
             text: "Report"
             onClicked: header.toggleDetails("report")
         }
     }
 
-    KetMenu {
+    FaifoMenu {
         id: reviewerMenu
-        KetMenuItem {
+        FaifoMenuItem {
             text: "No reviewer"
             description: "Turns finish without a review"
             checkable: true
             checked: header.reviewer === ""
             onTriggered: header.chooseReviewer("")
         }
-        KetMenuSection { text: "New review agent" }
-        KetMenuItem {
+        FaifoMenuSection { text: "New review agent" }
+        FaifoMenuItem {
             text: "Claude · Opus 5.5"
             description: "Starts a reviewer in this worktree, read only"
             iconName: "bot"
@@ -282,19 +282,19 @@ Rectangle {
         }
         // As the app (ADR 0067, ketplus#295): Codex reviews only with Full access, and a new
         // reviewer starts read only, so a new Codex reviewer is listed but disabled.
-        KetMenuItem {
+        FaifoMenuItem {
             text: "Codex · GPT-5.6 Sol"
             description: "Codex can review only with Full access. Choose a Codex conversation with Full access below."
             iconName: "bot"
             enabled: false
         }
-        KetMenuSection { text: "Existing conversation" }
+        FaifoMenuSection { text: "Existing conversation" }
         // Appended in order after the section: a Repeater inside a Menu misplaces its items.
         Instantiator {
             model: header.reviewCandidates
             onObjectAdded: (index, object) => reviewerMenu.addItem(object)
             onObjectRemoved: (index, object) => reviewerMenu.removeItem(object)
-            KetMenuItem {
+            FaifoMenuItem {
                 required property var modelData
                 readonly property string label: "@agent/" + modelData.number
                 text: modelData.title

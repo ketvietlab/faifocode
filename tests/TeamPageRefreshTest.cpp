@@ -2,10 +2,10 @@
 // a change elsewhere builds nothing, a burst of changes builds once, and a section is built again
 // only when what it shows changed. Scroll, focus, an open dialog, the theme and the zoom keep
 // working. Run with QT_QPA_PLATFORM=offscreen.
-#include "KetAppearance.h"
-#include "KetBanner.h"
-#include "KetDialog.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoBanner.h"
+#include "FaifoDialog.h"
+#include "FaifoStyle.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamTaskDialog.h"
@@ -197,7 +197,7 @@ class TeamPageRefreshTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
     }
 
     // Criterion 1: another team, another task of this team and a member's turn build nothing in
@@ -210,7 +210,7 @@ class TeamPageRefreshTest final : public QObject {
         page.resize(window.size());
         window.show();
         settle();
-        ket::Dialog* dialog = page.openTask("T-1");
+        faifo::Dialog* dialog = page.openTask("T-1");
         settle();
         auto* body = dialog->findChild<TeamTaskDialog*>();
         QVERIFY(body);
@@ -248,7 +248,7 @@ class TeamPageRefreshTest final : public QObject {
         page.resize(window.size());
         window.show();
         settle();
-        ket::Dialog* dialog = page.openTask("T-1");
+        faifo::Dialog* dialog = page.openTask("T-1");
         settle();
         auto* body = dialog->findChild<TeamTaskDialog*>();
         QCOMPARE(dialog->findChildren<QLabel*>("teamTaskHistory").size(), 2);
@@ -419,7 +419,7 @@ class TeamPageRefreshTest final : public QObject {
         QCOMPARE(bar->value(), 120);
 
         // An open task dialog stays open through changes of the page under it.
-        const QPointer<ket::Dialog> dialog(page.openTask("T-1"));
+        const QPointer<faifo::Dialog> dialog(page.openTask("T-1"));
         settle();
         send(withActivity(
             withTask(fixture(), "T-4", [](QJsonObject& task) { task.insert("title", "Third"); })));
@@ -432,14 +432,14 @@ class TeamPageRefreshTest final : public QObject {
     // Criterion 4: the theme (light, dark, following the system) and every zoom step still
     // build the page and the open dialog at once.
     void theThemeAndTheZoomStillBuildEverything() {
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         const auto oldMode = appearance.mode();
         const auto oldZoom = appearance.zoom();
         const auto restore = qScopeGuard([&] {
             appearance.setMode(oldMode);
             appearance.setZoom(oldZoom);
         });
-        appearance.setMode(ket::Appearance::Mode::Light);
+        appearance.setMode(faifo::Appearance::Mode::Light);
         appearance.setZoom(1.0);
         start();
         QWidget window;
@@ -448,7 +448,7 @@ class TeamPageRefreshTest final : public QObject {
         page.resize(window.size());
         window.show();
         settle();
-        ket::Dialog* dialog = page.openTask("T-1");
+        faifo::Dialog* dialog = page.openTask("T-1");
         settle();
         auto* body = dialog->findChild<TeamTaskDialog*>();
         // A change of the theme or of the zoom builds every section and the dialog once.
@@ -463,21 +463,21 @@ class TeamPageRefreshTest final : public QObject {
             QCOMPARE(body->buildsForTesting(), built + 1);
         };
         const auto light = appearance.theme();
-        rebuilds([&] { appearance.setMode(ket::Appearance::Mode::Dark); });
+        rebuilds([&] { appearance.setMode(faifo::Appearance::Mode::Dark); });
         const auto dark = appearance.theme();
         QVERIFY(dark != light);
         // Following the system builds again when it shows the other theme than the one shown.
-        appearance.setMode(ket::Appearance::Mode::System);
+        appearance.setMode(faifo::Appearance::Mode::System);
         settle();
         const auto system = appearance.theme();
-        appearance.setMode(ket::Appearance::Mode::Dark);
+        appearance.setMode(faifo::Appearance::Mode::Dark);
         settle();
         if (system != dark)
-            rebuilds([&] { appearance.setMode(ket::Appearance::Mode::System); });
+            rebuilds([&] { appearance.setMode(faifo::Appearance::Mode::System); });
         else
-            appearance.setMode(ket::Appearance::Mode::System);
-        appearance.setMode(ket::Appearance::Mode::Dark);
-        rebuilds([&] { appearance.setMode(ket::Appearance::Mode::Light); });
+            appearance.setMode(faifo::Appearance::Mode::System);
+        appearance.setMode(faifo::Appearance::Mode::Dark);
+        rebuilds([&] { appearance.setMode(faifo::Appearance::Mode::Light); });
         for (const qreal zoom : {1.25, 1.5, 1.0})
             rebuilds([&] { appearance.setZoom(zoom); });
         dialog->reject();
@@ -494,7 +494,7 @@ class TeamPageRefreshTest final : public QObject {
         {
             TeamPage page(teams_.get(), "7", "/work/shop");
             TeamTaskDialog dialog(teams_.get(), "7", "T-1");
-            QVERIFY(page.findChild<ket::Banner*>("teamPausedBanner"));
+            QVERIFY(page.findChild<faifo::Banner*>("teamPausedBanner"));
             for (QWidget* root : {static_cast<QWidget*>(&page), static_cast<QWidget*>(&dialog)})
                 for (QWidget* widget : root->findChildren<QWidget*>())
                     QVERIFY2(!widget->testAttribute(Qt::WA_WState_Created),
@@ -509,10 +509,10 @@ class TeamPageRefreshTest final : public QObject {
         page.resize(window.size());
         window.show();
         settle();
-        ket::Dialog* dialog = page.openTask("T-1");
+        faifo::Dialog* dialog = page.openTask("T-1");
         settle();
         const auto topLevel = QApplication::topLevelWidgets().size();
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         const auto oldZoom = appearance.zoom();
         const auto restore = qScopeGuard([&] { appearance.setZoom(oldZoom); });
         WindowWatch watch(&window);

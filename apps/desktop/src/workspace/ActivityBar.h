@@ -17,11 +17,11 @@ class QLabel;
 class QMenu;
 class QResizeEvent;
 class QToolButton;
-namespace ket {
+namespace faifo {
 class NavItem;
 class UpdatePill;
 class Banner;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -90,25 +90,25 @@ class ActivityBar final : public QWidget {
     void refreshMachineNotice();
     void syncShownWidth();
     void refreshIdentityText();
-    ket::NavItem* addModeButton(const QByteArray& svgBody, const QString& label, Mode mode);
+    faifo::NavItem* addModeButton(const QByteArray& svgBody, const QString& label, Mode mode);
     void refreshIcons();
 
     QButtonGroup* group_{nullptr};
     SidebarFilterField* repositoryFilter_{nullptr};
     BrandLockup* brandLockup_{nullptr};
-    ket::NavItem* explorerButton_{nullptr};
-    ket::NavItem* sourceControlButton_{nullptr};
-    ket::NavItem* agentButton_{nullptr};
-    ket::NavItem* remoteButton_{nullptr};
+    faifo::NavItem* explorerButton_{nullptr};
+    faifo::NavItem* sourceControlButton_{nullptr};
+    faifo::NavItem* agentButton_{nullptr};
+    faifo::NavItem* remoteButton_{nullptr};
     QWidget* storageNotice_{nullptr};
-    ket::Banner* storageBanner_{nullptr};
+    faifo::Banner* storageBanner_{nullptr};
     SidebarRepositoryList* repositoryList_{nullptr};
     QComboBox* machineSelect_{nullptr};
     QToolButton* repositoryAction_{nullptr};
     QLabel* machineNotice_{nullptr};
     bool remoteMachineSelected_{false};
     int repositoryCount_{0};
-    ket::UpdatePill* updateReadyButton_{nullptr};
+    faifo::UpdatePill* updateReadyButton_{nullptr};
     QToolButton* identityButton_{nullptr};
     QLabel* identityAvatar_{nullptr};
     QLabel* identityName_{nullptr};

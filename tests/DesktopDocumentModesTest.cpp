@@ -1,4 +1,4 @@
-#include "KetSegmentedControl.h"
+#include "FaifoSegmentedControl.h"
 #include "app/MainWindow.h"
 #include "editor/EditorWidget.h"
 #include "terminal/TerminalPanel.h"
@@ -51,7 +51,7 @@ class DesktopDocumentModesTest final : public QObject {
                 preview = action;
         QVERIFY(preview);
         QVERIFY(preview->isChecked());
-        auto* modes = editor->findChild<ket::SegmentedControl*>();
+        auto* modes = editor->findChild<faifo::SegmentedControl*>();
         QVERIFY(modes && modes->isVisible());
         QTest::mouseClick(modes, Qt::LeftButton, Qt::NoModifier,
                           QPoint(3 * modes->width() / 4, modes->height() / 2));

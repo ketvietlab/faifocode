@@ -3,12 +3,12 @@
 // its answers until the test delivers them.
 
 #include "teams/TeamCommands.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetDialog.h"
-#include "KetStyle.h"
-#include "KetTextField.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoDialog.h"
+#include "FaifoStyle.h"
+#include "FaifoTextField.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamTurnBudget.h"
@@ -121,9 +121,9 @@ class TeamCommandsTest final : public QObject {
         teams_->setAvailable(true);
     }
     // The decision's choices, in the page's order: Stripe (recommended), then PayPal.
-    static QList<ket::Choice*> choices(TeamPage& page) {
+    static QList<faifo::Choice*> choices(TeamPage& page) {
         return page.findChild<QFrame*>("teamDecision_D-1")
-            ->findChildren<ket::Choice*>("teamDecisionChoice");
+            ->findChildren<faifo::Choice*>("teamDecisionChoice");
     }
     static QLabel* decisionStatus(TeamPage& page) {
         return page.findChild<QLabel*>("teamDecisionError");
@@ -132,7 +132,7 @@ class TeamCommandsTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
     }
 
     void aSubmitIsPendingAtOnceAndSentOnce() {
@@ -141,7 +141,7 @@ class TeamCommandsTest final : public QObject {
         daemon_.hold = true;
         choices(page).first()->click();
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
-        auto* submit = page.findChild<ket::Button*>("teamDecisionSubmitAll");
+        auto* submit = page.findChild<faifo::Button*>("teamDecisionSubmitAll");
         submit->click();
         QVERIFY(!submit->isEnabled());
         QCOMPARE(submit->text(), "Submitting…");
@@ -167,10 +167,10 @@ class TeamCommandsTest final : public QObject {
         daemon_.hold = true;
         daemon_.answers.insert("team.decisions.answer_batch",
                                {{"ok", true}, {"team", fixture(2, false, false)}});
-        ket::Choice* paypal = choices(page).at(1);
+        faifo::Choice* paypal = choices(page).at(1);
         paypal->setFocus();
         QTest::keyClick(paypal, Qt::Key_Space);
-        page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
+        page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
         QVERIFY(teams_->commands()->isPending(TeamCommands::key("7", "decision-batch")));
 
         bar->setValue(60);
@@ -199,13 +199,13 @@ class TeamCommandsTest final : public QObject {
                                              : QStringLiteral("The decision is already answered.");
             daemon_.answers.insert("team.decisions.answer_batch",
                                    {{"ok", false}, {"error_message", reason}});
-            ket::Choice* stripe = choices(page).at(0);
+            faifo::Choice* stripe = choices(page).at(0);
             stripe->setFocus();
             QTest::keyClick(stripe, Qt::Key_Space);
-            page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
+            page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
             QVERIFY(!stripe->isEnabled());
             daemon_.deliver();
-            for (ket::Choice* choice : choices(page)) {
+            for (faifo::Choice* choice : choices(page)) {
                 QVERIFY(choice->isEnabled());
                 QVERIFY(choice->accessibleDescription().isEmpty());
             }
@@ -214,7 +214,7 @@ class TeamCommandsTest final : public QObject {
             QVERIFY(status->isVisibleTo(&page));
             // The focus is back on the choice the keyboard was on, and it answers again.
             daemon_.hold = false;
-            page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
+            page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
             QCOMPARE(daemon_.count("team.decisions.answer_batch"), 2);
         }
     }
@@ -230,9 +230,9 @@ class TeamCommandsTest final : public QObject {
         daemon_.hold = true;
         daemon_.answers.insert("team.decisions.answer_batch",
                                {{"ok", false}, {"error_message", "Try again."}});
-        const QPointer<ket::Choice> before = choices(page).at(1);
+        const QPointer<faifo::Choice> before = choices(page).at(1);
         before->click();
-        page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
+        page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
         QJsonObject next = fixture(5);
         next.insert("name", "Shop 2");
         // T-6: the decision's card is built again only when its decision changed, once the
@@ -268,7 +268,7 @@ class TeamCommandsTest final : public QObject {
              {"rejected",
               QJsonArray{QJsonObject{{"decision_id", "D-1"}, {"error_message", "Try again."}}}}});
         choices(page).at(0)->click();
-        page.findChild<ket::Button*>("teamDecisionSubmitAll")->click();
+        page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
         QTRY_VERIFY(decisionStatus(page) && decisionStatus(page)->text() == "Try again.");
 
         QJsonObject next = fixture(5);
@@ -298,7 +298,7 @@ class TeamCommandsTest final : public QObject {
         daemon_.answers.insert("team.update", {{"ok", true}, {"team", fixture(2, false, true)}});
         daemon_.answers.insert("team.decisions.answer_batch",
                                {{"ok", false}, {"error_message", "No."}});
-        auto* banner = page.findChild<ket::Banner*>("teamPausedBanner");
+        auto* banner = page.findChild<faifo::Banner*>("teamPausedBanner");
         QVERIFY(banner);
         auto* resume = banner->action();
         QVERIFY(resume);
@@ -311,9 +311,9 @@ class TeamCommandsTest final : public QObject {
         // A decision says it in the label beside its choices.
         QVERIFY(page.findChild<QFrame*>("teamDecision_D-1"));
         QVERIFY(!choices(page).isEmpty());
-        ket::Choice* stripe = choices(page).at(0);
+        faifo::Choice* stripe = choices(page).at(0);
         stripe->click();
-        auto* submit = page.findChild<ket::Button*>("teamDecisionSubmitAll");
+        auto* submit = page.findChild<faifo::Button*>("teamDecisionSubmitAll");
         QVERIFY(submit);
         QVERIFY(submit->isEnabled());
         submit->click();
@@ -328,7 +328,7 @@ class TeamCommandsTest final : public QObject {
         QVERIFY(pause.text().endsWith("(still waiting)"));
 
         daemon_.deliver();
-        QTRY_VERIFY(!page.findChild<ket::Banner*>("teamPausedBanner"));
+        QTRY_VERIFY(!page.findChild<faifo::Banner*>("teamPausedBanner"));
         QVERIFY(pause.isEnabled());
         QCOMPARE(pause.text(), QStringLiteral("Pause automatic turns"));
         QTRY_VERIFY(decisionStatus(page));
@@ -344,11 +344,11 @@ class TeamCommandsTest final : public QObject {
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         daemon_.hold = true;
-        QPointer<ket::Dialog> dialog =
+        QPointer<faifo::Dialog> dialog =
             TeamTurnBudgetForm::present(&window, teams_.get(), *teams_->team("7"));
         auto* form = dialog->findChild<TeamTurnBudgetForm*>();
         form->budgetField()->setText("80");
-        auto* save = dialog->findChild<ket::Button*>("teamTurnBudgetSave");
+        auto* save = dialog->findChild<faifo::Button*>("teamTurnBudgetSave");
         save->click();
         QVERIFY(pressed(save) && !save->isEnabled());
         save->click();

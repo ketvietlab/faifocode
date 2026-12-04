@@ -1,9 +1,9 @@
 #include "app/SettingsDialog.h"
-#include "KetAppearance.h"
-#include "KetEmptyState.h"
-#include "KetRecipes.h"
-#include "KetSegmentedControl.h"
-#include "KetSelect.h"
+#include "FaifoAppearance.h"
+#include "FaifoEmptyState.h"
+#include "FaifoRecipes.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSelect.h"
 #include "app/SettingsWorkspace.h"
 #include "ui/KetFonts.h"
 #include "ui/Theme.h"
@@ -85,7 +85,7 @@ class SettingsDialogTest final : public QObject {
 
 void SettingsDialogTest::kitLabelsKeepRecipeFontsAcrossThemeChanges() {
     ketplus::ThemeManager theme(*qApp);
-    ket::EmptyState empty({}, "Title", "Message");
+    faifo::EmptyState empty({}, "Title", "Message");
     const auto title = [&empty] {
         for (auto* label : empty.findChildren<QLabel*>())
             if (label->text() == "Title")
@@ -102,7 +102,7 @@ void SettingsDialogTest::kitLabelsKeepRecipeFontsAcrossThemeChanges() {
         for (int zoom : {100, 150, 100}) {
             theme.setInterfaceScale(14, zoom);
             QCoreApplication::processEvents();
-            const auto recipe = ket::emptyStateRecipe(ket::Appearance::instance().theme());
+            const auto recipe = faifo::emptyStateRecipe(faifo::Appearance::instance().theme());
             QCOMPARE(title->font().pixelSize(), qRound(recipe.titlePixels * zoom / 100.0));
             QCOMPARE(int(title->font().weight()), recipe.titleWeight);
         }
@@ -115,7 +115,7 @@ void SettingsDialogTest::pixelSelectPreservesRangeAndKeyboardSelection() {
     field.setRange(8, 32);
     field.setValue(17);
     field.show();
-    auto* select = field.findChild<ket::Select*>();
+    auto* select = field.findChild<faifo::Select*>();
     QVERIFY(select);
     QCOMPARE(select->currentText(), QStringLiteral("17 px"));
     QSignalSpy changes(&field, &ketplus::PixelSelect::valueChanged);
@@ -349,7 +349,7 @@ void SettingsDialogTest::zoomAndInterfaceSizeApplyApart() {
     QList<ketplus::AppearanceSettings> saved;
     connect(&dialog, &ketplus::SettingsDialog::appearanceSettingsSaved, &dialog,
             [&saved](const ketplus::AppearanceSettings& settings) { saved.append(settings); });
-    auto* zoom = dialog.findChild<ket::SegmentedControl*>(QStringLiteral("interfaceZoom"));
+    auto* zoom = dialog.findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"));
     auto* size = dialog.findChild<ketplus::PixelSelect*>(QStringLiteral("interfaceFontSize"));
     QVERIFY(zoom != nullptr);
     QVERIFY(size != nullptr);
@@ -374,7 +374,7 @@ void SettingsDialogTest::zoomAndInterfaceSizeApplyApart() {
     ketplus::ThemeManager theme(*qApp);
     ketplus::SettingsDialog opened(ketplus::AppearanceSettings{.interfaceZoomPercent = 90}, theme);
     QCOMPARE(
-        opened.findChild<ket::SegmentedControl*>(QStringLiteral("interfaceZoom"))->currentIndex(),
+        opened.findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"))->currentIndex(),
         0);
 }
 

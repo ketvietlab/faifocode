@@ -20,11 +20,11 @@ class QScrollArea;
 class QTableWidget;
 class QVBoxLayout;
 
-namespace ket {
+namespace faifo {
 class Button;
 class Choice;
 class Dialog;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -59,7 +59,7 @@ class TeamPage final : public QWidget {
     // Names the goal's mentions and marks the numbers not on this computer.
     void setConversationDirectory(team_goal::ConversationDirectory directory);
     // Opens the task dialog (description, criteria, dependencies, history, Hand over…).
-    ket::Dialog* openTask(const QString& taskId);
+    faifo::Dialog* openTask(const QString& taskId);
 
     // T-6: the page's sections, in their order. Each is built in a box of its own, and a change
     // of the team builds again only the sections whose data changed (TeamPageRefresh.cpp).
@@ -123,7 +123,8 @@ class TeamPage final : public QWidget {
     [[nodiscard]] QString decisionSettingsKey() const;
     [[nodiscard]] QJsonArray stagedDecisionAnswers() const;
     // A decision's last choice, "Other…", and the field it opens.
-    [[nodiscard]] ket::Choice* decisionOther(QWidget* card, const QString& id, const QString& what);
+    [[nodiscard]] faifo::Choice* decisionOther(QWidget* card, const QString& id,
+                                               const QString& what);
     [[nodiscard]] QWidget* decisionDraft(QWidget* card, const QString& id, const QString& what);
     void buildTasks(const QJsonObject& team);
     void buildMembers(const QJsonObject& team);
@@ -139,7 +140,7 @@ class TeamPage final : public QWidget {
     [[nodiscard]] bool cleanupRuns() const;
     [[nodiscard]] bool hasCleanupSummary() const;
     void buildCleanupSummary();
-    void lockRemoval(ket::Button* remove, const QString& taskId, const QString& removal);
+    void lockRemoval(faifo::Button* remove, const QString& taskId, const QString& removal);
     void buildRemovalSummary();
     void forgetStaleRemoval();
     void buildUpdates();
@@ -202,7 +203,7 @@ class TeamPage final : public QWidget {
     QVariantMap pendingDecisionAnswers_;
     QTimer* decisionSaveTimer_;
     QString decisionRejections_;
-    QPointer<ket::Button> decisionSubmit_;
+    QPointer<faifo::Button> decisionSubmit_;
     // A rebuild waits while a written answer is mid-composition in an input method.
     bool rebuildDeferred_{false};
     [[nodiscard]] bool composingDraft() const;

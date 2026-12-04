@@ -1,9 +1,9 @@
 // The page's sections that are lists of rows: what waits for the user, the members, the updates.
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetIcon.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoIcon.h"
+#include "FaifoTokens.h"
 #include "agent/ProviderDisplay.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
@@ -25,15 +25,15 @@ using team_page::px;
 using team_page::Text;
 
 constexpr int kUpdateLines = 3;
-ket::BadgeTone roleTone(const QString& role) {
-    return role == QStringLiteral("leader")     ? ket::BadgeTone::Accent
-           : role == QStringLiteral("reviewer") ? ket::BadgeTone::Info
-                                                : ket::BadgeTone::Neutral;
+faifo::BadgeTone roleTone(const QString& role) {
+    return role == QStringLiteral("leader")     ? faifo::BadgeTone::Accent
+           : role == QStringLiteral("reviewer") ? faifo::BadgeTone::Info
+                                                : faifo::BadgeTone::Neutral;
 }
 
-ket::Icon* glyph(const QString& name, const QStringView tone, QWidget* parent) {
-    auto* icon = new ket::Icon(name, 14, parent);
-    icon->setColor(ket::Tokens::color(tone, ket::Appearance::instance().theme()));
+faifo::Icon* glyph(const QString& name, const QStringView tone, QWidget* parent) {
+    auto* icon = new faifo::Icon(name, 14, parent);
+    icon->setColor(faifo::Tokens::color(tone, faifo::Appearance::instance().theme()));
     return icon;
 }
 
@@ -82,7 +82,7 @@ void TeamPage::buildMembers(const QJsonObject& team) {
             new Text(member.value(QStringLiteral("name")).toString(), row, Text::Fit::Elide);
         name->setObjectName(QStringLiteral("teamMemberName"));
         name->setType(14, QFont::Medium);
-        auto* badge = new ket::Badge(team_roles::label(role), roleTone(role), row);
+        auto* badge = new faifo::Badge(team_roles::label(role), roleTone(role), row);
         badge->setObjectName(QStringLiteral("teamMemberRole"));
         auto* titled = new QHBoxLayout;
         titled->setSpacing(px(8));
@@ -198,7 +198,7 @@ void TeamPage::buildMembers(const QJsonObject& team) {
         row->setAccessibleName(QStringLiteral("%1, %2, %3")
                                    .arg(memberName(team, session), team_roles::label(role), doing));
 
-        auto* open = new ket::Button(tr("Open"), ket::ButtonVariant::Ghost, row);
+        auto* open = new faifo::Button(tr("Open"), faifo::ButtonVariant::Ghost, row);
         open->setObjectName(QStringLiteral("teamMemberOpen"));
         open->setAccessibleName(tr("Open %1").arg(memberName(team, session)));
         connect(open, &QAbstractButton::clicked, this,
@@ -206,7 +206,7 @@ void TeamPage::buildMembers(const QJsonObject& team) {
         line->addWidget(open);
         // A developer leaves a team, and one of two reviewers (T-23); the others keep the
         // column so Open stays aligned.
-        auto* remove = new ket::Button(tr("Remove…"), ket::ButtonVariant::GhostDanger, row);
+        auto* remove = new faifo::Button(tr("Remove…"), faifo::ButtonVariant::GhostDanger, row);
         if (developer || (role == QStringLiteral("reviewer") && reviewers > 1)) {
             remove->setObjectName(QStringLiteral("teamMemberRemove"));
             remove->setAccessibleName(tr("Remove %1…").arg(memberName(team, session)));
@@ -289,9 +289,9 @@ void TeamPage::buildUpdates() {
         auto* detail = new Text(from.join(QStringLiteral(" · ")), row, Text::Fit::Elide);
         detail->setTone(QStringLiteral("text-muted"));
         detail->setType(12);
-        auto* more = new ket::Button(tr("Show more"), ket::ButtonVariant::Ghost, row);
+        auto* more = new faifo::Button(tr("Show more"), faifo::ButtonVariant::Ghost, row);
         more->setObjectName(QStringLiteral("teamUpdateMore"));
-        more->setControlSize(ket::ControlSize::Small);
+        more->setControlSize(faifo::ControlSize::Small);
         more->setVisible(false);
         connect(text, &Text::truncatedChanged, more, [more, text](const bool cut) {
             // Stays while expanded, to fold the text again.
@@ -324,9 +324,9 @@ void TeamPage::buildUpdates() {
     }
     // ADR 0115: older Updates come a page at a time.
     if (olderUpdates_.isEmpty() ? newestHaveMore_ : olderHaveMore_) {
-        auto* older = new ket::Button(tr("Show older"), ket::ButtonVariant::Ghost, panel);
+        auto* older = new faifo::Button(tr("Show older"), faifo::ButtonVariant::Ghost, panel);
         older->setObjectName(QStringLiteral("teamUpdatesOlder"));
-        older->setControlSize(ket::ControlSize::Small);
+        older->setControlSize(faifo::ControlSize::Small);
         auto* line = new QHBoxLayout;
         line->setContentsMargins(px(18), px(8), px(18), px(10));
         line->addWidget(older);

@@ -1,7 +1,7 @@
 # KétPlus Pro · Qt mock
 
 The interactive design reference for KétPlus Pro, built with the
-[Két Qt kit](https://github.com/ketvietlab/ket-qt) (`Ket` QML module). It
+[Két Qt kit](https://github.com/ketvietlab/ket-qt) (`Faifo` QML module). It
 replaces `ketplus.ketatlas` ([ADR 0033](../../docs/decisions/0033-qt-design-mock.md)).
 Every value comes from deterministic fixtures in `qml/Fixtures.qml`; nothing
 talks to the daemon, Git, a provider or the network.
@@ -37,7 +37,7 @@ cmake --build build/mock-interactive
 ```
 
 The kit is pinned by commit in `CMakeLists.txt`. Use a local checkout with
-`-DFETCHCONTENT_SOURCE_DIR_KETQT=<path to ket-qt>`, and an offline copy of the
+`-DFETCHCONTENT_SOURCE_DIR_FAIFOQT=<path to ket-qt>`, and an offline copy of the
 KÉT Sans archive with `-DKETPLUS_MOCK_KET_SANS_ARCHIVE=<path>/KETSans-1.100.zip`.
 
 ## Product screenshot scenes
@@ -173,7 +173,7 @@ The sidebar's top band is 44 points tall, like the conversation header. It holds
 buttons on the left (`src/MacTitleBar.mm` centres them in the band and puts them back whenever
 AppKit lays them out again) and the Agent Workspace | Connections switch on the right
 (`qml/shell/DestinationSwitch.qml`, the kit's segmented recipes with icons; ket-qt's
-`KetSegmentedControl` takes text only). The band and the conversation header stand in for the
+`FaifoSegmentedControl` takes text only). The band and the conversation header stand in for the
 title bar (`qml/parts/TitleBarArea.qml`): dragging their empty space moves the window, and a
 double-click does the System Settings title bar action, Zoom by default, which fills the screen
 without entering full screen. In full screen macOS hides the buttons until the pointer reaches
@@ -382,8 +382,8 @@ or in the source); the email address and the times are made up.
 
 - Use kit components. When the mock needs one the kit lacks, add it to
   ket-qt first (Widgets and Quick twins), then bump the pinned commit.
-- Colours come from `KetTheme.t` tokens; lengths go through
-  `KetTheme.px(value, KetTheme.zoom)` so zoom applies.
+- Colours come from `FaifoTheme.t` tokens; lengths go through
+  `FaifoTheme.px(value, FaifoTheme.zoom)` so zoom applies.
 - Keep `--smoke` at zero QML problems.
 
 ## Connections captures
@@ -404,7 +404,7 @@ under `:/connections`, so a new capture updates both.
 
 A ```` ```mermaid ```` fence in an answer or a Markdown file (`parts/MarkdownView.qml`) shows its
 source by default, as the app does. The Source | Mermaid switch shows the diagram, and a click
-opens it in the kit's image viewer (`KetLightbox`). Captures, viewed and generated images and
+opens it in the kit's image viewer (`FaifoLightbox`). Captures, viewed and generated images and
 images attached to a message open there too.
 
 The mock does not run mermaid-cli. Its diagrams (`mermaid/*.mmd`) are rendered ahead of time
@@ -421,8 +421,8 @@ A fence that is not one of these samples stays source only.
 ## Sidebar tree (concept)
 
 The repository list is a tree, drawn by mock-local parts until the design is approved; they
-then move into ket-qt (both layers) as a tree row beside `KetGroupHeader` and
-`KetConversationRow`. Two earlier concepts were dropped: second lines with tag chips (#535),
+then move into ket-qt (both layers) as a tree row beside `FaifoGroupHeader` and
+`FaifoConversationRow`. Two earlier concepts were dropped: second lines with tag chips (#535),
 and a flat list of labels without icons or guide lines. The tree follows Jay's design idea,
 without its "Teams (n)" level: a team is a branch of its repository, directly.
 

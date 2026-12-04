@@ -32,7 +32,7 @@
 #include "workspace/ExplorerPanel.h"
 #include "workspace/SearchPanel.h"
 
-#include "KetToast.h"
+#include "FaifoToast.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -215,7 +215,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
         // app in the Agent Workspace showed it as a toast.
         if (!message.isEmpty() && !statusBar()->isVisible() && message != QStringLiteral("Ready"))
             // Neutral: a status message may be a failure, never shown as a success.
-            ket::Toast::showMessage(this, message, ket::ToastTone::Neutral);
+            faifo::Toast::showMessage(this, message, faifo::ToastTone::Neutral);
     });
     connect(activityBar_, &ActivityBar::settingsSectionRequested, this,
             &MainWindow::showSettingsSection);

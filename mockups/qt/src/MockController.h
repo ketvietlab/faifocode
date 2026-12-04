@@ -7,7 +7,7 @@
 
 class QWindow;
 
-// The mock's link to the kit's appearance: QML reads KetTheme, and changes the theme or the
+// The mock's link to the kit's appearance: QML reads FaifoTheme, and changes the theme or the
 // zoom through this object (QML singleton `Mock` in KetPlusMock.Native).
 class MockController final : public QObject {
     Q_OBJECT

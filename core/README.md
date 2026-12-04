@@ -75,7 +75,7 @@ renders the `.icns` and window icon from it. It is a
 small native terminal app backed by the same PTY, libvterm core, and bounded
 scrollback as the embedded panel, with tabs, multiple windows, copy/paste,
 search, clear/restart, zoom, full screen, and system/light/dark appearance.
-The window is drawn by the Két Qt kit (`ket::Style`, KétPlus profile): document
+The window is drawn by the Két Qt kit (`faifo::Style`, KétPlus profile): document
 tabs with New tab, Find, Clear scrollback and Restart beside them, Két toasts for
 status messages, and terminal colours from Két DS tokens. It keeps the
 `appearance/theme` preference, and `terminal/fontFamily` overrides the profile's

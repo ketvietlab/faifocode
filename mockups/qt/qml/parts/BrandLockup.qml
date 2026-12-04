@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 
 // size is the wordmark's pixel size, including the caller's zoom.
 Item {
     id: lockup
     property string edition: "lite"
     property real size: 17
-    property bool dark: KetTheme.dark
-    property color textColor: KetTheme.t.textMain
+    property bool dark: FaifoTheme.dark
+    property color textColor: FaifoTheme.t.textMain
     // "Plus", the Pro frame and its text are the interface's accent: the kit's accent-text
     // token. A specimen drawn in the other theme (the Brand screen) uses that theme's value of
-    // the same token, which KetTheme does not expose for the theme it is not in.
-    readonly property color brandColor: dark === KetTheme.dark ? KetTheme.t.accentText
+    // the same token, which FaifoTheme does not expose for the theme it is not in.
+    readonly property color brandColor: dark === FaifoTheme.dark ? FaifoTheme.t.accentText
                                         : dark ? "#9EB5FF" : "#1238DB"
     readonly property real markSize: size * 1.45
     implicitWidth: markSize + markSize * 0.12 + word.implicitWidth
@@ -47,7 +47,7 @@ Item {
         radius: height * 0.25
         color: "transparent"
         border.color: lockup.brandColor
-        border.width: 1.5 * KetTheme.zoom
+        border.width: 1.5 * FaifoTheme.zoom
         border.pixelAligned: false
         antialiasing: true
         Text {

@@ -34,7 +34,7 @@ class QTimer;
 class QToolButton;
 class QVariant;
 
-namespace ket {
+namespace faifo {
 class StatusItem;
 }
 
@@ -224,8 +224,8 @@ class MainWindow final : public QMainWindow {
     QSplitter* editorSplit_{nullptr};
     QTabWidget* tabs_{nullptr};
     FindReplaceBar* findBar_{nullptr};
-    ket::StatusItem* cursorPositionLabel_{nullptr};
-    ket::StatusItem* documentStateLabel_{nullptr};
+    faifo::StatusItem* cursorPositionLabel_{nullptr};
+    faifo::StatusItem* documentStateLabel_{nullptr};
     DocumentFormatControls* format_{nullptr};
     SearchPanel* searchPanel_{nullptr};
     QAction* searchPanelAction_{nullptr};

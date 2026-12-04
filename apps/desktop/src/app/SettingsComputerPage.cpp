@@ -1,10 +1,10 @@
 #include "app/SettingsComputerPage.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetIcons.h"
-#include "KetSelect.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoIcons.h"
+#include "FaifoSelect.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
 
 #include "ComputerToolLaunch.h"
 #include "app/SettingsRows.h"
@@ -62,10 +62,10 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
 
     // The mock's layout: the switch as a choice, each setting at the end of a titled row and a
     // divider between sections; the install state closes the page.
-    enabled_ = new ket::Choice(tr("Allow agents to use this computer"),
-                               tr("Applies from each conversation's next turn. Agents still ask "
-                                  "you to approve every app in every conversation."),
-                               ket::ToggleKind::Checkbox, this);
+    enabled_ = new faifo::Choice(tr("Allow agents to use this computer"),
+                                 tr("Applies from each conversation's next turn. Agents still ask "
+                                    "you to approve every app in every conversation."),
+                                 faifo::ToggleKind::Checkbox, this);
     enabled_->setObjectName(QStringLiteral("computerEnabled"));
     layout->addWidget(enabled_);
     const auto section = [this, layout](const QString& title) {
@@ -77,7 +77,7 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
     };
 
     section(tr("Work display"));
-    display_ = new ket::Select(this);
+    display_ = new faifo::Select(this);
     display_->setObjectName(QStringLiteral("computerWorkDisplay"));
     display_->setAccessibleName(tr("Work display"));
     display_->addItem(tr("Secondary display"), QStringLiteral("secondary"));
@@ -89,7 +89,7 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
         display_, this));
 
     section(tr("Blocked apps"));
-    deniedApps_ = new ket::TextField(this);
+    deniedApps_ = new faifo::TextField(this);
     deniedApps_->setObjectName(QStringLiteral("computerDeniedApps"));
     deniedApps_->setPlaceholderText(QStringLiteral("com.example.Banking, com.example.Mail"));
     deniedApps_->setAccessibleName(tr("Blocked app bundle IDs"));
@@ -118,9 +118,9 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
         QStringLiteral("settingsWorkspaceHelp"), this));
     layout->addSpacing(14);
     auto* privacy =
-        new ket::Button(tr("Open Privacy & Security"), ket::ButtonVariant::Secondary, this);
+        new faifo::Button(tr("Open Privacy & Security"), faifo::ButtonVariant::Secondary, this);
     privacy->setObjectName(QStringLiteral("computerOpenPrivacy"));
-    privacy->setIcon(ket::Icons::icon(u"shield"));
+    privacy->setIcon(faifo::Icons::icon(u"shield"));
     layout->addWidget(privacy, 0, Qt::AlignLeft);
     layout->addSpacing(20);
     status_ = textLabel({}, QStringLiteral("computerStatus"), this);

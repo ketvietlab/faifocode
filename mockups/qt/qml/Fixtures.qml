@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 pragma Singleton
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock.Native
 
 // Deterministic sample data for every screen. Nothing here talks to a daemon, Git or a
@@ -61,49 +61,49 @@ QtObject {
         {
             name: "cinder-trail",
             conversations: [
-                { number: "4821", title: "Release handoff", status: KetTheme.ConversationStatus.Completed,
+                { number: "4821", title: "Release handoff", status: FaifoTheme.ConversationStatus.Completed,
                   canReview: true, worktree: "release/1.4", transcript: "turn-report", hasPlan: true, provider: "Codex",
                   providerId: "codex", model: "GPT-5.6 Luna", effort: "Medium" },
-                { number: "2035", title: "Trail picker focus", status: KetTheme.ConversationStatus.Completed,
+                { number: "2035", title: "Trail picker focus", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "develop", transcript: "activity", provider: "Cursor",
                   providerId: "cursor", model: "Composer 2", effort: "Default" },
                 // A finished turn and a running one, both closed by the work report (Fixtures.turnReport).
-                { number: "8213", title: "Verify trail picker", status: KetTheme.ConversationStatus.Completed,
+                { number: "8213", title: "Verify trail picker", status: FaifoTheme.ConversationStatus.Completed,
                   unread: true, worktree: "develop", transcript: "report", provider: "Codex",
                   providerId: "codex", model: "GPT-5.6 Sol", effort: "Medium" },
-                { number: "8215", title: "Offline settings", status: KetTheme.ConversationStatus.Working,
+                { number: "8215", title: "Offline settings", status: FaifoTheme.ConversationStatus.Working,
                   worktree: "develop", transcript: "report-running", provider: "Claude",
                   providerId: "claude", model: "Opus 5.5", effort: "Medium" },
-                { number: "9410", title: "Profile cold start", status: KetTheme.ConversationStatus.Working,
+                { number: "9410", title: "Profile cold start", status: FaifoTheme.ConversationStatus.Working,
                   canReview: true, worktree: "develop", transcript: "running" },
-                { number: "3372", title: "Atlas Builder", status: KetTheme.ConversationStatus.Completed,
+                { number: "3372", title: "Atlas Builder", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "develop", transcript: "atlas" },
-                { number: "3366", title: "Offline onboarding", status: KetTheme.ConversationStatus.NeedsInput,
+                { number: "3366", title: "Offline onboarding", status: FaifoTheme.ConversationStatus.NeedsInput,
                   canReview: true, worktree: "feat/offline-onboarding", transcript: "question" },
-                { number: "4822", title: "Prepare the hotfix", status: KetTheme.ConversationStatus.NeedsInput,
+                { number: "4822", title: "Prepare the hotfix", status: FaifoTheme.ConversationStatus.NeedsInput,
                   canReview: true, worktree: "fix/hotfix", transcript: "short", hasPlan: true,
                   provider: "Codex", providerId: "codex", model: "GPT-5.6 Luna", effort: "Medium" },
-                { number: "9079", title: "Check this worktree", status: KetTheme.ConversationStatus.Completed,
+                { number: "9079", title: "Check this worktree", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "feat/offline-onboarding", transcript: "short" },
                 // The turn finished with a request for approval: "Waiting for you", not Completed.
-                { number: "7542", title: "Check this worktree", status: KetTheme.ConversationStatus.AwaitingReply,
+                { number: "7542", title: "Check this worktree", status: FaifoTheme.ConversationStatus.AwaitingReply,
                   worktree: "fix/trail-picker", transcript: "short" },
                 // The reviewer of the Release 1.4 team (Fixtures.teams). A reviewer runs on Claude.
-                { number: "4583", title: "Picker review", status: KetTheme.ConversationStatus.Working,
+                { number: "4583", title: "Picker review", status: FaifoTheme.ConversationStatus.Working,
                   canReview: true, worktree: "fix/trail-picker", transcript: "running",
                   provider: "Claude", providerId: "claude", model: "Opus 5.5", effort: "High" },
-                { number: "6120", title: "Profile the editor startup", status: KetTheme.ConversationStatus.Error,
+                { number: "6120", title: "Profile the editor startup", status: FaifoTheme.ConversationStatus.Error,
                   worktree: "develop", transcript: "error" },
                 // A turn the provider ended: the guide in the transcript (workspace/setup-expired…).
-                { number: "7310", title: "Speed up the cold start", status: KetTheme.ConversationStatus.Error,
+                { number: "7310", title: "Speed up the cold start", status: FaifoTheme.ConversationStatus.Error,
                   worktree: "develop", transcript: "setup", setup: "expired",
                   provider: "Claude", providerId: "claude", model: "Opus 5.5", effort: "Medium" },
-                { number: "5904", title: "Draft release notes", status: KetTheme.ConversationStatus.Stopped,
+                { number: "5904", title: "Draft release notes", status: FaifoTheme.ConversationStatus.Stopped,
                   worktree: "develop", transcript: "short" },
                 // The rest of the Docs refresh team (teams).
-                { number: "5911", title: "Rewrite the build guide", status: KetTheme.ConversationStatus.Completed,
+                { number: "5911", title: "Rewrite the build guide", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "docs/1.4", transcript: "short" },
-                { number: "5923", title: "Review the user guide", status: KetTheme.ConversationStatus.Completed,
+                { number: "5923", title: "Review the user guide", status: FaifoTheme.ConversationStatus.Completed,
                   canReview: true, worktree: "docs/1.4", transcript: "short",
                   provider: "Claude", providerId: "claude", model: "Opus 5.5", effort: "High" }
             ]
@@ -111,23 +111,23 @@ QtObject {
         {
             name: "cinder-trail-lab",
             conversations: [
-                { number: "7992", title: "Trail picker focus", status: KetTheme.ConversationStatus.Completed,
+                { number: "7992", title: "Trail picker focus", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "main", transcript: "activity" },
-                { number: "8503", title: "Profile cold start", status: KetTheme.ConversationStatus.Working,
+                { number: "8503", title: "Profile cold start", status: FaifoTheme.ConversationStatus.Working,
                   canReview: true, worktree: "main", transcript: "running" },
                 // Every content type of one provider's journal (workspace/claude, codex, cursor).
-                { number: "6120", title: "Fix the choppy sidebar spinner", status: KetTheme.ConversationStatus.Completed,
+                { number: "6120", title: "Fix the choppy sidebar spinner", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "main", transcript: "claude", provider: "Claude",
                   providerId: "claude", model: "Opus 5.5", effort: "Medium" },
-                { number: "6188", title: "Journal size warning", status: KetTheme.ConversationStatus.Stopped,
+                { number: "6188", title: "Journal size warning", status: FaifoTheme.ConversationStatus.Stopped,
                   worktree: "feat/journal-storage", transcript: "codex", provider: "Codex",
                   providerId: "codex", model: "GPT-5.6 Luna", effort: "Medium" },
-                { number: "6203", title: "Trace an offline sync failure", status: KetTheme.ConversationStatus.Error,
+                { number: "6203", title: "Trace an offline sync failure", status: FaifoTheme.ConversationStatus.Error,
                   worktree: "main", transcript: "cursor", provider: "Cursor",
                   providerId: "cursor", model: "Composer 2", effort: "Default" },
-                { number: "1187", title: "Offline note prompts", status: KetTheme.ConversationStatus.Completed,
+                { number: "1187", title: "Offline note prompts", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "develop", transcript: "short" },
-                { number: "1204", title: "Pair a field phone", status: KetTheme.ConversationStatus.NotStarted,
+                { number: "1204", title: "Pair a field phone", status: FaifoTheme.ConversationStatus.NotStarted,
                   worktree: "develop", transcript: "welcome" }
             ]
         }
@@ -301,13 +301,13 @@ QtObject {
 
     readonly property string designSystem:
         "# Design system\n\nKetPlus uses **Két Design System** through the Két Qt kit.\n\n"
-        + "- Colours come only from tokens.\n- Product metrics live in `ket::Profile`.\n"
+        + "- Colours come only from tokens.\n- Product metrics live in `faifo::Profile`.\n"
         + "- Every component has a Qt Widgets and a Qt Quick twin.\n\n"
         + "## Code samples\n\nSyntax colours follow the fence's language.\n\n"
         + "```qml\n// A row in the worktree list.\nItem {\n    id: row\n    property bool selected: false\n"
         + "    height: 32\n    Text { text: qsTr(\"Agent working\"); color: theme.success }\n}\n```\n\n"
         + "```cpp\n#include <QString>\n\n/* Profile overrides\n   for the mock. */\n"
-        + "ket::Profile profile = ket::Profile::ketPlus();\nprofile.codePixels = 14;\n"
+        + "faifo::Profile profile = faifo::Profile::ketPlus();\nprofile.codePixels = 14;\n"
         + "if (profile.monoFamily().isEmpty())\n    return 1;\n```\n\n"
         + "```sh\n# Build and capture the mock.\ncmake --build build/mock --parallel 8\n"
         + "KetPlusMock --screen=editor --state=markdown --dark --screenshot=\"$OUT/md.png\"\n```\n\n"
@@ -362,11 +362,11 @@ QtObject {
     // Background tasks above the composer.
     readonly property var backgroundTasks: [
         { title: "Profile the trail index", meta: "cinder-build · 2m 14s", kindIcon: "terminal", current: true,
-          status: KetTheme.TaskStatus.Running },
+          status: FaifoTheme.TaskStatus.Running },
         { title: "Review the picker diff", meta: "@agent/4583 · completed in 48s", kindIcon: "bot",
-          status: KetTheme.TaskStatus.Completed },
+          status: FaifoTheme.TaskStatus.Completed },
         { title: "Offline smoke test", meta: "Waiting for the field dataset", kindIcon: "terminal",
-          status: KetTheme.TaskStatus.Failed }
+          status: FaifoTheme.TaskStatus.Failed }
     ]
 
     // ADR 0127 §7a: @agent/8213 ended its turn on a managed job it still owns. Each
@@ -377,22 +377,22 @@ QtObject {
     readonly property string jobTitle: "Large library picker check"
     readonly property var jobStates: ({
         "job-running": {
-            status: KetTheme.ConversationStatus.WaitingOnTask, label: "Waiting on job", tone: KetTheme.BadgeTone.Info,
+            status: FaifoTheme.ConversationStatus.WaitingOnTask, label: "Waiting on job", tone: FaifoTheme.BadgeTone.Info,
             hint: "Waiting on 1 background job\n" + jobTitle + " · running 3m 14s",
             line: "waiting on 1 background job · running 3m 14s", action: "Show job",
             tasks: [{ title: jobTitle, meta: "Shell · 3m 14s · @agent/8213 wakes when it ends",
-                      kindIcon: "terminal", current: true, status: KetTheme.TaskStatus.Running }],
-            detail: { id: jobId, state: "Running", tone: KetTheme.BadgeTone.Accent, command: jobCommand,
+                      kindIcon: "terminal", current: true, status: FaifoTheme.TaskStatus.Running }],
+            detail: { id: jobId, state: "Running", tone: FaifoTheme.BadgeTone.Accent, command: jobCommand,
                 facts: [["Started", "3m 14s ago by @agent/8213"], ["Timeout", "30m · stops in 26m 46s"],
                         ["Cleanup", "Process group · contained"], ["When it ends", "@agent/8213 wakes and gets its result"]],
                 output: jobOutput + "\nRUN    scrollToLastTrail (200 trails)", footer: "Output read · refreshes every 2 s", actions: ["Stop task"] } },
         "job-queued": {
-            status: KetTheme.ConversationStatus.WaitingOnTask, label: "Waiting on job", tone: KetTheme.BadgeTone.Info,
+            status: FaifoTheme.ConversationStatus.WaitingOnTask, label: "Waiting on job", tone: FaifoTheme.BadgeTone.Info,
             hint: "1 background job queued\n" + jobTitle + " · 4 of 4 slots held",
             line: "1 background job queued · 4 of 4 slots held", action: "Show job",
             tasks: [{ title: jobTitle, meta: "Queued 2m 05s · 4 of 4 slots held · @agent/8213 was told",
-                      kindIcon: "terminal", current: true, status: KetTheme.TaskStatus.Running }],
-            detail: { id: jobId, state: "Queued", tone: KetTheme.BadgeTone.Info, command: jobCommand,
+                      kindIcon: "terminal", current: true, status: FaifoTheme.TaskStatus.Running }],
+            detail: { id: jobId, state: "Queued", tone: FaifoTheme.BadgeTone.Info, command: jobCommand,
                 facts: [["Queued", "2m 05s ago by @agent/8213 · not started"],
                         ["Why", "Its root holds all 4 execution slots; it starts when one ends"],
                         ["Slots held by", "Profile the trail index (running 12m) · Offline smoke test (running 9m) · "
@@ -402,12 +402,12 @@ QtObject {
                 output: "", footer: "Starts when a slot frees", actions: ["Stop task"] } },
         // Only the user can acknowledge cleanup, so this one waits for the user.
         "job-attention": {
-            status: KetTheme.ConversationStatus.TaskNeedsAttention, label: "Needs attention", tone: KetTheme.BadgeTone.Warning,
+            status: FaifoTheme.ConversationStatus.TaskNeedsAttention, label: "Needs attention", tone: FaifoTheme.BadgeTone.Warning,
             hint: "1 background job needs attention\n" + jobTitle + " · cleanup unverified",
             line: "1 background job needs attention · cleanup unverified", action: "Show job",
             tasks: [{ title: jobTitle, meta: "Cleanup unverified · check its processes, then acknowledge",
-                      kindIcon: "terminal", current: true, status: KetTheme.TaskStatus.Stopping }],
-            detail: { id: jobId, state: "Needs attention", tone: KetTheme.BadgeTone.Warning, command: jobCommand,
+                      kindIcon: "terminal", current: true, status: FaifoTheme.TaskStatus.Stopping }],
+            detail: { id: jobId, state: "Needs attention", tone: FaifoTheme.BadgeTone.Warning, command: jobCommand,
                 banner: { title: "Cleanup unverified",
                           message: "The job stopped, but KetPlus could not verify that its processes ended. "
                                    + "Check for ctest and trail_picker_large, then acknowledge. Only you can do this." },
@@ -418,12 +418,12 @@ QtObject {
                 footer: "Output read", actions: ["Retry cleanup", "I checked it"] } },
         // The job ended and woke its owner: the wake turn is an ordinary running turn.
         "job-woke": {
-            status: KetTheme.ConversationStatus.Working, label: "Working", tone: KetTheme.BadgeTone.Accent,
+            status: FaifoTheme.ConversationStatus.Working, label: "Working", tone: FaifoTheme.BadgeTone.Accent,
             hint: "Working\nWoken by " + jobTitle + " · completed in 6m 40s",
             line: "waited 6m 40s on 1 background job", action: "",
             tasks: [{ title: jobTitle, meta: "Completed in 6m 40s · follow-up delivered",
-                      kindIcon: "terminal", status: KetTheme.TaskStatus.Completed }],
-            detail: { id: jobId, state: "Completed", tone: KetTheme.BadgeTone.Success, command: jobCommand,
+                      kindIcon: "terminal", status: FaifoTheme.TaskStatus.Completed }],
+            detail: { id: jobId, state: "Completed", tone: FaifoTheme.BadgeTone.Success, command: jobCommand,
                 facts: [["Ended", "Completed in 6m 40s · exit code 0"],
                         ["Cleanup", "Process group · verified"],
                         ["Follow-up", "Delivered: woke @agent/8213"]],

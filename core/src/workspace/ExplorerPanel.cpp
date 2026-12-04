@@ -1,10 +1,10 @@
 #include "workspace/ExplorerPanel.h"
 
-#include "KetButton.h"
-#include "KetChrome.h"
-#include "KetEmptyState.h"
-#include "KetFileRow.h"
-#include "KetIcons.h"
+#include "FaifoButton.h"
+#include "FaifoChrome.h"
+#include "FaifoEmptyState.h"
+#include "FaifoFileRow.h"
+#include "FaifoIcons.h"
 #include "ui/MessageDialog.h"
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
@@ -48,7 +48,7 @@ QDir::Filters explorerFilters(const bool showHiddenFiles) {
 ExplorerPanel::ExplorerPanel(QWidget* parent)
     : QWidget(parent), model_(new QFileSystemModel(this)), tree_(new QTreeView(this)),
       pages_(new QStackedWidget(this)), emptyPage_(new QWidget(this)),
-      rootRow_(new ket::FileRow({}, ket::FileRow::Kind::Folder, 0, this)) {
+      rootRow_(new faifo::FileRow({}, faifo::FileRow::Kind::Folder, 0, this)) {
     setProperty("kvRole", QStringLiteral("explorer"));
     setAttribute(Qt::WA_StyledBackground, true);
     setMinimumWidth(190);
@@ -84,9 +84,10 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
 
     // As the mock's EXPLORER pane: refresh in the header; New File, New Folder and Collapse
     // Folders are in the context menu, and the activity bar hides the pane.
-    auto* header = new ket::PaneHeader(tr("EXPLORER"), {}, this);
-    auto* refreshButton = new ket::IconButton(
-        ket::Icons::icon(ket::Icons::codeForLucide(u"refresh-cw")), tr("Refresh Explorer"), header);
+    auto* header = new faifo::PaneHeader(tr("EXPLORER"), {}, this);
+    auto* refreshButton =
+        new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")),
+                              tr("Refresh Explorer"), header);
     header->actions()->addWidget(refreshButton);
     // The open folder is the tree's expanded root row; unchecking it folds the tree away.
     rootRow_->setObjectName(QStringLiteral("explorerRoot"));
@@ -94,8 +95,8 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
     rootRow_->setContextMenuPolicy(Qt::CustomContextMenu);
     rootRow_->hide();
     auto* emptyState =
-        new ket::EmptyState(ket::Icons::codeForLucide(u"folder"), tr("No folder open"),
-                            tr("Open a folder to browse files."), emptyPage_);
+        new faifo::EmptyState(faifo::Icons::codeForLucide(u"folder"), tr("No folder open"),
+                              tr("Open a folder to browse files."), emptyPage_);
     auto* openButton = emptyState->setAction(tr("Open Folder"));
     auto* emptyLayout = new QVBoxLayout(emptyPage_);
     emptyLayout->setContentsMargins(0, 0, 0, 0);

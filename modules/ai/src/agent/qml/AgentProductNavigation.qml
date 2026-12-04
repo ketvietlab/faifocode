@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
@@ -10,35 +10,35 @@ ColumnLayout {
     required property var workspace
     required property bool compactHeight
     spacing: 0
-    implicitHeight: compactHeight ? KetTheme.px(259, KetTheme.zoom) : KetTheme.px(293, KetTheme.zoom)
+    implicitHeight: compactHeight ? FaifoTheme.px(259, FaifoTheme.zoom) : FaifoTheme.px(293, FaifoTheme.zoom)
     Layout.minimumHeight: implicitHeight
 
     Item {
         id: brand
         objectName: "productBrand"
         Layout.fillWidth: true
-        Layout.preferredHeight: navigation.compactHeight ? KetTheme.px(54, KetTheme.zoom) : KetTheme.px(67, KetTheme.zoom)
+        Layout.preferredHeight: navigation.compactHeight ? FaifoTheme.px(54, FaifoTheme.zoom) : FaifoTheme.px(67, FaifoTheme.zoom)
 
         // The approved ketPlus Pro lockup, as the mock's sidebar draws it: a 17 px wordmark.
         BrandLockup {
             objectName: "productBrandLockup"
             edition: "pro"
             anchors.left: parent.left
-            anchors.leftMargin: KetTheme.px(13, KetTheme.zoom)
+            anchors.leftMargin: FaifoTheme.px(13, FaifoTheme.zoom)
             anchors.verticalCenter: parent.verticalCenter
-            size: KetTheme.px(17, KetTheme.zoom)
+            size: FaifoTheme.px(17, FaifoTheme.zoom)
         }
     }
 
-    Kit.KetNavItem {
+    Kit.FaifoNavItem {
         id: quickSearch
         objectName: "productQuickSearch"
         Layout.fillWidth: true
-        Layout.leftMargin: KetTheme.px(9, KetTheme.zoom)
-        Layout.rightMargin: KetTheme.px(9, KetTheme.zoom)
-        Layout.bottomMargin: KetTheme.px(10, KetTheme.zoom)
+        Layout.leftMargin: FaifoTheme.px(9, FaifoTheme.zoom)
+        Layout.rightMargin: FaifoTheme.px(9, FaifoTheme.zoom)
+        Layout.bottomMargin: FaifoTheme.px(10, FaifoTheme.zoom)
         text: "Quick search"
-        iconName: Kit.KetTheme.iconForLucide("search")
+        iconName: Kit.FaifoTheme.iconForLucide("search")
         shortcut: "⌘ K"
         checkable: false
         onClicked: agentHost.requestProductNavigation("search")
@@ -48,9 +48,9 @@ ColumnLayout {
         id: productNavigation
         objectName: "productNavigation"
         Layout.fillWidth: true
-        Layout.leftMargin: KetTheme.px(8, KetTheme.zoom)
-        Layout.rightMargin: KetTheme.px(8, KetTheme.zoom)
-        spacing: KetTheme.px(2, KetTheme.zoom)
+        Layout.leftMargin: FaifoTheme.px(8, FaifoTheme.zoom)
+        Layout.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
+        spacing: FaifoTheme.px(2, FaifoTheme.zoom)
 
         Repeater {
             objectName: "productNavigationRepeater"
@@ -61,7 +61,7 @@ ColumnLayout {
                 { id: "source-control", label: "Source Control", icon: "branch" },
                 { id: "connections", label: "Connections", icon: "network" }
             ]
-            delegate: Kit.KetNavItem {
+            delegate: Kit.FaifoNavItem {
                 required property var modelData
                 objectName: "productNavigation_" + modelData.id
                 width: parent.width
@@ -77,10 +77,10 @@ ColumnLayout {
         id: divider
         Layout.fillWidth: true
         Layout.preferredHeight: 1
-        Layout.leftMargin: KetTheme.px(11, KetTheme.zoom)
-        Layout.rightMargin: KetTheme.px(11, KetTheme.zoom)
-        Layout.topMargin: navigation.compactHeight ? KetTheme.px(10, KetTheme.zoom) : KetTheme.px(18, KetTheme.zoom)
-        Layout.bottomMargin: navigation.compactHeight ? KetTheme.px(10, KetTheme.zoom) : KetTheme.px(14, KetTheme.zoom)
-        color: KetTheme.t.panelBorder
+        Layout.leftMargin: FaifoTheme.px(11, FaifoTheme.zoom)
+        Layout.rightMargin: FaifoTheme.px(11, FaifoTheme.zoom)
+        Layout.topMargin: navigation.compactHeight ? FaifoTheme.px(10, FaifoTheme.zoom) : FaifoTheme.px(18, FaifoTheme.zoom)
+        Layout.bottomMargin: navigation.compactHeight ? FaifoTheme.px(10, FaifoTheme.zoom) : FaifoTheme.px(14, FaifoTheme.zoom)
+        color: FaifoTheme.t.panelBorder
     }
 }

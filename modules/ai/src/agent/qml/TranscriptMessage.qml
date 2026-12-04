@@ -1,14 +1,14 @@
-import Ket
-import Ket as Kit
+import Faifo
+import Faifo as Kit
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
 Item {
     id: messageDelegate
-    readonly property var userRecipe: Kit.KetTheme.userMessageRecipe(KetTheme.dark, KetTheme.zoom)
-    readonly property var groupRecipe: Kit.KetTheme.activityGroupRecipe(KetTheme.dark, KetTheme.zoom, false, false, true, false)
-    readonly property var codeRecipe: Kit.KetTheme.codeBlockRecipe(KetTheme.dark, KetTheme.zoom)
+    readonly property var userRecipe: Kit.FaifoTheme.userMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom)
+    readonly property var groupRecipe: Kit.FaifoTheme.activityGroupRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
+    readonly property var codeRecipe: Kit.FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom)
     required property var shell
     required property var host
     required property var preview
@@ -61,8 +61,8 @@ Item {
     }
     readonly property real groupRailInset: groupRecipe.childrenIndent + groupRecipe.childrenPadding + 1
     // A day divider is a block of its own in the mock: the request under it keeps its distance.
-    readonly property real dayLead: dayDivider.visible ? dayDivider.height + KetTheme.px(12, KetTheme.zoom) : 0
-    readonly property int surfaceInset: activityRow ? 0 : KetTheme.px(4, KetTheme.zoom)
+    readonly property real dayLead: dayDivider.visible ? dayDivider.height + FaifoTheme.px(12, FaifoTheme.zoom) : 0
+    readonly property int surfaceInset: activityRow ? 0 : FaifoTheme.px(4, FaifoTheme.zoom)
     onYChanged: {
         if (!view.followTail && shell.transcriptWheel.direction !== 0)
             host.scheduleTranscriptRestore();
@@ -147,7 +147,7 @@ Item {
     }
     // An event line that opens the transcript ("Switched from…", "Forked from…") starts where a
     // day divider would, right under the top padding.
-    readonly property real firstRowLift: index === 0 && tightNotice && kind !== "error" ? KetTheme.px(8, KetTheme.zoom) : 0
+    readonly property real firstRowLift: index === 0 && tightNotice && kind !== "error" ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
     readonly property bool activityRow: category === "activity" && !noticeRow
     readonly property bool noticeRow: subtype !== "question" && subtype !== "approval" && (category === "system" || subtype === "notice" || subtype === "compaction" || kind === "error")
     readonly property bool commandRow: activityRow && subtype === "command"
@@ -183,29 +183,29 @@ Item {
         objectName: "answerStoppedNote"
         visible: messageDelegate.answerStopped
         x: messageSurface.x
-        y: messageSurface.y + messageSurface.height + KetTheme.px(4, KetTheme.zoom)
-        height: visible ? implicitHeight + KetTheme.px(4, KetTheme.zoom) : 0
+        y: messageSurface.y + messageSurface.height + FaifoTheme.px(4, FaifoTheme.zoom)
+        height: visible ? implicitHeight + FaifoTheme.px(4, FaifoTheme.zoom) : 0
         text: "Stopped before the answer finished"
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(12, KetTheme.zoom)
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
     }
     // As in the mock, the turn's answer always offers Copy answer under it; a prompt's copy
     // comes with the hover or focus.
     Loader {
         active: kind === "user" ? messageDelegate.copyableMessage && messageDelegate.chromeActive : messageDelegate.turnAnswered
         z: 2
-        width: KetTheme.px(28, KetTheme.zoom)
-        height: KetTheme.px(28, KetTheme.zoom)
+        width: FaifoTheme.px(28, FaifoTheme.zoom)
+        height: FaifoTheme.px(28, FaifoTheme.zoom)
         x: kind === "user" ? messageSurface.x - width - 4 : messageSurface.x
-        y: kind === "user" ? messageSurface.y + 2 : messageSurface.y + messageSurface.height + stoppedNote.height + KetTheme.px(8, KetTheme.zoom)
+        y: kind === "user" ? messageSurface.y + 2 : messageSurface.y + messageSurface.height + stoppedNote.height + FaifoTheme.px(8, FaifoTheme.zoom)
         sourceComponent: TranscriptCopyButton {
             objectName: "copyMessageButton"
 
             label: kind === "user" ? "Copy message" : "Copy answer"
-            padding: KetTheme.px(7, KetTheme.zoom)
-            idleColor: KetTheme.t.pageBg
-            cornerRadius: KetTheme.px(5, KetTheme.zoom)
+            padding: FaifoTheme.px(7, FaifoTheme.zoom)
+            idleColor: FaifoTheme.t.pageBg
+            cornerRadius: FaifoTheme.px(5, FaifoTheme.zoom)
             focusBorder: true
             onActiveFocusChanged: messageDelegate.chromeFocusHold = activeFocus
             onClicked: host.copyText(kind === "user" ? view.messageCopyText(messageDelegate.index) : view.answerCopyText(messageDelegate.index))
@@ -229,13 +229,13 @@ Item {
         z: 3
         sourceComponent: Rectangle {
             objectName: "keyboardFocusRing"
-            x: messageSurface.x - KetTheme.px(6, KetTheme.zoom)
+            x: messageSurface.x - FaifoTheme.px(6, FaifoTheme.zoom)
             y: messageSurface.y - 3
-            width: messageSurface.width + KetTheme.px(12, KetTheme.zoom)
-            height: messageSurface.height + KetTheme.px(6, KetTheme.zoom)
-            radius: KetTheme.px(6, KetTheme.zoom)
+            width: messageSurface.width + FaifoTheme.px(12, FaifoTheme.zoom)
+            height: messageSurface.height + FaifoTheme.px(6, FaifoTheme.zoom)
+            radius: FaifoTheme.px(6, FaifoTheme.zoom)
             color: "transparent"
-            border.color: KetTheme.t.colorFocus
+            border.color: FaifoTheme.t.colorFocus
             border.width: 2
         }
     }
@@ -244,18 +244,18 @@ Item {
         active: messageDelegate.findCurrentRow && messageDelegate.activityRow
         sourceComponent: Rectangle {
             objectName: "findActivityHighlight"
-            x: messageSurface.x - KetTheme.px(6, KetTheme.zoom)
+            x: messageSurface.x - FaifoTheme.px(6, FaifoTheme.zoom)
             y: messageSurface.y - 2
-            width: messageSurface.width + KetTheme.px(12, KetTheme.zoom)
-            height: messageSurface.height + KetTheme.px(4, KetTheme.zoom)
-            radius: KetTheme.px(6, KetTheme.zoom)
+            width: messageSurface.width + FaifoTheme.px(12, FaifoTheme.zoom)
+            height: messageSurface.height + FaifoTheme.px(4, FaifoTheme.zoom)
+            radius: FaifoTheme.px(6, FaifoTheme.zoom)
             color: "transparent"
-            border.color: KetTheme.t.accent
+            border.color: FaifoTheme.t.accent
             border.width: 1
         }
     }
     width: view.width
-    height: messageSurface.y + messageSurface.height + steerNotice.height + surfaceInset - (errorBeforeTurnEnd ? KetTheme.px(14, KetTheme.zoom) : 0) + (activityRow ? KetTheme.px(groupEnd ? 20 : 3, KetTheme.zoom) : kind === "user" ? KetTheme.px(29, KetTheme.zoom) : copyableMessage ? stoppedNote.height + KetTheme.px(44, KetTheme.zoom) : view.rowSpacing)
+    height: messageSurface.y + messageSurface.height + steerNotice.height + surfaceInset - (errorBeforeTurnEnd ? FaifoTheme.px(14, FaifoTheme.zoom) : 0) + (activityRow ? FaifoTheme.px(groupEnd ? 20 : 3, FaifoTheme.zoom) : kind === "user" ? FaifoTheme.px(29, FaifoTheme.zoom) : copyableMessage ? stoppedNote.height + FaifoTheme.px(44, FaifoTheme.zoom) : view.rowSpacing)
     // Publish what this row actually is. The geometry model only ever learns a
     // height from the row that laid itself out, so a row it has not seen keeps
     // one fixed constant instead of borrowing another row's size.
@@ -275,13 +275,13 @@ Item {
     Rectangle {
         objectName: "transcriptGroupRail"
         visible: messageDelegate.groupNested
-        x: messageSurface.x + KetTheme.px(7, KetTheme.zoom)
+        x: messageSurface.x + FaifoTheme.px(7, FaifoTheme.zoom)
         y: messageDelegate.groupLeader ? messageSurface.y + messageColumn.y + transcriptActivityLoader.y : 0
-        width: Math.max(1, KetTheme.px(2, KetTheme.zoom))
+        width: Math.max(1, FaifoTheme.px(2, FaifoTheme.zoom))
         height: Math.max(0, parent.height - y)
-        color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBorder
     }
-    Kit.KetDayDivider {
+    Kit.FaifoDayDivider {
         id: dayDivider
         objectName: "transcriptDayDivider"
         width: messageDelegate.contentColumnWidth - 2 * shell.transcriptRowInset
@@ -294,13 +294,13 @@ Item {
     Column {
         id: userLead
         objectName: "userMessageLead"
-        readonly property real gap: visible ? KetTheme.px(6, KetTheme.zoom) : 0
+        readonly property real gap: visible ? FaifoTheme.px(6, FaifoTheme.zoom) : 0
         visible: kind === "user" && !messageDelegate.activityRow && (imageGallery.imageCount > 0)
         width: messageSurface.userMaximumWidth
         height: visible ? implicitHeight : 0
         x: messageDelegate.contentColumnX + messageDelegate.contentColumnWidth - width - shell.transcriptRowInset
         y: messageDelegate.surfaceInset + messageDelegate.dayLead
-        spacing: KetTheme.px(6, KetTheme.zoom)
+        spacing: FaifoTheme.px(6, FaifoTheme.zoom)
         // Reparenting one gallery between the lead and the bubble stops its taps reaching the
         // thumbnails, so user rows and the rest each declare their own.
         TranscriptMessageImages {
@@ -315,38 +315,38 @@ Item {
         objectName: "transcriptSteerNotice"
         visible: kind === "user" && eventType === "turn.steered"
         x: messageDelegate.contentColumnX + messageDelegate.contentColumnWidth - width - shell.transcriptRowInset
-        y: messageSurface.y + messageSurface.height + KetTheme.px(6, KetTheme.zoom)
+        y: messageSurface.y + messageSurface.height + FaifoTheme.px(6, FaifoTheme.zoom)
         width: Math.min(implicitWidth, messageDelegate.contentColumnWidth - 2 * shell.transcriptRowInset)
-        height: visible ? implicitHeight + KetTheme.px(6, KetTheme.zoom) : 0
+        height: visible ? implicitHeight + FaifoTheme.px(6, FaifoTheme.zoom) : 0
         text: "Sent while " + (provider ? shell.providerTitle(provider) : "the agent") + " was working · joined the running turn"
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignRight
     }
     Rectangle {
         id: messageSurface
         objectName: "messageSurface"
-        // Banners and turn ends span the reading column, as the mock's KetBanner does.
-        readonly property int horizontalPadding: messageDelegate.activityRow || kind === "assistant" || messageDelegate.noticeRow || messageDelegate.incomingCard ? 0 : (kind === "user" ? userRecipe.paddingInline : KetTheme.px(18, KetTheme.zoom))
+        // Banners and turn ends span the reading column, as the mock's FaifoBanner does.
+        readonly property int horizontalPadding: messageDelegate.activityRow || kind === "assistant" || messageDelegate.noticeRow || messageDelegate.incomingCard ? 0 : (kind === "user" ? userRecipe.paddingInline : FaifoTheme.px(18, FaifoTheme.zoom))
         readonly property bool userMessage: kind === "user"
         // ADR 0027: another conversation's agent wrote this turn's opening message.
         readonly property bool agentMessage: kind === "user" && subtype === "agentMessage"
-        readonly property real userMaximumWidth: Math.max(KetTheme.px(160, KetTheme.zoom), Math.min(messageDelegate.contentColumnWidth * userRecipe.maxWidth, messageDelegate.contentColumnWidth - KetTheme.px(63, KetTheme.zoom)))
+        readonly property real userMaximumWidth: Math.max(FaifoTheme.px(160, FaifoTheme.zoom), Math.min(messageDelegate.contentColumnWidth * userRecipe.maxWidth, messageDelegate.contentColumnWidth - FaifoTheme.px(63, FaifoTheme.zoom)))
         x: messageDelegate.userBubble ? messageDelegate.contentColumnX + messageDelegate.contentColumnWidth - width - shell.transcriptRowInset : messageDelegate.contentColumnX + shell.transcriptRowInset
         y: messageDelegate.surfaceInset + messageDelegate.dayLead + userLead.height + (imagesOnly ? 0 : userLead.gap) - messageDelegate.firstRowLift
-        width: messageDelegate.userBubble ? Math.min(userMaximumWidth, Math.ceil(bodyMetrics.advanceWidth) + KetTheme.px(10, KetTheme.zoom) + horizontalPadding * 2) : messageDelegate.contentColumnWidth - 2 * shell.transcriptRowInset
+        width: messageDelegate.userBubble ? Math.min(userMaximumWidth, Math.ceil(bodyMetrics.advanceWidth) + FaifoTheme.px(10, FaifoTheme.zoom) + horizontalPadding * 2) : messageDelegate.contentColumnWidth - 2 * shell.transcriptRowInset
         // An images-only prompt keeps no empty bubble under its thumbnails.
         readonly property bool imagesOnly: userMessage && userLead.visible && messageDelegate.displayBody.trim().length === 0
         visible: !imagesOnly
-        height: imagesOnly ? 0 : messageColumn.implicitHeight + (messageDelegate.activityRow || messageDelegate.incomingCard ? 0 : kind === "user" ? 2 * userRecipe.paddingBlock : KetTheme.px(messageDelegate.tightNotice ? 8 : 16, KetTheme.zoom))
+        height: imagesOnly ? 0 : messageColumn.implicitHeight + (messageDelegate.activityRow || messageDelegate.incomingCard ? 0 : kind === "user" ? 2 * userRecipe.paddingBlock : FaifoTheme.px(messageDelegate.tightNotice ? 8 : 16, FaifoTheme.zoom))
         // A file edit read as an activity step is a line like any other step, as in the mock;
         // only a standalone file message keeps its raised card.
         readonly property bool fileCard: kind === "file" && !messageDelegate.activityRow
-        radius: messageDelegate.userBubble ? userRecipe.radius : fileCard ? KetTheme.px(7, KetTheme.zoom) : 0
-        color: messageDelegate.userBubble ? userRecipe.background : fileCard ? KetTheme.t.surfaceRaised : "transparent"
-        border.color: fileCard ? KetTheme.t.panelBorder : "transparent"
+        radius: messageDelegate.userBubble ? userRecipe.radius : fileCard ? FaifoTheme.px(7, FaifoTheme.zoom) : 0
+        color: messageDelegate.userBubble ? userRecipe.background : fileCard ? FaifoTheme.t.surfaceRaised : "transparent"
+        border.color: fileCard ? FaifoTheme.t.panelBorder : "transparent"
 
         Column {
             id: messageColumn
@@ -355,7 +355,7 @@ Item {
             anchors.leftMargin: messageSurface.horizontalPadding
             anchors.rightMargin: messageSurface.horizontalPadding
             anchors.verticalCenter: parent.verticalCenter
-            spacing: kind === "file" ? KetTheme.px(4, KetTheme.zoom) : KetTheme.px(7, KetTheme.zoom)
+            spacing: kind === "file" ? FaifoTheme.px(4, FaifoTheme.zoom) : FaifoTheme.px(7, FaifoTheme.zoom)
 
             TranscriptTrimmedDetail {
                 width: parent.width
@@ -365,7 +365,7 @@ Item {
                 host: messageDelegate.host
             }
             // The mock's changed-files card closes a turn that edited files, above its end.
-            Kit.KetChangedFiles {
+            Kit.FaifoChangedFiles {
                 id: turnChanges
                 objectName: "transcriptTurnChanges"
                 // The source's revision re-reads the turn when a row changes in place.
@@ -385,10 +385,10 @@ Item {
                 // As in the mock, while Source Control shows any of the files uncommitted.
                 note: host.workingChangesRevision >= 0 && changes.length > 0 && host.hasUncommittedChange(changes.map(file => String(file.destination || file.path))) ? "Not committed" : ""
                 onFileActivated: index => host.requestFileDiff(String(changes[index].destination || changes[index].path))
-                footer: Kit.KetButton {
+                footer: Kit.FaifoButton {
                     objectName: "transcriptReviewChanges"
                     text: "Review changes"
-                    controlSize: Kit.KetTheme.ControlSize.Small
+                    controlSize: Kit.FaifoTheme.ControlSize.Small
                     onClicked: host.requestProductNavigation("source-control")
                 }
             }
@@ -506,7 +506,7 @@ Item {
                     onClicked: view.toggleGroup(messageDelegate.groupKey)
                     background: Rectangle {
                         radius: messageDelegate.groupRecipe.radius
-                        color: Kit.KetTheme.activityGroupRecipe(KetTheme.dark, KetTheme.zoom, parent.hovered, parent.down, true, parent.visualFocus).background
+                        color: Kit.FaifoTheme.activityGroupRecipe(FaifoTheme.dark, FaifoTheme.zoom, parent.hovered, parent.down, true, parent.visualFocus).background
                     }
                     objectName: "transcriptGroupHeader"
                     Text {
@@ -514,29 +514,29 @@ Item {
                         objectName: "transcriptGroupSummary"
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, parent.width - groupChevron.width - KetTheme.px(36, KetTheme.zoom))
+                        width: Math.min(implicitWidth, parent.width - groupChevron.width - FaifoTheme.px(36, FaifoTheme.zoom))
                         // T-91: a running group names the step it is on; once it ends, all it did.
                         text: messageDelegate.groupOpen && messageDelegate.groupLatest.length > 0
                             ? messageDelegate.groupLatest
                             : messageDelegate.groupSummary + (messageDelegate.groupOpen ? " · Running" : "")
                         // A failure shows on its own step, as in the mock; the summary stays quiet.
                         color: messageDelegate.groupRecipe.text
-                        font.family: KetTheme.fontFamily
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: messageDelegate.groupRecipe.fontPixels
                         font.weight: Font.Normal
                         elide: Text.ElideRight
                     }
-                    KetIcon {
+                    FaifoIcon {
                         id: groupChevron
                         objectName: "transcriptGroupChevron"
                         anchors.left: groupSummaryText.right
-                        anchors.leftMargin: KetTheme.px(4, KetTheme.zoom)
+                        anchors.leftMargin: FaifoTheme.px(4, FaifoTheme.zoom)
                         anchors.verticalCenter: parent.verticalCenter
-                        width: KetTheme.px(14, KetTheme.zoom)
+                        width: FaifoTheme.px(14, FaifoTheme.zoom)
                         height: width
-                        name: KetTheme.iconForLucide(messageDelegate.groupExpanded ? "chevron-up" : "chevron-down")
-                        color: KetTheme.t.textMuted
-                        box: KetTheme.px(14, KetTheme.zoom)
+                        name: FaifoTheme.iconForLucide(messageDelegate.groupExpanded ? "chevron-up" : "chevron-down")
+                        color: FaifoTheme.t.textMuted
+                        box: FaifoTheme.px(14, FaifoTheme.zoom)
                     }
                     HoverHandler {
                         cursorShape: Qt.PointingHandCursor
@@ -613,23 +613,23 @@ Item {
             }
 
             Row {
-                height: KetTheme.px(16, KetTheme.zoom)
-                spacing: KetTheme.px(7, KetTheme.zoom)
+                height: FaifoTheme.px(16, FaifoTheme.zoom)
+                spacing: FaifoTheme.px(7, FaifoTheme.zoom)
                 visible: !messageDelegate.noticeRow && !messageDelegate.activityRow && !messageDelegate.chunkContinuation && kind !== "user" && kind !== "assistant" && subtype !== "question" && subtype !== "approval"
-                KetIcon {
+                FaifoIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: KetTheme.px(15, KetTheme.zoom)
-                    height: KetTheme.px(15, KetTheme.zoom)
-                    name: KetTheme.iconForLucide(subtype === "compaction" ? "bot" : subtype === "webSearch" ? "search" : kind === "tool" ? "square-terminal" : kind === "file" ? "file-code" : "sparkles")
-                    color: subtype === "compaction" ? KetTheme.t.textMuted : subtype === "webSearch" ? KetTheme.t.textMuted : kind === "tool" ? KetTheme.t.warning : kind === "file" ? KetTheme.t.tabActiveText : KetTheme.t.accentText
-                    box: KetTheme.px(15, KetTheme.zoom)
+                    width: FaifoTheme.px(15, FaifoTheme.zoom)
+                    height: FaifoTheme.px(15, FaifoTheme.zoom)
+                    name: FaifoTheme.iconForLucide(subtype === "compaction" ? "bot" : subtype === "webSearch" ? "search" : kind === "tool" ? "square-terminal" : kind === "file" ? "file-code" : "sparkles")
+                    color: subtype === "compaction" ? FaifoTheme.t.textMuted : subtype === "webSearch" ? FaifoTheme.t.textMuted : kind === "tool" ? FaifoTheme.t.warning : kind === "file" ? FaifoTheme.t.tabActiveText : FaifoTheme.t.accentText
+                    box: FaifoTheme.px(15, FaifoTheme.zoom)
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: meta
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                     font.weight: Font.DemiBold
                 }
             }
@@ -648,16 +648,16 @@ Item {
                 id: closedQuestionComponent
                 // The note keeps the mock's block spacing from the activity around it.
                 Item {
-                    implicitHeight: closedNote.implicitHeight + KetTheme.px(26, KetTheme.zoom)
+                    implicitHeight: closedNote.implicitHeight + FaifoTheme.px(26, FaifoTheme.zoom)
                     TranscriptAgentNote {
                         id: closedNote
-                        y: KetTheme.px(12, KetTheme.zoom)
+                        y: FaifoTheme.px(12, FaifoTheme.zoom)
                         width: parent.width
                         height: implicitHeight
                         objectName: "closedQuestionNote"
                         readonly property bool answered: Object.keys(messageDelegate.messageQuestionAnswers).length > 0
                         iconName: answered ? "check" : "clock"
-                        iconColor: answered ? KetTheme.t.success : KetTheme.t.textMuted
+                        iconColor: answered ? FaifoTheme.t.success : FaifoTheme.t.textMuted
                         label: answered ? "Answered" : messageDelegate.status === "deferred" ? "Deferred" : messageDelegate.status === "expired" ? "Question expired" : "Question closed"
                         details: messageDelegate.messageQuestions.map(question => {
                             const asked = question.question || question.header || "";
@@ -967,9 +967,9 @@ Item {
                 readOnly: true
                 selectByMouse: true
                 persistentSelection: true
-                selectionColor: KetTheme.t.accent
-                selectedTextColor: KetTheme.t.actionPrimaryInk
-                color: messageSurface.agentMessage ? KetTheme.t.textMain : kind === "user" ? userRecipe.text : kind === "file" ? KetTheme.t.tabActiveText : KetTheme.t.textMain
+                selectionColor: FaifoTheme.t.accent
+                selectedTextColor: FaifoTheme.t.actionPrimaryInk
+                color: messageSurface.agentMessage ? FaifoTheme.t.textMain : kind === "user" ? userRecipe.text : kind === "file" ? FaifoTheme.t.tabActiveText : FaifoTheme.t.textMain
                 wrapMode: TextEdit.Wrap
                 textFormat: kind === "assistant" && !renderedPartialBody ? TextEdit.MarkdownText : TextEdit.PlainText
                 baseUrl: host.messageBaseUrl
@@ -1102,8 +1102,8 @@ Item {
 
                         rendered: modelData.rendered
                         // Beside the copy button of a source block, in the corner of a diagram.
-                        x: modelData.x + modelData.width - width - KetTheme.px(4, KetTheme.zoom) - (rendered ? 0 : KetTheme.px(30, KetTheme.zoom))
-                        y: modelData.y + bodyText.topPadding + KetTheme.px(5, KetTheme.zoom)
+                        x: modelData.x + modelData.width - width - FaifoTheme.px(4, FaifoTheme.zoom) - (rendered ? 0 : FaifoTheme.px(30, FaifoTheme.zoom))
+                        y: modelData.y + bodyText.topPadding + FaifoTheme.px(5, FaifoTheme.zoom)
                         z: 2
                         onModeRequested: rendered => {
                             // The row changes height under the reader's line, so the change runs
@@ -1132,8 +1132,8 @@ Item {
                         y: range ? range.y : 0
                         width: range ? range.width : 0
                         height: range ? range.height : 0
-                        radius: KetTheme.px(2, KetTheme.zoom)
-                        color: KetTheme.t.accentMuted
+                        radius: FaifoTheme.px(2, FaifoTheme.zoom)
+                        color: FaifoTheme.t.accentMuted
                     }
                 }
                 Repeater {
@@ -1146,15 +1146,15 @@ Item {
                         objectName: "copyCodeBlockButton"
                         required property var modelData
                         required property int index
-                        x: modelData.x + modelData.width - width - KetTheme.px(4, KetTheme.zoom)
-                        y: modelData.y + bodyText.topPadding + KetTheme.px(4, KetTheme.zoom)
+                        x: modelData.x + modelData.width - width - FaifoTheme.px(4, FaifoTheme.zoom)
+                        y: modelData.y + bodyText.topPadding + FaifoTheme.px(4, FaifoTheme.zoom)
                         z: 2
-                        width: KetTheme.px(26, KetTheme.zoom)
-                        height: KetTheme.px(26, KetTheme.zoom)
+                        width: FaifoTheme.px(26, FaifoTheme.zoom)
+                        height: FaifoTheme.px(26, FaifoTheme.zoom)
 
                         label: "Copy code"
-                        padding: KetTheme.px(6, KetTheme.zoom)
-                        idleColor: KetTheme.codeBlockRecipe(KetTheme.dark, KetTheme.zoom).background
+                        padding: FaifoTheme.px(6, FaifoTheme.zoom)
+                        idleColor: FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom).background
                         onActiveFocusChanged: messageDelegate.chromeFocusHold = activeFocus
                         onClicked: host.copyText(host.codeBlockSources(messageDelegate.body)[bodyText.codeFencesIdentity ? index : bodyText.codeFences[index]] || "")
                     }
@@ -1207,32 +1207,32 @@ Item {
                         // The box the document reserved for the image, from the same place.
                         width: modelData.width
                         height: modelData.height
-                        color: KetTheme.t.panelBgSubtle
-                        border.color: KetTheme.t.panelBorder
-                        radius: KetTheme.px(6, KetTheme.zoom)
+                        color: FaifoTheme.t.panelBgSubtle
+                        border.color: FaifoTheme.t.panelBorder
+                        radius: FaifoTheme.px(6, FaifoTheme.zoom)
                         Text {
                             objectName: "mermaidPendingLabel"
                             anchors.centerIn: parent
                             visible: parent.pending
                             text: "Loading..."
-                            color: KetTheme.t.textSecondary
-                            font.family: KetTheme.fontFamily
-                            font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                            color: FaifoTheme.t.textSecondary
+                            font.family: FaifoTheme.fontFamily
+                            font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                         }
                         Column {
                             anchors.centerIn: parent
-                            width: parent.width - KetTheme.px(24, KetTheme.zoom)
-                            spacing: KetTheme.px(8, KetTheme.zoom)
+                            width: parent.width - FaifoTheme.px(24, FaifoTheme.zoom)
+                            spacing: FaifoTheme.px(8, FaifoTheme.zoom)
                             visible: !parent.pending
                             Text {
                                 text: host.mermaidInstalling ? "Installing Mermaid..." : "Mermaid"
-                                color: KetTheme.t.textSecondary
-                                font.family: KetTheme.fontFamily
-                                font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                                color: FaifoTheme.t.textSecondary
+                                font.family: FaifoTheme.fontFamily
+                                font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                             }
                             Row {
                                 width: parent.width
-                                spacing: KetTheme.px(8, KetTheme.zoom)
+                                spacing: FaifoTheme.px(8, FaifoTheme.zoom)
                                 TextEdit {
                                     objectName: "mermaidInstallCommand"
                                     // Claim Copy and Select All before the Edit menu can: a read-only TextEdit does not,
@@ -1245,41 +1245,41 @@ Item {
                                             event.accepted = true;
                                         }
                                     }
-                                    width: parent.width - KetTheme.px(40, KetTheme.zoom)
-                                    height: Math.max(KetTheme.px(32, KetTheme.zoom), contentHeight)
+                                    width: parent.width - FaifoTheme.px(40, FaifoTheme.zoom)
+                                    height: Math.max(FaifoTheme.px(32, FaifoTheme.zoom), contentHeight)
                                     verticalAlignment: TextEdit.AlignVCenter
                                     text: "npm install -g @mermaid-js/mermaid-cli"
                                     readOnly: true
                                     selectByMouse: true
                                     wrapMode: TextEdit.Wrap
-                                    color: KetTheme.t.textMain
+                                    color: FaifoTheme.t.textMain
                                     font.family: agentHost.monoFontFamily
-                                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                                 }
                                 Basic.ToolButton {
                                     id: mermaidInstallButton
                                     objectName: "mermaidInstallButton"
-                                    width: KetTheme.px(32, KetTheme.zoom)
-                                    height: KetTheme.px(32, KetTheme.zoom)
-                                    padding: KetTheme.px(7, KetTheme.zoom)
+                                    width: FaifoTheme.px(32, FaifoTheme.zoom)
+                                    height: FaifoTheme.px(32, FaifoTheme.zoom)
+                                    padding: FaifoTheme.px(7, FaifoTheme.zoom)
                                     enabled: !host.mermaidInstalling
                                     contentItem: Item {
-                                        implicitWidth: KetTheme.px(16, KetTheme.zoom)
+                                        implicitWidth: FaifoTheme.px(16, FaifoTheme.zoom)
                                         implicitHeight: implicitWidth
-                                        KetIcon {
+                                        FaifoIcon {
                                             anchors.centerIn: parent
                                             box: Math.min(parent.width, parent.height)
-                                            name: KetTheme.iconForLucide("play")
-                                            color: parent.enabled ? KetTheme.t.textMain : KetTheme.t.textDisabled
+                                            name: FaifoTheme.iconForLucide("play")
+                                            color: parent.enabled ? FaifoTheme.t.textMain : FaifoTheme.t.textDisabled
                                         }
                                     }
                                     background: Rectangle {
-                                        color: parent.hovered ? KetTheme.t.surfaceHover : "transparent"
-                                        radius: KetTheme.px(4, KetTheme.zoom)
+                                        color: parent.hovered ? FaifoTheme.t.surfaceHover : "transparent"
+                                        radius: FaifoTheme.px(4, FaifoTheme.zoom)
                                     }
                                     onClicked: host.installMermaid()
                                     Accessible.name: "Install Mermaid"
-                                    KetToolTip {
+                                    FaifoToolTip {
                                         objectName: "ketToolTip"
                                         visible: mermaidInstallButton.hovered
                                         text: "Install Mermaid"
@@ -1290,12 +1290,12 @@ Item {
                                 width: parent.width
                                 visible: host.mermaidInstallError.length > 0 && !host.mermaidInstalling
                                 text: host.mermaidInstallError
-                                color: KetTheme.t.warning
-                                font.family: KetTheme.fontFamily
-                                font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                                color: FaifoTheme.t.warning
+                                font.family: FaifoTheme.fontFamily
+                                font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
-                                KetToolTip {
+                                FaifoToolTip {
                                     objectName: "ketToolTip"
                                     visible: errorHover.hovered
                                     text: host.mermaidInstallError
@@ -1319,8 +1319,8 @@ Item {
                     readonly property string link: containsMouse && bodyText.sourceInitialized ? host.messageLinkAt(bodyText.textDocument, bodyText.positionAt(mouseX, mouseY)) : ""
                     cursorShape: link.length > 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
                 }
-                font.family: kind === "tool" && subtype !== "compaction" ? agentHost.monoFontFamily : KetTheme.fontFamily
-                font.pixelSize: kind === "tool" ? KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels : KetTheme.markdownRecipe(KetTheme.dark, KetTheme.zoom).bodyPixels
+                font.family: kind === "tool" && subtype !== "compaction" ? agentHost.monoFontFamily : FaifoTheme.fontFamily
+                font.pixelSize: kind === "tool" ? FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels : FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
             }
 
             Basic.Button {
@@ -1329,7 +1329,7 @@ Item {
                 visible: messageDelegate.userBubble && bodyText.userOverlong
                 text: messageDelegate.userExpanded ? "Show less" : "Show more"
                 Accessible.name: text + " user message"
-                implicitHeight: visible ? KetTheme.px(26, KetTheme.zoom) : 0
+                implicitHeight: visible ? FaifoTheme.px(26, FaifoTheme.zoom) : 0
                 leftPadding: 0
                 rightPadding: 0
                 topPadding: 0
@@ -1338,8 +1338,8 @@ Item {
                 contentItem: Text {
                     text: userMessageMore.text
                     color: userRecipe.text
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                     font.underline: userMessageMore.hovered || userMessageMore.activeFocus
                     verticalAlignment: Text.AlignVCenter
                 }

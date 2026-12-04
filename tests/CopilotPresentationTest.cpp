@@ -1,5 +1,5 @@
-#include "KetAppearance.h"
-#include "KetSelect.h"
+#include "FaifoAppearance.h"
+#include "FaifoSelect.h"
 #include "ModelProviderSelectProbe.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -170,9 +170,9 @@ class CopilotPresentationTest final : public QObject {
     void providerPicker() {
         QFETCH(int, width);
         QFETCH(double, zoom);
-        ket::Appearance::instance().setMode(width == 1200 ? ket::Appearance::Mode::Dark
-                                                          : ket::Appearance::Mode::Light);
-        ket::Appearance::instance().setZoom(zoom);
+        faifo::Appearance::instance().setMode(width == 1200 ? faifo::Appearance::Mode::Dark
+                                                            : faifo::Appearance::Mode::Light);
+        faifo::Appearance::instance().setZoom(zoom);
         AgentWorkspaceView view;
         view.applyTheme(currentThemePalette());
         view.setAgentAvailable(true);

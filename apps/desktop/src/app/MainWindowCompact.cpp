@@ -1,4 +1,4 @@
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
 #include <QAction>
@@ -29,9 +29,9 @@ void MainWindow::setCompactConversationWindow(const bool enabled) {
         if (agentDetailPane_)
             agentDetailPane_->hide();
         setMinimumSize(320, 420);
-        const auto zoom = ket::Appearance::instance().zoom();
-        resize(qRound(ket::Appearance::scale(480, zoom)),
-               qMin(height(), qRound(ket::Appearance::scale(760, zoom))));
+        const auto zoom = faifo::Appearance::instance().zoom();
+        resize(qRound(faifo::Appearance::scale(480, zoom)),
+               qMin(height(), qRound(faifo::Appearance::scale(760, zoom))));
     } else {
         compactConversationWindow_ = false;
         setMinimumSize(normalConversationMinimum_);

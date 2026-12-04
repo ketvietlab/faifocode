@@ -1,4 +1,4 @@
-#include "KetChrome.h"
+#include "FaifoChrome.h"
 #include "app/MainWindow.h"
 
 #include "editor/DiskChangePrompt.h"

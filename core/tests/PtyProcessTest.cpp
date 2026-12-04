@@ -8,9 +8,9 @@
 #include <QTabBar>
 #include <QTabWidget>
 
-#include "KetTokens.h"
+#include "FaifoTokens.h"
 
-#include "KetProfile.h"
+#include "FaifoProfile.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QCoreApplication>
@@ -335,7 +335,7 @@ void PtyProcessTest::drawsAnsiColoursFromKetTokens() {
             session.feedOutput(output);
         }
         QCOMPARE(session.lineText(0), QStringLiteral("XXXXXXXXXXXXXXXX"));
-        const ket::Theme kit = theme.palette().dark ? ket::Theme::Dark : ket::Theme::Light;
+        const faifo::Theme kit = theme.palette().dark ? faifo::Theme::Dark : faifo::Theme::Light;
         const qreal background = luminance(QColor(theme.palette().panelSubtle));
         for (int index = 0; index < 16; ++index) {
             VTermColor colour = session.cellAt(0, index).fg;
@@ -343,7 +343,7 @@ void PtyProcessTest::drawsAnsiColoursFromKetTokens() {
             session.convertColorToRgb(colour);
             const QColor drawn(colour.rgb.red, colour.rgb.green, colour.rgb.blue);
             const QString name = QStringLiteral("terminal-ansi-%1").arg(index);
-            QCOMPARE(drawn, ket::Tokens::color(name, kit));
+            QCOMPARE(drawn, faifo::Tokens::color(name, kit));
             if (index == (theme.palette().dark ? 0 : 15)) {
                 continue;
             }
@@ -361,7 +361,7 @@ void PtyProcessTest::usesProfileFixedFont() {
     TerminalView terminal(session);
     terminal.ensurePolished();
     QCOMPARE(QFontInfo(terminal.font()).family(),
-             QFontInfo(QFont(ket::Profile::current().monoFamily())).family());
+             QFontInfo(QFont(faifo::Profile::current().monoFamily())).family());
 }
 
 void PtyProcessTest::appliesTerminalTypography() {
