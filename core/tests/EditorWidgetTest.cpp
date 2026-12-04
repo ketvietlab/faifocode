@@ -318,7 +318,7 @@ void EditorWidgetTest::highlightsPopularLanguages_data() {
     QTest::addColumn<QByteArray>("code");
     QTest::addColumn<int>("expectedStyle");
 
-    QTest::newRow("javascript") << QStringLiteral("app.js") << QByteArray("const value = 1;")
+    QTest::newRow("javascript") << QStringLiteral("app.js") << QByteArray("export const value = 1;")
                                 << SCE_C_WORD;
     QTest::newRow("python") << QStringLiteral("app.py") << QByteArray("def greet():") << SCE_P_WORD;
     QTest::newRow("shell") << QStringLiteral("run.sh") << QByteArray("if true; then")
