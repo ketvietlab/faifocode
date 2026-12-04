@@ -95,7 +95,7 @@ values for alpha support. The legacy projection composites alpha over the resolv
 hex RGB. A translucent panel is first composited over its embedded base panel.
 
 The embedded `light.ketscheme.json` and `dark.ketscheme.json` capture the current
-Két DS built-in palette, including its composited chrome borders. Their MIT
+Faifo Design built-in palette (0.4.0), including its composited chrome borders. Their MIT
 notice and source version/hash are embedded alongside them. A parity test
 compares every legacy `ThemePalette` field with the actual `ThemeManager` palette.
 This task introduces the data contract; ThemeManager selection and component

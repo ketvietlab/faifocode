@@ -35,7 +35,7 @@ placing proprietary implementation in CM files.
 | miniz | `77d0dce8627735138c51770d1799a1ef48f2117d` (3.1.2) | Compiled statically into theme input; upstream sources unmodified | MIT; ship `third_party/licenses/miniz-MIT.txt` |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five Sans and two Mono faces embedded in Qt resources | SIL OFL 1.1 |
 | FaifoQt | `04b42ccb880e080e11f3df1bb10a3f48f27f7cd9` | Compiled statically (ADR 0035) | MPL 2.0 |
-| Két Design System tokens | 0.1.44, inside FaifoQt | Compiled into FaifoQt | MIT |
+| Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT |
 | Két Symbol | 0.12.0 SVGs, inside FaifoQt; `assets/brand/ketplus-terminal.svg` | Embedded in FaifoQt Qt resources; rendered into the KétPlus Terminal app icon | CC BY 4.0; credit "Két Symbol © 2026 Két Việt, CC BY 4.0" |
 
 The Mermaid configuration in `resources/mermaid` is KétPlus's own: it selects
@@ -73,7 +73,7 @@ audit; KetPlus CM currently does not depend on Qt WebEngine.
 ## Bundled color-scheme data
 
 Eight third-party palette conversions are embedded as data alongside the two
-existing Két Design System bases. Licenses were verified at the exact official
+existing Faifo Design bases. Licenses were verified at the exact official
 repository revisions below; complete unmodified notices ship with Lite and Pro.
 No upstream extension/plugin implementation is distributed or executed. Generated
 files preserve authors, source URLs, commit IDs, SHA-256 hashes, import reports

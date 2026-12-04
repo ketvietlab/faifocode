@@ -24,7 +24,7 @@ with full Vietnamese coverage and no Reserved Font Name.
   (`BrandLockup`). Porto Faifo Mono is the default editor, diff and terminal face, drawn at
   its Regular weight. The kit's KetPlus profile names it first (faifo-qt).
 - A saved editor family of KÉT Sans Mono, under either spelling, becomes Porto Faifo Mono.
-  A saved terminal family that is not installed falls back to the profile's monospace.
+  A saved terminal family of KÉT Sans Mono reads as unset, so the profile's monospace is used.
 - The approved raster lockups, app icons and DMG background keep their KÉT Sans artwork
   until they are redrawn; `assets/icons/generate-app-icons.sh` still fetches KÉT Sans for
   that.

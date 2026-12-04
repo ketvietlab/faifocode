@@ -78,7 +78,7 @@ qt_add_resources(ketplus_ui "color_schemes"
     PREFIX "/color-schemes"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/resources/color-schemes"
     FILES resources/color-schemes/light.ketscheme.json resources/color-schemes/dark.ketscheme.json
-          resources/color-schemes/KetDesignSystem-LICENSE.txt resources/color-schemes/SOURCE.json
+          resources/color-schemes/FaifoDesign-LICENSE.txt resources/color-schemes/SOURCE.json
           resources/color-schemes/vscode-dark-plus.ketscheme.json
           resources/color-schemes/vscode-light-plus.ketscheme.json
           resources/color-schemes/darcula.ketscheme.json

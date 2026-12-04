@@ -102,8 +102,8 @@ fixed-pitch families on interaction and preserves a saved custom family.
 The registered code-font family is `Porto Faifo Mono`. KÉT Sans Mono, the code font of
 older builds, is no longer shipped: a saved editor family under either of its spellings
 (`KET Sans Mono`, `KÉT Sans Mono`) normalizes to Porto Faifo Mono, and a saved terminal
-family that is not installed falls back to the profile's monospace. Unrelated user choices
-are preserved.
+family under either spelling reads as unset, so the terminal uses the profile's monospace.
+Unrelated user choices are preserved.
 
 ## Live updates and persistence
 
