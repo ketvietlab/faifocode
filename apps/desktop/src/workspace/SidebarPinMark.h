@@ -8,8 +8,8 @@ class SidebarRepositoryHeader;
 
 namespace ketplus {
 
-// T-92: the small pin a pinned repository shows at the end of its name row. Két Symbol has no
-// pin glyph yet, so it is drawn here, in the muted text colour of the theme; it follows the
+// T-92: the small pin a pinned repository shows at the end of its name row. Porto Faifo Symbols has
+// no pin glyph yet, so it is drawn here, in the muted text colour of the theme; it follows the
 // header's size, zoom and hover, and lets clicks through to the header.
 //
 // The pin sits right after the drawn name, inside the header's name area, so it never meets the

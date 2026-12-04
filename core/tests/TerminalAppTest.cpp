@@ -247,7 +247,7 @@ void TerminalAppTest::aboutUsesTheKitDialog() {
     });
     about->trigger();
     QCOMPARE(title, QStringLiteral("About KétPlus Terminal"));
-    QVERIFY2(body.contains(QStringLiteral("Két Symbol")), qPrintable(body));
+    QVERIFY2(body.contains(QStringLiteral("Porto Faifo Symbols")), qPrintable(body));
 }
 
 void TerminalAppTest::drawsTheTerminalInPortoFaifoMono() {

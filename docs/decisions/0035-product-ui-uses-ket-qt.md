@@ -13,6 +13,11 @@ Update (2026-12-04, later): the repository is now `ketvietlab/faifo-qt`, its tok
 from Faifo Design 0.4.0 (faifo-qt decision 0006), and KetPlus embeds Porto Faifo instead of
 KÉT Sans (ADR 0134).
 
+Update (2026-12-04, Porto Faifo Symbols): the kit's icons are Porto Faifo Symbols 1.1.1 under the
+SIL OFL 1.1 (faifo-qt decision 0007), the published successor of Két Symbol with the same codes
+and drawings. Distributions carry its OFL text instead of the Két Symbol CC BY 4.0 notice, and
+the KetPlus Terminal icon is licensed under the SIL OFL 1.1 too.
+
 ## Context
 
 The Qt mock (`mockups/qt`, ADR 0033) and the Terminal mock (`mockups/terminal`,

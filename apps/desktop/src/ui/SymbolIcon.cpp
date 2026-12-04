@@ -9,7 +9,7 @@ QPixmap pixmap(const QByteArray& name, const QColor& color, const QSize& size,
     const QString key = QString::fromUtf8(name);
     const QString code = faifo::Icons::contains(key) ? key : faifo::Icons::codeForLucide(key);
     if (code.isEmpty()) {
-        qWarning("Unknown Két Symbol name: %s", name.constData());
+        qWarning("Unknown symbol name: %s", name.constData());
         return {};
     }
     return faifo::Icons::pixmap(code, qMin(size.width(), size.height()), devicePixelRatio, color);

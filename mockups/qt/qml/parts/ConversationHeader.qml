@@ -225,7 +225,7 @@ Rectangle {
         FaifoIconButton {
             id: compactButton
             visible: header.globalActions
-            iconName: header.window.compact ? "fullscreen" : "panel-left"
+            iconName: header.window.compact ? "fullscreen" : "shrink"
             text: header.window.compact ? "Leave compact window" : "Compact window"
             onClicked: header.window.setCompact(!header.window.compact)
         }

@@ -9,7 +9,7 @@ reviewers can see the product as shipped. Publishing them grants no licence:
 - The Mozilla Public License 2.0 in `LICENSE` covers the source code. It does not license
   these names, the mark or the lockups (see section 2.3 of `LICENSE`: the MPL grants no
   trademark rights).
-- They are not covered by CC BY 4.0, by the SIL Open Font License or by any other licence
+- They are not covered by the SIL Open Font License or by any other licence
   shipped in this repository, even where such a licence text sits in the same folder.
 
 ## What is covered
@@ -24,8 +24,8 @@ reviewers can see the product as shipped. Publishing them grants no licence:
   installer artwork and screenshots drawn from it. As the applications move to the mark,
   this covers the `ketplus-mark*.png` and `*lockup*.png` files, the `ketplus-app-icon.png`,
   `KetPlus.icns` and `KetPlus.ico` icons under `assets/` and `core/assets/`, and the Linux
-  icon sets and installer artwork under `packaging/` and `core/assets/linux/`. An icon still
-  drawn from Két Symbol stays under that licence, as below, until it is replaced.
+  icon sets and installer artwork under `packaging/` and `core/assets/linux/`. The KetPlus
+  Terminal icon is not drawn from the mark and stays under its own licence, as below.
 
 ## What stays under its own licence
 
@@ -38,9 +38,11 @@ change them:
 - **KÉT Sans** font: SIL Open Font License 1.1, with the Reserved Font Names "KÉT" and "KET".
   The approved raster lockups and app icons are set in KÉT Sans; the font licence covers the
   font, not the lockups.
-- **Két Symbol** icons, including the KetPlus Terminal icon drawing: CC BY 4.0, credited
-  "Két Symbol © 2026 Két Việt, CC BY 4.0". The Két, Két Symbol, Lampion and Két Việt names are
-  not licensed by it.
+- **Porto Faifo Symbols** icons, inside FaifoQt: SIL Open Font License 1.1, Copyright 2026
+  The Porto Faifo Project Authors.
+- **KetPlus Terminal icon** (`core/assets/brand/ketplus-terminal.svg` and the icons rendered
+  from it): SIL Open Font License 1.1, Copyright 2026 Két Việt. The Két, Lampion and Két Việt
+  names are not licensed by it.
 
 `docs/licensing.md` lists every third-party component and its licence.
 

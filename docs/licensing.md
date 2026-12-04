@@ -34,7 +34,7 @@ The ketPlus and ketPlus Pro names, the ketPlus mark
 (`mockups/qt/assets/ketplus-mark-v2.png` and every derivative: app icons, lockups,
 installer artwork) and the wordmark lockups are trademarks, all rights reserved.
 They are visible in the public tree but not licensed: not by MPL 2.0, and not by the
-CC BY 4.0 or OFL texts that cover the Két Symbol and the KÉT fonts.
+OFL texts that cover Porto Faifo Symbols, the Terminal icon and the fonts.
 [TRADEMARKS.md](../TRADEMARKS.md) lists the covered files and the permitted uses. A
 distribution of a fork must replace them with its own name and icon.
 
@@ -51,9 +51,10 @@ application.
 | libvterm | `v0.3.3`, commit `9d6d2112335080312ef8c36667fa717ded4f7daf` | Compiled statically | MIT | Include its copyright and license text |
 | miniz | 3.1.2, commit `77d0dce8627735138c51770d1799a1ef48f2117d` | Compiled statically for bounded ZIP theme reads; no executable or network transport | MIT | Ship `miniz-MIT.txt` complete with Lite and Pro |
 | KetPlus Syntax | commit `cb7435c1e9237ee32d3459a58917b0e84b8b6025` | Compiled statically; brings Lexilla as its submodule | MPL 2.0 | Ship the license text; publish source for any modified file |
-| FaifoQt | commit `04b42ccb880e080e11f3df1bb10a3f48f27f7cd9` (Faifo Design 0.4.0 tokens, PR #66) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
+| FaifoQt | commit `4d9b0f1f714f1a6c8a6fc05fc77d0170fdcec099` (Porto Faifo Symbols 1.1.1, PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT | Include the copyright and license text (`Faifo-Design-LICENSE.txt`) |
-| Két Symbol | 0.12.0 SVGs, inside FaifoQt; `core/assets/brand/ketplus-terminal.svg` | Embedded in FaifoQt Qt resources; rendered into the Terminal app icon | CC BY 4.0 | Credit "Két Symbol © 2026 Két Việt, CC BY 4.0" and ship the license text |
+| Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`, the same text as the fonts) |
+| KetPlus Terminal app icon | `core/assets/brand/ketplus-terminal.svg`, Copyright 2026 Két Việt | Rendered into the Terminal app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of KétPlus, KétPlus Terminal and KétPlus Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Faifo Design | 0.4.0 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
 | Sparkle | 2.10.0 release archive pinned by SHA-256 | Unmodified framework in `Contents/Frameworks`, only when `KETPLUS_UPDATE_FEED_URL` is set (ADR 0019) | MIT, plus the bsdiff and other notices in its `LICENSE` | Ship `Sparkle-MIT.txt` complete |
@@ -263,7 +264,6 @@ licenses/
   Porto-Faifo-OFL-1.1.txt
   FaifoQt-MPL-2.0.txt
   Faifo-Design-LICENSE.txt
-  Ket-Symbol-CC-BY-4.0.txt
 THIRD_PARTY_NOTICES.md
 SBOM.spdx.json
 ```

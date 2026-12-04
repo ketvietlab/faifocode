@@ -42,7 +42,7 @@ namespace ketplus {
 namespace {
 const QString ketAtlasPackage = QStringLiteral("ketatlas@0.6.1");
 
-// Két Symbol names for the Atlas library.
+// Symbol names for the Atlas library.
 constexpr auto networkIcon = "network";
 constexpr auto folderIcon = "folder";
 
