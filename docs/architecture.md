@@ -555,6 +555,30 @@ the buttons) in whichever of them shows, so it stays put; View > Hide Sidebar an
 as `sidebar/open`). The compact window and distraction-free mode hide the sidebar without
 a toggle; the compact header then starts after the window buttons.
 
+Each conversation opens as Chat, Editor or Git, as in the mock's `WorkspaceScreen`
+(`MainWindowConversationViews.cpp`). A Git | Editor | Chat switch (the kit's
+`FaifoSegmentedControl` with icons) leads the conversation header at `contentStart`, so the
+inset for the window buttons and the sidebar toggle still applies and switching views never
+moves it; View > Git View, Editor View and Chat View do the same. Chat keeps the transcript on
+the left of `workspaceSplit_` and the content pane beside it. Editor shows the explorer, the
+content tabs (the agent detail pane) and the conversation in a column on the right; Git shows
+the worktree's changes (`GitChangesPanel`), the content tabs with the selected change's diff,
+and the conversation. Both put the header across the window: `AgentWorkspaceView` hands the
+shell a second `QQuickView` on the same QML engine (`createHeaderBar`, the same `agentHost`)
+under the title band, and the header above the transcript hides while
+`AgentWorkspaceView.conversationView` is not `chat`. That bar is only as tall as the header, so
+its menus and tooltips open as `Popup.Window`. The view is kept per conversation (worktree path
+and conversation id) for the session; a new conversation keeps its view when it is numbered.
+The compact window and a remote machine's workspace always show Chat. A file from the
+explorer, Quick search or Source Control opens in the Editor view, Open file in Git goes there
+too, and Git > Source Control and the Changes tab's Open Source Control open the Git view (a
+folder without Git keeps the Source Control screen). Column widths come from
+`ConversationViewLayout`: below a 1600-point window the explorer or change list is 211 points,
+15% narrower; from 1600 it keeps 248 and the conversation beside Editor and Git is 20% wider,
+up to 480. The content keeps at least 280 points: a narrow window drops the explorer first,
+then narrows the conversation to 240. The sidebar's own width at the breakpoint belongs to the
+sidebar.
+
 Worktree and Connections presentation consumes kit buttons, inputs/selects,
 status badges and palette/profile values. The execution picker retains its
 paginated QListWidget model and paints visible rows from treeItemRecipe; search,

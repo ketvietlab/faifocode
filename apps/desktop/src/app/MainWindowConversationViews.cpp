@@ -18,7 +18,10 @@
 #include <QSplitter>
 #include <QTabWidget>
 #include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
 
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -60,10 +63,16 @@ void MainWindow::connectConversationViews() {
         const QString key = conversationViewKey();
         if (key == conversationViewKey_)
             return;
-        // A new conversation is numbered with its first turn and keeps the view it started in.
+        // A new conversation gets its id with its first turn and keeps the view it started in;
+        // choosing another conversation instead leaves the new one listed without an id.
+        const QVariantList conversations = agentWorkspace_->conversations();
+        const bool numbered = std::none_of(
+            conversations.cbegin(), conversations.cend(), [](const QVariant& conversation) {
+                return conversation.toMap().value(QStringLiteral("id")).toString().isEmpty();
+            });
         if (conversationViewKey_.endsWith(QLatin1Char('\n')) &&
             key.startsWith(conversationViewKey_) &&
-            conversationViews_.contains(conversationViewKey_))
+            conversationViews_.contains(conversationViewKey_) && numbered)
             conversationViews_.insert(key, conversationViews_.take(conversationViewKey_));
         conversationViewKey_ = key;
         applyConversationView();

@@ -327,6 +327,15 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   another repository before switching (ADR 0105). Native acceptance and release
   remain deferred.
 
+- Each conversation opens as Chat, Editor or Git, as in the Qt mock: a Git | Editor | Chat
+  switch leads the header (View > Git View, Editor View, Chat View). Editor shows the
+  explorer, the content tabs and the conversation on the right; Git the worktree's changes,
+  the selected change's diff and the conversation; both put the header across the window.
+  Each conversation keeps its view for the session, the compact window shows Chat, and Git >
+  Source Control opens the Git view. Column widths follow the mock's 1600-point breakpoint on
+  the conversation side. The views reuse the explorer and the change list unchanged; their
+  move onto kit widgets (#402) is separate.
+
 - Pro header/composer now compose kit buttons, model-search field, usage ring,
   meters and composer/attachment recipes. The header stays 44 px, with number,
   compact title, status, worktree and Reviewer choice, and no user tags (ADR 0117).
