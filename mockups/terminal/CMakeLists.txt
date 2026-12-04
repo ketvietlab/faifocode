@@ -48,8 +48,8 @@ qt_add_resources(ketplus_terminal_mock terminal_mock_mono
     BASE "${porto_faifo_mono_dir}/TTF"
     FILES "${porto_faifo_mono_dir}/TTF/PortoFaifoMono-Regular.ttf"
 )
-# The app icon from Két Symbol (CC BY 4.0, licence alongside), drawn for KetPlus Terminal and
-# Lampion OS. Credit: "Két Symbol © 2026 Két Việt, CC BY 4.0".
+# The app icon, drawn for KetPlus Terminal and Lampion OS: Copyright 2026 Két Việt, SIL OFL 1.1
+# (licence alongside).
 qt_add_resources(ketplus_terminal_mock terminal_mock_assets
     PREFIX "/"
     BASE assets

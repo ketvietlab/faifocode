@@ -33,7 +33,7 @@ constexpr auto logInIcon = "log-in";
 // Below this width (Medium pixels) the scene goes under the copy and the steps stack.
 constexpr int narrowWidth = 860;
 
-// A Két Symbol glyph in the stylesheet's text colour for its role.
+// A symbol icon in the stylesheet's text colour for its role.
 class GlyphLabel final : public QLabel {
   public:
     GlyphLabel(QByteArray body, const int size, QWidget* parent = nullptr)

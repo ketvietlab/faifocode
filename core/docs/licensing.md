@@ -34,9 +34,10 @@ placing proprietary implementation in CM files.
 | libvterm | `9d6d2112335080312ef8c36667fa717ded4f7daf` (`v0.3.3`) | Compiled statically | MIT |
 | miniz | `77d0dce8627735138c51770d1799a1ef48f2117d` (3.1.2) | Compiled statically into theme input; upstream sources unmodified | MIT; ship `third_party/licenses/miniz-MIT.txt` |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five Sans and two Mono faces embedded in Qt resources | SIL OFL 1.1 |
-| FaifoQt | `04b42ccb880e080e11f3df1bb10a3f48f27f7cd9` | Compiled statically (ADR 0035) | MPL 2.0 |
+| FaifoQt | `4d9b0f1f714f1a6c8a6fc05fc77d0170fdcec099` | Compiled statically (ADR 0035) | MPL 2.0 |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT |
-| Két Symbol | 0.12.0 SVGs, inside FaifoQt; `assets/brand/ketplus-terminal.svg` | Embedded in FaifoQt Qt resources; rendered into the KétPlus Terminal app icon | CC BY 4.0; credit "Két Symbol © 2026 Két Việt, CC BY 4.0" |
+| Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1; ship `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
+| KetPlus Terminal app icon | `assets/brand/ketplus-terminal.svg`, Copyright 2026 Két Việt | Rendered into the KétPlus Terminal app icon | SIL OFL 1.1; keep the SVG's SPDX lines |
 
 The Mermaid configuration in `resources/mermaid` is KétPlus's own: it selects
 themes, look and layout built into Mermaid and copies no third-party data.

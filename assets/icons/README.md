@@ -35,8 +35,8 @@ The Linux desktop entries are `core/assets/linux/ketplus.desktop` and
 into `share/applications` and `share/icons/hicolor`. `core/` keeps its own copies
 because it builds without the Pro directories.
 
-KetPlus Terminal keeps its Két Symbol icon (`core/assets/brand/ketplus-terminal.svg`,
-CC BY 4.0, see `third_party/licenses/Ket-Symbol-CC-BY-4.0.txt`), exported by
+KetPlus Terminal keeps its own icon (`core/assets/brand/ketplus-terminal.svg`,
+SIL OFL 1.1, see `third_party/licenses/Porto-Faifo-OFL-1.1.txt`), exported by
 `core/assets/icons/generate-terminal-icon.sh`.
 
 Bundle identifiers, executable names and settings locations are unchanged; renaming

@@ -55,7 +55,7 @@ ColumnLayout {
         Repeater {
             objectName: "productNavigationRepeater"
             model: [
-                // Két Symbol names, as in the mock's sidebar.
+                // Symbol names, as in the mock's sidebar.
                 { id: "workspace", label: "Agent Workspace", icon: "chats" },
                 { id: "explorer", label: "Files & Editor", icon: "folder" },
                 { id: "source-control", label: "Source Control", icon: "branch" },

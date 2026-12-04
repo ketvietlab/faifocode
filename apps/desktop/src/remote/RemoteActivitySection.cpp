@@ -143,7 +143,7 @@ QLabel* label(const QString& text, const char* role, QWidget* parent = nullptr) 
     return value;
 }
 
-// Draws a Két Symbol in the label's style-sheet colour.
+// Draws a symbol icon in the label's style-sheet colour.
 class GlyphLabel final : public QLabel {
   public:
     GlyphLabel(QByteArray body, QWidget* parent = nullptr)

@@ -627,7 +627,7 @@ Rectangle {
         id: accountMenu
         FaifoMenuItem { text: "Settings"; iconName: "settings"; shortcut: "⌘ ,"; onTriggered: sidebar.window.showScreen("settings") }
         FaifoMenuItem { text: "Account & devices"; iconName: "smartphone"; onTriggered: sidebar.window.showScreen("settings/account") }
-        FaifoMenuItem { text: "Compact window"; iconName: "panel-left"; shortcut: "⇧⌘M"; onTriggered: sidebar.window.setCompact(true) }
+        FaifoMenuItem { text: "Compact window"; iconName: "shrink"; shortcut: "⇧⌘M"; onTriggered: sidebar.window.setCompact(true) }
         FaifoMenuItem { text: "Check for updates"; iconName: "download"; onTriggered: sidebar.window.showScreen("settings/updates") }
         FaifoMenuSeparator {}
         FaifoMenuItem { text: "Sign out"; iconName: "log-out"; onTriggered: sidebar.window.notify("Signed out of the demo account") }

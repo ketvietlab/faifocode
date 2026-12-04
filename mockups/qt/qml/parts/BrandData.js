@@ -34,7 +34,7 @@ var markAssets = [
 ]
 var markSource = "qrc:/qt/qml/KetPlusMock/assets/ketplus-mark-v2.png"
 var rights = "The mark, its derivatives and the lockups are trademarks, all rights reserved; " +
-             "no licence is granted. The CC BY 4.0 text in assets/ covers the Két Symbol only."
+             "no licence is granted."
 
 function asJson() {
     return JSON.stringify({

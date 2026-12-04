@@ -325,7 +325,7 @@ void TerminalWindow::createMenus() {
         message_dialog::information(
             this, QStringLiteral("About KétPlus Terminal"),
             QStringLiteral("KétPlus Terminal %1\n\nA lightweight native terminal for macOS.\n\n"
-                           "Icons: Két Symbol © 2026 Két Việt, CC BY 4.0.")
+                           "Icons: Porto Faifo Symbols, SIL Open Font License 1.1.")
                 .arg(QCoreApplication::applicationVersion()));
     });
 }

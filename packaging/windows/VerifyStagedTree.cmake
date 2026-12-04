@@ -19,8 +19,7 @@ endforeach()
 # files"): an unrelated extra file must not make up for a missing one.
 foreach(license_text OpenSSL-Apache-2.0.txt Qt-LGPL-3.0.txt GPL-3.0.txt
         Qt-Third-Party-Notices.txt Scintilla.txt Lexilla.txt KetPlus-Syntax-MPL-2.0.txt
-        libvterm-MIT.txt Porto-Faifo-OFL-1.1.txt FaifoQt-MPL-2.0.txt Faifo-Design-LICENSE.txt
-        Ket-Symbol-CC-BY-4.0.txt)
+        libvterm-MIT.txt Porto-Faifo-OFL-1.1.txt FaifoQt-MPL-2.0.txt Faifo-Design-LICENSE.txt)
     if(NOT EXISTS "${STAGE}/share/licenses/ketplus/${license_text}")
         message(FATAL_ERROR "Missing license text in the staged tree: ${license_text}")
     endif()

@@ -50,7 +50,7 @@
 namespace ketplus {
 namespace {
 
-// Semantic Két Symbol names used by Connections.
+// Semantic symbol names used by Connections.
 constexpr auto monitorIcon = "monitor";
 constexpr auto phoneIcon = "smartphone";
 constexpr auto unplugIcon = "wifi-off"; // the mock's Revoke access

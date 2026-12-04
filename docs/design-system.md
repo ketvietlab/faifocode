@@ -124,7 +124,7 @@ The transcript remains a virtualized Qt Quick view; macOS uses Metal.
 ## Migration and verification
 
 The application still contains legacy QSS and TypeScale consumers. Product glyph
-renderers now resolve Két Symbols through the kit mapping (optical masters and
+renderers now resolve Porto Faifo Symbols through the kit mapping (optical masters and
 light weight). Agent Workspace uses `FaifoIcon` directly; legacy icon identifiers
 from activity/provider data are converted to symbol names at their consuming boundary.
 Pro links the static Ket QML module/plugin and its resources for offline loading.

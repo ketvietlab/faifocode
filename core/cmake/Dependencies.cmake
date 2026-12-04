@@ -32,13 +32,13 @@ FetchContent_Declare(
     GIT_TAG 9d6d2112335080312ef8c36667fa717ded4f7daf
 )
 
-# Két Design System tokens, Két Symbol icons and Qt Widgets components (ADR 0035). The kit is
+# Faifo Design tokens, Porto Faifo Symbols icons and Qt Widgets components (ADR 0035). The kit is
 # linked statically, so its tests, examples and install rules stay off; an app that needs the QML
 # module sets FAIFOQT_BUILD_QUICK before including core.
 FetchContent_Declare(
     faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG 04b42ccb880e080e11f3df1bb10a3f48f27f7cd9 # faifo-qt: Faifo Design 0.4.0 tokens (#66), Porto Faifo Mono first
+    GIT_TAG 4d9b0f1f714f1a6c8a6fc05fc77d0170fdcec099 # faifo-qt: Porto Faifo Symbols 1.1.1 (#70)
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"

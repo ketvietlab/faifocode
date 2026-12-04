@@ -344,7 +344,7 @@ A concept, not built in the app: several conversations that share one goal. Agen
   go on (`teams/paused`).
 
 Not drawn yet: a team on the phone. faifo-qt has the group header whose name activates instead of
-folding (faifo-qt #47); Két Symbol still needs a team icon (the mock uses `bot`).
+folding (faifo-qt #47); Porto Faifo Symbols still needs a team icon (the mock uses `bot`).
 
 - **Content as a team writes it** (`--state=live`). The page never scrolls sideways. A decision
   whose choices are sentences (any choice over 28 characters) lists them as rows, one choice a
@@ -464,8 +464,8 @@ The supplied KetPlusMark PNG is the approved mark in the sidebar,
 Settings and transcript (`assets/ketplus-mark-v2.png`). Its 64/128 px derivatives
 use explicit `-64` / `-128` names so Qt cannot select a small `@2x` image for the
 1024 px source on Retina displays. The mark, its derivatives and the ketPlus / ketPlus
-Pro lockups are trademarks, all rights reserved; no licence is granted, and the CC BY
-4.0 text in `assets/` covers the Két Symbol only (see [TRADEMARKS.md](../../TRADEMARKS.md)).
+Pro lockups are trademarks, all rights reserved; no licence is granted (see
+[TRADEMARKS.md](../../TRADEMARKS.md)).
 
 The names ketPlus and ketPlus Pro are trademarks and are not licensed.
 
