@@ -24,7 +24,7 @@ UTF-8, syntax lexing, and a native desktop experience without a browser runtime.
 - CMake
 
 Scintilla, Lexilla, and libvterm are fetched automatically at configure time and
-pinned to known revisions. KÉT Sans and KÉT Sans Mono are bundled for the
+pinned to known revisions. Porto Faifo Sans and Porto Faifo Mono are bundled for the
 application chrome and source text.
 
 ## Prerequisites
@@ -79,7 +79,7 @@ The window is drawn by the Két Qt kit (`faifo::Style`, KétPlus profile): docum
 tabs with New tab, Find, Clear scrollback and Restart beside them, Két toasts for
 status messages, and terminal colours from Két DS tokens. It keeps the
 `appearance/theme` preference, and `terminal/fontFamily` overrides the profile's
-monospace family (KÉT Sans Mono when installed, then the platform's).
+monospace family (Porto Faifo Mono when installed, then the platform's).
 
 - `Cmd+T` opens a tab; `Cmd+W` closes the active tab.
 - `Cmd+Shift+[` / `Cmd+Shift+]` or `Ctrl+Shift+Tab` / `Ctrl+Tab` switch tabs.

@@ -10,7 +10,7 @@ var previousName = "ketPlus"
 // The wordmark: the first part in the text colour, the second in the accent.
 var wordmark = {
     parts: ["Faifo", "Code"],
-    font: "KET Sans",
+    font: "Porto Faifo Sans",
     weight: 700,
     letterSpacing: -0.015,  // of the wordmark size
     markScale: 1.45,        // mark height, times the wordmark size

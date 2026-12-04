@@ -2,7 +2,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoTokens.h"
 #include "ui/AboutDialog.h"
-#include "ui/KetFonts.h"
+#include "ui/BundledFonts.h"
 
 #include <QFontInfo>
 #include <QLabel>
@@ -19,7 +19,7 @@ class BrandLockupTest : public QObject {
         Q_INIT_RESOURCE(ketplus_brand_lockup_fonts);
         Q_INIT_RESOURCE(ketplus_brand_lockup_fonts_mono);
         Q_INIT_RESOURCE(ketplus_brand_lockup_mark);
-        QVERIFY(ketplus::registerKetFonts().contains(QStringLiteral("KET Sans")));
+        QVERIFY(ketplus::registerBundledFonts().contains(QStringLiteral("Porto Faifo Sans")));
     }
 
     void geometryFollowsTheApprovedRatios_data() {
@@ -42,7 +42,7 @@ class BrandLockupTest : public QObject {
         QVERIFY(qAbs(lockup.wordRect().left() - lockup.markRect().right() -
                      lockup.markRect().width() * 0.12) < 0.001);
         const QFontInfo info(lockup.wordFont());
-        QCOMPARE(info.family(), QStringLiteral("KET Sans"));
+        QCOMPARE(info.family(), QStringLiteral("Porto Faifo Sans"));
         QCOMPARE(info.weight(), int(QFont::Bold));
         // The badge sits after the wordmark, inside the widget, centred on the x-height.
         const QRectF badge = lockup.badgeRect();

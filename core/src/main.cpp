@@ -1,6 +1,6 @@
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
-#include "ui/KetFonts.h"
+#include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include <QSettings>
 #include <QTemporaryDir>
@@ -46,7 +46,7 @@ int main(int argc, char* argv[]) {
         ketplus::prepareReviewCapture();
     }
 
-    ketplus::registerKetFonts();
+    ketplus::registerBundledFonts();
     ketplus::ThemeManager theme(app);
     ketplus::MainWindow window(theme);
     window.show();

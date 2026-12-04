@@ -36,7 +36,8 @@ namespace {
 // v6: Qt-readable class colours, Két theme, early stylesheets and rounded rectangles.
 // v8: Két Blue theme snapshots from design system 0.1.44 (v7: 12px diagram corners).
 // v11: the mermaid.live look (ELK layout, neo look, redux themes) with mermaid's own corners.
-constexpr auto cacheVersion = "ketplus-mermaid-v11";
+// v12: labels measured and drawn in Porto Faifo Sans.
+constexpr auto cacheVersion = "ketplus-mermaid-v12";
 
 bool isExecutableFile(const QString& path) {
     const QFileInfo file(path);

@@ -3,7 +3,7 @@
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
-#include "ui/KetFonts.h"
+#include "ui/BundledFonts.h"
 #include "ui/theme/ThemeSchemeController.h"
 
 #include "FaifoAppearance.h"
@@ -45,7 +45,7 @@ class TerminalAppTest final : public QObject {
     void interfaceZoomPersistsWithoutChangingTerminalText();
     void showsTheKetPlusName();
     void aboutUsesTheKitDialog();
-    void drawsTheTerminalInKetSansMono();
+    void drawsTheTerminalInPortoFaifoMono();
     void composingTextCoversTheCellsUnderIt();
     void inputMethodsRewriteTheWordBeingTyped();
 };
@@ -250,15 +250,17 @@ void TerminalAppTest::aboutUsesTheKitDialog() {
     QVERIFY2(body.contains(QStringLiteral("Két Symbol")), qPrintable(body));
 }
 
-void TerminalAppTest::drawsTheTerminalInKetSansMono() {
-    // The app registers the embedded KÉT fonts at startup (main.cpp); with no saved family the
-    // terminal uses the profile's monospace, which is KÉT Sans Mono once it is installed.
-    const QStringList families = registerKetFonts();
-    QVERIFY2(families.contains(QStringLiteral("KET Sans")), qPrintable(families.join(u',')));
-    QVERIFY2(families.contains(QStringLiteral("KET Sans Mono")), qPrintable(families.join(u',')));
+void TerminalAppTest::drawsTheTerminalInPortoFaifoMono() {
+    // The app registers the embedded Porto Faifo fonts at startup (main.cpp); with no saved
+    // family the terminal uses the profile's monospace, which is Porto Faifo Mono once installed.
+    const QStringList families = registerBundledFonts();
+    QVERIFY2(families.contains(QStringLiteral("Porto Faifo Sans")),
+             qPrintable(families.join(u',')));
+    QVERIFY2(families.contains(QStringLiteral("Porto Faifo Mono")),
+             qPrintable(families.join(u',')));
     TerminalWindow window(QDir::tempPath());
     QCOMPARE(QFontInfo(window.currentTab()->view()->font()).family(),
-             QStringLiteral("KET Sans Mono"));
+             QStringLiteral("Porto Faifo Mono"));
 }
 
 void TerminalAppTest::composingTextCoversTheCellsUnderIt() {

@@ -6,18 +6,18 @@
   "extends": "builtin-dark",
   "ui": {
     "chrome": {
-      "appBackground": "#1B1F24",
-      "pageBackground": "#1B1F24",
-      "panelBackground": "#1D2228",
-      "panelSubtle": "#171B20",
+      "appBackground": "#181B20",
+      "pageBackground": "#181B20",
+      "panelBackground": "#1E2227",
+      "panelSubtle": "#1A1E23",
       "surfaceRaised": "#23282F",
       "surfaceHover": "#292F37",
       "textMain": "#F2F4F7",
       "textSecondary": "#B4BAC4",
       "textMuted": "#858D99",
-      "textDisabled": "#505862",
-      "border": "#292E34",
-      "borderStrong": "#3A3F44",
+      "textDisabled": "#636B76",
+      "border": "#2A2E33",
+      "borderStrong": "#3B3F43",
       "accent": "#365FD6",
       "accentHover": "#3151C6",
       "accentActive": "#2B46B7",
@@ -30,14 +30,14 @@
       "info": "#9EB5FF"
     },
     "sidebar": {
-      "bg": "#171B20",
+      "bg": "#1A1E23",
       "fg": "#F2F4F7",
-      "border": "#292E34"
+      "border": "#2A2E33"
     },
     "input": {
-      "bg": "#20252C",
+      "bg": "#242930",
       "fg": "#F2F4F7",
-      "border": "#292E34"
+      "border": "#2A2E33"
     },
     "list": {
       "hover": "#292F37",
@@ -50,8 +50,8 @@
     },
     "tab": {
       "activeFg": "#9EB5FF",
-      "activeBg": "#1D2228",
-      "inactiveBg": "#171B20",
+      "activeBg": "#1E2227",
+      "inactiveBg": "#1A1E23",
       "inactiveFg": "#858D99"
     },
     "button": {
@@ -62,13 +62,13 @@
     }
   },
   "editor": {
-    "bg": "#1D2228",
+    "bg": "#1E2227",
     "fg": "#F2F4F7",
     "selection": "#23315D",
     "selectionFg": "#F2F4F7",
     "caret": "#365FD6",
     "lineHighlight": "#202C4B24",
-    "gutterBg": "#171B20",
+    "gutterBg": "#1A1E23",
     "gutterFg": "#858D99"
   },
   "syntax": {
@@ -134,7 +134,7 @@
     }
   },
   "terminal": {
-    "bg": "#171B20",
+    "bg": "#1A1E23",
     "fg": "#F2F4F7",
     "cursor": "#365FD6",
     "selection": "#23315D",
@@ -163,6 +163,6 @@
     "sourceApp": "KetPlus",
     "sourceFile": "faifo-tokens.json",
     "license": "MIT",
-    "sourceVersion": "0.1.44"
+    "sourceVersion": "0.4.0"
   }
 }

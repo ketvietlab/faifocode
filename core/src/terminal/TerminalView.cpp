@@ -180,12 +180,15 @@ void TerminalView::applyTheme(const ThemePalette& palette) {
 void TerminalView::setTypography(const int fontSizePixels, const int lineHeightPixels,
                                  const QString& fontFamily) {
     QFont terminalFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    const QString family = fontFamily.trimmed().isEmpty() ? faifo::Profile::current().monoFamily()
-                                                          : fontFamily.trimmed();
+    QString family = fontFamily.trimmed();
+    // KÉT Sans Mono, the bundled code font of older builds, is no longer shipped: a family saved
+    // under either of its spellings reads as unset.
+    if (family == QStringLiteral("KET Sans Mono") || family == QStringLiteral("KÉT Sans Mono"))
+        family.clear();
+    if (family.isEmpty())
+        family = faifo::Profile::current().monoFamily();
     if (!family.isEmpty() && QFontDatabase::hasFamily(family)) {
         terminalFont = QFont(family);
-        if (family == QStringLiteral("KET Sans Mono"))
-            terminalFont.setWeight(QFont::Medium);
         terminalFont.setStyleHint(QFont::Monospace);
         terminalFont.setFixedPitch(true);
     }

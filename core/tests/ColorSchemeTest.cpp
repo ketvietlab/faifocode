@@ -164,8 +164,9 @@ class ColorSchemeTest : public QObject {
         scheme.ui["list.hover"] = QColor(255, 255, 255, 26);
         QCOMPARE(colorSchemePalette(scheme).interactiveHover, QStringLiteral("#1A1A1A"));
         QCOMPARE(resolveColorScheme(scheme).ui.value("list.hover").alpha(), 26);
+        // Half black over the light base panel, #FAF9F9.
         scheme.ui["chrome.panelBackground"] = QColor(0, 0, 0, 128);
-        QCOMPARE(colorSchemePalette(scheme).panelBackground, QStringLiteral("#7F7F7F"));
+        QCOMPARE(colorSchemePalette(scheme).panelBackground, QStringLiteral("#7D7C7C"));
     }
     void unknownTypedKeysRejectPublication() {
         QTemporaryDir dir;

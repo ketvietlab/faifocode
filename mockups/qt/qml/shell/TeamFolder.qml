@@ -9,7 +9,7 @@ import KetPlusMock
 // its members, and a warning mark says that a decision waits for the user. Inside, the
 // members' conversations: leader, developers, reviewers, along a guide line under the chevron.
 // The kit has no tree row yet (a chevron that folds beside a name that activates): it comes
-// first in ket-qt when the app builds this.
+// first in faifo-qt when the app builds this.
 Column {
     id: folder
     objectName: "team-" + team.id

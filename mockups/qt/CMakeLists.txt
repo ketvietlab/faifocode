@@ -1,5 +1,5 @@
-# KetPlus Qt mock: the interactive design reference for KétPlus Pro, built with the Két Qt kit
-# (ketvietlab/ket-qt). It replaces ketplus.ketatlas (ADR 0033). It is a standalone project and
+# KetPlus Qt mock: the interactive design reference for KétPlus Pro, built with the Faifo Qt kit
+# (ketvietlab/faifo-qt). It replaces ketplus.ketatlas (ADR 0033). It is a standalone project and
 # is not part of the Lite or Pro build.
 cmake_minimum_required(VERSION 3.24)
 project(ketplus_qt_mock VERSION 0.1.0 LANGUAGES CXX)
@@ -20,29 +20,37 @@ include(FetchContent)
 # the image viewer uses the system widget print dialog, as in the app.
 set(FAIFOQT_BUILD_WIDGETS ON CACHE BOOL "" FORCE)
 FetchContent_Declare(faifoqt
-    GIT_REPOSITORY https://github.com/ketvietlab/ket-qt.git
-    GIT_TAG f60adedebf71266b1bbb5b1a63981dea0b091a24 # Same revision as core/cmake/Dependencies.cmake
+    GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
+    GIT_TAG 04b42ccb880e080e11f3df1bb10a3f48f27f7cd9 # Same revision as core/cmake/Dependencies.cmake
 )
 FetchContent_MakeAvailable(faifoqt)
 
-# KÉT Sans 1.1 (SIL OFL 1.1), the official release archive. KÉT Sans Mono 0.10.4 (SIL OFL
-# 1.1) has no public release, so its Medium TTF is committed once under core/assets/fonts with
-# its licence.
-# Only Medium is bundled: every monospace text in the mock (numbers, code, diffs) is Medium.
-set(KETPLUS_MOCK_KET_SANS_ARCHIVE "" CACHE FILEPATH "Local copy of KETSans-1.100.zip")
-if(KETPLUS_MOCK_KET_SANS_ARCHIVE)
-    set(ket_sans_url "${KETPLUS_MOCK_KET_SANS_ARCHIVE}")
-else()
-    set(ket_sans_url
-        "https://github.com/ketvietlab/ket-sans-font/releases/download/v1.1.0/KETSans-1.100.zip")
+# Porto Faifo Sans and Mono 1.1.1 (SIL OFL 1.1), the official release archives, pinned by the
+# same SHA-256 as core/cmake/BundledFonts.cmake.
+set(KETPLUS_MOCK_PORTO_FAIFO_SANS_ARCHIVE "" CACHE FILEPATH "Local copy of PFSans-1.1.1.zip")
+set(KETPLUS_MOCK_PORTO_FAIFO_MONO_ARCHIVE "" CACHE FILEPATH "Local copy of PFMono-1.1.1.zip")
+set(porto_faifo_release "https://github.com/ketvietlab/porto-faifo/releases/download/v1.1.1")
+set(porto_faifo_sans_url "${porto_faifo_release}/PFSans-1.1.1.zip")
+set(porto_faifo_mono_url "${porto_faifo_release}/PFMono-1.1.1.zip")
+if(KETPLUS_MOCK_PORTO_FAIFO_SANS_ARCHIVE)
+    set(porto_faifo_sans_url "${KETPLUS_MOCK_PORTO_FAIFO_SANS_ARCHIVE}")
 endif()
-FetchContent_Declare(ketplus_mock_ket_sans
-    URL "${ket_sans_url}"
-    URL_HASH SHA256=cc977aefc90a67bf6ba392b4845deae6750abbbb29a02097d4a848eedd25e34f
+if(KETPLUS_MOCK_PORTO_FAIFO_MONO_ARCHIVE)
+    set(porto_faifo_mono_url "${KETPLUS_MOCK_PORTO_FAIFO_MONO_ARCHIVE}")
+endif()
+FetchContent_Declare(ketplus_mock_porto_faifo_sans
+    URL "${porto_faifo_sans_url}"
+    URL_HASH SHA256=aae6d9f4f40bede041790cb259427230656ba4dd95177d67e33995c6cd492f0c
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR no-cmake-project
 )
-FetchContent_MakeAvailable(ketplus_mock_ket_sans)
+FetchContent_Declare(ketplus_mock_porto_faifo_mono
+    URL "${porto_faifo_mono_url}"
+    URL_HASH SHA256=053f91d08b5f1f0eb85221ccabdebae6da0b1233c9d2159cadb076b2f184574e
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR no-cmake-project
+)
+FetchContent_MakeAvailable(ketplus_mock_porto_faifo_sans ketplus_mock_porto_faifo_mono)
 
 qt_add_executable(ketplus_qt_mock MACOSX_BUNDLE src/main.cpp src/MockController.h
                   src/MockController.cpp src/MacTitleBar.h)
@@ -79,19 +87,24 @@ qt_add_qml_module(ketplus_qt_mock
               assets/connections/mobile-question-light.png assets/connections/mobile-question-dark.png
 )
 
+set(porto_faifo_sans_ttf "${ketplus_mock_porto_faifo_sans_SOURCE_DIR}/TTF")
+set(porto_faifo_mono_ttf "${ketplus_mock_porto_faifo_mono_SOURCE_DIR}/TTF")
 qt_add_resources(ketplus_qt_mock mock_fonts
     PREFIX "/fonts"
-    BASE "${ketplus_mock_ket_sans_SOURCE_DIR}/TTF"
+    BASE "${porto_faifo_sans_ttf}"
     FILES
-        "${ketplus_mock_ket_sans_SOURCE_DIR}/TTF/KETSans-Light.ttf"
-        "${ketplus_mock_ket_sans_SOURCE_DIR}/TTF/KETSans-Regular.ttf"
-        "${ketplus_mock_ket_sans_SOURCE_DIR}/TTF/KETSans-Medium.ttf"
-        "${ketplus_mock_ket_sans_SOURCE_DIR}/TTF/KETSans-Bold.ttf"
+        "${porto_faifo_sans_ttf}/PortoFaifoSans-Light.ttf"
+        "${porto_faifo_sans_ttf}/PortoFaifoSans-Regular.ttf"
+        "${porto_faifo_sans_ttf}/PortoFaifoSans-Medium.ttf"
+        "${porto_faifo_sans_ttf}/PortoFaifoSans-SemiBold.ttf"
+        "${porto_faifo_sans_ttf}/PortoFaifoSans-Bold.ttf"
 )
 qt_add_resources(ketplus_qt_mock mock_mono
     PREFIX "/fonts"
-    BASE ../../core/assets/fonts
-    FILES ../../core/assets/fonts/KETSansMono-Medium.ttf
+    BASE "${porto_faifo_mono_ttf}"
+    FILES
+        "${porto_faifo_mono_ttf}/PortoFaifoMono-Regular.ttf"
+        "${porto_faifo_mono_ttf}/PortoFaifoMono-Medium.ttf"
 )
 
 # The Mermaid samples' sources, shown by the fixtures and rendered by tools/render_mermaid.py.

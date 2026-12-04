@@ -235,13 +235,13 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&page));
         auto* family = page.findChild<QComboBox*>("editorFontFamily");
         QVERIFY(family);
-        QCOMPARE(family->currentData().toString(), QStringLiteral("KET Sans Mono"));
-        QCOMPARE(family->currentText(), QString::fromUtf8("KÉT Sans Mono"));
-        QCOMPARE(dialog->settings().fontFamily, QStringLiteral("KET Sans Mono"));
+        QCOMPARE(family->currentData().toString(), QStringLiteral("Porto Faifo Mono"));
+        QCOMPARE(family->currentText(), QStringLiteral("Porto Faifo Mono"));
+        QCOMPARE(dialog->settings().fontFamily, QStringLiteral("Porto Faifo Mono"));
         auto* code = page.findChild<ketplus::WorkspacePreview*>("settingsWorkspacePreview");
         QVERIFY(code);
-        QCOMPARE(code->codeFamily(), QStringLiteral("KET Sans Mono"));
-        QCOMPARE(QFontInfo(code->codeFont()).family(), QStringLiteral("KET Sans Mono"));
+        QCOMPARE(code->codeFamily(), QStringLiteral("Porto Faifo Mono"));
+        QCOMPARE(QFontInfo(code->codeFont()).family(), QStringLiteral("Porto Faifo Mono"));
         // The mock's rows: a 200 px select at the end, and the font named in the help line.
         page.resize(1440, 900);
         page.showSection("typography");
@@ -253,8 +253,9 @@ class ClaudeCredentialsSettingsTest : public QObject {
                     page.width() / 2 + 300);
         bool help = false;
         for (auto* label : page.findChildren<QLabel*>())
-            help = help || label->text() ==
-                               QString::fromUtf8("KetPlus uses KÉT Sans throughout the interface.");
+            help = help ||
+                   label->text() ==
+                       QStringLiteral("KetPlus uses Porto Faifo Sans throughout the interface.");
         QVERIFY(help);
     }
     // Account & devices names the account the daemon reports (ADR 0109) and leaves signing

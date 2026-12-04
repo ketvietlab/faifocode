@@ -28,7 +28,7 @@ Interface font size of 13–16 px on Typography. Jay chose the mock on 2026-11-1
   `ThemeManager::interfaceTextPixels()` is the size × zoom. Markdown follows it,
   one pixel larger (ADR 0103), also at the zoom. Kit recipes and QML text keep their
   designed steps and follow the zoom only; a text scale inside the kit would be a
-  ket-qt change.
+  faifo-qt change.
 - `ThemeManager::setInterfaceScale(size, zoom)` applies both at once. It records the
   zoom in `InterfaceZoomMetrics::current()` before changing the application font,
   because surfaces restyle on `ApplicationFontChange`, before the kit's

@@ -1,11 +1,11 @@
-#include "ui/KetFonts.h"
+#include "ui/BundledFonts.h"
 
 #include <QDirIterator>
 #include <QFontDatabase>
 
 namespace ketplus {
 
-QStringList registerKetFonts() {
+QStringList registerBundledFonts() {
     QStringList families;
     QDirIterator fonts(QStringLiteral(":/ketplus/fonts"), {QStringLiteral("*.ttf")}, QDir::Files,
                        QDirIterator::Subdirectories);

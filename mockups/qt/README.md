@@ -1,7 +1,7 @@
 # KétPlus Pro · Qt mock
 
 The interactive design reference for KétPlus Pro, built with the
-[Két Qt kit](https://github.com/ketvietlab/ket-qt) (`Faifo` QML module). It
+[Faifo Qt kit](https://github.com/ketvietlab/faifo-qt) (`Faifo` QML module). It
 replaces `ketplus.ketatlas` ([ADR 0033](../../docs/decisions/0033-qt-design-mock.md)).
 Every value comes from deterministic fixtures in `qml/Fixtures.qml`; nothing
 talks to the daemon, Git, a provider or the network.
@@ -37,8 +37,9 @@ cmake --build build/mock-interactive
 ```
 
 The kit is pinned by commit in `CMakeLists.txt`. Use a local checkout with
-`-DFETCHCONTENT_SOURCE_DIR_FAIFOQT=<path to ket-qt>`, and an offline copy of the
-KÉT Sans archive with `-DKETPLUS_MOCK_KET_SANS_ARCHIVE=<path>/KETSans-1.100.zip`.
+`-DFETCHCONTENT_SOURCE_DIR_FAIFOQT=<path to faifo-qt>`, and offline copies of the
+Porto Faifo archives with `-DKETPLUS_MOCK_PORTO_FAIFO_SANS_ARCHIVE=<path>/PFSans-1.1.1.zip`
+and `-DKETPLUS_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.1.1.zip`.
 
 ## Product screenshot scenes
 
@@ -172,7 +173,7 @@ The Pro window has no title bar on macOS with Qt 6.9 or later (`Qt::ExpandedClie
 The sidebar's top band is 44 points tall, like the conversation header. It holds the window
 buttons on the left (`src/MacTitleBar.mm` centres them in the band and puts them back whenever
 AppKit lays them out again) and the Agent Workspace | Connections switch on the right
-(`qml/shell/DestinationSwitch.qml`, the kit's segmented recipes with icons; ket-qt's
+(`qml/shell/DestinationSwitch.qml`, the kit's segmented recipes with icons; faifo-qt's
 `FaifoSegmentedControl` takes text only). The band and the conversation header stand in for the
 title bar (`qml/parts/TitleBarArea.qml`): dragging their empty space moves the window, and a
 double-click does the System Settings title bar action, Zoom by default, which fills the screen
@@ -334,8 +335,8 @@ A concept, not built in the app: several conversations that share one goal. Agen
 - **Paused**: a team that used its automatic turns says so above its decisions and asks whether to
   go on (`teams/paused`).
 
-Not drawn yet: a team on the phone. ket-qt has the group header whose name activates instead of
-folding (ket-qt #47); Két Symbol still needs a team icon (the mock uses `bot`).
+Not drawn yet: a team on the phone. faifo-qt has the group header whose name activates instead of
+folding (faifo-qt #47); Két Symbol still needs a team icon (the mock uses `bot`).
 
 - **Content as a team writes it** (`--state=live`). The page never scrolls sideways. A decision
   whose choices are sentences (any choice over 28 characters) lists them as rows, one choice a
@@ -381,7 +382,7 @@ or in the source); the email address and the times are made up.
 ## Changing the mock
 
 - Use kit components. When the mock needs one the kit lacks, add it to
-  ket-qt first (Widgets and Quick twins), then bump the pinned commit.
+  faifo-qt first (Widgets and Quick twins), then bump the pinned commit.
 - Colours come from `FaifoTheme.t` tokens; lengths go through
   `FaifoTheme.px(value, FaifoTheme.zoom)` so zoom applies.
 - Keep `--smoke` at zero QML problems.
@@ -421,7 +422,7 @@ A fence that is not one of these samples stays source only.
 ## Sidebar tree (concept)
 
 The repository list is a tree, drawn by mock-local parts until the design is approved; they
-then move into ket-qt (both layers) as a tree row beside `FaifoGroupHeader` and
+then move into faifo-qt (both layers) as a tree row beside `FaifoGroupHeader` and
 `FaifoConversationRow`. Two earlier concepts were dropped: second lines with tag chips (#535),
 and a flat list of labels without icons or guide lines. The tree follows Jay's design idea,
 without its "Teams (n)" level: a team is a branch of its repository, directly.
@@ -476,11 +477,11 @@ its original hue to the interface accent blue (hue 228.7°, the kit's `accent-te
 hue changes, saturation, value and alpha are kept, and all three sizes come from
 the one 1024 px master.
 
-`BrandLockup` owns mark geometry and wordmark spacing. KÉT Sans Bold (700,
-registered by Qt as `KET Sans`) is embedded; smoke checks the resolved family,
+`BrandLockup` owns mark geometry and wordmark spacing. Porto Faifo Sans Bold (700) is
+embedded; smoke checks the resolved family,
 Bold face and weight. `Faifo` follows the main text colour, `Code` the kit's
 `accent-text` token (`#1238DB` light, 7.4:1 on the sidebar `#F7F5F5`; `#9EB5FF`
-dark, 8.65:1 on `#171B20`), with −0.015 em letter spacing. Pro uses KÉT Sans Bold (700) at 0.6×,
+dark, 8.65:1 on `#171B20`), with −0.015 em letter spacing. Pro uses Porto Faifo Sans Bold (700) at 0.6×,
 a transparent rounded frame with a 1.5 px stroke scaled with interface zoom,
 0.35 em horizontal / 0.12 em vertical padding, and a 0.3 em wordmark gap.
 The frame and Pro text use the same token; there is no separate brand colour.

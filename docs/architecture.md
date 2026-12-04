@@ -99,7 +99,7 @@ Qt application shell
   live theme and typography controls as the non-modal, full-page Két settings
   page that both editions show inside the window; the Pro
   `SettingsWorkspacePage` derives from it and adds its own sections, while the hidden public host continues to own preview, validation,
-  reset, and save behavior. Both editions embed KÉT Sans and fall back to the
+  reset, and save behavior. Both editions embed Porto Faifo Sans and fall back to the
   platform UI face. Agent Workspace uses `FaifoTheme.fontFamily`, `FaifoTheme.t` and
   component recipe typography directly; it does not receive a host palette/type
   map. The host exposes only the configured editor mono family for transcript
@@ -571,6 +571,6 @@ ThemeManager delegates canonical selection and snapshot preparation to
 `ThemeSchemeController` in `core/src/ui/theme/`. A revisioned selection store owns
 committed process-wide preferences; temporary previews never write it. User
 schemes are prepared on Qt Concurrent workers and generation-checked before one
-GUI-thread publication through ket-qt runtime color overrides. Consumers retain
+GUI-thread publication through faifo-qt runtime color overrides. Consumers retain
 their existing documents and terminal sessions. See `color-schemes.md` for the
 current API and integration limits.

@@ -267,7 +267,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Sidebar attention | `ketplus_conversation_attention_tests` | background blocking/async questions and confirmations, answer/expiry transitions and spinner lifecycle; fake provider only |
 | Background attention metadata | `ketplus_conversation_attention_daemon_tests` | real local daemon and fake provider: async question updates the inactive row without hydrating its transcript |
 | Desktop zoom | `ketplus_desktop_zoom_tests` | repeated 90/100/110/125% zoom transitions, QWidget and QML geometry, dynamic rows, elision, multi-window appearance, monospace changes and merging with another window's newer settings |
-| Interface font stack | `ketplus_interface_font_tests` | embedded KÉT Sans weights, Vietnamese glyphs, tabular digits, shared QWidget/QML resolver and editor mono |
+| Interface font stack | `ketplus_interface_font_tests` | embedded Porto Faifo Sans weights, Vietnamese glyphs, tabular digits, shared QWidget/QML resolver and editor mono |
 | Streaming presentation | `ketplus_agent_streaming_tests` | delta coalescing, final/stop flush, scope and prepend fencing, scroll/Latest, skill refresh isolation |
 | Transcript viewport | `ketplus_agent_viewport_tests` | offscreen formatting deferral, partial source, source pin while reading, prefix anchors |
 | Daemon activity groups | `ketplus_daemon_activity_groups_tests` | summary privacy, output watermark, evidence barriers, bounded snapshot pages, compaction, restart, fork/delete isolation |
@@ -793,7 +793,7 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
   `ketplus_interface_font_tests::agentThemeUsesKitAndEditorMono` changes the
   shared theme and zoom without a host update and checks the rendered header,
   page colour, profile typography and configured mono font. It runs first in its
-  process so earlier font tests cannot preload KÉT Sans and hide a startup bug.
+  process so earlier font tests cannot preload Porto Faifo Sans and hide a startup bug.
   It also checks code-frame/caret alignment, table header baselines and the brand
   image bounds after zoom changes. `markdownTableAfterCodeKeepsHeaderCells` covers
   Qt Markdown's leading empty cell paragraph and preserves intentionally empty

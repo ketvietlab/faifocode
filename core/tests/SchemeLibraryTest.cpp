@@ -12,7 +12,7 @@
 #include "app/SettingsDialog.h"
 #include "app/theme/SchemeLibraryPanel.h"
 #include "app/theme/SchemeQuickPicker.h"
-#include "ui/KetFonts.h"
+#include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include "ui/theme/ThemeSelection.h"
 #include <QDir>
@@ -42,7 +42,7 @@ class SchemeLibraryTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        registerKetFonts();
+        registerBundledFonts();
     }
     void recognizesReservedNamespacesAndSourceMetadata();
     void selectionSyncKeepsBuiltinsReadOnly();

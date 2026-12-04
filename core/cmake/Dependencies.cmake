@@ -37,8 +37,8 @@ FetchContent_Declare(
 # module sets FAIFOQT_BUILD_QUICK before including core.
 FetchContent_Declare(
     faifoqt
-    GIT_REPOSITORY https://github.com/ketvietlab/ket-qt.git
-    GIT_TAG f60adedebf71266b1bbb5b1a63981dea0b091a24 # ket-qt develop: merged #64 (rename to Faifo)
+    GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
+    GIT_TAG 04b42ccb880e080e11f3df1bb10a3f48f27f7cd9 # faifo-qt: Faifo Design 0.4.0 tokens (#66), Porto Faifo Mono first
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"

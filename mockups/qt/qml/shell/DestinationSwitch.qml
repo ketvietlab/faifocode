@@ -5,7 +5,7 @@ import Faifo
 
 // The sidebar's Agent Workspace | Connections switch: a segmented control of icons, drawn with
 // the kit's segmented and segment recipes. The kit's FaifoSegmentedControl takes text only; an
-// icon variant belongs in ket-qt before the app uses this.
+// icon variant belongs in faifo-qt before the app uses this.
 Basic.Control {
     id: control
 
@@ -61,6 +61,7 @@ Basic.Control {
                     shadowX: segment.recipe.shadowX
                     shadowY: segment.recipe.shadowY
                     shadowBlur: segment.recipe.shadowBlur
+                    shadowSpread: segment.recipe.shadowSpread
                     shadowColor: segment.recipe.shadowColor
                 }
 

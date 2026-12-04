@@ -64,7 +64,7 @@ int main(int argc, char* argv[]) {
     parser.addOptions({dark, light, zoom, cwd, demo, find, screenshot});
     parser.process(application);
 
-    // Register KÉT Sans and KÉT Sans Mono before the kit reads its font families.
+    // Register Porto Faifo Sans and Mono before the kit reads its font families.
     QDirIterator fonts(QStringLiteral(":/fonts"), {QStringLiteral("*.ttf")}, QDir::Files);
     while (fonts.hasNext())
         if (QFontDatabase::addApplicationFont(fonts.next()) < 0)

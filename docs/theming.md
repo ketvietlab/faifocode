@@ -36,7 +36,7 @@ Preserve these consumers while migrating them; do not replace the editor or
 recreate the chat view as part of theme support.
 
 Imported themes reach Két Widgets and QML through the generic runtime color
-API merged in ket-qt #57. Geometry, profile metrics and zoom stay outside that
+API merged in faifo-qt #57. Geometry, profile metrics and zoom stay outside that
 color override. The canonical adapter maps existing kit tokens; recipe roles
 without a distinct token retain their shared semantics. See
 [color-schemes.md](color-schemes.md) for the implemented API and limits, and

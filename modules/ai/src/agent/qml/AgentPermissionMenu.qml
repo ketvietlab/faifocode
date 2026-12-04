@@ -39,6 +39,7 @@ Basic.Popup {
             shadowX: permissionMenu.recipe.shadowX
             shadowY: permissionMenu.recipe.shadowY
             shadowBlur: permissionMenu.recipe.shadowBlur
+            shadowSpread: permissionMenu.recipe.shadowSpread
             shadowColor: permissionMenu.recipe.shadowColor
         }
         Rectangle {

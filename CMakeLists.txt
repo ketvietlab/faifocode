@@ -144,7 +144,7 @@ if(KETPLUS_BUILD_DESKTOP)
     set(KETPLUS_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
     add_subdirectory(core EXCLUDE_FROM_ALL)
 
-    # Private chrome typography (KET Sans, then platform fallbacks). Defined before modules/ai
+    # Private chrome typography (Porto Faifo Sans, then platform fallbacks). Defined before modules/ai
     # so Agent Workspace and the desktop shell resolve one family.
     add_library(ketplus_typography STATIC
         apps/desktop/src/ui/InterfaceFont.cpp
@@ -159,8 +159,8 @@ if(KETPLUS_BUILD_DESKTOP)
         "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/apps/desktop/src>"
     )
     ketplus_enable_warnings(ketplus_typography)
-    # KÉT Sans and KÉT Sans Mono from core (core/cmake/KetFonts.cmake); InterfaceFont loads them.
-    ketplus_cm_add_ket_fonts(ketplus_typography ketplus_ui_fonts)
+    # Porto Faifo Sans and Mono from core (core/cmake/BundledFonts.cmake); InterfaceFont loads them.
+    ketplus_cm_add_bundled_fonts(ketplus_typography ketplus_ui_fonts)
 
     add_subdirectory(modules/ai)
     add_subdirectory(modules/atlas)

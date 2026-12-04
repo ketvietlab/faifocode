@@ -294,7 +294,7 @@ void TerminalMockWindow::applyTheme() {
     }
 }
 
-// KÉT Sans Mono from the profile; only its Medium face is bundled, so that is the one drawn.
+// Porto Faifo Mono from the profile; only its Regular face is bundled.
 void TerminalMockWindow::applyTypography(ketplus::TerminalTab* tab) const {
     tab->setTypography(fontSizePixels_, lineHeightPixels_, faifo::Profile::current().monoFamily());
 }

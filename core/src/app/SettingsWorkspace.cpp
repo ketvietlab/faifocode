@@ -271,7 +271,7 @@ QWidget* SettingsWorkspace::createAppearance() {
 
     addSubheading(layout, tr("Workspace preview"), appearance);
     auto* preview = new WorkspacePreview(appearance);
-    // The code reads in the editor font, KÉT Sans Mono by default, as it will in the editor.
+    // The code reads in the editor font, Porto Faifo Mono by default, as it will in the editor.
     const auto showEditorFont = [preview, dialog = dialog_] {
         preview->setCodeFamily(dialog->settings().fontFamily);
     };

@@ -1,0 +1,44 @@
+# 0134: Ship Porto Faifo as the interface and code font
+
+Status: accepted
+Date: 2026-12-04
+
+## Context
+
+The kit takes its tokens from Faifo Design 0.4.0 (faifo-qt decision 0006). Its
+`font-sans` names Porto Faifo Sans and its `font-mono` Porto Faifo Mono, and KÉT Sans is
+no longer in either stack. KetPlus embedded KÉT Sans 1.1 for the interface and KÉT Sans
+Mono 0.10.4 Medium for code. With the new tokens, QML kit text would fall back to Inter or
+the platform font while the widget chrome stayed in KÉT Sans.
+
+Porto Faifo (`ketvietlab/porto-faifo`) publishes Sans and Mono releases under SIL OFL 1.1
+with full Vietnamese coverage and no Reserved Font Name.
+
+## Decision
+
+- Every edition embeds Porto Faifo Sans 1.1.1 (Light, Regular, Medium, SemiBold, Bold) and
+  Porto Faifo Mono 1.1.1 (Regular, Medium) from the official release archives, pinned by
+  SHA-256 in `core/cmake/BundledFonts.cmake`. KÉT Sans and KÉT Sans Mono are no longer
+  shipped, and `core/assets/fonts` is removed.
+- Porto Faifo Sans is the interface face for widgets, QML and the drawn wordmark
+  (`BrandLockup`). Porto Faifo Mono is the default editor, diff and terminal face, drawn at
+  its Regular weight. The kit's KetPlus profile names it first (faifo-qt).
+- A saved editor family of KÉT Sans Mono, under either spelling, becomes Porto Faifo Mono.
+  A saved terminal family of KÉT Sans Mono reads as unset, so the profile's monospace is used.
+- The approved raster lockups, app icons and DMG background keep their KÉT Sans artwork
+  until they are redrawn; `assets/icons/generate-app-icons.sh` still fetches KÉT Sans for
+  that.
+
+## Consequences
+
+The interface and code type change in every edition, and an existing KÉT Sans Mono user
+sees Porto Faifo Mono after the update. Release notices ship `Porto-Faifo-OFL-1.1.txt`
+instead of the two KÉT licences.
+
+## Alternatives considered
+
+- Keep KÉT Sans and put it back in front of the kit's stacks through the KetPlus profile.
+  The kit would then differ from Faifo Design in KetPlus alone, and the FaifoCode wordmark
+  would stay in the previous brand's face.
+- Ship both families. It doubles the font resources and leaves two faces competing for the
+  same roles.

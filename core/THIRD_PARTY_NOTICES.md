@@ -14,10 +14,9 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | KetPlus Syntax | `cb7435c1e9237ee32d3459a58917b0e84b8b6025` — https://github.com/ketvietlab/ketplus-syntax | `third_party/licenses/KetPlus-Syntax-MPL-2.0.txt` |
 | libvterm | `v0.3.3` | `third_party/licenses/libvterm-MIT.txt` |
 | miniz | 3.1.2 (`77d0dce8627735138c51770d1799a1ef48f2117d`) — https://github.com/richgel999/miniz | `third_party/licenses/miniz-MIT.txt` |
-| KÉT Sans | 1.1.0 | `third_party/licenses/KET-Sans-OFL-1.1.txt` |
-| KÉT Sans Mono | 0.10.4 Medium | `third_party/licenses/KET-Sans-Mono-OFL-1.1.txt` |
-| FaifoQt | `d47638214f80695524cd2724996674da7afdbb6a` — https://github.com/ketvietlab/ket-qt | `third_party/licenses/FaifoQt-MPL-2.0.txt` |
-| Két Design System tokens (in FaifoQt) | 0.1.44 | `third_party/licenses/Ket-Design-System-MIT.txt` |
+| Porto Faifo Sans and Porto Faifo Mono | 1.1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
+| FaifoQt | `04b42ccb880e080e11f3df1bb10a3f48f27f7cd9` — https://github.com/ketvietlab/faifo-qt | `third_party/licenses/FaifoQt-MPL-2.0.txt` |
+| Faifo Design tokens (in FaifoQt) | 0.4.0 | `third_party/licenses/Faifo-Design-LICENSE.txt` |
 | Két Symbol (in FaifoQt and the Terminal app icon) | 0.12.0 — Két Symbol © 2026 Két Việt, CC BY 4.0 | `third_party/licenses/Ket-Symbol-CC-BY-4.0.txt` |
 
 Qt is expected to be dynamically linked under LGPL 3.0 for open-source release

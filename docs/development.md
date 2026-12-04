@@ -226,14 +226,14 @@ side with `KetPlusMock --screen=connections`.
 
 ## Developer packages
 
-KétPlus, KétPlus Terminal and KétPlus Pro embed KÉT Sans 1.1 from the official
-`KETSans-1.100.zip` release, verified by SHA-256 in `core/cmake/KetFonts.cmake`, and
-KÉT Sans Mono 0.10.4 Medium from `core/assets/fonts` (no public release yet). Both are
-SIL OFL 1.1. Configure downloads the archive once; offline builds can set
-`-DKETPLUS_KET_SANS_ARCHIVE=/path/to/KETSans-1.100.zip` (the same hash is required).
-The fonts are compiled into Qt resources and registered at startup; their licences
-ship with the application notices. KÉT Sans is the interface default and KÉT Sans
-Mono Medium the code default in every edition.
+KétPlus, KétPlus Terminal and KétPlus Pro embed Porto Faifo Sans and Porto Faifo Mono
+1.1.1 from the official `PFSans-1.1.1.zip` and `PFMono-1.1.1.zip` releases, verified by
+SHA-256 in `core/cmake/BundledFonts.cmake`. Both are SIL OFL 1.1. Configure downloads the
+archives once; offline builds can set `-DKETPLUS_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.1.zip`
+and `-DKETPLUS_PORTO_FAIFO_MONO_ARCHIVE=/path/to/PFMono-1.1.1.zip` (the same hashes are
+required). The fonts are compiled into Qt resources and registered at startup; their licence
+ships with the application notices. Porto Faifo Sans is the interface default and Porto
+Faifo Mono the code default in every edition.
 
 The macOS package contains one `KetPlus.app`; its per-user daemon is embedded at
 `Contents/Helpers/ketplus_daemon`. Codex CLI and Cursor CLI remain external

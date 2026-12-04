@@ -28,7 +28,7 @@
     "gitGraph",
     "journey"
   ],
-  "fontFamily": "\"KÉT Sans\", \"Inter\", ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+  "fontFamily": "\"Porto Faifo Sans\", \"Inter\", ui-sans-serif, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
   "flowchart": {
     "htmlLabels": false,
     "useMaxWidth": false

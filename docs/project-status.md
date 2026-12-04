@@ -8,7 +8,7 @@ This is implementation evidence, not native acceptance or release completion.
 
 The Lite model layer adds recipe-based Explorer/Git rows, Git decorations, inline file/folder creation, stage/unstage and commit-staged actions, and independent embedded terminal tabs. Markdown headings/code use the kit recipe and bundled mono preference; new preview defaults are 15/26 px while saved overrides remain intact. Git action failures stay visible and preserve the commit message. These changes are part of the unreviewed UI stack, not a released acceptance claim.
 
-The UI stack now composes shared pane headers, find controls, Quick Open, Markdown mode switching, Settings controls and core confirmation dialogs from ket-qt. Quick Open retains fuzzy ranking and keyboard paging; Settings applies every change as it is made, with Restore defaults and extension pages (ADR 0103). Core synchronous document commands use a kit Dialog adapter that returns the existing explicit choices; dismissing it returns Cancel. The broader UI migration and later native acceptance remain open.
+The UI stack now composes shared pane headers, find controls, Quick Open, Markdown mode switching, Settings controls and core confirmation dialogs from faifo-qt. Quick Open retains fuzzy ranking and keyboard paging; Settings applies every change as it is made, with Restore defaults and extension pages (ADR 0103). Core synchronous document commands use a kit Dialog adapter that returns the existing explicit choices; dismissing it returns Cancel. The broader UI migration and later native acceptance remain open.
 
 This file distinguishes current code from target architecture. Update it when a
 milestone changes state.
@@ -332,7 +332,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   behavior and a caret-aligned placeholder. This is implementation work in the
   unreviewed UI stack; automatic reviewer assignment is not provided by this layer.
 
-- Pro sidebar uses kit navigation, the mock's tree (#537) built from the ket-qt sidebar
+- Pro sidebar uses kit navigation, the mock's tree (#537) built from the faifo-qt sidebar
   tree parts: a repository is the root, its teams branch directly under it, "Conversations
   (n)" labels the rest where the repository has teams, every conversation is one line
   (the state's mark, title and #number; role, state, origin and worktree in the hint),
@@ -367,9 +367,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   both open at for the rest of the session; it is not saved across launches. The row columns
   come from the kit's recipes (`core/src/workspace/TreeRowColumns.h`).
 
-- Két UI stack: Lite and Pro use KÉT Sans as the primary interface face, with
-  Inter/platform fallback; fresh editor settings use KÉT Sans Mono Medium at
-  14 px without rewriting saved choices. Interface zoom (90–125%) is a setting
+- Két UI stack: Lite and Pro use Porto Faifo Sans as the primary interface face, with
+  Inter/platform fallback; fresh editor settings use Porto Faifo Mono at
+  14 px, and a saved KÉT Sans Mono choice moves to it. Interface zoom (90–125%) is a setting
   apart from the interface font size (13–16 px) and is published to the
   kit's Appearance (ADR 0104), terminal initial colours resolve tokens, and Mermaid theme
   resources resolve token placeholders at rendering time. Overall UI acceptance
@@ -694,13 +694,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Claude transcript instead of reusing an older project-folder copy. Cursor remains
   gated. Installed-device acceptance requires the updated daemon.
 
-- Private desktop chrome and Agent Workspace UI use embedded KÉT Sans 1.1
-  hinted TTF faces (Light/Regular/Medium/Bold), with the existing platform fallback
-  stack and unchanged editor/code monospace settings; KÉT Sans Mono 0.10.4 Medium
-  is embedded and registered beside it. Both are SIL OFL 1.1. Core's
-  `ketplus_cm_add_ket_fonts()` (`core/cmake/KetFonts.cmake`) pins the official
-  KÉT Sans archive by SHA-256; font files stay in compiled resources and their
-  licenses ship with application notices. CM's defaults are unchanged.
+- Private desktop chrome and Agent Workspace UI use embedded Porto Faifo Sans 1.1.1
+  TTF faces (Light/Regular/Medium/SemiBold/Bold), with the existing platform fallback
+  stack; Porto Faifo Mono 1.1.1 (Regular/Medium) is embedded and registered beside it
+  for code and the terminal. Both are SIL OFL 1.1. Core's
+  `ketplus_cm_add_bundled_fonts()` (`core/cmake/BundledFonts.cmake`) pins the official
+  release archives by SHA-256; font files stay in compiled resources and their
+  licence ships with application notices.
 
 - Desktop compaction status reconciles daemon live events with retained transcript windows.
   Returning after an inactive completion clears the compacting overlay; restoring an
@@ -1111,7 +1111,7 @@ warning. It is a standalone CMake project, not part of the Lite or Pro build.
 
 KetPlus Terminal has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
 It compiles the shipped terminal from `core/src`, runs a real shell, and draws
-the window, colours and KÉT Sans Mono type from the Két Qt kit.
+the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `ketplus_ui`
 and requires Qt 6.8 (ADR 0035). KetPlus Terminal's window is the first shipped UI

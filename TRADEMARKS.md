@@ -32,9 +32,12 @@ reviewers can see the product as shipped. Publishing them grants no licence:
 These are separate works with their own licences, and the trademark notice above does not
 change them:
 
-- **KÉT Sans** and **KÉT Sans Mono** fonts: SIL Open Font License 1.1, with the Reserved
-  Font Names "KÉT" and "KET". The wordmark lockups are set in KÉT Sans; the font licence
-  covers the font, not the lockups.
+- **Porto Faifo Sans** and **Porto Faifo Mono** fonts: SIL Open Font License 1.1. The
+  application draws its wordmark in Porto Faifo Sans; the font licence covers the font, not
+  the lockups.
+- **KÉT Sans** font: SIL Open Font License 1.1, with the Reserved Font Names "KÉT" and "KET".
+  The approved raster lockups and app icons are set in KÉT Sans; the font licence covers the
+  font, not the lockups.
 - **Két Symbol** icons, including the KetPlus Terminal icon drawing: CC BY 4.0, credited
   "Két Symbol © 2026 Két Việt, CC BY 4.0". The Két, Két Symbol, Lampion and Két Việt names are
   not licensed by it.
