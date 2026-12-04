@@ -3,13 +3,13 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ketplus-lockup-dark.png">
-    <img src="assets/brand/ketplus-lockup-light.png" alt="ketPlus" height="72">
+    <img src="assets/brand/ketplus-lockup-light.png" alt="FaifoCode" height="72">
   </picture>
 </p>
 
 `core/` is the fast, lightweight, cross-platform editor shared by both editions
-(ADR 0029). Built alone it is **KétPlus**, the Lite edition and the default
-editor on Lampion; KétPlus Pro adds its own modules on top. It was released as
+(ADR 0029). Built alone it is **FaifoCode** (formerly KétPlus), the Lite edition and the default
+editor on Lampion; FaifoCode Pro adds its own modules on top. It was released as
 KetPlus CM until version 0.3.6.
 
 The first milestone deliberately stays small: reliable file editing, tabs,

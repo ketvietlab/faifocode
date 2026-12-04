@@ -527,7 +527,7 @@ class LiteWindowTest final : public QObject {
         for (auto* item : row->findChildren<faifo::StatusItem*>())
             items.append(item->text());
         QVERIFY(items.contains(QStringLiteral("Ln 1, Col 1")));
-        QVERIFY(!items.contains(QStringLiteral("ketPlus")));
+        QVERIFY(!items.contains(QStringLiteral("FaifoCode")));
         QStringList buttons;
         for (auto* button : row->findChildren<QAbstractButton*>())
             if (button->isVisibleTo(row))

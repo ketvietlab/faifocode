@@ -343,7 +343,7 @@ void LinuxMachinesSectionTest::sshFailuresAreActionable() {
     const QList<std::pair<Error, QString>> failures{
         {Error::HostKeyMismatch, QStringLiteral("does not match the one in known_hosts")},
         {Error::AuthenticationFailed, QStringLiteral("ssh-add")},
-        {Error::DaemonNotInstalled, QStringLiteral("ketPlus daemon is not installed on")},
+        {Error::DaemonNotInstalled, QStringLiteral("FaifoCode daemon is not installed on")},
         {Error::Other, QStringLiteral("Connection timed out")},
     };
     for (const auto& [error, phrase] : failures) {

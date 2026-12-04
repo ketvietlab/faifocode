@@ -286,9 +286,9 @@ class SettingsRunnersPageTest final : public QObject {
         QTest::newRow("entitlement")
             << "entitlement_required" << "" << signedIn << "Runners are not included";
         QTest::newRow("old daemon")
-            << "unknown_operation" << "" << signedIn << "Update KetPlus to use runners";
+            << "unknown_operation" << "" << signedIn << "Update FaifoCode to use runners";
         QTest::newRow("no daemon")
-            << "" << "Connection refused" << signedIn << "KetPlus Daemon is not running";
+            << "" << "Connection refused" << signedIn << "FaifoCode Daemon is not running";
         QTest::newRow("network") << "network" << "" << signedIn << "Cannot reach KetPlus Relay";
     }
     void unavailableCasesHaveTheirOwnWords() {

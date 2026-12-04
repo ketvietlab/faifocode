@@ -17,6 +17,12 @@ constexpr qreal badgeGapScale = 0.3; // wordmark → badge gap / wordmark pixel 
 constexpr qreal badgeTextScale = 0.6;
 constexpr qreal letterSpacingScale = -0.015;
 
+// The wordmark: the first part in the text colour, the second in the accent-text token.
+const QString wordmarkLead = QStringLiteral("Faifo");
+const QString wordmarkAccent = QStringLiteral("Code");
+
+QString wordmark() { return wordmarkLead + wordmarkAccent; }
+
 QFont wordmarkFont(qreal pixelSize) {
     QFont font(QStringLiteral("Porto Faifo Sans"));
     font.setWeight(QFont::Bold);
@@ -39,7 +45,7 @@ BrandLockup::BrandLockup(const Edition edition, QWidget* parent)
 }
 
 QString BrandLockup::productName() const {
-    return edition_ == Edition::Pro ? QStringLiteral("ketPlus Pro") : QStringLiteral("ketPlus");
+    return edition_ == Edition::Pro ? QStringLiteral("FaifoCode Pro") : QStringLiteral("FaifoCode");
 }
 
 void BrandLockup::setWordSize(const qreal logicalPixels) {
@@ -90,7 +96,7 @@ QSizeF BrandLockup::badgeSize() const {
 QSizeF BrandLockup::contentSize() const {
     const QFontMetricsF word(wordFont());
     const qreal width =
-        markSize() * (1 + gapScale) + word.horizontalAdvance(QStringLiteral("ketPlus")) +
+        markSize() * (1 + gapScale) + word.horizontalAdvance(wordmark()) +
         (edition_ == Edition::Pro ? scaledWordSize() * badgeGapScale + badgeSize().width() : 0);
     const qreal height = qMax(qMax(markSize(), word.height()), badgeSize().height());
     return {width, height};
@@ -109,7 +115,7 @@ QRectF BrandLockup::wordRect() const {
     const QFontMetricsF word(wordFont());
     const qreal wordHeight = word.height();
     return {markSize() * (1 + gapScale), (height() - wordHeight) / 2,
-            word.horizontalAdvance(QStringLiteral("ketPlus")), wordHeight};
+            word.horizontalAdvance(wordmark()), wordHeight};
 }
 
 QRectF BrandLockup::badgeRect() const {
@@ -137,11 +143,10 @@ void BrandLockup::paintEvent(QPaintEvent*) {
     const qreal baseline = word.top() + metrics.ascent();
     painter.setFont(font);
     painter.setPen(textColor());
-    const QString ket = QStringLiteral("ket");
-    painter.drawText(QPointF(word.left(), baseline), ket);
+    painter.drawText(QPointF(word.left(), baseline), wordmarkLead);
     painter.setPen(brandColor());
-    painter.drawText(QPointF(word.left() + metrics.horizontalAdvance(ket), baseline),
-                     QStringLiteral("Plus"));
+    painter.drawText(QPointF(word.left() + metrics.horizontalAdvance(wordmarkLead), baseline),
+                     wordmarkAccent);
 
     if (edition_ != Edition::Pro)
         return;

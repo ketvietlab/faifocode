@@ -95,7 +95,7 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
     deniedApps_->setAccessibleName(tr("Blocked app bundle IDs"));
     layout->addWidget(settings_rows::field(
         tr("Blocked app bundle IDs"),
-        tr("Bundle IDs separated by commas. KetPlus, Keychain Access and password managers are "
+        tr("Bundle IDs separated by commas. FaifoCode, Keychain Access and password managers are "
            "always blocked. Terminals and IDEs accept clicks only, and browsers other than Safari "
            "are view-only."),
         deniedApps_, this));
@@ -105,7 +105,7 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
 
     section(tr("Safety"));
     layout->addWidget(textLabel(
-        tr("Screenshots show only the apps you approved; other apps and KetPlus stay hidden. "
+        tr("Screenshots show only the apps you approved; other apps and FaifoCode stay hidden. "
            "Agents work in the background without taking your pointer. Press Stop on the banner, "
            "or Esc in an approved app, to stop: the agent loses its approvals and must ask again. "
            "Turns started from your phone cannot control this Mac."),
@@ -114,7 +114,7 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
     section(tr("macOS permissions"));
     layout->addWidget(textLabel(
         tr("KetPlus Computer asks for Screen Recording and Accessibility the first time an agent "
-           "needs them. Grant both to KetPlus Computer, not to KetPlus."),
+           "needs them. Grant both to KetPlus Computer, not to FaifoCode."),
         QStringLiteral("settingsWorkspaceHelp"), this));
     layout->addSpacing(14);
     auto* privacy =
@@ -155,7 +155,7 @@ void SettingsComputerPage::saveEnabled(const bool enabled) {
     auto settings = computer_tools::loadSettings(settingsPath_);
     settings.enabled = enabled;
     const bool saved = computer_tools::saveSettings(settings, settingsPath_);
-    error_->setText(saved ? QString() : tr("KetPlus could not save this setting."));
+    error_->setText(saved ? QString() : tr("FaifoCode could not save this setting."));
     error_->setVisible(!saved);
     if (!saved) {
         const QSignalBlocker block(enabled_);
@@ -170,7 +170,7 @@ void SettingsComputerPage::saveDeniedApps() {
         return;
     settings.deniedApps = ids;
     const bool saved = computer_tools::saveSettings(settings, settingsPath_);
-    error_->setText(saved ? QString() : tr("KetPlus could not save the blocked apps."));
+    error_->setText(saved ? QString() : tr("FaifoCode could not save the blocked apps."));
     error_->setVisible(!saved);
     if (saved)
         deniedApps_->setText(ids.join(QStringLiteral(", ")));
@@ -181,7 +181,7 @@ void SettingsComputerPage::saveDisplay(const int index) {
     const QString previous = settings.display;
     settings.display = display_->itemData(index).toString();
     const bool saved = computer_tools::saveSettings(settings, settingsPath_);
-    error_->setText(saved ? QString() : tr("KetPlus could not save the work display."));
+    error_->setText(saved ? QString() : tr("FaifoCode could not save the work display."));
     error_->setVisible(!saved);
     if (!saved) {
         const QSignalBlocker block(display_);

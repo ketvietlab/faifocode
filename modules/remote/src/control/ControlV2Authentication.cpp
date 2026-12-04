@@ -344,7 +344,7 @@ void ControlV2Client::claimPairing(const QString& ticketId, const QString& secre
     // host's keys (#88).
     if (host.value("machineId").toString().isEmpty() || host.value("keyVersion").toInt() < 1 ||
         daemon::CloudCrypto::fromBase64Url(host.value("fingerprint").toString()).size() != 32) {
-        done({}, "This pairing code does not identify its host. Update KetPlus on the host and "
+        done({}, "This pairing code does not identify its host. Update FaifoCode on the host and "
                  "create a new code.");
         return;
     }

@@ -83,7 +83,7 @@ SshPage makeSshPage(QWidget* parent) {
     ssh.host->setPlaceholderText(QStringLiteral("build-node-02 or user@host:22"));
     auto* row =
         new faifo::FieldRow(tr("Host"), ssh.host,
-                            tr("A host from ~/.ssh/config or user@host[:port]. ketPlus uses "
+                            tr("A host from ~/.ssh/config or user@host[:port]. FaifoCode uses "
                                "your SSH keys, agent and known_hosts and never asks for a "
                                "password."),
                             ssh.page);
@@ -367,7 +367,7 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
         }
         resetSsh();
         showFeedback(ssh.feedback,
-                     tr("Host key rejected. ketPlus did not connect to %1.").arg(host), true);
+                     tr("Host key rejected. FaifoCode did not connect to %1.").arg(host), true);
     };
     QObject::connect(ssh.accept, &QAbstractButton::clicked, dialog, [decide] { decide(true); });
     QObject::connect(ssh.reject, &QAbstractButton::clicked, dialog, [decide] { decide(false); });

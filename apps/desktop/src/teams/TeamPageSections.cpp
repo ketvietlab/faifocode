@@ -280,7 +280,7 @@ void TeamPage::buildUpdates() {
         auto* text = new Text(update.value(QStringLiteral("text")).toString(), row);
         text->setObjectName(QStringLiteral("teamUpdate"));
         const QString actor = update.value(QStringLiteral("actor")).toString();
-        QStringList from{actor == QStringLiteral("daemon") ? tr("ketPlus")
+        QStringList from{actor == QStringLiteral("daemon") ? tr("FaifoCode")
                          : actor == QStringLiteral("user") ? tr("You")
                                                            : memberName(team, actor)};
         if (const QString task = update.value(QStringLiteral("task_id")).toString();

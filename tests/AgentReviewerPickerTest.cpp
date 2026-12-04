@@ -98,7 +98,7 @@ void AgentWorkspaceViewTest::reviewerPickerFollowsTheActiveConversation() {
     QVERIFY(full.value("enabled").toBool());
     QCOMPARE(
         full.value("reason").toString(),
-        QStringLiteral("Reviews with Full access; KetPlus checks the branch after each review."));
+        QStringLiteral("Reviews with Full access; FaifoCode checks the branch after each review."));
 
     auto* header = findVisualItem(root, "agentWorkspaceHeader");
     QVERIFY(header);

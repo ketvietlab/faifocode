@@ -39,9 +39,9 @@ QString unavailableTitle(const Unavailable unavailable) {
     case Unavailable::NoEntitlement:
         return tr("Runners are not included");
     case Unavailable::DaemonUnsupported:
-        return tr("Update KetPlus to use runners");
+        return tr("Update FaifoCode to use runners");
     case Unavailable::DaemonUnreachable:
-        return tr("KetPlus Daemon is not running");
+        return tr("FaifoCode Daemon is not running");
     case Unavailable::Network:
         return tr("Cannot reach KetPlus Relay");
     case Unavailable::None:
@@ -61,10 +61,10 @@ QString unavailableMessage(const Unavailable unavailable) {
     case Unavailable::NoEntitlement:
         return tr("Your KetPlus account does not include runners.");
     case Unavailable::DaemonUnsupported:
-        return tr("The KetPlus Daemon on this computer has no runner support. Update KetPlus, "
+        return tr("The FaifoCode Daemon on this computer has no runner support. Update FaifoCode, "
                   "then refresh.");
     case Unavailable::DaemonUnreachable:
-        return tr("Runners are managed through the KetPlus Daemon. Start KetPlus again, then "
+        return tr("Runners are managed through the FaifoCode Daemon. Start FaifoCode again, then "
                   "refresh.");
     case Unavailable::Network:
         return tr("Check the network connection, then refresh.");
@@ -97,7 +97,7 @@ QString relationWarning(const Relation relation) {
         return tr("KetPlus Relay pairs this runner with this computer, but this computer does "
                   "not hold its key. Jobs do not go to it. Pair it again, or unpair it.");
     case Relation::Disputed:
-        return tr("KetPlus Daemon does not count this runner as trusted. Jobs do not go to it. "
+        return tr("FaifoCode Daemon does not count this runner as trusted. Jobs do not go to it. "
                   "Pair it again, or unpair it.");
     case Relation::Trusted:
     case Relation::NotPaired:
@@ -155,7 +155,7 @@ QString errorText(const QString& code, const QString& daemonMessage) {
     if (code == QStringLiteral("runner_removed"))
         return tr("This runner was removed from your account. Refresh the list.");
     if (code == QStringLiteral("pin_store_failed"))
-        return tr("This computer could not update the runner's stored key. Check that KetPlus "
+        return tr("This computer could not update the runner's stored key. Check that FaifoCode "
                   "can write its data, then try again.");
     if (code == QStringLiteral("rate_limited"))
         return tr("Too many requests. Wait a moment, then try again.");
@@ -185,7 +185,7 @@ QString pairingErrorText(const QString& code, const std::optional<int> attemptsL
     if (code == QStringLiteral("ticket_used"))
         return tr("This token was already used. Start again.");
     if (code == QStringLiteral("ticket_not_found"))
-        return tr("This pairing is no longer known to KetPlus Daemon. Start again.");
+        return tr("This pairing is no longer known to FaifoCode Daemon. Start again.");
     if (code == QStringLiteral("pairing_failed") || code == QStringLiteral("signing_failed") ||
         code == QStringLiteral("digest_mismatch"))
         return tr("Pairing failed. Start again.");
@@ -238,7 +238,7 @@ QString stageText(const PairingView& view) {
         return tr("This computer's key changed during pairing. Start again.");
     if (reason == QStringLiteral("pin_store_failed"))
         return tr("KetPlus Relay paired the runner, but this computer could not store its key, so "
-                  "it is listed as untrusted. Check that KetPlus can write its data, then remove "
+                  "it is listed as untrusted. Check that FaifoCode can write its data, then remove "
                   "the runner and pair it again.");
     if (reason == QStringLiteral("unsupported"))
         return tr("KetPlus Relay stopped supporting pairing. Start again later.");
@@ -251,7 +251,7 @@ QString stageText(const PairingView& view) {
         return tr("KetPlus Relay refused this computer's credential. Sign in again in Account & "
                   "devices, then start again.");
     if (reason == QStringLiteral("route_refused"))
-        return tr("KetPlus Daemon refused to send the pairing request. Start again.");
+        return tr("FaifoCode Daemon refused to send the pairing request. Start again.");
     if (reason == QStringLiteral("invalid_request"))
         return tr("KetPlus Relay refused the pairing request. Start again.");
     return tr("Pairing failed. Start again.");

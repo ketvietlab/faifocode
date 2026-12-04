@@ -27,7 +27,8 @@ with full Vietnamese coverage and no Reserved Font Name.
   A saved terminal family of KÉT Sans Mono reads as unset, so the profile's monospace is used.
 - The approved raster lockups, app icons and DMG background keep their KÉT Sans artwork
   until they are redrawn; `assets/icons/generate-app-icons.sh` still fetches KÉT Sans for
-  that.
+  that. Update: the FaifoCode rename redrew the README and DMG lockups in Porto Faifo Sans
+  Bold, and the script now fetches Porto Faifo Sans; the app icons carry no text.
 
 ## Consequences
 

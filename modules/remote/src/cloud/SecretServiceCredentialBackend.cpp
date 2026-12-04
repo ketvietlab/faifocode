@@ -50,7 +50,7 @@ class SecretService final : public CredentialBackend {
         if (property.metaType().id() != QMetaType::Bool || property.toBool()) {
             if (error)
                 *error = QStringLiteral("The default Secret Service collection is locked; unlock "
-                                        "it outside KetPlus and retry.");
+                                        "it outside FaifoCode and retry.");
             return false;
         }
         const auto reply = call(collectionPath, collectionInterface, "SearchItems",
@@ -149,7 +149,7 @@ class SecretService final : public CredentialBackend {
                 call(prompt, "org.freedesktop.Secret.Prompt", "Dismiss");
             if (error)
                 *error = QStringLiteral("Secret Service requires interactive authorization; "
-                                        "authorize the collection outside KetPlus and retry.");
+                                        "authorize the collection outside FaifoCode and retry.");
             return false;
         }
         return true;

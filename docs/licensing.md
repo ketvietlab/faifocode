@@ -30,8 +30,8 @@ Reference: https://www.mozilla.org/en-US/MPL/2.0/FAQ/
 
 ## Trademarks
 
-The ketPlus and ketPlus Pro names, the ketPlus mark
-(`mockups/qt/assets/ketplus-mark-v2.png` and every derivative: app icons, lockups,
+The FaifoCode and FaifoCode Pro names, the earlier ketPlus and ketPlus Pro names, the
+mark (`mockups/qt/assets/ketplus-mark-v2.png` and every derivative: app icons, lockups,
 installer artwork) and the wordmark lockups are trademarks, all rights reserved.
 They are visible in the public tree but not licensed: not by MPL 2.0, and not by the
 OFL texts that cover Porto Faifo Symbols, the Terminal icon and the fonts.

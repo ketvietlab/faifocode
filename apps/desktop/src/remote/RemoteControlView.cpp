@@ -470,7 +470,7 @@ QWidget* RemoteControlView::createSignInPage() {
     // Rich text for the mock's 1.4 line height, which a style sheet cannot set on a label.
     auto* description =
         label(QStringLiteral("<p style=\"line-height:140%\">Continue in your browser to sign in "
-                             "with your KetSuite account. KetPlus never sees your password.</p>"),
+                             "with your KetSuite account. FaifoCode never sees your password.</p>"),
               "description");
     description->setTextFormat(Qt::RichText);
     description->setObjectName(QStringLiteral("remoteSignInDescription"));
@@ -1437,7 +1437,7 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
     } else if (state == QStringLiteral("approved")) {
         pairingDialogTitle_->setText(QStringLiteral("Device connected"));
         pairingState_->setText(QStringLiteral("Your phone is ready"));
-        pairingHelp_->setText(QStringLiteral("You can now use this device to access KetPlus."));
+        pairingHelp_->setText(QStringLiteral("You can now use this device to access FaifoCode."));
         pairingScanSection_->hide();
         qrCode_->hide();
         pairingTimer_->hide();

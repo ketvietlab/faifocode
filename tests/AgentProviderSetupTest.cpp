@@ -373,7 +373,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
                                                {"install_command",
                                                 "curl -fsSL https://claude.ai/install.sh | bash"},
                                                {"login_command", "claude"}}}}},
-        {"sidecar-missing", "KetPlus can't find its Claude runtime",
+        {"sidecar-missing", "FaifoCode can't find its Claude runtime",
          QJsonObject{{"provider", "claude"},
                      {"status", "missing"},
                      {"readiness", QJsonObject{{"state", "runtime_missing"}}}}},

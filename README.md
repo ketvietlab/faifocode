@@ -3,7 +3,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ketplus-pro-lockup-dark.png">
-    <img src="assets/brand/ketplus-pro-lockup-light.png" alt="ketPlus Pro" height="72">
+    <img src="assets/brand/ketplus-pro-lockup-light.png" alt="FaifoCode Pro" height="72">
   </picture>
 </p>
 
@@ -12,8 +12,12 @@ Windows, macOS, and Linux. One source tree builds two editions:
 
 | Edition | Product | Contents |
 | --- | --- | --- |
-| `lite` | **KétPlus** | The editor: workspace, Git, terminal and document preview |
-| `pro` | **KétPlus Pro** | The editor plus Agent Workspace, Atlas, the local daemon and remote sessions |
+| `lite` | **FaifoCode** | The editor: workspace, Git, terminal and document preview |
+| `pro` | **FaifoCode Pro** | The editor plus Agent Workspace, Atlas, the local daemon and remote sessions |
+
+The editions were named KétPlus and KétPlus Pro; the applications now show the FaifoCode
+names. The repository, bundle identifiers, executables, the daemon and settings keep the
+ketplus names.
 
 Both editions are open source under MPL 2.0. The KétPlus mobile apps and the
 hosted relay, gateway and account services are separate proprietary products.
@@ -244,5 +248,5 @@ are fetched from their official release at build time under their own license. S
 [docs/licensing.md](docs/licensing.md) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-The ketPlus and ketPlus Pro names, the ketPlus mark and its lockups are trademarks,
+The FaifoCode, FaifoCode Pro, ketPlus and ketPlus Pro names, the mark and its lockups are trademarks,
 all rights reserved; the MPL grants no licence to them. See [TRADEMARKS.md](TRADEMARKS.md).

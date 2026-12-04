@@ -93,7 +93,7 @@ QWidget* makeLinuxDaemonInstallCard(LinuxMachineModel* model, std::shared_ptr<QS
                               ? tr("No daemon connection yet. Review the signed release metadata "
                                    "before installing. No remote files change until you confirm.")
                               : tr("Install unavailable: no trusted release channel. Nothing will "
-                                   "be downloaded. An existing ketPlus-managed installation can "
+                                   "be downloaded. An existing FaifoCode-managed installation can "
                                    "still be started or uninstalled."));
             review->setEnabled(configured);
             start->setEnabled(true);

@@ -49,6 +49,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   JetBrains presets. The Explorer changes reach Pro as well; the rest is Lite only for
   now.
 
+- The applications show the product as FaifoCode (Lite) and FaifoCode Pro: window and
+  About titles, the application display name, the macOS bundle name, the Linux desktop
+  entries, the `BrandLockup` wordmark ("Faifo" in the text colour, "Code" in the accent),
+  the README and DMG lockups and the messages that name the app or its daemon. The mark,
+  bundle identifiers, executables, `ketplus-daemon`/`ketplusctl`, settings, data paths,
+  package and DMG volume names, credential-store labels and agent-facing instructions keep
+  the ketplus names. KetPlus Computer, KetPlus Terminal, the mobile app, the Relay and the
+  ketPlus Pro plan keep their names until each is renamed on its own.
 - Linux Pro build-only AppImage/deb assembly uses native Ubuntu 24.04 Docker
   recipes, Qt/QML/WebEngine deployment, bundled browser/sidecar runtimes, fixed
   production build identity, checksums and an SDK-free offline smoke. Both amd64

@@ -36,17 +36,17 @@
   <circle cx="90" cy="42" r="92" fill="#456dff" opacity="0.09" filter="url(#blur)"/>
   <circle cx="590" cy="390" r="120" fill="#263f95" opacity="0.11" filter="url(#blur)"/>
 
-  <!-- The approved ketPlus Pro lockup (assets/icons/generate-app-icons.sh renders it in
-       KÉT Sans Bold, which sips cannot load), embedded at configure time. -->
+  <!-- The approved FaifoCode Pro lockup (assets/icons/generate-app-icons.sh renders it in
+       Porto Faifo Sans Bold, which sips cannot load), embedded at configure time. -->
   <image x="28" y="20" width="@KETPLUS_DMG_LOCKUP_WIDTH@" height="@KETPLUS_DMG_LOCKUP_HEIGHT@"
          href="data:image/png;base64,@KETPLUS_DMG_LOCKUP_BASE64@"/>
 
   <text x="330" y="92" text-anchor="middle" fill="#f6f8ff"
         font-family="Helvetica Neue, Helvetica, sans-serif" font-size="29" font-weight="600"
-        letter-spacing="-0.7">Install ketPlus Pro</text>
+        letter-spacing="-0.7">Install FaifoCode Pro</text>
   <text x="330" y="119" text-anchor="middle" fill="#9da9c4"
         font-family="Helvetica Neue, Helvetica, sans-serif" font-size="14" font-weight="400">
-    Drag ketPlus Pro into Applications
+    Drag FaifoCode Pro into Applications
   </text>
 
   <g filter="url(#shadow)">

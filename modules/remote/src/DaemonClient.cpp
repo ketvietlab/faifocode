@@ -206,7 +206,7 @@ void DaemonClient::handleDisconnected() {
             enqueue(std::move(call));
         }
         if (wasReady) {
-            emit disconnected(QStringLiteral("KetPlus Daemon disconnected."));
+            emit disconnected(QStringLiteral("FaifoCode Daemon disconnected."));
         }
         scheduleReconnect();
     }
@@ -588,7 +588,7 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
     if (!payload.value(QStringLiteral("ok")).toBool()) {
         call.callback(payload,
                       payload.value(QStringLiteral("error_message"))
-                          .toString(QStringLiteral("KetPlus Daemon rejected the request.")));
+                          .toString(QStringLiteral("FaifoCode Daemon rejected the request.")));
         return;
     }
     call.callback(payload, {});

@@ -78,7 +78,7 @@ faifo::Dialog* teamWorktreeRemoval(QWidget* anchor, TeamDirectory* teams, const 
     path->setObjectName(QStringLiteral("teamWorktreePath"));
     path->setType(12, QFont::Normal, true);
     layout->addWidget(path);
-    auto* how = new Text(tr("ketPlus runs git worktree remove, without force, and then git "
+    auto* how = new Text(tr("FaifoCode runs git worktree remove, without force, and then git "
                             "worktree prune from the repository's main checkout. It refuses a "
                             "worktree with uncommitted or untracked changes or with commits on "
                             "no remote branch, the main checkout, and the folder of a "

@@ -177,14 +177,14 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("badge"), tr("Not installed"));
         value.insert(QStringLiteral("reason"),
                      id == QStringLiteral("cursor")
-                         ? tr("KetPlus runs Cursor through the Cursor CLI on %1 and couldn't "
+                         ? tr("FaifoCode runs Cursor through the Cursor CLI on %1 and couldn't "
                               "find it. The Cursor app alone is not enough.")
                                .arg(thisComputer())
-                         : tr("KetPlus runs Codex through the Codex CLI on %1 and couldn't "
+                         : tr("FaifoCode runs Codex through the Codex CLI on %1 and couldn't "
                               "find it.")
                                .arg(thisComputer()));
         value.insert(QStringLiteral("error"), firstLine(message));
-        value.insert(QStringLiteral("source"), QStringLiteral("ketPlus"));
+        value.insert(QStringLiteral("source"), QStringLiteral("FaifoCode"));
         steps << step(tr("Install the %1 in a terminal.").arg(cli), install)
               << step(id == QStringLiteral("cursor")
                           ? tr("Sign in with the account that has your Cursor plan. A browser "
@@ -194,11 +194,12 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
               << step(tr("Check again. Your message stays in the composer."));
         const QString probe = id == QStringLiteral("cursor") ? QStringLiteral("agent --version")
                                                              : QStringLiteral("codex --version");
-        value.insert(QStringLiteral("still"),
-                     tr("Still not found. Run %1 in a terminal: if it fails there too, the install "
-                        "didn't finish. If it works there, quit and reopen KetPlus so it sees the "
-                        "new location.")
-                         .arg(probe));
+        value.insert(
+            QStringLiteral("still"),
+            tr("Still not found. Run %1 in a terminal: if it fails there too, the install "
+               "didn't finish. If it works there, quit and reopen FaifoCode so it sees the "
+               "new location.")
+                .arg(probe));
         value.insert(QStringLiteral("ready"), tr("%1 is ready").arg(cli));
         value.insert(
             QStringLiteral("rows"),
@@ -212,7 +213,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("title"), tr("%1 %2 is too old").arg(cli, version));
         value.insert(QStringLiteral("badge"), tr("Update needed"));
         value.insert(QStringLiteral("reason"),
-                     tr("KetPlus needs %1 %2 or newer to talk to it. Updating keeps your %3 "
+                     tr("FaifoCode needs %1 %2 or newer to talk to it. Updating keeps your %3 "
                         "sign-in and settings.")
                          .arg(cli, provider.value(QStringLiteral("minimum")).toString(), name));
         steps << step(tr("Update the %1 in a terminal.").arg(cli), update);
@@ -230,7 +231,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         if (id == QStringLiteral("cursor")) {
             value.insert(QStringLiteral("reason"),
                          tr("Cursor is installed but the Cursor CLI has no account on %1. "
-                            "The Cursor app signs in separately, and KetPlus does not store "
+                            "The Cursor app signs in separately, and FaifoCode does not store "
                             "Cursor credentials.")
                              .arg(thisComputer()));
             steps << step(tr("Sign in in a terminal with the account that has your Cursor plan. "
@@ -238,7 +239,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                           login);
         } else {
             value.insert(QStringLiteral("reason"),
-                         tr("Codex is installed but has no account on %1. KetPlus uses the "
+                         tr("Codex is installed but has no account on %1. FaifoCode uses the "
                             "CLI's own sign-in and does not store Codex credentials.")
                              .arg(thisComputer()));
             steps << step(tr("Sign in in a terminal. A browser window opens for your ChatGPT "
@@ -266,7 +267,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("blocking"), false);
         value.insert(QStringLiteral("badge"), tr("Not signed in"));
         value.insert(QStringLiteral("reason"),
-                     tr("Claude runs from the Agent SDK bundled with KetPlus. It can use your "
+                     tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
                         "Claude subscription, signed in through Claude Code, or your own "
                         "Anthropic API key."));
         steps << step(tr("Subscription: install Claude Code if you don't have it."), install)
@@ -280,16 +281,17 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         if (!message.isEmpty())
             value.insert(QStringLiteral("error"), message);
     } else if (setupId == QStringLiteral("sidecar-missing")) {
-        value.insert(QStringLiteral("title"), tr("KetPlus can't find its Claude runtime"));
+        value.insert(QStringLiteral("title"), tr("FaifoCode can't find its Claude runtime"));
         value.insert(QStringLiteral("badge"), tr("Damaged install"));
-        value.insert(QStringLiteral("reason"),
-                     tr("The Claude Agent SDK that ships inside KetPlus is missing, often after an "
-                        "interrupted update. Your conversations are safe."));
+        value.insert(
+            QStringLiteral("reason"),
+            tr("The Claude Agent SDK that ships inside FaifoCode is missing, often after an "
+               "interrupted update. Your conversations are safe."));
         value.insert(QStringLiteral("error"), firstLine(message));
-        value.insert(QStringLiteral("source"), QStringLiteral("ketPlus"));
-        steps << step(tr("Install the latest KetPlus over this copy from Settings › Updates, or "
+        value.insert(QStringLiteral("source"), QStringLiteral("FaifoCode"));
+        steps << step(tr("Install the latest FaifoCode over this copy from Settings › Updates, or "
                          "download it again."))
-              << step(tr("Reopen KetPlus. Nothing else needs to change."));
+              << step(tr("Reopen FaifoCode. Nothing else needs to change."));
         value.insert(QStringLiteral("primary"), tr("Check for updates"));
         value.insert(QStringLiteral("primaryAction"), QStringLiteral("settings/updates"));
         value.insert(QStringLiteral("ready"), tr("Claude is ready"));
@@ -314,7 +316,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                                "finish in the browser.")
                           : tr("Sign in again in a terminal. A browser window opens."),
                       login)
-              << step(tr("Retry. KetPlus sends your last message again."), {}, true);
+              << step(tr("Retry. FaifoCode sends your last message again."), {}, true);
         value.insert(QStringLiteral("primary"), tr("Retry"));
         value.insert(QStringLiteral("primaryAction"), QStringLiteral("retry"));
         if (id == QStringLiteral("claude")) {
@@ -354,8 +356,8 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                           codexApiKeyLogin());
         else
             steps << step(tr("Or set CURSOR_API_KEY to a working key, then quit and reopen "
-                             "KetPlus."));
-        steps << step(tr("Retry. KetPlus sends your last message again."), {}, true);
+                             "FaifoCode."));
+        steps << step(tr("Retry. FaifoCode sends your last message again."), {}, true);
         value.insert(QStringLiteral("primary"), tr("Retry"));
         value.insert(QStringLiteral("primaryAction"), QStringLiteral("retry"));
         value.insert(QStringLiteral("rows"),
@@ -365,13 +367,13 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("title"), tr("Anthropic rejected your API key"));
         value.insert(QStringLiteral("badge"), tr("Key rejected"));
         value.insert(QStringLiteral("reason"),
-                     tr("KetPlus is set to use your Anthropic API key, and Anthropic refused it. "
+                     tr("FaifoCode is set to use your Anthropic API key, and Anthropic refused it. "
                         "The key may have been revoked, or its organization disabled."));
         value.insert(QStringLiteral("summary"),
                      tr("Anthropic refuses the saved API key, so Claude turns fail. The key may "
                         "have been revoked, or its organization disabled."));
         value.insert(QStringLiteral("error"), message);
-        value.insert(QStringLiteral("source"), QStringLiteral("ketPlus"));
+        value.insert(QStringLiteral("source"), QStringLiteral("FaifoCode"));
         steps << step(tr("Create a new key in Anthropic Console › API keys."))
               << step(tr("Paste it in Settings › Providers › Claude API access and save."))
               << step(tr("Retry, or set Authentication back to your Claude subscription."), {},

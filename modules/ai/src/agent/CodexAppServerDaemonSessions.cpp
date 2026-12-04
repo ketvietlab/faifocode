@@ -115,7 +115,7 @@ void CodexAppServer::executionWorktreeCommand(const QString& id, const QString& 
 void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params,
                                 ResponseCallback callback) {
     if (!isAvailable()) {
-        callback({}, QStringLiteral("KetPlus Daemon executable was not found."));
+        callback({}, QStringLiteral("FaifoCode Daemon executable was not found."));
         return;
     }
     if (method.startsWith(QStringLiteral("daemon/storage"))) {
@@ -135,7 +135,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             callback(
                 {},
                 QStringLiteral(
-                    "Connect to an updated local KetPlus daemon, then reload storage settings."));
+                    "Connect to an updated local FaifoCode daemon, then reload storage settings."));
             return;
         }
         daemon_->call(capability, params, {}, -1, std::move(callback));
@@ -157,7 +157,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             callback(
                 {},
                 QStringLiteral(
-                    "Connect to an updated local KetPlus daemon to configure Claude API keys."));
+                    "Connect to an updated local FaifoCode daemon to configure Claude API keys."));
             return;
         }
         const QString operation = method.mid(QStringLiteral("provider/claudeCredentials/").size());
@@ -168,7 +168,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
     if (method == QStringLiteral("provider/runtimeStatus")) {
         // Daemons before protocol minor 1 do not report provider runtimes.
         if (daemon_->isReady() && !daemon_->hasFeature(QStringLiteral("provider.runtime_status"))) {
-            callback({}, QStringLiteral("KetPlus Daemon does not support %1 yet.").arg(method));
+            callback({}, QStringLiteral("FaifoCode Daemon does not support %1 yet.").arg(method));
             return;
         }
         daemon_->call(QStringLiteral("provider.runtime_status"), params, {}, -1,
@@ -247,7 +247,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             return;
         }
         if (daemon_->isReady() && !daemon_->hasFeature(QStringLiteral("session.fork"))) {
-            callback({}, QStringLiteral("KetPlus Daemon does not support %1 yet.").arg(method));
+            callback({}, QStringLiteral("FaifoCode Daemon does not support %1 yet.").arg(method));
             return;
         }
         // The client names the fork so a retried request cannot fork twice.
@@ -453,7 +453,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         callDaemonBackgroundTask(method, params, std::move(callback));
         return;
     }
-    callback({}, QStringLiteral("KetPlus Daemon does not support %1 yet.").arg(method));
+    callback({}, QStringLiteral("FaifoCode Daemon does not support %1 yet.").arg(method));
 }
 
 qint64 CodexAppServer::daemonSessionCursor(const QString& sessionId, qint64 generation) const {

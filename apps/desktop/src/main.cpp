@@ -73,9 +73,9 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 #endif
-    // The name keeps the settings location of existing installs; users see ketPlus Pro.
+    // The name keeps the settings location of existing installs; users see FaifoCode Pro.
     QCoreApplication::setApplicationName(settingsName);
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("ketPlus Pro"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode Pro"));
     QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_PRODUCT_VERSION));
     QCoreApplication::setOrganizationName(settingsName);
     // Matches packaging/linux/ketplus-pro.desktop, so Wayland compositors use its name and icon.
@@ -168,7 +168,7 @@ int main(int argc, char* argv[]) {
     QObject::connect(&repositories, &ketplus::RepositoryRouter::activationFailed, &app,
                      [](const QString& message) {
                          QMessageBox::warning(QApplication::activeWindow(),
-                                              QStringLiteral("KetPlus Spotlight"), message);
+                                              QStringLiteral("FaifoCode Spotlight"), message);
                      });
 
     auto* window = createWindow();
