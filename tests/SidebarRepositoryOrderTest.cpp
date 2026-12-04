@@ -5,6 +5,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -452,9 +453,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         window.openFolder(execution);
         window.resize(1200, 800);
         window.show();
-        auto* agent = window.findChild<QAbstractButton*>("agentWorkspaceActivityButton");
-        QVERIFY(agent);
-        agent->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* server = window.findChild<ketplus::CodexAppServer*>();
         auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
         QVERIFY(server);
@@ -533,9 +532,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         window.openFolder(execution);
         window.resize(1200, 800);
         window.show();
-        auto* agent = window.findChild<QAbstractButton*>("agentWorkspaceActivityButton");
-        QVERIFY(agent);
-        agent->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* server = window.findChild<ketplus::CodexAppServer*>();
         auto* directory = window.findChild<ketplus::TeamDirectory*>();
         auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
@@ -632,10 +629,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         window.openFolder(alpha);
         window.resize(1200, 800);
         window.show();
-        auto* agent =
-            window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"));
-        QVERIFY(agent);
-        agent->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* appServer = window.findChild<ketplus::CodexAppServer*>();
         QVERIFY(appServer);
         const auto started = [](const qint64 seconds) {

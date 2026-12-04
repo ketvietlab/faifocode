@@ -1,5 +1,6 @@
 #include "DaemonClient.h"
 #include "FaifoDialog.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -364,9 +365,7 @@ class TranscriptFileOpeningTest final : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(worktree);
         window.show();
-        auto* activity = window.findChild<QAbstractButton*>("agentWorkspaceActivityButton");
-        QVERIFY(activity);
-        activity->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         auto* manager = window.findChild<ketplus::AgentSessionManager*>();
         QVERIFY(agent && manager);

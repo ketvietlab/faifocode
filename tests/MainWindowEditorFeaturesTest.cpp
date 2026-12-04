@@ -1,4 +1,5 @@
 #include "FaifoCommandPalette.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
 #include "app/SpotlightDialog.h"
@@ -391,10 +392,7 @@ void MainWindowEditorFeaturesTest::searchesAndReplacesAcrossFiles() {
     QCOMPARE(readFile(closedPath), QByteArray("omega beta\r\n"));
     QTRY_VERIFY(!panel->isSearching());
 
-    auto* explorerButton =
-        window.findChild<QAbstractButton*>(QStringLiteral("explorerActivityButton"));
-    QVERIFY(explorerButton);
-    explorerButton->click();
+    QVERIFY(sidebar_destinations::openExplorer(window));
     QVERIFY(!panel->isVisible());
 }
 

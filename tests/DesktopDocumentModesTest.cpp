@@ -1,4 +1,5 @@
 #include "FaifoSegmentedControl.h"
+#include "SidebarDestinations.h"
 #include "app/MainWindow.h"
 #include "editor/EditorWidget.h"
 #include "terminal/TerminalPanel.h"
@@ -33,7 +34,7 @@ class DesktopDocumentModesTest final : public QObject {
         window.resize(1200, 800);
         window.openFolder(directory.path());
         window.show();
-        window.findChild<QAbstractButton*>("explorerActivityButton")->click();
+        QVERIFY(sidebar_destinations::openExplorer(window));
         window.openFile(path);
         ketplus::EditorWidget* editor = nullptr;
         for (auto* candidate : window.findChildren<ketplus::EditorWidget*>())

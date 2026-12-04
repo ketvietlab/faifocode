@@ -1,3 +1,5 @@
+#include "FaifoButton.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AppearanceSettings.h"
 #include "app/MainWindow.h"
@@ -8,6 +10,7 @@
 #include "ui/InterfaceFont.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
+#include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
 
 #include "FaifoNavItem.h"
@@ -107,8 +110,10 @@ class DesktopZoomTest final : public QObject {
         repo.conversations = {QVariantMap{{"id", "first"}, {"path", repo.path}, {"title", title}}};
         bar->setRepositories({repo});
         bar->setMode(ActivityBar::Mode::AgentWorkspace);
-        const auto* nav = bar->findChild<QAbstractButton*>("agentWorkspaceActivityButton");
-        QVERIFY(nav);
+        const auto* destinations = sidebar_destinations::destinationSwitch(*bar);
+        QVERIFY(destinations);
+        QCOMPARE(destinations->currentIndex(), 0);
+        const auto* toggle = bar->titleBand()->sidebarToggle();
         const auto* root = agent->quickView()->rootObject();
         QVERIFY(root);
         auto* header = root->findChild<QQuickItem*>("agentWorkspaceHeader");
@@ -122,7 +127,10 @@ class DesktopZoomTest final : public QObject {
             QCOMPARE(faifo::Appearance::instance().zoom(), InterfaceZoomMetrics::factor(zoom));
             const auto px = [zoom](int n) { return InterfaceZoomMetrics::geometry(n, zoom); };
             QCOMPARE(inherited.font().pixelSize(), InterfaceZoomMetrics::scale(14, zoom));
-            QCOMPARE(nav->height(), nav->sizeHint().height());
+            // The switch keeps its size, and the sidebar never runs it under the toggle.
+            QTRY_COMPARE(destinations->size(), destinations->sizeHint());
+            QVERIFY(destinations->mapTo(bar, QPoint()).x() >=
+                    toggle->mapTo(bar, QPoint(toggle->width(), 0)).x() + px(8));
             QTRY_COMPARE(header->height(), px(44));
             QTRY_COMPARE(footer->height(), px(28));
             // The approved ketPlus Pro lockup at the mock sidebar's 17 px wordmark.
@@ -236,8 +244,8 @@ class DesktopZoomTest final : public QObject {
         second.openFolder(repo2.path());
         first.show();
         second.show();
-        first.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
-        second.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(first));
+        QVERIFY(sidebar_destinations::openAgentWorkspace(second));
         auto* one = first.findChild<AgentWorkspaceView*>();
         auto* two = second.findChild<AgentWorkspaceView*>();
         QVERIFY(one && two);

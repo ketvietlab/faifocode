@@ -360,7 +360,6 @@ void MainWindow::updateGitSnapshot(const GitSnapshot& snapshot) {
     if (repositoryDisplayRoot_.isEmpty())
         repositoryDisplayRoot_ = workspaceRoot_;
     scheduleSidebarRefresh();
-    activityBar_->setSourceControlCount(snapshot.files.size());
     atlasIndex_->scheduleRefresh();
     if (gitChanges_ != nullptr) {
         gitChanges_->setSnapshot(snapshot);
@@ -468,7 +467,6 @@ void MainWindow::updateGitActions() {
     const bool repositoryOpen = gitSnapshot_.isRepository();
     gitMenu_->setEnabled(repositoryOpen);
     sourceControlAction_->setEnabled(repositoryOpen);
-    activityBar_->setSourceControlAvailable(repositoryOpen);
     viewDiffAction_->setEnabled(repositoryOpen && !currentWorkspaceRelativeFile().isEmpty());
     worktreeMenu_->setEnabled(repositoryOpen);
 }

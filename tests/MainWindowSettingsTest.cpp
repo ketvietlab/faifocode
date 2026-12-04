@@ -7,6 +7,7 @@
 #include "FaifoToast.h"
 #include "FaifoTokens.h"
 #include "FaifoUpdateCard.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentConversationWidth.h"
 #include "app/AppearanceSettings.h"
@@ -593,10 +594,7 @@ void MainWindowSettingsTest::appliesSavedAppearanceToPublicAndPrivateSurfaces() 
     terminalAction->setChecked(true);
     terminalAction->setChecked(false);
 
-    auto* agentButton =
-        window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"));
-    QVERIFY(agentButton != nullptr);
-    agentButton->click();
+    QVERIFY(sidebar_destinations::openAgentWorkspace(window));
     auto* agentWorkspace = window.findChild<ketplus::AgentWorkspaceView*>();
     QVERIFY(agentWorkspace != nullptr);
     agentWorkspace->requestTerminal();
@@ -726,10 +724,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QVERIFY(activity != nullptr);
     // Worktrees have no page of their own; they are managed from a conversation.
     QVERIFY(window.findChild<QAction*>(QStringLiteral("manageWorktreesAction")) == nullptr);
-    auto* agentButton =
-        window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"));
-    QVERIFY(agentButton != nullptr);
-    agentButton->click();
+    QVERIFY(sidebar_destinations::openAgentWorkspace(window));
     QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
 
     auto* settingsAction = window.findChild<QAction*>(QStringLiteral("productSettingsAction"));
@@ -928,7 +923,7 @@ void MainWindowSettingsTest::conversationWidthFollowsOnlyTheAgentWorkspace() {
     window.resize(1100, 720);
     window.show();
     window.openFolder(workspace.path());
-    window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"))->click();
+    QVERIFY(sidebar_destinations::openAgentWorkspace(window));
     ketplus::AgentWorkspaceView* agent = nullptr;
     QTRY_VERIFY((agent = window.findChild<ketplus::AgentWorkspaceView*>()) != nullptr);
     QCOMPARE(agent->conversationWidth(), ketplus::AgentWorkspaceView::defaultConversationWidth);
