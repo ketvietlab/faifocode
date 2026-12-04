@@ -112,10 +112,12 @@ Screens and states (`--screen` / `--state`):
 | Screen | States | Covers |
 |---|---|---|
 | `workspace` | `welcome`, `running`, `question`, `error`, `atlas`, `details`, `report`, `report-running`, `report-details`, `compact` | Agent Workspace: 44 px header, transcript activity, gallery, agent messages, changed files, question card, Atlas result, provider error, background tasks, composer (card, then attach, Mode menu, Model & context dialog and the Context & limits ring below it), work report at the end of a turn (counted by the app from the agent's items; live activity while running), right pane with closable document tabs (changes, Atlas, terminal, file, plan and the work report; `report-details` opens the Report tab, also in the pane's Open content menu) |
-| `editor` | | Files & Editor: explorer, tabs, breadcrumb, code, status bars |
+| `workspace` | `editor` | The conversation's Editor view (the Git \| Editor \| Chat switch that leads its header): the explorer on the left, the content tabs in the middle, the transcript and composer on the right, as Edit an Atlas places its AI Chat. Each conversation keeps its own view; a file from the explorer, Quick search or Source Control opens here. A narrow window drops the explorer first; the compact window always shows Chat. Below 1600 points wide the sidebar (204) and the explorer or change list (211) are 15% narrower; from 1600 they keep 240 and 248 and the conversation is 20% wider (up to 480) |
+| `workspace` | `git` | The conversation's Git view: changes and staged changes with the selected file's diff in the middle, the conversation on the right. Open file goes to the Editor view; the Changes tab's Open Source Control and Git › Source Control come here |
+| `editor` | | Files & Editor: explorer, tabs, breadcrumb, code, status bars. No sidebar entry: files open in a conversation's Editor view, and this screen stays for its captures |
 | `editor` | `terminal` | The terminal below the editor, drawn like `mockups/terminal`, with fixture output |
 | `editor` | `markdown`, `markdown-source`, `samples` | `docs/release-checklist.md` in Preview or Source, with the floating Preview/Source switch 100 px above the bottom; `samples` opens `design-system.md` with QML, C++, shell and JSON code blocks in syntax colours |
-| `changes` | | Source Control: changes, staged changes, diff |
+| `changes` | | Source Control: changes, staged changes, diff. No sidebar entry: a conversation's Git view shows it, and this screen stays for its captures |
 | `teams` | `board`, `task`, `large`, `two-reviewers`, `empty`, `ready`, `paused`, `live`, `live-task`, `goal-open`, `disk-low`, `disk-stop` | Concept: a team's page (see Teams). `board` focuses the Cinder Trail release team on its review verdict and pending decision. `live` is a team as its members write it (choices that are sentences, a long Markdown task description, long lanes and paths, an update that is a paragraph) and `live-task` opens its first task; the page and the dialog must stay inside their width with it. `task` opens a task, `large` adds a fourth developer, `two-reviewers` has a second reviewer reviewing another task, `empty` has no team, `ready` has the user merge and T-1 Ready to merge with "Merge T-1 into release/1.4?" waiting, `paused` has used its automatic turns (banner with Resume, and the daemon's Continue? decision with the team's own budget; the header shows the turns used of it). `--open=new-team-goal` shows New team with a long goal, a drawn mention and the picker open on the next one, `new-team-unknown` a mention no conversation has; the `goal-open` state opens the team page's folded goal. `--open=new-team` (with Permissions: what the leader and the developers may do without asking, Workspace unless chosen; the reviewer stays read-only; and Automatic turns, filled from Settings › Teams), `turn-budget` (the team's own automatic turns, changed while it runs), `team-agent`, `reviewer-agent`, `team-created`, `add-member`, `add-reviewer`, `member-agent`, `remove-member`, `delete-team`, `task` or `handover` opens that dialog, and `repo-menu`, `team-menu` or `row-menu` a sidebar menu, `drag-member` a conversation held over a team's folder; `--scroll=1` starts at Members and Updates. `disk-low` and `disk-stop` show the disk warning under 20 GB and under 12 GB free (it names the free space; nothing is paused or removed), and the page lists the done tasks whose worktree is still on disk with path, size and Remove…; `--open=remove-worktree` is its confirmation, `remove-worktree-refused` the daemon's refusal in words, `remove-worktree-note` a removal after which a conversation could not be moved out of the folder |
 | `connections` | `devices`, `machines`, `no-activity` | `devices` focuses on paired devices and their activity. `machines` focuses on trusted Linux hosts. The default shows This Mac, phones, activity from paired devices (the daemon's remote command audit, #86: done and refused requests, a sender that did not verify) or its empty state, Linux machines (SSH or Relay), pairing dialogs, account. `--open=activity` shows all activity, `--open=device` one phone's details, `--open=device-focus` the same with a truncated row focused from the keyboard; `--open=linux` the Connect a Linux machine dialog (SSH), `--open=linux-hostkey` its first-use host key, `--open=linux-relay` its Relay pairing, `--open=linux-details` a machine's Details |
 | `connections` | `signed-out`, `expired`, `sign-in` | Signed out: the introduction (this Mac and KetPlus Mobile, the three pairing steps), the expired-login banner, the browser sign-in dialog |
@@ -165,6 +167,20 @@ There is no Worktrees screen: a worktree is made when a conversation needs one
 switched from the conversation. App-wide: Quick search (⌘K), the repository and worktree picker, conversation
 context menu (rename, fork, change worktree, archive, delete), compact window (⇧⌘M),
 update notice and toasts. Conversations carry no user tags (ADR 0117).
+
+The Pro window has no title bar on macOS with Qt 6.9 or later (`Qt::ExpandedClientAreaHint`).
+The sidebar's top band is 44 points tall, like the conversation header. It holds the window
+buttons on the left (`src/MacTitleBar.mm` centres them in the band and puts them back whenever
+AppKit lays them out again) and the Agent Workspace | Connections switch on the right
+(`qml/shell/DestinationSwitch.qml`, the kit's segmented recipes with icons; ket-qt's
+`KetSegmentedControl` takes text only). The band and the conversation header stand in for the
+title bar (`qml/parts/TitleBarArea.qml`): dragging their empty space moves the window, and a
+double-click does the System Settings title bar action, Zoom by default, which fills the screen
+without entering full screen. In full screen macOS hides the buttons until the pointer reaches
+the top edge, as in other apps. `KETPLUS_MOCK_TITLEBAR_DEBUG=zoom` (or `fullscreen`) goes there
+and back after launch and prints the button frames to stderr. The sidebar has no Agent Workspace,
+Connections, Files & Editor or Source Control entries. Captures (`--screenshot`) leave out the
+window buttons, which the system draws. Older Qt and KétPlus keep the system title bar.
 
 ## Scheduling design prototype
 
@@ -276,7 +292,7 @@ A concept, not built in the app: several conversations that share one goal. Agen
   until the leader gives one. Add member starts one more developer: its lane, its agent and a
   required name. A conversation that already exists joins without a dialog, as a developer:
   dragged onto the team's folder, or from its menu's Add to *team*. The role is the
-  conversation's only tag, locked, in the sidebar and in its header; the team sets it and the
+  conversation's only tag, locked, in the sidebar; the team sets it and the
   conversation cannot change it. A member's header has no Reviewer choice: its
   team's reviewer reviews it. A team folder shows Add member and its menu (Open team,
   Add member…, Delete team…) while hovered or focused, and on a right click; a conversation's menu

@@ -4,8 +4,8 @@ import QtQuick.Controls.Basic as Basic
 import Ket
 import KetPlusMock
 
-// The conversation's 44 px chat-local header: reference, title, worktree, reviewer,
-// a member's role and the pane toggles.
+// The conversation's 44 px header: the Git | Editor | Chat view switch, reference, title,
+// worktree, reviewer and the pane toggles. A member's role shows in the sidebar.
 Rectangle {
     id: header
 
@@ -18,6 +18,11 @@ Rectangle {
         return who ? { team: team, role: who.role } : null
     }
     property bool detailsOpen: false
+    // "chat": the transcript in the middle, content in the pane on the right. "editor": the
+    // explorer and content in the middle, the conversation on the right (as Edit an Atlas).
+    // "git": the worktree's changes and their diff in the middle, the conversation on the right.
+    property string viewMode: "chat"
+    readonly property var viewModes: ["git", "editor", "chat"]
     property var planRun: null
 
     // The agent that reviews each finished turn and replies here, by conversation number.
@@ -34,6 +39,7 @@ Rectangle {
     }
 
     signal toggleDetails(string tab)
+    signal viewModeRequested(string mode)
 
     function openReviewerMenu() { reviewerMenu.popup(reviewerButton, 0, reviewerButton.height) }
     function chooseReviewer(name) {
@@ -52,6 +58,9 @@ Rectangle {
     implicitHeight: px(44)
     color: KetTheme.t.pageBg
 
+    // The header is the window's title bar: drag to move, double-click to zoom.
+    TitleBarArea { anchors.fill: parent }
+
     Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
@@ -65,7 +74,9 @@ Rectangle {
     // then Compact window and New conversation (the sidebar and the menus have both). Changes,
     // Terminal and Report stay while the details pane is open; they switch its tab.
     readonly property real gap: px(8)
-    readonly property real room: width - px(16) - actions.width - px(10) - px(24)
+    // The view switch leads the header at a fixed place, so switching views never moves it.
+    readonly property real switchRoom: viewSwitch.visible ? viewSwitch.implicitWidth + px(12) : 0
+    readonly property real room: width - px(16) - switchRoom - actions.width - px(10) - px(24)
     readonly property real minimumTitle: px(80)
     // Measured from the buttons, not the row, so hiding the global pair cannot feed back.
     readonly property int iconActions: 2 + (window.compact ? 0 : 1) + 3
@@ -73,7 +84,7 @@ Rectangle {
         + (planButton.visible ? planButton.implicitWidth + actions.spacing : 0)
         + (iconActions - 1) * actions.spacing
     readonly property bool globalActions: window.compact
-        || width - px(16) - fullActionsWidth - px(10) - px(24) >= compactWorktreeProbe.implicitWidth
+        || width - px(16) - switchRoom - fullActionsWidth - px(10) - px(24) >= compactWorktreeProbe.implicitWidth
            + minimumTitle + compactReviewerProbe.implicitWidth + 2 * gap
     readonly property bool fullWorktree: numberLabel.implicitWidth + worktreeProbe.implicitWidth
                                          + minimumTitle + compactReviewerProbe.implicitWidth + 3 * gap <= room
@@ -115,8 +126,24 @@ Rectangle {
         }
     }
 
+    // How the conversation lays out its content; each conversation keeps its own choice.
+    KetSegmentedControl {
+        id: viewSwitch
+        visible: !header.window.compact
+        x: header.px(10)
+        anchors.verticalCenter: parent.verticalCenter
+        options: ["Git", "Editor", "Chat"]
+        currentIndex: header.viewModes.indexOf(header.viewMode)
+        onActivated: index => header.viewModeRequested(header.viewModes[index])
+        KetToolTip {
+            visible: viewSwitch.hovered
+            text: "Git: changes and their diff. Editor: files and content. Both keep the "
+                  + "conversation on the right. Chat: the conversation in the middle, content on the right."
+        }
+    }
+
     Row {
-        x: header.px(16)
+        x: header.px(16) + header.switchRoom
         anchors.verticalCenter: parent.verticalCenter
         spacing: header.gap
 
@@ -179,22 +206,6 @@ Rectangle {
                 visible: reviewerButton.hovered && !reviewerMenu.visible
                 text: (header.fullReviewer ? "" : (header.reviewer ? "Reviewer: " + header.reviewer + ". " : "Reviewer. "))
                       + "An agent reviews each finished turn and replies to this conversation. Reviewers never merge."
-            }
-        }
-
-        // A team member's role: the team sets it, so it has no way to remove it here.
-        KetTag {
-            id: roleTag
-            visible: !!header.membership && !header.window.compact
-            anchors.verticalCenter: parent.verticalCenter
-            text: header.membership ? Fixtures.roleTag(header.membership.role).label : ""
-            tagColor: header.membership ? Fixtures.roleTag(header.membership.role).color : "transparent"
-            filterable: true
-            onClicked: header.window.openTeam(header.membership.team.id)
-            KetToolTip {
-                visible: roleTag.hovered
-                text: header.membership ? roleTag.text + " of " + header.membership.team.name
-                      + ". The team sets this role; change it from the team's page." : ""
             }
         }
     }

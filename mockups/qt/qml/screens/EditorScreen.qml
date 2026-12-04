@@ -20,28 +20,11 @@ Item {
     property bool singleStatusBar: false
     property alias terminal: terminalPanel
     property string quickOpenKey: "⌘ K"
-    property var openFolders: Fixtures.explorer.filter(f => f.folder && f.open).map(f => f.name)
     property var tabs: ["TrailList.qml", "release-checklist.md"]
     property string current: "TrailList.qml"
     property int cursorLine: 8
 
     function px(value) { return KetTheme.px(value, KetTheme.zoom) }
-
-    // A row shows when every folder above it is open.
-    readonly property var visibleRows: {
-        const result = []
-        const closedAt = []
-        for (const row of Fixtures.explorer) {
-            while (closedAt.length && closedAt[closedAt.length - 1] >= row.depth)
-                closedAt.pop()
-            if (closedAt.length === 0) {
-                result.push(row)
-                if (row.folder && !openFolders.includes(row.name))
-                    closedAt.push(row.depth)
-            }
-        }
-        return result
-    }
 
     readonly property var sources: ({
         "TrailList.qml": Fixtures.trailList,
@@ -118,52 +101,13 @@ Item {
             Layout.fillHeight: true
             spacing: 0
 
-            // Explorer.
-            Rectangle {
+            ExplorerPane {
                 visible: screen.explorerVisible
                 Layout.fillHeight: true
                 Layout.preferredWidth: screen.px(248)
-                color: KetTheme.t.sidebarBg
-
-                Column {
-                    anchors.fill: parent
-
-                    KetPaneHeader {
-                        width: parent.width
-                        title: "EXPLORER"
-                        KetIconButton {
-                            controlSize: KetTheme.ControlSize.Small
-                            iconName: "refresh"
-                            text: "Refresh"
-                            onClicked: screen.window.notify("Explorer refreshed")
-                        }
-                    }
-
-                    Repeater {
-                        model: screen.visibleRows
-                        KetFileRow {
-                            required property var modelData
-                            width: parent.width
-                            text: modelData.root ? modelData.name.toUpperCase() : modelData.name
-                            folder: !!modelData.folder
-                            depth: modelData.depth
-                            status: modelData.status || ""
-                            checked: screen.openFolders.includes(modelData.name)
-                            active: !modelData.folder && screen.current === modelData.name
-                            onClicked: {
-                                if (modelData.folder) {
-                                    screen.openFolders = checked
-                                        ? screen.openFolders.concat([modelData.name])
-                                        : screen.openFolders.filter(n => n !== modelData.name)
-                                } else {
-                                    screen.openFile(modelData.name)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: KetTheme.t.panelBorder }
+                window: screen.window
+                current: screen.current
+                onFileActivated: name => screen.openFile(name)
             }
 
             // Editor.

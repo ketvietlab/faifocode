@@ -3,6 +3,7 @@
 
 #include "KetAppearance.h"
 #include "KetPrint.h"
+#include "MacTitleBar.h"
 
 #include <QFile>
 
@@ -58,4 +59,8 @@ QString MockController::teamText(const QString& language, const QString& source)
 
 bool MockController::printImage(const QUrl& source, int rotation, const QString& title) const {
     return ket::printImage(source, rotation, title);
+}
+
+void MockController::titleBarDoubleClicked(QWindow* window) const {
+    ::titleBarDoubleClicked(window);
 }
