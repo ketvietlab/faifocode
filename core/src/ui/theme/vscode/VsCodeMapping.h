@@ -161,6 +161,7 @@ inline constexpr RoleScope roleScopes[] = {
     {"function", "entity.name.function.ts"},
     {"variable", "variable.other.readwrite.ts"},
     {"property", "variable.other.property.ts"},
+    {"parameter", "variable.parameter.ts"},
     {"constant", "variable.other.constant.ts"},
     {"operator", "keyword.operator.arithmetic.ts"},
 };

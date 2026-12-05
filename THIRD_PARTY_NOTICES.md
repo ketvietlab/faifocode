@@ -12,12 +12,15 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | KetPlus CM | `cm-v0.3.6` — https://github.com/ketvietlab/ketplus/tree/cm-v0.3.6 | `KetPlus-CM-MPL-2.0.txt` |
 | Qt | 6.11 or later | Generated from the exact deployed Qt build before release |
 | AppImage type2 runtime (Linux engineering packages) | `fedfad51acc2860b2916a1eef32ba4a500ff31ef` — https://github.com/AppImage/type2-runtime | `AppImage-runtime.txt`; lists static dependencies; their corresponding source/relink obligations remain a publication gate |
-| KetPlus Syntax | `cb7435c1e9237ee32d3459a58917b0e84b8b6025` — https://github.com/ketvietlab/ketplus-syntax/tree/cb7435c1e9237ee32d3459a58917b0e84b8b6025 | `KetPlus-Syntax-MPL-2.0.txt` |
+| KetPlus Syntax | `a904108e19096ecbc9702c33c955fdf8a6ec7924` — https://github.com/ketvietlab/ketplus-syntax/tree/a904108e19096ecbc9702c33c955fdf8a6ec7924 | `KetPlus-Syntax-MPL-2.0.txt` |
+| tree-sitter (in KetPlus Syntax) | v0.27.2 — https://github.com/tree-sitter/tree-sitter | `tree-sitter-MIT.txt` |
+| tree-sitter-typescript (in KetPlus Syntax) | v0.23.2 — https://github.com/tree-sitter/tree-sitter-typescript | `tree-sitter-typescript-MIT.txt` |
+| tree-sitter-javascript (in KetPlus Syntax) | v0.25.0 — https://github.com/tree-sitter/tree-sitter-javascript | `tree-sitter-javascript-MIT.txt` |
 | Scintilla | `a1c86144eed9e3d2187e3a8b391d11ca909f00d2` | `Scintilla.txt` |
 | Lexilla | `3e6f317eed854bc312b4c4453206189d381c7ae7` | `Lexilla.txt` |
 | libvterm | `9d6d2112335080312ef8c36667fa717ded4f7daf` | `libvterm-MIT.txt` |
 | miniz | 3.1.2 (`77d0dce8627735138c51770d1799a1ef48f2117d`) — https://github.com/richgel999/miniz | `miniz-MIT.txt` |
-| FaifoQt | `052579e013d67f0419091385c7365a3eb9fa1e00` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
+| FaifoQt | `c1c91a7cb32a692fdc5c60276dcbc358248892a9` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
 | Faifo Design tokens (in FaifoQt) | 0.4.0 — https://github.com/ketvietlab/faifo-design | `Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
 | KetPlus Terminal app icon (`core/assets/brand/ketplus-terminal.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `Porto-Faifo-OFL-1.1.txt` (licence text) |

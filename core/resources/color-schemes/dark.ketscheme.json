@@ -132,6 +132,12 @@
       "italic": false,
       "underline": false
     },
+    "parameter": {
+      "fg": "#F2F4F7",
+      "bold": false,
+      "italic": false,
+      "underline": false
+    },
     "constant": {
       "fg": "#E5A93C",
       "bold": false,

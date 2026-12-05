@@ -1,6 +1,6 @@
 # 0137: Editor hover from tree-sitter locals and SCIP indexes
 
-Status: proposed
+Status: accepted
 Date: 2026-12-05
 
 ## Context
@@ -49,7 +49,7 @@ and Rust follow, each with its grammar, its `locals.scm` and its indexer.
   parses again.
 - KétPlus writes its own `locals.scm` per language, starting from the grammar
   repositories' MIT queries. Definitions carry a kind
-  (`@local.definition.parameter`, `.var`, `.function`, `.class`, `.type`,
+  (`@definition.parameter`, `.variable`, `.function`, `.class`, `.type`,
   `.import`) so the editor can tell a parameter from a local.
 - The same resolution gives the `parameter` role of ADR 0136 its meaning: a
   reference that resolves to a parameter definition is styled `parameter`, and
@@ -87,18 +87,25 @@ and Rust follow, each with its grammar, its `locals.scm` and its indexer.
   line, since TypeScript 7.0 has no programmatic API until 7.1), independent of
   the project's own compiler. Later: `scip-python`, `scip-go`, `scip-clang` (with
   the compilation database ADR 0135 already finds) and `rust-analyzer scip`.
-  Indexers are found with `tool_locations::findTool` and, for npm packages,
-  started through `tool_locations::npmCliCommand`, so Windows shims are never run
-  through `cmd.exe`. A missing indexer is reported in the hover's footer once per
-  session with what to install; KétPlus does not install it.
+  `core/` finds an indexer itself, as it finds clangd and mmdc: an environment
+  variable naming it (`KETPLUS_SCIP_TYPESCRIPT`), then `PATH` and the usual
+  global npm locations. An npm package is started as `node` plus the package's
+  own script, resolved through its bin link or its Windows npm shim, so a shim is
+  never run through `cmd.exe`. KétPlus does not install indexers; without one, a
+  hover offers no indexing link.
 - **Storage.** Indexes live in the per-user cache directory, never in the
   repository or a worktree:
-  `<cache>/code-index/<repository id>/<commit>/<language>.scip` with a
+  `<cache>/code-index/<repository id>/<commit>/<project>/<language>.scip` with a
   `manifest.json` beside it (indexer name and version, project root relative to
   the repository, commit, start and end time, and the Git blob id of every
-  indexed file). The repository id is derived from the Git common directory, so
-  all worktrees of one clone share one store. Writes go to a temporary file and
-  are renamed in place, so readers never see a partial index.
+  indexed file). The project is the nearest directory with a `tsconfig.json`,
+  `jsconfig.json` or `package.json`. Files that differed from the commit when
+  they were indexed are copied to `sources/<blob id>`, so their indexed text
+  stays available for the line diff; committed files are read from Git. A file
+  that changed while the indexer ran is left out of the manifest, and its
+  positions are not used. The repository id is derived from the Git common directory, so
+  all worktrees of one clone share one store. A run writes into a temporary directory
+  that is renamed in place, so readers never see a partial index.
 - **Sharing and reuse.** A worktree uses the index of its `HEAD` commit. If there
   is none, it uses the index of the nearest ancestor that has one (searched a
   bounded number of commits back) until its own is ready. Worktrees on the same
@@ -106,8 +113,7 @@ and Rust follow, each with its grammar, its `locals.scm` and its indexer.
 - **Changed files.** Each hover compares the current file's content with the
   blob id the manifest recorded. If they differ, positions are carried from the
   indexed revision to the buffer by a line diff against the indexed blob, and an
-  occurrence is used only if the identifier text at the mapped position still
-  matches. The hover is marked stale ("indexed at <short commit>; the file
+  occurrence is used only on a line the diff found unchanged. The hover is marked stale ("indexed at <short commit>; the file
   changed since") when the current file or the file that defines the symbol
   changed. For indexers that can index a subset (packages for `scip-go`,
   translation units for `scip-clang`), the index of a commit can be a base index
@@ -121,12 +127,12 @@ and Rust follow, each with its grammar, its `locals.scm` and its indexer.
 
 ### Resource limits
 
-- One indexer process at a time for the whole app, queued per repository and
-  commit; a newer request for the same worktree replaces a queued older one.
+- One indexer process at a time for the whole app, queued per project; a request
+  for a project that is already queued or running is ignored.
 - Indexers run at lower priority (`nice` on macOS and Linux, below-normal
   priority on Windows), with a wall-clock limit (10 minutes by default) after
-  which they are stopped and the attempt is recorded so it is not retried for the
-  same commit. Node-based indexers get a heap limit (`--max-old-space-size`,
+  which they are stopped. The Pro scheduler records a stopped run so it does not
+  retry the same commit by itself. Node-based indexers get a heap limit (`--max-old-space-size`,
   2 GB by default). Background indexing pauses on battery power.
 - Pro background indexing does not start while the machine is above a load
   threshold or an agent turn in that worktree is running.

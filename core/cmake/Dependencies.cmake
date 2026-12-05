@@ -20,8 +20,9 @@ FetchContent_Declare(
 FetchContent_Declare(
     ketplus_syntax
     GIT_REPOSITORY https://github.com/ketvietlab/ketplus-syntax.git
-    GIT_TAG f248d74ed05238dbf4013420763c016f916233e7
-    GIT_SUBMODULES third_party/lexilla
+    GIT_TAG a904108e19096ecbc9702c33c955fdf8a6ec7924
+    GIT_SUBMODULES third_party/lexilla third_party/tree-sitter third_party/tree-sitter-typescript
+                   third_party/tree-sitter-javascript
 )
 set(KETPLUS_SYNTAX_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(KETPLUS_SYNTAX_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
@@ -38,7 +39,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG 4d7985d5164c37066a1e0336496767048888e00c # faifo-qt: dialog with a fixed card height (#73)
+    GIT_TAG c1c91a7cb32a692fdc5c60276dcbc358248892a9 # faifo-qt: HoverCard (#74)
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"

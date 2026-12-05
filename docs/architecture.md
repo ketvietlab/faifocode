@@ -74,6 +74,18 @@ Qt application shell
   uses UTF-16 positions, and discards cancelled responses and replies to changed
   source buffers. The existing declaration index and text lookup remain available
   when the language server is unavailable ([ADR 0135](decisions/0135-local-clangd-definition-navigation.md)).
+- Editor hover (`core/src/editor/EditorHover`) answers from the file itself first:
+  for TypeScript and JavaScript the lexer keeps a tree-sitter tree of the buffer
+  (KetPlus Syntax), whose locals resolve a name to its declaration, doc comment and
+  type annotation, and colour parameters apart from other locals. Anything else is
+  looked up on a worker thread in a SCIP index of the project, read by
+  `core/src/codeintel` (`ScipIndex`, a protobuf wire reader without a protobuf
+  library). Indexes live in a per-user store keyed by Git common directory,
+  commit and project, so worktrees on one commit share one; a file changed since
+  indexing is mapped by a line diff and its hover says so. `ScipIndexer` runs
+  `scip-typescript` on request, one run at a time, at low priority and with time
+  and memory limits. The card is the Faifo kit's `HoverCard`
+  ([ADR 0137](decisions/0137-editor-hover-tree-sitter-and-scip.md)).
 - `core/src/core` owns documents and persistence. It must not depend on Qt Widgets.
   A `Document` remembers the size and SHA-256 of the bytes it last loaded or saved.
   Saving over a file that changed since then (an agent's edit, a branch switch) asks

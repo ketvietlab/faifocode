@@ -1,6 +1,7 @@
 #include "editor/EditorWidget.h"
 #include "preview/MarkdownModeController.h"
 
+#include "editor/EditorHover.h"
 #include "editor/SyntaxDefinition.h"
 #include "ui/Theme.h"
 
@@ -9,6 +10,7 @@
 #include <Scintilla.h>
 #include <ScintillaMessages.h>
 #include <ketplus/syntax/Lexers.h>
+#include <ketplus/syntax/SyntaxTree.h>
 #include <ketplus/syntax/Tokens.h>
 
 #include <QByteArrayList>
@@ -198,6 +200,7 @@ EditorWidget::EditorWidget(QWidget* parent)
     configureEditor();
     viewport()->setMouseTracking(true);
     viewport()->installEventFilter(this);
+    new EditorHover(this);
     connect(this, &ScintillaEditBase::savePointChanged, this, [this](const bool dirty) {
         if (internalMutation_) {
             return;
@@ -430,7 +433,12 @@ void EditorWidget::configureLexerForPath(const QString& filePath) {
     lexerName_ = QString::fromLatin1(definition.lexer);
     syntaxName_ = QString::fromLatin1(definition.name);
     // Keyword sets and lexer properties come with it, as the phone app's highlighter has them.
-    Scintilla::ILexer5* lexer = syntax::createLexer(definition);
+    // TypeScript and JavaScript also keep a tree-sitter tree, for parameters and hover.
+    const std::string path = filePath.toStdString();
+    Scintilla::ILexer5* lexer =
+        syntax::createLexer(definition, std::string_view(definition.name) == "javascript-typescript"
+                                            ? syntax::treeGrammarForPath(path)
+                                            : std::string_view());
     send(message(Scintilla::Message::SetILexer), 0, reinterpret_cast<sptr_t>(lexer));
     foldingEnabled_ = false;
     applyViewOptions();

@@ -93,9 +93,30 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   scheme's own keyword style, and the VS Code importer maps `storage.type` and
   `storage.modifier` to it. ADR 0136 proposes tree-sitter highlighting with Lexilla
   as the fallback.
-- The editor has no hover yet. ADR 0137 proposes hover from tree-sitter locals for
-  same-file symbols and SCIP indexes for cross-file and library symbols, without a
-  language server.
+- Editor hover (ADR 0137) works for TypeScript and JavaScript without a language
+  server. Resting the pointer on a name shows, from the live buffer, the declaration
+  as written, its doc comment (JSDoc tags as Markdown) and its type annotation; a
+  parameter shows `(parameter) name: type` and its `@param` text. Parameters and their
+  uses are coloured with the new `parameter` role. Anything the file does not define
+  comes from a SCIP index of the project in the per-user store, shared by worktrees on
+  one commit, mapped through a line diff and marked stale when the file changed since.
+  An import with no index offers "Index it now", which runs `scip-typescript` if it is
+  installed (not bundled). Not yet: other languages, Pro background indexing
+  (`modules/codeindex`), a command to index without hovering, and the imported
+  built-in schemes' own parameter colours (they fall back to `variable`).
+  Measured on the macOS build machine, Release:
+  - tree-sitter (1 MiB file, 8,685 functions): parse 120-133 ms, one-byte reparse
+    5-16 ms, hover lookup 0.3-0.5 ms, first module-level lookup 0.3 ms, colouring a
+    4 KB window 1.1 ms. A file whose parse runs over 250 ms keeps no tree. A tree takes
+    about 45 bytes per source byte: 0.7 MiB for a 10 KiB file, 4.5 MiB for 100 KiB;
+    20 buffers of 100 KiB add 124 MiB and 0.5 s to open and style, against 34 MiB
+    without a tree.
+  - SCIP (generated indexes): 200, 1,000 and 3,000 documents (11, 57 and 171 MiB) open
+    in 1.7, 8 and 24 ms; a hover in a document not yet decoded takes 0.05 ms (p95
+    0.056 ms), in a cached one under 0.001 ms. Resident memory grows by the index's
+    size while open (mapped file pages) and returns to 1.5-11 MiB above the start
+    after the idle release.
+  - Indexer runs, and 10 worktrees against `tsserver`, are not measured yet.
 - In C-family syntaxes the syntax library places identifiers by their neighbours
   (calls and definitions as `function`, members as the new `property` role, PascalCase
   as `type`, ALL_CAPS as `constant`); parameters and other locals stay `variable`.
