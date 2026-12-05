@@ -313,6 +313,7 @@ void MainWindow::createActions() {
     settingsAction->setMenuRole(QAction::PreferencesRole);
     settingsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     connect(settingsAction, &QAction::triggered, this, &MainWindow::showSettings);
+    createKeymapMenu(editMenu);
 
     connect(editMenu, &QMenu::aboutToShow, this, &MainWindow::updateEditorActions);
 

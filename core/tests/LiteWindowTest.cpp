@@ -1,6 +1,7 @@
 // The ketPlus (Lite) window against the Lite mock (mockups/qt, --edition=lite).
 #include "FaifoCommandPalette.h"
 #include "TestSymlink.h"
+#include "app/Keymap.h"
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
 #include "editor/EditorWidget.h"
@@ -30,6 +31,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMouseEvent>
 #include <QProcess>
@@ -764,6 +766,83 @@ class LiteWindowTest final : public QObject {
         QSettings().setValue(QStringLiteral("session/workspace"), QString());
         ketplus::MainWindow empty(theme);
         QVERIFY(!empty.restoreSession());
+    }
+
+    // Edit > Keymap lays another editor's shortcuts over the menus: every name the presets use
+    // is a menu command, no two commands share a key, and FaifoCode brings the menus' own back.
+    void keymapPresetsSwitchShortcuts() {
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        ketplus::keymap::Keymap probe;
+        probe.captureDefaults(window.menuBar());
+        auto* keymapAction = menuAction(window, QStringLiteral("Edit"), QStringLiteral("Keymap"));
+        QVERIFY(keymapAction != nullptr && keymapAction->menu() != nullptr);
+        QMenu* keymapMenu = keymapAction->menu();
+
+        const std::function<void(QMenu*, QList<QAction*>&)> collect =
+            [&collect](QMenu* menu, QList<QAction*>& actions) {
+                for (auto* action : menu->actions()) {
+                    if (action->menu() != nullptr)
+                        collect(action->menu(), actions);
+                    // An action can sit in two menus, such as Source Control.
+                    else if (!action->isSeparator() && !actions.contains(action))
+                        actions.append(action);
+                }
+            };
+        const auto shortcutOf = [&window](const QString& menu, const QString& submenu,
+                                          const QString& label) {
+            QAction* holder = menuAction(window, menu, submenu);
+            if (holder == nullptr || holder->menu() == nullptr)
+                return QKeySequence();
+            for (auto* action : holder->menu()->actions()) {
+                if (action->text().remove('&') == label)
+                    return action->shortcut();
+            }
+            return QKeySequence();
+        };
+
+        for (auto* choice : keymapMenu->actions()) {
+            const QString name = choice->text();
+            const auto preset = ketplus::keymap::presetFromKey(choice->data().toString());
+            QVERIFY(preset.has_value());
+            QVERIFY2(probe.unknownPaths(*preset).isEmpty(),
+                     qPrintable(probe.unknownPaths(*preset).join(", ")));
+            choice->trigger();
+            QVERIFY(choice->isChecked());
+            QList<QAction*> actions;
+            for (auto* top : window.menuBar()->actions()) {
+                if (top->menu() != nullptr)
+                    collect(top->menu(), actions);
+            }
+            QHash<QKeySequence, QString> owners;
+            for (auto* action : actions) {
+                for (const auto& key : action->shortcuts()) {
+                    QVERIFY2(!owners.contains(key),
+                             qPrintable(QStringLiteral("%1: %2 is on %3 and %4")
+                                            .arg(name, key.toString(), owners.value(key),
+                                                 action->text())));
+                    owners.insert(key, action->text());
+                }
+            }
+        }
+
+        const QKeySequence addNext(QStringLiteral("Ctrl+D"));
+        for (auto* choice : keymapMenu->actions()) {
+            if (choice->text() == QStringLiteral("JetBrains"))
+                choice->trigger();
+        }
+        QCOMPARE(shortcutOf(QStringLiteral("Edit"), QStringLiteral("Line"),
+                            QStringLiteral("Duplicate Line")),
+                 addNext);
+        QVERIFY(shortcutOf(QStringLiteral("Edit"), QStringLiteral("Selection"),
+                           QStringLiteral("Add Next Occurrence")) != addNext);
+        QCOMPARE(ketplus::keymap::loadPreset(), ketplus::keymap::Preset::JetBrains);
+
+        keymapMenu->actions().first()->trigger();
+        QCOMPARE(shortcutOf(QStringLiteral("Edit"), QStringLiteral("Selection"),
+                            QStringLiteral("Add Next Occurrence")),
+                 addNext);
+        QCOMPARE(ketplus::keymap::loadPreset(), ketplus::keymap::Preset::FaifoCode);
     }
 
     // A file previewed from the Explorer replaces the last preview until it is edited, its

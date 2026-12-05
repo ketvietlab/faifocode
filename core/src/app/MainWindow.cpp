@@ -195,6 +195,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     git_ = new GitService(this);
     createActions();
     createChrome();
+    loadKeymap();
     auto* statusHost = new StatusBarHost(this);
     setStatusBar(statusHost);
     auto* status = statusHost->content;

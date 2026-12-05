@@ -382,6 +382,9 @@ if(KETPLUS_CM_BUILD_APP)
         src/app/MainWindowSearch.cpp
         src/app/MainWindowSession.cpp
         src/app/MainWindowTabs.cpp
+        src/app/MainWindowKeymap.cpp
+        src/app/Keymap.cpp
+        src/app/Keymap.h
         src/app/ReviewCapture.cpp
         src/app/ReviewCapture.h
     )

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/AppearanceSettings.h"
+#include "app/Keymap.h"
 #include "core/Document.h"
 #include "editor/EditorViewOptions.h"
 #include "git/GitTypes.h"
@@ -85,6 +86,10 @@ class MainWindow final : public QMainWindow {
   private:
     void createActions();
     void createChrome();
+    // Edit > Keymap: the shortcuts of FaifoCode, VS Code, Sublime Text or JetBrains.
+    void createKeymapMenu(QMenu* parent);
+    void applyKeymap(keymap::Preset preset);
+    void loadKeymap();
     void showEditorSurface();
     // From Settings, a panel's button or shortcut shows the editor with that panel, even when
     // the panel was open behind Settings and its action just unchecked.
@@ -333,6 +338,8 @@ class MainWindow final : public QMainWindow {
     QMenu* recentFilesMenu_{nullptr};
     QAction* reopenClosedTabAction_{nullptr};
     QMenu* indentationMenu_{nullptr};
+    QMenu* keymapMenu_{nullptr};
+    keymap::Keymap keymap_;
     QToolButton* indentationButton_{nullptr};
     QTimer* autoSaveTimer_{nullptr};
     QStringList closedFilePaths_;
