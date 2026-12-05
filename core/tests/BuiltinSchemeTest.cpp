@@ -49,11 +49,11 @@ class BuiltinSchemeTest : public QObject {
         QTest::newRow("ket-dark") << QStringLiteral("builtin-dark") << false
                                   << QStringLiteral("#F2F4F7") << QStringLiteral("#1E2227")
                                   << QStringLiteral("");
-        QTest::newRow("dark-plus")
-            << QStringLiteral("builtin.vscode-dark-plus") << false << QStringLiteral("#D4D4D4")
-            << QStringLiteral("#1E1E1E") << QStringLiteral("VS Code");
-        QTest::newRow("light-plus")
-            << QStringLiteral("builtin.vscode-light-plus") << true << QStringLiteral("#000000")
+        QTest::newRow("dark-2026")
+            << QStringLiteral("builtin.vscode-dark-2026") << false << QStringLiteral("#BBBEBF")
+            << QStringLiteral("#121314") << QStringLiteral("VS Code");
+        QTest::newRow("light-2026")
+            << QStringLiteral("builtin.vscode-light-2026") << true << QStringLiteral("#202020")
             << QStringLiteral("#FFFFFF") << QStringLiteral("VS Code");
         QTest::newRow("darcula") << QStringLiteral("builtin.darcula") << false
                                  << QStringLiteral("#A9B7C6") << QStringLiteral("#2B2B2B")
@@ -129,7 +129,7 @@ class BuiltinSchemeTest : public QObject {
         const auto metadata = loaded.scheme.metadata;
         QCOMPARE(metadata.value("sourceLabel").toString(), source);
         QVERIFY(!metadata.value("author").toString().isEmpty());
-        if (id == u"builtin.vscode-dark-plus" || id == u"builtin.vscode-light-plus") {
+        if (id == u"builtin.vscode-dark-2026" || id == u"builtin.vscode-light-2026") {
             QCOMPARE(metadata["author"].toString(), QStringLiteral("Microsoft Corporation"));
             QVERIFY(!metadata.contains("upstreamCredits"));
         }

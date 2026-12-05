@@ -48,6 +48,41 @@ QByteArray zip(const QList<QPair<QByteArray, QByteArray>>& entries) {
 class VsCodeImportTest : public QObject {
     Q_OBJECT
   private slots:
+    void rolesTakeTheMostSpecificRule() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("ranked.json");
+        QVERIFY(write(path, R"({"name":"Ranked","type":"dark",
+            "colors":{"editor.foreground":"#ABCDEF","editor.background":"#101010"},
+            "tokenColors":[
+              {"scope":"keyword","settings":{"foreground":"#111111","fontStyle":"bold"}},
+              {"scope":"keyword.control","settings":{"foreground":"#222222"}},
+              {"scope":"keyword","settings":{"foreground":"#333333"}},
+              {"scope":["storage","keyword.operator"],"settings":{"foreground":"#444444"}},
+              {"scope":"variable","settings":{"foreground":"#555555"}},
+              {"scope":"variable.other.property","settings":{"foreground":"#666666"}},
+              {"scope":"entity.name.function.ts","settings":{"foreground":"#777777"}},
+              {"scope":"entity.name.function","settings":{"foreground":"#888888"}},
+              {"scope":"variable.other.readwrite.ts.extra","settings":{"foreground":"#999999"}}
+            ]})"));
+        const auto result = VsCodeImporter::importFile(path);
+        QVERIFY(result.ok());
+        const auto& syntax = result.schemes.first().scheme.syntax;
+        // A more specific selector beats a later broader one; font style is ranked on its own.
+        QCOMPARE(syntax["keyword"].fg.value(), QColor("#222222"));
+        QVERIFY(syntax["keyword"].bold.value());
+        QCOMPARE(syntax["declaration"].fg.value(), QColor("#444444"));
+        QCOMPARE(syntax["operator"].fg.value(), QColor("#444444"));
+        QVERIFY(!syntax["declaration"].bold.value());
+        QCOMPARE(syntax["variable"].fg.value(), QColor("#555555"));
+        QCOMPARE(syntax["property"].fg.value(), QColor("#666666"));
+        QCOMPARE(syntax["function"].fg.value(), QColor("#777777"));
+        // No rule matches these roles: VS Code draws them in the editor foreground.
+        QCOMPARE(syntax["constant"].fg.value(), QColor("#ABCDEF"));
+        QCOMPARE(syntax["string"].fg.value(), QColor("#ABCDEF"));
+        QVERIFY(reported(result.report, "variable.other.readwrite.ts.extra",
+                         ImportDisposition::Skipped));
+    }
     void darkIncludesStylesAndReport() {
         const auto path = QString::fromUtf8(VSCODE_FIXTURE_DIR) + "/dark.jsonc";
         const auto result = VsCodeImporter::importFile(path);
@@ -67,7 +102,8 @@ class VsCodeImportTest : public QObject {
         QVERIFY(!s.syntax["keyword"].italic.value());
         QVERIFY(!s.syntax["keyword"].underline.value());
         QCOMPARE(s.syntax["type"].fg.value(), QColor("#AABBCC"));
-        QCOMPARE(s.syntax["variable"].fg.value(), QColor("#AABBCC"));
+        // variable.parameter is not the variable role's scope; no rule colours it.
+        QCOMPARE(s.syntax["variable"].fg.value(), QColor("#CCDDEE"));
         QVERIFY(s.syntax["type"].bold.value());
         QVERIFY(s.syntax["type"].underline.value());
         QVERIFY(s.syntax["function"].underline.value());
@@ -164,10 +200,10 @@ class VsCodeImportTest : public QObject {
         QCOMPARE(child.schemes.first().scheme.editor["fg"], QColor("#222222"));
         QVERIFY(write(dir.filePath("syntax.tmTheme"), fixture("syntax.tmTheme")));
         QVERIFY(write(dir.filePath("parent.json"), "{\"tokenColors\":\"syntax.tmTheme\"}"));
-        QVERIFY(
-            write(dir.filePath("child.json"),
-                  "{\"include\":\"parent.json\",\"colors\":{\"editor.foreground\":\"#AABBCC\"},"
-                  "\"tokenColors\":[{\"scope\":\"string\",\"settings\":{\"fontStyle\":\"\"}}]}"));
+        QVERIFY(write(
+            dir.filePath("child.json"),
+            "{\"include\":\"parent.json\",\"colors\":{\"editor.foreground\":\"#AABBCC\"},"
+            "\"tokenColors\":[{\"scope\":\"string.quoted\",\"settings\":{\"fontStyle\":\"\"}}]}"));
         child = VsCodeImporter::importFile(dir.filePath("child.json"));
         QVERIFY(child.ok());
         QCOMPARE(child.schemes.first().scheme.editor["fg"], QColor("#AABBCC"));

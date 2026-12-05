@@ -356,12 +356,14 @@ ColorScheme resolveColorScheme(const ColorScheme& scheme) {
         if (it->underline)
             style.underline = it->underline;
     }
-    // Schemes written before the declaration role keep their look: declarations
-    // follow the scheme's own keyword style unless it styles them itself.
-    if (scheme.syntax.contains(QStringLiteral("keyword")) &&
-        !scheme.syntax.contains(QStringLiteral("declaration")))
-        resolved.syntax.insert(QStringLiteral("declaration"),
-                               resolved.syntax.value(QStringLiteral("keyword")));
+    // Schemes written before a role existed keep their look: the newer role follows the
+    // scheme's own style for the role it was split from, unless it styles it itself.
+    for (const auto& [role, base] :
+         {std::pair{"declaration", "keyword"}, std::pair{"property", "variable"}}) {
+        const QString name = QString::fromLatin1(role), from = QString::fromLatin1(base);
+        if (scheme.syntax.contains(from) && !scheme.syntax.contains(name))
+            resolved.syntax.insert(name, resolved.syntax.value(from));
+    }
     return resolved;
 }
 ThemePalette colorSchemePalette(const ColorScheme& scheme) {

@@ -196,8 +196,8 @@ bool Session::convert(const QString& path, const QString& label, const QString& 
                    : QStringLiteral("Unknown manifest uiTheme; kind inferred from theme colors"));
     scheme.id = QStringLiteral("vscode-") + QString::fromLatin1(identity.result().toHex().left(32));
     report(out, ImportDisposition::Approximated, path, QStringLiteral("syntax"),
-           QStringLiteral("Lexilla uses shared roles, not TextMate scope stacks; rule order is "
-                          "parent first then child, later explicit fields override"));
+           QStringLiteral("Each shared role takes the most specific rule for one representative "
+                          "TextMate scope; no scope stack or grammar is evaluated"));
     report(out, ImportDisposition::Skipped, path, {},
            QStringLiteral("Extension JavaScript, grammars, semantic token providers and UI "
                           "contributions are never executed"));
