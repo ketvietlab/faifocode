@@ -22,6 +22,11 @@ struct EditorViewOptions final {
     bool autoIndent{true};
     bool wordCompletion{true};
     bool highlightSelectionMatches{true};
+    // Before a manual save; an automatic save leaves the text as typed.
+    bool trimTrailingWhitespaceOnSave{false};
+    bool insertFinalNewline{false};
+    // Saves titled files a moment after the last edit.
+    bool autoSave{false};
     bool useTabs{false};
     int tabWidth{4};
     int zoom{0};

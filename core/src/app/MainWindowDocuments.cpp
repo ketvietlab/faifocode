@@ -140,7 +140,7 @@ void MainWindow::reopenClosedTab() {
     reopenClosedTabAction_->setEnabled(!closedFilePaths_.isEmpty());
 }
 
-bool MainWindow::saveEditor(EditorWidget* editor, const bool choosePath) {
+bool MainWindow::saveEditor(EditorWidget* editor, const bool choosePath, const bool automatic) {
     if (!disk_change::restoreBeforeSave(this, editor)) {
         return false;
     }
@@ -158,6 +158,9 @@ bool MainWindow::saveEditor(EditorWidget* editor, const bool choosePath) {
         return false;
     }
 
+    if (!automatic)
+        editor->prepareForSave(viewOptions_.trimTrailingWhitespaceOnSave,
+                               viewOptions_.insertFinalNewline);
     const QByteArray content = editor->text();
     const auto result = document.saveAs(path, content);
     if (!result.ok) {
@@ -183,7 +186,8 @@ bool MainWindow::saveEditor(EditorWidget* editor, const bool choosePath) {
     updateTabTitle(editor);
     updateMarkdownPreview();
     format_->updateIndicators();
-    statusBar()->showMessage(QStringLiteral("Saved %1").arg(path), 2500);
+    if (!automatic)
+        statusBar()->showMessage(QStringLiteral("Saved %1").arg(path), 2500);
     git_->scheduleRefresh();
     if (editor->isLargeFileMode()) {
         statusBar()->showMessage(
@@ -269,45 +273,6 @@ void MainWindow::closeAllTabs() {
 void MainWindow::closeCurrentTab() {
     if (tabs_->currentIndex() >= 0) {
         closeTab(tabs_->currentIndex());
-    }
-}
-
-void MainWindow::showTabContextMenu(const QPoint& position) {
-    const int index = tabs_->tabBar()->tabAt(position);
-    if (index < 0) {
-        return;
-    }
-
-    auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index));
-    QMenu menu(this);
-    auto* previewAction = addMarkdownPreviewContextAction(menu, editor);
-    QAction* splitRightAction = nullptr;
-    QAction* splitDownAction = nullptr;
-    if (editor != nullptr) {
-        menu.addSeparator();
-        splitRightAction = menu.addAction(QStringLiteral("Open in Split Right"));
-        splitDownAction = menu.addAction(QStringLiteral("Open in Split Down"));
-    }
-    menu.addSeparator();
-    auto* closeAction = menu.addAction(QStringLiteral("Close"));
-    auto* closeOthersAction = menu.addAction(QStringLiteral("Close Other Tabs"));
-    auto* closeAllAction = menu.addAction(QStringLiteral("Close All Tabs"));
-    closeOthersAction->setEnabled(tabs_->count() > 1);
-
-    QAction* selected = menu.exec(tabs_->tabBar()->mapToGlobal(position));
-    if (selected != nullptr && selected == previewAction) {
-        tabs_->setCurrentIndex(index);
-        setMarkdownPreviewVisible(previewAction->isChecked());
-    } else if (selected != nullptr && selected == splitRightAction) {
-        openSplit(editor, Qt::Horizontal);
-    } else if (selected != nullptr && selected == splitDownAction) {
-        openSplit(editor, Qt::Vertical);
-    } else if (selected == closeAction) {
-        closeTab(index);
-    } else if (selected == closeOthersAction) {
-        closeOtherTabs(index);
-    } else if (selected == closeAllAction) {
-        closeAllTabs();
     }
 }
 
@@ -450,6 +415,7 @@ EditorWidget* MainWindow::createEditor() {
         if (currentEditor() == editor) {
             updateMarkdownPreview();
         }
+        scheduleAutoSave();
     });
     return editor;
 }
@@ -497,6 +463,7 @@ void MainWindow::updateEditorActions() {
 
 void MainWindow::updateDocumentState() {
     format_->updateIndicators();
+    updateIndentationIndicator();
     const auto* editor = currentEditor();
     if (editor == nullptr) {
         documentStateLabel_->setText(qobject_cast<GitDiffView*>(tabs_->currentWidget()) != nullptr
@@ -724,6 +691,9 @@ void MainWindow::clearMatchHighlights() {
 void MainWindow::applyViewOptions(const EditorViewOptions& options) {
     viewOptions_ = options.normalized();
     viewOptions_.save();
+    // Turning Auto Save on saves what is already changed.
+    if (viewOptions_.autoSave)
+        scheduleAutoSave();
     for (int index = 0; index < tabs_->count(); ++index) {
         if (auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index))) {
             editor->setViewOptions(viewOptions_);
@@ -732,6 +702,7 @@ void MainWindow::applyViewOptions(const EditorViewOptions& options) {
     if (splitEditor_ != nullptr) {
         splitEditor_->setViewOptions(viewOptions_);
     }
+    updateIndentationIndicator();
     const auto* editor = currentEditor();
     if (editor != nullptr && editor->isLargeFileMode() &&
         (viewOptions_.wordWrap || viewOptions_.codeFolding)) {

@@ -70,6 +70,7 @@ class ExplorerPanel final : public QWidget {
     void moveSelectedToTrash();
     void openContainingFolder();
     void copySelectedPath();
+    void copySelectedRelativePath();
     void setShowHiddenFiles(bool show);
     void refresh();
     bool tryRevealPath(const QString& path);

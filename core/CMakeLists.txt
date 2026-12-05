@@ -255,6 +255,8 @@ add_library(ketplus_editor STATIC
     src/editor/EditorViewOptions.cpp
     src/editor/EditorViewOptions.h
     src/editor/EditorWidgetChrome.cpp
+    src/editor/EditorWidgetEditing.cpp
+    src/editor/IndentationDetection.cpp
     src/editor/EditorWidget.cpp
     src/editor/EditorColorScheme.cpp
     src/editor/SyntaxRoleAdapter.cpp
@@ -373,6 +375,8 @@ if(KETPLUS_CM_BUILD_APP)
         src/app/MainWindowNavigation.cpp
         src/app/MainWindowPanels.cpp
         src/app/MainWindowSearch.cpp
+        src/app/MainWindowSession.cpp
+        src/app/MainWindowTabs.cpp
         src/app/ReviewCapture.cpp
         src/app/ReviewCapture.h
     )
@@ -679,6 +683,14 @@ if(KETPLUS_CM_BUILD_TESTS)
 
     ketplus_cm_add_test(ketplus_editor_tests ketplus_editor_tests)
     set_tests_properties(ketplus_editor_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_editor_editing_tests tests/EditorEditingTest.cpp)
+    target_link_libraries(ketplus_editor_editing_tests PRIVATE Qt6::Test ketplus_editor)
+    ketplus_enable_warnings(ketplus_editor_editing_tests)
+    ketplus_cm_add_test(ketplus_editor_editing_tests ketplus_editor_editing_tests)
+    set_tests_properties(ketplus_editor_editing_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 
     add_executable(ketplus_symbol_index_tests tests/SymbolIndexTest.cpp)
     target_link_libraries(ketplus_symbol_index_tests

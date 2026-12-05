@@ -128,7 +128,7 @@ SearchPanel::SearchPanel(QWidget* parent)
     replaceEdit_->setPlaceholderText(QStringLiteral("Replace with"));
     replaceEdit_->setClearButtonEnabled(true);
     replaceEdit_->setAccessibleName(QStringLiteral("Replace in files with"));
-    includeEdit_->setPlaceholderText(QStringLiteral("Files to include, e.g. *.cpp, src/**"));
+    includeEdit_->setPlaceholderText(QStringLiteral("Files to include, e.g. *.cpp, !build"));
     includeEdit_->setClearButtonEnabled(true);
     includeEdit_->setAccessibleName(QStringLiteral("Files to include"));
 

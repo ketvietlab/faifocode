@@ -234,6 +234,8 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
         status->addWidget(button);
         return button;
     };
+    // As VS Code: the file's indentation, then its language, encoding and line endings.
+    indentationButton_ = addStatusButton(indentationMenu_, QStringLiteral("Indentation"));
     format_->addStatusButtons(addStatusButton);
 
     connect(tabs_, &QTabWidget::tabCloseRequested, this,
@@ -445,6 +447,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
             return;
         }
     }
+    saveSession();
     event->accept();
 }
 

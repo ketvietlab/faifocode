@@ -3,6 +3,7 @@
 #include "core/Document.h"
 #include "editor/EditorSettings.h"
 #include "editor/EditorViewOptions.h"
+#include "editor/IndentationDetection.h"
 #include "ui/Theme.h"
 
 #include <ScintillaEditBase.h>
@@ -12,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 
 class QContextMenuEvent;
@@ -125,6 +127,22 @@ class EditorWidget final : public ScintillaEditBase {
     void trimTrailingWhitespace();
     void convertCase(bool upper);
     bool toggleComment();
+    // Wraps the selection, or the caret's line, in the language's block comment, or unwraps it.
+    // A language without one toggles line comments instead.
+    bool toggleBlockComment();
+    // Moves every selected line one indentation step in or out, as one undo step.
+    void indentLines(bool outdent);
+    // Copies the selected lines below themselves; `down` moves the selection onto the copy.
+    void copyLines(bool down);
+    // Opens an empty line above or below the caret's line at its indentation.
+    void insertLine(bool above);
+    // Before a manual save: trims trailing spaces and tabs (Markdown keeps its line-break
+    // spaces) and ends the file with a line break, each one undo step.
+    void prepareForSave(bool trimTrailingWhitespace, bool insertFinalNewline);
+    // How the open file indents, when it showed clearly; the view options apply otherwise.
+    [[nodiscard]] std::optional<DetectedIndentation> detectedIndentation() const noexcept;
+    // Drops what the file showed, so the view options' tabs and width apply.
+    void useConfiguredIndentation();
 
     [[nodiscard]] int selectionCount() const;
     void addNextOccurrence();
@@ -264,6 +282,8 @@ class EditorWidget final : public ScintillaEditBase {
     sptr_t linkStart_{-1};
     sptr_t linkEnd_{-1};
     bool foldMarginHovered_{false};
+    // Set when a file is opened; an explicit indentation choice in the view options clears it.
+    std::optional<DetectedIndentation> detectedIndentation_;
     bool embeddedStyleActive_{false};
     // The last colored range; text edits and theme or lexer changes force a rescan.
     bool embeddedStyleDirty_{true};

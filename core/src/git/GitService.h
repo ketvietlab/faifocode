@@ -28,6 +28,9 @@ class GitService final : public QObject {
     void scheduleRefresh(int delayMilliseconds = 400);
     void stageFile(const QString& filePath);
     void unstageFile(const QString& filePath);
+    // Drops the working tree changes of a file: a tracked one is restored from the index, a new
+    // one moves to the Trash. Finishes with mutationFinished("discard", ...).
+    void discardFile(const QString& filePath);
     void commitStaged(const QString& message);
     [[nodiscard]] bool mutationRunning() const { return mutationRunning_; }
     void requestDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);

@@ -52,14 +52,20 @@ int main(int argc, char* argv[]) {
     window.show();
 
     const auto arguments = QCoreApplication::arguments();
+    bool opened = false;
     for (qsizetype index = 1; index < arguments.size(); ++index) {
         const QFileInfo file(arguments.at(index));
         if (file.isFile()) {
             window.openFile(file.absoluteFilePath());
+            opened = true;
         } else if (file.isDir()) {
             window.openFolder(file.absoluteFilePath());
+            opened = true;
         }
     }
+    // Started without a file or folder: continue where the last window closed.
+    if (!opened && !captureSettings)
+        window.restoreSession();
 
     // Review evidence without a screen: with QT_QPA_PLATFORM=offscreen, KETPLUS_CAPTURE=<file>
     // saves the window once it has laid out, then quits (docs/design-system.md).

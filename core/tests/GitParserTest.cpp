@@ -58,6 +58,7 @@ class GitParserTest final : public QObject {
     void stagesEditedRenameWithoutStagingRecreatedSource();
     void separatesStagedDeletionFromUntrackedReplacement();
     void fencesMutationsToTheSelectedRepository();
+    void discardsWorkingTreeChangesOfATrackedFile();
     void rejectsMutationWhenNestedRepositoryDisappears();
     void rejectsConfiguredWorktreeOutsideWorkspace();
     void clearsPreviousWorktreesBeforeDiscoveringNewRoot();
@@ -630,6 +631,41 @@ bool commitGitFixture(const QString& git, const QDir& root) {
 }
 
 } // namespace
+
+// Discard returns a tracked file to its staged text and leaves other files alone. New files
+// go to the Trash, which this test does not exercise so it leaves the user's Trash untouched.
+void GitParserTest::discardsWorkingTreeChangesOfATrackedFile() {
+    const QString git = QStandardPaths::findExecutable("git");
+    if (git.isEmpty())
+        QSKIP("Git is not installed.");
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QDir root(QFileInfo(temp.path()).canonicalFilePath());
+    QVERIFY(runGit(git, root.path(), {"init", "-q"}));
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "committed\n"));
+    QVERIFY(runGit(git, root.path(), {"add", "tracked.txt"}));
+    QVERIFY(commitGitFixture(git, root));
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "edited\n"));
+    QVERIFY(writeGitFixture(root.filePath("other.txt"), "new\n"));
+
+    ketplus::GitService service;
+    QSignalSpy finished(&service, &ketplus::GitService::mutationFinished);
+    service.setWorkspacePath(root.path());
+    QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 2, 5000);
+    service.discardFile(root.filePath("../outside.txt"));
+    QCOMPARE(finished.size(), 1);
+    QVERIFY(!finished.takeFirst().at(1).toBool());
+
+    service.discardFile(root.filePath("tracked.txt"));
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 5000);
+    QCOMPARE(finished.first().at(0).toString(), QStringLiteral("discard"));
+    QVERIFY2(finished.first().at(1).toBool(), qPrintable(finished.first().at(2).toString()));
+    QFile file(root.filePath("tracked.txt"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArray("committed\n"));
+    QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 1, 5000);
+    QCOMPARE(service.snapshot().files.first().path, QStringLiteral("other.txt"));
+}
 
 void GitParserTest::stagesEditedRenameWithoutStagingRecreatedSource() {
     const QString git = QStandardPaths::findExecutable("git");

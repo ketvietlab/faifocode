@@ -52,9 +52,9 @@ void write(const QString& path, const QByteArray& text) {
     file.write(text);
 }
 
-QAction* viewAction(QMainWindow& window, const QString& label) {
+QAction* menuAction(QMainWindow& window, const QString& menuName, const QString& label) {
     for (auto* menu : window.menuBar()->actions()) {
-        if (menu->text().remove('&') != QStringLiteral("View") || menu->menu() == nullptr)
+        if (menu->text().remove('&') != menuName || menu->menu() == nullptr)
             continue;
         for (auto* action : menu->menu()->actions()) {
             if (action->text().remove('&') == label)
@@ -62,6 +62,10 @@ QAction* viewAction(QMainWindow& window, const QString& label) {
         }
     }
     return nullptr;
+}
+
+QAction* viewAction(QMainWindow& window, const QString& label) {
+    return menuAction(window, QStringLiteral("View"), label);
 }
 
 QAbstractButton* activityButton(QMainWindow& window, const QString& name) {
@@ -524,8 +528,9 @@ class LiteWindowTest final : public QObject {
         for (auto* button : row->findChildren<QAbstractButton*>())
             if (button->isVisibleTo(row))
                 buttons.append(button->accessibleName());
-        QCOMPARE(buttons, (QStringList{QStringLiteral("Language"), QStringLiteral("File encoding"),
-                                       QStringLiteral("Line endings")}));
+        QCOMPARE(buttons,
+                 (QStringList{QStringLiteral("Indentation"), QStringLiteral("Language"),
+                              QStringLiteral("File encoding"), QStringLiteral("Line endings")}));
 
         // Every item and menu button is centred in the bar, and the host is as tall as it.
         window.show();
@@ -715,6 +720,80 @@ class LiteWindowTest final : public QObject {
         QTest::qWait(2000);
         QVERIFY(!QFile::exists(missing));
         qunsetenv("KETPLUS_CAPTURE_STEPS");
+    }
+
+    // Closing the window remembers its folder and file tabs; the next window reopens them
+    // with the active tab and each caret.
+    void restoresTheLastSessionsTabs() {
+        const QString source = workspace_.filePath(QStringLiteral("main.cpp"));
+        const QString guide = workspace_.filePath(QStringLiteral("docs/guide.md"));
+        {
+            ketplus::ThemeManager theme(*qApp);
+            ketplus::MainWindow window(theme);
+            window.openFolder(workspace_.path());
+            window.openFile(source);
+            auto* tabs = window.findChild<QTabWidget*>();
+            auto* editor = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            QVERIFY(editor != nullptr);
+            editor->setCaretPosition(4);
+            window.openFile(guide);
+            QVERIFY(window.close());
+        }
+
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        QVERIFY(window.restoreSession());
+        auto* tabs = window.findChild<QTabWidget*>();
+        QCOMPARE(tabs->count(), 2);
+        auto* active = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        QVERIFY(active != nullptr);
+        QCOMPARE(QFileInfo(active->document().filePath()), QFileInfo(guide));
+        auto* first = qobject_cast<ketplus::EditorWidget*>(tabs->widget(0));
+        QVERIFY(first != nullptr);
+        QCOMPARE(QFileInfo(first->document().filePath()), QFileInfo(source));
+        QCOMPARE(first->caretPosition(), sptr_t(4));
+        QVERIFY(window.findChild<ketplus::ExplorerPanel*>() != nullptr);
+
+        // A file removed since then is left out.
+        QSettings().setValue(QStringLiteral("session/files"),
+                             QStringList{workspace_.filePath(QStringLiteral("gone.cpp"))});
+        QSettings().setValue(QStringLiteral("session/workspace"), QString());
+        ketplus::MainWindow empty(theme);
+        QVERIFY(!empty.restoreSession());
+    }
+
+    // Auto Save writes a titled file a moment after the last edit, as typed: the save-time
+    // trim applies only to a save the user asks for.
+    void autoSaveWritesChangedFilesAfterAPause() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("notes.txt"));
+        write(path, "first\n");
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        window.openFile(path);
+        auto* editor =
+            qobject_cast<ketplus::EditorWidget*>(window.findChild<QTabWidget*>()->currentWidget());
+        QVERIFY(editor != nullptr);
+        auto* autoSave = menuAction(window, QStringLiteral("File"), QStringLiteral("Auto Save"));
+        auto* trim = menuAction(window, QStringLiteral("File"),
+                                QStringLiteral("Trim Trailing Whitespace on Save"));
+        QVERIFY(autoSave != nullptr && trim != nullptr);
+        trim->setChecked(true);
+        autoSave->setChecked(true);
+
+        editor->replaceAllText("second  \n");
+        QVERIFY(editor->document().isModified());
+        const auto read = [&path] {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(read(), QByteArray("second  \n"), 5000);
+        QVERIFY(!editor->document().isModified());
+
+        // Saved settings outlive the window; later tests start without them.
+        autoSave->setChecked(false);
+        trim->setChecked(false);
     }
 
   private:

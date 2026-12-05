@@ -17,7 +17,8 @@ struct WorkspaceSearchOptions final {
     bool matchCase{false};
     bool wholeWord{false};
     bool regex{false};
-    // Comma-separated globs such as "*.cpp, src/**"; empty searches every file.
+    // Comma-separated globs such as "*.cpp, src/**"; empty searches every file. A glob with a
+    // leading `!`, such as "!build", leaves out the files it matches.
     QString includePatterns;
 
     bool operator==(const WorkspaceSearchOptions&) const = default;

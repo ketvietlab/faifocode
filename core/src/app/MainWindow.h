@@ -68,6 +68,9 @@ class MainWindow final : public QMainWindow {
 
     void openFile(const QString& filePath);
     void openFolder(const QString& folderPath);
+    // Reopens the folder and the file tabs open when the window last closed, with each
+    // file's caret and scroll position. Returns false when there was nothing to reopen.
+    bool restoreSession();
 
   protected:
     void changeEvent(QEvent* event) override;
@@ -88,11 +91,18 @@ class MainWindow final : public QMainWindow {
     bool saveCurrentDocument();
     bool saveCurrentDocumentAs();
     bool saveAllDocuments();
-    bool saveEditor(EditorWidget* editor, bool choosePath);
+    // An automatic save skips the save-time edits, which would change text being typed.
+    bool saveEditor(EditorWidget* editor, bool choosePath, bool automatic = false);
+    void saveSession() const;
+    // Auto Save: a moment after the last edit, saves every titled tab with changes.
+    void scheduleAutoSave();
+    void autoSaveDocuments();
     void reopenClosedTab();
     bool maybeCloseEditor(EditorWidget* editor);
     bool closeTab(int index, bool createReplacement = true);
     void closeOtherTabs(int keepIndex);
+    void closeTabsToTheRight(int index);
+    void closeSavedTabs();
     void closeAllTabs();
     void closeCurrentTab();
     void showTabContextMenu(const QPoint& position);
@@ -106,6 +116,7 @@ class MainWindow final : public QMainWindow {
     void updateTabTitle(EditorWidget* editor);
     void updateEditorActions();
     void updateDocumentState();
+    void updateIndentationIndicator();
     void activateCurrentTab();
     void enforceTabResourcePolicy();
     void rememberRecentFolder(const QString& path);
@@ -304,6 +315,9 @@ class MainWindow final : public QMainWindow {
     QMenu* recentFoldersMenu_{nullptr};
     QMenu* recentFilesMenu_{nullptr};
     QAction* reopenClosedTabAction_{nullptr};
+    QMenu* indentationMenu_{nullptr};
+    QToolButton* indentationButton_{nullptr};
+    QTimer* autoSaveTimer_{nullptr};
     QStringList closedFilePaths_;
     ExplorerPanel* explorer_{nullptr};
     // Shared by the Explorer and Source Control columns.

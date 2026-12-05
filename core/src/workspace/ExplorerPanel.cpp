@@ -276,6 +276,9 @@ void ExplorerPanel::showContextMenu(const QPoint& position) {
             &ExplorerPanel::openContainingFolder);
     auto* copyPathAction = menu.addAction(QStringLiteral("Copy Path"));
     connect(copyPathAction, &QAction::triggered, this, &ExplorerPanel::copySelectedPath);
+    auto* copyRelativePathAction = menu.addAction(QStringLiteral("Copy Relative Path"));
+    connect(copyRelativePathAction, &QAction::triggered, this,
+            &ExplorerPanel::copySelectedRelativePath);
 
     menu.addSeparator();
     auto* hiddenAction = menu.addAction(QStringLiteral("Show Hidden Files"));
@@ -342,6 +345,15 @@ void ExplorerPanel::copySelectedPath() {
     if (!path.isEmpty()) {
         QApplication::clipboard()->setText(path);
     }
+}
+
+// The path from the open folder, with `/` separators, as VS Code copies it.
+void ExplorerPanel::copySelectedRelativePath() {
+    const QString path = selectedPath();
+    if (path.isEmpty() || rootPath_.isEmpty())
+        return;
+    const QString relative = QDir(rootPath_).relativeFilePath(path);
+    QApplication::clipboard()->setText(QDir::fromNativeSeparators(relative));
 }
 
 void ExplorerPanel::setShowHiddenFiles(const bool show) {

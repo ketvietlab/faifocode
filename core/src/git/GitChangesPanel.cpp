@@ -7,6 +7,7 @@
 #include "FaifoIcon.h"
 #include "FaifoIcons.h"
 #include "FaifoSurfaceRecipes.h"
+#include "ui/MessageDialog.h"
 #include "ui/Theme.h"
 #include "workspace/TreeRowColumns.h"
 #include <QAbstractItemView>
@@ -36,6 +37,7 @@ constexpr int pathRole = Qt::UserRole;
 constexpr int diffModeRole = Qt::UserRole + 1;
 constexpr int subtitleRole = Qt::UserRole + 2;
 constexpr int countRole = Qt::UserRole + 3;
+constexpr int untrackedRole = Qt::UserRole + 4;
 
 // The kit row recipes rendered over the Git item model keep keyboard selection and
 // refresh identity without allocating a FileRow widget for every changed file.
@@ -312,6 +314,7 @@ void GitChangesPanel::addGroup(const QString& title, const QVector<const GitFile
         item->setTextAlignment(1, Qt::AlignCenter);
         item->setData(0, pathRole, absolutePath);
         item->setData(0, diffModeRole, static_cast<int>(mode));
+        item->setData(0, untrackedRole, status->untracked);
         item->setToolTip(0, absolutePath);
         item->setToolTip(1, mode == GitDiffMode::Staged ? QStringLiteral("Staged change")
                                                         : QStringLiteral("Working tree change"));
@@ -348,6 +351,23 @@ void GitChangesPanel::showContextMenu(const QPoint& position) {
         else
             emit stageRequested(path);
     });
+    if (mode != GitDiffMode::Staged) {
+        const bool untracked = item->data(0, untrackedRole).toBool();
+        auto* discardAction = menu.addAction(tr("Discard Changes"));
+        discardAction->setEnabled(!mutationRunning_);
+        connect(discardAction, &QAction::triggered, this, [this, path, untracked] {
+            // A new file goes to the Trash; a tracked one returns to its staged or committed
+            // text, which nothing can undo.
+            const QString name = QFileInfo(path).fileName();
+            const auto answer = message_dialog::warning(
+                this, tr("Discard Changes"),
+                untracked ? tr("Move the new file %1 to the Trash?").arg(name)
+                          : tr("Discard the changes to %1? This can't be undone.").arg(name),
+                QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+            if (answer == QMessageBox::Discard)
+                emit discardRequested(path);
+        });
+    }
     menu.addSeparator();
     auto* copyPathAction = menu.addAction(QStringLiteral("Copy Path"));
     connect(copyPathAction, &QAction::triggered, this,
