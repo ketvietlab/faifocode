@@ -141,8 +141,8 @@ class ConversationViewsTest final : public QObject {
 
         const auto wide = conversation_view::layout(View::Editor, 1360, 1600, 1.0);
         QCOMPARE(wide.listWidth, 248);
-        QCOMPARE(wide.chatWidth, 480);
-        QCOMPARE(wide.contentWidth, 1360 - 248 - 480 - 2);
+        QCOMPARE(wide.chatWidth, 544);
+        QCOMPARE(wide.contentWidth, 1360 - 248 - 544 - 2);
 
         const auto small = conversation_view::layout(View::Editor, 700, 940, 1.0);
         QCOMPARE(small.listWidth, 0);
@@ -157,6 +157,123 @@ class ConversationViewsTest final : public QObject {
         const auto zoomed = conversation_view::layout(View::Editor, 1200, 1440, 1.25);
         QCOMPARE(zoomed.listWidth, 264);
         QCOMPARE(zoomed.chatWidth, 400);
+    }
+
+    // From 1600 points (a 16-inch MacBook Pro's 1728) the conversation takes 40% of the
+    // workspace, from 480 to 720 points; below it the defaults stay as they were.
+    void wideWindowsGiveTheConversationMoreRoom() {
+        const auto laptop = conversation_view::layout(View::Editor, 1680, 1728, 1.0);
+        QCOMPARE(laptop.listWidth, 248);
+        QCOMPARE(laptop.chatWidth, 672);
+        QCOMPARE(laptop.contentWidth, 1680 - 248 - 672 - 2);
+        QVERIFY(laptop.chatWidth >
+                conversation_view::layout(View::Editor, 1550, 1599, 1.0).chatWidth + 200);
+        QCOMPARE(conversation_view::layout(View::Editor, 1550, 1599, 1.0).chatWidth, 400);
+        QCOMPARE(conversation_view::layout(View::Git, 1600, 1648, 1.0).chatWidth, 640);
+        QCOMPARE(conversation_view::layout(View::Editor, 2500, 2560, 1.0).chatWidth, 720);
+        QCOMPARE(conversation_view::layout(View::Editor, 1680, 1728, 1.25).chatWidth, 672);
+        QCOMPARE(conversation_view::layout(View::Editor, 2500, 2560, 1.25).chatWidth, 900);
+    }
+
+    // Dragged widths replace the defaults, at the interface zoom. A window too narrow for them
+    // narrows the conversation before it folds the explorer away.
+    void draggedWidthsReplaceTheDefaults() {
+        const conversation_view::DraggedWidths dragged{.list = 320, .chat = 500};
+        const auto sized = conversation_view::layout(View::Editor, 1680, 1728, 1.0, dragged);
+        QCOMPARE(sized.listWidth, 320);
+        QCOMPARE(sized.chatWidth, 500);
+        QCOMPARE(sized.contentWidth, 1680 - 320 - 500 - 2);
+
+        const auto zoomed = conversation_view::layout(View::Editor, 1680, 1728, 1.25, dragged);
+        QCOMPARE(zoomed.listWidth, 400);
+        QCOMPARE(zoomed.chatWidth, 625);
+
+        const auto narrow = conversation_view::layout(View::Editor, 900, 1140, 1.0, dragged);
+        QCOMPARE(narrow.listWidth, 320);
+        QCOMPARE(narrow.chatWidth, 900 - 320 - 240 - 1);
+
+        const auto chatOnly =
+            conversation_view::layout(View::Editor, 1200, 1440, 1.0, {.list = 0, .chat = 600});
+        QCOMPARE(chatOnly.listWidth, 211);
+        QCOMPARE(chatOnly.chatWidth, 600);
+    }
+
+    // The columns the user dragged in Editor survive opening and switching files, other
+    // conversations and window resizes; a new window starts from the defaults.
+    void draggedWidthsSurviveOpeningFiles() {
+        QVERIFY(writeFile(repository_.filePath("second.md"), "second\n"));
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.resize(1440, 900);
+        window.openFolder(repository_.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* view = window.findChild<AgentWorkspaceView*>();
+        QVERIFY(view);
+        auto* split = qobject_cast<QSplitter*>(view->parentWidget());
+        QVERIFY(split);
+        QTRY_VERIFY(gitStatusRead(window));
+        window.findChild<QAction*>(QStringLiteral("editorViewAction"))->trigger();
+        auto* explorer = window.findChild<ExplorerPanel*>();
+        auto* pane = window.findChild<QWidget*>(QStringLiteral("agentDetailPane"));
+        auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"));
+        QVERIFY(explorer && pane && tabs);
+        QTRY_VERIFY(explorer->isVisible() && pane->isVisible());
+        const auto defaults = conversation_view::layout(
+            View::Editor, split->width(), window.width(), faifo::Appearance::instance().zoom());
+        QTRY_COMPARE(view->width(), defaults.chatWidth);
+
+        // The user drags the explorer wider and the conversation wider.
+        const int list = defaults.listWidth + 120;
+        const int chat = defaults.chatWidth + 140;
+        QList<int> sizes(split->count(), 0);
+        sizes[split->indexOf(explorer)] = list;
+        sizes[split->indexOf(view)] = chat;
+        sizes[split->indexOf(pane)] = split->width() - list - chat - 2;
+        split->setSizes(sizes);
+        QVERIFY(QMetaObject::invokeMethod(split, "splitterMoved", Q_ARG(int, list),
+                                          Q_ARG(int, split->indexOf(explorer) + 1)));
+        QCOMPARE(explorer->width(), list);
+        QCOMPARE(view->width(), chat);
+        const auto keeps = [&] { return explorer->width() == list && view->width() == chat; };
+
+        // Opening another file from the explorer, and going back to the first.
+        emit explorer->fileOpenRequested(repository_.filePath("second.md"));
+        QTRY_COMPARE(tabs->count(), 2);
+        QCoreApplication::processEvents();
+        QVERIFY(keeps());
+        tabs->setCurrentIndex(0);
+        QCoreApplication::processEvents();
+        QVERIFY(keeps());
+
+        // Another conversation, then back to this one in Editor.
+        const QString conversation = view->activePath();
+        QTemporaryDir other;
+        view->setActivePath(other.path());
+        QCOMPARE(view->conversationView(), QStringLiteral("chat"));
+        view->setActivePath(conversation);
+        QCOMPARE(view->conversationView(), QStringLiteral("editor"));
+        QTRY_VERIFY(explorer->isVisible());
+        QTRY_VERIFY(keeps());
+
+        // A narrower window narrows the conversation first; widening it again restores both.
+        window.resize(1100, 900);
+        QTRY_COMPARE(window.width(), 1100);
+        QTRY_VERIFY(view->width() < chat);
+        QVERIFY(explorer->isVisible());
+        QCOMPARE(explorer->width(), list);
+        window.resize(1440, 900);
+        QTRY_COMPARE(window.width(), 1440);
+        QTRY_VERIFY(keeps());
+
+        // Git keeps the conversation where it was dragged.
+        window.findChild<QAction*>(QStringLiteral("gitViewAction"))->trigger();
+        auto* changes = window.findChild<GitChangesPanel*>();
+        QVERIFY(changes);
+        QTRY_VERIFY(changes->isVisible());
+        QTRY_COMPARE(view->width(), chat);
+        QCOMPARE(changes->width(), list);
     }
 
     void eachConversationKeepsItsView() {

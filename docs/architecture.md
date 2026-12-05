@@ -635,9 +635,13 @@ explorer, Quick search or Source Control opens in the Editor view, Open file in 
 too, and Git > Source Control and the Changes tab's Open Source Control open the Git view (a
 folder without Git keeps the Source Control screen). Column widths come from
 `ConversationViewLayout`: below a 1600-point window the explorer or change list is 211 points,
-15% narrower; from 1600 it keeps 248 and the conversation beside Editor and Git is 20% wider,
-up to 480. The content keeps at least 280 points: a narrow window drops the explorer first,
-then narrows the conversation to 240. The sidebar narrows at the same breakpoint (above).
+15% narrower; from 1600 it keeps 248 and the conversation beside Editor and Git takes 40% of
+the workspace, from 480 to 720 points. The content keeps at least 280 points: a narrow window
+drops the explorer first, then narrows the conversation to 240. The sidebar narrows at the same
+breakpoint (above). Widths the user drags the explorer or change list and the conversation to
+replace these defaults for the window (in points, so they follow the zoom), shared by Editor and
+Git: opening or switching files, switching conversations and resizing keep them, and a window too
+narrow for them narrows the conversation before it drops the explorer.
 
 Worktree and Connections presentation consumes kit buttons, inputs/selects,
 status badges and palette/profile values. The execution picker retains its

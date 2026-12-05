@@ -92,6 +92,8 @@ void MainWindow::connectConversationViews() {
     }
     workspaceSplit_->installEventFilter(
         new ResizeFollower(this, [this] { scheduleConversationViewLayout(); }));
+    connect(workspaceSplit_, &QSplitter::splitterMoved, this,
+            &MainWindow::rememberConversationViewWidths);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &MainWindow::scheduleConversationViewLayout);
 }
@@ -246,8 +248,8 @@ void MainWindow::layoutConversationView() {
         agentDetailPane_ == nullptr || agentWorkspace_ == nullptr)
         return;
     const qreal zoom = faifo::Appearance::instance().zoom();
-    const auto geometry =
-        conversation_view::layout(conversationViewShown_, workspaceSplit_->width(), width(), zoom);
+    const auto geometry = conversation_view::layout(
+        conversationViewShown_, workspaceSplit_->width(), width(), zoom, conversationViewWidths_);
     QWidget* list = conversationViewShown_ == View::Editor ? static_cast<QWidget*>(explorer_)
                                                            : static_cast<QWidget*>(gitChanges_);
     if (list != nullptr)
@@ -259,6 +261,26 @@ void MainWindow::layoutConversationView() {
     sizes[workspaceSplit_->indexOf(agentDetailPane_)] = geometry.contentWidth;
     sizes[workspaceSplit_->indexOf(agentWorkspace_)] = geometry.chatWidth;
     workspaceSplit_->setSizes(sizes);
+}
+
+void MainWindow::rememberConversationViewWidths() {
+    if (!agentWorkspaceMode_ || conversationViewShown_ == View::Chat || agentWorkspace_ == nullptr)
+        return;
+    const qreal zoom = faifo::Appearance::instance().zoom();
+    if (zoom <= 0)
+        return;
+    const QList<int> sizes = workspaceSplit_->sizes();
+    QWidget* list = conversationViewShown_ == View::Editor ? static_cast<QWidget*>(explorer_)
+                                                           : static_cast<QWidget*>(gitChanges_);
+    // A list the window folded away keeps the width it had.
+    if (list != nullptr && list->isVisible()) {
+        const int width = sizes.value(workspaceSplit_->indexOf(list));
+        if (width > 0)
+            conversationViewWidths_.list = width / zoom;
+    }
+    const int chat = sizes.value(workspaceSplit_->indexOf(agentWorkspace_));
+    if (chat > 0)
+        conversationViewWidths_.chat = chat / zoom;
 }
 
 void MainWindow::scheduleConversationViewLayout() {
