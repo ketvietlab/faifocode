@@ -93,6 +93,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   scheme's own keyword style, and the VS Code importer maps `storage.type` and
   `storage.modifier` to it. ADR 0136 proposes tree-sitter highlighting with Lexilla
   as the fallback.
+- The editor has no hover yet. ADR 0137 proposes hover from tree-sitter locals for
+  same-file symbols and SCIP indexes for cross-file and library symbols, without a
+  language server.
 - In C-family syntaxes the syntax library places identifiers by their neighbours
   (calls and definitions as `function`, members as the new `property` role, PascalCase
   as `type`, ALL_CAPS as `constant`); parameters and other locals stay `variable`.
