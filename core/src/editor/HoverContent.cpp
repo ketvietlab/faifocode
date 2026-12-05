@@ -165,4 +165,29 @@ HoverContent localHover(const LocalHoverInput& input) {
     return content;
 }
 
+HoverContent importedHover(const LocalHoverInput& input, const QString& source) {
+    HoverContent content;
+    content.language = input.language;
+    QString signature = input.signature;
+    // One of several declarators (`a = 1, b = 2`) has no keyword of its own.
+    if (input.kind == LocalHoverInput::Kind::variable &&
+        !signature.startsWith(QStringLiteral("const ")) &&
+        !signature.startsWith(QStringLiteral("let ")) &&
+        !signature.startsWith(QStringLiteral("var ")) &&
+        !signature.startsWith(QStringLiteral("declare ")))
+        signature = QStringLiteral("(variable) ") + signature;
+    content.code = trimCode(signature);
+    content.markdown = docCommentMarkdown(input.comment);
+    content.footer = source;
+    return content;
+}
+
+HoverContent moduleHover(const QString& specifier, const QString& source) {
+    HoverContent content;
+    content.language = QStringLiteral("typescript");
+    content.code = QStringLiteral("module \"%1\"").arg(specifier);
+    content.footer = source;
+    return content;
+}
+
 } // namespace ketplus

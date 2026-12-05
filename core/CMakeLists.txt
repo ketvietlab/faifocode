@@ -30,7 +30,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/MsvcOptions.cmake)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Core5Compat Svg SvgWidgets Concurrent)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Core5Compat Svg SvgWidgets Concurrent Sql)
 
 include(cmake/CompilerCache.cmake)
 include(cmake/Dependencies.cmake)
@@ -243,6 +243,22 @@ target_include_directories(ketplus_preview PUBLIC
 ketplus_enable_warnings(ketplus_preview)
 add_library(KetPlusCM::preview ALIAS ketplus_preview)
 
+# Declarations other files export, for cross-file hover (ADR 0138).
+add_library(ketplus_codeindex STATIC
+    src/codeindex/DeclarationIndex.cpp
+    src/codeindex/DeclarationIndex.h
+    src/codeindex/DeclarationStore.cpp
+    src/codeindex/DeclarationStore.h
+    src/codeindex/ModuleResolver.cpp
+    src/codeindex/ModuleResolver.h
+)
+target_link_libraries(ketplus_codeindex PUBLIC Qt6::Core Qt6::Sql ketplus::syntax)
+target_include_directories(ketplus_codeindex PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
+)
+ketplus_enable_warnings(ketplus_codeindex)
+add_library(KetPlusCM::codeindex ALIAS ketplus_codeindex)
+
 add_library(ketplus_editor STATIC
     src/editor/DefinitionPattern.cpp
     src/editor/DefinitionPattern.h
@@ -289,6 +305,8 @@ target_link_libraries(ketplus_editor
         ketplus_scintilla
         ketplus_ui
         ketplus::syntax
+    PRIVATE
+        ketplus_codeindex
 )
 target_include_directories(ketplus_editor PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -854,6 +872,16 @@ if(KETPLUS_CM_BUILD_TESTS)
     target_link_libraries(ketplus_hover_content_tests PRIVATE Qt6::Test ketplus_editor)
     ketplus_enable_warnings(ketplus_hover_content_tests)
     ketplus_cm_add_test(ketplus_hover_content_tests ketplus_hover_content_tests)
+
+    add_executable(ketplus_declaration_index_tests tests/DeclarationIndexTest.cpp)
+    target_link_libraries(ketplus_declaration_index_tests PRIVATE Qt6::Test ketplus_codeindex)
+    ketplus_enable_warnings(ketplus_declaration_index_tests)
+    ketplus_cm_add_test(ketplus_declaration_index_tests ketplus_declaration_index_tests)
+
+    # Measurements for ADR 0138 on a real tree; run by hand, not by CTest.
+    add_executable(ketplus_declaration_index_bench tests/DeclarationIndexBench.cpp)
+    target_link_libraries(ketplus_declaration_index_bench PRIVATE Qt6::Concurrent ketplus_codeindex)
+    ketplus_enable_warnings(ketplus_declaration_index_bench)
 
     add_executable(ketplus_editor_hover_tests tests/EditorHoverTest.cpp)
     target_link_libraries(ketplus_editor_hover_tests PRIVATE Qt6::Test ketplus_editor)
