@@ -4,6 +4,7 @@
 #include "editor/EditorSettings.h"
 #include "editor/EditorViewOptions.h"
 #include "editor/IndentationDetection.h"
+#include "editor/LineChanges.h"
 #include "ui/Theme.h"
 
 #include <ScintillaEditBase.h>
@@ -15,11 +16,13 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 class QContextMenuEvent;
 class QEvent;
 class QMouseEvent;
 class QPoint;
+class QTimer;
 
 namespace faifo {
 class Breadcrumb;
@@ -143,6 +146,11 @@ class EditorWidget final : public ScintillaEditBase {
     [[nodiscard]] std::optional<DetectedIndentation> detectedIndentation() const noexcept;
     // Drops what the file showed, so the view options' tabs and width apply.
     void useConfiguredIndentation();
+    // The text the gutter's change bars compare with, such as the file's staged copy in Git.
+    // Nothing clears the bars. Edits compare again a moment after typing stops.
+    void setChangeBase(std::optional<QByteArray> base);
+    [[nodiscard]] bool hasChangeBase() const noexcept;
+    [[nodiscard]] const std::vector<LineChange>& lineChanges() const noexcept;
 
     [[nodiscard]] int selectionCount() const;
     void addNextOccurrence();
@@ -234,6 +242,10 @@ class EditorWidget final : public ScintillaEditBase {
     // Fold arrows for open blocks only appear while the pointer is over the margins.
     void setFoldMarginHovered(bool hovered);
     void defineFoldMarkers();
+    void configureChangeMarkers();
+    void defineChangeMarkerColours(const ThemePalette& palette);
+    void scheduleLineChanges();
+    void updateLineChanges();
     // Underlines the word under the pointer while Ctrl/Cmd is held.
     void updateLinkHighlight(const QPoint& point, Qt::KeyboardModifiers modifiers);
     void clearLinkHighlight();
@@ -284,6 +296,9 @@ class EditorWidget final : public ScintillaEditBase {
     bool foldMarginHovered_{false};
     // Set when a file is opened; an explicit indentation choice in the view options clears it.
     std::optional<DetectedIndentation> detectedIndentation_;
+    std::optional<QByteArray> changeBase_;
+    std::vector<LineChange> lineChanges_;
+    QTimer* changeTimer_{nullptr};
     bool embeddedStyleActive_{false};
     // The last colored range; text edits and theme or lexer changes force a rescan.
     bool embeddedStyleDirty_{true};

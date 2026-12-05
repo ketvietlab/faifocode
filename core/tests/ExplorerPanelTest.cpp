@@ -2,14 +2,18 @@
 #include "FaifoAppearance.h"
 #include "FaifoFileRow.h"
 #include "FaifoSurfaceRecipes.h"
+#include "workspace/FileTransfer.h"
 #include "workspace/TreeRowColumns.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QFileSystemModel>
 #include <QImage>
 #include <QLineEdit>
 #include <QMetaObject>
+#include <QMimeData>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -29,6 +33,9 @@ class ExplorerPanelTest final : public QObject {
     void revealsAnOpenFile();
     void hiddenPanelLoadsItsRootWhenShown();
     void reportsInlineRenames();
+    void transfersFilesAndFolders();
+    void copiesCutsAndPastesFromTheKeyboard();
+    void dropsMoveIntoAFolder();
     void createsInlineWithoutOverwritingExistingFiles();
     void filesAndFoldersShareTheIconAndNameColumns();
 };
@@ -181,6 +188,155 @@ void ExplorerPanelTest::reportsInlineRenames() {
     QCOMPARE(QDir::cleanPath(renamed.constFirst().at(0).toString()), QDir::cleanPath(path));
     QCOMPARE(QDir::cleanPath(renamed.constFirst().at(1).toString()),
              QDir::cleanPath(directory.filePath(QStringLiteral("todo.md"))));
+}
+
+namespace {
+
+void writeFile(const QString& path, const QByteArray& text = {}) {
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(text);
+}
+
+QByteArray readFile(const QString& path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+} // namespace
+
+void ExplorerPanelTest::transfersFilesAndFolders() {
+    namespace transfer = ketplus::file_transfer;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+    QVERIFY(root.mkpath(QStringLiteral("src/nested")));
+    QVERIFY(root.mkpath(QStringLiteral("out")));
+    writeFile(root.filePath(QStringLiteral("notes.txt")), "notes");
+    writeFile(root.filePath(QStringLiteral("src/nested/a.cpp")), "a");
+    writeFile(root.filePath(QStringLiteral("src/.hidden")), "h");
+
+    QCOMPARE(transfer::availableCopyName(root.path(), QStringLiteral("new.txt")),
+             QStringLiteral("new.txt"));
+    QCOMPARE(transfer::availableCopyName(root.path(), QStringLiteral("notes.txt")),
+             QStringLiteral("notes copy.txt"));
+    QCOMPARE(transfer::availableCopyName(root.path(), QStringLiteral("src")),
+             QStringLiteral("src copy"));
+
+    // A copy into the same folder gets a copy name; a second one is numbered.
+    auto result = transfer::copyInto(root.filePath(QStringLiteral("notes.txt")), root.path());
+    QVERIFY2(result.ok, qPrintable(result.error));
+    QCOMPARE(result.path, root.filePath(QStringLiteral("notes copy.txt")));
+    QCOMPARE(readFile(result.path), QByteArray("notes"));
+    result = transfer::copyInto(root.filePath(QStringLiteral("notes.txt")), root.path());
+    QCOMPARE(result.path, root.filePath(QStringLiteral("notes copy 2.txt")));
+
+    // A folder is copied whole, hidden files included.
+    result = transfer::copyInto(root.filePath(QStringLiteral("src")), root.filePath("out"));
+    QVERIFY2(result.ok, qPrintable(result.error));
+    QCOMPARE(readFile(root.filePath(QStringLiteral("out/src/nested/a.cpp"))), QByteArray("a"));
+    QCOMPARE(readFile(root.filePath(QStringLiteral("out/src/.hidden"))), QByteArray("h"));
+    QVERIFY(!transfer::copyInto(root.filePath(QStringLiteral("src")),
+                                root.filePath(QStringLiteral("src/nested")))
+                 .ok);
+
+    // A move keeps the name, and refuses a taken one or a folder inside itself.
+    result = transfer::moveInto(root.filePath(QStringLiteral("notes.txt")), root.filePath("src"));
+    QVERIFY2(result.ok, qPrintable(result.error));
+    QCOMPARE(result.path, root.filePath(QStringLiteral("src/notes.txt")));
+    QVERIFY(!QFileInfo::exists(root.filePath(QStringLiteral("notes.txt"))));
+    QVERIFY(!transfer::moveInto(root.filePath(QStringLiteral("src")), root.filePath("out")).ok);
+    QVERIFY(QFileInfo::exists(root.filePath(QStringLiteral("src/nested/a.cpp"))));
+    QVERIFY(!transfer::moveInto(root.filePath(QStringLiteral("src")),
+                                root.filePath(QStringLiteral("src/nested")))
+                 .ok);
+    QVERIFY(QFileInfo::exists(root.filePath(QStringLiteral("src/nested/a.cpp"))));
+}
+
+void ExplorerPanelTest::copiesCutsAndPastesFromTheKeyboard() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+    QVERIFY(root.mkpath(QStringLiteral("docs")));
+    const QString path = root.filePath(QStringLiteral("draft.md"));
+    writeFile(path, "draft");
+
+    ketplus::ExplorerPanel explorer;
+    explorer.show();
+    explorer.setRootPath(root.path());
+    auto* tree = explorer.findChild<QTreeView*>(QStringLiteral("explorerTree"));
+    auto* model = qobject_cast<QFileSystemModel*>(tree->model());
+    QTRY_VERIFY_WITH_TIMEOUT(model->index(path).isValid(), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(model->index(root.filePath(QStringLiteral("docs"))).isValid(), 3000);
+    const auto press = [tree](const QKeySequence::StandardKey key) {
+        const QKeySequence sequence(key);
+        QKeyEvent event(QEvent::KeyPress, sequence[0].key(), sequence[0].keyboardModifiers());
+        QApplication::sendEvent(tree, &event);
+    };
+
+    // Copy puts the file on the system clipboard; Paste onto a folder copies it there.
+    tree->setCurrentIndex(model->index(path));
+    press(QKeySequence::Copy);
+    const auto* data = QApplication::clipboard()->mimeData();
+    QVERIFY(data != nullptr && data->hasUrls());
+    QCOMPARE(data->urls().value(0).toLocalFile(), path);
+    tree->setCurrentIndex(model->index(root.filePath(QStringLiteral("docs"))));
+    press(QKeySequence::Paste);
+    QCOMPARE(readFile(root.filePath(QStringLiteral("docs/draft.md"))), QByteArray("draft"));
+    QVERIFY(QFileInfo::exists(path));
+
+    // Cut then Paste moves it, and the open tabs hear of the new path.
+    QSignalSpy renamed(&explorer, &ketplus::ExplorerPanel::pathRenamed);
+    // The copy moves aside first: a taken name would refuse the move with a dialog.
+    QVERIFY(QDir(root.filePath(QStringLiteral("docs")))
+                .rename(QStringLiteral("draft.md"), QStringLiteral("copy.md")));
+    tree->setCurrentIndex(model->index(path));
+    press(QKeySequence::Cut);
+    QVERIFY(QFileInfo::exists(path));
+    tree->setCurrentIndex(model->index(root.filePath(QStringLiteral("docs"))));
+    press(QKeySequence::Paste);
+    QVERIFY(!QFileInfo::exists(path));
+    QCOMPARE(readFile(root.filePath(QStringLiteral("docs/draft.md"))), QByteArray("draft"));
+    QCOMPARE(renamed.count(), 1);
+    QCOMPARE(renamed.constFirst().at(0).toString(), path);
+    QCOMPARE(renamed.constFirst().at(1).toString(), root.filePath(QStringLiteral("docs/draft.md")));
+    // A cut is pasted once.
+    QVERIFY(QApplication::clipboard()->mimeData() == nullptr ||
+            !QApplication::clipboard()->mimeData()->hasUrls());
+}
+
+void ExplorerPanelTest::dropsMoveIntoAFolder() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+    QVERIFY(root.mkpath(QStringLiteral("src")));
+    const QString path = root.filePath(QStringLiteral("main.cpp"));
+    writeFile(path, "int main() {}");
+
+    ketplus::ExplorerPanel explorer;
+    explorer.show();
+    explorer.setRootPath(root.path());
+    auto* tree = explorer.findChild<QTreeView*>(QStringLiteral("explorerTree"));
+    auto* model = qobject_cast<QFileSystemModel*>(tree->model());
+    QTRY_VERIFY_WITH_TIMEOUT(model->index(path).isValid(), 3000);
+    const QModelIndex folder = model->index(root.filePath(QStringLiteral("src")));
+    QVERIFY(folder.isValid());
+    QVERIFY(model->flags(model->index(path)).testFlag(Qt::ItemIsDragEnabled));
+
+    QSignalSpy renamed(&explorer, &ketplus::ExplorerPanel::pathRenamed);
+    QMimeData data;
+    data.setUrls({QUrl::fromLocalFile(path)});
+    QVERIFY(model->dropMimeData(&data, Qt::MoveAction, -1, -1, folder));
+    QCOMPARE(readFile(root.filePath(QStringLiteral("src/main.cpp"))), QByteArray("int main() {}"));
+    QVERIFY(!QFileInfo::exists(path));
+    QCOMPARE(renamed.count(), 1);
+
+    // Copying back onto a file lands beside it, in the file's folder.
+    const QModelIndex moved = model->index(root.filePath(QStringLiteral("src/main.cpp")));
+    data.setUrls({QUrl::fromLocalFile(root.filePath(QStringLiteral("src/main.cpp")))});
+    QVERIFY(model->dropMimeData(&data, Qt::CopyAction, -1, -1, moved));
+    QVERIFY(QFileInfo::exists(root.filePath(QStringLiteral("src/main copy.cpp"))));
+    QCOMPARE(renamed.count(), 1);
 }
 
 void ExplorerPanelTest::revealsAnOpenFile() {

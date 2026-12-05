@@ -135,7 +135,8 @@ ExplorerPanel* MainWindow::ensureExplorer() {
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(explorer_), 0);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(editorColumn_), 1);
 
-    connect(explorer_, &ExplorerPanel::fileOpenRequested, this, &MainWindow::openFile);
+    connect(explorer_, &ExplorerPanel::fileOpenRequested, this, &MainWindow::previewFile);
+    connect(explorer_, &ExplorerPanel::fileKeepRequested, this, &MainWindow::openFile);
     connect(explorer_, &ExplorerPanel::gitDiffRequested, this,
             [this](const QString& path) { requestFileDiff(path); });
     connect(explorer_, &ExplorerPanel::openFolderRequested, this, &MainWindow::chooseFolder);

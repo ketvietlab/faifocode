@@ -108,6 +108,8 @@ void MainWindow::createActions() {
                   &EditorViewOptions::trimTrailingWhitespaceOnSave);
     addViewOption(fileMenu, QStringLiteral("Insert Final Newline on Save"), {},
                   &EditorViewOptions::insertFinalNewline);
+    addViewOption(fileMenu, QStringLiteral("Keep Unsaved Changes on Quit"), {},
+                  &EditorViewOptions::hotExit);
 
     fileMenu->addSeparator();
     auto* quitAction = fileMenu->addAction(QStringLiteral("&Quit"));
@@ -311,6 +313,7 @@ void MainWindow::createActions() {
     settingsAction->setMenuRole(QAction::PreferencesRole);
     settingsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     connect(settingsAction, &QAction::triggered, this, &MainWindow::showSettings);
+    createKeymapMenu(editMenu);
 
     connect(editMenu, &QMenu::aboutToShow, this, &MainWindow::updateEditorActions);
 
@@ -445,6 +448,7 @@ void MainWindow::createActions() {
     addViewOption(viewMenu, QStringLiteral("Indent Guides"), {}, &EditorViewOptions::indentGuides);
     addViewOption(viewMenu, QStringLiteral("Column Ruler"), {}, &EditorViewOptions::showRuler);
     addViewOption(viewMenu, QStringLiteral("Code Folding"), {}, &EditorViewOptions::codeFolding);
+    addViewOption(viewMenu, QStringLiteral("Preview Tabs"), {}, &EditorViewOptions::previewTabs);
     addEditorAction(viewMenu, QStringLiteral("Fold All"), {},
                     [](EditorWidget& editor) { editor.setAllFoldsExpanded(false); });
     addEditorAction(viewMenu, QStringLiteral("Unfold All"), {},

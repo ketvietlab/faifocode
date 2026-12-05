@@ -1,5 +1,6 @@
 #include "editor/EditorWidget.h"
 #include "editor/IndentationDetection.h"
+#include "editor/LineChanges.h"
 
 #include <QFile>
 #include <QTemporaryDir>
@@ -31,6 +32,9 @@ class EditorEditingTest final : public QObject {
     void detectsIndentation_data();
     void detectsIndentation();
     void appliesDetectedIndentationUntilChosen();
+    void comparesLines_data();
+    void comparesLines();
+    void marksChangedLinesInTheGutter();
 };
 
 void EditorEditingTest::togglesBlockComments() {
@@ -223,6 +227,74 @@ void EditorEditingTest::appliesDetectedIndentationUntilChosen() {
     QCOMPARE(editor.send(message(Scintilla::Message::GetTabWidth)), sptr_t(2));
     editor.useConfiguredIndentation();
     QCOMPARE(editor.send(message(Scintilla::Message::GetTabWidth)), sptr_t(4));
+}
+
+using Kind = ketplus::LineChange::Kind;
+using Changes = std::vector<ketplus::LineChange>;
+Q_DECLARE_METATYPE(Changes)
+
+void EditorEditingTest::comparesLines_data() {
+    QTest::addColumn<QByteArray>("base");
+    QTest::addColumn<QByteArray>("current");
+    QTest::addColumn<Changes>("expected");
+
+    QTest::newRow("same") << QByteArray("a\nb\n") << QByteArray("a\nb\n") << Changes{};
+    QTest::newRow("line endings") << QByteArray("a\r\nb\r\n") << QByteArray("a\nb\n") << Changes{};
+    QTest::newRow("added") << QByteArray("a\nd\n") << QByteArray("a\nb\nc\nd\n")
+                           << Changes{{Kind::Added, 1, 2}};
+    QTest::newRow("modified") << QByteArray("a\nb\nc\n") << QByteArray("a\nB\nc\n")
+                              << Changes{{Kind::Modified, 1, 1}};
+    // The line that now follows the removed ones carries the mark.
+    QTest::newRow("deleted") << QByteArray("a\nb\nc\nd") << QByteArray("a\nd")
+                             << Changes{{Kind::Deleted, 1, 0}};
+    QTest::newRow("deleted at end")
+        << QByteArray("a\nb\nc") << QByteArray("a") << Changes{{Kind::Deleted, 0, 0}};
+    QTest::newRow("new file") << QByteArray() << QByteArray("x\ny\n")
+                              << Changes{{Kind::Added, 0, 2}};
+    QTest::newRow("several") << QByteArray("1\n2\n3\n4\n5\n6\n") << QByteArray("0\n1\n2\nX\n4\n6\n")
+                             << Changes{{Kind::Added, 0, 1},
+                                        {Kind::Modified, 3, 1},
+                                        {Kind::Deleted, 5, 0}};
+}
+
+void EditorEditingTest::comparesLines() {
+    QFETCH(QByteArray, base);
+    QFETCH(QByteArray, current);
+    QFETCH(Changes, expected);
+    QCOMPARE(ketplus::compareLines(base, current), expected);
+}
+
+void EditorEditingTest::marksChangedLinesInTheGutter() {
+    // More edits than the comparison follows: the differing middle is one modified run.
+    QByteArray base;
+    QByteArray current;
+    for (int line = 0; line < 2000; ++line) {
+        base += QByteArray::number(line) + '\n';
+        current += (line % 2 == 0 ? QByteArray("changed ") : QByteArray()) +
+                   QByteArray::number(line) + '\n';
+    }
+    const auto large = ketplus::compareLines(base, current);
+    QCOMPARE(large.size(), std::size_t(1));
+    QCOMPARE(large.front(), (ketplus::LineChange{Kind::Modified, 0, 1999}));
+
+    ketplus::EditorWidget editor;
+    editor.setText("a\nb\nc\n");
+    editor.setChangeBase(QByteArray("a\nb\nc\n"));
+    QVERIFY(editor.lineChanges().empty());
+    const auto markers = [&editor](const int line) {
+        return editor.send(message(Scintilla::Message::MarkerGet), static_cast<uptr_t>(line));
+    };
+    QCOMPARE(markers(1), sptr_t(0));
+
+    // Typing compares again once it pauses.
+    editor.send(message(Scintilla::Message::InsertText), 2, reinterpret_cast<sptr_t>("B"));
+    QTRY_COMPARE(editor.lineChanges(), (Changes{{Kind::Modified, 1, 1}}));
+    QVERIFY(markers(1) != 0);
+    QCOMPARE(markers(0), sptr_t(0));
+
+    editor.setChangeBase(std::nullopt);
+    QVERIFY(editor.lineChanges().empty());
+    QCOMPARE(markers(1), sptr_t(0));
 }
 
 QTEST_MAIN(EditorEditingTest)

@@ -59,6 +59,7 @@ class GitParserTest final : public QObject {
     void separatesStagedDeletionFromUntrackedReplacement();
     void fencesMutationsToTheSelectedRepository();
     void discardsWorkingTreeChangesOfATrackedFile();
+    void readsTheStagedCopyForChangeMarkers();
     void rejectsMutationWhenNestedRepositoryDisappears();
     void rejectsConfiguredWorktreeOutsideWorkspace();
     void clearsPreviousWorktreesBeforeDiscoveringNewRoot();
@@ -665,6 +666,49 @@ void GitParserTest::discardsWorkingTreeChangesOfATrackedFile() {
     QCOMPARE(file.readAll(), QByteArray("committed\n"));
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 1, 5000);
     QCOMPARE(service.snapshot().files.first().path, QStringLiteral("other.txt"));
+}
+
+void GitParserTest::readsTheStagedCopyForChangeMarkers() {
+    const QString git = QStandardPaths::findExecutable("git");
+    if (git.isEmpty())
+        QSKIP("Git is not installed.");
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QDir root(QFileInfo(temp.path()).canonicalFilePath());
+    QVERIFY(runGit(git, root.path(), {"init", "-q"}));
+    QVERIFY(writeGitFixture(root.filePath(".gitignore"), "ignored.txt\n"));
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "committed\n"));
+    QVERIFY(runGit(git, root.path(), {"add", ".gitignore", "tracked.txt"}));
+    QVERIFY(commitGitFixture(git, root));
+    // The staged copy, not the commit, is the base: what is left to stage shows.
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "staged\n"));
+    QVERIFY(runGit(git, root.path(), {"add", "tracked.txt"}));
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "edited\n"));
+    QVERIFY(writeGitFixture(root.filePath("new.txt"), "new\n"));
+    QVERIFY(writeGitFixture(root.filePath("ignored.txt"), "ignored\n"));
+
+    ketplus::GitService service;
+    QSignalSpy ready(&service, &ketplus::GitService::baseContentReady);
+    service.setWorkspacePath(root.path());
+    QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 2, 5000);
+
+    const auto request = [&](const QString& name) {
+        ready.clear();
+        service.requestBaseContent(root.filePath(name));
+        if (ready.isEmpty() && !ready.wait(5000))
+            return QList<QVariant>{};
+        return ready.takeFirst();
+    };
+    auto reply = request(QStringLiteral("tracked.txt"));
+    QCOMPARE(reply.value(1).toBool(), true);
+    QCOMPARE(reply.value(2).toByteArray(), QByteArray("staged\n"));
+    reply = request(QStringLiteral("new.txt"));
+    QCOMPARE(reply.value(1).toBool(), true);
+    QCOMPARE(reply.value(2).toByteArray(), QByteArray());
+    reply = request(QStringLiteral("ignored.txt"));
+    QCOMPARE(reply.value(1).toBool(), false);
+    reply = request(QStringLiteral("../outside.txt"));
+    QCOMPARE(reply.value(1).toBool(), false);
 }
 
 void GitParserTest::stagesEditedRenameWithoutStagingRecreatedSource() {

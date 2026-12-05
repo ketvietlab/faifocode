@@ -63,9 +63,11 @@ int main(int argc, char* argv[]) {
             opened = true;
         }
     }
-    // Started without a file or folder: continue where the last window closed.
-    if (!opened && !captureSettings)
-        window.restoreSession();
+    // Started without a file or folder: continue where the last window closed. Files named
+    // on the command line replace that session, but its unsaved changes still come back
+    // rather than being lost when this window closes.
+    if (!captureSettings)
+        window.restoreSession(opened);
 
     // Review evidence without a screen: with QT_QPA_PLATFORM=offscreen, KETPLUS_CAPTURE=<file>
     // saves the window once it has laid out, then quits (docs/design-system.md).

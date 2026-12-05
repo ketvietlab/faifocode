@@ -84,6 +84,20 @@ void ExplorerPanel::commitNewEntry() {
         emit fileOpenRequested(path);
 }
 bool ExplorerPanel::eventFilter(QObject* watched, QEvent* event) {
+    // Copy, Cut and Paste act on files while the tree has focus, ahead of the Edit menu.
+    if (watched == tree_ &&
+        (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        const bool clipboardKey = key->matches(QKeySequence::Copy) ||
+                                  key->matches(QKeySequence::Cut) ||
+                                  key->matches(QKeySequence::Paste);
+        if (clipboardKey) {
+            if (event->type() == QEvent::KeyPress)
+                handleClipboardKey(key);
+            event->accept();
+            return true;
+        }
+    }
     if (watched == entryName_ &&
         (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
         static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
