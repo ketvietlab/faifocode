@@ -116,7 +116,15 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
     0.056 ms), in a cached one under 0.001 ms. Resident memory grows by the index's
     size while open (mapped file pages) and returns to 1.5-11 MiB above the start
     after the idle release.
-  - Indexer runs, and 10 worktrees against `tsserver`, are not measured yet.
+  - `scip-typescript` 0.6.2 (TypeScript 6.0.3) through the app's runner, on generated
+    projects of 100, 500 and 2,000 files (12k, 58k and 232k lines): 0.5, 1.0 and 2.6 s
+    wall, 0.9, 1.8 and 4.1 s CPU, peak 284, 422 and 931 MiB, indexes of 2.6, 13.5 and
+    54.6 MiB. A cross-file hover through the store takes 12-25 ms the first time (Git
+    and opening the index) and 0.1-0.7 ms after.
+  - 10 worktrees of the 2,000-file project: 10 `tsserver` processes take 6.0 GiB
+    (3.2 GiB for 500 files). On one commit, hover needs one indexer run and one 55 MiB
+    index; on 10 different commits, 10 runs (26 s in all) and 547 MiB, unless the
+    shared base commit is indexed, which then serves all 10 with one run.
 - In C-family syntaxes the syntax library places identifiers by their neighbours
   (calls and definitions as `function`, members as the new `property` role, PascalCase
   as `type`, ALL_CAPS as `constant`); parameters and other locals stay `variable`.
