@@ -27,6 +27,8 @@ struct EditorViewOptions final {
     bool insertFinalNewline{false};
     // Saves titled files a moment after the last edit.
     bool autoSave{false};
+    // Quitting keeps unsaved tabs, untitled ones too, and reopens them with their changes.
+    bool hotExit{true};
     bool useTabs{false};
     int tabWidth{4};
     int zoom{0};

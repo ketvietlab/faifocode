@@ -108,6 +108,8 @@ void MainWindow::createActions() {
                   &EditorViewOptions::trimTrailingWhitespaceOnSave);
     addViewOption(fileMenu, QStringLiteral("Insert Final Newline on Save"), {},
                   &EditorViewOptions::insertFinalNewline);
+    addViewOption(fileMenu, QStringLiteral("Keep Unsaved Changes on Quit"), {},
+                  &EditorViewOptions::hotExit);
 
     fileMenu->addSeparator();
     auto* quitAction = fileMenu->addAction(QStringLiteral("&Quit"));

@@ -255,8 +255,10 @@ add_library(ketplus_editor STATIC
     src/editor/EditorViewOptions.cpp
     src/editor/EditorViewOptions.h
     src/editor/EditorWidgetChrome.cpp
+    src/editor/EditorWidgetChanges.cpp
     src/editor/EditorWidgetEditing.cpp
     src/editor/IndentationDetection.cpp
+    src/editor/LineChanges.cpp
     src/editor/EditorWidget.cpp
     src/editor/EditorColorScheme.cpp
     src/editor/SyntaxRoleAdapter.cpp

@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 class QCloseEvent;
 class QEvent;
@@ -69,8 +70,10 @@ class MainWindow final : public QMainWindow {
     void openFile(const QString& filePath);
     void openFolder(const QString& folderPath);
     // Reopens the folder and the file tabs open when the window last closed, with each
-    // file's caret and scroll position. Returns false when there was nothing to reopen.
-    bool restoreSession();
+    // file's caret and scroll position, and the unsaved changes kept on quit. With
+    // `unsavedOnly`, only the tabs that had unsaved changes. Returns false when there was
+    // nothing to reopen.
+    bool restoreSession(bool unsavedOnly = false);
 
   protected:
     void changeEvent(QEvent* event) override;
@@ -93,7 +96,12 @@ class MainWindow final : public QMainWindow {
     bool saveAllDocuments();
     // An automatic save skips the save-time edits, which would change text being typed.
     bool saveEditor(EditorWidget* editor, bool choosePath, bool automatic = false);
-    void saveSession() const;
+    // The backup file of each tab whose unsaved changes were kept on quit.
+    using Backups = QHash<const EditorWidget*, QString>;
+    // Writes every tab with unsaved changes to the backup folder; nothing when one cannot be
+    // written, so quitting asks about them instead.
+    [[nodiscard]] std::optional<Backups> writeBackups() const;
+    void saveSession(const Backups& backups = {}) const;
     // Auto Save: a moment after the last edit, saves every titled tab with changes.
     void scheduleAutoSave();
     void autoSaveDocuments();
@@ -200,6 +208,9 @@ class MainWindow final : public QMainWindow {
     void requestFileDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     void showDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
     void updateGitSnapshot(const GitSnapshot& snapshot);
+    // Asks Git for what the editor's change bars compare with.
+    void requestChangeBase(EditorWidget* editor);
+    void refreshChangeBases();
     void updateWorktrees(const QVector<GitWorktree>& worktrees);
     void rebuildWorktreeMenu();
     void updateGitActions();

@@ -303,6 +303,12 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     connect(&theme_, &ThemeManager::themeChanged, this, &MainWindow::applyThemeToEditors);
     connect(git_, &GitService::snapshotChanged, this, &MainWindow::updateGitSnapshot);
     connect(git_, &GitService::worktreesChanged, this, &MainWindow::updateWorktrees);
+    connect(git_, &GitService::baseContentReady, this,
+            [this](const QString& path, const bool hasBase, const QByteArray& content) {
+                if (auto* editor = openEditorForPath(path))
+                    editor->setChangeBase(hasBase ? std::optional<QByteArray>(content)
+                                                  : std::nullopt);
+            });
     connect(git_, &GitService::diffReady, this,
             [this](const QString& path, const GitDiffMode mode, const QString& diff,
                    const QString& error) {
@@ -375,6 +381,7 @@ void MainWindow::openFile(const QString& filePath) {
     // The breadcrumb still names the untitled document createEditor() started with.
     updateTabTitle(editor);
     tabs_->setCurrentIndex(index);
+    requestChangeBase(editor);
     rememberRecentFile(absolutePath);
     if (editor->isLargeFileMode()) {
         statusBar()->showMessage(
@@ -440,6 +447,14 @@ void MainWindow::changeEvent(QEvent* event) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
+    // Hot exit: the unsaved changes go to backups and come back next time, so nothing asks.
+    if (viewOptions_.hotExit) {
+        if (const auto backups = writeBackups()) {
+            saveSession(*backups);
+            event->accept();
+            return;
+        }
+    }
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index));
         if (editor != nullptr && !maybeCloseEditor(editor)) {

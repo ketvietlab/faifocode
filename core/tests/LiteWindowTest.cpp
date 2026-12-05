@@ -105,6 +105,8 @@ class LiteWindowTest final : public QObject {
         QVERIFY(settings_.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
+        // Hot exit writes its backups under the application data folder.
+        QStandardPaths::setTestModeEnabled(true);
         QVERIFY(workspace_.isValid());
         QVERIFY(QDir(workspace_.path()).mkpath(QStringLiteral("docs")));
         write(workspace_.filePath(QStringLiteral("docs/guide.md")), "# Guide\n");
@@ -755,11 +757,62 @@ class LiteWindowTest final : public QObject {
         QVERIFY(window.findChild<ketplus::ExplorerPanel*>() != nullptr);
 
         // A file removed since then is left out.
-        QSettings().setValue(QStringLiteral("session/files"),
-                             QStringList{workspace_.filePath(QStringLiteral("gone.cpp"))});
+        QSettings().setValue(
+            QStringLiteral("session/tabs"),
+            QVariantList{QVariantMap{
+                {QStringLiteral("path"), workspace_.filePath(QStringLiteral("gone.cpp"))}}});
         QSettings().setValue(QStringLiteral("session/workspace"), QString());
         ketplus::MainWindow empty(theme);
         QVERIFY(!empty.restoreSession());
+    }
+
+    // Hot exit: quitting with unsaved changes asks nothing, and the next start brings the
+    // changes back, in a file's tab and in an untitled one.
+    void hotExitKeepsUnsavedChanges() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("draft.txt"));
+        write(path, "on disk\n");
+        {
+            ketplus::ThemeManager theme(*qApp);
+            ketplus::MainWindow window(theme);
+            window.openFile(path);
+            auto* tabs = window.findChild<QTabWidget*>();
+            auto* file = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            QVERIFY(file != nullptr);
+            file->replaceAllText("edited\n");
+            QVERIFY(file->document().isModified());
+            auto* newTab = menuAction(window, QStringLiteral("File"), QStringLiteral("New Tab"));
+            QVERIFY(newTab != nullptr);
+            newTab->trigger();
+            auto* untitled = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            QVERIFY(untitled != nullptr && untitled != file);
+            untitled->replaceAllText("scratch");
+            // No dialog: a modal one would block here.
+            QVERIFY(window.close());
+        }
+        QFile disk(path);
+        QVERIFY(disk.open(QIODevice::ReadOnly));
+        QCOMPARE(disk.readAll(), QByteArray("on disk\n"));
+
+        {
+            ketplus::ThemeManager theme(*qApp);
+            ketplus::MainWindow window(theme);
+            QVERIFY(window.restoreSession());
+            auto* tabs = window.findChild<QTabWidget*>();
+            QCOMPARE(tabs->count(), 2);
+            auto* file = qobject_cast<ketplus::EditorWidget*>(tabs->widget(0));
+            QVERIFY(file != nullptr);
+            QCOMPARE(QFileInfo(file->document().filePath()), QFileInfo(path));
+            QCOMPARE(file->text(), QByteArray("edited\n"));
+            QVERIFY(file->document().isModified());
+            auto* untitled = qobject_cast<ketplus::EditorWidget*>(tabs->widget(1));
+            QVERIFY(untitled != nullptr && untitled->document().isUntitled());
+            QCOMPARE(untitled->text(), QByteArray("scratch"));
+            QCOMPARE(tabs->currentWidget(), untitled);
+        }
+        QSettings().remove(QStringLiteral("session"));
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).removeRecursively();
     }
 
     // Auto Save writes a titled file a moment after the last edit, as typed: the save-time
