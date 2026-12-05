@@ -699,6 +699,8 @@ void MainWindow::applyViewOptions(const EditorViewOptions& options) {
     // Turning Auto Save on saves what is already changed.
     if (viewOptions_.autoSave)
         scheduleAutoSave();
+    if (!viewOptions_.previewTabs)
+        keepTab(previewEditor_);
     for (int index = 0; index < tabs_->count(); ++index) {
         if (auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index))) {
             editor->setViewOptions(viewOptions_);

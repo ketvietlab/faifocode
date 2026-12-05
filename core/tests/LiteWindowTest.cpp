@@ -766,6 +766,55 @@ class LiteWindowTest final : public QObject {
         QVERIFY(!empty.restoreSession());
     }
 
+    // A file previewed from the Explorer replaces the last preview until it is edited, its
+    // tab double-clicked or the file opened for good.
+    void previewTabsReplaceUntilKept() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QStringList paths;
+        for (const char* name : {"a.txt", "b.txt", "c.txt", "d.txt", "e.txt"}) {
+            paths.append(directory.filePath(QString::fromLatin1(name)));
+            write(paths.last(), name);
+        }
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        auto* tabs = window.findChild<QTabWidget*>();
+        const auto currentPath = [tabs] {
+            auto* editor = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            return editor != nullptr ? QFileInfo(editor->document().filePath()).fileName()
+                                     : QString();
+        };
+
+        window.previewFile(paths.at(0));
+        window.previewFile(paths.at(1));
+        QCOMPARE(tabs->count(), 1);
+        QCOMPARE(currentPath(), QStringLiteral("b.txt"));
+
+        emit tabs->tabBar()->tabBarDoubleClicked(0);
+        window.previewFile(paths.at(2));
+        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(currentPath(), QStringLiteral("c.txt"));
+
+        auto* edited = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        edited->replaceAllText("changed");
+        window.previewFile(paths.at(3));
+        QCOMPARE(tabs->count(), 3);
+        // Opening the preview's file for good keeps it.
+        window.openFile(paths.at(3));
+        window.previewFile(paths.at(0));
+        QCOMPARE(tabs->count(), 4);
+        QCOMPARE(currentPath(), QStringLiteral("a.txt"));
+
+        // With preview tabs off, every file gets its own tab.
+        auto* option = menuAction(window, QStringLiteral("View"), QStringLiteral("Preview Tabs"));
+        QVERIFY(option != nullptr);
+        option->setChecked(false);
+        window.previewFile(paths.at(4));
+        QCOMPARE(tabs->count(), 5);
+        QCOMPARE(currentPath(), QStringLiteral("e.txt"));
+        option->setChecked(true);
+    }
+
     // Hot exit: quitting with unsaved changes asks nothing, and the next start brings the
     // changes back, in a file's tab and in an untitled one.
     void hotExitKeepsUnsavedChanges() {

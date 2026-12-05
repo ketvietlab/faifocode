@@ -447,6 +447,7 @@ void MainWindow::createActions() {
     addViewOption(viewMenu, QStringLiteral("Indent Guides"), {}, &EditorViewOptions::indentGuides);
     addViewOption(viewMenu, QStringLiteral("Column Ruler"), {}, &EditorViewOptions::showRuler);
     addViewOption(viewMenu, QStringLiteral("Code Folding"), {}, &EditorViewOptions::codeFolding);
+    addViewOption(viewMenu, QStringLiteral("Preview Tabs"), {}, &EditorViewOptions::previewTabs);
     addEditorAction(viewMenu, QStringLiteral("Fold All"), {},
                     [](EditorWidget& editor) { editor.setAllFoldsExpanded(false); });
     addEditorAction(viewMenu, QStringLiteral("Unfold All"), {},

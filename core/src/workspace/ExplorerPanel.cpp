@@ -116,6 +116,11 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
     layout->addWidget(pages_, 1);
 
     connect(tree_, &QTreeView::clicked, this, &ExplorerPanel::activateIndex);
+    connect(tree_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {
+        const QFileInfo entry(model_->filePath(index));
+        if (entry.isFile())
+            emit fileKeepRequested(entry.absoluteFilePath());
+    });
     connect(tree_, &QTreeView::customContextMenuRequested, this, &ExplorerPanel::showContextMenu);
     connect(openButton, &QAbstractButton::clicked, this, &ExplorerPanel::openFolderRequested);
     connect(refreshButton, &QAbstractButton::clicked, this, &ExplorerPanel::refresh);

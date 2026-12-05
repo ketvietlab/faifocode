@@ -29,6 +29,8 @@ struct EditorViewOptions final {
     bool autoSave{false};
     // Quitting keeps unsaved tabs, untitled ones too, and reopens them with their changes.
     bool hotExit{true};
+    // A file opened from the Explorer with one click replaces the last one until edited.
+    bool previewTabs{true};
     bool useTabs{false};
     int tabWidth{4};
     int zoom{0};

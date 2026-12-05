@@ -41,7 +41,10 @@ class ExplorerPanel final : public QWidget {
     void createEntry(bool directory = false);
 
   signals:
+    // A single click. A window that has preview tabs shows the file in one.
     void fileOpenRequested(const QString& path);
+    // A double click: the file stays open in its own tab.
+    void fileKeepRequested(const QString& path);
     // After an inline rename. Tabs at or under `from` now belong at `to`.
     void pathRenamed(const QString& from, const QString& to);
     // After a file or folder went to the Trash.

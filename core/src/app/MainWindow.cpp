@@ -242,6 +242,9 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
             [this](const int index) { closeTab(index); });
     connect(tabs_->tabBar(), &QTabBar::customContextMenuRequested, this,
             &MainWindow::showTabContextMenu);
+    connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this, [this](const int index) {
+        keepTab(qobject_cast<EditorWidget*>(tabs_->widget(index)));
+    });
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
         activateCurrentTab();
         rememberActiveFileForWorktree();
@@ -338,7 +341,18 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     updateEditorActions();
 }
 
-void MainWindow::openFile(const QString& filePath) {
+void MainWindow::openFile(const QString& filePath) { openFileTab(filePath, false); }
+
+void MainWindow::previewFile(const QString& filePath) {
+    openFileTab(filePath, viewOptions_.previewTabs);
+}
+
+void MainWindow::keepTab(EditorWidget* editor) {
+    if (editor != nullptr && editor == previewEditor_)
+        previewEditor_ = nullptr;
+}
+
+void MainWindow::openFileTab(const QString& filePath, const bool preview) {
     const QString absolutePath = normalizedPath(filePath);
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* existing = qobject_cast<EditorWidget*>(tabs_->widget(index));
@@ -348,6 +362,8 @@ void MainWindow::openFile(const QString& filePath) {
             if (!refreshed.ok)
                 statusBar()->showMessage(
                     QStringLiteral("Unable to refresh file: %1").arg(refreshed.error), 5000);
+            if (!preview)
+                keepTab(existing);
             tabs_->setCurrentIndex(index);
             return;
         }
@@ -374,13 +390,34 @@ void MainWindow::openFile(const QString& filePath) {
         tabs_->removeTab(tabs_->indexOf(initialEditor));
         initialEditor->deleteLater();
     }
+    // A preview tab shows one file at a time: the next preview takes its place unless it was
+    // edited or kept.
+    EditorWidget* replaced = nullptr;
+    if (preview && previewEditor_ != nullptr && !previewEditor_->document().isModified() &&
+        tabs_->indexOf(previewEditor_) >= 0) {
+        replaced = previewEditor_;
+    }
 
     editor->applyColorScheme(theme_.colorScheme());
-    const int index = tabs_->addTab(editor, editor->document().displayName());
+    const int index =
+        replaced != nullptr
+            ? tabs_->insertTab(tabs_->indexOf(replaced) + 1, editor,
+                               editor->document().displayName())
+            : tabs_->addTab(editor, editor->document().displayName());
     configureTabCloseButton(index, editor);
+    if (preview) {
+        previewEditor_ = editor;
+        // Typing into a preview keeps it.
+        connect(editor, &EditorWidget::dirtyStateChanged, this, [this, editor](const bool dirty) {
+            if (dirty)
+                keepTab(editor);
+        });
+    }
     // The breadcrumb still names the untitled document createEditor() started with.
     updateTabTitle(editor);
-    tabs_->setCurrentIndex(index);
+    tabs_->setCurrentIndex(tabs_->indexOf(editor));
+    if (replaced != nullptr)
+        closeTab(tabs_->indexOf(replaced), false);
     requestChangeBase(editor);
     rememberRecentFile(absolutePath);
     if (editor->isLargeFileMode()) {

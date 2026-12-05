@@ -68,6 +68,9 @@ class MainWindow final : public QMainWindow {
     ~MainWindow() override;
 
     void openFile(const QString& filePath);
+    // Opens a file in the preview tab, which the next preview replaces until the file is
+    // edited, its tab double-clicked or the file opened again with openFile().
+    void previewFile(const QString& filePath);
     void openFolder(const QString& folderPath);
     // Reopens the folder and the file tabs open when the window last closed, with each
     // file's caret and scroll position, and the unsaved changes kept on quit. With
@@ -89,6 +92,9 @@ class MainWindow final : public QMainWindow {
     // Side panel actions change under signal blockers, so the activity bar repaints here.
     void refreshActivityBar();
     void createNewDocument();
+    void openFileTab(const QString& filePath, bool preview);
+    // Makes a preview tab an ordinary one.
+    void keepTab(EditorWidget* editor);
     void openDocument();
     void chooseFolder();
     bool saveCurrentDocument();
@@ -331,6 +337,7 @@ class MainWindow final : public QMainWindow {
     QTimer* autoSaveTimer_{nullptr};
     QStringList closedFilePaths_;
     ExplorerPanel* explorer_{nullptr};
+    QPointer<EditorWidget> previewEditor_;
     // Shared by the Explorer and Source Control columns.
     NavigationPanelWidth navigationWidth_;
     GitChangesPanel* gitChanges_{nullptr};
