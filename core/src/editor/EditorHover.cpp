@@ -2,6 +2,8 @@
 
 #include "editor/EditorWidget.h"
 
+#include "codeindex/DeclarationIndex.h"
+
 #include "FaifoAppearance.h"
 #include "FaifoHoverCard.h"
 #include "FaifoRecipes.h"
@@ -13,6 +15,8 @@
 #include <ScintillaMessages.h>
 
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 
 namespace ketplus {
 namespace {
@@ -41,6 +45,29 @@ LocalHoverInput::Kind kindOf(syntax::LocalKind kind) {
         return LocalHoverInput::Kind::import;
     }
     return LocalHoverInput::Kind::variable;
+}
+
+// What an import names, from the declaration store; nothing when it cannot be resolved.
+std::optional<HoverContent> importedContent(const syntax::SyntaxTree& tree, const qint64 position,
+                                            const QString& filePath, const QString& language) {
+    if (filePath.isEmpty())
+        return std::nullopt;
+    const auto imported = tree.importAt(std::size_t(position));
+    if (!imported)
+        return std::nullopt;
+    const auto declaration = codeindex::DeclarationIndex::shared().lookup(filePath, *imported);
+    if (!declaration)
+        return std::nullopt;
+    const QString source =
+        QDir(QFileInfo(filePath).canonicalPath()).relativeFilePath(declaration->filePath);
+    if (declaration->isModule)
+        return moduleHover(QString::fromStdString(imported->specifier), source);
+    LocalHoverInput input;
+    input.kind = kindOf(declaration->kind);
+    input.signature = declaration->signature;
+    input.comment = declaration->comment;
+    input.language = language;
+    return importedHover(input, source);
 }
 
 QString codeLanguageFor(const QString& filePath) {
@@ -91,16 +118,23 @@ EditorHover::Answer EditorHover::answerAt(qint64 position) const {
     const QByteArray text = editor_->text();
     if (!tree->update(std::string_view(text.constData(), std::size_t(text.size()))))
         return answer;
+    const QString filePath = editor_->document().filePath();
+    const QString language = codeLanguageFor(filePath);
     const auto definition = tree->definitionAt(std::size_t(position));
-    if (!definition)
-        return answer;
+    // An imported name, or a member of a namespace import, shows what the other file declares;
+    // the import statement itself when that cannot be found.
+    if (!definition || definition->kind == syntax::LocalKind::import) {
+        answer.content = importedContent(*tree, position, filePath, language);
+        if (answer.content || !definition)
+            return answer;
+    }
     const std::string_view source = tree->text();
     LocalHoverInput input;
     input.kind = kindOf(definition->kind);
     input.name = slice(source, definition->name);
     input.signature = slice(source, definition->signature);
     input.comment = slice(source, definition->comment);
-    input.language = codeLanguageFor(editor_->document().filePath());
+    input.language = language;
     answer.content = localHover(input);
     return answer;
 }
@@ -141,6 +175,8 @@ void EditorHover::show(const HoverContent& content, qint64 start, qint64 end) {
         card_->setCode(content.code, content.language);
     if (!content.markdown.isEmpty())
         card_->setMarkdown(content.markdown);
+    if (!content.footer.isEmpty())
+        card_->setFooter(content.footer);
     card_->showFor(editor_->viewport(), targetRect(start, end));
 }
 

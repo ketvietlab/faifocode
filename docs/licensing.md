@@ -50,7 +50,7 @@ application.
 | Lexilla | `rel-5-5-2`, commit `3e6f317eed854bc312b4c4453206189d381c7ae7` | Compiled statically | Scintilla permissive license | Preserve its copyright and permission notice in copies and supporting documentation |
 | libvterm | `v0.3.3`, commit `9d6d2112335080312ef8c36667fa717ded4f7daf` | Compiled statically | MIT | Include its copyright and license text |
 | miniz | 3.1.2, commit `77d0dce8627735138c51770d1799a1ef48f2117d` | Compiled statically for bounded ZIP theme reads; no executable or network transport | MIT | Ship `miniz-MIT.txt` complete with Lite and Pro |
-| KetPlus Syntax | commit `3e7d053609e556799c5a8bac9999316bd77ebcc8` | Compiled statically; brings Lexilla, tree-sitter and its TypeScript and JavaScript grammars as submodules | MPL 2.0 | Ship the license text; publish source for any modified file |
+| KetPlus Syntax | commit `5eb9f444b32e23f9cce0dbc3976555dd82013533` | Compiled statically; brings Lexilla, tree-sitter and its TypeScript and JavaScript grammars as submodules | MPL 2.0 | Ship the license text; publish source for any modified file |
 | FaifoQt | commit `a9f7701630edf349f9b93780aca8b942b5be3069` (HoverCard, PR #74; Porto Faifo Symbols 1.1.1 since PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
 | tree-sitter | v0.27.2, commit `3fb7be49` (inside KetPlus Syntax) | Compiled statically for TypeScript and JavaScript locals (ADR 0137) | MIT | Include its copyright and license text (`tree-sitter-MIT.txt`) |
 | tree-sitter-typescript | v0.23.2, commit `f975a621` (inside KetPlus Syntax) | Generated parsers compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-typescript-MIT.txt`) |
@@ -104,6 +104,10 @@ Quick, Qml, QuickControls2, WebView
 
 `Qt6::Test` is used only by test executables and is not intended to ship in the
 application bundle.
+
+Both editions use `Sql` with its SQLite driver (`QSQLITE`, which carries SQLite, public
+domain) for the editor's declaration store (ADR 0138), so a Lite package must deploy
+`sqldrivers/qsqlite` as the Pro packages already do.
 
 For both editions, the initial distribution
 plan is to use Qt under LGPL 3.0 and link it dynamically. Before release, the

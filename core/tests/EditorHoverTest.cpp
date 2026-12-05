@@ -50,6 +50,38 @@ class EditorHoverTest final : public QObject {
     }
 
   private slots:
+    void initTestCase() {
+        // Declarations of other files go to a store of this test, not the user's.
+        qputenv("KETPLUS_DECLARATION_STORE",
+                QDir(directory_.path()).filePath(QStringLiteral("declarations.sqlite")).toUtf8());
+    }
+
+    void importsShowWhatTheOtherFileDeclares() {
+        QDir(directory_.path()).mkpath(QStringLiteral("lib"));
+        QVERIFY(!writeSource(QStringLiteral("lib/math.ts"),
+                             "/** Doubles a number. */\n"
+                             "export function twice(value: number): number {\n"
+                             "    return value * 2;\n}\n")
+                     .isEmpty());
+        const QByteArray text = "import { twice } from './lib/math.js';\n"
+                                "import * as math from './lib/math';\n"
+                                "twice(math.twice(1));\n";
+        EditorWidget editor;
+        QVERIFY(editor.loadFile(writeSource(QStringLiteral("uses.ts"), text)).ok);
+        auto* hover = editor.findChild<EditorHover*>();
+        auto content = hover->contentAt(offsetOf(text, "twice(math"));
+        QVERIFY(content);
+        QCOMPARE(content->code, QStringLiteral("function twice(value: number): number"));
+        QCOMPARE(content->markdown, QStringLiteral("Doubles a number."));
+        QCOMPARE(content->footer, QStringLiteral("lib/math.ts"));
+        content = hover->contentAt(offsetOf(text, "twice(1"));
+        QVERIFY(content);
+        QCOMPARE(content->code, QStringLiteral("function twice(value: number): number"));
+        content = hover->contentAt(offsetOf(text, "math.twice"));
+        QVERIFY(content);
+        QCOMPARE(content->code, QStringLiteral("module \"./lib/math\""));
+    }
+
     void parametersAndDeclarationsReadFromTheBuffer() {
         EditorWidget editor;
         QVERIFY(editor.loadFile(writeSource(QStringLiteral("greet.ts"), source)).ok);
