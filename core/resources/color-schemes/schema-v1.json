@@ -551,6 +551,25 @@
           },
           "additionalProperties": true
         },
+        "property": {
+          "type": "object",
+          "properties": {
+            "fg": {
+              "type": "string",
+              "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\\s\\S])"
+            },
+            "bold": {
+              "type": "boolean"
+            },
+            "italic": {
+              "type": "boolean"
+            },
+            "underline": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
         "constant": {
           "type": "object",
           "properties": {

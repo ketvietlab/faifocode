@@ -10,6 +10,12 @@ const char* roleFor(syntax::Token token) {
         return "keyword";
     case syntax::Token::declaration:
         return "declaration";
+    case syntax::Token::function:
+        return "function";
+    case syntax::Token::property:
+        return "property";
+    case syntax::Token::constant:
+        return "constant";
     case syntax::Token::string:
         return "string";
     case syntax::Token::number:

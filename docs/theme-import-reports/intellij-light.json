@@ -1,6 +1,6 @@
 {
     "counts": {
-        "approximated": 5,
+        "approximated": 4,
         "mapped": 18,
         "skipped": 164
     },
@@ -222,6 +222,12 @@
             "reason": "Shared syntax foreground",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_FUNCTION_DECLARATION/FOREGROUND",
             "targetPath": "syntax.function.fg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Shared syntax foreground",
+            "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_INSTANCE_FIELD/FOREGROUND",
+            "targetPath": "syntax.property.fg"
         },
         {
             "disposition": "skipped",
@@ -1046,22 +1052,10 @@
             "targetPath": "syntax.function"
         },
         {
-            "disposition": "approximated",
-            "reason": "Secondary IDE attribute supplies a role without an authored primary value",
-            "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_INSTANCE_FIELD",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "mapped",
-            "reason": "Shared syntax foreground",
-            "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_INSTANCE_FIELD/FOREGROUND",
-            "targetPath": "syntax.variable.fg"
-        },
-        {
             "disposition": "skipped",
             "reason": "Preferred or earlier authored attribute already supplies this role; secondary/duplicate styling omitted",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_STATIC_FIELD",
-            "targetPath": "syntax.variable"
+            "targetPath": "syntax.property"
         },
         {
             "disposition": "skipped",

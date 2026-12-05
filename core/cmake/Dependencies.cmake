@@ -20,7 +20,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     ketplus_syntax
     GIT_REPOSITORY https://github.com/ketvietlab/ketplus-syntax.git
-    GIT_TAG c14c1e2bc554096e1f481f377a3759a7cfd05c39
+    GIT_TAG f248d74ed05238dbf4013420763c016f916233e7
     GIT_SUBMODULES third_party/lexilla
 )
 set(KETPLUS_SYNTAX_BUILD_TESTS OFF CACHE BOOL "" FORCE)
