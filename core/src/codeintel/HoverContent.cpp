@@ -59,6 +59,15 @@ std::pair<QString, QString> splitParameter(QString text) {
     return {name, rest};
 }
 
+// A fence's info string as the code block's language: scip-typescript writes `ts`.
+QString fenceLanguage(const QString& info) {
+    if (info == u"ts" || info == u"tsx")
+        return QStringLiteral("typescript");
+    if (info == u"js" || info == u"jsx")
+        return QStringLiteral("javascript");
+    return info;
+}
+
 } // namespace
 
 QString docCommentMarkdown(const QString& comment, const QString& onlyParameter) {
@@ -183,7 +192,7 @@ HoverContent scipHover(const ScipSymbol& symbol, const QString& fallbackLanguage
             if (content.code.isEmpty()) {
                 content.code = trimCode(match.captured(2));
                 if (!match.captured(1).isEmpty())
-                    content.language = match.captured(1);
+                    content.language = fenceLanguage(match.captured(1));
                 continue;
             }
             if (match.captured(2).simplified() == content.code.simplified())

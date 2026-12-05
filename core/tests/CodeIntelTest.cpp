@@ -188,7 +188,7 @@ class CodeIntelTest final : public QObject {
         fenced.documentation = {"```ts\nconst x: number\n```", "The x."};
         content = scipHover(fenced, QStringLiteral("typescript"));
         QCOMPARE(content.code, QStringLiteral("const x: number"));
-        QCOMPARE(content.language, QStringLiteral("ts"));
+        QCOMPARE(content.language, QStringLiteral("typescript"));
         QCOMPARE(content.markdown, QStringLiteral("The x."));
     }
 

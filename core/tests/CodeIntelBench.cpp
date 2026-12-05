@@ -9,6 +9,7 @@
 
 #include "codeintel/ScipIndex.h"
 #include "codeintel/ScipIndexer.h"
+#include "codeintel/ScipLookup.h"
 #include "editor/EditorHover.h"
 #include "editor/EditorWidget.h"
 
@@ -255,9 +256,34 @@ int runIndexer(const QString& file) {
                 double(result.peakRssKiB) / 1024.0, double(result.indexBytes) / (1024.0 * 1024.0),
                 result.documents);
     std::printf("app resident change while it ran: %+lld KiB\n", residentKiB() - before);
-    if (result.ok)
+    if (result.ok) {
+        // A real hover through the store: the first `helper` call or definition in the file.
+        QFile source(file);
+        if (source.open(QIODevice::ReadOnly)) {
+            const QList<QByteArray> lines = source.readAll().split('\n');
+            const QByteArray text = lines.join('\n');
+            for (int line = 0; line < lines.size(); ++line) {
+                const int column = int(lines.at(line).indexOf("helper"));
+                if (column < 0)
+                    continue;
+                ScipLookup lookup(store.path());
+                QElapsedTimer timer;
+                timer.start();
+                auto hover = lookup.hoverAt(file, text, line, column + 1);
+                const double first = double(timer.nsecsElapsed()) / 1e6;
+                timer.restart();
+                hover = lookup.hoverAt(file, text, line, column + 1);
+                const double next = double(timer.nsecsElapsed()) / 1e6;
+                std::printf("hover through the store at %d:%d: first %.1f ms (Git and opening the "
+                            "index), next %.2f ms; status %d\n%s\n%s\n",
+                            line + 1, column + 1, first, next, int(hover.status),
+                            qPrintable(hover.content.code), qPrintable(hover.content.markdown));
+                break;
+            }
+        }
         return measureIndex(QDir(result.directory).filePath(QStringLiteral("typescript.scip")), 0,
                             0);
+    }
     return 1;
 }
 
