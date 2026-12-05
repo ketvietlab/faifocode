@@ -67,7 +67,7 @@ inline constexpr SyntaxMapping syntaxMappings[] = {
     {"DEFAULT_STATIC_METHOD", "function", false, false},
     {"DEFAULT_LOCAL_VARIABLE", "variable"},
     {"DEFAULT_GLOBAL_VARIABLE", "variable", false, false},
-    {"DEFAULT_PARAMETER", "variable", false, false},
+    {"DEFAULT_PARAMETER", "parameter"},
     {"DEFAULT_INSTANCE_FIELD", "property"},
     {"DEFAULT_STATIC_FIELD", "property", false, false},
     {"DEFAULT_CONSTANT", "constant"},

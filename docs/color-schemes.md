@@ -94,7 +94,10 @@ exception: a scheme that styles `keyword` but not `declaration` (words that
 declare or qualify, such as TypeScript `const`, `function`, `interface`, `async`)
 resolves `declaration` to its own keyword style, and one that styles `variable`
 but not `property` (members after `.` or `->`) resolves `property` to its own
-variable style, so schemes written before these roles look unchanged. `colorSchemePalette` is the temporary RGB
+variable style, so schemes written before these roles look unchanged. Likewise
+`parameter` (a function's parameters and their uses, which tree-sitter resolves
+in TypeScript and JavaScript) resolves to the scheme's `variable` style when the
+scheme does not set it. `colorSchemePalette` is the temporary RGB
 compatibility projection; component consumers should use the resolved QColor
 values for alpha support. The legacy projection composites alpha over the resolved panel and emits opaque
 hex RGB. A translucent panel is first composited over its embedded base panel.
@@ -169,6 +172,7 @@ of VS Code's TypeScript grammar:
 | function | entity.name.function.ts |
 | variable | variable.other.readwrite.ts |
 | property | variable.other.property.ts |
+| parameter | variable.parameter.ts |
 | constant | variable.other.constant.ts |
 | operator | keyword.operator.arithmetic.ts |
 

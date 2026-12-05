@@ -100,6 +100,20 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   scheme's own keyword style, and the VS Code importer maps `storage.type` and
   `storage.modifier` to it. ADR 0136 proposes tree-sitter highlighting with Lexilla
   as the fallback.
+- Editor hover (ADR 0137) works for TypeScript and JavaScript without a language
+  server. Resting the pointer on a name shows, from the live buffer, the declaration
+  as written, its doc comment (JSDoc tags as Markdown) and its type annotation; a
+  parameter shows `(parameter) name: type` and its `@param` text. Parameters and their
+  uses are coloured with the new `parameter` role. A name the file does not define
+  (an import's target, a library type, an inferred type) gets no card: project indexes
+  (SCIP) and `tsserver` were measured and set aside (ADR 0137). Not yet: other
+  languages, and the imported built-in schemes' own parameter colours (they fall back
+  to `variable`). Measured on the macOS build machine, Release, for a 1 MiB file of
+  8,685 functions: parse 120-133 ms, one-byte reparse 5-16 ms, hover lookup 0.3-0.5 ms,
+  first module-level lookup 0.3 ms, colouring a 4 KB window 1.1 ms. A file whose parse
+  runs over 250 ms keeps no tree. A tree takes about 45 bytes per source byte: 0.7 MiB
+  for a 10 KiB file, 4.5 MiB for 100 KiB; 20 buffers of 100 KiB add 124 MiB and 0.5 s
+  to open and style, against 34 MiB without a tree.
 - In C-family syntaxes the syntax library places identifiers by their neighbours
   (calls and definitions as `function`, members as the new `property` role, PascalCase
   as `type`, ALL_CAPS as `constant`); parameters and other locals stay `variable`.

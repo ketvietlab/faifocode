@@ -14,6 +14,8 @@ const char* roleFor(syntax::Token token) {
         return "function";
     case syntax::Token::property:
         return "property";
+    case syntax::Token::parameter:
+        return "parameter";
     case syntax::Token::constant:
         return "constant";
     case syntax::Token::string:

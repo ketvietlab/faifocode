@@ -264,6 +264,10 @@ add_library(ketplus_editor STATIC
     src/editor/LineChanges.cpp
     src/editor/EditorWidget.cpp
     src/editor/EditorColorScheme.cpp
+    src/editor/EditorHover.cpp
+    src/editor/EditorHover.h
+    src/editor/HoverContent.cpp
+    src/editor/HoverContent.h
     src/editor/SyntaxRoleAdapter.cpp
     src/editor/SyntaxRoleAdapter.h
     src/editor/EditorFileRefresh.cpp
@@ -853,6 +857,17 @@ if(KETPLUS_CM_BUILD_TESTS)
     set_tests_properties(ketplus_git_changes_panel_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
+
+    add_executable(ketplus_hover_content_tests tests/HoverContentTest.cpp)
+    target_link_libraries(ketplus_hover_content_tests PRIVATE Qt6::Test ketplus_editor)
+    ketplus_enable_warnings(ketplus_hover_content_tests)
+    ketplus_cm_add_test(ketplus_hover_content_tests ketplus_hover_content_tests)
+
+    add_executable(ketplus_editor_hover_tests tests/EditorHoverTest.cpp)
+    target_link_libraries(ketplus_editor_hover_tests PRIVATE Qt6::Test ketplus_editor)
+    ketplus_enable_warnings(ketplus_editor_hover_tests)
+    ketplus_cm_add_test(ketplus_editor_hover_tests ketplus_editor_hover_tests)
+    set_tests_properties(ketplus_editor_hover_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(ketplus_markdown_modes_tests tests/MarkdownModesTest.cpp)
     target_link_libraries(ketplus_markdown_modes_tests PRIVATE Qt6::Test KetPlusCM::editor KetPlusCM::git_ui)

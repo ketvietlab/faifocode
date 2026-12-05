@@ -92,6 +92,14 @@ Qt application shell
   uses UTF-16 positions, and discards cancelled responses and replies to changed
   source buffers. The existing declaration index and text lookup remain available
   when the language server is unavailable ([ADR 0135](decisions/0135-local-clangd-definition-navigation.md)).
+- Editor hover (`core/src/editor/EditorHover`) answers from the file itself: for
+  TypeScript and JavaScript the lexer keeps a tree-sitter tree of the buffer (KetPlus
+  Syntax), whose locals resolve a name to its declaration, doc comment and type
+  annotation, and colour parameters apart from other locals. A name the file does
+  not define gets no card; there is no project index and no language server for
+  hover. The lookup runs on the UI thread in well under a millisecond. The card is
+  the Faifo kit's `HoverCard`
+  ([ADR 0137](decisions/0137-editor-hover-tree-sitter-locals.md)).
 - `core/src/core` owns documents and persistence. It must not depend on Qt Widgets.
   A `Document` remembers the size and SHA-256 of the bytes it last loaded or saved.
   Saving over a file that changed since then (an agent's edit, a branch switch) asks
