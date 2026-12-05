@@ -1,6 +1,7 @@
 // The ketPlus (Lite) window against the Lite mock (mockups/qt, --edition=lite).
 #include "FaifoCommandPalette.h"
 #include "TestSymlink.h"
+#include "app/Keymap.h"
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
 #include "editor/EditorWidget.h"
@@ -30,6 +31,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMouseEvent>
 #include <QProcess>
@@ -105,6 +107,8 @@ class LiteWindowTest final : public QObject {
         QVERIFY(settings_.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
+        // Hot exit writes its backups under the application data folder.
+        QStandardPaths::setTestModeEnabled(true);
         QVERIFY(workspace_.isValid());
         QVERIFY(QDir(workspace_.path()).mkpath(QStringLiteral("docs")));
         write(workspace_.filePath(QStringLiteral("docs/guide.md")), "# Guide\n");
@@ -755,11 +759,195 @@ class LiteWindowTest final : public QObject {
         QVERIFY(window.findChild<ketplus::ExplorerPanel*>() != nullptr);
 
         // A file removed since then is left out.
-        QSettings().setValue(QStringLiteral("session/files"),
-                             QStringList{workspace_.filePath(QStringLiteral("gone.cpp"))});
+        QSettings().setValue(
+            QStringLiteral("session/tabs"),
+            QVariantList{QVariantMap{
+                {QStringLiteral("path"), workspace_.filePath(QStringLiteral("gone.cpp"))}}});
         QSettings().setValue(QStringLiteral("session/workspace"), QString());
         ketplus::MainWindow empty(theme);
         QVERIFY(!empty.restoreSession());
+    }
+
+    // Edit > Keymap lays another editor's shortcuts over the menus: every name the presets use
+    // is a menu command, no two commands share a key, and FaifoCode brings the menus' own back.
+    void keymapPresetsSwitchShortcuts() {
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        ketplus::keymap::Keymap probe;
+        probe.captureDefaults(window.menuBar());
+        auto* keymapAction = menuAction(window, QStringLiteral("Edit"), QStringLiteral("Keymap"));
+        QVERIFY(keymapAction != nullptr && keymapAction->menu() != nullptr);
+        QMenu* keymapMenu = keymapAction->menu();
+
+        const std::function<void(QMenu*, QList<QAction*>&)> collect =
+            [&collect](QMenu* menu, QList<QAction*>& actions) {
+                for (auto* action : menu->actions()) {
+                    if (action->menu() != nullptr)
+                        collect(action->menu(), actions);
+                    // An action can sit in two menus, such as Source Control.
+                    else if (!action->isSeparator() && !actions.contains(action))
+                        actions.append(action);
+                }
+            };
+        const auto shortcutOf = [&window](const QString& menu, const QString& submenu,
+                                          const QString& label) {
+            QAction* holder = menuAction(window, menu, submenu);
+            if (holder == nullptr || holder->menu() == nullptr)
+                return QKeySequence();
+            for (auto* action : holder->menu()->actions()) {
+                if (action->text().remove('&') == label)
+                    return action->shortcut();
+            }
+            return QKeySequence();
+        };
+
+        for (auto* choice : keymapMenu->actions()) {
+            const QString name = choice->text();
+            const auto preset = ketplus::keymap::presetFromKey(choice->data().toString());
+            QVERIFY(preset.has_value());
+            QVERIFY2(probe.unknownPaths(*preset).isEmpty(),
+                     qPrintable(probe.unknownPaths(*preset).join(", ")));
+            choice->trigger();
+            QVERIFY(choice->isChecked());
+            QList<QAction*> actions;
+            for (auto* top : window.menuBar()->actions()) {
+                if (top->menu() != nullptr)
+                    collect(top->menu(), actions);
+            }
+            QHash<QKeySequence, QString> owners;
+            for (auto* action : actions) {
+                for (const auto& key : action->shortcuts()) {
+                    QVERIFY2(!owners.contains(key),
+                             qPrintable(QStringLiteral("%1: %2 is on %3 and %4")
+                                            .arg(name, key.toString(), owners.value(key),
+                                                 action->text())));
+                    owners.insert(key, action->text());
+                }
+            }
+        }
+
+        const QKeySequence addNext(QStringLiteral("Ctrl+D"));
+        for (auto* choice : keymapMenu->actions()) {
+            if (choice->text() == QStringLiteral("JetBrains"))
+                choice->trigger();
+        }
+        QCOMPARE(shortcutOf(QStringLiteral("Edit"), QStringLiteral("Line"),
+                            QStringLiteral("Duplicate Line")),
+                 addNext);
+        QVERIFY(shortcutOf(QStringLiteral("Edit"), QStringLiteral("Selection"),
+                           QStringLiteral("Add Next Occurrence")) != addNext);
+        QCOMPARE(ketplus::keymap::loadPreset(), ketplus::keymap::Preset::JetBrains);
+
+        keymapMenu->actions().first()->trigger();
+        QCOMPARE(shortcutOf(QStringLiteral("Edit"), QStringLiteral("Selection"),
+                            QStringLiteral("Add Next Occurrence")),
+                 addNext);
+        QCOMPARE(ketplus::keymap::loadPreset(), ketplus::keymap::Preset::FaifoCode);
+    }
+
+    // A file previewed from the Explorer replaces the last preview until it is edited, its
+    // tab double-clicked or the file opened for good.
+    void previewTabsReplaceUntilKept() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QStringList paths;
+        for (const char* name : {"a.txt", "b.txt", "c.txt", "d.txt", "e.txt"}) {
+            paths.append(directory.filePath(QString::fromLatin1(name)));
+            write(paths.last(), name);
+        }
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        auto* tabs = window.findChild<QTabWidget*>();
+        const auto currentPath = [tabs] {
+            auto* editor = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            return editor != nullptr ? QFileInfo(editor->document().filePath()).fileName()
+                                     : QString();
+        };
+
+        window.previewFile(paths.at(0));
+        window.previewFile(paths.at(1));
+        QCOMPARE(tabs->count(), 1);
+        QCOMPARE(currentPath(), QStringLiteral("b.txt"));
+
+        emit tabs->tabBar()->tabBarDoubleClicked(0);
+        window.previewFile(paths.at(2));
+        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(currentPath(), QStringLiteral("c.txt"));
+
+        auto* edited = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        edited->replaceAllText("changed");
+        window.previewFile(paths.at(3));
+        QCOMPARE(tabs->count(), 3);
+        // Opening the preview's file for good keeps it.
+        window.openFile(paths.at(3));
+        window.previewFile(paths.at(0));
+        QCOMPARE(tabs->count(), 4);
+        QCOMPARE(currentPath(), QStringLiteral("a.txt"));
+
+        // With preview tabs off, every file gets its own tab.
+        auto* option = menuAction(window, QStringLiteral("View"), QStringLiteral("Preview Tabs"));
+        QVERIFY(option != nullptr);
+        option->setChecked(false);
+        window.previewFile(paths.at(4));
+        QCOMPARE(tabs->count(), 5);
+        QCOMPARE(currentPath(), QStringLiteral("e.txt"));
+        option->setChecked(true);
+    }
+
+    // Hot exit: quitting with unsaved changes asks nothing, and the next start brings the
+    // changes back, in a file's tab and in an untitled one.
+    void hotExitKeepsUnsavedChanges() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("draft.txt"));
+        write(path, "on disk\n");
+        {
+            ketplus::ThemeManager theme(*qApp);
+            ketplus::MainWindow window(theme);
+            window.openFile(path);
+            auto* tabs = window.findChild<QTabWidget*>();
+            auto* file = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            QVERIFY(file != nullptr);
+            file->replaceAllText("edited\n");
+            QVERIFY(file->document().isModified());
+            auto* newTab = menuAction(window, QStringLiteral("File"), QStringLiteral("New Tab"));
+            QVERIFY(newTab != nullptr);
+            newTab->trigger();
+            auto* untitled = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            QVERIFY(untitled != nullptr && untitled != file);
+            untitled->replaceAllText("scratch");
+            // No dialog: a modal one would block here.
+            QVERIFY(window.close());
+        }
+        QFile disk(path);
+        QVERIFY(disk.open(QIODevice::ReadOnly));
+        QCOMPARE(disk.readAll(), QByteArray("on disk\n"));
+
+        {
+            ketplus::ThemeManager theme(*qApp);
+            ketplus::MainWindow window(theme);
+            QVERIFY(window.restoreSession());
+            auto* tabs = window.findChild<QTabWidget*>();
+            QCOMPARE(tabs->count(), 2);
+            auto* file = qobject_cast<ketplus::EditorWidget*>(tabs->widget(0));
+            QVERIFY(file != nullptr);
+            QCOMPARE(QFileInfo(file->document().filePath()), QFileInfo(path));
+            QCOMPARE(file->text(), QByteArray("edited\n"));
+            QVERIFY(file->document().isModified());
+            auto* untitled = qobject_cast<ketplus::EditorWidget*>(tabs->widget(1));
+            QVERIFY(untitled != nullptr && untitled->document().isUntitled());
+            QCOMPARE(untitled->text(), QByteArray("scratch"));
+            QCOMPARE(tabs->currentWidget(), untitled);
+
+            // Quitting again replaces the backups it was restored from.
+            QVERIFY(window.close());
+            const QDir backups(
+                QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+                    .filePath(QStringLiteral("backups")));
+            QCOMPARE(backups.entryList(QDir::Files).size(), 2);
+        }
+        QSettings().remove(QStringLiteral("session"));
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).removeRecursively();
     }
 
     // Auto Save writes a titled file a moment after the last edit, as typed: the save-time

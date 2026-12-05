@@ -170,6 +170,9 @@ bool MainWindow::saveEditor(EditorWidget* editor, const bool choosePath, const b
 
     editor->markSaved();
     rememberRecentFile(path);
+    // Save As names another file, which Git may know by another staged copy.
+    if (choosePath)
+        requestChangeBase(editor);
     // The index holds what this file said before the save, so that one file is read again.
     if (symbolIndex_ != nullptr && !workspaceRoot_.isEmpty()) {
         const QString relative = QDir(workspaceRoot_).relativeFilePath(path);
@@ -502,6 +505,8 @@ void MainWindow::activateCurrentTab() {
     } else if (editor->hasPendingTheme()) {
         editor->applyColorScheme(theme_.colorScheme());
     }
+    if (!editor->hasChangeBase())
+        requestChangeBase(editor);
 
     editor->markActivated(++tabAccessSequence_);
     editor->setFocus();
@@ -694,6 +699,8 @@ void MainWindow::applyViewOptions(const EditorViewOptions& options) {
     // Turning Auto Save on saves what is already changed.
     if (viewOptions_.autoSave)
         scheduleAutoSave();
+    if (!viewOptions_.previewTabs)
+        keepTab(previewEditor_);
     for (int index = 0; index < tabs_->count(); ++index) {
         if (auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index))) {
             editor->setViewOptions(viewOptions_);

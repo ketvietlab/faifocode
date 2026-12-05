@@ -150,6 +150,9 @@ add_library(ketplus_workspace STATIC
     src/workspace/ExplorerPanel.cpp
     src/workspace/ExplorerPanelRows.cpp
     src/workspace/ExplorerPanelEntry.cpp
+    src/workspace/ExplorerPanelTransfer.cpp
+    src/workspace/FileTransfer.cpp
+    src/workspace/FileTransfer.h
     src/workspace/ExplorerPanel.h
     src/workspace/FuzzyMatcher.cpp
     src/workspace/FuzzyMatcher.h
@@ -271,8 +274,10 @@ add_library(ketplus_editor STATIC
     src/editor/EditorViewOptions.cpp
     src/editor/EditorViewOptions.h
     src/editor/EditorWidgetChrome.cpp
+    src/editor/EditorWidgetChanges.cpp
     src/editor/EditorWidgetEditing.cpp
     src/editor/IndentationDetection.cpp
+    src/editor/LineChanges.cpp
     src/editor/EditorWidget.cpp
     src/editor/EditorColorScheme.cpp
     src/editor/EditorHover.cpp
@@ -399,6 +404,9 @@ if(KETPLUS_CM_BUILD_APP)
         src/app/MainWindowSearch.cpp
         src/app/MainWindowSession.cpp
         src/app/MainWindowTabs.cpp
+        src/app/MainWindowKeymap.cpp
+        src/app/Keymap.cpp
+        src/app/Keymap.h
         src/app/ReviewCapture.cpp
         src/app/ReviewCapture.h
     )

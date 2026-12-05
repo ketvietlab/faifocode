@@ -34,12 +34,17 @@ class GitService final : public QObject {
     void commitStaged(const QString& message);
     [[nodiscard]] bool mutationRunning() const { return mutationRunning_; }
     void requestDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
+    // The staged copy of a file, which the editor's change bars compare with. Answers with
+    // baseContentReady: a new file Git does not track yet has an empty base, and a file outside
+    // the repository or ignored has none.
+    void requestBaseContent(const QString& filePath);
 
   signals:
     void snapshotChanged(const ketplus::GitSnapshot& snapshot);
     void worktreesChanged(const QVector<ketplus::GitWorktree>& worktrees);
     void diffReady(const QString& filePath, ketplus::GitDiffMode mode, const QString& diff,
                    const QString& error);
+    void baseContentReady(const QString& filePath, bool hasBase, const QByteArray& content);
     void mutationRunningChanged(bool running);
     void mutationFinished(const QString& operation, bool ok, const QString& error);
     void errorOccurred(const QString& message);

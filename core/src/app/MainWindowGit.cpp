@@ -109,8 +109,24 @@ void MainWindow::showDiff(const QString& filePath, const GitDiffMode mode, const
     statusBar()->showMessage(QStringLiteral("Opened Git diff"), 2000);
 }
 
+void MainWindow::requestChangeBase(EditorWidget* editor) {
+    // A hibernated tab asks again when it wakes; a large file is never compared.
+    if (editor == nullptr || editor->document().isUntitled() || editor->isHibernated() ||
+        editor->isLargeFileMode()) {
+        return;
+    }
+    git_->requestBaseContent(editor->document().filePath());
+}
+
+void MainWindow::refreshChangeBases() {
+    for (int index = 0; index < tabs_->count(); ++index)
+        requestChangeBase(qobject_cast<EditorWidget*>(tabs_->widget(index)));
+}
+
 void MainWindow::updateGitSnapshot(const GitSnapshot& snapshot) {
     gitSnapshot_ = snapshot;
+    // Staging, committing or a checkout changes what the bars compare with.
+    refreshChangeBases();
     if (explorer_) {
         QHash<QString, QString> statuses;
         for (const auto& file : snapshot.files)

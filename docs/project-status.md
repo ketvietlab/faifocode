@@ -42,6 +42,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Search; Discard Changes in Source Control (a new file goes to the Trash). The Pro
   window's menus do not have these commands yet.
 
+- Lite editor, second round: Git change bars in the gutter (against the staged copy,
+  updated as you type); hot exit, on by default, keeps unsaved and untitled tabs across
+  quit; preview tabs from Explorer single clicks; Explorer drag and drop, Copy, Cut and
+  Paste of files and folders; Edit › Keymap with FaifoCode, VS Code, Sublime Text and
+  JetBrains presets. The Explorer changes reach Pro as well; the rest is Lite only for
+  now.
+
 - Linux Pro build-only AppImage/deb assembly uses native Ubuntu 24.04 Docker
   recipes, Qt/QML/WebEngine deployment, bundled browser/sidecar runtimes, fixed
   production build identity, checksums and an SDK-free offline smoke. Both amd64

@@ -236,6 +236,7 @@ EditorWidget::EditorWidget(QWidget* parent)
                     static_cast<int>(Scintilla::ModificationFlags::DeleteText);
                 if ((static_cast<int>(type) & textChanges) != 0) {
                     embeddedStyleDirty_ = true;
+                    scheduleLineChanges();
                     if (markdownPresentation_)
                         markdownPresentation_->invalidate();
                 }
@@ -398,6 +399,9 @@ bool EditorWidget::hibernate() {
     document_->setModified(false);
     hibernated_ = true;
     internalMutation_ = false;
+    // The window asks Git for the base again when the tab wakes.
+    changeBase_.reset();
+    updateLineChanges();
     return true;
 }
 
@@ -670,6 +674,7 @@ void EditorWidget::applyTheme(const ThemePalette& palette) {
          scintillaColor(palette.accent));
     foldMarkerColor_ = palette.textMuted;
     defineFoldMarkers();
+    defineChangeMarkerColours(palette);
     applyStyle(*this, STYLE_FOLDDISPLAYTEXT, palette.textMuted);
     send(message(Scintilla::Message::StyleSetBack), STYLE_FOLDDISPLAYTEXT,
          scintillaColor(palette.panelSubtle));
@@ -1774,6 +1779,7 @@ void EditorWidget::configureEditor() {
     send(message(Scintilla::Message::SetMarginSensitiveN), bookmarkMargin, 1);
     send(message(Scintilla::Message::MarkerDefine), bookmarkMarker,
          static_cast<sptr_t>(Scintilla::MarkerSymbol::Bookmark));
+    configureChangeMarkers();
 
     send(message(Scintilla::Message::SetMarginTypeN), foldMargin,
          static_cast<sptr_t>(Scintilla::MarginType::Symbol));

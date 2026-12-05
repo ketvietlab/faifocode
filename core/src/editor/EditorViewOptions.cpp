@@ -46,6 +46,10 @@ EditorViewOptions EditorViewOptions::load(const QSettings& settings) {
             .toBool();
     options.autoSave =
         settings.value(QStringLiteral("editorView/autoSave"), defaults.autoSave).toBool();
+    options.hotExit =
+        settings.value(QStringLiteral("editorView/hotExit"), defaults.hotExit).toBool();
+    options.previewTabs =
+        settings.value(QStringLiteral("editorView/previewTabs"), defaults.previewTabs).toBool();
     options.useTabs =
         settings.value(QStringLiteral("editorView/useTabs"), defaults.useTabs).toBool();
     options.tabWidth =
@@ -76,6 +80,8 @@ void EditorViewOptions::save(QSettings& settings) const {
                       options.trimTrailingWhitespaceOnSave);
     settings.setValue(QStringLiteral("editorView/insertFinalNewline"), options.insertFinalNewline);
     settings.setValue(QStringLiteral("editorView/autoSave"), options.autoSave);
+    settings.setValue(QStringLiteral("editorView/hotExit"), options.hotExit);
+    settings.setValue(QStringLiteral("editorView/previewTabs"), options.previewTabs);
     settings.setValue(QStringLiteral("editorView/useTabs"), options.useTabs);
     settings.setValue(QStringLiteral("editorView/tabWidth"), options.tabWidth);
     settings.setValue(QStringLiteral("editorView/zoom"), options.zoom);

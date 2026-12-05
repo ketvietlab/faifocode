@@ -66,7 +66,25 @@ Qt application shell
   Lite window records its folder, file tabs, active tab and carets in `QSettings`
   (`session/*`), and a launch without a file or folder reopens them
   (`app/MainWindowSession.cpp`). Auto Save saves titled files a second after the last
-  edit, as typed, and never asks where to save an untitled one.
+  edit, as typed, and never asks where to save an untitled one. With hot exit on (the
+  default), closing writes every tab with unsaved changes, untitled ones too, to a
+  `backups` folder under the application data location instead of asking, and the next
+  launch reopens them with those changes, also when it was given files to open. A quit
+  deletes only the backup files the last saved session lists, so another process with
+  its own settings never removes them.
+- The gutter's change bars compare the buffer with the file's staged copy, which
+  `GitService::requestBaseContent` reads with `git show :<path>`; a new file counts as
+  all added, an ignored one or one outside the repository has none. The comparison
+  (`editor/LineChanges`) runs in the editor a moment after typing stops and is skipped
+  for large and hibernated files. The bars share the bookmark margin.
+- In the Lite window a single click in the Explorer opens a preview tab, which the next
+  preview replaces until the file is edited, its tab double-clicked or the file
+  double-clicked. The kit's tab bar has no italic title yet, so a preview tab looks like
+  any other.
+- Edit › Keymap lays the shortcuts of VS Code, Sublime Text or JetBrains over the Lite
+  menus (`app/Keymap`). Each preset lists only the commands whose keys differ, by menu
+  path, with macOS keys where that keymap differs; a command keeps its own keys unless
+  the preset gives them to another command. The choice is stored as `keymap/preset`.
 - Lite and Pro share a local clangd client in `core/src/editor` for C/C++ Go to
   Definition. The client starts on demand when it can find clangd and a compilation
   database, with the source file's own Git worktree as the language-server root.
@@ -103,6 +121,9 @@ Qt application shell
   `git ls-files --cached --others --exclude-standard`, so `.gitignore` decides what
   they cover; other folders are walked without hidden, dependency and build folders.
   Explorer renames retarget open tabs, and trashing closes clean tabs of that path.
+  Dragging an entry onto a folder moves it (Option or Ctrl copies), files dropped from
+  another application are copied in, and Copy, Cut and Paste use the system clipboard's
+  file URLs (`workspace/FileTransfer`); a moved entry retargets its tabs as a rename does.
   Search decodes files as the editor does. Replace All is off when results reached
   the match limit. Its file globs match a name anywhere when they have no slash, and a
   glob with a leading `!` leaves the files it matches out.
