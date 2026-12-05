@@ -160,7 +160,6 @@ licenses do not change the KetPlus source license.
 | KetAtlas CLI | Optional Atlas process | MIT |
 | Node.js and npm | Runtime used by optional CLI tools (the browser runtime bundles its own Node; Claude reuses that binary, see below) | Separate upstream licenses |
 | Google Chrome, Microsoft Edge | Browser driven by the bundled browser runtime | Vendor terms |
-| SCIP indexers: `scip-typescript`, `scip-go`, `scip-clang`, `scip-python`, `rust-analyzer` | Write code indexes for editor hover (ADR 0137). `scip-typescript` runs on request, through Node, at low priority; the others are planned. Not bundled | Apache 2.0 (`scip-typescript`, `scip-go`, `scip-clang`), MIT (`scip-python`), MIT or Apache 2.0 (`rust-analyzer`) |
 
 Calling a user-installed executable across a process boundary is different from
 redistributing it. If an official installer later bundles any of these tools,

@@ -50,35 +50,41 @@ class EditorHoverTest final : public QObject {
     }
 
   private slots:
-    void initTestCase() {
-        // No index store of the user's is read.
-        qputenv("KETPLUS_CODE_INDEX_DIR", QDir(directory_.path()).filePath("store").toUtf8());
-    }
-
     void parametersAndDeclarationsReadFromTheBuffer() {
         EditorWidget editor;
         QVERIFY(editor.loadFile(writeSource(QStringLiteral("greet.ts"), source)).ok);
         auto* hover = editor.findChild<EditorHover*>();
         QVERIFY(hover);
 
-        auto content = hover->localContentAt(offsetOf(source, "name.repeat"));
+        auto content = hover->contentAt(offsetOf(source, "name.repeat"));
         QVERIFY(content);
         QCOMPARE(content->code, QStringLiteral("(parameter) name: string"));
         QCOMPARE(content->markdown, QStringLiteral("who to greet"));
         QCOMPARE(content->language, QStringLiteral("typescript"));
 
-        content = hover->localContentAt(offsetOf(source, "greet(\"x\""));
+        content = hover->contentAt(offsetOf(source, "greet(\"x\""));
         QVERIFY(content);
         QCOMPARE(content->code, QStringLiteral("function greet(name: string, times = 1): string"));
         QVERIFY(content->markdown.startsWith(QStringLiteral("Greets someone.")));
 
-        content = hover->localContentAt(offsetOf(source, "total))"));
+        content = hover->contentAt(offsetOf(source, "total))"));
         QVERIFY(content);
         QCOMPARE(content->code, QStringLiteral("const total: number = 3"));
 
         // `console` is not defined in the file; `repeat` is a property.
-        QVERIFY(!hover->localContentAt(offsetOf(source, "console")));
-        QVERIFY(!hover->localContentAt(offsetOf(source, "repeat")));
+        QVERIFY(!hover->contentAt(offsetOf(source, "console")));
+        QVERIFY(!hover->contentAt(offsetOf(source, "repeat")));
+    }
+
+    void importsShowTheirStatement() {
+        const QByteArray text = "import { readFile } from \"node:fs\";\n"
+                                "readFile(\"a\");\n";
+        EditorWidget editor;
+        QVERIFY(editor.loadFile(writeSource(QStringLiteral("imports.ts"), text)).ok);
+        auto* hover = editor.findChild<EditorHover*>();
+        const auto content = hover->contentAt(offsetOf(text, "readFile(\"a"));
+        QVERIFY(content);
+        QVERIFY2(content->code.contains(QStringLiteral("readFile")), qPrintable(content->code));
     }
 
     void hoverFollowsUnsavedEdits() {
@@ -88,7 +94,7 @@ class EditorHoverTest final : public QObject {
         QByteArray edited = source;
         edited.replace("name: string", "name: number");
         editor.replaceAllText(edited);
-        const auto content = hover->localContentAt(offsetOf(edited, "name.repeat"));
+        const auto content = hover->contentAt(offsetOf(edited, "name.repeat"));
         QVERIFY(content);
         QCOMPARE(content->code, QStringLiteral("(parameter) name: number"));
     }
@@ -112,7 +118,7 @@ class EditorHoverTest final : public QObject {
             editor.loadFile(writeSource(QStringLiteral("notes.py"), "def f(a):\n    return a\n"))
                 .ok);
         auto* hover = editor.findChild<EditorHover*>();
-        QVERIFY(!hover->localContentAt(18));
+        QVERIFY(!hover->contentAt(18));
     }
 
     void cardShowsTheHover() {
@@ -133,19 +139,6 @@ class EditorHoverTest final : public QObject {
         QVERIFY(!hover->card()->isVisible());
     }
 
-    void localsWithoutATypeAskTheIndexAndAnswer() {
-        EditorWidget editor;
-        QVERIFY(editor.loadFile(writeSource(QStringLiteral("untyped.ts"), source)).ok);
-        editor.show();
-        auto* hover = editor.findChild<EditorHover*>();
-        const auto before = hover->answers();
-        // `times` has no annotation: shown at once, then the index is asked (and has nothing).
-        hover->hoverAt(offsetOf(source, "times);"));
-        QTRY_VERIFY(hover->answers() > before);
-        QVERIFY(hover->card());
-        QCOMPARE(hover->card()->code(), QStringLiteral("(parameter) times = 1"));
-    }
-
     void lookupTimeOnALargeBuffer() {
         // Not a benchmark: guards against a hover that blocks the UI for long.
         QByteArray large;
@@ -159,9 +152,9 @@ class EditorHoverTest final : public QObject {
         const qint64 position = large.lastIndexOf("a + b") + 1;
         QElapsedTimer timer;
         timer.start();
-        QVERIFY(hover->localContentAt(position));
+        QVERIFY(hover->contentAt(position));
         const qint64 first = timer.restart();
-        QVERIFY(hover->localContentAt(position));
+        QVERIFY(hover->contentAt(position));
         const qint64 second = timer.elapsed();
         qInfo("large buffer: %lld bytes, first hover %lld ms, next %lld ms", qint64(large.size()),
               first, second);

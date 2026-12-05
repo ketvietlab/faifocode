@@ -97,34 +97,16 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   server. Resting the pointer on a name shows, from the live buffer, the declaration
   as written, its doc comment (JSDoc tags as Markdown) and its type annotation; a
   parameter shows `(parameter) name: type` and its `@param` text. Parameters and their
-  uses are coloured with the new `parameter` role. Anything the file does not define
-  comes from a SCIP index of the project in the per-user store, shared by worktrees on
-  one commit, mapped through a line diff and marked stale when the file changed since.
-  An import with no index offers "Index it now", which runs `scip-typescript` if it is
-  installed (not bundled). Not yet: other languages, Pro background indexing
-  (`modules/codeindex`), a command to index without hovering, and the imported
-  built-in schemes' own parameter colours (they fall back to `variable`).
-  Measured on the macOS build machine, Release:
-  - tree-sitter (1 MiB file, 8,685 functions): parse 120-133 ms, one-byte reparse
-    5-16 ms, hover lookup 0.3-0.5 ms, first module-level lookup 0.3 ms, colouring a
-    4 KB window 1.1 ms. A file whose parse runs over 250 ms keeps no tree. A tree takes
-    about 45 bytes per source byte: 0.7 MiB for a 10 KiB file, 4.5 MiB for 100 KiB;
-    20 buffers of 100 KiB add 124 MiB and 0.5 s to open and style, against 34 MiB
-    without a tree.
-  - SCIP (generated indexes): 200, 1,000 and 3,000 documents (11, 57 and 171 MiB) open
-    in 1.7, 8 and 24 ms; a hover in a document not yet decoded takes 0.05 ms (p95
-    0.056 ms), in a cached one under 0.001 ms. Resident memory grows by the index's
-    size while open (mapped file pages) and returns to 1.5-11 MiB above the start
-    after the idle release.
-  - `scip-typescript` 0.6.2 (TypeScript 6.0.3) through the app's runner, on generated
-    projects of 100, 500 and 2,000 files (12k, 58k and 232k lines): 0.5, 1.0 and 2.6 s
-    wall, 0.9, 1.8 and 4.1 s CPU, peak 284, 422 and 931 MiB, indexes of 2.6, 13.5 and
-    54.6 MiB. A cross-file hover through the store takes 12-25 ms the first time (Git
-    and opening the index) and 0.1-0.7 ms after.
-  - 10 worktrees of the 2,000-file project: 10 `tsserver` processes take 6.0 GiB
-    (3.2 GiB for 500 files). On one commit, hover needs one indexer run and one 55 MiB
-    index; on 10 different commits, 10 runs (26 s in all) and 547 MiB, unless the
-    shared base commit is indexed, which then serves all 10 with one run.
+  uses are coloured with the new `parameter` role. A name the file does not define
+  (an import's target, a library type, an inferred type) gets no card: project indexes
+  (SCIP) and `tsserver` were measured and set aside (ADR 0137). Not yet: other
+  languages, and the imported built-in schemes' own parameter colours (they fall back
+  to `variable`). Measured on the macOS build machine, Release, for a 1 MiB file of
+  8,685 functions: parse 120-133 ms, one-byte reparse 5-16 ms, hover lookup 0.3-0.5 ms,
+  first module-level lookup 0.3 ms, colouring a 4 KB window 1.1 ms. A file whose parse
+  runs over 250 ms keeps no tree. A tree takes about 45 bytes per source byte: 0.7 MiB
+  for a 10 KiB file, 4.5 MiB for 100 KiB; 20 buffers of 100 KiB add 124 MiB and 0.5 s
+  to open and style, against 34 MiB without a tree.
 - In C-family syntaxes the syntax library places identifiers by their neighbours
   (calls and definitions as `function`, members as the new `property` role, PascalCase
   as `type`, ALL_CAPS as `constant`); parameters and other locals stay `variable`.

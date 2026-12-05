@@ -243,29 +243,6 @@ target_include_directories(ketplus_preview PUBLIC
 ketplus_enable_warnings(ketplus_preview)
 add_library(KetPlusCM::preview ALIAS ketplus_preview)
 
-add_library(ketplus_codeintel STATIC
-    src/codeintel/CodeIndexStore.cpp
-    src/codeintel/CodeIndexStore.h
-    src/codeintel/HoverContent.cpp
-    src/codeintel/HoverContent.h
-    src/codeintel/LineMap.cpp
-    src/codeintel/LineMap.h
-    src/codeintel/ProtoReader.cpp
-    src/codeintel/ProtoReader.h
-    src/codeintel/ScipIndex.cpp
-    src/codeintel/ScipIndex.h
-    src/codeintel/ScipIndexer.cpp
-    src/codeintel/ScipIndexer.h
-    src/codeintel/ScipLookup.cpp
-    src/codeintel/ScipLookup.h
-)
-target_link_libraries(ketplus_codeintel PUBLIC Qt6::Core PRIVATE Qt6::Concurrent)
-target_include_directories(ketplus_codeintel PUBLIC
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
-)
-ketplus_enable_warnings(ketplus_codeintel)
-add_library(KetPlusCM::codeintel ALIAS ketplus_codeintel)
-
 add_library(ketplus_editor STATIC
     src/editor/DefinitionPattern.cpp
     src/editor/DefinitionPattern.h
@@ -284,6 +261,8 @@ add_library(ketplus_editor STATIC
     src/editor/EditorColorScheme.cpp
     src/editor/EditorHover.cpp
     src/editor/EditorHover.h
+    src/editor/HoverContent.cpp
+    src/editor/HoverContent.h
     src/editor/SyntaxRoleAdapter.cpp
     src/editor/SyntaxRoleAdapter.h
     src/editor/EditorFileRefresh.cpp
@@ -309,10 +288,7 @@ target_link_libraries(ketplus_editor
         ketplus_preview
         ketplus_scintilla
         ketplus_ui
-        ketplus_codeintel
         ketplus::syntax
-    PRIVATE
-        Qt6::Concurrent
 )
 target_include_directories(ketplus_editor PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -874,29 +850,13 @@ if(KETPLUS_CM_BUILD_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 
-    add_executable(ketplus_scip_index_tests tests/ScipIndexTest.cpp)
-    target_link_libraries(ketplus_scip_index_tests PRIVATE Qt6::Test ketplus_codeintel)
-    target_compile_definitions(ketplus_scip_index_tests PRIVATE
-        SCIP_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/scip")
-    ketplus_enable_warnings(ketplus_scip_index_tests)
-    ketplus_cm_add_test(ketplus_scip_index_tests ketplus_scip_index_tests)
-
-    add_executable(ketplus_code_intel_tests tests/CodeIntelTest.cpp)
-    target_link_libraries(ketplus_code_intel_tests PRIVATE Qt6::Test ketplus_codeintel)
-    target_compile_definitions(ketplus_code_intel_tests PRIVATE
-        SCIP_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/scip")
-    ketplus_enable_warnings(ketplus_code_intel_tests)
-    ketplus_cm_add_test(ketplus_code_intel_tests ketplus_code_intel_tests)
-
-    # Resource measurements for ADR 0137; run by hand, not by CTest.
-    add_executable(ketplus_code_intel_bench tests/CodeIntelBench.cpp)
-    target_link_libraries(ketplus_code_intel_bench PRIVATE ketplus_editor)
-    ketplus_enable_warnings(ketplus_code_intel_bench)
+    add_executable(ketplus_hover_content_tests tests/HoverContentTest.cpp)
+    target_link_libraries(ketplus_hover_content_tests PRIVATE Qt6::Test ketplus_editor)
+    ketplus_enable_warnings(ketplus_hover_content_tests)
+    ketplus_cm_add_test(ketplus_hover_content_tests ketplus_hover_content_tests)
 
     add_executable(ketplus_editor_hover_tests tests/EditorHoverTest.cpp)
     target_link_libraries(ketplus_editor_hover_tests PRIVATE Qt6::Test ketplus_editor)
-    target_compile_definitions(ketplus_editor_hover_tests PRIVATE
-        SCIP_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/scip")
     ketplus_enable_warnings(ketplus_editor_hover_tests)
     ketplus_cm_add_test(ketplus_editor_hover_tests ketplus_editor_hover_tests)
     set_tests_properties(ketplus_editor_hover_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

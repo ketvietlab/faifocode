@@ -1,22 +1,17 @@
 #pragma once
 
-#include "codeintel/ScipIndex.h"
-
 #include <QString>
 #include <QStringList>
 
-namespace ketplus::codeintel {
+namespace ketplus {
 
-// What a hover card shows: a code block, Markdown below it and a muted footer.
+// What a hover card shows: a code block and Markdown below it.
 struct HoverContent final {
     QString code;
     QString language; // for the code block: `typescript`, `javascript`
     QString markdown;
-    QString footer;
 
-    [[nodiscard]] bool isEmpty() const noexcept {
-        return code.isEmpty() && markdown.isEmpty() && footer.isEmpty();
-    }
+    [[nodiscard]] bool isEmpty() const noexcept { return code.isEmpty() && markdown.isEmpty(); }
 };
 
 // How a same-file definition reads, from what tree-sitter found in the buffer.
@@ -36,10 +31,6 @@ inline constexpr int maxHoverCodeLines = 12;
 // declaration and its doc comment (JSDoc tags as Markdown) otherwise.
 [[nodiscard]] HoverContent localHover(const LocalHoverInput& input);
 
-// A symbol from a SCIP index: its signature as code and its documentation as Markdown. A
-// documentation entry that only repeats the signature in a code fence is left out.
-[[nodiscard]] HoverContent scipHover(const ScipSymbol& symbol, const QString& fallbackLanguage);
-
 // The Markdown of a doc comment: delimiters and leading `*` removed, JSDoc tags as Markdown.
 // For `onlyParameter`, only that parameter's `@param` text.
 [[nodiscard]] QString docCommentMarkdown(const QString& comment, const QString& onlyParameter = {});
@@ -47,4 +38,4 @@ inline constexpr int maxHoverCodeLines = 12;
 // Cuts code to `maxHoverCodeLines`, keeping its own indentation relative to the first line.
 [[nodiscard]] QString trimCode(const QString& code);
 
-} // namespace ketplus::codeintel
+} // namespace ketplus

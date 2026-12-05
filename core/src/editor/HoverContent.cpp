@@ -1,10 +1,10 @@
-#include "codeintel/HoverContent.h"
+#include "editor/HoverContent.h"
 
 #include <QRegularExpression>
 
 #include <algorithm>
 
-namespace ketplus::codeintel {
+namespace ketplus {
 namespace {
 
 // The lines of a comment without `/**`, `*/`, `//` and a leading `*`.
@@ -57,15 +57,6 @@ std::pair<QString, QString> splitParameter(QString text) {
     if (rest.startsWith(QStringLiteral("- ")))
         rest = rest.mid(2);
     return {name, rest};
-}
-
-// A fence's info string as the code block's language: scip-typescript writes `ts`.
-QString fenceLanguage(const QString& info) {
-    if (info == u"ts" || info == u"tsx")
-        return QStringLiteral("typescript");
-    if (info == u"js" || info == u"jsx")
-        return QStringLiteral("javascript");
-    return info;
 }
 
 } // namespace
@@ -174,36 +165,4 @@ HoverContent localHover(const LocalHoverInput& input) {
     return content;
 }
 
-HoverContent scipHover(const ScipSymbol& symbol, const QString& fallbackLanguage) {
-    HoverContent content;
-    content.code = trimCode(QString::fromStdString(symbol.signature));
-    content.language = symbol.signatureLanguage.empty()
-                           ? fallbackLanguage
-                           : QString::fromStdString(symbol.signatureLanguage);
-    QStringList parts;
-    static const QRegularExpression fence(QStringLiteral("^```(\\w*)\\n([\\s\\S]*?)\\n?```$"));
-    for (const std::string& entry : symbol.documentation) {
-        const QString text = QString::fromStdString(entry).trimmed();
-        if (text.isEmpty())
-            continue;
-        const auto match = fence.match(text);
-        if (match.hasMatch()) {
-            // scip-typescript puts the signature first, in a fence.
-            if (content.code.isEmpty()) {
-                content.code = trimCode(match.captured(2));
-                if (!match.captured(1).isEmpty())
-                    content.language = fenceLanguage(match.captured(1));
-                continue;
-            }
-            if (match.captured(2).simplified() == content.code.simplified())
-                continue;
-        }
-        parts.append(text);
-    }
-    if (content.code.isEmpty() && !symbol.displayName.empty())
-        content.code = QString::fromStdString(symbol.displayName);
-    content.markdown = parts.join(QStringLiteral("\n\n"));
-    return content;
-}
-
-} // namespace ketplus::codeintel
+} // namespace ketplus
