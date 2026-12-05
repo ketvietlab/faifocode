@@ -11,14 +11,14 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | Qt | 6.8 or later | Generated from the exact deployed Qt build before release |
 | Scintilla | `rel-5-5-2` | `third_party/licenses/Scintilla.txt` |
 | Lexilla | `rel-5-5-2` | `third_party/licenses/Lexilla.txt` |
-| KetPlus Syntax | `a904108e19096ecbc9702c33c955fdf8a6ec7924` — https://github.com/ketvietlab/ketplus-syntax | `third_party/licenses/KetPlus-Syntax-MPL-2.0.txt` |
+| KetPlus Syntax | `3e7d053609e556799c5a8bac9999316bd77ebcc8` — https://github.com/ketvietlab/ketplus-syntax | `third_party/licenses/KetPlus-Syntax-MPL-2.0.txt` |
 | tree-sitter (in KetPlus Syntax) | v0.27.2 | `third_party/licenses/tree-sitter-MIT.txt` |
 | tree-sitter-typescript (in KetPlus Syntax) | v0.23.2 | `third_party/licenses/tree-sitter-typescript-MIT.txt` |
 | tree-sitter-javascript (in KetPlus Syntax) | v0.25.0 | `third_party/licenses/tree-sitter-javascript-MIT.txt` |
 | libvterm | `v0.3.3` | `third_party/licenses/libvterm-MIT.txt` |
 | miniz | 3.1.2 (`77d0dce8627735138c51770d1799a1ef48f2117d`) — https://github.com/richgel999/miniz | `third_party/licenses/miniz-MIT.txt` |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
-| FaifoQt | `c1c91a7cb32a692fdc5c60276dcbc358248892a9` — https://github.com/ketvietlab/faifo-qt | `third_party/licenses/FaifoQt-MPL-2.0.txt` |
+| FaifoQt | `a9f7701630edf349f9b93780aca8b942b5be3069` — https://github.com/ketvietlab/faifo-qt | `third_party/licenses/FaifoQt-MPL-2.0.txt` |
 | Faifo Design tokens (in FaifoQt) | 0.4.0 | `third_party/licenses/Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
 | KetPlus Terminal app icon (`assets/brand/ketplus-terminal.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` (licence text) |
