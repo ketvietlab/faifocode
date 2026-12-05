@@ -59,7 +59,7 @@ Other groups use a flat object and flat C++ map:
 | diff | added, removed |
 
 `syntax` maps `keyword`, `declaration`, `string`, `number`, `type`, `comment`,
-`attribute`, `function`, `variable`, `constant`, and `operator` to objects with optional `fg`,
+`attribute`, `function`, `variable`, `property`, `constant`, and `operator` to objects with optional `fg`,
 `bold`, `italic`, `underline`. Style flags must be booleans: explicit `false`
 resets an inherited style, while omission inherits it. `metadata` accepts
 `sourceApp`, `sourceFile`, and `license` strings plus arbitrary importer data.
@@ -89,10 +89,12 @@ only authored values. It returns every documented color and every syntax style
 property, without modifying the original sparse definition. Invalid in-memory
 colors cannot clear defaults. Missing syntax foregrounds and flags inherit the
 same role from the base. New roles added in later versions can receive defaults
-without rewriting installed files. `declaration` (words that declare or qualify,
-such as TypeScript `const`, `function`, `interface`, `async`) is the exception: a
-scheme that styles `keyword` but not `declaration` resolves `declaration` to its
-own resolved keyword style, so schemes written before the role look unchanged. `colorSchemePalette` is the temporary RGB
+without rewriting installed files. Two roles split from older ones are the
+exception: a scheme that styles `keyword` but not `declaration` (words that
+declare or qualify, such as TypeScript `const`, `function`, `interface`, `async`)
+resolves `declaration` to its own keyword style, and one that styles `variable`
+but not `property` (members after `.` or `->`) resolves `property` to its own
+variable style, so schemes written before these roles look unchanged. `colorSchemePalette` is the temporary RGB
 compatibility projection; component consumers should use the resolved QColor
 values for alpha support. The legacy projection composites alpha over the resolved panel and emits opaque
 hex RGB. A translucent panel is first composited over its embedded base panel.
@@ -152,30 +154,38 @@ Black through White map to `ansi0`–`ansi7`; BrightBlack through BrightWhite ma
 Fallback selections are reported as approximations; unsupported IDs are listed
 as skipped. An available but superseded chain candidate is reported separately.
 
-Supported TextMate selectors are single dotted scope atoms matching these prefixes
-(and dotted suffixes). More specific prefixes are checked first:
+Each shared role reads the theme as VS Code would style one representative token
+of VS Code's TypeScript grammar:
 
-| Prefix | Shared role |
+| Role | Representative scope |
 | --- | --- |
-| keyword.operator | operator |
-| constant.numeric | number |
-| entity.name.type, entity.name.class, support.type, support.class | type |
-| entity.name.function, support.function | function |
-| entity.other.attribute-name, meta.annotation | attribute |
-| storage.type, storage.modifier | declaration |
-| keyword | keyword |
-| string, comment, variable, constant | same-named role |
+| keyword | keyword.control.flow.ts |
+| declaration | storage.type.ts |
+| string | string.quoted.double.ts |
+| number | constant.numeric.decimal.ts |
+| type | entity.name.type.class.ts |
+| comment | comment.line.double-slash.ts |
+| attribute | entity.other.attribute-name.tsx |
+| function | entity.name.function.ts |
+| variable | variable.other.readwrite.ts |
+| property | variable.other.property.ts |
+| constant | variable.other.constant.ts |
+| operator | keyword.operator.arithmetic.ts |
 
-Comma alternatives and arrays of strings are supported. Whitespace is allowed
-around an atom, but selectors containing ancestry/context, exclusions, unions,
-parentheses, wildcards or unrecognized scope families are skipped and listed.
-No TextMate grammar, extension JavaScript, semantic provider or scope stack runs.
-Scope-to-role conversion is always an approximation because Lexilla shares a
-small set of roles across languages. Later rules win per explicitly authored
-property, rather than reproducing TextMate specificity ranking.
+A selector atom matches a scope when it is the scope or a dotted prefix of it.
+As in TextMate, the atom with more dotted parts wins and a later rule (child
+after parent) wins a tie; `foreground` and `fontStyle` are ranked separately, so
+a specific rule that sets only one of them leaves the other to a broader rule. A
+role no rule colours gets the theme's editor foreground, as VS Code draws such a
+token. Comma alternatives and arrays of strings are supported. Whitespace is
+allowed around an atom, but selectors containing ancestry/context, exclusions,
+unions, parentheses or wildcards are skipped and listed, as are atoms no
+representative scope matches. No TextMate grammar, extension JavaScript, semantic
+provider or scope stack runs, so a theme's language-specific or contextual rules
+apply only where they match the representative scopes above.
 
 `fontStyle` supports bold, italic and underline. An empty string explicitly resets
-all three flags; omitted style properties inherit earlier rules/base values.
+all three flags; a role no `fontStyle` rule reaches is plain.
 Strikethrough, syntax backgrounds and other settings are reported as skipped.
 Unscoped rule colors are converted to workbench IDs before fallback resolution.
 Foreground/background, caret, selection, lineHighlight, gutterForeground and ANSI
@@ -261,7 +271,8 @@ The mapping tables are explicit in `JetBrainsMapping.h`:
 | `DEFAULT_KEYWORD`, `DEFAULT_STRING`, `DEFAULT_NUMBER` | syntax `keyword`, `string`, `number` |
 | `DEFAULT_LINE_COMMENT`, block/doc comments | shared syntax `comment` |
 | `DEFAULT_FUNCTION_DECLARATION`, calls/methods | shared syntax `function` |
-| default class/interface, metadata, variable/parameter/field, constant, operation keys | syntax `type`, `attribute`, `variable`, `constant`, `operator` |
+| default class/interface, metadata, variable/parameter, constant, operation keys | syntax `type`, `attribute`, `variable`, `constant`, `operator` |
+| `DEFAULT_INSTANCE_FIELD`, `DEFAULT_STATIC_FIELD` | syntax `property` |
 | `CONSOLE_*_OUTPUT` ANSI colors | `terminal.ansi0` through `ansi15` |
 | normal/error/system console foreground, console background | `terminal.fg`, `ansi1`, `ansi8`, `bg` |
 | `DIFF_INSERTED` / `DIFF_DELETED` background | `diff.added`, `diff.removed` |
@@ -286,6 +297,7 @@ Compatibility limits are deliberate and appear in `ImportReport`:
   `baseAttributes` inheritance without an authored value are skipped. Several IDE
   attributes can share one KetPlus role. Its primary DEFAULT key wins regardless
   of XML order: FUNCTION_DECLARATION for `function`, LOCAL_VARIABLE for `variable`,
+  INSTANCE_FIELD for `property`,
   CLASS_NAME for `type`, LINE_COMMENT for `comment`, and the matching KEYWORD,
   STRING, NUMBER, METADATA, CONSTANT or OPERATION_SIGN key for the other roles.
   Secondary shared keys fill only a role with no authored primary value; language
@@ -325,7 +337,10 @@ settings and inheritance. The eight additions use stable `builtin.<slug>` IDs.
 Both `builtin-` and `builtin.` namespaces are reserved: files in the user directory
 cannot shadow them. Older manually authored `builtin.*` files remain untouched
 on disk; reimport them under a generated user ID to make them visible. Duplicate creates an independently named user ID; add/remove
-cannot overwrite or delete an embedded scheme.
+cannot overwrite or delete an embedded scheme. VS Code Dark 2026 and Light 2026,
+VS Code's current defaults, replaced the earlier VS Code Dark+ and Light+
+conversions; a saved selection of `builtin.vscode-dark-plus` or
+`builtin.vscode-light-plus` reads as its 2026 successor.
 
 All eight additions are generated by the production VS Code/JetBrains importers.
 `metadata.sourceApp` records the input format and `metadata.sourceLabel` records
@@ -338,14 +353,14 @@ opaque editor foreground/background and WCAG relative luminance.
 
 | Theme | ID | Kind | Source label | Pinned source and attribution | License | Import counts | Editor contrast |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| VS Code Dark+ | `builtin.vscode-dark-plus` | dark | VS Code | [microsoft/vscode](https://github.com/microsoft/vscode/tree/1b509615d9f84db862313485737c05e8b81d2977) · Microsoft Corporation | MIT | 5 / 61 / 115 | 11.25:1 |
-| VS Code Light+ | `builtin.vscode-light-plus` | light | VS Code | [microsoft/vscode](https://github.com/microsoft/vscode/tree/1b509615d9f84db862313485737c05e8b81d2977) · Microsoft Corporation | MIT | 6 / 61 / 125 | 21.00:1 |
-| Darcula | `builtin.darcula` | dark | JetBrains | [JetBrains/intellij-community](https://github.com/JetBrains/intellij-community/tree/417e214ea024cd783179244f51329df01277bb93) · JetBrains s.r.o. | Apache-2.0 | 41 / 12 / 1341 | 6.93:1 |
-| IntelliJ Light | `builtin.intellij-light` | light | JetBrains | [JetBrains/intellij-community](https://github.com/JetBrains/intellij-community/tree/417e214ea024cd783179244f51329df01277bb93) · JetBrains s.r.o. | Apache-2.0 | 18 / 5 / 164 | 20.03:1 |
-| Dracula | `builtin.dracula` | dark | Community | [dracula/visual-studio-code](https://github.com/dracula/visual-studio-code/tree/9726e1f6b51a4382334bc36e03128fcf02c3fb45) · Dracula Theme | MIT | 47 / 53 / 334 | 13.36:1 |
-| One Dark Pro | `builtin.one-dark-pro` | dark | Community | [Binaryify/OneDark-Pro](https://github.com/Binaryify/OneDark-Pro/tree/75c80ab18d90655e05ad837bb8d89f5e68d5ce53) · Binaryify | MIT | 43 / 144 / 461 | 6.57:1 |
-| Nord | `builtin.nord` | dark | Community | [nordtheme/visual-studio-code](https://github.com/nordtheme/visual-studio-code/tree/8ead09822c02d0d49d0f764104505e5a34d3689f) · Arctic Ice Studio / Sven Greb | MIT | 52 / 32 / 425 | 9.25:1 |
-| Solarized Dark | `builtin.solarized-dark` | dark | VS Code | [microsoft/vscode](https://github.com/microsoft/vscode/tree/1b509615d9f84db862313485737c05e8b81d2977) · Microsoft Corporation | MIT | 36 / 35 / 106 | 4.75:1 |
+| VS Code Dark 2026 | `builtin.vscode-dark-2026` | dark | VS Code | [microsoft/vscode](https://github.com/microsoft/vscode/tree/ec32a0c5dc71afc3675562ea111716d85375c1f8) · Microsoft Corporation | MIT | 39 / 15 / 539 | 9.95:1 |
+| VS Code Light 2026 | `builtin.vscode-light-2026` | light | VS Code | [microsoft/vscode](https://github.com/microsoft/vscode/tree/ec32a0c5dc71afc3675562ea111716d85375c1f8) · Microsoft Corporation | MIT | 38 / 16 / 572 | 16.29:1 |
+| Darcula | `builtin.darcula` | dark | JetBrains | [JetBrains/intellij-community](https://github.com/JetBrains/intellij-community/tree/417e214ea024cd783179244f51329df01277bb93) · JetBrains s.r.o. | Apache-2.0 | 41 / 11 / 1341 | 6.93:1 |
+| IntelliJ Light | `builtin.intellij-light` | light | JetBrains | [JetBrains/intellij-community](https://github.com/JetBrains/intellij-community/tree/417e214ea024cd783179244f51329df01277bb93) · JetBrains s.r.o. | Apache-2.0 | 18 / 4 / 164 | 20.03:1 |
+| Dracula | `builtin.dracula` | dark | Community | [dracula/visual-studio-code](https://github.com/dracula/visual-studio-code/tree/9726e1f6b51a4382334bc36e03128fcf02c3fb45) · Dracula Theme | MIT | 47 / 23 / 386 | 13.36:1 |
+| One Dark Pro | `builtin.one-dark-pro` | dark | Community | [Binaryify/OneDark-Pro](https://github.com/Binaryify/OneDark-Pro/tree/75c80ab18d90655e05ad837bb8d89f5e68d5ce53) · Binaryify | MIT | 43 / 23 / 637 | 6.57:1 |
+| Nord | `builtin.nord` | dark | Community | [nordtheme/visual-studio-code](https://github.com/nordtheme/visual-studio-code/tree/8ead09822c02d0d49d0f764104505e5a34d3689f) · Arctic Ice Studio / Sven Greb | MIT | 52 / 18 / 442 | 9.25:1 |
+| Solarized Dark | `builtin.solarized-dark` | dark | VS Code | [microsoft/vscode](https://github.com/microsoft/vscode/tree/ec32a0c5dc71afc3675562ea111716d85375c1f8) · Microsoft Corporation | MIT | 36 / 29 / 119 | 4.75:1 |
 
 The Két originals use the existing Két Design System MIT snapshots; their
 foreground/background contrast is 15.15:1 (light) and 14.53:1 (dark), measured by
@@ -445,7 +460,8 @@ only target and does not launch providers or native windows.
 `EditorWidget::applyColorScheme` and `TerminalView::applyColorScheme` accept the
 canonical scheme without modifying buffers, selection or terminal process state.
 The explicit Lexilla adapter uses the pinned syntax library's lexer-style tables;
-keyword/declaration/string/number/type/comment/attribute roles carry color and bold/italic/
+keyword/declaration/string/number/type/comment/attribute/function/property/
+constant roles carry color and bold/italic/
 underline independently of UI accent. Roles the lexer cannot distinguish retain
 plain-text fallback; semantic highlighting is not claimed. Embedded gutter and
 caret-line tokens retain legacy light/dark colors and caret-line alpha, with a
@@ -457,7 +473,12 @@ built-ins retain legacy per-lexer bold/italic defaults; imported/custom schemes
 honor explicit role flags. Python definition names, lexical operators and shell/
 CSS variables use dedicated roles where the lexer exposes distinct styles; the
 JavaScript/TypeScript definition lists its declaration words in the cpp lexer's
-global-class set, which the syntax library reports as `declaration`. Other
+global-class set, which the syntax library reports as `declaration`. In C-family
+syntaxes the syntax library also places identifiers by their neighbours after the
+lexer runs: a name followed by `(` or after `function` / `fun` / `func` / `def` is
+a `function`, a member after `.` or `->` a `property`, an ALL_CAPS name a
+`constant`, and a PascalCase name or one after `class` / `new` / `extends` a
+`type`. These are lexical guesses; other identifiers stay `variable`. Other
 functions/constants remain deterministic lexical fallbacks, without semantic
 inference. Standalone Terminal preserves its historical page background only for
 reserved built-ins; custom schemes use their canonical terminal background.

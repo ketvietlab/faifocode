@@ -82,8 +82,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   `interface`, `async`) from control keywords and colours built-in types such as
   `string` and `Record` as types. The `declaration` syntax role falls back to the
   scheme's own keyword style, and the VS Code importer maps `storage.type` and
-  `storage.modifier` to it. Identifiers still share one colour; ADR 0136 proposes
-  tree-sitter highlighting with Lexilla as the fallback.
+  `storage.modifier` to it. ADR 0136 proposes tree-sitter highlighting with Lexilla
+  as the fallback.
+- In C-family syntaxes the syntax library places identifiers by their neighbours
+  (calls and definitions as `function`, members as the new `property` role, PascalCase
+  as `type`, ALL_CAPS as `constant`); parameters and other locals stay `variable`.
+  The VS Code importer ranks token rules as TextMate does for one representative scope
+  per role, and VS Code Dark 2026 / Light 2026 replace the bundled Dark+ / Light+.
 
 - GitHub Copilot daemon foundation (ADR 0120): the user-installed CLI runs as
   `copilot --acp --stdio` through the shared ACP engine. Executable overrides,
