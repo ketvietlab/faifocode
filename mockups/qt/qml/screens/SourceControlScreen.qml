@@ -13,42 +13,59 @@ Item {
     required property var window
     // The change list, as wide as the Explorer.
     property real listWidth: px(248)
-    property string selected: Fixtures.changedFiles[0].name
-    readonly property var selectedFile: Fixtures.changedFiles.concat(Fixtures.stagedFiles).find(file => file.name === selected)
+    property string selected: Fixtures.gitChanges[0].name
+    readonly property var selectedFile: Fixtures.gitChanges.concat(Fixtures.gitStaged).find(file => file.name === selected)
     property int mode: 0 // 0 inline, 1 side by side (shown inline in the mock)
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
+    // A section heading as VS Code's: a chevron, the title in small capitals and the count.
     component Section: Item {
+        id: section
         property string title
         property int count
         property bool open: true
         width: parent.width
-        height: screen.px(34)
+        height: screen.px(24)
         Basic.AbstractButton {
+            id: sectionButton
             anchors.fill: parent
-            onClicked: parent.open = !parent.open
-            background: null
+            hoverEnabled: true
+            onClicked: section.open = !section.open
+            Accessible.name: section.title
+            background: Rectangle { color: sectionButton.hovered ? FaifoTheme.t.surfaceHover : "transparent" }
             contentItem: Item {
-                FaifoIcon { x: screen.px(12); anchors.verticalCenter: parent.verticalCenter; name: open ? "chevron-down" : "chevron-right"; box: screen.px(12); color: FaifoTheme.t.textMuted }
-                Text { x: screen.px(30); anchors.verticalCenter: parent.verticalCenter; text: title; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13); font.weight: Font.Medium }
-                FaifoBadge { anchors.right: parent.right; anchors.rightMargin: screen.px(12); anchors.verticalCenter: parent.verticalCenter; text: count }
+                FaifoIcon { x: screen.px(8); width: screen.px(16); anchors.verticalCenter: parent.verticalCenter; name: section.open ? "chevron-down" : "chevron-right"; box: screen.px(12); color: FaifoTheme.t.textMuted }
+                Text { x: screen.px(28); anchors.verticalCenter: parent.verticalCenter; text: section.title.toUpperCase(); color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(11); font.weight: Font.DemiBold; font.letterSpacing: screen.px(0.4) }
+                FaifoBadge { anchors.right: parent.right; anchors.rightMargin: screen.px(10); anchors.verticalCenter: parent.verticalCenter; text: section.count }
             }
         }
     }
 
     // Changed files as the Explorer's tree: folders from their paths, a folder with a single
-    // subfolder and no files compacted into "src / agent / qml", files under their folder.
+    // subfolder and no files compacted into "src / agent / qml", files under their folder. A
+    // folder takes the strongest change below it for its dot (D, then A or U, then M).
     property var closedFolders: []
     function treeRows(files, section) {
         const root = { dirs: {}, files: [] }
         for (const file of files) {
             let node = root
-            for (const part of file.path.split("/"))
+            for (const part of file.path.split("/").filter(part => part !== ""))
                 node = node.dirs[part] = node.dirs[part] || { dirs: {}, files: [] }
             node.files.push(file)
         }
         const rows = []
+        const rank = { D: 3, A: 2, U: 2, M: 1, R: 1 }
+        const toneOf = node => {
+            let tone = ""
+            for (const file of node.files)
+                if ((rank[file.status || "M"] || 0) > (rank[tone] || 0)) tone = file.status || "M"
+            for (const name of Object.keys(node.dirs)) {
+                const inner = toneOf(node.dirs[name])
+                if ((rank[inner] || 0) > (rank[tone] || 0)) tone = inner
+            }
+            return tone
+        }
         const walk = (node, depth, path) => {
             for (const name of Object.keys(node.dirs).sort()) {
                 let child = node.dirs[name]
@@ -61,7 +78,7 @@ Item {
                     child = child.dirs[only]
                 }
                 const open = !screen.closedFolders.includes(section + key)
-                rows.push({ folder: true, name: label, depth: depth, key: section + key, open: open })
+                rows.push({ folder: true, name: label, depth: depth, key: section + key, open: open, tone: toneOf(child) })
                 if (open)
                     walk(child, depth + 1, key)
             }
@@ -78,13 +95,15 @@ Item {
         width: parent.width
         Repeater {
             model: screen.treeRows(parent.files, parent.section)
-            FaifoFileRow {
+            TreeRow {
                 required property var modelData
                 width: parent.width
                 text: modelData.name
                 folder: modelData.folder
                 depth: modelData.depth
                 status: modelData.folder ? "" : modelData.status
+                changesInside: modelData.folder
+                changeTone: modelData.tone || ""
                 checked: modelData.folder && modelData.open
                 active: !modelData.folder && screen.selected === modelData.name
                 onClicked: {
@@ -118,26 +137,34 @@ Item {
                     FaifoIconButton { controlSize: FaifoTheme.ControlSize.Small; iconName: "refresh"; text: "Refresh"; onClicked: screen.window.notify("Status refreshed") }
                 }
 
-                Column {
+                // The repository and its branch on one line, as the explorer's root.
+                Row {
                     Layout.fillWidth: true
-                    Layout.margins: screen.px(14)
-                    Row {
-                        spacing: screen.px(8)
-                        FaifoIcon { name: "folder-open"; box: screen.px(14); color: FaifoTheme.t.textSecondary; anchors.verticalCenter: parent.verticalCenter }
-                        Text { text: screen.window.repository; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(14); font.weight: Font.Medium }
+                    Layout.leftMargin: screen.px(8)
+                    Layout.topMargin: screen.px(4)
+                    Layout.bottomMargin: screen.px(4)
+                    spacing: screen.px(6)
+                    Text { text: screen.window.repository.toUpperCase(); color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(11); font.weight: Font.DemiBold; font.letterSpacing: screen.px(0.4) }
+                    FaifoIcon { name: "branch"; box: screen.px(12); color: FaifoTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: "develop"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(12); anchors.verticalCenter: parent.verticalCenter }
+                }
+
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    contentHeight: changeColumn.height
+                    boundsBehavior: Flickable.StopAtBounds
+                    Basic.ScrollBar.vertical: Basic.ScrollBar { policy: Basic.ScrollBar.AsNeeded }
+                    Column {
+                        id: changeColumn
+                        width: parent.width
+                        Section { id: staged; title: "Staged Changes"; count: Fixtures.gitStaged.length }
+                        ChangeTree { visible: staged.open; files: Fixtures.gitStaged; section: "staged" }
+                        Section { id: changes; title: "Changes"; count: Fixtures.gitChanges.length }
+                        ChangeTree { visible: changes.open; files: Fixtures.gitChanges; section: "changes" }
                     }
-                    Text { leftPadding: screen.px(22); text: "develop"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                 }
-
-                Column {
-                    Layout.fillWidth: true
-                    Section { id: changes; title: "Changes"; count: Fixtures.changedFiles.length }
-                    ChangeTree { visible: changes.open; files: Fixtures.changedFiles; section: "changes" }
-                    Section { id: staged; title: "Staged Changes"; count: Fixtures.stagedFiles.length }
-                    ChangeTree { visible: staged.open; files: Fixtures.stagedFiles; section: "staged" }
-                }
-
-                Item { Layout.fillHeight: true }
 
                 Column {
                     Layout.fillWidth: true

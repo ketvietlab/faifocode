@@ -27,13 +27,9 @@ Rectangle {
     // A file of the worktree; `path` is its folder (Fixtures.explorer), src/trails by default.
     function openFile(name, path) {
         const folder = path === undefined ? "src/trails" : path
-        const known = {
-            "TrailList.qml": Fixtures.trailList,
-            "TrailRow.qml": Fixtures.trailRow,
-            "release-checklist.md": Fixtures.releaseChecklist,
-            "design-system.md": Fixtures.designSystem,
+        const known = Object.assign({
             "licensing.md": Mock.resourceText(":/docs/licensing.md")
-        }
+        }, Fixtures.sources)
         session.open("file", (folder ? folder + "/" : "") + name, name, known[name] || name + " · sample file\n")
     }
     function openContent(kind) {
