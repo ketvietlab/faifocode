@@ -885,6 +885,9 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     if (const auto capture = qEnvironmentVariable("KETPLUS_SETTINGS_REVIEW_CAPTURE");
         !capture.isEmpty()) {
         window.resize(1440, 900);
+        // Restore defaults' toast would cover the page.
+        for (auto* toast : window.findChildren<faifo::Toast*>())
+            toast->hide();
         QCoreApplication::processEvents();
         QVERIFY(window.grab().save(capture + ".light.png"));
         darkTheme->click();

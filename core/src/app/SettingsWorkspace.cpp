@@ -140,7 +140,8 @@ SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shor
     heading_ = heading;
     heading->setObjectName(QStringLiteral("settingsWorkspaceHeading"));
     auto* headingLayout = new QHBoxLayout(heading);
-    chrome_geometry::margins(headingLayout, 0, 0, 0, 0);
+    // The space below the heading goes with it when a dialog's header replaces it.
+    chrome_geometry::margins(headingLayout, 0, 0, 0, 28);
     auto* copy = new QWidget(heading);
     auto* copyLayout = new QVBoxLayout(copy);
     chrome_geometry::margins(copyLayout, 0, 0, 0, 0);
@@ -155,7 +156,6 @@ SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shor
     keys->setObjectName(QStringLiteral("settingsWorkspaceShortcut"));
     headingLayout->addWidget(keys, 0, Qt::AlignTop);
     contentLayout->addWidget(heading);
-    chrome_geometry::addSpacing(contentLayout, 28);
 
     // The dialog keeps the settings and their drafts; its controls move onto this page.
     dialog_->setParent(this);
