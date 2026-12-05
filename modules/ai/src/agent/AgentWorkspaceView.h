@@ -391,7 +391,6 @@ class AgentWorkspaceView final : public QWidget {
     void applyTheme(const ThemePalette& palette, int interfaceFontSizePixels = 14);
     void applyColorScheme(const ColorScheme& scheme, int interfaceFontSizePixels = 14);
     void focusPrompt();
-    void openModelPicker();
     void setAgentAvailable(bool available);
     void setRestoring(bool restoring);
     void setCompactMode(bool compact);

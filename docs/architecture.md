@@ -103,9 +103,10 @@ Qt application shell
   CMake per platform). The Windows shell is `SHELL` if set, else pwsh, powershell, then cmd.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
-  live theme and typography controls as the non-modal, full-page Két settings
-  page that both editions show inside the window; the Pro
-  `SettingsWorkspacePage` derives from it and adds its own sections, while the hidden public host continues to own preview, validation,
+  live theme and typography controls as the Két settings page. KétPlus shows it as a
+  full page inside the window; the Pro `SettingsWorkspacePage` derives from it, adds its
+  own sections and opens as the body of a large `faifo::Dialog` over the window
+  (`SettingsWorkspace::showInDialog()`), while the hidden public host continues to own preview, validation,
   reset, and save behavior. Both editions embed Porto Faifo Sans and fall back to the
   platform UI face. Agent Workspace uses `FaifoTheme.fontFamily`, `FaifoTheme.t` and
   component recipe typography directly; it does not receive a host palette/type

@@ -25,6 +25,10 @@
 #include <memory>
 
 class QCloseEvent;
+
+namespace faifo {
+class Dialog;
+}
 namespace ketplus {
 class LinuxMachines;
 }
@@ -536,6 +540,8 @@ class MainWindow final : public QMainWindow {
     MachineComposition* machines_{nullptr};
     // The Create worktree card asked to open Agent Workspace on what it creates.
     bool openCreatedWorktree_{false};
+    // Settings is a modal dialog over the window; settingsWorkspace_ is its body.
+    QPointer<faifo::Dialog> settingsModal_;
     SettingsWorkspacePage* settingsWorkspace_{nullptr};
     SettingsDialog* settingsDialog_{nullptr};
     AgentWorktreeCreator* agentWorktreeCreator_{nullptr};
@@ -598,6 +604,7 @@ class MainWindow final : public QMainWindow {
     QSet<QString> agentDiffRequests_;
     bool atlasWorkspaceMode_{false};
     bool remoteWorkspaceMode_{false};
+    // Settings is open over the window.
     bool settingsWorkspaceMode_{false};
     bool restoringWorkspaceState_{false};
     bool suppressWorkspaceRestore_{false};

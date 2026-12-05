@@ -53,7 +53,6 @@ QString navigationIcon(const QString& id) {
         {QStringLiteral("browser"), QStringLiteral("globe")},
         {QStringLiteral("storage"), QStringLiteral("layers")},
         {QStringLiteral("updates"), QStringLiteral("download")},
-        {QStringLiteral("agent-models"), QStringLiteral("sliders-horizontal")},
         {QStringLiteral("teams"), QStringLiteral("bot")},
     };
     return faifo::Icons::codeForLucide(names.value(id, QStringLiteral("archive")));
@@ -125,6 +124,7 @@ SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shor
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     auto* layout = new QVBoxLayout(this);
+    layout_ = layout;
     chrome_geometry::margins(layout, 42, 36, 42, 38);
     chrome_geometry::spacing(layout, 0);
 
@@ -137,6 +137,7 @@ SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shor
     chrome_geometry::spacing(contentLayout, 0);
 
     auto* heading = new QWidget(content);
+    heading_ = heading;
     heading->setObjectName(QStringLiteral("settingsWorkspaceHeading"));
     auto* headingLayout = new QHBoxLayout(heading);
     chrome_geometry::margins(headingLayout, 0, 0, 0, 0);
@@ -375,8 +376,11 @@ void SettingsWorkspace::addSection(const QString& title, const QString& id, QWid
     addNavigation(title, id);
 }
 
-void SettingsWorkspace::addLink(const QString& title, const QString& id) {
-    addNavigation(title, id);
+void SettingsWorkspace::showInDialog() {
+    inDialog_ = true;
+    heading_->hide();
+    chrome_geometry::margins(layout_, 0, 0, 0, 0);
+    applyAppearance();
 }
 
 // The dialog goes first. Its controls and pages now live on this page, and Qt deletes them
@@ -416,8 +420,6 @@ void SettingsWorkspace::showRow(const int row) {
         pages_->setCurrentWidget(page);
         if (footer_ != nullptr)
             footer_->setVisible(!withoutRestore_.contains(id));
-    } else if (!id.isEmpty()) {
-        emit linkActivated(id);
     }
 }
 
@@ -459,8 +461,9 @@ QWidget#settingsWorkspaceFooter { padding-top:18px; border-top:1px solid %4;
 QDialog[kvRole="settingsDialog"] { border:0; background:transparent; }
 )QSS") + styleRules_,
                                            zoom);
-    setStyleSheet(sheet.arg(color(u"page-bg"), color(u"text-main"), color(u"text-muted"),
-                            color(u"panel-border"), color(u"accent-text")));
+    // In a dialog the page takes the dialog's surface (faifo::dialogRecipe's background).
+    setStyleSheet(sheet.arg(color(inDialog_ ? u"panel-bg" : u"page-bg"), color(u"text-main"),
+                            color(u"text-muted"), color(u"panel-border"), color(u"accent-text")));
     chrome_geometry::apply(this, zoom);
 }
 

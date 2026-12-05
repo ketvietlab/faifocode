@@ -236,12 +236,17 @@ KétPlus Pro shows its status bar only with the editor. Elsewhere (Agent Workspa
 Worktrees, Settings) a status-bar message shows as the mock's app-wide `faifo::Toast`
 instead (#164).
 
-Settings is a page of the window in both editions (#155): `core/src/app/SettingsWorkspace`
-draws the heading with its `faifo::Kbd` shortcut, kit navigation, theme cards, accent
-swatch, segmented choices and form controls, and KétPlus shows it in place of the
-editor, with its activity-bar button selected and the status bar hidden. Pro's
-`SettingsWorkspacePage` adds conversation width, Browser, Computer use, Providers,
-Archived, Storage and Updates. The workspace reuses
+`core/src/app/SettingsWorkspace` draws Settings (#155): the heading with its
+`faifo::Kbd` shortcut, kit navigation, theme cards, accent swatch, segmented choices
+and form controls. KétPlus shows it as a page in place of the editor, with its
+activity-bar button selected and the status bar hidden. Pro's `SettingsWorkspacePage`
+adds conversation width, Account & devices, Teams, Runners, Browser, Computer use,
+Providers, Archived, Storage and Updates, and Pro opens it as a large `faifo::Dialog`
+over the window (1120 × 780 at 100%, `setCardHeight()` so the card does not jump between
+sections): the dialog's header with its close button replaces the page heading, and
+the close button, Escape and a backdrop click close it, leaving the window as it was.
+Status-bar messages show as toasts while it is open. Models are chosen in the Agent
+Workspace's model picker; Settings has no page for them. The workspace reuses
 the core dialog's Restore defaults footer and Follow system control; every change
 applies at once (ADR 0103). Appearance has the mock's Interface zoom
 (90/100/110/125%) and Typography the Interface font size (13–16 px); the zoom
