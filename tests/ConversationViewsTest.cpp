@@ -10,13 +10,16 @@
 #include "SidebarDestinations.h"
 
 #include <QAction>
+#include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPainter>
 #include <QProcess>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSplitter>
 #include <QTabWidget>
@@ -82,6 +85,27 @@ bool gitStatusRead(const MainWindow& window) {
     return std::any_of(buttons.cbegin(), buttons.cend(), [](const QToolButton* button) {
         return button->text().startsWith(QStringLiteral("Git: main"));
     });
+}
+
+// The window as it looks: the widgets, with each visible QML view (the transcript, the header
+// bar) painted where its container sits; a widget grab leaves those containers empty.
+QImage windowPicture(QWidget& window) {
+    QImage picture = window.grab().toImage();
+    QPainter painter(&picture);
+    const QPoint origin = window.windowHandle()->mapToGlobal(QPoint());
+    for (QWindow* child : QGuiApplication::allWindows()) {
+        auto* view = qobject_cast<QQuickView*>(child);
+        if (view == nullptr || !view->isVisible() || view->transientParent() != nullptr ||
+            view == window.windowHandle())
+            continue;
+        QWindow* top = view;
+        while (top->parent() != nullptr)
+            top = top->parent();
+        if (top != window.windowHandle())
+            continue;
+        painter.drawImage(view->mapToGlobal(QPoint()) - origin, view->grabWindow());
+    }
+    return picture;
 }
 
 int diffTabs(const QTabWidget* tabs) {
@@ -196,6 +220,66 @@ class ConversationViewsTest final : public QObject {
             conversation_view::layout(View::Editor, 1200, 1440, 1.0, {.list = 0, .chat = 600});
         QCOMPARE(chatOnly.listWidth, 211);
         QCOMPARE(chatOnly.chatWidth, 600);
+    }
+
+    // With KETPLUS_CONVERSATION_VIEWS_CAPTURE set to a folder, saves the Editor view of a
+    // 1728 x 1117 window (a 16-inch MacBook Pro) as it opens (editor-default.png), after the
+    // explorer and the conversation are dragged wider (editor-dragged.png) and after another
+    // file opens from the explorer (editor-opened.png).
+    void captureEditorViewWidths() {
+        const QString folder = qEnvironmentVariable("KETPLUS_CONVERSATION_VIEWS_CAPTURE");
+        if (folder.isEmpty())
+            QSKIP("KETPLUS_CONVERSATION_VIEWS_CAPTURE is not set");
+        QVERIFY(QDir().mkpath(folder));
+        const QString notes = repository_.filePath("notes");
+        QVERIFY(QDir().mkpath(notes));
+        const auto cleanup = qScopeGuard([notes] { QDir(notes).removeRecursively(); });
+        for (const char* name : {"desktop-workspace-metadata-20261018.md", "mobile-api-analysis.md",
+                                 "native-workspaces.md", "daemon-backend-handoff.md",
+                                 "domain-cutover.md", "runner-protocol.md"})
+            QVERIFY(writeFile(QDir(notes).filePath(QString::fromLatin1(name)),
+                              "# Notes\n\nA file to open from the explorer.\n"));
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.resize(1728, 1117);
+        window.openFolder(repository_.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* view = window.findChild<AgentWorkspaceView*>();
+        QVERIFY(view);
+        auto* split = qobject_cast<QSplitter*>(view->parentWidget());
+        QTRY_VERIFY(gitStatusRead(window));
+        window.findChild<QAction*>(QStringLiteral("editorViewAction"))->trigger();
+        auto* explorer = window.findChild<ExplorerPanel*>();
+        auto* pane = window.findChild<QWidget*>(QStringLiteral("agentDetailPane"));
+        QVERIFY(explorer && pane);
+        QTRY_VERIFY(explorer->isVisible() && pane->isVisible());
+        emit explorer->fileOpenRequested(QDir(notes).filePath(QStringLiteral("domain-cutover.md")));
+        QTest::qWait(500);
+        const auto save = [&](const char* name) {
+            QTest::qWait(300);
+            const QImage picture = windowPicture(window);
+            QVERIFY(picture.save(QDir(folder).filePath(QString::fromLatin1(name))));
+            qInfo() << name << "explorer" << explorer->width() << "content" << pane->width()
+                    << "conversation" << view->width();
+        };
+        save("editor-default.png");
+
+        const int list = qRound(px(340));
+        const int chat = view->width() + qRound(px(120));
+        QList<int> sizes(split->count(), 0);
+        sizes[split->indexOf(explorer)] = list;
+        sizes[split->indexOf(view)] = chat;
+        sizes[split->indexOf(pane)] = split->width() - list - chat - 2;
+        split->setSizes(sizes);
+        QVERIFY(QMetaObject::invokeMethod(split, "splitterMoved", Q_ARG(int, list),
+                                          Q_ARG(int, split->indexOf(explorer) + 1)));
+        save("editor-dragged.png");
+
+        emit explorer->fileOpenRequested(
+            QDir(notes).filePath(QStringLiteral("desktop-workspace-metadata-20261018.md")));
+        save("editor-opened.png");
     }
 
     // The columns the user dragged in Editor survive opening and switching files, other
