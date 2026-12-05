@@ -33,6 +33,15 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 ## Implemented
 
+- Lite editing basics: Toggle Block Comment, Indent/Outdent Line, Copy Line Up/Down
+  and Insert Line Above/Below; Auto Save, and trim trailing whitespace and insert a
+  final newline on a manual save (all off by default); indentation detected from the
+  file, shown in the status bar; the last session's folder, tabs and carets reopen at
+  launch; Close Tabs to the Right, Close Saved Tabs, Copy Path, Copy Relative Path and
+  Reveal in Explorer on a tab; Copy Relative Path in the Explorer; `!` exclusion globs in
+  Search; Discard Changes in Source Control (a new file goes to the Trash). The Pro
+  window's menus do not have these commands yet.
+
 - Linux Pro build-only AppImage/deb assembly uses native Ubuntu 24.04 Docker
   recipes, Qt/QML/WebEngine deployment, bundled browser/sidecar runtimes, fixed
   production build identity, checksums and an SDK-free offline smoke. Both amd64

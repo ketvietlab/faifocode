@@ -223,6 +223,7 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
     connect(gitChanges_, &GitChangesPanel::refreshRequested, git_, &GitService::refresh);
     connect(gitChanges_, &GitChangesPanel::stageRequested, git_, &GitService::stageFile);
     connect(gitChanges_, &GitChangesPanel::unstageRequested, git_, &GitService::unstageFile);
+    connect(gitChanges_, &GitChangesPanel::discardRequested, git_, &GitService::discardFile);
     connect(gitChanges_, &GitChangesPanel::commitRequested, git_, &GitService::commitStaged);
     connect(git_, &GitService::mutationRunningChanged, gitChanges_,
             &GitChangesPanel::setMutationRunning);

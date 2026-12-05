@@ -343,6 +343,7 @@ Document::Result EditorWidget::loadFile(const QString& filePath) {
         return {false, result.error};
     }
 
+    detectedIndentation_ = detectIndentation(result.content);
     setText(result.content);
     configureLexerForPath(document_->filePath());
     updateMarkdownPresentation(true);
@@ -448,7 +449,11 @@ void EditorWidget::setEditorSettings(const EditorSettings& settings) {
 const EditorSettings& EditorWidget::editorSettings() const noexcept { return editorSettings_; }
 
 void EditorWidget::setViewOptions(const EditorViewOptions& options) {
-    viewOptions_ = options.normalized();
+    const EditorViewOptions normalized = options.normalized();
+    // Choosing tabs or a tab width is explicit, so it wins over what the file showed.
+    if (normalized.useTabs != viewOptions_.useTabs || normalized.tabWidth != viewOptions_.tabWidth)
+        detectedIndentation_.reset();
+    viewOptions_ = normalized;
     if (applyViewOptions()) {
         send(message(Scintilla::Message::Colourise), 0, -1);
     }
@@ -594,6 +599,7 @@ void EditorWidget::shareDocumentWith(const EditorWidget& source) {
     syntaxName_ = source.syntaxName_;
     largeFileMode_ = source.largeFileMode_;
     foldingEnabled_ = source.foldingEnabled_;
+    detectedIndentation_ = source.detectedIndentation_;
     highlightedBrace_ = -1;
     highlightedBraceMatch_ = -1;
     embeddedStyleDirty_ = true;
@@ -1825,8 +1831,13 @@ bool EditorWidget::applyViewOptions() {
     send(message(Scintilla::Message::SetEdgeMode),
          static_cast<uptr_t>(viewOptions_.showRuler ? Scintilla::EdgeVisualStyle::Line
                                                     : Scintilla::EdgeVisualStyle::None));
-    send(message(Scintilla::Message::SetTabWidth), static_cast<uptr_t>(viewOptions_.tabWidth));
-    send(message(Scintilla::Message::SetUseTabs), viewOptions_.useTabs ? 1 : 0);
+    const bool useTabs =
+        detectedIndentation_ ? detectedIndentation_->useTabs : viewOptions_.useTabs;
+    const int tabWidth = detectedIndentation_ && detectedIndentation_->width > 0
+                             ? detectedIndentation_->width
+                             : viewOptions_.tabWidth;
+    send(message(Scintilla::Message::SetTabWidth), static_cast<uptr_t>(tabWidth));
+    send(message(Scintilla::Message::SetUseTabs), useTabs ? 1 : 0);
 
     const bool folding = viewOptions_.codeFolding && fullFeatures && !hibernated_ &&
                          !lexerName_.isEmpty() && lexerName_ != QStringLiteral("null");

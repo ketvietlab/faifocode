@@ -9,6 +9,7 @@
 #include "FaifoTokens.h"
 #include "app/SettingsDialog.h"
 #include "app/SettingsWorkspace.h"
+#include "editor/EditorWidget.h"
 #include <QStatusBar>
 
 #include <QAbstractButton>
@@ -18,6 +19,7 @@
 
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <functional>
 
@@ -261,6 +263,24 @@ void MainWindow::showSettings() {
     chromePages_->setCurrentWidget(settingsPage_);
     statusBar()->hide();
     refreshActivityBar();
+}
+
+void MainWindow::updateIndentationIndicator() {
+    if (indentationButton_ == nullptr)
+        return;
+    const auto* editor = currentEditor();
+    const bool visible = editor != nullptr && !editor->isHibernated();
+    indentationButton_->setVisible(visible);
+    if (!visible)
+        return;
+    const auto detected = editor->detectedIndentation();
+    const bool tabs = detected ? detected->useTabs : viewOptions_.useTabs;
+    const int width = detected && detected->width > 0 ? detected->width : viewOptions_.tabWidth;
+    indentationButton_->setText(tabs ? QStringLiteral("Tab Size: %1").arg(width)
+                                     : QStringLiteral("Spaces: %1").arg(width));
+    indentationButton_->setToolTip(detected
+                                       ? QStringLiteral("Indentation detected from the file")
+                                       : QStringLiteral("Indentation from View › Indentation"));
 }
 
 } // namespace ketplus

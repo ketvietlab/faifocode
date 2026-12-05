@@ -58,6 +58,15 @@ Qt application shell
 - `core/src/editor` adapts Scintilla to KetPlus concepts. Scintilla API calls must not
   leak into the application shell. Editor typography is normalized and persisted
   here, then shared with read-only diff views.
+- The Lite window's editing commands beyond Scintilla's own (block comments, indent and
+  outdent, copy and insert lines, save-time trim and final newline) live in
+  `editor/EditorWidgetEditing.cpp`. A file's indentation is read when it opens
+  (`editor/IndentationDetection`) and applies to that file until tabs or a tab width is
+  chosen in View › Indentation; the status bar shows which one is in effect. Closing the
+  Lite window records its folder, file tabs, active tab and carets in `QSettings`
+  (`session/*`), and a launch without a file or folder reopens them
+  (`app/MainWindowSession.cpp`). Auto Save saves titled files a second after the last
+  edit, as typed, and never asks where to save an untitled one.
 - Lite and Pro share a local clangd client in `core/src/editor` for C/C++ Go to
   Definition. The client starts on demand when it can find clangd and a compilation
   database, with the source file's own Git worktree as the language-server root.
@@ -80,7 +89,8 @@ Qt application shell
   they cover; other folders are walked without hidden, dependency and build folders.
   Explorer renames retarget open tabs, and trashing closes clean tabs of that path.
   Search decodes files as the editor does. Replace All is off when results reached
-  the match limit.
+  the match limit. Its file globs match a name anywhere when they have no slash, and a
+  glob with a leading `!` leaves the files it matches out.
 - `modules/ai/src` owns the GPU-rendered Agent Workspace shell. QML consumes semantic
   `FaifoTheme.t` tokens and kit recipes under the shared `faifo::Appearance`; it does not own file persistence,
   terminal processes, or editor state. `AgentSessionManager` owns the transcript

@@ -34,6 +34,8 @@ class GitChangesPanel final : public QWidget {
     void refreshRequested();
     void stageRequested(const QString& path);
     void unstageRequested(const QString& path);
+    // Confirmed: the file's working tree changes are to be dropped.
+    void discardRequested(const QString& path);
     void commitRequested(const QString& message);
     void hideRequested();
 
