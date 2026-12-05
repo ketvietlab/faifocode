@@ -77,9 +77,12 @@ class VsCodeImportTest : public QObject {
         QCOMPARE(syntax["variable"].fg.value(), QColor("#555555"));
         QCOMPARE(syntax["property"].fg.value(), QColor("#666666"));
         QCOMPARE(syntax["function"].fg.value(), QColor("#777777"));
+        // `variable` is a dotted prefix of the constant role's variable.other.constant.ts.
+        QCOMPARE(syntax["constant"].fg.value(), QColor("#555555"));
         // No rule matches these roles: VS Code draws them in the editor foreground.
-        QCOMPARE(syntax["constant"].fg.value(), QColor("#ABCDEF"));
         QCOMPARE(syntax["string"].fg.value(), QColor("#ABCDEF"));
+        QCOMPARE(syntax["comment"].fg.value(), QColor("#ABCDEF"));
+        QVERIFY(!syntax["comment"].italic.value());
         QVERIFY(reported(result.report, "variable.other.readwrite.ts.extra",
                          ImportDisposition::Skipped));
     }
