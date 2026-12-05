@@ -3,10 +3,12 @@
 //   ketplus_code_intel_bench synthetic [documents]   SCIP reader on a generated index
 //   ketplus_code_intel_bench index <file.scip>       SCIP reader on a real index
 //   ketplus_code_intel_bench indexer <project file>  one scip-typescript run through ScipIndexer
+//   ketplus_code_intel_bench worktrees <file>...     index where missing, then hover in each
 //   ketplus_code_intel_bench buffers [count]         memory of open TypeScript buffers
 //
 // Times are wall-clock on this machine; memory is the process's resident size.
 
+#include "codeintel/CodeIndexStore.h"
 #include "codeintel/ScipIndex.h"
 #include "codeintel/ScipIndexer.h"
 #include "codeintel/ScipLookup.h"
@@ -287,6 +289,65 @@ int runIndexer(const QString& file) {
     return 1;
 }
 
+// Hovers in each file, indexing first where its project has no index yet, as the editor's
+// "Index it now" does; for worktrees on one commit and on different commits.
+int worktrees(const QStringList& files) {
+    QTemporaryDir store;
+    ScipIndexer::Options options;
+    options.storeRoot = store.path();
+    ScipIndexer indexer(options);
+    ScipLookup lookup(store.path());
+    int runs = 0;
+    qint64 indexingMs = 0;
+    qint64 peakChildKiB = 0;
+    for (const QString& file : files) {
+        if (lookup.hoverAt(file, {}, 0, 0).status != ScipHoverResult::Status::noIndex)
+            continue;
+        QEventLoop loop;
+        QObject::connect(&indexer, &ScipIndexer::finished, &loop,
+                         [&](const QString&, const IndexerRun& run) {
+                             indexingMs += run.wallMs;
+                             peakChildKiB = std::max(peakChildKiB, run.peakRssKiB);
+                             loop.quit();
+                         });
+        if (!indexer.request(file))
+            return 1;
+        loop.exec();
+        QObject::disconnect(&indexer, nullptr, &loop, nullptr);
+        ++runs;
+        lookup.forgetRepositories();
+    }
+    const qint64 before = residentKiB();
+    QElapsedTimer timer;
+    timer.start();
+    int found = 0;
+    for (const QString& file : files) {
+        QFile source(file);
+        if (!source.open(QIODevice::ReadOnly))
+            continue;
+        const QByteArray text = source.readAll();
+        const QList<QByteArray> lines = text.split('\n');
+        for (int line = 0; line < lines.size(); ++line) {
+            const int column = int(lines.at(line).indexOf("helper"));
+            if (column >= 0) {
+                if (lookup.hoverAt(file, text, line, column + 1).status ==
+                    ScipHoverResult::Status::found)
+                    ++found;
+                break;
+            }
+        }
+    }
+    std::printf("%lld files: %d indexer runs, %.1f s indexing, peak indexer RSS %.0f MiB; store "
+                "%.1f MiB; hovers %d/%lld answered in %lld ms; %d indexes open, %.1f MiB; app "
+                "resident +%lld KiB for them\n",
+                qint64(files.size()), runs, double(indexingMs) / 1000.0,
+                double(peakChildKiB) / 1024.0,
+                double(CodeIndexStore(store.path()).sizeBytes()) / (1024.0 * 1024.0), found,
+                qint64(files.size()), timer.elapsed(), lookup.openIndexCount(),
+                double(lookup.openIndexBytes()) / (1024.0 * 1024.0), residentKiB() - before);
+    return 0;
+}
+
 int buffers(int count) {
     QTemporaryDir directory;
     QByteArray text;
@@ -350,11 +411,13 @@ int main(int argc, char** argv) {
         return measureIndex(arguments.at(2), 0, 0);
     if (mode == u"indexer" && arguments.size() > 2)
         return runIndexer(arguments.at(2));
+    if (mode == u"worktrees" && arguments.size() > 2)
+        return worktrees(arguments.mid(2));
     if (mode == u"buffers")
         return buffers(arguments.value(2, QStringLiteral("20")).toInt());
     std::fprintf(stderr,
                  "usage: %s synthetic [documents] | index <file.scip> | "
-                 "indexer <project file> | buffers [count]\n",
+                 "indexer <project file> | worktrees <file>... | buffers [count]\n",
                  argv[0]);
     return 2;
 }
