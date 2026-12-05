@@ -885,13 +885,16 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     if (const auto capture = qEnvironmentVariable("KETPLUS_SETTINGS_REVIEW_CAPTURE");
         !capture.isEmpty()) {
         window.resize(1440, 900);
-        // Restore defaults' toast would cover the page.
-        for (auto* toast : window.findChildren<faifo::Toast*>())
-            toast->hide();
-        QCoreApplication::processEvents();
+        // A change's toast would cover the page.
+        const auto hideToasts = [&window] {
+            for (auto* toast : window.findChildren<faifo::Toast*>())
+                toast->hide();
+            QCoreApplication::processEvents();
+        };
+        hideToasts();
         QVERIFY(window.grab().save(capture + ".light.png"));
         darkTheme->click();
-        QCoreApplication::processEvents();
+        hideToasts();
         QVERIFY(window.grab().save(capture + ".dark.png"));
         lightTheme->click();
     }
