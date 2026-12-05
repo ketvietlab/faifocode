@@ -77,11 +77,18 @@ Qt application shell
 - Editor hover (`core/src/editor/EditorHover`) answers from the file itself: for
   TypeScript and JavaScript the lexer keeps a tree-sitter tree of the buffer (KetPlus
   Syntax), whose locals resolve a name to its declaration, doc comment and type
-  annotation, and colour parameters apart from other locals. A name the file does
-  not define gets no card; there is no project index and no language server for
-  hover. The lookup runs on the UI thread in well under a millisecond. The card is
-  the Faifo kit's `HoverCard`
-  ([ADR 0137](decisions/0137-editor-hover-tree-sitter-locals.md)).
+  annotation, and colour parameters apart from other locals. An imported name (or
+  `ns.member` of a namespace import) shows the declaration as written in the module
+  it comes from: `core/src/codeindex` resolves the specifier as the TypeScript
+  compiler does (relative paths, tsconfig `paths`, workspace and installed packages)
+  and reads the module's exports from a SQLite store keyed by the Git blob id of the
+  file's content (`DeclarationStore`, `<cache>/KetPlus/declarations.sqlite`). A file
+  whose content is not stored yet is parsed when a hover needs it, so the store never
+  goes stale, identical files in any worktree or commit are stored once, and nothing
+  runs in the background. No language server is started for hover. The card is the
+  Faifo kit's `HoverCard`
+  ([ADR 0137](decisions/0137-editor-hover-tree-sitter-locals.md),
+  [ADR 0138](decisions/0138-cross-file-hover-declaration-store.md)).
 - `core/src/core` owns documents and persistence. It must not depend on Qt Widgets.
   A `Document` remembers the size and SHA-256 of the bytes it last loaded or saved.
   Saving over a file that changed since then (an agent's edit, a branch switch) asks

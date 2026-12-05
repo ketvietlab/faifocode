@@ -875,6 +875,8 @@ if(KETPLUS_CM_BUILD_TESTS)
 
     add_executable(ketplus_declaration_index_tests tests/DeclarationIndexTest.cpp)
     target_link_libraries(ketplus_declaration_index_tests PRIVATE Qt6::Test ketplus_codeindex)
+    target_compile_definitions(ketplus_declaration_index_tests PRIVATE
+        DECLARATION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/declaration-index")
     ketplus_enable_warnings(ketplus_declaration_index_tests)
     ketplus_cm_add_test(ketplus_declaration_index_tests ketplus_declaration_index_tests)
 

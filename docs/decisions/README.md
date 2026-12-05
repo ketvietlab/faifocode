@@ -35,6 +35,7 @@ decision, retain the old record and link both documents.
 - [0135: Use local clangd for C/C++ definition navigation](0135-local-clangd-definition-navigation.md)
 - [0136: Highlight with tree-sitter, keep Lexilla as the fallback](0136-tree-sitter-highlighting.md) (proposed)
 - [0137: Editor hover from tree-sitter locals](0137-editor-hover-tree-sitter-locals.md)
+- [0138: Cross-file hover from a content-keyed declaration store](0138-cross-file-hover-declaration-store.md)
 
 - [English UI and prompt-driven team content](2026-11-18-english-ui-team-content.md)
 - [The leader keeps its context, team messages arrive in batches, the leader can interrupt](2026-11-25-team-batched-delivery-and-leader-interrupt.md)

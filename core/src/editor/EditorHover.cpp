@@ -59,7 +59,7 @@ std::optional<HoverContent> importedContent(const syntax::SyntaxTree& tree, cons
     if (!declaration)
         return std::nullopt;
     const QString source =
-        QDir(QFileInfo(filePath).absolutePath()).relativeFilePath(declaration->filePath);
+        QDir(QFileInfo(filePath).canonicalPath()).relativeFilePath(declaration->filePath);
     if (declaration->isModule)
         return moduleHover(QString::fromStdString(imported->specifier), source);
     LocalHoverInput input;

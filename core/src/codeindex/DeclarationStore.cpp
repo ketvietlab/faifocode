@@ -36,12 +36,12 @@ DeclarationStore::DeclarationStore(QString path)
     : path_(std::move(path)), connection_(nextConnectionName()) {}
 
 DeclarationStore::~DeclarationStore() {
-    findModule_ = {};
-    insertModule_ = {};
-    insertExport_ = {};
-    insertReexport_ = {};
-    findExport_ = {};
-    findReexports_ = {};
+    findModule_ = QSqlQuery();
+    insertModule_ = QSqlQuery();
+    insertExport_ = QSqlQuery();
+    insertReexport_ = QSqlQuery();
+    findExport_ = QSqlQuery();
+    findReexports_ = QSqlQuery();
     if (QSqlDatabase::contains(connection_)) {
         QSqlDatabase::database(connection_, false).close();
         QSqlDatabase::removeDatabase(connection_);

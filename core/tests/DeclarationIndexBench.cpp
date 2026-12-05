@@ -109,6 +109,7 @@ int index(const QString& storePath, const QStringList& roots) {
         std::vector<Pending> pending;
         qint64 bytes = 0;
         qint64 reused = 0;
+        qint64 lookupNanos = 0;
         QSet<QByteArray> seen;
         for (const QString& path : files) {
             QFile file(path);
@@ -117,7 +118,11 @@ int index(const QString& storePath, const QStringList& roots) {
             QByteArray content = file.readAll();
             bytes += content.size();
             const QByteArray id = DeclarationIndex::blobId(content);
-            if (seen.contains(id) || store.module(id)) {
+            QElapsedTimer lookup;
+            lookup.start();
+            const bool stored = seen.contains(id) || store.module(id);
+            lookupNanos += lookup.nsecsElapsed();
+            if (stored) {
                 ++reused;
                 continue;
             }
@@ -153,6 +158,9 @@ int index(const QString& storePath, const QStringList& roots) {
                     double(bytes) / (1024.0 * 1024.0), pending.size(), reused, readMs, parseMs,
                     writeMs, total.elapsed(), double(stats.fileBytes) / (1024.0 * 1024.0),
                     peakResidentMiB());
+        std::printf("    of which store lookups %.0f ms (%.3f ms each)\n",
+                    double(lookupNanos) / 1e6,
+                    files.isEmpty() ? 0.0 : double(lookupNanos) / 1e6 / double(files.size()));
         std::vector<double> perFile;
         qint64 failed = 0;
         for (const Parsed& item : parsed) {
@@ -173,6 +181,9 @@ int index(const QString& storePath, const QStringList& roots) {
                 stats.reexports, double(stats.fileBytes) / (1024.0 * 1024.0));
     return 0;
 }
+
+// The hover passes' index; released before the application object.
+std::unique_ptr<DeclarationIndex> hoverIndex;
 
 int hover(const QString& storePath, const QString& root, const int samples) {
     const QStringList files = sourceFiles(root);
@@ -201,9 +212,9 @@ int hover(const QString& storePath, const QString& root, const int samples) {
         bindings.resize(std::size_t(samples));
 
     for (const char* pass : {"first", "again"}) {
-        static std::unique_ptr<DeclarationIndex> index;
         if (std::string_view(pass) == "first")
-            index = std::make_unique<DeclarationIndex>(storePath);
+            hoverIndex = std::make_unique<DeclarationIndex>(storePath);
+        DeclarationIndex* index = hoverIndex.get();
         std::vector<double> micros;
         qint64 found = 0;
         qint64 builtin = 0;
@@ -222,9 +233,11 @@ int hover(const QString& storePath, const QString& root, const int samples) {
                 ++builtin;
             } else if (!index->resolver().resolve(binding.file, specifier)) {
                 ++unresolved;
-                if (!specifier.startsWith(QLatin1Char('.')))
-                    ++unresolvedPackages[specifier.section(
-                        QLatin1Char('/'), 0, specifier.startsWith(QLatin1Char('@')) ? 1 : 0)];
+                ++unresolvedPackages[specifier.startsWith(QLatin1Char('.'))
+                                         ? QStringLiteral("(relative) ") + specifier
+                                         : specifier.section(
+                                               QLatin1Char('/'), 0,
+                                               specifier.startsWith(QLatin1Char('@')) ? 1 : 0)];
             } else {
                 ++missing;
             }
@@ -244,8 +257,19 @@ int hover(const QString& storePath, const QString& root, const int samples) {
                 top << qMakePair(it.value(), it.key());
             std::sort(top.begin(), top.end(), std::greater<>());
             QStringList names;
-            for (const auto& [count, name] : top.mid(0, 8))
+            for (const auto& [count, name] : top.mid(0, 14))
                 names << QStringLiteral("%1 (%2)").arg(name).arg(count);
+            qint64 relative = 0;
+            qint64 absolute = 0;
+            for (auto it = unresolvedPackages.begin(); it != unresolvedPackages.end(); ++it) {
+                if (it.key().startsWith(QStringLiteral("(relative)")))
+                    relative += it.value();
+                else if (it.key().isEmpty())
+                    absolute += it.value();
+            }
+            std::printf(
+                "    unresolved: %lld relative, %lld absolute (`/...` URLs), %lld packages\n",
+                relative, absolute, unresolved - relative - absolute);
             if (!names.isEmpty())
                 std::printf("    unresolved packages: %s\n", qPrintable(names.join(", ")));
         }
@@ -258,12 +282,16 @@ int hover(const QString& storePath, const QString& root, const int samples) {
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
     const QStringList arguments = app.arguments();
     if (arguments.size() >= 4 && arguments.at(1) == QLatin1String("index"))
         return index(arguments.at(2), arguments.mid(3));
-    if (arguments.size() >= 4 && arguments.at(1) == QLatin1String("hover"))
-        return hover(arguments.at(2), arguments.at(3),
-                     arguments.size() > 4 ? arguments.at(4).toInt() : 2000);
+    if (arguments.size() >= 4 && arguments.at(1) == QLatin1String("hover")) {
+        const int result = hover(arguments.at(2), arguments.at(3),
+                                 arguments.size() > 4 ? arguments.at(4).toInt() : 2000);
+        hoverIndex.reset();
+        return result;
+    }
     std::fprintf(stderr,
                  "usage: %s index <store> <worktree>... | hover <store> <worktree> "
                  "[samples]\n",

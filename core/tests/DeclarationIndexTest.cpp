@@ -18,6 +18,23 @@ bool writeFile(const QString& path, const QByteArray& content) {
     return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
 }
 
+bool copyTree(const QString& from, const QString& to) {
+    const QDir source(from);
+    QDir().mkpath(to);
+    for (const QFileInfo& entry :
+         source.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden)) {
+        // The repository ignores node_modules, so the fixture keeps it under another name.
+        const QString name = entry.fileName() == QLatin1String("installed_modules")
+                                 ? QStringLiteral("node_modules")
+                                 : entry.fileName();
+        const QString target = to + QLatin1Char('/') + name;
+        if (entry.isDir() ? !copyTree(entry.filePath(), target)
+                          : !QFile::copy(entry.filePath(), target))
+            return false;
+    }
+    return true;
+}
+
 syntax::ModuleImport import(const char* name, const char* specifier) {
     return {name, name, specifier};
 }
@@ -30,43 +47,8 @@ struct Workspace final {
 
     bool create() {
         root = QFileInfo(directory.path()).canonicalFilePath();
-        const QList<QPair<QString, QByteArray>> files{
-            {"package.json", R"({"name": "demo", "workspaces": ["packages/*", "apps/*"]})"},
-            {"apps/web/tsconfig.json", R"({
-                // comments and trailing commas, as tsconfig allows
-                "extends": "./tsconfig.base.json",
-                "compilerOptions": { "baseUrl": ".", },
-            })"},
-            {"apps/web/tsconfig.base.json",
-             R"({"compilerOptions": {"paths": {"@app/*": ["src/*"], "@app": ["src/index.ts"]}}})"},
-            {"apps/web/src/main.ts", "import { add } from './math.js';\n"},
-            {"apps/web/src/math.ts", "/** Adds. */\nexport function add(a: number, b: number) {\n"
-                                     "    return a + b;\n}\n"},
-            {"apps/web/src/index.ts",
-             "export * from './math';\nexport { default as Main } "
-             "from './main-view';\nexport { add as plus } from './math';\n"},
-            {"apps/web/src/main-view.tsx",
-             "/** The main view. */\nexport default function "
-             "MainView(props: { title: string }) {\n    return null;\n}\n"},
-            {"apps/web/src/util/index.ts", "export const VERSION: string = '1';\n"},
-            {"packages/shapes/package.json",
-             R"({"name": "@demo/shapes", "exports": {".": {"types": "./src/index.ts",
-                 "default": "./dist/index.js"}, "./circle": "./src/circle.ts"}})"},
-            {"packages/shapes/src/index.ts",
-             "import { Circle } from './circle';\nexport { Circle };\n"
-             "export interface Shape { area(): number }\n"},
-            {"packages/shapes/src/circle.ts",
-             "/** A circle. */\nexport class Circle {\n    constructor(public r: number) {}\n}\n"},
-            {"node_modules/left-pad/package.json",
-             R"({"name": "left-pad", "types": "index.d.ts"})"},
-            {"node_modules/left-pad/index.d.ts",
-             "export declare function leftPad(text: string, size: number): string;\n"},
-        };
-        for (const auto& [path, content] : files) {
-            if (!writeFile(root + QLatin1Char('/') + path, content))
-                return false;
-        }
-        return true;
+        return copyTree(QStringLiteral(DECLARATION_FIXTURE_DIR) + QStringLiteral("/workspace"),
+                        root);
     }
 
     QString file(const QString& path) const { return root + QLatin1Char('/') + path; }
@@ -158,8 +140,11 @@ class DeclarationIndexTest final : public QObject {
         // An edit is new content, read at the next lookup; the old module stays for others.
         QTest::qWait(10);
         QVERIFY(writeFile(workspace.file("one/a.ts"), "export const a: number = 2;\n"));
-        QFile::setFileTime(workspace.file("one/a.ts"), QDateTime::currentDateTime().addSecs(5),
-                           QFileDevice::FileModificationTime);
+        QFile edited(workspace.file("one/a.ts"));
+        QVERIFY(edited.open(QIODevice::Append));
+        QVERIFY(edited.setFileTime(QDateTime::currentDateTime().addSecs(5),
+                                   QFileDevice::FileModificationTime));
+        edited.close();
         const auto found = index.lookup(workspace.file("one/main.ts"), import("a", "./a"));
         QVERIFY(found);
         QCOMPARE(found->signature, QStringLiteral("const a: number = 2"));
@@ -181,12 +166,10 @@ class DeclarationIndexTest final : public QObject {
     }
 
     void jsonWithCommentsIsRead() {
-        QTemporaryDir directory;
-        const QString path = directory.filePath("tsconfig.json");
-        QVERIFY(writeFile(path, "{\n  // a comment\n  \"a\": \"http://x/*y*/\", /* b */\n"
-                                "  \"b\": [1, 2,],\n}\n"));
-        const QJsonObject json = readJsonWithComments(path);
-        QCOMPARE(json.value("a").toString(), QStringLiteral("http://x/*y*/"));
+        const QJsonObject json = readJsonWithComments(QStringLiteral(DECLARATION_FIXTURE_DIR) +
+                                                      QStringLiteral("/jsonc.json"));
+        QCOMPARE(json.value("a").toString(), QStringLiteral("http://x/"
+                                                            "*y*/"));
         QCOMPARE(json.value("b").toArray().size(), 2);
     }
 };
