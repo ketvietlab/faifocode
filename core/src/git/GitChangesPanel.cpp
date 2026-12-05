@@ -82,6 +82,10 @@ class SourceControlDelegate final : public QStyledItemDelegate {
             const int icon = px(group ? g.iconSize : r.iconSize);
             // A file's icon sits under its group's title: the chevron's width in.
             const auto columns = tree_rows::sourceControlColumns(r, g, px);
+            if (!group)
+                p->fillRect(QRect(option.rect.left() + columns.fileGuide, option.rect.top(), 1,
+                                  option.rect.height()),
+                            tree_rows::indentGuideColor(a.theme()));
             const int iconX = group ? columns.groupChevron : columns.fileIcon;
             const int textX = group ? columns.groupText : columns.fileText;
             const QString code = faifo::Icons::codeForLucide(

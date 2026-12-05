@@ -69,7 +69,7 @@ Rectangle {
                     FaifoFileRow {
                         required property var modelData
                         width: parent.width
-                        text: modelData.root ? modelData.name.toUpperCase() : modelData.name
+                        text: modelData.name
                         folder: !!modelData.folder
                         // The worktree's name has no icons, so its entries start under it.
                         iconsVisible: !modelData.root

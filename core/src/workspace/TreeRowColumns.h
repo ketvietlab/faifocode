@@ -2,6 +2,9 @@
 
 #include "FaifoControlRecipes.h"
 #include "FaifoSurfaceRecipes.h"
+#include "ui/Theme.h"
+
+#include <QColor>
 
 namespace ketplus::tree_rows {
 
@@ -29,6 +32,21 @@ template <typename Scale>
     return columns;
 }
 
+// Indent guides: one faint line down the middle of each ancestor level's chevron, so the
+// entries of a folder read as a column. A row at depth n draws the guides of levels 0 to n-1, and
+// neighbouring rows join them into one line.
+template <typename Scale>
+[[nodiscard]] int indentGuide(const faifo::FileRowRecipe& recipe, const int level, Scale&& px) {
+    return explorerColumns(recipe, level, px).chevron + px(recipe.chevronSize) / 2;
+}
+
+// The guides are the muted text colour, faint beside the rows' own text.
+[[nodiscard]] inline QColor indentGuideColor(const faifo::Theme theme) {
+    QColor color(themeTokenColor(QStringLiteral("text-muted"), theme == faifo::Theme::Dark));
+    color.setAlphaF(0.18);
+    return color;
+}
+
 // The Git changes tree has two levels: a group header (chevron, then its title) and the files
 // under it. A file's icon sits under the title of its group, the width of the chevron in.
 struct SourceControlColumns final {
@@ -36,6 +54,7 @@ struct SourceControlColumns final {
     int groupText = 0;
     int fileIcon = 0;
     int fileText = 0;
+    int fileGuide = 0;
 };
 
 template <typename Scale>
@@ -47,6 +66,8 @@ template <typename Scale>
     columns.groupText = columns.groupChevron + px(group.iconSize) + px(file.spacing);
     columns.fileIcon = columns.groupText;
     columns.fileText = columns.fileIcon + px(file.iconSize) + px(file.spacing);
+    // A file's guide hangs from its group's chevron.
+    columns.fileGuide = columns.groupChevron + px(group.iconSize) / 2;
     return columns;
 }
 

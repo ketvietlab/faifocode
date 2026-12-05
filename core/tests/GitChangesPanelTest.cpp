@@ -174,8 +174,13 @@ void GitChangesPanelTest::aFilesIconSitsUnderItsGroupsTitle() {
         // The group: its chevron, then its title.
         QVERIFY2(hasInk(image, groupRow, columns.groupChevron, columns.groupText, groupBackground),
                  qPrintable(label));
-        // The file: nothing before the group's title column, then the icon.
-        QVERIFY2(!hasInk(image, fileRow, 0, columns.fileIcon, fileBackground), qPrintable(label));
+        // The file: only its guide, under the group's chevron, before the group's title column,
+        // then the icon.
+        QVERIFY2(!hasInk(image, fileRow, 0, columns.fileGuide, fileBackground), qPrintable(label));
+        QVERIFY2(hasInk(image, fileRow, columns.fileGuide, columns.fileGuide + 1, fileBackground),
+                 qPrintable(label));
+        QVERIFY2(!hasInk(image, fileRow, columns.fileGuide + 1, columns.fileIcon, fileBackground),
+                 qPrintable(label));
         QVERIFY2(hasInk(image, fileRow, columns.fileIcon, columns.fileIcon + px(file.iconSize),
                         fileBackground),
                  qPrintable(label));

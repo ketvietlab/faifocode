@@ -155,7 +155,7 @@ void ExplorerPanel::setRootPath(const QString& path) {
         entryRow_->hide();
     rootPath_ = root.absoluteFilePath();
     pendingReveal_.clear();
-    rootRow_->setText((root.fileName().isEmpty() ? rootPath_ : root.fileName()).toUpper());
+    rootRow_->setText(root.fileName().isEmpty() ? rootPath_ : root.fileName());
     rootRow_->setAccessibleName(root.fileName().isEmpty() ? rootPath_ : root.fileName());
     rootRow_->setToolTip(rootPath_);
     rootRow_->setChecked(true);

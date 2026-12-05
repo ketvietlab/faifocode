@@ -46,8 +46,14 @@ class ExplorerRowDelegate final : public QStyledItemDelegate {
         const int centre = option.rect.center().y();
         // A file leaves the folder's chevron slot empty, so both kinds share the icon and the
         // name columns at every depth.
-        const auto columns = tree_rows::explorerColumns(r, depth(index), px);
+        const int rowDepth = depth(index);
+        const auto columns = tree_rows::explorerColumns(r, rowDepth, px);
         const int left = option.rect.left();
+        const QColor guide = tree_rows::indentGuideColor(a.theme());
+        for (int level = 0; level < rowDepth; ++level)
+            painter->fillRect(QRect(left + tree_rows::indentGuide(r, level, px), option.rect.top(),
+                                    1, option.rect.height()),
+                              guide);
         if (folder) {
             const int chevron = px(r.chevronSize);
             const QString code =

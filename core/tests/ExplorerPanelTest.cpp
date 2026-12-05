@@ -151,7 +151,15 @@ void ExplorerPanelTest::filesAndFoldersShareTheIconAndNameColumns() {
             // Nothing but a folder's chevron is left of the icon column.
             QVERIFY2(hasInk(image, rect, columns.chevron, columns.icon, background) == row.isFolder,
                      qPrintable(label));
-            QVERIFY2(!hasInk(image, rect, 0, columns.chevron, background), qPrintable(label));
+            // Left of the chevron column there is only a faint guide for each folder above.
+            int from = 0;
+            for (int level = 0; level < row.depth; ++level) {
+                const int guide = ketplus::tree_rows::indentGuide(recipe, level, px);
+                QVERIFY2(!hasInk(image, rect, from, guide, background), qPrintable(label));
+                QVERIFY2(hasInk(image, rect, guide, guide + 1, background), qPrintable(label));
+                from = guide + 1;
+            }
+            QVERIFY2(!hasInk(image, rect, from, columns.chevron, background), qPrintable(label));
             // The icon is in the shared column, and nothing is drawn between it and the name.
             QVERIFY2(
                 hasInk(image, rect, columns.icon, columns.icon + px(recipe.iconSize), background),
