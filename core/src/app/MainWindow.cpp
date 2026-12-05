@@ -399,11 +399,9 @@ void MainWindow::openFileTab(const QString& filePath, const bool preview) {
     }
 
     editor->applyColorScheme(theme_.colorScheme());
-    const int index =
-        replaced != nullptr
-            ? tabs_->insertTab(tabs_->indexOf(replaced) + 1, editor,
-                               editor->document().displayName())
-            : tabs_->addTab(editor, editor->document().displayName());
+    const int index = replaced != nullptr ? tabs_->insertTab(tabs_->indexOf(replaced) + 1, editor,
+                                                             editor->document().displayName())
+                                          : tabs_->addTab(editor, editor->document().displayName());
     configureTabCloseButton(index, editor);
     if (preview) {
         previewEditor_ = editor;

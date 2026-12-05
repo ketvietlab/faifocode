@@ -7,6 +7,7 @@
 #include <functional>
 
 class QFileSystemModel;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 namespace faifo {
@@ -74,6 +75,15 @@ class ExplorerPanel final : public QWidget {
     void openContainingFolder();
     void copySelectedPath();
     void copySelectedRelativePath();
+    // Copy, Cut and Paste put files on the system clipboard, so Finder can paste them too and
+    // files copied there paste here. A cut entry moves when pasted.
+    void copySelectedToClipboard(bool cut);
+    void pasteFromClipboard();
+    [[nodiscard]] bool canPaste() const;
+    bool handleClipboardKey(QKeyEvent* event);
+    // Moves or copies entries into a folder of the tree; moves report pathRenamed.
+    bool transferInto(const QStringList& paths, bool move, const QString& directory);
+    QFileSystemModel* createModel();
     void setShowHiddenFiles(bool show);
     void refresh();
     bool tryRevealPath(const QString& path);
@@ -87,6 +97,7 @@ class ExplorerPanel final : public QWidget {
     faifo::FileRow* rootRow_{nullptr};
     QString rootPath_;
     QString pendingReveal_;
+    QString cutPath_;
     bool rootPending_{false};
     bool showHiddenFiles_{false};
     std::function<int(const QString& path)> unsavedTabs_;

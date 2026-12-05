@@ -150,6 +150,9 @@ add_library(ketplus_workspace STATIC
     src/workspace/ExplorerPanel.cpp
     src/workspace/ExplorerPanelRows.cpp
     src/workspace/ExplorerPanelEntry.cpp
+    src/workspace/ExplorerPanelTransfer.cpp
+    src/workspace/FileTransfer.cpp
+    src/workspace/FileTransfer.h
     src/workspace/ExplorerPanel.h
     src/workspace/FuzzyMatcher.cpp
     src/workspace/FuzzyMatcher.h

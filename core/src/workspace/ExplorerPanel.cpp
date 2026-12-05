@@ -46,7 +46,7 @@ QDir::Filters explorerFilters(const bool showHiddenFiles) {
 } // namespace
 
 ExplorerPanel::ExplorerPanel(QWidget* parent)
-    : QWidget(parent), model_(new QFileSystemModel(this)), tree_(new QTreeView(this)),
+    : QWidget(parent), model_(createModel()), tree_(new QTreeView(this)),
       pages_(new QStackedWidget(this)), emptyPage_(new QWidget(this)),
       rootRow_(new faifo::FileRow({}, faifo::FileRow::Kind::Folder, 0, this)) {
     setProperty("kvRole", QStringLiteral("explorer"));
@@ -78,6 +78,12 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
     tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     tree_->setEditTriggers(QAbstractItemView::EditKeyPressed);
     tree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    // Dragging an entry onto a folder moves it there; holding Option (Ctrl elsewhere) copies.
+    // Files dropped from Finder are copied in.
+    tree_->setDragDropMode(QAbstractItemView::DragDrop);
+    tree_->setDefaultDropAction(Qt::MoveAction);
+    tree_->setDropIndicatorShown(true);
+    tree_->installEventFilter(this);
     for (int column = 1; column < model_->columnCount(); ++column) {
         tree_->hideColumn(column);
     }
@@ -266,6 +272,20 @@ void ExplorerPanel::showContextMenu(const QPoint& position) {
     connect(newFileAction, &QAction::triggered, this, [this] { createEntry(false); });
     auto* newFolderAction = menu.addAction(QStringLiteral("New Folder…"));
     connect(newFolderAction, &QAction::triggered, this, [this] { createEntry(true); });
+
+    menu.addSeparator();
+    if (index.isValid() && path != rootPath_) {
+        auto* cutAction = menu.addAction(QStringLiteral("Cut"));
+        cutAction->setShortcut(QKeySequence::Cut);
+        connect(cutAction, &QAction::triggered, this, [this] { copySelectedToClipboard(true); });
+        auto* copyAction = menu.addAction(QStringLiteral("Copy"));
+        copyAction->setShortcut(QKeySequence::Copy);
+        connect(copyAction, &QAction::triggered, this, [this] { copySelectedToClipboard(false); });
+    }
+    auto* pasteAction = menu.addAction(QStringLiteral("Paste"));
+    pasteAction->setShortcut(QKeySequence::Paste);
+    pasteAction->setEnabled(canPaste());
+    connect(pasteAction, &QAction::triggered, this, &ExplorerPanel::pasteFromClipboard);
 
     if (index.isValid() && path != rootPath_) {
         menu.addSeparator();
