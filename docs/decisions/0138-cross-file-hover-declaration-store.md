@@ -53,7 +53,37 @@ card's footer. Inferred types stay out of scope.
 
 ## Measurement
 
-MEASUREMENTS
+Release build on the macOS build machine (Apple silicon), with
+`ketplus_declaration_index_bench` on two worktrees of a private TypeScript monorepo
+on two commits a week apart: 7,605 and 7,728 TypeScript/JavaScript files (82.6 and
+80.2 MiB) that Git lists, without `node_modules`, `dist` and minified files.
+
+| Step | Files read | Parsed | Time | Store |
+| --- | --- | --- | --- | --- |
+| Every file of the first worktree, empty store | 7,605 | 7,541 | 2.8 s (read and hash 2.1 s, parse 0.64 s on all cores, write 48 ms) | 6.3 MiB |
+| Every file of the second worktree | 7,728 | 2,557 | 2.6 s | 8.5 MiB |
+| The first worktree again | 7,605 | 0 | 2.1 s (store lookups 0.003 ms a file) | 8.5 MiB |
+
+The store then held 10,098 modules (120 MiB of source) as 25,294 exports and
+5,675 re-exports: about 7% of the source size. A parse takes 0.42 ms at the
+median, 3.3 ms at the 95th percentile and 66-96 ms for the largest files.
+
+Hover lookups of 3,000 import bindings taken from the first worktree:
+
+| Store | Median | 95th percentile | 99th | Max |
+| --- | --- | --- | --- | --- |
+| Filled, first lookup in the process | 0.033 ms | 0.11 ms | 0.22 ms | 10.6 ms |
+| Empty: modules parsed on demand (919 parsed) | 0.035 ms | 1.0 ms | 3.4 ms | 15.7 ms |
+| Any, file seen before | 0.007 ms | 0.05 ms | 0.18 ms | 0.2 ms |
+
+Of the 3,000, 1,492 found their declaration, 371 named `node:` built-ins, and 17
+resolved to a module that does not export the name. 1,120 did not resolve: 895 name
+packages that were not installed in the copy measured, 193 are URL imports
+(`/…`) of browser code, and 32 relative imports point into build output. Of the
+imports that resolve, 97% find their declaration. On demand, the store held 920
+modules in 2.4 MiB after those lookups. The bench's own process peaked at 86 MiB
+while reading every file to collect the bindings; the index itself keeps no file
+contents.
 
 ## Consequences
 

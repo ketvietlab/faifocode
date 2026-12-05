@@ -97,9 +97,16 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   server. Resting the pointer on a name shows, from the live buffer, the declaration
   as written, its doc comment (JSDoc tags as Markdown) and its type annotation; a
   parameter shows `(parameter) name: type` and its `@param` text. Parameters and their
-  uses are coloured with the new `parameter` role. A name the file does not define
-  (an import's target, a library type, an inferred type) gets no card: project indexes
-  (SCIP) and `tsserver` were measured and set aside (ADR 0137). Not yet: other
+  uses are coloured with the new `parameter` role. An imported name (or `ns.member` of a
+  namespace import) shows the declaration and doc comment its module exports, with the
+  module's path (ADR 0138): the import is resolved as the compiler does (tsconfig
+  `paths`, workspace and installed packages) and the module's exports come from a
+  per-user SQLite store keyed by file content, filled as hovers need it. A lookup takes
+  0.03 ms at the median and 1 ms at the 95th percentile when it parses the module first;
+  every file of a 7,600-file worktree takes 6.3 MiB of store, a second worktree on
+  another commit 2.2 MiB more. Inferred types, `node:` built-ins and packages that are
+  not installed get no card; project indexes (SCIP) and `tsserver` were measured and set
+  aside (ADR 0137). Not yet: other
   languages, and the imported built-in schemes' own parameter colours (they fall back
   to `variable`). Measured on the macOS build machine, Release, for a 1 MiB file of
   8,685 functions: parse 120-133 ms, one-byte reparse 5-16 ms, hover lookup 0.3-0.5 ms,
