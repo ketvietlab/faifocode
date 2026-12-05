@@ -2,6 +2,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
 #include "FaifoChoice.h"
+#include "FaifoDialog.h"
 #include "FaifoSegmentedControl.h"
 #include "FaifoThemeCard.h"
 #include "FaifoToast.h"
@@ -735,8 +736,18 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
                 settingsPage->isVisible());
     QTRY_VERIFY(settingsPage->width() >= 320);
     QTRY_VERIFY(settingsPage->height() >= 240);
-    QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::Settings);
+    // Settings is a modal dialog over the window: what was on screen stays beneath it.
+    auto* modal = window.findChild<faifo::Dialog*>(QStringLiteral("settingsModal"));
+    QVERIFY(modal != nullptr);
+    QVERIFY(modal->isOpen());
+    QVERIFY(modal->card()->isAncestorOf(settingsPage));
+    QCOMPARE(modal->title(), QStringLiteral("Settings"));
+    QCOMPARE(modal->geometry(), window.rect());
+    QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
     QVERIFY(!window.statusBar()->isVisible());
+    // ⌘, again keeps the one already open.
+    settingsAction->trigger();
+    QCOMPARE(window.findChildren<faifo::Dialog*>(QStringLiteral("settingsModal")).size(), 1);
     auto* settingsNavigation =
         settingsPage->findChild<QListWidget*>(QStringLiteral("settingsWorkspaceNavigation"));
     QVERIFY(settingsNavigation != nullptr);
@@ -744,8 +755,12 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     // is missing and the ones after it move up by one; macOS and Linux keep it.
     const bool hasComputerUse = ketplus::computer_tools::isSupportedOnThisPlatform();
     const int afterComputer = hasComputerUse ? 0 : -1;
-    QCOMPARE(settingsNavigation->count(), 12 + afterComputer);
-    QCOMPARE(settingsNavigation->item(10 + afterComputer)->data(Qt::UserRole).toString(),
+    QCOMPARE(settingsNavigation->count(), 11 + afterComputer);
+    // Models are chosen in the composer's model picker; Settings has no page for them.
+    for (int row = 0; row < settingsNavigation->count(); ++row)
+        QVERIFY(settingsNavigation->item(row)->data(Qt::UserRole).toString() !=
+                QStringLiteral("agent-models"));
+    QCOMPARE(settingsNavigation->item(9 + afterComputer)->data(Qt::UserRole).toString(),
              QStringLiteral("storage"));
     auto* storageShortcut =
         activity->findChild<QAbstractButton*>(QStringLiteral("sidebarStorageSettings"));
@@ -753,31 +768,31 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     storageShortcut->click();
     QTRY_VERIFY(
         settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspaceStorage"))->isVisible());
-    QCOMPARE(settingsNavigation->item(11 + afterComputer)->data(Qt::UserRole).toString(),
+    QCOMPARE(settingsNavigation->item(10 + afterComputer)->data(Qt::UserRole).toString(),
              QStringLiteral("updates"));
-    // ADR 0114, open point 2: Teams follows Agent models, as in the mock.
-    QCOMPARE(settingsNavigation->item(4)->data(Qt::UserRole).toString(), QStringLiteral("teams"));
-    QCOMPARE(settingsNavigation->item(4)->text(), QStringLiteral("Teams"));
+    // Teams follows Account & devices.
+    QCOMPARE(settingsNavigation->item(3)->data(Qt::UserRole).toString(), QStringLiteral("teams"));
+    QCOMPARE(settingsNavigation->item(3)->text(), QStringLiteral("Teams"));
     // Runners follows Teams.
-    QCOMPARE(settingsNavigation->item(5)->data(Qt::UserRole).toString(), QStringLiteral("runners"));
-    QCOMPARE(settingsNavigation->item(5)->text(), QStringLiteral("Runners"));
-    QCOMPARE(settingsNavigation->item(6)->data(Qt::UserRole).toString(), QStringLiteral("browser"));
-    QCOMPARE(settingsNavigation->item(6)->text(), QStringLiteral("Browser"));
+    QCOMPARE(settingsNavigation->item(4)->data(Qt::UserRole).toString(), QStringLiteral("runners"));
+    QCOMPARE(settingsNavigation->item(4)->text(), QStringLiteral("Runners"));
+    QCOMPARE(settingsNavigation->item(5)->data(Qt::UserRole).toString(), QStringLiteral("browser"));
+    QCOMPARE(settingsNavigation->item(5)->text(), QStringLiteral("Browser"));
     auto* computerPage =
         settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspaceComputer"));
     if (hasComputerUse) {
-        QCOMPARE(settingsNavigation->item(7)->data(Qt::UserRole).toString(),
+        QCOMPARE(settingsNavigation->item(6)->data(Qt::UserRole).toString(),
                  QStringLiteral("computer"));
-        QCOMPARE(settingsNavigation->item(7)->text(), QStringLiteral("Computer use"));
+        QCOMPARE(settingsNavigation->item(6)->text(), QStringLiteral("Computer use"));
         QVERIFY(computerPage != nullptr);
     } else {
         QVERIFY(computerPage == nullptr);
     }
-    const int providersRow = 8 + afterComputer;
+    const int providersRow = 7 + afterComputer;
     QCOMPARE(settingsNavigation->item(providersRow)->data(Qt::UserRole).toString(),
              QStringLiteral("providers"));
     if (hasComputerUse) {
-        settingsNavigation->setCurrentRow(7);
+        settingsNavigation->setCurrentRow(6);
         QTRY_VERIFY(computerPage->isVisible());
     }
     auto* providersPage =
@@ -801,7 +816,8 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QVERIFY(darkTheme != nullptr);
     QVERIFY(settingsTitle != nullptr);
     QVERIFY(sectionTitle != nullptr);
-    QCOMPARE(settingsTitle->font().pixelSize(), 30);
+    // The dialog's header names Settings in place of the page's own heading.
+    QVERIFY(!settingsTitle->isVisible());
     QCOMPARE(sectionTitle->font().pixelSize(), 22);
     QVERIFY(settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspacePreview")) !=
             nullptr);
@@ -868,12 +884,47 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
              QStringLiteral("typography"));
     if (const auto capture = qEnvironmentVariable("KETPLUS_SETTINGS_REVIEW_CAPTURE");
         !capture.isEmpty()) {
-        QCoreApplication::processEvents();
+        window.resize(1440, 900);
+        // A change's toast would cover the page.
+        const auto hideToasts = [&window] {
+            for (auto* toast : window.findChildren<faifo::Toast*>())
+                toast->hide();
+            QCoreApplication::processEvents();
+        };
+        hideToasts();
         QVERIFY(window.grab().save(capture + ".light.png"));
         darkTheme->click();
-        QCoreApplication::processEvents();
+        hideToasts();
         QVERIFY(window.grab().save(capture + ".dark.png"));
+        lightTheme->click();
     }
+
+    // Escape, the close button and a click outside the card each close it, back to the
+    // Agent Workspace it covered.
+    // From the control that has focus (the window may not be active offscreen).
+    QWidget* focused = QApplication::focusWidget();
+    QTest::keyClick(focused != nullptr && modal->isAncestorOf(focused) ? focused : modal,
+                    Qt::Key_Escape);
+    QTRY_VERIFY(window.findChild<ketplus::SettingsWorkspacePage*>() == nullptr);
+    QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
+    settingsAction->trigger();
+    QTRY_VERIFY((modal = window.findChild<faifo::Dialog*>(QStringLiteral("settingsModal"))) !=
+                    nullptr &&
+                modal->isOpen());
+    auto* close = modal->card()->findChild<QAbstractButton*>();
+    for (auto* button : modal->card()->findChildren<QAbstractButton*>())
+        if (button->accessibleName() == QStringLiteral("Close"))
+            close = button;
+    QVERIFY(close != nullptr && close->accessibleName() == QStringLiteral("Close"));
+    close->click();
+    QTRY_VERIFY(window.findChild<ketplus::SettingsWorkspacePage*>() == nullptr);
+    settingsAction->trigger();
+    QTRY_VERIFY((modal = window.findChild<faifo::Dialog*>(QStringLiteral("settingsModal"))) !=
+                    nullptr &&
+                modal->isOpen());
+    QTest::mouseClick(modal, Qt::LeftButton, {}, QPoint(2, 2));
+    QTRY_VERIFY(window.findChild<ketplus::SettingsWorkspacePage*>() == nullptr);
+    QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
 }
 
 // Changes apply one at a time, so a field taken back to the value it had when Settings
@@ -1011,10 +1062,10 @@ void MainWindowSettingsTest::hiddenStatusMessagesShowAsToasts() {
         return texts;
     };
 
-    // In Settings, as in the Agent Workspace, the status bar is hidden, so its message shows
-    // as a toast.
+    // Settings covers the status bar, so its message shows as a toast, as in the Agent
+    // Workspace.
     window.findChild<QAction*>(QStringLiteral("productSettingsAction"))->trigger();
-    QTRY_VERIFY(!window.statusBar()->isVisible());
+    QTRY_VERIFY(window.findChild<faifo::Dialog*>(QStringLiteral("settingsModal")) != nullptr);
     // The idle text is not an event.
     window.statusBar()->showMessage(QStringLiteral("Ready"));
     QVERIFY(!toasts().contains(QStringLiteral("Ready")));
@@ -1028,7 +1079,9 @@ void MainWindowSettingsTest::hiddenStatusMessagesShowAsToasts() {
         QVERIFY(window.grab().save(QDir(dir).filePath(QStringLiteral("toast.png"))));
     }
 
-    // With the status bar on screen, the message stays there.
+    // With the status bar on screen and nothing over it, the message stays there.
+    window.findChild<faifo::Dialog*>(QStringLiteral("settingsModal"))->reject();
+    QTRY_VERIFY(window.findChild<faifo::Dialog*>(QStringLiteral("settingsModal")) == nullptr);
     window.statusBar()->show();
     window.statusBar()->showMessage(QStringLiteral("Replaced 3 matches"), 2000);
     QVERIFY(!toasts().contains(QStringLiteral("Replaced 3 matches")));

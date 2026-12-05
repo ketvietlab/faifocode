@@ -118,7 +118,7 @@ class SettingsTeamsPageTest final : public QObject {
         QVERIFY(!page.budgetField()->isInvalid());
     }
 
-    // In Settings after Agent models, in both themes, inside the window; with a refusal too.
+    // In Settings after Account & devices, in both themes, inside the window; with a refusal too.
     // KETPLUS_TEAM_BUDGET_CAPTURE (a folder) saves them beside the mock's.
     void theSectionFitsInBothThemes_data() {
         QTest::addColumn<bool>("dark");

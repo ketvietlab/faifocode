@@ -326,11 +326,6 @@ void AgentWorkspaceView::focusPrompt() {
     }
 }
 
-void AgentWorkspaceView::openModelPicker() {
-    if (view_->rootObject() != nullptr)
-        QMetaObject::invokeMethod(view_->rootObject(), "openModelPicker");
-}
-
 void AgentWorkspaceView::setAgentAvailable(const bool available) {
     if (agentAvailable_ == available) {
         return;

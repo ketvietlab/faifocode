@@ -219,7 +219,9 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     connect(statusBar(), &QStatusBar::messageChanged, this, [this](const QString& message) {
         // "Ready" is the status bar's idle text, not something that happened: opening the
         // app in the Agent Workspace showed it as a toast.
-        if (!message.isEmpty() && !statusBar()->isVisible() && message != QStringLiteral("Ready"))
+        // Settings covers the status bar.
+        if (!message.isEmpty() && (!statusBar()->isVisible() || settingsWorkspaceMode_) &&
+            message != QStringLiteral("Ready"))
             // Neutral: a status message may be a failure, never shown as a success.
             faifo::Toast::showMessage(this, message, faifo::ToastTone::Neutral);
     });
@@ -456,7 +458,8 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::openFile(const QString& filePath) {
-    if (atlasWorkspaceMode_ || settingsWorkspaceMode_)
+    setSettingsWorkspaceVisible(false);
+    if (atlasWorkspaceMode_)
         setExplorerVisible(true);
     if (showAgentFile(filePath))
         return;

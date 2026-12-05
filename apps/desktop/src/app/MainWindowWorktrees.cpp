@@ -41,16 +41,7 @@ void MainWindow::hideUtilityWorkspaces() {
         teamPage_->deleteLater();
         teamPage_.clear();
     }
-    if (settingsWorkspace_ != nullptr) {
-        auto* page = settingsWorkspace_;
-        settingsWorkspace_ = nullptr;
-        settingsDialog_ = nullptr;
-        page->hide();
-        page->deleteLater();
-    }
-    if (settingsWorkspaceMode_)
-        theme_.cancelPreview();
-    settingsWorkspaceMode_ = false;
+    setSettingsWorkspaceVisible(false);
 }
 
 QString MainWindow::worktreeRemovalBlocker(const QString& target) const {
