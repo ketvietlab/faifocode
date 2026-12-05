@@ -69,7 +69,9 @@ Qt application shell
   edit, as typed, and never asks where to save an untitled one. With hot exit on (the
   default), closing writes every tab with unsaved changes, untitled ones too, to a
   `backups` folder under the application data location instead of asking, and the next
-  launch reopens them with those changes, also when it was given files to open.
+  launch reopens them with those changes, also when it was given files to open. A quit
+  deletes only the backup files the last saved session lists, so another process with
+  its own settings never removes them.
 - The gutter's change bars compare the buffer with the file's staged copy, which
   `GitService::requestBaseContent` reads with `git show :<path>`; a new file counts as
   all added, an ignored one or one outside the repository has none. The comparison

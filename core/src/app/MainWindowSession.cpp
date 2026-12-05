@@ -9,6 +9,7 @@
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTimer>
+#include <QUuid>
 
 namespace ketplus {
 namespace {
@@ -32,24 +33,38 @@ QString backupDirectory() {
 } // namespace
 
 std::optional<MainWindow::Backups> MainWindow::writeBackups() const {
-    QDir directory(backupDirectory());
-    // The last session's backups were read when it was restored; these replace them.
-    if (directory.exists() && !directory.removeRecursively())
-        return std::nullopt;
+    const QDir directory(backupDirectory());
+    // The last session's backups were read when it was restored; these replace them. Only
+    // the files that session lists go: another window, or a capture run with its own
+    // settings, keeps what it wrote.
+    removeSessionBackups();
     Backups backups;
     for (int index = 0; index < tabs_->count(); ++index) {
         const auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index));
         if (editor == nullptr || !editor->document().isModified())
             continue;
-        if (!QDir().mkpath(directory.path()))
-            return std::nullopt;
-        const QString name = QStringLiteral("%1.txt").arg(backups.size() + 1);
+        const QString name =
+            QStringLiteral("%1.txt").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
         QSaveFile file(directory.filePath(name));
-        if (!file.open(QIODevice::WriteOnly) || file.write(editor->text()) < 0 || !file.commit())
+        if (!QDir().mkpath(directory.path()) || !file.open(QIODevice::WriteOnly) ||
+            file.write(editor->text()) < 0 || !file.commit()) {
+            for (const QString& written : std::as_const(backups))
+                QFile::remove(directory.filePath(written));
             return std::nullopt;
+        }
         backups.insert(editor, name);
     }
     return backups;
+}
+
+void MainWindow::removeSessionBackups() const {
+    const QDir directory(backupDirectory());
+    for (const QVariant& tab : QSettings().value(sessionTabsKey).toList()) {
+        const QString name = tab.toMap().value(tabBackupKey).toString();
+        // Only a bare file name this window wrote, never a path that leaves the folder.
+        if (!name.isEmpty() && QFileInfo(name).fileName() == name)
+            QFile::remove(directory.filePath(name));
+    }
 }
 
 void MainWindow::saveSession(const Backups& backups) const {
@@ -74,12 +89,12 @@ void MainWindow::saveSession(const Backups& backups) const {
             tab.insert(tabBackupKey, backup);
         tabs.append(tab);
     }
+    if (backups.isEmpty())
+        removeSessionBackups();
     QSettings settings;
     settings.setValue(sessionWorkspaceKey, workspaceRoot_);
     settings.setValue(sessionTabsKey, tabs);
     settings.setValue(sessionActiveKey, activeIndex);
-    if (backups.isEmpty())
-        QDir(backupDirectory()).removeRecursively();
 }
 
 bool MainWindow::restoreSession(const bool unsavedOnly) {
@@ -102,7 +117,7 @@ bool MainWindow::restoreSession(const bool unsavedOnly) {
         if (unsavedOnly && backupName.isEmpty())
             continue;
         std::optional<QByteArray> backup;
-        if (!backupName.isEmpty()) {
+        if (!backupName.isEmpty() && QFileInfo(backupName).fileName() == backupName) {
             QFile file(backups.filePath(backupName));
             if (file.open(QIODevice::ReadOnly))
                 backup = file.readAll();

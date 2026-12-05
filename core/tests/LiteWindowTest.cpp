@@ -938,6 +938,13 @@ class LiteWindowTest final : public QObject {
             QVERIFY(untitled != nullptr && untitled->document().isUntitled());
             QCOMPARE(untitled->text(), QByteArray("scratch"));
             QCOMPARE(tabs->currentWidget(), untitled);
+
+            // Quitting again replaces the backups it was restored from.
+            QVERIFY(window.close());
+            const QDir backups(
+                QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+                    .filePath(QStringLiteral("backups")));
+            QCOMPARE(backups.entryList(QDir::Files).size(), 2);
         }
         QSettings().remove(QStringLiteral("session"));
         QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).removeRecursively();

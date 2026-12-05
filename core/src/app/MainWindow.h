@@ -112,7 +112,10 @@ class MainWindow final : public QMainWindow {
     // Writes every tab with unsaved changes to the backup folder; nothing when one cannot be
     // written, so quitting asks about them instead.
     [[nodiscard]] std::optional<Backups> writeBackups() const;
+    // Deletes the backup files the last saved session lists.
+    void removeSessionBackups() const;
     void saveSession(const Backups& backups = {}) const;
+
     // Auto Save: a moment after the last edit, saves every titled tab with changes.
     void scheduleAutoSave();
     void autoSaveDocuments();

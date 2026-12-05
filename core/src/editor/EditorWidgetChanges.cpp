@@ -81,6 +81,7 @@ void EditorWidget::defineChangeMarkerColours(const ThemePalette& palette) {
     constexpr int height = 8;
     send(message(Scintilla::Message::RGBAImageSetWidth), width);
     send(message(Scintilla::Message::RGBAImageSetHeight), height);
+    send(message(Scintilla::Message::RGBAImageSetScale), 100);
     const QByteArray pixels = deletedPixels(palette.danger, width, height);
     send(message(Scintilla::Message::MarkerDefineRGBAImage), deletedMarker,
          reinterpret_cast<sptr_t>(pixels.constData()));
