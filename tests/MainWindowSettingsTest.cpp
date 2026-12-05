@@ -895,7 +895,10 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
 
     // Escape, the close button and a click outside the card each close it, back to the
     // Agent Workspace it covered.
-    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
+    // From the control that has focus (the window may not be active offscreen).
+    QWidget* focused = QApplication::focusWidget();
+    QTest::keyClick(focused != nullptr && modal->isAncestorOf(focused) ? focused : modal,
+                    Qt::Key_Escape);
     QTRY_VERIFY(window.findChild<ketplus::SettingsWorkspacePage*>() == nullptr);
     QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
     settingsAction->trigger();
