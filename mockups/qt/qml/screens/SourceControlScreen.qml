@@ -84,6 +84,9 @@ Item {
                 text: modelData.name
                 folder: modelData.folder
                 depth: modelData.depth
+                // As the app's explorer: a file keeps the folder's chevron slot free, so its icon
+                // and name line up with the folders beside it.
+                leftPadding: indent + (folder ? 0 : recipe.chevronSize + recipe.folderSpacing)
                 status: modelData.folder ? "" : modelData.status
                 checked: modelData.folder && modelData.open
                 active: !modelData.folder && screen.selected === modelData.name

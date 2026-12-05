@@ -74,6 +74,9 @@ Rectangle {
                         // The worktree's name has no icons, so its entries start under it.
                         iconsVisible: !modelData.root
                         depth: Math.max(0, modelData.depth - 1)
+                        // As the app's explorer: a file keeps the folder's chevron slot free, so its icon
+                        // and name line up with the folders beside it.
+                        leftPadding: indent + (folder ? 0 : recipe.chevronSize + recipe.folderSpacing)
                         status: modelData.status || ""
                         checked: pane.openFolders.includes(modelData.name)
                         active: !modelData.folder && pane.current === modelData.name
