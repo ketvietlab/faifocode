@@ -139,6 +139,14 @@ void ExplorerPanelTest::filesAndFoldersShareTheIconAndNameColumns() {
         QVERIFY(root != nullptr && !root->iconsVisible());
         QCOMPARE(ketplus::tree_rows::explorerColumns(recipe, 0, px).chevron,
                  qRound(root->indent()));
+        // Every depth steps by the same amount, and a folder's entries start under its icon.
+        for (int depth = 0; depth < 3; ++depth) {
+            const auto here = ketplus::tree_rows::explorerColumns(recipe, depth, px);
+            const auto next = ketplus::tree_rows::explorerColumns(recipe, depth + 1, px);
+            const auto after = ketplus::tree_rows::explorerColumns(recipe, depth + 2, px);
+            QVERIFY(qAbs((next.chevron - here.chevron) - (after.chevron - next.chevron)) <= 1);
+            QVERIFY(qAbs(next.chevron - here.icon) <= 1);
+        }
         for (const auto& row : rows) {
             QTRY_VERIFY_WITH_TIMEOUT(!rowOf(row.name).second.isEmpty(), 3000);
             const QRect rect = rowOf(row.name).second;
