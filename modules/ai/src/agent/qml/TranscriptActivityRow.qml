@@ -412,6 +412,15 @@ Column {
                 selectedTextColor: FaifoTheme.t.actionPrimaryInk
                 font.family: agentHost.monoFontFamily
                 font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                // The command reads as shell: words, strings, flags and comments in the scheme's colours.
+                function formatCommand() { if (root.host && root.host.formatCommandDocument) root.host.formatCommandDocument(textDocument, text) }
+                onTextChanged: formatCommand()
+                Component.onCompleted: formatCommand()
+                Connections {
+                    target: root.host
+                    ignoreUnknownSignals: true
+                    function onDocumentStyleChanged() { commandInputText.formatCommand() }
+                }
                 Keys.onShortcutOverride: event => event.accepted = (event.matches(StandardKey.Copy) && selectedText.length > 0) || event.matches(StandardKey.SelectAll)
                 // Export the exact selection; Qt rich fragments can prepend a list paragraph.
                 Keys.onPressed: event => {
@@ -452,7 +461,17 @@ Column {
         }
 
         TextEdit {
+            id: activityDetailText
             objectName: "transcriptActivityDetailText"
+            // A search or read run through the shell keeps its command first: colour it as shell.
+            function formatCommand() { if (root.host && root.host.formatCommandDocument) root.host.formatCommandDocument(textDocument, root.subtype === "command" ? "" : root.command) }
+            onTextChanged: formatCommand()
+            Component.onCompleted: formatCommand()
+            Connections {
+                target: root.host
+                ignoreUnknownSignals: true
+                function onDocumentStyleChanged() { activityDetailText.formatCommand() }
+            }
             // Claim Copy and Select All before the Edit menu can: a read-only TextEdit does not,
             // so macOS fired the menu item and the selected text never reached the clipboard.
             Keys.onShortcutOverride: event => event.accepted = (event.matches(StandardKey.Copy) && selectedText.length > 0) || event.matches(StandardKey.SelectAll)

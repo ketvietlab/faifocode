@@ -13,8 +13,12 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QPainter>
+#include <QQuickTextDocument>
 #include <QQuickView>
 #include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QTextLayout>
 #include <QtTest>
 
 using namespace agent_workspace_test;
@@ -905,6 +909,21 @@ void AgentWorkspaceViewTest::transcriptRendererInteractionMatrix() {
     auto* showMore = findVisualItem(row, "transcriptCommandShowMore");
     QVERIFY(input && showMore);
     QCOMPARE(input->property("text").toString(), exactCommand);
+    // The command reads as shell: its line is marked so, and the highlighter colours its parts.
+    {
+        auto* quickDocument = input->property("textDocument").value<QQuickTextDocument*>();
+        QVERIFY(quickDocument && quickDocument->textDocument());
+        const QTextBlock block = quickDocument->textDocument()->firstBlock();
+        QCOMPARE(block.blockFormat().property(QTextFormat::BlockCodeLanguage).toString(),
+                 QStringLiteral("shell"));
+        QTRY_VERIFY(!block.layout()->formats().isEmpty());
+        // Without a command (a command row's details), nothing is marked as shell.
+        auto* detailsDocument = details->property("textDocument").value<QQuickTextDocument*>();
+        QVERIFY(detailsDocument && detailsDocument->textDocument());
+        for (auto line = detailsDocument->textDocument()->begin(); line.isValid();
+             line = line.next())
+            QVERIFY(!line.blockFormat().hasProperty(QTextFormat::BlockCodeLanguage));
+    }
     QVERIFY(showMore->isVisible());
     const qreal collapsedHeight = input->height();
     const qreal inputTop = input->mapToScene({}).y();
