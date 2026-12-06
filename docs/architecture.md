@@ -347,6 +347,18 @@ history, same-ID replacement, MCP rotation and process exit with one authorized
 Auto turn. Its implementation enables managed mutations; each actual turn still
 requires successful history restoration and the exact new transport epoch ACK.
 
+On macOS and Linux, the desktop app and the daemon extend their own `PATH` at
+startup (`tool_locations::addToolDirectoriesToPath`, `modules/tools`): a process
+started from the Finder or a desktop launcher gets only the system directories,
+while users install provider CLIs with Homebrew or npm under a Node version
+manager. Missing directories are appended after the inherited ones: the default
+version's global bin of nvm (following `alias/default`) and fnm, Volta's bin and
+npm's `prefix` from `~/.npmrc`, then `~/.local/bin`, `/opt/homebrew/bin` and
+`/usr/local/bin`, then every other installed nvm or fnm version, newest first.
+Each provider's lookup therefore finds a CLI where a terminal would, and an npm
+CLI's `#!/usr/bin/env node` finds the default version's `node`. The daemon the
+desktop starts inherits that `PATH`.
+
 A Cursor adapter can run beside Codex and Claude when the user-installed
 Cursor CLI is available. Discovery uses `PATH`, `KETPLUS_CURSOR_AGENT`,
 Unix `~/.local/bin/agent`, and on native Windows
