@@ -160,6 +160,27 @@ class SchemeConsumerTest final : public QObject {
             QCOMPARE(state(), legacy);
         }
     }
+    // An opaque scheme line highlight must not cover the code on the caret's line: the caret line
+    // is drawn under the text, its colour blended onto the editor background.
+    void caretLineStaysUnderTheText() {
+        EditorWidget editor;
+        editor.configureLexerForPath(QStringLiteral("file.cpp"));
+        auto scheme = builtinColorScheme(SchemeKind::Dark);
+        scheme.editor[QStringLiteral("bg")] = QColor(0x12, 0x13, 0x14);
+        scheme.editor[QStringLiteral("lineHighlight")] = QColor(0x24, 0x25, 0x26);
+        editor.applyColorScheme(scheme);
+        QCOMPARE(editor.send(message(Scintilla::Message::GetCaretLineBackAlpha)),
+                 sptr_t(SC_ALPHA_NOALPHA));
+        QCOMPARE(editor.send(message(Scintilla::Message::GetCaretLineBack)),
+                 sptr_t(0x24 | (0x25 << 8) | (0x26 << 16)));
+        // A translucent highlight is blended onto the background.
+        scheme.editor[QStringLiteral("lineHighlight")] = QColor(0xff, 0xff, 0xff, 0);
+        editor.applyColorScheme(scheme);
+        QCOMPARE(editor.send(message(Scintilla::Message::GetCaretLineBackAlpha)),
+                 sptr_t(SC_ALPHA_NOALPHA));
+        QCOMPARE(editor.send(message(Scintilla::Message::GetCaretLineBack)),
+                 sptr_t(0x12 | (0x13 << 8) | (0x14 << 16)));
+    }
     void typescriptDeclarationsUseTheirOwnRole() {
         EditorWidget editor;
         editor.replaceAllText(QByteArrayLiteral("const forms: Record<string, number> = {};\n"
