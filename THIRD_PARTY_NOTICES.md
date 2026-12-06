@@ -12,7 +12,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | KetPlus CM | `cm-v0.3.6` — https://github.com/ketvietlab/ketplus/tree/cm-v0.3.6 | `KetPlus-CM-MPL-2.0.txt` |
 | Qt | 6.11 or later | Generated from the exact deployed Qt build before release |
 | AppImage type2 runtime (Linux engineering packages) | `fedfad51acc2860b2916a1eef32ba4a500ff31ef` — https://github.com/AppImage/type2-runtime | `AppImage-runtime.txt`; lists static dependencies; their corresponding source/relink obligations remain a publication gate |
-| KetPlus Syntax | `b91445b3a90695af0a6ff4dd341e07cac87a21c6` — https://github.com/ketvietlab/ketplus-syntax/tree/b91445b3a90695af0a6ff4dd341e07cac87a21c6 | `KetPlus-Syntax-MPL-2.0.txt` |
+| KetPlus Syntax | `2a189e6ee279aafa7d1cd2567b00566c8f6ff279` — https://github.com/ketvietlab/ketplus-syntax/tree/2a189e6ee279aafa7d1cd2567b00566c8f6ff279 | `KetPlus-Syntax-MPL-2.0.txt` |
 | tree-sitter (in KetPlus Syntax) | v0.27.2 — https://github.com/tree-sitter/tree-sitter | `tree-sitter-MIT.txt` |
 | tree-sitter-typescript (in KetPlus Syntax) | v0.23.2 — https://github.com/tree-sitter/tree-sitter-typescript | `tree-sitter-typescript-MIT.txt` |
 | tree-sitter-javascript (in KetPlus Syntax) | v0.25.0 — https://github.com/tree-sitter/tree-sitter-javascript | `tree-sitter-javascript-MIT.txt` |

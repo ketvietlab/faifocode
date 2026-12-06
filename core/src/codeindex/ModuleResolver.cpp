@@ -232,6 +232,23 @@ std::optional<QString> ModuleResolver::resolveFile(const QString& base) {
     const QFileInfo info(clean);
     if (info.isFile() && isSourceFile(clean))
         return clean;
+    // A package built with `rewriteRelativeImportExtensions` (or `allowImportingTsExtensions`)
+    // ships `.d.ts` files whose specifiers still name `./fn.ts`; the compiler reads `./fn.d.ts`.
+    for (const auto& [source, declarations] :
+         {std::pair<QString, QStringList>{QStringLiteral(".ts"),
+                                          {QStringLiteral(".d.ts"), QStringLiteral(".js")}},
+          {QStringLiteral(".tsx"),
+           {QStringLiteral(".d.ts"), QStringLiteral(".jsx"), QStringLiteral(".js")}},
+          {QStringLiteral(".mts"), {QStringLiteral(".d.mts"), QStringLiteral(".mjs")}},
+          {QStringLiteral(".cts"), {QStringLiteral(".d.cts"), QStringLiteral(".cjs")}}}) {
+        if (!clean.endsWith(source) || clean.endsWith(QStringLiteral(".d") + source))
+            continue;
+        const QString stem = clean.left(clean.size() - source.size());
+        for (const QString& declaration : declarations) {
+            if (isFile(stem + declaration))
+                return stem + declaration;
+        }
+    }
     for (const QString& extension : sourceExtensions()) {
         if (isFile(clean + extension))
             return clean + extension;
