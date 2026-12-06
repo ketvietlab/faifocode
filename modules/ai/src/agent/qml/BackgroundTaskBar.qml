@@ -110,7 +110,7 @@ Rectangle {
             return "Starting…";
         if (!live(task)) {
             // As the mock words a finished task: what it reported, else how long it took.
-            const reported = task.reason === "worker_restart" ? "KetPlus restarted while it ran" : task.reason === "session_closed" ? "Ended with its conversation" : task.error || task.result || "";
+            const reported = task.reason === "worker_restart" ? "FaifoCode restarted while it ran" : task.reason === "session_closed" ? "Ended with its conversation" : task.error || task.result || "";
             if (reported.length > 0)
                 return reported;
             const duration = elapsed(task);

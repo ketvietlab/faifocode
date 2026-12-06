@@ -149,7 +149,7 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
                     {"minimum", "0.142.1"},
                     {"newest_tested", "0.154.0"},
                     {"update_command", "npm install -g @openai/codex@latest"},
-                    {"message", "Codex CLI 0.120.0 is older than the oldest version KetPlus "
+                    {"message", "Codex CLI 0.120.0 is older than the oldest version FaifoCode "
                                 "supports (0.142.1)."}},
         QJsonObject{{"provider", "claude"},
                     {"name", "Claude Agent SDK"},
@@ -1121,13 +1121,13 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
     userMenuCheck->trigger();
     QCOMPARE(updater.checks_, 2);
 
-    // A scheduled check found an update while KetPlus was not in focus.
+    // A scheduled check found an update while FaifoCode was not in focus.
     auto* reminder = window.findChild<QAbstractButton*>(QStringLiteral("productUpdateReadyButton"));
     QVERIFY(reminder != nullptr);
     QVERIFY(reminder->isHidden());
     updater.remind(QStringLiteral("0.1.18"));
     QVERIFY(!reminder->isHidden());
-    QVERIFY(reminder->accessibleDescription().contains(QStringLiteral("ketPlus Pro 0.1.18")));
+    QVERIFY(reminder->accessibleDescription().contains(QStringLiteral("FaifoCode Pro 0.1.18")));
     QVERIFY(reminder->accessibleDescription().contains(QStringLiteral("Review and install")));
     // Downloaded, it reads as the mock's "Restart to install".
     updater.remind(QStringLiteral("0.1.18"), true);
@@ -1176,10 +1176,10 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
         return texts.join(QLatin1Char('\n'));
     };
     const auto badge = [card] { return card->findChild<faifo::Badge*>()->text(); };
-    QCOMPARE(status->text(), QStringLiteral("ketPlus checks for updates every day and installs "
+    QCOMPARE(status->text(), QStringLiteral("FaifoCode checks for updates every day and installs "
                                             "them when you restart."));
     QVERIFY(card->isVisible());
-    QVERIFY(cardText().contains(QStringLiteral("ketPlus has not checked for updates yet.")));
+    QVERIFY(cardText().contains(QStringLiteral("FaifoCode has not checked for updates yet.")));
     QCOMPARE(badge(), QStringLiteral("Installed"));
     QVERIFY(!restart->isVisible());
     QCOMPARE(checkNow->text(), QStringLiteral("Check for updates"));
@@ -1213,7 +1213,7 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
     QVERIFY(!checkNow->isEnabled());
     updater.remind(QStringLiteral("0.1.18"));
     QCOMPARE(badge(), QStringLiteral("Available"));
-    QVERIFY(cardText().contains(QStringLiteral("ketPlus Pro 0.1.18")));
+    QVERIFY(cardText().contains(QStringLiteral("FaifoCode Pro 0.1.18")));
     QVERIFY(!restart->isVisible());
     updater.setCanCheck(true);
     updater.remind(QStringLiteral("0.1.18"), true);
@@ -1224,7 +1224,7 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
     QCOMPARE(updater.checks_, 5); // Sparkle's prompt installs and relaunches
     later->click();
     QVERIFY(!restart->isVisible());
-    QVERIFY(cardText().contains(QStringLiteral("installs the next time ketPlus restarts")));
+    QVERIFY(cardText().contains(QStringLiteral("installs the next time FaifoCode restarts")));
     updater.remind({});
     updater.lastCheck_ = QDateTime::currentDateTime();
     updater.setCanCheck(true);

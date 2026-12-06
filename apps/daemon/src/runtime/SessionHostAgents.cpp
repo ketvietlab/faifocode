@@ -193,7 +193,7 @@ QString SessionHost::startReviewerConversation(const Session& working, const QSt
         journal_->conversationNumber(working.stored.id, working.stored.generation);
     const QString prompt =
         QStringLiteral(
-            "KetPlus made this conversation the reviewer of #%1 \"%2\" in %3. After each "
+            "FaifoCode made this conversation the reviewer of #%1 \"%2\" in %3. After each "
             "turn it finishes, you will receive that turn's changes to review. Reviews "
             "are read-only: you cannot edit files, run commands that change anything, "
             "push, merge or approve. Reply \"Ready.\" now.")

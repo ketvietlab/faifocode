@@ -228,7 +228,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QDateTime lastTurnEnded;
         qint64 contextTokens{-1};
         bool threadActivityRestored{false};
-        // Set when the running turn called a KetPlus browser tool; its end closes the sessions.
+        // Set when the running turn called a FaifoCode browser tool; its end closes the sessions.
         bool browserUsedThisTurn{false};
         // Last `provider.runtime` warning journaled for this session in this daemon.
         QString noticedRuntime;
@@ -631,7 +631,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void beginAcpTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
                       const QJsonObject& options);
     void handleProviderNotification(const QString& method, const QJsonObject& params);
-    // ADR 0015 §5: false when a Codex notification must not be handled. Methods KetPlus does
+    // ADR 0015 §5: false when a Codex notification must not be handled. Methods FaifoCode does
     // not act on are counted; known ones missing a required field journal
     // `provider.protocol_error` instead of being read as empty values.
     [[nodiscard]] bool acceptProviderNotification(Session* session, const QString& method,
@@ -650,7 +650,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void routeProviderResponse(const QJsonValue& requestId, const QJsonObject& result);
     void routeProviderError(const QJsonValue& requestId, const QString& code,
                             const QString& message);
-    // Answers a provider request KetPlus cannot handle with a refusal and journals
+    // Answers a provider request FaifoCode cannot handle with a refusal and journals
     // `provider.request_declined` so the transcript explains the refusal.
     void declineProviderRequest(Session& session, const QJsonValue& requestId,
                                 const QString& method, const QString& reason,

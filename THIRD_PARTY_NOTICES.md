@@ -1,10 +1,10 @@
 # Third-party notices
 
-KetPlus Desktop includes, links, or derives assets from the components below.
+FaifoCode Desktop includes, links, or derives assets from the components below.
 Their complete source-distribution license texts are stored in
 `third_party/licenses` and must accompany binary distributions.
 
-The ketPlus names, mark and lockups are trademarks, all rights reserved, and are
+The FaifoCode names, mark and lockups are trademarks, all rights reserved, and are
 not covered by any licence listed here; see `TRADEMARKS.md` at the repository root.
 
 | Component | Version | License file |
@@ -23,7 +23,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | FaifoQt | `a9f7701630edf349f9b93780aca8b942b5be3069` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
 | Faifo Design tokens (in FaifoQt) | 0.4.0 — https://github.com/ketvietlab/faifo-design | `Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
-| KetPlus Terminal app icon (`core/assets/brand/ketplus-terminal.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `Porto-Faifo-OFL-1.1.txt` (licence text) |
+| FaifoTerm app icon (`core/assets/brand/ketplus-terminal.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `Porto-Faifo-OFL-1.1.txt` (licence text) |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
 | Sparkle (macOS builds with in-app updates) | 2.10.0 — https://github.com/sparkle-project/Sparkle/releases/tag/2.10.0 | `Sparkle-MIT.txt` |
 
@@ -46,7 +46,7 @@ Qt and Qt third-party notices generated from each exact platform build.
 
 ## Bundled color schemes
 
-Palette data is converted to the KetPlus format; source JSON/XML and rendering
+Palette data is converted to the FaifoCode format; source JSON/XML and rendering
 semantics are approximated by the importers. No extension/plugin code is shipped
 or executed. Original attribution and permission notices are preserved below.
 

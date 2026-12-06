@@ -71,7 +71,7 @@ class GitService final : public QObject {
     quint64 refreshGeneration_{0};
     // Only the newest diff request is answered; an older reply would replace it.
     quint64 diffGeneration_{0};
-    // Git commands run outside KetPlus (terminal, agents) change the index, HEAD and reflog
+    // Git commands run outside FaifoCode (terminal, agents) change the index, HEAD and reflog
     // in the repository's git dir; watching it keeps Source Control current.
     QString gitDirectory_;
     QFileSystemWatcher gitStateWatcher_;

@@ -218,7 +218,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
             [&](const QString&, const QJsonObject&, auto reply) { pending = std::move(reply); });
         page->show();
         QTRY_VERIFY(bool(pending));
-        pending({}, "Connect to an updated local KetPlus daemon.");
+        pending({}, "Connect to an updated local FaifoCode daemon.");
         QVERIFY(!page->findChild<QAbstractButton*>("claudeCredentialsSave")->isEnabled());
         QVERIFY(page->findChild<QAbstractButton*>("claudeCredentialsRefresh")->isEnabled());
         page->refresh();
@@ -255,7 +255,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         for (auto* label : page.findChildren<QLabel*>())
             help = help ||
                    label->text() ==
-                       QStringLiteral("KetPlus uses Porto Faifo Sans throughout the interface.");
+                       QStringLiteral("FaifoCode uses Porto Faifo Sans throughout the interface.");
         QVERIFY(help);
     }
     // Account & devices names the account the daemon reports (ADR 0109) and leaves signing
@@ -290,7 +290,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         pending({{"configured", true},
                  {"account", QJsonObject{{"display_name", "Minh Tran"}, {"username", "minh"}}}});
         QCOMPARE(role("name")->text(), QStringLiteral("Minh Tran"));
-        QCOMPARE(role("meta")->text(), QStringLiteral("minh · ketPlus Pro"));
+        QCOMPARE(role("meta")->text(), QStringLiteral("minh · FaifoCode Pro"));
         QCOMPARE(account->findChild<faifo::Avatar*>()->initials(), QStringLiteral("MT"));
         QVERIFY(signOut->isVisible());
         QCOMPARE(manage->text(), QStringLiteral("Manage connections"));

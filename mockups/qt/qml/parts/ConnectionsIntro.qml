@@ -184,7 +184,7 @@ Column {
                 GradientStop { position: 0.7; color: FaifoTheme.t.pageBg }
             }
             Accessible.role: Accessible.Graphic
-            Accessible.name: "KetPlus Agent Workspace on a Mac and KetPlus Mobile on a phone"
+            Accessible.name: "FaifoCode Agent Workspace on a Mac and KetPlus Mobile on a phone"
 
             Item {
                 id: desktop

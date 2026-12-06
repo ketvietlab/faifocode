@@ -5,7 +5,7 @@
 Requirements are CMake 3.24+, Ninja, a C++20 compiler, and Qt 6.11+ with
 Core5Compat, Svg, SvgWidgets, Concurrent, Qml, Quick, QuickControls2, WebView,
 Widgets, and Test. Python 3 runs deterministic signing/provider fixture tests.
-`dev` builds KétPlus Pro; `lite-dev` builds KétPlus, the editor in `core/`
+`dev` builds FaifoCode Pro; `lite-dev` builds FaifoCode, the editor in `core/`
 alone (ADR 0029):
 
 ```sh
@@ -24,7 +24,7 @@ export QT_ROOT="$(brew --prefix qt)"
 Use `CMakeUserPresets.json` for machine-specific settings. It is ignored and
 must not be committed.
 
-For C/C++ Go to Definition, KétPlus can use an installed `clangd` available on
+For C/C++ Go to Definition, FaifoCode can use an installed `clangd` available on
 the app's `PATH`. Configure the desired CMake preset to generate
 `compile_commands.json`. The editor looks beside the source and up to the
 workspace root, then under `build/` and its immediate subdirectories. To choose a
@@ -233,7 +233,7 @@ side with `KetPlusMock --screen=connections`.
 
 ## Developer packages
 
-KétPlus, KétPlus Terminal and KétPlus Pro embed Porto Faifo Sans and Porto Faifo Mono
+FaifoCode, FaifoTerm and FaifoCode Pro embed Porto Faifo Sans and Porto Faifo Mono
 1.1.1 from the official `PFSans-1.1.1.zip` and `PFMono-1.1.1.zip` releases, verified by
 SHA-256 in `core/cmake/BundledFonts.cmake`. Both are SIL OFL 1.1. Configure downloads the
 archives once; offline builds can set `-DKETPLUS_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.1.zip`
@@ -476,7 +476,7 @@ npm test
 
 Run `npm start` for its raw newline-delimited JSON-RPC surface or
 `npm run start:mcp` for an Agent-facing MCP server. Neither command starts or
-changes KetPlus. The host origin ceiling is set with
+changes FaifoCode. The host origin ceiling is set with
 `KETPLUS_BROWSER_ALLOWED_ORIGINS` and defaults to loopback.
 
 ## Keep a compatible running daemon

@@ -18,7 +18,7 @@ usage: publish-update.sh --app KetPlus.app --updates-dir DIR --download-url-pref
   --channel              Explicit staging or production channel.
   --arch                 Explicit arm64 or x86_64; one architecture per feed.
   --mode                 release (default) or local-qa; QA artifacts must never be published.
-  --app                  Installed, signed ketPlus Pro app bundle (cmake --install output).
+  --app                  Installed, signed FaifoCode Pro app bundle (cmake --install output).
   --updates-dir          Scoped directory ending in CHANNEL/ARCH, holding archives and appcast.xml.
   --download-url-prefix  HTTPS archive URL (HTTP loopback also allowed in local-qa; ends with /).
   --sparkle-bin          Sparkle's bin directory (build/<preset>/_deps/ketplus_sparkle-src/bin).
@@ -180,5 +180,5 @@ fi
 mv -f -- "$appcast_staging/appcast.xml" "$updates_dir/appcast.xml"
 created=()
 
-echo "Prepared ketPlus Pro $version in $updates_dir"
+echo "Prepared FaifoCode Pro $version in $updates_dir"
 echo "The installed app reads $feed; review the upload-update-r2.py dry run before publishing."

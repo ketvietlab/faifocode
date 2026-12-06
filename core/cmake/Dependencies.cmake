@@ -1,7 +1,7 @@
 if(NOT DEFINED FETCHCONTENT_BASE_DIR)
     set(FETCHCONTENT_BASE_DIR
         "${CMAKE_SOURCE_DIR}/.cache/fetchcontent"
-        CACHE PATH "Shared KetPlus FetchContent cache"
+        CACHE PATH "Shared FaifoCode FetchContent cache"
     )
 endif()
 

@@ -47,7 +47,7 @@ discarding working-tree changes, rebases, and remote operations.
   [ADR 0010](decisions/0010-conversation-owned-worktrees.md).
 
 Switching worktrees does not run checkout or modify files. Open tabs remain open,
-so unsaved work is not discarded. KetPlus remembers the most recently active
+so unsaved work is not discarded. FaifoCode remembers the most recently active
 relative file for each worktree during the current app session; on first visit it
 tries the same relative file that was active in the previous worktree.
 
@@ -62,7 +62,7 @@ and Git directory. Inherited Git environment overrides cannot redirect these
 commands to another checkout or its index. Command output and execution time
 are bounded. Submodule diffs use Git's short gitlink format.
 
-Status refreshes on its own when Git runs outside KetPlus, for example in the
+Status refreshes on its own when Git runs outside FaifoCode, for example in the
 integrated terminal or in an agent. The service watches the repository's git
 directory (index and `HEAD` replacements) and its `logs/HEAD` reflog, and
 debounces changes into one refresh. Its own `git status` runs with optional

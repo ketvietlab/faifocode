@@ -92,7 +92,7 @@ function streamDelta(event) {
   return "";
 }
 
-// Thinking budget per KetPlus effort level; low answers without extended thinking.
+// Thinking budget per FaifoCode effort level; low answers without extended thinking.
 const thinkingTokens = { low: 0, medium: 8000, high: 32000, xhigh: 64000, max: 100000 };
 
 function fallbackCatalog() {
@@ -655,7 +655,7 @@ async function startRun(messageId, params, prompt, images) {
   const browserInjected = Object.hasOwn(mcpServers, "ketplus_browser");
   // ADR 0027: the daemon injects this conversation's agent messaging server.
   const agentsInjected = Object.hasOwn(mcpServers, "ketplus_agents");
-  // KetPlus Computer enforces per-app grants itself, so its tools need no prompt.
+  // FaifoComputer enforces per-app grants itself, so its tools need no prompt.
   const computerInjected = Object.hasOwn(mcpServers, "ketplus_computer");
   const reviewContext = { scratch: params.scratchDirectory || "", cwd: run.cwd, agentsInjected, browserInjected };
   const review = profile ? reviewOptions(profile, reviewContext) : null;

@@ -1782,7 +1782,7 @@ the full Pro suite.
 check historical-provider cleanup, shared references, restart retry and unsupported
 provider rejection. `ketplus_desktop_daemon_client_tests` covers deletion reaching
 another attached Desktop client. The standalone Release cloud-privacy lane checks
-heartbeat deletion receipts and retry; the KetPlus deployment owns hosted service tombstone,
+heartbeat deletion receipts and retry; the FaifoCode deployment owns hosted service tombstone,
 workspace/generation isolation and encrypted-history redaction tests.
 
 The standalone `tests/daemon/cloud-privacy` and `tests/daemon/characterization`
@@ -2358,7 +2358,7 @@ counts require real provider usage records.
 ### Offline reset briefing measurement
 
 The offline baseline comes from 17 existing local Claude JSONL transcripts.
-Each user record containing the KetPlus reset marker starts a segment that
+Each user record containing the FaifoCode reset marker starts a segment that
 ends at the next marker or end of file. Of 21 segments, 20 had a recorded
 assistant response with usage. Count one request per distinct Claude
 message ID in transcript order, retaining its last usage record.

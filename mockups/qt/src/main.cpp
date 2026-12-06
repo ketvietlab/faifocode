@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// KetPlus Qt mock. Options make review evidence repeatable:
+// FaifoCode Qt mock. Options make review evidence repeatable:
 //   --screen=<id> --state=<state> --dark|--light --zoom=1.25   open one screen
 //   --open=model|mode|limits|reviewer|composer|images|mermaid   a composer panel, the image viewer
 //   or diagrams; plan presses the Plan ring, atlas-toggle presses Atlas twice
@@ -8,7 +8,8 @@
 //   --screenshot=<file>                                         save the window and exit
 //   --size=1024x640                                             the window's size
 //   --smoke         open every screen and run the teams checks; exit non-zero on QML warnings
-//   --edition=lite --chrome=windows|linux       KétPlus instead of Pro, with that platform's chrome
+//   --edition=lite --chrome=windows|linux       FaifoCode instead of Pro, with that platform's
+//   chrome
 //   --display=secondary|<index>      open on another display, leaving the main one free
 //   --keys                     with --smoke and --edition=lite: drive the menu bar by keyboard
 #include "FaifoAppearance.h"
@@ -66,7 +67,7 @@ int main(int argc, char* argv[]) {
     // A QApplication, not QGuiApplication: the image viewer prints through the system print
     // dialog, which is a widget.
     QApplication application(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("KetPlus Mock"));
+    QApplication::setApplicationName(QStringLiteral("FaifoCode Mock"));
     QCommandLineParser parser;
     parser.addHelpOption();
     const QCommandLineOption screen(QStringLiteral("screen"), QStringLiteral("Open <id>."),
@@ -94,7 +95,7 @@ int main(int argc, char* argv[]) {
                                     QStringLiteral("Scroll the transcript, 0 (top) to 1 (end)."),
                                     QStringLiteral("fraction"));
     const QCommandLineOption edition(QStringLiteral("edition"),
-                                     QStringLiteral("pro (KétPlus Pro) or lite (KétPlus)."),
+                                     QStringLiteral("pro (FaifoCode Pro) or lite (FaifoCode)."),
                                      QStringLiteral("edition"), QStringLiteral("pro"));
     const QCommandLineOption chrome(QStringLiteral("chrome"),
                                     QStringLiteral("Lite window chrome: macos, windows or linux."),
@@ -137,7 +138,7 @@ int main(int argc, char* argv[]) {
             return 1;
     }
 
-    // Mock overrides of the KetPlus profile. Monospace text (code, diffs, inline code,
+    // Mock overrides of the FaifoCode profile. Monospace text (code, diffs, inline code,
     // conversation numbers) reads at 14 px.
     faifo::Profile profile = faifo::Profile::ketPlus();
     profile.codePixels = 14;

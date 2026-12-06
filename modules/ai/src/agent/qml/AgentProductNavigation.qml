@@ -19,7 +19,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: navigation.compactHeight ? FaifoTheme.px(54, FaifoTheme.zoom) : FaifoTheme.px(67, FaifoTheme.zoom)
 
-        // The approved ketPlus Pro lockup, as the mock's sidebar draws it: a 17 px wordmark.
+        // The approved FaifoCode Pro lockup, as the mock's sidebar draws it: a 17 px wordmark.
         BrandLockup {
             objectName: "productBrandLockup"
             edition: "pro"

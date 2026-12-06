@@ -12,7 +12,7 @@ Item {
     id: screen
 
     required property var window
-    // The pages this edition has, by id; null shows them all (KétPlus Pro). KétPlus has
+    // The pages this edition has, by id; null shows them all (FaifoCode Pro). FaifoCode has
     // Appearance and Typography only.
     property var tabIds: null
     property string shortcut: "⌘ ,"
@@ -300,7 +300,7 @@ Item {
         Column {
             spacing: screen.px(18)
             Body { text: "Adjust readability across your workspace." }
-            SettingRow { label: "Interface font"; help: "KetPlus uses Porto Faifo Sans throughout the interface."; FaifoSelect { width: parent.width; model: ["Porto Faifo Sans"] } }
+            SettingRow { label: "Interface font"; help: "FaifoCode uses Porto Faifo Sans throughout the interface."; FaifoSelect { width: parent.width; model: ["Porto Faifo Sans"] } }
             SettingRow { label: "Interface font size"; FaifoSelect { width: parent.width; model: ["13 px", "14 px", "15 px", "16 px"]; currentIndex: 2 } }
             SettingRow { label: "Conversation width"; help: "Applies to Agent Workspace. Atlas keeps its compact reading column."; FaifoSelect { width: parent.width; model: ["Default · 760 px", "Wide · 864 px", "Extra wide · 1200 px", "Full width"] } }
             SettingRow { label: "Editor font"; FaifoSelect { width: parent.width; model: ["Porto Faifo Mono", "Menlo", "Monospace"] } }
@@ -328,14 +328,14 @@ Item {
         id: account
         Column {
             spacing: screen.px(18)
-            Body { text: "Your KetPlus account, and the phones and Linux machines that use this Mac." }
+            Body { text: "Your FaifoCode account, and the phones and Linux machines that use this Mac." }
             Row {
                 spacing: screen.px(12)
                 FaifoAvatar { name: Fixtures.accountName; diameter: 40 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     Text { text: Fixtures.accountName; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(15); font.weight: Font.Medium }
-                    Text { text: "an · KétPlus Pro"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
+                    Text { text: "an · FaifoCode Pro"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                 }
             }
             // No relay usage meter: the relay reports no usage (ADR 0109).
@@ -397,22 +397,22 @@ Item {
         id: computer
         Column {
             spacing: screen.px(14)
-            Body { text: "Let agents see and control native Mac apps through KetPlus Computer, for tasks no command or the KetPlus browser can do." }
+            Body { text: "Let agents see and control native Mac apps through FaifoComputer, for tasks no command or the FaifoCode browser can do." }
             FaifoChoice { width: parent.width; checked: true; text: "Allow agents to use this computer" }
             Divider {}
             SubHeading { text: "Work display" }
             SettingRow { label: "Work display"; help: "The agent works on this display: approved apps move there and screenshots show it. With a single display, it uses the main one."; FaifoSelect { width: parent.width; model: ["Secondary display", "Main display"] } }
             Divider {}
             SubHeading { text: "Blocked apps" }
-            SettingRow { label: "Blocked app bundle IDs"; help: "Bundle IDs separated by commas. KetPlus, Keychain Access and password managers are always blocked. Terminals and IDEs accept clicks only, and browsers other than Safari are view-only."; FaifoTextField { width: parent.width; text: "example.cindertrail.qa" } }
+            SettingRow { label: "Blocked app bundle IDs"; help: "Bundle IDs separated by commas. FaifoCode, Keychain Access and password managers are always blocked. Terminals and IDEs accept clicks only, and browsers other than Safari are view-only."; FaifoTextField { width: parent.width; text: "example.cindertrail.qa" } }
             Divider {}
             SubHeading { text: "Safety" }
-            Help { text: "Screenshots show only the apps you approved; other apps and KetPlus stay hidden. Agents work in the background without taking your pointer. Press Stop on the banner, or Esc in an approved app, to stop: the agent loses its approvals and must ask again. Turns started from your phone cannot control this Mac." }
+            Help { text: "Screenshots show only the apps you approved; other apps and FaifoCode stay hidden. Agents work in the background without taking your pointer. Press Stop on the banner, or Esc in an approved app, to stop: the agent loses its approvals and must ask again. Turns started from your phone cannot control this Mac." }
             Divider {}
             SubHeading { text: "macOS permissions" }
-            Help { text: "KetPlus Computer asks for Screen Recording and Accessibility the first time an agent needs them. Grant both to KetPlus Computer, not to KetPlus." }
+            Help { text: "FaifoComputer asks for Screen Recording and Accessibility the first time an agent needs them. Grant both to FaifoComputer, not to FaifoCode." }
             FaifoButton { text: "Open Privacy & Security"; iconName: "shield"; onClicked: screen.window.notify("Opens System Settings › Privacy & Security") }
-            Help { text: "KetPlus Computer is installed with this app." }
+            Help { text: "FaifoComputer is installed with this app." }
         }
     }
 
@@ -420,7 +420,7 @@ Item {
         id: providers
         Column {
             spacing: screen.px(14)
-            Body { text: "Codex and Cursor run from the CLIs installed on this computer; Claude runs from the Agent SDK bundled with KetPlus. KetPlus supports CLI releases from about the last three months." }
+            Body { text: "Codex and Cursor run from the CLIs installed on this computer; Claude runs from the Agent SDK bundled with FaifoCode. FaifoCode supports CLI releases from about the last three months." }
             Row {
                 readonly property int attention: Object.values(screen.window.providerIssues).filter(id => !!id).length
                 spacing: screen.px(12)
@@ -558,31 +558,31 @@ Item {
         id: updates
         Column {
             spacing: screen.px(14)
-            Body { text: "KetPlus checks for updates every day and installs them when you restart." }
+            Body { text: "FaifoCode checks for updates every day and installs them when you restart." }
             FaifoUpdateCard {
                 width: parent.width
                 visible: screen.window.updateReady
-                title: "KétPlus Pro 1.8.0"
+                title: "FaifoCode Pro 1.8.0"
                 ready: true
                 badges: FaifoBadge { text: "Ready"; tone: FaifoTheme.BadgeTone.Success }
                 // Release notes stay in Sparkle's own window.
                 detail: "Downloaded and verified. Restart to finish installing; running turns finish first."
                 actions: [
-                    FaifoButton { text: "Restart now"; variant: FaifoTheme.ButtonVariant.Primary; onClicked: { screen.window.updateReady = false; screen.window.notify("KétPlus Pro 1.8.0 installed") } },
+                    FaifoButton { text: "Restart now"; variant: FaifoTheme.ButtonVariant.Primary; onClicked: { screen.window.updateReady = false; screen.window.notify("FaifoCode Pro 1.8.0 installed") } },
                     FaifoButton { text: "Later"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: screen.window.notify("Reminder in 4 hours") }
                 ]
             }
             FaifoUpdateCard {
                 width: parent.width
                 visible: !screen.window.updateReady
-                title: "KétPlus Pro 1.8.0"
+                title: "FaifoCode Pro 1.8.0"
                 badges: FaifoBadge { text: "Up to date"; tone: FaifoTheme.BadgeTone.Neutral }
                 detail: "Checked just now."
             }
             // One release channel per build (staging and production are separate apps).
             FaifoCheckbox { text: "Check for updates automatically"; checked: true }
             FaifoCheckbox { text: "Download updates automatically"; checked: true }
-            FaifoButton { text: "Check for updates"; iconName: "refresh"; onClicked: screen.window.notify("KétPlus Pro is up to date") }
+            FaifoButton { text: "Check for updates"; iconName: "refresh"; onClicked: screen.window.notify("FaifoCode Pro is up to date") }
         }
     }
 
@@ -604,7 +604,7 @@ Item {
                                      + totalGb.toFixed(1) + " GB")
             }
 
-            Body { text: "KetPlus keeps every conversation in a local journal so transcripts, remote devices and restarts can replay them. Choose how long it keeps full detail and how large it may grow." }
+            Body { text: "FaifoCode keeps every conversation in a local journal so transcripts, remote devices and restarts can replay them. Choose how long it keeps full detail and how large it may grow." }
             InfoRow { label: "SQLite files (including write-ahead log)"; value: "9.1 GB" }
             InfoRow { label: "Disk space available"; value: "31.0 GB" }
 
@@ -698,7 +698,7 @@ Item {
                 FaifoButton { text: "Compact now"; variant: FaifoTheme.ButtonVariant.Primary; enabled: !storagePage.compacted; onClicked: storagePage.compact() }
                 FaifoButton { text: "Export conversations…"; iconName: "download"; onClicked: screen.window.notify("Exported 88 conversations") }
             }
-            Help { text: "Compacting rewrites the journal while KetPlus is idle and needs free disk space about the size of the kept data. Running turns keep working." }
+            Help { text: "Compacting rewrites the journal while FaifoCode is idle and needs free disk space about the size of the kept data. Running turns keep working." }
         }
     }
 }

@@ -63,7 +63,7 @@ LinuxMachinesSection::LinuxMachinesSection(QWidget* parent) : QWidget(parent) {
     footnoteRow->addWidget(shield, 0, Qt::AlignTop);
     auto* footnote =
         new QLabel(tr("Linux machines connect over your SSH access (free) or through the "
-                      "ketPlus Relay (Pro). Verify the host fingerprint or pairing code before "
+                      "FaifoCode Relay (Pro). Verify the host fingerprint or pairing code before "
                       "trusting one."),
                    this);
     footnote->setObjectName(QStringLiteral("linuxMachinesFootnote"));
@@ -221,10 +221,10 @@ void LinuxMachinesSection::render() {
         addRows();
         auto* layout = message(
             ssh ? tr("Connect over SSH with your own SSH keys; no account is needed. To pair "
-                     "through the ketPlus Relay, sign in with the KetSuite account the Linux "
+                     "through the FaifoCode Relay, sign in with the KetSuite account the Linux "
                      "daemon uses.")
                 : tr("Sign in with the KetSuite account the Linux daemon uses to pair it through "
-                     "the ketPlus Relay."));
+                     "the FaifoCode Relay."));
         auto* actions = new QHBoxLayout;
         actions->setSpacing(8);
         if (ssh && pairingEntryShown_)
@@ -248,7 +248,7 @@ void LinuxMachinesSection::render() {
     if (machines.isEmpty()) {
         const QString how =
             ssh ? tr("No Linux machines yet. Connect one over SSH with a host from your "
-                     "~/.ssh/config, or pair one through the ketPlus Relay with the one-time "
+                     "~/.ssh/config, or pair one through the FaifoCode Relay with the one-time "
                      "link from ketplusctl pairing create.")
                 : tr("No Linux machines yet. Run ketplusctl pairing create on the Linux machine, "
                      "then paste the one-time pairing link it shows.");

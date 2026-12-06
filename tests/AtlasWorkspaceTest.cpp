@@ -378,7 +378,7 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(guidance);
         QVERIFY(samplePrompt);
         QCOMPARE(placeholder->text(), QStringLiteral("Your Atlas will appear here."));
-        QVERIFY(samplePrompt->text().contains(QStringLiteral("Design onboarding for KetPlus")));
+        QVERIFY(samplePrompt->text().contains(QStringLiteral("Design onboarding for FaifoCode")));
         QVERIFY(samplePrompt->textInteractionFlags().testFlag(Qt::TextSelectableByMouse));
         QCoreApplication::processEvents();
         if (const auto screenshot = qEnvironmentVariable("KETPLUS_ATLAS_BUILDER_SCREENSHOT");

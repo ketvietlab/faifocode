@@ -353,7 +353,7 @@ Item {
             caption: "first-field-entry.ketatlas · " + Fixtures.atlasSummary + " · Két Design System"
             Row {
                 spacing: transcript.px(8)
-                FaifoButton { text: "Edit in KétPlus"; iconName: "edit"; variant: FaifoTheme.ButtonVariant.Primary; onClicked: transcript.window.showScreen("atlas") }
+                FaifoButton { text: "Edit in FaifoCode"; iconName: "edit"; variant: FaifoTheme.ButtonVariant.Primary; onClicked: transcript.window.showScreen("atlas") }
                 FaifoButton { text: "Open in browser"; iconName: "open"; onClicked: transcript.window.notify("Opened the preview in the browser") }
             }
         }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// KetPlus Terminal mock. Options make review evidence repeatable:
+// FaifoTerm mock. Options make review evidence repeatable:
 //   --dark|--light --zoom=1.25      theme and interface zoom
 //   --cwd=<dir>                     the first tab's folder (default: home)
 //   --demo                          run sample output in the first tab and open a second tab
@@ -41,7 +41,7 @@ QString extractDemoScript() {
 
 int main(int argc, char* argv[]) {
     QApplication application(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("KetPlus Terminal Mock"));
+    QApplication::setApplicationName(QStringLiteral("FaifoTerm Mock"));
     QApplication::setApplicationVersion(QStringLiteral(PROJECT_VERSION));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/ketplus-terminal.svg")));
 

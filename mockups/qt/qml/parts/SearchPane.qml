@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Faifo
 import KetPlusMock
 
-// KétPlus Search, in the left column: a query across the open folder, results grouped by
+// FaifoCode Search, in the left column: a query across the open folder, results grouped by
 // file with the matching lines, and the empty state when nothing matches. Choosing a line
 // opens its file at that line in the editor (a Markdown file in Source).
 Rectangle {

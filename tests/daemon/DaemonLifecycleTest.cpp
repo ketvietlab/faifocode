@@ -1416,7 +1416,7 @@ class DaemonLifecycleTest final : public QObject {
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
         QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));
         CodexAdapter adapter(executable);
-        // Browser tools resolved: the launch carries KetPlus' own ketplus_browser server.
+        // Browser tools resolved: the launch carries FaifoCode' own ketplus_browser server.
         adapter.setBrowserArgumentsProvider([] {
             return QStringList{QStringLiteral("-c"),
                                QStringLiteral("mcp_servers.ketplus_browser.command=\"node\"")};

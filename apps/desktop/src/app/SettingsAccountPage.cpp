@@ -32,7 +32,7 @@ SettingsAccountPage::SettingsAccountPage(StatusReader reader, QWidget* parent)
     layout->addWidget(
         textLabel(tr("Account & devices"), QStringLiteral("settingsWorkspaceSectionTitle"), this));
     layout->addSpacing(14);
-    layout->addWidget(textLabel(tr("Your KetPlus account, and the phones and Linux machines "
+    layout->addWidget(textLabel(tr("Your FaifoCode account, and the phones and Linux machines "
                                    "that use this Mac."),
                                 QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(18); // the mock's column spacing
@@ -114,8 +114,8 @@ void SettingsAccountPage::apply(const QJsonObject& status) {
         name_->setText(!displayName.isEmpty() ? displayName
                                               : (!username.isEmpty() ? username : tr("Signed in")));
         meta_->setText(!username.isEmpty() && username != name_->text()
-                           ? tr("%1 · ketPlus Pro").arg(username)
-                           : tr("ketPlus Pro"));
+                           ? tr("%1 · FaifoCode Pro").arg(username)
+                           : tr("FaifoCode Pro"));
     }
     meta_->show();
     avatar_->setName(signedIn ? name_->text() : QString());

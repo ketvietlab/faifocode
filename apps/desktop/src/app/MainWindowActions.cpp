@@ -693,7 +693,7 @@ void MainWindow::createActions() {
 #else
     QMenu* aboutMenu = menuBar()->addMenu(QStringLiteral("&Help"));
 #endif
-    auto* aboutAction = aboutMenu->addAction(QStringLiteral("About ketPlus Pro"));
+    auto* aboutAction = aboutMenu->addAction(QStringLiteral("About FaifoCode Pro"));
     aboutAction->setObjectName(QStringLiteral("aboutAction"));
     aboutAction->setMenuRole(QAction::AboutRole);
     connect(aboutAction, &QAction::triggered, this,

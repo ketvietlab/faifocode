@@ -565,7 +565,7 @@ Rectangle {
             Layout.bottomMargin: sidebar.px(6)
             visible: sidebar.window.updateReady
             text: "Update ready"
-            detail: "KétPlus Pro 1.8.0 · Restart to install"
+            detail: "FaifoCode Pro 1.8.0 · Restart to install"
             onClicked: sidebar.window.showScreen("settings/updates")
         }
 

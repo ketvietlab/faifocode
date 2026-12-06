@@ -214,7 +214,7 @@ void RefactorWave1ContractTest::onlyChangedExtensionPagesApply() {
 
 void RefactorWave1ContractTest::themeFollowsKetAppearance() {
     // The mode, a preview and its cancel go through faifo::Appearance, which QML (FaifoTheme),
-    // the kit's style and KétPlus Terminal read; a theme change there reaches the palette.
+    // the kit's style and FaifoTerm read; a theme change there reaches the palette.
     ketplus::ThemeManager theme(*qApp);
     auto& appearance = faifo::Appearance::instance();
     QSignalSpy changes(&theme, &ketplus::ThemeManager::themeChanged);
@@ -239,7 +239,7 @@ void RefactorWave1ContractTest::themeFollowsKetAppearance() {
     theme.setMode(ketplus::ThemeManager::Mode::Dark);
     QCOMPARE(changes.size(), 1);
 
-    // A change made on faifo::Appearance itself (KétPlus Terminal, or the system scheme while
+    // A change made on faifo::Appearance itself (FaifoTerm, or the system scheme while
     // following it) reaches the palette.
     changes.clear();
     appearance.setMode(faifo::Appearance::Mode::Light);
@@ -300,7 +300,7 @@ void RefactorWave1ContractTest::interfaceZoomUpdatesKitZoom() {
 }
 
 void RefactorWave1ContractTest::themeInstallsTheKetStyle() {
-    // KétPlus metrics (code at 14 px) and the kit's style: it keeps the application and
+    // FaifoCode metrics (code at 14 px) and the kit's style: it keeps the application and
     // tooltip palettes on faifo::Appearance, and draws menus, tooltips and tab bars, which the
     // stylesheet leaves to it.
     ketplus::ThemeManager theme(*qApp);

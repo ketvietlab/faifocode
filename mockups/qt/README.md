@@ -1,6 +1,6 @@
-# KétPlus Pro · Qt mock
+# FaifoCode Pro · Qt mock
 
-The interactive design reference for KétPlus Pro, built with the
+The interactive design reference for FaifoCode Pro, built with the
 [Faifo Qt kit](https://github.com/ketvietlab/faifo-qt) (`Faifo` QML module). It
 replaces `ketplus.ketatlas` ([ADR 0033](../../docs/decisions/0033-qt-design-mock.md)).
 Every value comes from deterministic fixtures in `qml/Fixtures.qml`; nothing
@@ -83,7 +83,7 @@ requested size.
 
 ```sh
 KetPlusMock --smoke                                    # every screen and the teams checks, fails on QML warnings
-KetPlusMock --edition=lite --smoke                     # the same for KétPlus, and every Search result
+KetPlusMock --edition=lite --smoke                     # the same for FaifoCode, and every Search result
 KetPlusMock --edition=lite --smoke --keys              # also chooses View > Search in Files by keyboard
 KetPlusMock --smoke --display=secondary                # on another display, leaving the main one free
 KetPlusMock --edition=lite --chrome=windows --screen=search --screenshot=search.png
@@ -137,7 +137,7 @@ Screens and states (`--screen` / `--state`):
 | `atlas` | `sync` | Edit an Atlas with its flows, map and AI Chat. `sync` opens the follow-up sync flow. |
 | `mobile-picker` | | Repository & worktree picker on iPhone |
 
-KétPlus (Lite) runs with `--edition=lite` (`qml/LiteMain.qml`): the editor of
+FaifoCode (Lite) runs with `--edition=lite` (`qml/LiteMain.qml`): the editor of
 `core/src/app` with one side panel at a time, the terminal and the two Settings
 pages Lite has. The window opens on the editor with the side panel closed; an
 activity-bar button or its shortcut (⌘B, ⇧⌘F, ⇧⌘G) opens that panel, and the same
@@ -181,7 +181,7 @@ without entering full screen. In full screen macOS hides the buttons until the p
 the top edge, as in other apps. `KETPLUS_MOCK_TITLEBAR_DEBUG=zoom` (or `fullscreen`) goes there
 and back after launch and prints the button frames to stderr. The sidebar has no Agent Workspace,
 Connections, Files & Editor or Source Control entries. Captures (`--screenshot`) leave out the
-window buttons, which the system draws. Older Qt and KétPlus keep the system title bar.
+window buttons, which the system draws. Older Qt and FaifoCode keep the system title bar.
 
 The sidebar toggle sits after the window buttons (at the top left without them, and in full screen,
 where macOS hides them) and stays there when the sidebar hides, as in the system's sidebar apps; View › Hide Sidebar and ⌃⌘S do the same.
@@ -295,7 +295,7 @@ A concept, not built in the app: several conversations that share one goal. Agen
   the user; the team menu changes it later), the number of developers (one to five) and the
   model and effort each role uses, from the app's Model & context dialog. The reviewer's dialog
   offers Claude, which keeps a review read-only (ADR 0067); Codex reviews only when the team
-  starts members with Full access, and KetPlus checks the branch after each review
+  starts members with Full access, and FaifoCode checks the branch after each review
   (ketplus#295). Create starts every
   member as a named conversation (Lead *team*, Developer 1, Reviewer 1); developers have no lane
   until the leader gives one. Add member starts one more developer: its lane, its agent and a
@@ -359,9 +359,9 @@ folding (faifo-qt #47); Porto Faifo Symbols still needs a team icon (the mock us
 `qml/parts/ProviderSetupCard.qml` draws the guide: what happened in plain words, the
 provider's own message, numbered steps with the exact commands, and one primary action.
 Each command can be copied. In the app, Type in Terminal types it into a terminal beside the
-conversation for the user to run with Return, and KetPlus never runs it; in the mock it only
+conversation for the user to run with Return, and FaifoCode never runs it; in the mock it only
 shows a toast. Codex and Cursor sign-ins stay with their CLIs; the optional Anthropic API key is
-the one credential KetPlus saves (Keychain, Settings → Providers). Check again
+the one credential FaifoCode saves (Keychain, Settings → Providers). Check again
 and Retry walk the live states (checking, failing once more for `cli-missing`, fixed). The
 same guide appears in Settings → Providers, which drops the turn-only steps.
 
@@ -376,7 +376,7 @@ while keeping the draft. A new setup state shows a hidden guide again.
 | `cli-outdated` | Codex | Version check `outdated` (below `minimum` in `provider-compatibility.json`) | `npm install -g @openai/codex@latest` or `brew upgrade codex` |
 | `signed-out` | Codex | The CLI has no account | `codex login`, or `codex login --with-api-key` from standard input |
 | `claude-signed-out` | Claude | Credential source `none` (`ClaudeCredentials::observe`), a cached observation from the last query, not a fresh probe | Claude Code `/login`, or an API key in Settings → Providers |
-| `sidecar-missing` | Claude | `provider_unavailable`: "Claude Agent SDK sidecar was not found." | Reinstall KetPlus from Settings → Updates (see #124) |
+| `sidecar-missing` | Claude | `provider_unavailable`: "Claude Agent SDK sidecar was not found." | Reinstall FaifoCode from Settings → Updates (see #124) |
 | `expired` | Claude | `runtime.error`: "Failed to authenticate: OAuth session expired and could not be refreshed" | `/login` again, Retry |
 | `key-rejected` | Claude | HTTP 401 on the explicit credential check: "Anthropic rejected this API key." (not yet a turn `runtime.error`) | A new key in Settings → Providers |
 | `limit` | Codex | `runtime.error`: "You've hit your weekly limit · resets …" | Wait for the reset (Limits), or another provider |
@@ -463,17 +463,17 @@ without its "Teams (n)" level: a team is a branch of its repository, directly.
 The supplied KetPlusMark PNG is the approved mark in the sidebar,
 Settings and transcript (`assets/ketplus-mark-v2.png`). Its 64/128 px derivatives
 use explicit `-64` / `-128` names so Qt cannot select a small `@2x` image for the
-1024 px source on Retina displays. The mark, its derivatives and the ketPlus / ketPlus
+1024 px source on Retina displays. The mark, its derivatives and the FaifoCode / FaifoCode
 Pro lockups are trademarks, all rights reserved; no licence is granted (see
 [TRADEMARKS.md](../../TRADEMARKS.md)).
 
-The names ketPlus and ketPlus Pro are trademarks and are not licensed.
+The names FaifoCode and FaifoCode Pro are trademarks and are not licensed.
 
 ## Approved brand reference
 
 Open **Brand** in the sidebar (`--screen=brand`). It compares Lite/iOS and Pro at
 17, 32 and 64 px on light and dark backgrounds, the mark at 16–128 px, 60 pt iOS
-icon tiles. Jay approved the new mark and **`ketPlus`** casing on 2026-11-12
+icon tiles. Jay approved the new mark and **`FaifoCode`** casing on 2026-11-12
 (team decision D-5). The wordmark uses Bold 700 and the mark is 1.45× the
 wordmark pixel size so the icon has more presence.
 
@@ -496,12 +496,12 @@ The frame and Pro text use the same token; there is no separate brand colour.
 
 The Brand navigation entry retains the approved lockup specimens.
 
-The product is being renamed from ketPlus to **FaifoCode** (FaifoCode Pro); the mark is
+The product is being renamed from FaifoCode to **FaifoCode** (FaifoCode Pro); the mark is
 unchanged. `qml/parts/BrandData.js` holds the branding data: the name and editions, the
 wordmark parts, typeface and proportions, the light and dark colours, the mark files and the
 rights notice. `BrandLockup` draws from it, and the Brand screen's **Branding data** section
 lists each value with a Copy button and copies all of it as JSON (`Mock.copyText`).
-[TRADEMARKS.md](../../TRADEMARKS.md) still names ketPlus until the product itself is renamed.
+[TRADEMARKS.md](../../TRADEMARKS.md) still names FaifoCode until the product itself is renamed.
 The badge is centred on the wordmark’s x-height; its fractional
 stroke disables pixel alignment to preserve 1.5 px at 100% zoom. Jay’s direct
 review changed the original Black 900 requirement to Bold 700 and increased the

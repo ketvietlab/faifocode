@@ -453,7 +453,7 @@ void TeamTaskDialog::rebuild() {
         line->addWidget(time, 0, Qt::AlignTop);
         auto* text = new Text(QStringLiteral("%1 · %2").arg(
                                   actor == QStringLiteral("user")     ? tr("You")
-                                  : actor == QStringLiteral("daemon") ? tr("ketPlus")
+                                  : actor == QStringLiteral("daemon") ? tr("FaifoCode")
                                   : who.isEmpty() ? actor
                                                   : who.value(QStringLiteral("name")).toString(),
                                   entry.value(QStringLiteral("text")).toString()),

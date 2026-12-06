@@ -14,7 +14,7 @@ SpotlightDialog::SpotlightDialog(QWidget* parent)
       palette_(new faifo::CommandPalette(this)) {
     palette_->setParent(this);
     setObjectName("spotlightDialog");
-    setWindowTitle(tr("ketPlus Quick search"));
+    setWindowTitle(tr("FaifoCode Quick search"));
     // Agent Workspace embeds a native QQuickView. A native popup keeps the kit
     // overlay above that child window on every platform, not behind it.
     setAttribute(Qt::WA_TranslucentBackground);

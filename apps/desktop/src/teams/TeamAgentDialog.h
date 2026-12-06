@@ -44,7 +44,7 @@ struct Defaults final {
 [[nodiscard]] Defaults defaults(const QVariantList& models);
 // A new reviewer starts on Claude, which keeps a review read-only (ADR 0067).
 inline constexpr char reviewerProvider[] = "claude";
-// ketplus#295: Codex reviews only with Full access; KetPlus checks the branch after each review.
+// ketplus#295: Codex reviews only with Full access; FaifoCode checks the branch after each review.
 inline constexpr char fullAccessReviewerProvider[] = "codex";
 } // namespace team_agents
 

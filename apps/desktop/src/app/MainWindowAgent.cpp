@@ -722,7 +722,7 @@ void MainWindow::startNewAgentConversation() {
     auto* form =
         new AgentWorktreeDialog(anchorPath, nullptr, AgentWorktreeDialog::Purpose::Conversation,
                                 primaryWorktreePath(), choices);
-    // Worktrees made outside KetPlus (another agent, a terminal) change nothing the
+    // Worktrees made outside FaifoCode (another agent, a terminal) change nothing the
     // repository watcher sees, so the cached list can miss them: list them again and
     // update the form in place rather than delay it.
     connect(git_, &GitService::worktreesChanged, form, &AgentWorktreeDialog::setWorktrees);

@@ -75,7 +75,7 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
     if (const auto capture = qEnvironmentVariable("KETPLUS_SETUP_CAPTURE_DIR"); !capture.isEmpty())
         QVERIFY(view.quickView()->grabWindow().save(capture + "/composer-cli-missing.png"));
 
-    // Type in Terminal hands the command over; KetPlus never runs it.
+    // Type in Terminal hands the command over; FaifoCode never runs it.
     QSignalSpy typed(&view, &ketplus::AgentWorkspaceView::typeInTerminalRequested);
     QVERIFY(
         QMetaObject::invokeMethod(shownItem(root, "agentProviderSetupTypeInTerminal"), "clicked"));
@@ -373,7 +373,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
                                                {"install_command",
                                                 "curl -fsSL https://claude.ai/install.sh | bash"},
                                                {"login_command", "claude"}}}}},
-        {"sidecar-missing", "KetPlus can't find its Claude runtime",
+        {"sidecar-missing", "FaifoCode can't find its Claude runtime",
          QJsonObject{{"provider", "claude"},
                      {"status", "missing"},
                      {"readiness", QJsonObject{{"state", "runtime_missing"}}}}},

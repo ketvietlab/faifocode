@@ -1,6 +1,6 @@
 # Design system
 
-Két Design System is the visual source for KétPlus. Native applications consume
+Két Design System is the visual source for FaifoCode. Native applications consume
 its tokens, component recipes and product profile through the public Két Qt kit
 (`ketvietlab/faifo-qt`), pinned in `core/cmake/Dependencies.cmake`. The interactive
 design reference is `mockups/qt`; the older HTML Atlas is frozen
@@ -232,13 +232,13 @@ restart, fork snapshot) stay neutral. Retryable errors show reconnecting without
 Older retained-output/diff/text markers stay visible. Unsupported queue actions
 are not shown; queued status follows the daemon state.
 
-KétPlus Pro shows its status bar only with the editor. Elsewhere (Agent Workspace,
+FaifoCode Pro shows its status bar only with the editor. Elsewhere (Agent Workspace,
 Worktrees, Settings) a status-bar message shows as the mock's app-wide `faifo::Toast`
 instead (#164).
 
 `core/src/app/SettingsWorkspace` draws Settings (#155): the heading with its
 `faifo::Kbd` shortcut, kit navigation, theme cards, accent swatch, segmented choices
-and form controls. KétPlus shows it as a page in place of the editor, with its
+and form controls. FaifoCode shows it as a page in place of the editor, with its
 activity-bar button selected and the status bar hidden. Pro's `SettingsWorkspacePage`
 adds conversation width, Account & devices, Teams, Runners, Browser, Computer use,
 Providers, Archived, Storage and Updates, and Pro opens it as a large `faifo::Dialog`
@@ -294,7 +294,7 @@ bar. The host keeps the bar's height, and the menu buttons opt out of the app's
 `ketplus_lite_window_tests` builds the Lite window and checks this layout.
 
 Core confirmations, messages and number prompts (Go to Line) use `ui/MessageDialog`, a
-synchronous adapter over `faifo::Dialog`; the KétPlus Terminal About box uses it too.
+synchronous adapter over `faifo::Dialog`; the FaifoTerm About box uses it too.
 Status-bar messages also show as a `faifo::Toast`, inline failures use `faifo::Banner`, and
 menus, context menus and tooltips are drawn by `faifo::Style`. Core opens no `QMessageBox`
 or `QInputDialog`; file pickers stay native. In Pro, the Repository & worktree picker

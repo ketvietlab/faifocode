@@ -1808,7 +1808,7 @@ Item {
             }
             Label {
                 width: parent.width
-                text: screen.copy("ketPlus runs git worktree remove, without force, and then git worktree prune from the repository's main checkout. It refuses a worktree with uncommitted or untracked changes or with commits on no remote branch, the main checkout, and the folder of a conversation that is running or waits for you. An idle conversation in the folder moves to the main checkout.")
+                text: screen.copy("FaifoCode runs git worktree remove, without force, and then git worktree prune from the repository's main checkout. It refuses a worktree with uncommitted or untracked changes or with commits on no remote branch, the main checkout, and the folder of a conversation that is running or waits for you. An idle conversation in the folder moves to the main checkout.")
                 color: FaifoTheme.t.textMuted
                 font.pixelSize: screen.px(12)
                 wrapMode: Text.Wrap

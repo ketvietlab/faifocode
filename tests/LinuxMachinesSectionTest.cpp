@@ -343,7 +343,7 @@ void LinuxMachinesSectionTest::sshFailuresAreActionable() {
     const QList<std::pair<Error, QString>> failures{
         {Error::HostKeyMismatch, QStringLiteral("does not match the one in known_hosts")},
         {Error::AuthenticationFailed, QStringLiteral("ssh-add")},
-        {Error::DaemonNotInstalled, QStringLiteral("ketPlus daemon is not installed on")},
+        {Error::DaemonNotInstalled, QStringLiteral("FaifoCode daemon is not installed on")},
         {Error::Other, QStringLiteral("Connection timed out")},
     };
     for (const auto& [error, phrase] : failures) {
@@ -413,11 +413,11 @@ void LinuxMachinesSectionTest::relayModeOpensPairingAndRespectsTheEntitlement() 
     auto* feedback = relay->findChild<QLabel*>(QStringLiteral("linuxPairingFeedback"));
     QVERIFY(feedback->text().contains(QStringLiteral("pairing link")));
 
-    // Without ketPlus Pro the Relay explains itself and offers no pairing.
+    // Without FaifoCode Pro the Relay explains itself and offers no pairing.
     section.model()->setRelayEntitled(false);
     auto* gate = relay->findChild<QLabel*>(QStringLiteral("linuxRelayGate"));
     QVERIFY(gate->isVisible());
-    QVERIFY(gate->text().contains(QStringLiteral("ketPlus Pro")));
+    QVERIFY(gate->text().contains(QStringLiteral("FaifoCode Pro")));
     QVERIFY(!link->isVisible());
     QVERIFY(!check->isEnabled());
     QVERIFY(!button(relay, QStringLiteral("linuxRelaySignIn"))->isVisible());
@@ -630,7 +630,7 @@ void LinuxMachinesSectionTest::detailsShowAnOfferedKeyAsAMismatchAndOfferRetrust
     model->setMachines({changed});
     QSignalSpy forget(model, &LinuxMachineModel::forgetHostKeyRequested);
     QSignalSpy removed(model, &LinuxMachineModel::removeRequested);
-    // The row explains the ketPlus re-trust path instead of ssh-keygen -R.
+    // The row explains the FaifoCode re-trust path instead of ssh-keygen -R.
     QVERIFY(text(row(section, "ssh-4"), QStringLiteral("linuxMachineError"))
                 .contains(QStringLiteral("Forget old key")));
     button(row(section, "ssh-4"), QStringLiteral("linuxMachineDetails"))->click();
@@ -844,7 +844,7 @@ void LinuxMachinesSectionTest::savedMachinesConnectAtLaunchBeforeTheCardIsShown(
                 picker.last().at(1).toStringList() ==
                     QStringList{QStringLiteral("build-node-01 · SSH · Connected")});
 
-    // Without ketPlus Pro the Relay hosts are listed but not attached.
+    // Without FaifoCode Pro the Relay hosts are listed but not attached.
     section.machines()->relay_->setListed(
         {{QStringLiteral("relay-1"), QStringLiteral("SHA256:pinned"), QStringLiteral("builder"),
           QDateTime::currentDateTimeUtc()}});

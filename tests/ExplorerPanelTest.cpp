@@ -139,7 +139,7 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     auto* subtitle = bar.findChild<QLabel*>(QStringLiteral("productIdentitySubtitle"));
     auto* avatar = bar.findChild<QLabel*>(QStringLiteral("productIdentityAvatar"));
     QVERIFY(identity && name && subtitle && avatar);
-    QCOMPARE(name->text(), QStringLiteral("ketPlus"));
+    QCOMPARE(name->text(), QStringLiteral("FaifoCode"));
     QCOMPARE(subtitle->text(), QStringLiteral("Personal workspace"));
     QCOMPARE(avatar->text(), QStringLiteral("KP"));
     // The button draws no text of its own: a QToolButton would centre it.
@@ -170,7 +170,7 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QCOMPARE(bar.width(), ketplus::ActivityBar::kWidth);
     // Signing out returns to the product name.
     bar.setAccount({});
-    QCOMPARE(name->text(), QStringLiteral("ketPlus"));
+    QCOMPARE(name->text(), QStringLiteral("FaifoCode"));
     QCOMPARE(avatar->text(), QStringLiteral("KP"));
 }
 

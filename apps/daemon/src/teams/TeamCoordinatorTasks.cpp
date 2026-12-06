@@ -568,10 +568,11 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
         task->question.clear();
     } else if (to == state::ready || to == state::done) {
         if (!daemon)
-            return {.error = refusal(QStringLiteral("role_forbidden"),
-                                     QStringLiteral("KetPlus marks a task %1: after its review, or "
-                                                    "when the integration branch contains it.")
-                                         .arg(to))};
+            return {.error =
+                        refusal(QStringLiteral("role_forbidden"),
+                                QStringLiteral("FaifoCode marks a task %1: after its review, or "
+                                               "when the integration branch contains it.")
+                                    .arg(to))};
     } else {
         return {.error = refusal(QStringLiteral("invalid_payload"),
                                  QStringLiteral("Unknown state %1.").arg(to))};

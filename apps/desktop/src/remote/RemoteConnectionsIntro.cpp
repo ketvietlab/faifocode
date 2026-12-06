@@ -87,7 +87,7 @@ class ConnectionsScene final : public QWidget {
     explicit ConnectionsScene(QWidget* parent) : QWidget(parent) {
         setObjectName(QStringLiteral("remoteConnectionsScene"));
         setAccessibleName(
-            QStringLiteral("KetPlus Agent Workspace on a Mac and KetPlus Mobile on a phone"));
+            QStringLiteral("FaifoCode Agent Workspace on a Mac and KetPlus Mobile on a phone"));
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setNarrow(false);
     }

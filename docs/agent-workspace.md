@@ -210,7 +210,7 @@ authentication, or before the first usage report), the conversation and organiza
 blocks sit behind one "Cost details" row, collapsed each time the popover opens; the report
 is then requested when the row is expanded, not on opening. Context window and plan limits
 stay visible. It covers all products and keys in that Admin key's organization,
-not just KétPlus or the inference key (which may belong to another organization).
+not just FaifoCode or the inference key (which may belong to another organization).
 Cost is after discounts and before credits, not a credit balance. Credit balance and
 account spending limits remain in Anthropic Console; no inferred balance is displayed.
 Organization reports are available locally and through the paired iPhone read-only
@@ -231,12 +231,12 @@ current-window value.
   `/usr/local/bin/codex`.
 - A discovered CLI path (not one given with `--codex`/`--cursor` or the
   `KETPLUS_*` overrides) is looked up again, at most every 2 seconds, while it
-  is missing or its file has gone. A CLI installed while KetPlus runs, or moved
+  is missing or its file has gone. A CLI installed while FaifoCode runs, or moved
   by its own updater, is used on the next request or Retry without restarting
   the daemon (`ProviderExecutable`).
 - The daemon's GitHub Copilot adapter uses provider id `copilot` and the
   user-installed [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli).
-  It starts `copilot --acp --stdio`; KetPlus does not bundle or download the CLI.
+  It starts `copilot --acp --stdio`; FaifoCode does not bundle or download the CLI.
   Discovery checks the absolute daemon `--copilot <path>` option, then
   `KETPLUS_COPILOT`, then `PATH`, then the platform locations in
   [ADR 0120](decisions/0120-github-copilot-acp-provider.md#executable-discovery):
@@ -246,7 +246,7 @@ current-window value.
   Missing CLI errors link to the installation guide and explain the override.
   Sign in with `copilot login` on the machine running the daemon, or configure
   the CLI's supported headless authentication there. Authentication remains with
-  the CLI; KetPlus neither copies tokens into its journal nor calls ACP
+  the CLI; FaifoCode neither copies tokens into its journal nor calls ACP
   `authenticate`. Token absence alone does not reject a BYOK session. An explicit
   authentication failure ends the turn with login guidance; retry uses a fresh
   process. Permission, network and usage failures retain separate, sanitized
@@ -256,7 +256,7 @@ current-window value.
   shared process or unrelated conversations. Process exit and explicit Stop
   still end waiting turns. Streaming and cancellation use the shared ACP engine.
   The model picker receives Copilot's advertised ACP model selector from the
-  daemon. KetPlus prefers `configOptions` (including grouped choices), preserving
+  daemon. FaifoCode prefers `configOptions` (including grouped choices), preserving
   its model option id and value exactly. Older `models.availableModels` catalogs
   use the compatibility `session/set_model` path only when offered by that session.
   Discovery starts a disposable initialize/session-new probe in a temporary
@@ -273,10 +273,10 @@ current-window value.
   catalog and applied before a prompt. Switching between turns uses the advertised
   config setter (or the legacy setter); a refusal, unsupported model or unconfirmed
   config value fails the turn with an actionable error and sends no prompt.
-  Model rows carry the host **Ask for permission** profile for KetPlus approval
+  Model rows carry the host **Ask for permission** profile for FaifoCode approval
   requests; this does not assert a Copilot sandbox or infer a provider mode.
   Coverage uses fake ACP processes; live Copilot model behavior remains unverified.
-  Copilot tool requests use KetPlus approval cards. Allow and Refuse select the
+  Copilot tool requests use FaifoCode approval cards. Allow and Refuse select the
   CLI's advertised one-time option; missing options, expiry and cancellation
   return `cancelled`. An approval never becomes an always rule. Pending requests
   belong to one turn/process; an old card cannot authorize a replacement request.
@@ -299,7 +299,7 @@ current-window value.
   `%LOCALAPPDATA%\cursor-agent`, which GUI apps often miss even after a
   successful install, so the daemon probes that folder and launches `.cmd`
   through `cmd.exe /c` (`.ps1` through PowerShell) without a console window.
-  KetPlus never bundles the CLI. Missing CLI shows the platform install command
+  FaifoCode never bundles the CLI. Missing CLI shows the platform install command
   (`curl … | bash` or `irm … | iex`). A signed-out CLI tells the user to run
   `agent login` (and the `agent.cmd` path on Windows if `agent` is not on PATH).
   The Cursor picker lists models from a separate `agent models` process. CLI
@@ -311,17 +311,17 @@ current-window value.
   `auto`). Setting `auto` or `auto-smart` over `session/set_config_option` is
   invalid. Auto has no Cost/Balance/`optimize_for` parameter on ACP; those exist
   only in Cursor desktop. Composer 2.5 and Grok expose a `fast` select that
-  defaults to on, so KetPlus sets `fast=false` unless the user picked a Fast
+  defaults to on, so FaifoCode sets `fast=false` unless the user picked a Fast
   CLI variant, and sets `effort` when ACP advertises it. Newer ACP catalogs
   encode those flags in the model value itself (`composer-2.5[fast=false]`);
-  KetPlus prefers that advertised value over the bare id.   ACP Auto at a usage
+  FaifoCode prefers that advertised value over the bare id.   ACP Auto at a usage
   cap, or a Free-plan CLI refusing named models (`Upgrade your plan`, `Named
   models unavailable`), is journaled as a `runtime.error` that names the Agent
   CLI account from `~/.cursor/cli-config.json` and shows `agent login` — Cursor
-  desktop and Agent CLI use separate logins. KetPlus does not silently switch to
+  desktop and Agent CLI use separate logins. FaifoCode does not silently switch to
   Composer. A following `turn.completed` failed event without an
   error object must not add a second transcript row of `{}`. Cursor ACP
-  `cursor/ask_question` requests are blocking: KetPlus presents a structured
+  `cursor/ask_question` requests are blocking: FaifoCode presents a structured
   Question card and returns the selected option ids, never acknowledging the
   request as skipped. Tool/file approvals use the mock's Approval card:
   "Approval needed · <tool>" (Command, File change, `server.tool`, Claude or
@@ -339,7 +339,7 @@ current-window value.
   tool permissions but no structured user-question surface through its Agent
   SDK sidecar. Claude lists models from the Agent SDK sidecar (`supportedModels`), falling back to
   the `opus` / `sonnet` / `haiku` aliases when that listing is empty.
-- KetPlus starts one lazy `codex app-server --stdio` process for the application.
+- FaifoCode starts one lazy `codex app-server --stdio` process for the application.
 - Every canonical worktree path owns an independent conversation registry. Each
   conversation retains its transcript, status, and Codex thread id.
 - Each Agent Workspace view owns one active `AgentMessageModel` and one
@@ -412,7 +412,7 @@ current-window value.
   window was invalidated while away). The window stays on top because macOS stops
   rendering occluded windows; rounds without frames are not valid.
   `KETPLUS_BENCHMARK_SCREEN=<name>` places it on another display.
-- KetPlus enables Codex's `default_mode_request_user_input` feature when starting
+- FaifoCode enables Codex's `default_mode_request_user_input` feature when starting
   the app-server, so both regular and planning turns can ask structured questions.
   `request_user_input` pauses the turn on an inline Question card. Questions are
   presented one at a time with selectable options, optional free-form/secret
@@ -477,7 +477,7 @@ current-window value.
   the provider receives the wrapped prompt. `/skills`
   remains the workspace-level manager for skills that should accompany every
   turn. A project skill shadows a user skill with the same invocation name, and
-  both shadow a built-in skill. KetPlus ships `ket-atlas`, `enterprise-grade` and
+  both shadow a built-in skill. FaifoCode ships `ket-atlas`, `enterprise-grade` and
   `ket-design-system` as built-in skills, and the host policy tells every agent
   when to read them without a mention (ADR 0021).
   Switching worktrees rescans the skill folders on the thread pool. Until that
@@ -591,7 +591,7 @@ current-window value.
 - Changed-file cards show paths from the worktree directory instead of the full
   machine path. Left-click opens the diff in the owning repository/worktree, while
   the context menu can copy the absolute path, reveal it in the platform file
-  manager, or open the complete file in the owning KetPlus repository window.
+  manager, or open the complete file in the owning FaifoCode repository window.
 - Stop sends `turn/interrupt` to the selected conversation. New conversation
   keeps existing conversations available, including ones still running.
 - Conversation ids, thread ids, titles, and the active selection are stored in
@@ -690,7 +690,7 @@ current-window value.
   names the operation, keeps an accessible Settings action available, and does
   not expose machine paths. Selecting a cold
   conversation reprioritizes it and shows the same pane-local overlay until its
-  replay finishes. The overlay uses the KetPlus mark instead of a generic spinner.
+  replay finishes. The overlay uses the FaifoCode mark instead of a generic spinner.
   Set `KETPLUS_REDUCED_MOTION=1` before launch to keep status semantics while
   disabling the repeated mark and working-indicator animation.
 - The daemon maintains a durable compact replay projection alongside the raw
@@ -714,14 +714,14 @@ current-window value.
   a different name. Creating a worktree this way switches to it and keeps that
   conversation linked to the worktree.
   Opening New conversation also runs `git worktree list` again and updates the
-  Base worktree list in place, so a worktree made outside KetPlus (another agent
+  Base worktree list in place, so a worktree made outside FaifoCode (another agent
   or a terminal) appears without reopening the folder. The worktree already
   picked stays selected.
   There is no Worktrees page (ADR 0111): a worktree is created for a
   conversation and switched from inside it. Conversation deletion confirms
   whether to remove linked worktrees and whether to force that removal; Git
   still refuses the primary worktree, and a failed non-forced remove leaves an
-  error after the conversation is gone. KetPlus stores the worktrees each
+  error after the conversation is gone. FaifoCode stores the worktrees each
   conversation owns (the primary checkout created with the conversation, plus
   any Git worktrees captured when that conversation's turn completed) for that
   cleanup; the composer no longer shows a worktree bar. See [ADR 0010](decisions/0010-conversation-owned-worktrees.md).
@@ -735,7 +735,7 @@ current-window value.
 
 ### Externally removed worktrees
 
-Removing a worktree directory outside KetPlus does not delete or archive its
+Removing a worktree directory outside FaifoCode does not delete or archive its
 conversations. Existing and persisted conversations, including daemon-discovered
 sessions, remain addressable without an existing directory. Stop still interrupts
 the selected running session. When the execution checkout is missing, sending a
@@ -772,7 +772,7 @@ compatibility/test path.
 
 - Codex is the only provider.
 - Approval prompts are not interactive yet.
-- Transcript persistence is provided by Codex thread resume; KetPlus does not
+- Transcript persistence is provided by Codex thread resume; FaifoCode does not
   maintain a second on-disk transcript database.
 - Agent-created worktrees are attributed when a turn completes, by comparing
   `git worktree list` to the snapshot taken at `turn/started`, then stored in
@@ -805,7 +805,7 @@ reports the selected provider's `threadCompact` capability; no provider offers
 it through the daemon yet.
 
 Unknown Codex input never disappears silently (ADR 0015 §5). A server request
-KetPlus does not handle shows a muted "Request declined" notice. A known message
+FaifoCode does not handle shows a muted "Request declined" notice. A known message
 missing a required field shows a muted "Protocol error" notice naming the
 method and the fields. An item of an unknown type renders as a generic activity
 row titled with its type name.
@@ -813,7 +813,7 @@ row titled with its type name.
 Codex restarts when idle after a setting changes. Claude gets fresh MCP settings
 on each SDK query; Cursor receives them when creating or loading the session
 before its next turn. Running turns retain their current policy. The packaged
-skill appears in the picker even outside a KetPlus source checkout, and MCP
+skill appears in the picker even outside a FaifoCode source checkout, and MCP
 initialization always supplies compact browser instructions. Agents also receive
 host routing guidance automatically, without enabling or mentioning the skill:
 Codex gets developer instructions on thread creation/resume (direct and daemon
@@ -836,11 +836,11 @@ Expanded command activity shows its input once: a one-line clipped preview with
 Show more on the same row. Show more reveals the full selectable input; output
 and exit metadata remain separate. Closing the activity resets the input preview.
 
-The desktop transcript shows KetPlus browser `open`, `capture`, and `compare` rows.
+The desktop transcript shows FaifoCode browser `open`, `capture`, and `compare` rows.
 Browser observation, inspection, network, logs, session cleanup, and other internal
 steps remain in the canonical transcript for copy/export but do not add visible rows.
 Capture and comparison images remain visible, including replayed history.
-KetPlus browser rows show an operation label and any concise failure message, without
+FaifoCode browser rows show an operation label and any concise failure message, without
 an expandable JSON command receipt. Sanitized payloads remain available to local export.
 Missing/pruned screenshots retain a visible placeholder; clicking an image opens the
 existing preview.
@@ -857,16 +857,16 @@ Settings → Computer use is off by default. It is stored as
 session/new or session/load receives a `ketplus_computer` stdio server. The
 server's environment carries `KETPLUS_COMPUTER_CONVERSATION` and
 `KETPLUS_COMPUTER_TOKEN`, the HMAC of the conversation ID under
-`<KetPlus data>/computer/host.key` (or `KETPLUS_COMPUTER_DIR`). Turn input
+`<FaifoCode data>/computer/host.key` (or `KETPLUS_COMPUTER_DIR`). Turn input
 cannot add or replace the server. The Claude sidecar and Cursor permission
-handling allow `ketplus_computer` tools only when KetPlus injected the server.
+handling allow `ketplus_computer` tools only when FaifoCode injected the server.
 The agent app is the enforcement point:
 
 - A conversation sees and controls only the apps the user approved for it in
   the agent's native approval panel (`request_access`). Screenshots include
-  only those apps. KetPlus windows, the agent's own panels and the menu bar are
+  only those apps. FaifoCode windows, the agent's own panels and the menu bar are
   never captured.
-- Tiers: KetPlus, Keychain Access, password managers and `deniedApps` are
+- Tiers: FaifoCode, Keychain Access, password managers and `deniedApps` are
   blocked. Browsers other than Safari are view-only. Terminals and IDEs accept
   clicks only, and `act` `set_value` counts as typing.
 - Input runs in the background by default (ADR 0031). `observe` reads a granted
@@ -905,7 +905,7 @@ The agent app is the enforcement point:
 - Each action appends a line, with its mode but without images or typed text,
   to `computer/audit/<conversation stem>.jsonl`.
 
-Outside KetPlus, `ketplus-computer-mcp --local-client <name>` mints a token for
+Outside FaifoCode, `ketplus-computer-mcp --local-client <name>` mints a token for
 the conversation `local:<name>` from the user-only host key; approval, tiers,
 the lease and the audit apply unchanged (see `apps/computer/README.md`).
 
@@ -1009,7 +1009,7 @@ models and modes depends on the installed daemon's Copilot adapter.
   Reopening restores the conversation's provider when Codex and Cursor share
   a model id (Cursor effort families such as `gpt-5.6-luna`). The composer and `/model` open the same picker. Voice input is not included.
 
-Authenticated Claude turns need the Agent SDK sidecar. Packaged KetPlus stages
+Authenticated Claude turns need the Agent SDK sidecar. Packaged FaifoCode stages
 it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`, `node_modules`,
 `runtime.json`) and runs it with the bundled `ketplus-browser` Node. Override
 with `--claude` / `KETPLUS_CLAUDE_SIDECAR`, or `KETPLUS_CLAUDE_NODE` to pick a
@@ -1032,7 +1032,7 @@ result, the turn fails visibly instead of reporting successful completion. A ste
 `turn.steer_failed`, and the desktop keeps the draft. Cursor does not support
 steering yet.
 
-Cursor turns need the installed CLI. Packaged KetPlus does not copy `agent`.
+Cursor turns need the installed CLI. Packaged FaifoCode does not copy `agent`.
 Override with `--cursor` / `KETPLUS_CURSOR_AGENT`. Do not run ACP `authenticate`
 from the daemon; users sign in with `agent login` or `CURSOR_API_KEY`.
 
@@ -1394,7 +1394,7 @@ one **reviewer** (a Claude conversation). A conversation is on at most one team.
   (`background_task_start`) and ends its turn: the job's completion, or a notice that it
   needs attention or is still queued, starts its next turn. While it owns such a job the
   watchdog counts it as at work and looks again later, since a job the user stops wakes
-  no one. `team_wait` with minutes is for what KetPlus does not track, such as a
+  no one. `team_wait` with minutes is for what FaifoCode does not track, such as a
   deployment or another conversation's answer; a job's wake leaves such a wait in place.
 - **Decisions.** Only the leader raises one; the user answers on the team page. The
   folder in the sidebar shows the count.

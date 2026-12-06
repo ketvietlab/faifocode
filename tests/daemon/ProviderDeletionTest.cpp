@@ -904,7 +904,7 @@ class ProviderDeletionTest final : public QObject {
         QCOMPARE(catalog.value("deleted_sessions").toArray().size(), 1);
     }
     // T-60: a provider without thread cleanup (Cursor, or one this daemon does not know)
-    // no longer blocks deletion. The conversation's KetPlus data goes; its provider history,
+    // no longer blocks deletion. The conversation's FaifoCode data goes; its provider history,
     // outside KetPlus-owned paths, stays; a Codex thread it handed off from is still cleaned.
     void providerWithoutCleanupIsDeletedLocally_data() {
         QTest::addColumn<QString>("provider");
@@ -931,7 +931,7 @@ class ProviderDeletionTest final : public QObject {
         QVERIFY(chat.open(QIODevice::WriteOnly));
         chat.write("{}");
         chat.close();
-        // The conversation's handoff directory and media, which KetPlus owns.
+        // The conversation's handoff directory and media, which FaifoCode owns.
         const QString handoff = directory.filePath("handoff/" + session.id);
         QVERIFY(QDir().mkpath(handoff));
         QImage image(16, 16, QImage::Format_RGB32);

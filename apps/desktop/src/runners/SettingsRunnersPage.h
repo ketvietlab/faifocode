@@ -22,7 +22,7 @@ class EmptyState;
 
 namespace ketplus {
 
-// Settings → Runners: the runners of the KetPlus account, how each relates to this computer,
+// Settings → Runners: the runners of the FaifoCode account, how each relates to this computer,
 // adding one with a pairing token, and pairing, disabling, enabling, unpairing or removing
 // one. Every request goes through the injected requester; the page refreshes when shown,
 // after each action, on runner.pairing.changed and on its Refresh button, never on a timer.

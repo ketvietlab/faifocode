@@ -186,7 +186,7 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
     if (!elsewhere) {
         auto* edit = new faifo::Button(tr("Edit"), faifo::ButtonVariant::Primary, row);
         edit->setObjectName(QStringLiteral("conversationAtlasEdit"));
-        edit->setAccessibleName(tr("Edit %1 in ketPlus").arg(atlas.title));
+        edit->setAccessibleName(tr("Edit %1 in FaifoCode").arg(atlas.title));
         connect(edit, &QAbstractButton::clicked, this,
                 [this, atlas] { emit editRequested(atlas); });
         actions->addWidget(edit);

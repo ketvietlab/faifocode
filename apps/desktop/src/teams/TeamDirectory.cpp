@@ -132,7 +132,7 @@ void TeamDirectory::removeTeam(const QString& id) {
 void TeamDirectory::request(const QString& type, const QJsonObject& payload, Reply reply) {
     if (!available_ || !transport_) {
         if (reply)
-            reply({}, tr("Teams need a KetPlus Daemon that supports them."));
+            reply({}, tr("Teams need a FaifoCode Daemon that supports them."));
         return;
     }
     const QPointer<TeamDirectory> alive(this);

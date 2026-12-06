@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
 
-// A borderless control in the row below the composer card, as KetPlus desktop draws its
+// A borderless control in the row below the composer card, as FaifoCode desktop draws its
 // mode and model buttons: an optional leading icon, the label and a chevron. `warning`
 // colours an elevated choice such as Full access; `open` keeps the hover fill while its
 // menu or dialog shows.

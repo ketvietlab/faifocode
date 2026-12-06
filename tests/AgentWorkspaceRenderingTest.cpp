@@ -1080,7 +1080,7 @@ void AgentWorkspaceViewTest::copiesConversationTranscript() {
                      {QStringLiteral("filePath"), QString()}},
          QVariantMap{{QStringLiteral("kind"), QStringLiteral("assistant")},
                      {QStringLiteral("body"), QStringLiteral("Done")},
-                     {QStringLiteral("meta"), QStringLiteral("KetPlus Agent")},
+                     {QStringLiteral("meta"), QStringLiteral("FaifoCode Agent")},
                      {QStringLiteral("filePath"), QString()}},
          QVariantMap{
              {QStringLiteral("kind"), QStringLiteral("file")},
@@ -1112,7 +1112,7 @@ void AgentWorkspaceViewTest::copiesConversationTranscript() {
     view.copyText(transcript.toString());
     QCOMPARE(QGuiApplication::clipboard()->text(),
              QStringLiteral(
-                 "You:\nAdd copy support\n\nKetPlus "
+                 "You:\nAdd copy support\n\nFaifoCode "
                  "Agent:\nDone\n\nChanged files:\nsrc/agent/AgentWorkspaceView.cpp\nsrc/agent/"
                  "qml/AgentWorkspace.qml"));
 }

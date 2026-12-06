@@ -2087,7 +2087,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(conversationConfirm->isEnabled());
         QTRY_VERIFY(conversation.property("localBranchesReady").toBool());
 
-        // A worktree made outside KetPlus while the dialog is open joins the list,
+        // A worktree made outside FaifoCode while the dialog is open joins the list,
         // and the one the reader picked stays picked.
         const QString elsewherePath = directory.filePath(QStringLiteral("made-elsewhere"));
         QVERIFY(QDir().mkpath(elsewherePath));

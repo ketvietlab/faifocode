@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "KetPlus Color Scheme v1",
+  "title": "FaifoCode Color Scheme v1",
   "type": "object",
   "properties": {
     "schemaVersion": {

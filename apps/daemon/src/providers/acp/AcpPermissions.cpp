@@ -65,7 +65,7 @@ void AcpAdapter::respondStrictPermission(const QJsonValue& requestId, const QJso
     if (turn != turns_.cend() && turn->turnId == pending.turnId && !turn->interrupted &&
         !result.value("cancelled").toBool()) {
         const bool allow = result.value("allow").toBool() || result.value("decision") == "accept";
-        // KetPlus's approval card is a one-time decision. Never promote it to an
+        // FaifoCode's approval card is a one-time decision. Never promote it to an
         // always rule or invent an option when the provider did not offer one.
         const QString kind = allow ? QStringLiteral("allow_once") : QStringLiteral("reject_once");
         for (const auto& value : pending.options)

@@ -4,7 +4,7 @@ Status: transport primitive (`ketplus_remote_ssh`) and the ADR 0119 machine
 backend over it (`ketplus_remote_ssh_backend`, see "Machine backend") are
 implemented. They are not yet composed into Desktop: no UI adds a host yet.
 
-Desktop can reach the KetPlus daemon of a Linux host that it can already reach
+Desktop can reach the FaifoCode daemon of a Linux host that it can already reach
 with OpenSSH. The hosted service needs
 pairing and an account; this route needs only the user's own SSH access, and
 the hosted service sees nothing.
@@ -25,7 +25,7 @@ key exchange and run commands through the user's session),
 session would otherwise kill the call), `RemoteCommand=none`,
 `PermitLocalCommand=no`, `ForwardAgent=no` and `ForwardX11=no`. Calls that can
 authenticate run with `LogLevel=ERROR`, so a server banner never reaches the
-stderr KetPlus classifies; the host-key probe runs with `LogLevel=INFO` because
+stderr FaifoCode classifies; the host-key probe runs with `LogLevel=INFO` because
 it never authenticates and needs ssh's "no matching host key type" line. The
 child environment sets `SSH_ASKPASS_REQUIRE=never`, which also covers
 `ProxyJump` hops: they read the user's config, not these options.
@@ -59,7 +59,7 @@ child environment sets `SSH_ASKPASS_REQUIRE=never`, which also covers
      ssh's algorithm order instead of the verified type. A host that presents
      no valid certificate fails closed in ssh (`HostKeyMismatch`).
    - **Unknown**: nothing is known for the name. The host-key prompt callback
-     receives the key; accepting appends it to the KetPlus known_hosts file
+     receives the key; accepting appends it to the FaifoCode known_hosts file
      (`<GenericDataLocation>/Ketsuite/KetPlus/ssh/known_hosts`, file 0600,
      directory 0700). Refusing, or having no callback, ends in
      `HostKeyRejected`. The user's own known_hosts files are never written.
@@ -81,7 +81,7 @@ child environment sets `SSH_ASKPASS_REQUIRE=never`, which also covers
    4 KiB owned by the user with no group or other permission bits,
    `ketplus-token-permissive` when it is readable by others (its bytes are
    never printed), or `ketplus-token-missing`. A present socket without a token
-   is `DaemonSocketMissing` ("KetPlus daemon not installed or not
+   is `DaemonSocketMissing` ("FaifoCode daemon not installed or not
    initialised"); a permissive token is `DaemonTokenInsecure` and fails closed.
 5. **Bridge.** `ssh -W <remote socket> <alias>` carries the daemon socket on the
    forwarder's stdin and stdout, so ssh binds no listener and
@@ -96,7 +96,7 @@ token file's bytes while `Connected` and empty otherwise. It is held in memory
 only, cleared (and overwritten) on `close()`, every teardown and every failure,
 and never logged or persisted.
 
-Steps 4 and 5 pass the user files and the KetPlus file as `UserKnownHostsFile`
+Steps 4 and 5 pass the user files and the FaifoCode file as `UserKnownHostsFile`
 and restrict `HostKeyAlgorithms` to the verified key type, so ssh checks the key
 again; a key that changes after the probe fails closed in ssh itself.
 
@@ -146,8 +146,8 @@ is destroyed while it runs.
 - No byte reaches the daemon before the host key is verified or explicitly
   accepted: the probe stops before authentication, and later calls require
   ssh's own strict check against the same files.
-- KetPlus stores no secret. `SshTarget` persists only the alias, user and port;
-  the KetPlus known_hosts file holds only accepted public keys. Passwords,
+- FaifoCode stores no secret. `SshTarget` persists only the alias, user and port;
+  the FaifoCode known_hosts file holds only accepted public keys. Passwords,
   passphrases and keys stay with OpenSSH and the agent.
 - The target alias and user are restricted to ssh_config tokens (no leading
   `-`, no whitespace or shell metacharacters), so they cannot become options.
@@ -208,8 +208,8 @@ parts and adds no protocol of its own:
 | `Connecting` | Connecting, or Reconnecting after a session | |
 | `Connected` | Connecting until the hello, then Connected | |
 | `Offline` | Reconnecting after a session; Offline for a host never reached | "The host cannot be reached over SSH." |
-| `DaemonSocketMissing` | Offline (the tunnel keeps retrying) | "ketPlus daemon not installed or not running on this host." |
-| `DaemonTokenInsecure` | Offline | "The ketPlus daemon token on this host is readable by other users…" |
+| `DaemonSocketMissing` | Offline (the tunnel keeps retrying) | "FaifoCode daemon not installed or not running on this host." |
+| `DaemonTokenInsecure` | Offline | "The FaifoCode daemon token on this host is readable by other users…" |
 | `AuthFailed` | Offline | "SSH refused the sign-in…" |
 | `HostKeyMismatch` | Offline | "The host's SSH key changed…" |
 | `HostKeyRejected` | Offline | "The host's SSH key was not trusted." |
@@ -222,7 +222,7 @@ machine id, the SSH host key fingerprint only once it is verified (a key that
 did not verify is `presented_ssh_host_key_fingerprint`), the state and the
 reason. `connectToHost()` is a first attempt: Connecting, not Reconnecting. It
 stays closed after a changed daemon identity, but retries after a daemon that
-named none, so updating ketPlus on the host is enough.
+named none, so updating FaifoCode on the host is enough.
 
 ### Machine identity and the machine store
 
@@ -262,7 +262,7 @@ lines as `ssh-keygen -R` does, and keeps comments, other hosts and `@revoked` /
 - Removing a machine also removes the keys accepted for it that no other saved
   target shares.
 - After a host key mismatch, `forgetAcceptedHostKeys()` removes the old key
-  when ketPlus accepted it. Connections then runs the first-use step again, so
+  when FaifoCode accepted it. Connections then runs the first-use step again, so
   the new key is compared before it is accepted. If the old key is in the
   user's own known_hosts, Connections shows the `ssh-keygen -R` command
   instead.

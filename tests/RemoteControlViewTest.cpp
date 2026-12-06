@@ -49,7 +49,7 @@ class RemoteControlTestAccess {
   public:
     static void signIn(ControlV2Client& client) {
         client.credential_.insert(QStringLiteral("deviceId"), QStringLiteral("test-desktop"));
-        // A ketPlus Pro session: the Relay is entitled (AccountEntitlements.h).
+        // A FaifoCode Pro session: the Relay is entitled (AccountEntitlements.h).
         client.credential_.insert(QStringLiteral("entitlements"),
                                   QJsonArray{QStringLiteral("ketplus.relay")});
     }
@@ -416,7 +416,7 @@ void RemoteControlViewTest::sectionsFollowTheMock() {
                                    {QStringLiteral("username"), QStringLiteral("minh")}}}});
     QCOMPARE(text("remoteAccountName"), QStringLiteral("Minh Tran"));
     QCOMPARE(accounts.constLast().at(0).toString(), QStringLiteral("Minh Tran")); // the sidebar
-    QCOMPARE(text("remoteAccountMeta"), QStringLiteral("minh · ketPlus Pro"));
+    QCOMPARE(text("remoteAccountMeta"), QStringLiteral("minh · FaifoCode Pro"));
     QCOMPARE(view.findChild<faifo::Avatar*>(QStringLiteral("remoteAccountAvatar"))->initials(),
              QStringLiteral("MT"));
     // A name that looks like markup is shown as typed.
@@ -697,7 +697,7 @@ void RemoteControlViewTest::signInFormIsAnExplicitSecondaryFlow() {
     QCOMPARE(view.styleSheet(), lightSheet);
     appTheme->cancelPreview();
     QCOMPARE(signIn->text(), QStringLiteral("Continue in browser"));
-    // The password is typed only on the tenant's own sign-in page, never into KetPlus.
+    // The password is typed only on the tenant's own sign-in page, never into FaifoCode.
     QVERIFY(dialog->findChildren<QLineEdit*>().isEmpty());
     QTest::mouseClick(back, Qt::LeftButton);
     QVERIFY(signInPrompt->isVisible());

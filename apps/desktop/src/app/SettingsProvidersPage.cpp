@@ -65,7 +65,7 @@ SettingsProvidersPage::SettingsProvidersPage(Fetcher fetcher, QWidget* parent,
     layout->addSpacing(7);
     layout->addWidget(textLabel(tr("Codex and Cursor run from the CLIs installed on this "
                                    "computer; Claude runs from the Agent SDK bundled with "
-                                   "KetPlus. KetPlus supports CLI releases from about the last "
+                                   "FaifoCode. FaifoCode supports CLI releases from about the last "
                                    "three months."),
                                 QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(20);
@@ -111,7 +111,7 @@ QString SettingsProvidersPage::statusText(const QString& status) {
 
 void SettingsProvidersPage::refresh(const bool recheck) {
     if (!fetcher_) {
-        apply({}, tr("The KetPlus daemon is not available."));
+        apply({}, tr("The FaifoCode daemon is not available."));
         return;
     }
     const quint64 generation = ++generation_;

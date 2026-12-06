@@ -172,7 +172,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     auto* brandLayout = new QHBoxLayout(brand);
     chrome_geometry::margins(brandLayout, 4, 4, 2, 14);
     chrome_geometry::spacing(brandLayout, 6);
-    // The approved ketPlus Pro lockup at the mock sidebar's 17 px wordmark; it follows the
+    // The approved FaifoCode Pro lockup at the mock sidebar's 17 px wordmark; it follows the
     // theme and the interface zoom itself.
     brandLockup_ = new BrandLockup(BrandLockup::Edition::Pro, brand);
     brandLockup_->setObjectName(QStringLiteral("productBrandLockup"));
@@ -422,8 +422,8 @@ void ActivityBar::setStorageStatus(const QVariantMap& result) {
 
 void ActivityBar::setPendingUpdate(const QString& version, const bool downloaded) {
     updateReadyButton_->setDetail(downloaded
-                                      ? tr("ketPlus Pro %1 · Restart to install").arg(version)
-                                      : tr("ketPlus Pro %1 · Review and install").arg(version));
+                                      ? tr("FaifoCode Pro %1 · Restart to install").arg(version)
+                                      : tr("FaifoCode Pro %1 · Review and install").arg(version));
     updateReadyButton_->setVisible(!version.isEmpty());
 }
 
@@ -440,7 +440,7 @@ void ActivityBar::setAccount(const QString& name) {
 
 void ActivityBar::refreshIdentityText() {
     // A long name ends in "…" before the chevron; the tooltip keeps all of it.
-    const QString full = accountName_.isEmpty() ? tr("ketPlus") : accountName_;
+    const QString full = accountName_.isEmpty() ? tr("FaifoCode") : accountName_;
     QString name = full;
     // Before it is laid out the label has no width yet; the button's resize elides again.
     if (identityButton_->isVisible() && identityName_->width() > 0)
