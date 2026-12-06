@@ -43,7 +43,7 @@ class TerminalAppTest final : public QObject {
     void savesAndRestoresTheAppearance();
     void usesTheSavedFontFamily();
     void interfaceZoomPersistsWithoutChangingTerminalText();
-    void showsTheKetPlusName();
+    void showsTheFaifoTermName();
     void aboutUsesTheKitDialog();
     void drawsTheTerminalInPortoFaifoMono();
     void composingTextCoversTheCellsUnderIt();
@@ -211,7 +211,7 @@ void TerminalAppTest::usesTheSavedFontFamily() {
     QCOMPARE(QFontInfo(window.currentTab()->view()->font()).family(), family);
 }
 
-void TerminalAppTest::showsTheKetPlusName() {
+void TerminalAppTest::showsTheFaifoTermName() {
     // ADR 0029: users see FaifoTerm; the application name keeps naming the settings.
     TerminalWindow window(QDir::tempPath());
     QVERIFY2(window.windowTitle().endsWith(QStringLiteral(" — FaifoTerm")),
@@ -222,7 +222,7 @@ void TerminalAppTest::showsTheKetPlusName() {
     }
     QVERIFY(texts.contains(QStringLiteral("Quit FaifoTerm")));
     QVERIFY(texts.contains(QStringLiteral("About FaifoTerm")));
-    QVERIFY(!texts.join(QLatin1Char('\n')).contains(QStringLiteral("FaifoTerm")));
+    QVERIFY(!texts.join(QLatin1Char('\n')).contains(QStringLiteral("KetPlus Terminal")));
 }
 
 void TerminalAppTest::aboutUsesTheKitDialog() {

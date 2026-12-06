@@ -1112,7 +1112,7 @@ void AgentWorkspaceViewTest::copiesConversationTranscript() {
     view.copyText(transcript.toString());
     QCOMPARE(QGuiApplication::clipboard()->text(),
              QStringLiteral(
-                 "You:\nAdd copy support\n\nKetPlus "
+                 "You:\nAdd copy support\n\nFaifoCode "
                  "Agent:\nDone\n\nChanged files:\nsrc/agent/AgentWorkspaceView.cpp\nsrc/agent/"
                  "qml/AgentWorkspace.qml"));
 }
