@@ -26,13 +26,9 @@ Item {
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
-    readonly property var sources: ({
-        "TrailList.qml": Fixtures.trailList,
-        "TrailRow.qml": Fixtures.trailRow,
-        "release-checklist.md": Fixtures.releaseChecklist,
-        "design-system.md": Fixtures.designSystem,
+    readonly property var sources: Object.assign({
         "licensing.md": Mock.resourceText(":/docs/licensing.md")
-    })
+    }, Fixtures.sources)
     readonly property string source: sources[current] || ""
     // Markdown opens in Preview; each file keeps its own Preview or Source choice.
     property var markdownModes: ({})

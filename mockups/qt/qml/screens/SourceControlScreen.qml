@@ -13,8 +13,8 @@ Item {
     required property var window
     // The change list, as wide as the Explorer.
     property real listWidth: px(248)
-    property string selected: Fixtures.changedFiles[0].name
-    readonly property var selectedFile: Fixtures.changedFiles.concat(Fixtures.stagedFiles).find(file => file.name === selected)
+    property string selected: Fixtures.gitChanges[0].name
+    readonly property var selectedFile: Fixtures.gitChanges.concat(Fixtures.gitStaged).find(file => file.name === selected)
     property int mode: 0 // 0 inline, 1 side by side (shown inline in the mock)
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
@@ -44,7 +44,7 @@ Item {
         const root = { dirs: {}, files: [] }
         for (const file of files) {
             let node = root
-            for (const part of file.path.split("/"))
+            for (const part of file.path.split("/").filter(part => part !== ""))
                 node = node.dirs[part] = node.dirs[part] || { dirs: {}, files: [] }
             node.files.push(file)
         }
@@ -84,6 +84,9 @@ Item {
                 text: modelData.name
                 folder: modelData.folder
                 depth: modelData.depth
+                // As the app's explorer: a file keeps the folder's chevron slot free, so its icon
+                // and name line up with the folders beside it.
+                leftPadding: indent + (folder ? 0 : recipe.chevronSize + recipe.folderSpacing)
                 status: modelData.folder ? "" : modelData.status
                 checked: modelData.folder && modelData.open
                 active: !modelData.folder && screen.selected === modelData.name
@@ -95,6 +98,8 @@ Item {
                     else
                         screen.selected = modelData.name
                 }
+
+                IndentGuides { anchors.fill: parent; depth: parent.depth }
             }
         }
     }
@@ -129,15 +134,24 @@ Item {
                     Text { leftPadding: screen.px(22); text: "develop"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                 }
 
-                Column {
+                // The changes scroll between the repository and the terminal hint.
+                Flickable {
                     Layout.fillWidth: true
-                    Section { id: changes; title: "Changes"; count: Fixtures.changedFiles.length }
-                    ChangeTree { visible: changes.open; files: Fixtures.changedFiles; section: "changes" }
-                    Section { id: staged; title: "Staged Changes"; count: Fixtures.stagedFiles.length }
-                    ChangeTree { visible: staged.open; files: Fixtures.stagedFiles; section: "staged" }
-                }
+                    Layout.fillHeight: true
+                    clip: true
+                    contentHeight: changeColumn.height
+                    boundsBehavior: Flickable.StopAtBounds
+                    Basic.ScrollBar.vertical: Basic.ScrollBar { policy: Basic.ScrollBar.AsNeeded }
 
-                Item { Layout.fillHeight: true }
+                    Column {
+                        id: changeColumn
+                        width: parent.width
+                        Section { id: changes; title: "Changes"; count: Fixtures.gitChanges.length }
+                        ChangeTree { visible: changes.open; files: Fixtures.gitChanges; section: "changes" }
+                        Section { id: staged; title: "Staged Changes"; count: Fixtures.gitStaged.length }
+                        ChangeTree { visible: staged.open; files: Fixtures.gitStaged; section: "staged" }
+                    }
+                }
 
                 Column {
                     Layout.fillWidth: true

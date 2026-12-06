@@ -240,6 +240,42 @@ QtObject {
           diff: "@@ -30,3 +30,3 @@ PickerTests::restoresCachedTrails\n     const auto trails = store.cachedTrails();\n-    QVERIFY(!trails.empty());\n+    QCOMPARE(trails.size(), 3);\n }\n" }
     ]
 
+    // Every file with fixture content, by name, for the editor and the content pane.
+    readonly property var sources: ({
+        "TrailList.qml": trailList,
+        "TrailRow.qml": trailRow,
+        "TrailStore.h": trailStoreHeader,
+        "TrailStore.cpp": trailStoreSource,
+        "offline-tests.cpp": offlineTests,
+        "CMakeLists.txt": cmakeLists,
+        "README.md": readme,
+        "release-checklist.md": releaseChecklist,
+        "design-system.md": designSystem
+    })
+
+    // The worktree's Git status for Source Control: the agent's changes above, more edits,
+    // new and deleted files, and the staged files. `status` is M by default.
+    readonly property var gitChanges: changedFiles.concat([
+        { name: "TrailStore.cpp", path: "src/trails", added: 14, removed: 3,
+          diff: "@@ -63,9 +63,20 @@ void TrailStore::refreshIndexAsync()\n void TrailStore::applyRefresh(std::vector<Trail> trails) {\n+    // Keep the offline mark of trails whose tiles are already stored.\n+    for (Trail& fresh : trails) {\n+        const auto cached = std::find_if(trails_.cbegin(), trails_.cend(),\n+                                         [&fresh](const Trail& t) { return t.id == fresh.id; });\n+        if (cached != trails_.cend())\n+            fresh.offline = fresh.offline || cached->offline;\n+    }\n     trails_ = std::move(trails);\n" },
+        { name: "TrailIndex.cpp", path: "src/trails", status: "U", added: 58, removed: 0,
+          diff: "@@ -0,0 +1,6 @@\n+// SPDX-License-Identifier: MPL-2.0\n+#include \"TrailIndex.h\"\n+\n+namespace cinder {\n+\n+std::vector<Trail> TrailIndex::readCached() const { return load(cachePath()); }\n" },
+        { name: "TrailIndex.h", path: "src/trails", status: "U", added: 31, removed: 0,
+          diff: "@@ -0,0 +1,4 @@\n+// SPDX-License-Identifier: MPL-2.0\n+#pragma once\n+\n+class TrailIndex;\n" },
+        { name: "SyncQueue.cpp", path: "src/sync", added: 6, removed: 2,
+          diff: "@@ -40,6 +40,10 @@ void SyncQueue::flush()\n-    if (!online_)\n-        return;\n+    if (!online_) {\n+        emit waiting(pending_.size());\n+        return;\n+    }\n" },
+        { name: "README.md", path: "", added: 9, removed: 1,
+          diff: "@@ -12,3 +12,11 @@ Build\n-Qt 6.6 or later is required.\n+Qt 6.8 or later with Quick, Positioning and Sql is required.\n+\n+## Offline use\n" },
+        { name: "seed_dataset.py", path: "tools", status: "D", added: 0, removed: 42,
+          diff: "@@ -1,4 +0,0 @@\n-#!/usr/bin/env python3\n-\"\"\"Seed the old trail dataset.\"\"\"\n-import json\n-import sys\n" }
+    ])
+    readonly property var gitStaged: stagedFiles.concat([
+        { name: "ember-ridge.gpx", path: "tests/fixtures", status: "A", added: 120, removed: 0,
+          diff: "@@ -0,0 +1,3 @@\n+<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n+<gpx version=\"1.1\" creator=\"Cinder Trail\">\n+  <trk><name>Ember Ridge Loop</name>\n" },
+        { name: "Dependencies.cmake", path: "cmake", added: 2, removed: 2,
+          diff: "@@ -3,4 +3,4 @@\n-find_package(Qt6 6.6 REQUIRED)\n+find_package(Qt6 6.8 REQUIRED)\n" }
+    ])
+
     readonly property string sampleDiff:
         "@@ -14,5 +14,8 @@ TrailList.qml\n"
         + "     TrailFilter {\n         id: filter\n         width: parent.width\n"
@@ -250,41 +286,558 @@ QtObject {
         + "+        }\n"
         + "     }\n"
 
-    // The explorer (a conversation's Editor view, and the editor in KétPlus).
+    // The explorer (a conversation's Editor view, and the editor in KétPlus): the worktree's
+    // folders and files in tree order. `path` is a file's folder; `status` its Git change.
     readonly property var explorer: [
         { name: "cinder-trail", folder: true, depth: 0, open: true, root: true },
-        { name: "src", folder: true, depth: 1, open: true },
-        { name: "trails", folder: true, depth: 2, open: true },
-        { name: "TrailList.qml", depth: 3, status: "M", path: "src/trails" },
-        { name: "TrailRow.qml", depth: 3, status: "M", path: "src/trails" },
+        { name: ".github", folder: true, depth: 1, open: false },
+        { name: "workflows", folder: true, depth: 2, open: false },
+        { name: "ci.yml", depth: 3, path: ".github/workflows" },
+        { name: "release.yml", depth: 3, path: ".github/workflows" },
+        { name: "assets", folder: true, depth: 1, open: false },
+        { name: "icons", folder: true, depth: 2, open: false },
+        { name: "trail.svg", depth: 3, path: "assets/icons" },
+        { name: "note.svg", depth: 3, path: "assets/icons" },
+        { name: "offline.svg", depth: 3, path: "assets/icons" },
+        { name: "maps", folder: true, depth: 2, open: false },
+        { name: "ember-ridge.mbtiles", depth: 3, path: "assets/maps" },
+        { name: "build", folder: true, depth: 1, open: false, ignored: true },
+        { name: "cmake", folder: true, depth: 1, open: false },
+        { name: "Dependencies.cmake", depth: 2, path: "cmake" },
+        { name: "Packaging.cmake", depth: 2, path: "cmake" },
+        { name: "Warnings.cmake", depth: 2, path: "cmake" },
         { name: "docs", folder: true, depth: 1, open: true },
-        { name: "release-checklist.md", depth: 2, status: "M", path: "docs" },
+        { name: "decisions", folder: true, depth: 2, open: false },
+        { name: "0001-offline-first.md", depth: 3, path: "docs/decisions" },
+        { name: "0002-trail-index.md", depth: 3, path: "docs/decisions" },
         { name: "architecture.md", depth: 2, path: "docs" },
         { name: "design-system.md", depth: 2, path: "docs" },
         { name: "licensing.md", depth: 2, path: "docs" },
+        { name: "release-checklist.md", depth: 2, status: "M", path: "docs" },
+        { name: "src", folder: true, depth: 1, open: true },
+        { name: "app", folder: true, depth: 2, open: false },
+        { name: "Application.cpp", depth: 3, path: "src/app" },
+        { name: "Application.h", depth: 3, path: "src/app" },
+        { name: "main.cpp", depth: 3, path: "src/app" },
+        { name: "journal", folder: true, depth: 2, open: false },
+        { name: "FieldNote.cpp", depth: 3, path: "src/journal" },
+        { name: "FieldNote.h", depth: 3, path: "src/journal" },
+        { name: "JournalStore.cpp", depth: 3, path: "src/journal" },
+        { name: "JournalStore.h", depth: 3, path: "src/journal" },
+        { name: "sync", folder: true, depth: 2, open: false },
+        { name: "SyncQueue.cpp", depth: 3, status: "M", path: "src/sync" },
+        { name: "SyncQueue.h", depth: 3, path: "src/sync" },
+        { name: "trails", folder: true, depth: 2, open: true },
+        { name: "TrailFilter.qml", depth: 3, path: "src/trails" },
+        { name: "TrailIndex.cpp", depth: 3, status: "U", path: "src/trails" },
+        { name: "TrailIndex.h", depth: 3, status: "U", path: "src/trails" },
+        { name: "TrailList.qml", depth: 3, status: "M", path: "src/trails" },
+        { name: "TrailRow.qml", depth: 3, status: "M", path: "src/trails" },
+        { name: "TrailStore.cpp", depth: 3, status: "M", path: "src/trails" },
+        { name: "TrailStore.h", depth: 3, path: "src/trails" },
+        { name: "ui", folder: true, depth: 2, open: false },
+        { name: "MapView.qml", depth: 3, path: "src/ui" },
+        { name: "Theme.qml", depth: 3, path: "src/ui" },
+        { name: "Toolbar.qml", depth: 3, path: "src/ui" },
         { name: "tests", folder: true, depth: 1, open: true },
-        { name: "offline-tests.cpp", depth: 2, path: "tests" },
-        { name: "README.md", depth: 1, path: "" },
-        { name: "CMakeLists.txt", depth: 1, path: "" }
+        { name: "fixtures", folder: true, depth: 2, open: false },
+        { name: "ember-ridge.gpx", depth: 3, status: "A", path: "tests/fixtures" },
+        { name: "trails.json", depth: 3, path: "tests/fixtures" },
+        { name: "CMakeLists.txt", depth: 2, path: "tests" },
+        { name: "offline-tests.cpp", depth: 2, status: "M", path: "tests" },
+        { name: "picker-tests.cpp", depth: 2, path: "tests" },
+        { name: "tools", folder: true, depth: 1, open: false },
+        { name: "import_gpx.py", depth: 2, path: "tools" },
+        { name: ".clang-format", depth: 1, path: "" },
+        { name: ".gitignore", depth: 1, path: "" },
+        { name: "CMakeLists.txt", depth: 1, path: "" },
+        { name: "CMakePresets.json", depth: 1, path: "" },
+        { name: "LICENSE", depth: 1, path: "" },
+        { name: "README.md", depth: 1, status: "M", path: "" }
     ]
 
-    readonly property string trailList:
-        "import QtQuick\nimport QtQuick.Controls\n\nItem {\n"
-        + "    id: picker\n\n    required property var trailStore\n"
-        + "    signal trailOpened(string trailId)\n\n"
-        + "    Column {\n        anchors.fill: parent\n        spacing: 8\n\n"
-        + "        TrailFilter {\n            id: filter\n            width: parent.width\n"
-        + "            onAccepted: {\n                trailList.currentIndex = 0\n"
-        + "                trailList.forceActiveFocus()\n            }\n        }\n\n"
-        + "        ListView {\n            id: trailList\n            width: parent.width\n"
-        + "            model: picker.trailStore.filter(filter.text)\n"
-        + "            delegate: TrailRow {\n                width: ListView.view.width\n"
-        + "                onActivated: picker.trailOpened(trailId)\n            }\n        }\n    }\n}\n"
+    // Worktree files the editor opens with their content. Template strings keep them readable.
+    readonly property string trailList: `// SPDX-License-Identifier: MPL-2.0
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import CinderTrail
 
-    readonly property string trailRow:
-        "import QtQuick\nimport QtQuick.Controls\n\n"
-        + "ItemDelegate {\n    required property string trailId\n    required property string title\n"
-        + "    text: title\n    activeFocusOnTab: visible && enabled\n    Accessible.name: title\n}\n"
+// The trail picker: a filter field above the saved trails. Arrow keys move through the
+// list, Return opens the highlighted trail, and the list keeps working offline from the
+// cached index while a refresh runs in the background.
+Item {
+    id: picker
+
+    required property var trailStore
+    property string emptyText: qsTr("No saved trails match")
+    readonly property int count: trailList.count
+
+    signal trailOpened(string trailId)
+    signal refreshRequested()
+
+    function openCurrent() {
+        if (trailList.currentIndex < 0)
+            return
+        const trail = trailList.model[trailList.currentIndex]
+        picker.trailOpened(trail.id)
+    }
+
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_F5) {
+            picker.refreshRequested()
+            event.accepted = true
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 8
+
+        TrailFilter {
+            id: filter
+            Layout.fillWidth: true
+            placeholderText: qsTr("Filter trails")
+            onAccepted: {
+                trailList.currentIndex = 0
+                trailList.forceActiveFocus()
+            }
+            Keys.onDownPressed: trailList.forceActiveFocus()
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: picker.trailStore.refreshing
+            spacing: 6
+
+            BusyIndicator {
+                running: parent.visible
+                Layout.preferredWidth: 16
+                Layout.preferredHeight: 16
+            }
+            Label {
+                text: qsTr("Updating the trail index…")
+                color: palette.placeholderText
+                Layout.fillWidth: true
+            }
+        }
+
+        ListView {
+            id: trailList
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            focus: true
+            keyNavigationWraps: false
+            highlightMoveDuration: 0
+            model: picker.trailStore.filter(filter.text)
+            section.property: "region"
+            section.criteria: ViewSection.FullString
+
+            section.delegate: Label {
+                required property string section
+                width: ListView.view.width
+                topPadding: 12
+                bottomPadding: 4
+                text: section
+                font.bold: true
+                color: palette.placeholderText
+            }
+
+            delegate: TrailRow {
+                required property int index
+                width: ListView.view.width
+                highlighted: ListView.isCurrentItem
+                onActivated: picker.trailOpened(trailId)
+                onPressAndHold: contextMenu.popup()
+            }
+
+            Keys.onReturnPressed: picker.openCurrent()
+            Keys.onEnterPressed: picker.openCurrent()
+            Keys.onUpPressed: event => {
+                if (currentIndex === 0)
+                    filter.forceActiveFocus()
+                else
+                    event.accepted = false
+            }
+
+            Label {
+                anchors.centerIn: parent
+                visible: trailList.count === 0 && !picker.trailStore.refreshing
+                text: picker.emptyText
+                color: palette.placeholderText
+            }
+
+            ScrollBar.vertical: ScrollBar {}
+        }
+    }
+
+    Menu {
+        id: contextMenu
+        MenuItem { text: qsTr("Open"); onTriggered: picker.openCurrent() }
+        MenuItem { text: qsTr("Refresh index"); onTriggered: picker.refreshRequested() }
+    }
+}
+`
+
+    readonly property string trailRow: `// SPDX-License-Identifier: MPL-2.0
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// One saved trail: its name, the distance and climb, and a mark when its map tiles are
+// stored for offline use.
+ItemDelegate {
+    id: row
+
+    required property string trailId
+    required property string title
+    required property real distanceKm
+    required property int climbMetres
+    required property bool offline
+
+    signal activated()
+
+    text: title
+    activeFocusOnTab: visible && enabled
+    Accessible.name: title
+    Accessible.description: summary.text
+    onClicked: row.activated()
+
+    contentItem: RowLayout {
+        spacing: 10
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            Label {
+                Layout.fillWidth: true
+                text: row.title
+                elide: Text.ElideRight
+                font.weight: row.highlighted ? Font.DemiBold : Font.Normal
+            }
+            Label {
+                id: summary
+                Layout.fillWidth: true
+                text: qsTr("%1 km · %2 m climb")
+                          .arg(row.distanceKm.toLocaleString(Qt.locale(), "f", 1))
+                          .arg(row.climbMetres)
+                color: palette.placeholderText
+                font.pixelSize: 12
+            }
+        }
+
+        Label {
+            visible: row.offline
+            text: qsTr("Offline")
+            color: palette.highlight
+            font.pixelSize: 11
+        }
+    }
+}
+`
+
+    readonly property string trailStoreHeader: `// SPDX-License-Identifier: MPL-2.0
+#pragma once
+
+#include "TrailIndex.h"
+
+#include <QFutureWatcher>
+#include <QObject>
+#include <QVariantList>
+
+#include <memory>
+#include <vector>
+
+namespace cinder {
+
+struct Trail {
+    QString id;
+    QString title;
+    QString region;
+    double distanceKm = 0;
+    int climbMetres = 0;
+    bool offline = false;
+};
+
+// The saved trails: read from the cached index at once, then refreshed in the background.
+// Filtering never waits for the refresh.
+class TrailStore final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool refreshing READ isRefreshing NOTIFY refreshingChanged)
+
+  public:
+    explicit TrailStore(std::unique_ptr<TrailIndex> index, QObject* parent = nullptr);
+    ~TrailStore() override;
+
+    [[nodiscard]] std::vector<Trail> cachedTrails() const;
+    [[nodiscard]] bool isRefreshing() const { return refreshing_; }
+
+    Q_INVOKABLE QVariantList filter(const QString& text) const;
+    Q_INVOKABLE void refreshIndexAsync();
+
+  signals:
+    void refreshingChanged();
+    void trailsChanged();
+    void refreshFailed(const QString& reason);
+
+  private:
+    void applyRefresh(std::vector<Trail> trails);
+
+    std::unique_ptr<TrailIndex> index_;
+    std::vector<Trail> trails_;
+    QFutureWatcher<std::vector<Trail>> refresh_;
+    bool refreshing_ = false;
+};
+
+} // namespace cinder
+`
+
+    readonly property string trailStoreSource: `// SPDX-License-Identifier: MPL-2.0
+#include "TrailStore.h"
+
+#include <QtConcurrent>
+
+#include <algorithm>
+
+namespace cinder {
+namespace {
+
+bool matches(const Trail& trail, const QString& text) {
+    if (text.isEmpty())
+        return true;
+    return trail.title.contains(text, Qt::CaseInsensitive) ||
+           trail.region.contains(text, Qt::CaseInsensitive);
+}
+
+QVariantMap toVariant(const Trail& trail) {
+    return {{QStringLiteral("trailId"), trail.id},
+            {QStringLiteral("title"), trail.title},
+            {QStringLiteral("region"), trail.region},
+            {QStringLiteral("distanceKm"), trail.distanceKm},
+            {QStringLiteral("climbMetres"), trail.climbMetres},
+            {QStringLiteral("offline"), trail.offline}};
+}
+
+} // namespace
+
+TrailStore::TrailStore(std::unique_ptr<TrailIndex> index, QObject* parent)
+    : QObject(parent), index_(std::move(index)), trails_(index_->readCached()) {
+    connect(&refresh_, &QFutureWatcher<std::vector<Trail>>::finished, this, [this] {
+        refreshing_ = false;
+        emit refreshingChanged();
+        if (refresh_.future().isValid() && refresh_.future().resultCount() > 0) {
+            applyRefresh(refresh_.result());
+        } else {
+            emit refreshFailed(tr("The trail index could not be refreshed."));
+        }
+    });
+}
+
+TrailStore::~TrailStore() {
+    refresh_.cancel();
+    refresh_.waitForFinished();
+}
+
+std::vector<Trail> TrailStore::cachedTrails() const { return trails_; }
+
+QVariantList TrailStore::filter(const QString& text) const {
+    QVariantList result;
+    for (const Trail& trail : trails_) {
+        if (matches(trail, text.trimmed()))
+            result.append(toVariant(trail));
+    }
+    return result;
+}
+
+void TrailStore::refreshIndexAsync() {
+    if (refreshing_)
+        return;
+    refreshing_ = true;
+    emit refreshingChanged();
+    TrailIndex* index = index_.get();
+    refresh_.setFuture(QtConcurrent::run([index] { return index->readFresh(); }));
+}
+
+void TrailStore::applyRefresh(std::vector<Trail> trails) {
+    // Keep the offline mark of trails whose tiles are already stored.
+    for (Trail& fresh : trails) {
+        const auto cached = std::find_if(trails_.cbegin(), trails_.cend(),
+                                         [&fresh](const Trail& t) { return t.id == fresh.id; });
+        if (cached != trails_.cend())
+            fresh.offline = fresh.offline || cached->offline;
+    }
+    std::sort(trails.begin(), trails.end(), [](const Trail& a, const Trail& b) {
+        return a.region == b.region ? a.title < b.title : a.region < b.region;
+    });
+    trails_ = std::move(trails);
+    index_->writeCached(trails_);
+    emit trailsChanged();
+}
+
+} // namespace cinder
+`
+
+    readonly property string offlineTests: `// SPDX-License-Identifier: MPL-2.0
+#include "journal/JournalStore.h"
+#include "trails/TrailStore.h"
+
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace cinder;
+
+namespace {
+
+class FakeIndex final : public TrailIndex {
+  public:
+    std::vector<Trail> cached;
+    std::vector<Trail> fresh;
+    bool online = false;
+
+    std::vector<Trail> readCached() const override { return cached; }
+    std::vector<Trail> readFresh() const override {
+        if (!online)
+            throw IndexUnavailable();
+        return fresh;
+    }
+    void writeCached(const std::vector<Trail>& trails) override { cached = trails; }
+};
+
+std::vector<Trail> sampleTrails() {
+    return {{"ember", "Ember Ridge Loop", "North", 12.4, 610, true},
+            {"ash", "Ash Creek", "North", 6.1, 180, false},
+            {"basalt", "Basalt Steps", "South", 9.8, 420, true}};
+}
+
+} // namespace
+
+class PickerTests final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void restoresCachedTrails() {
+        auto index = std::make_unique<FakeIndex>();
+        index->cached = sampleTrails();
+        TrailStore store(std::move(index));
+        const auto trails = store.cachedTrails();
+        QCOMPARE(trails.size(), 3);
+    }
+
+    void filtersWithoutWaitingForTheRefresh() {
+        auto index = std::make_unique<FakeIndex>();
+        index->cached = sampleTrails();
+        TrailStore store(std::move(index));
+        store.refreshIndexAsync();
+        QVERIFY(store.isRefreshing());
+        QCOMPARE(store.filter(QStringLiteral("ridge")).size(), 1);
+    }
+
+    void keepsCachedTrailsWhenOffline() {
+        auto index = std::make_unique<FakeIndex>();
+        index->cached = sampleTrails();
+        TrailStore store(std::move(index));
+        QSignalSpy failed(&store, &TrailStore::refreshFailed);
+        store.refreshIndexAsync();
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(store.cachedTrails().size(), 3);
+    }
+
+    void savesAFieldNoteOffline() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        JournalStore journal(directory.path());
+        const auto note = journal.add(QStringLiteral("ember"), QStringLiteral("Snow above 1800 m"));
+        QVERIFY(note.has_value());
+
+        JournalStore reopened(directory.path());
+        QCOMPARE(reopened.notesFor(QStringLiteral("ember")).size(), 1);
+    }
+};
+
+QTEST_GUILESS_MAIN(PickerTests)
+#include "offline-tests.moc"
+`
+
+    readonly property string cmakeLists: `cmake_minimum_required(VERSION 3.24)
+project(CinderTrail VERSION 1.4.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+include(cmake/Dependencies.cmake)
+include(cmake/Warnings.cmake)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Concurrent Core Gui Positioning Qml Quick QuickControls2 Sql)
+qt_standard_project_setup(REQUIRES 6.8)
+
+qt_add_executable(cinder_trail
+    src/app/main.cpp
+    src/app/Application.cpp
+    src/journal/FieldNote.cpp
+    src/journal/JournalStore.cpp
+    src/sync/SyncQueue.cpp
+    src/trails/TrailIndex.cpp
+    src/trails/TrailStore.cpp
+)
+
+qt_add_qml_module(cinder_trail
+    URI CinderTrail
+    QML_FILES
+        src/trails/TrailFilter.qml
+        src/trails/TrailList.qml
+        src/trails/TrailRow.qml
+        src/ui/MapView.qml
+        src/ui/Theme.qml
+        src/ui/Toolbar.qml
+)
+
+target_include_directories(cinder_trail PRIVATE src)
+target_link_libraries(cinder_trail PRIVATE
+    Qt6::Concurrent Qt6::Positioning Qt6::Quick Qt6::QuickControls2 Qt6::Sql)
+cinder_trail_warnings(cinder_trail)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
+
+include(cmake/Packaging.cmake)
+`
+
+    readonly property string readme: `# Cinder Trail
+
+Cinder Trail is a field journal for hikers: pick a saved trail, follow it on the map, and
+write field notes that stay on the device until the network is back.
+
+## Build
+
+\`\`\`sh
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev
+\`\`\`
+
+Qt 6.8 or later with Quick, Positioning and Sql is required.
+
+## Offline use
+
+Trails whose map tiles are stored show **Offline** in the picker. Notes written offline go
+to a local queue and are sent in order when the device reconnects. See
+\`docs/decisions/0001-offline-first.md\`.
+
+## Layout
+
+| Folder | Contents |
+| --- | --- |
+| \`src/trails\` | The trail picker, index and store |
+| \`src/journal\` | Field notes and their storage |
+| \`src/sync\` | The queue that sends notes when online |
+| \`tests\` | Unit tests and the GPX fixtures |
+`
 
     readonly property string releaseChecklist:
         "# Cinder Trail 1.4 · release checklist\n\n"
