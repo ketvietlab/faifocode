@@ -20,7 +20,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     ketplus_syntax
     GIT_REPOSITORY https://github.com/ketvietlab/ketplus-syntax.git
-    GIT_TAG b91445b3a90695af0a6ff4dd341e07cac87a21c6
+    GIT_TAG 2a189e6ee279aafa7d1cd2567b00566c8f6ff279
     GIT_SUBMODULES third_party/lexilla third_party/tree-sitter third_party/tree-sitter-typescript
                    third_party/tree-sitter-javascript
 )
