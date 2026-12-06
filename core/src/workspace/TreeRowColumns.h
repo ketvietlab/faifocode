@@ -47,14 +47,11 @@ template <typename Scale>
     return color;
 }
 
-// The Git changes tree has two levels: a group header (chevron, then its title) and the files
-// under it. A file's icon sits under the title of its group, the width of the chevron in.
+// A Git changes group header: its chevron, then its title. The folders and files under a group
+// take the Explorer's columns (explorerColumns), from depth 0.
 struct SourceControlColumns final {
     int groupChevron = 0;
     int groupText = 0;
-    int fileIcon = 0;
-    int fileText = 0;
-    int fileGuide = 0;
 };
 
 template <typename Scale>
@@ -64,10 +61,6 @@ template <typename Scale>
     SourceControlColumns columns;
     columns.groupChevron = px(file.paddingInline);
     columns.groupText = columns.groupChevron + px(group.iconSize) + px(file.spacing);
-    columns.fileIcon = columns.groupText;
-    columns.fileText = columns.fileIcon + px(file.iconSize) + px(file.spacing);
-    // A file's guide hangs from its group's chevron.
-    columns.fileGuide = columns.groupChevron + px(group.iconSize) / 2;
     return columns;
 }
 
