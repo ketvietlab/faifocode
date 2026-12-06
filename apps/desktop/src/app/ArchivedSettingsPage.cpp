@@ -1,9 +1,9 @@
 #include "app/ArchivedSettingsPage.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetEmptyState.h"
-#include "KetIcons.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoEmptyState.h"
+#include "FaifoIcons.h"
+#include "FaifoTokens.h"
 
 #include <QAbstractButton>
 #include <QDateTime>
@@ -26,11 +26,11 @@ class ArchivedCard final : public QWidget {
 
   protected:
     void paintEvent(QPaintEvent*) override {
-        const auto theme = ket::Appearance::instance().theme();
+        const auto theme = faifo::Appearance::instance().theme();
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(ket::Tokens::color(u"panel-border", theme), 1));
-        painter.setBrush(ket::Tokens::color(u"panel-bg", theme));
+        painter.setPen(QPen(faifo::Tokens::color(u"panel-border", theme), 1));
+        painter.setBrush(faifo::Tokens::color(u"panel-bg", theme));
         painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 7, 7);
     }
 };
@@ -43,7 +43,7 @@ QLabel* textLabel(const QString& text, const QString& objectName, QWidget* paren
     return value;
 }
 
-// "@agent/1022 · ketviet · archived 28 Oct", leaving out what is not known.
+// "@agent/1022 · sample-project · archived 28 Oct", leaving out what is not known.
 QString details(const QVariantMap& item) {
     QStringList parts;
     const QString number = item.value(QStringLiteral("number")).toString();
@@ -60,7 +60,8 @@ QString details(const QVariantMap& item) {
     if (archived.isValid())
         parts.append(
             ArchivedSettingsPage::tr("archived %1")
-                .arg(QLocale().toString(archived.toLocalTime().date(), QStringLiteral("d MMM"))));
+                .arg(QLocale(QLocale::English)
+                         .toString(archived.toLocalTime().date(), QStringLiteral("d MMM"))));
     if (item.value(QStringLiteral("running")).toBool())
         parts.append(ArchivedSettingsPage::tr("Running"));
     return parts.join(QStringLiteral(" · "));
@@ -84,8 +85,8 @@ ArchivedSettingsPage::ArchivedSettingsPage(QVariantList conversations, RestoreCo
                                    "Delete removes them from this Mac."),
                                 QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(14);
-    emptyState_ = new ket::EmptyState(QStringLiteral("archive"), tr("Nothing archived"),
-                                      tr("Archive a conversation from its context menu."), this);
+    emptyState_ = new faifo::EmptyState(QStringLiteral("archive"), tr("Nothing archived"),
+                                        tr("Archive a conversation from its context menu."), this);
     emptyState_->setObjectName(QStringLiteral("archivedEmptyState"));
     layout->addWidget(emptyState_);
     auto* list = new QWidget(this);
@@ -129,17 +130,17 @@ void ArchivedSettingsPage::refresh() {
         text->addWidget(textLabel(details(item), QStringLiteral("settingsWorkspaceHelp"), card));
         row->addLayout(text, 1);
 
-        const auto button = [card, row](const QString& label, ket::ButtonVariant variant,
+        const auto button = [card, row](const QString& label, faifo::ButtonVariant variant,
                                         const char* name) {
-            auto* result = new ket::Button(label, variant, card);
-            result->setControlSize(ket::ControlSize::Small);
+            auto* result = new faifo::Button(label, variant, card);
+            result->setControlSize(faifo::ControlSize::Small);
             result->setObjectName(QLatin1String(name));
             row->addWidget(result, 0, Qt::AlignVCenter);
             return result;
         };
         if (item.value(QStringLiteral("running")).toBool()) {
-            auto* stop =
-                button(tr("Stop turn"), ket::ButtonVariant::GhostDanger, "stopArchivedTurnButton");
+            auto* stop = button(tr("Stop turn"), faifo::ButtonVariant::GhostDanger,
+                                "stopArchivedTurnButton");
             connect(stop, &QAbstractButton::clicked, this, [this, path, id] {
                 if (!stop_ || !stop_(path, id))
                     return;
@@ -155,8 +156,8 @@ void ArchivedSettingsPage::refresh() {
             });
         }
         auto* restore =
-            button(tr("Restore"), ket::ButtonVariant::Secondary, "restoreArchivedItemButton");
-        restore->setIcon(ket::Icons::icon(u"restore"));
+            button(tr("Restore"), faifo::ButtonVariant::Secondary, "restoreArchivedItemButton");
+        restore->setIcon(faifo::Icons::icon(u"restore"));
         connect(restore, &QAbstractButton::clicked, this, [this, path, id] {
             if (!restore_ || !restore_(path, id))
                 return;
@@ -172,8 +173,8 @@ void ArchivedSettingsPage::refresh() {
         });
         // Worktrees have no conversation to delete; their own menu removes them.
         if (delete_ && !id.isEmpty()) {
-            auto* remove =
-                button(tr("Delete…"), ket::ButtonVariant::GhostDanger, "deleteArchivedItemButton");
+            auto* remove = button(tr("Delete…"), faifo::ButtonVariant::GhostDanger,
+                                  "deleteArchivedItemButton");
             connect(remove, &QAbstractButton::clicked, this,
                     [this, path, id] { delete_(path, id); });
         }

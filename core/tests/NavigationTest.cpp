@@ -8,7 +8,7 @@
 
 #include <ScintillaMessages.h>
 
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "ui/MessageDialog.h"
 #include <QAbstractButton>
 #include <QDir>
@@ -332,7 +332,7 @@ void NavigationTest::messageDialogKeepsSafeDismissalAndExplicitChoices() {
     window.resize(900, 600);
     window.show();
     QTimer::singleShot(0, &window, [&window] {
-        if (auto* dialog = window.findChild<ket::Dialog*>())
+        if (auto* dialog = window.findChild<faifo::Dialog*>())
             QTest::keyClick(dialog, Qt::Key_Escape);
     });
     QCOMPARE(ketplus::message_dialog::warning(&window, "Unsaved changes", "Keep or discard edits?",
@@ -340,7 +340,7 @@ void NavigationTest::messageDialogKeepsSafeDismissalAndExplicitChoices() {
                                               QMessageBox::Cancel),
              QMessageBox::Cancel);
     QTimer::singleShot(0, &window, [&window] {
-        auto* dialog = window.findChild<ket::Dialog*>();
+        auto* dialog = window.findChild<faifo::Dialog*>();
         if (!dialog)
             return;
         for (auto* button : dialog->findChildren<QAbstractButton*>())
@@ -351,7 +351,7 @@ void NavigationTest::messageDialogKeepsSafeDismissalAndExplicitChoices() {
                                               QMessageBox::Discard | QMessageBox::Cancel,
                                               QMessageBox::Cancel),
              QMessageBox::Discard);
-    QVERIFY(window.findChild<ket::Dialog*>() == nullptr);
+    QVERIFY(window.findChild<faifo::Dialog*>() == nullptr);
 }
 
 void NavigationTest::numberDialogAcceptsOnlyTheRange() {
@@ -367,7 +367,7 @@ void NavigationTest::numberDialogAcceptsOnlyTheRange() {
     QTimer::singleShot(0, &window, [&window, &initial] {
         auto* field = window.findChild<QLineEdit*>("numberField");
         initial = field ? field->text() : QString();
-        QTest::keyClick(window.findChild<ket::Dialog*>(), Qt::Key_Escape);
+        QTest::keyClick(window.findChild<faifo::Dialog*>(), Qt::Key_Escape);
     });
     QVERIFY(!ask().has_value());
     QCOMPARE(initial, QStringLiteral("7"));
@@ -378,20 +378,20 @@ void NavigationTest::numberDialogAcceptsOnlyTheRange() {
         auto* field = window.findChild<QLineEdit*>("numberField");
         field->setText("99");
         QTest::keyClick(field, Qt::Key_Return);
-        auto* dialog = window.findChild<ket::Dialog*>();
+        auto* dialog = window.findChild<faifo::Dialog*>();
         stayedOpen = dialog != nullptr && dialog->isOpen();
         field->setText("12");
         QTest::keyClick(field, Qt::Key_Return);
     });
     QCOMPARE(ask().value_or(-1), 12);
     QVERIFY(stayedOpen);
-    QVERIFY(window.findChild<ket::Dialog*>() == nullptr);
+    QVERIFY(window.findChild<faifo::Dialog*>() == nullptr);
 
     // Return on the focused button presses it: Go submits, Cancel cancels.
     const auto pressOn = [&window, &ask](const QString& label) {
         QTimer::singleShot(0, &window, [&window, label] {
             window.findChild<QLineEdit*>("numberField")->setText("5");
-            auto* dialog = window.findChild<ket::Dialog*>();
+            auto* dialog = window.findChild<faifo::Dialog*>();
             for (auto* button : dialog->findChildren<QAbstractButton*>())
                 if (button->text() == label) {
                     button->setFocus(Qt::TabFocusReason);

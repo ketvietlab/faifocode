@@ -111,7 +111,7 @@ void CodexAppServer::readDaemonTranscriptWindow(const QString& sessionId, const 
     // reader chasing a daemon upgrade for what is usually a session this process
     // has not registered yet.
     if (!daemon_) {
-        callback({}, QStringLiteral("The KetPlus daemon is not connected."));
+        callback({}, QStringLiteral("The FaifoCode daemon is not connected."));
         return;
     }
     if (!daemonHasTranscriptWindow_) {

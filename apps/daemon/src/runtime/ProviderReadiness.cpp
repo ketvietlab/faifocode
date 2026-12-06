@@ -70,12 +70,12 @@ void ProviderReadiness::forget(const QString& provider) {
 }
 
 void ProviderReadiness::observeClaudeSource(const QString& source) {
-    // "none": the sidecar found no credential. Any other source answers a query, but an earlier
-    // failure (an expired sign-in, a rejected key) stays until a turn works or the user checks.
-    if (source == QStringLiteral("none")) {
-        observe(QString::fromLatin1(claude), QStringLiteral("signed_out"));
+    // "none" only says no API key was used: a Claude subscription sign-in reports it too (ADR
+    // 0026), so it proves nothing either way. A real sign-out arrives as the turn's auth error.
+    // Any other source answers a query, but an earlier failure (an expired sign-in, a rejected
+    // key) stays until a turn works or the user checks.
+    if (source.isEmpty() || source == QStringLiteral("none"))
         return;
-    }
     const QString current = observed_.value(QString::fromLatin1(claude)).state;
     if (current.isEmpty() || current == QStringLiteral("signed_out"))
         observe(QString::fromLatin1(claude), QStringLiteral("ready"));
@@ -86,7 +86,7 @@ QJsonObject ProviderReadiness::compose(const compat::Runtime& runtime, const Pro
     const QString provider = runtime.provider;
     Entry state;
     if (runtime.status == compat::SupportStatus::Missing) {
-        // Claude ships inside KetPlus, so a missing sidecar is a damaged install, not a CLI to
+        // Claude ships inside FaifoCode, so a missing sidecar is a damaged install, not a CLI to
         // install.
         state.state = provider == QLatin1String(claude) ? QStringLiteral("runtime_missing")
                                                         : QStringLiteral("missing");
@@ -199,7 +199,7 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         insert("update_command", runtime.updateCommand);
     } else if (runtime.provider == QLatin1String(claude)) {
         // A subscription signs in through Claude Code (`claude`, then /login); the Agent SDK
-        // itself updates with KetPlus.
+        // itself updates with FaifoCode.
 #if defined(Q_OS_WIN)
         insert("install_command", QStringLiteral("irm https://claude.ai/install.ps1 | iex"));
 #else

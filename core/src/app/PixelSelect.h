@@ -2,7 +2,7 @@
 
 #include <QWidget>
 
-namespace ket {
+namespace faifo {
 class Select;
 }
 
@@ -26,7 +26,7 @@ class PixelSelect final : public QWidget {
     void valueChanged(int value);
 
   private:
-    ket::Select* select_;
+    faifo::Select* select_;
     int minimum_{0};
     int maximum_{99};
 };

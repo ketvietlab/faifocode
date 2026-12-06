@@ -1,13 +1,13 @@
 #include "app/AgentWorktreeDialog.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetRecipes.h"
-#include "KetSelect.h"
-#include "KetTextField.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoRecipes.h"
+#include "FaifoSelect.h"
+#include "FaifoTextField.h"
+#include "FaifoTokens.h"
 
 #include "app/AgentWorktreeCreator.h"
 
@@ -118,12 +118,12 @@ QString canonicalPath(const QString& path) {
     return QDir::cleanPath(canonical.isEmpty() ? info.absoluteFilePath() : canonical);
 }
 
-// ket::Select paints its own value, and an editable combo lays a line edit over it. The style
+// faifo::Select paints its own value, and an editable combo lays a line edit over it. The style
 // sheet style leaves a combo's line edit unpainted, so the value showed twice: this fills the
 // line edit before it paints and puts its text where the kit draws the value.
 class SelectValueCover final : public QObject {
   public:
-    SelectValueCover(ket::Select* select, QLineEdit* edit)
+    SelectValueCover(faifo::Select* select, QLineEdit* edit)
         : QObject(edit), select_(select), edit_(edit) {
         edit->setFrame(false);
         align();
@@ -144,8 +144,8 @@ class SelectValueCover final : public QObject {
 
   private:
     void align() {
-        const ket::FieldRecipe recipe = select_->recipe();
-        const ket::Appearance& kit = ket::Appearance::instance();
+        const faifo::FieldRecipe recipe = select_->recipe();
+        const faifo::Appearance& kit = faifo::Appearance::instance();
         QFont font = select_->font();
         font.setPixelSize(qRound(kit.scaled(recipe.fontPixels)));
         edit_->setFont(font);
@@ -154,16 +154,16 @@ class SelectValueCover final : public QObject {
             std::max(0, qRound(kit.scaled(recipe.paddingInline)) - edit_->x() - 2), 0, 0, 0);
     }
 
-    ket::Select* select_;
+    faifo::Select* select_;
     QLineEdit* edit_;
 };
 
 } // namespace
 
 bool agentDialogOpen(const QWidget* window, const QString& cardName) {
-    const auto cards = window->findChildren<ket::Dialog*>(cardName, Qt::FindDirectChildrenOnly);
+    const auto cards = window->findChildren<faifo::Dialog*>(cardName, Qt::FindDirectChildrenOnly);
     return std::any_of(cards.cbegin(), cards.cend(),
-                       [](const ket::Dialog* card) { return card->isOpen(); });
+                       [](const faifo::Dialog* card) { return card->isOpen(); });
 }
 
 AgentWorktreeDialog::AgentWorktreeDialog(const QString& repositoryPath, QWidget* parent,
@@ -172,7 +172,7 @@ AgentWorktreeDialog::AgentWorktreeDialog(const QString& repositoryPath, QWidget*
     : QWidget(parent), purpose_(purpose),
       primaryWorktreePath_(primaryWorktreePath.isEmpty() ? repositoryPath
                                                          : std::move(primaryWorktreePath)),
-      branch_(new ket::TextField(this)), base_(new ket::Select(this)), error_(new QLabel(this)),
+      branch_(new faifo::TextField(this)), base_(new faifo::Select(this)), error_(new QLabel(this)),
       status_(new QLabel(this)) {
     const bool conversation = purpose_ == Purpose::Conversation;
     setObjectName(conversation ? QStringLiteral("agentConversationDialog")
@@ -184,11 +184,13 @@ AgentWorktreeDialog::AgentWorktreeDialog(const QString& repositoryPath, QWidget*
         auto colors = error_->palette();
         colors.setColor(
             QPalette::WindowText,
-            ket::badgeRecipe(ket::BadgeTone::Danger, ket::Appearance::instance().theme()).text);
+            faifo::badgeRecipe(faifo::BadgeTone::Danger, faifo::Appearance::instance().theme())
+                .text);
         error_->setPalette(colors);
     };
     applyErrorColor();
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, error_, applyErrorColor);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, error_,
+            applyErrorColor);
     error_->hide();
     status_->setWordWrap(true);
 
@@ -248,7 +250,7 @@ AgentWorktreeDialog::AgentWorktreeDialog(const QString& repositoryPath, QWidget*
         newForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         branch_->setPlaceholderText(tr("new branch name"));
         newForm->addRow(tr("New branch"), branch_);
-        newWorktreeBase_ = new ket::Select(this);
+        newWorktreeBase_ = new faifo::Select(this);
         newWorktreeBase_->setObjectName(QStringLiteral("worktreeBaseBranch"));
         newWorktreeBase_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         newWorktreeBase_->setMinimumContentsLength(40);
@@ -285,13 +287,14 @@ AgentWorktreeDialog::AgentWorktreeDialog(const QString& repositoryPath, QWidget*
         branch_->setPlaceholderText(QStringLiteral("feature/settings-search"));
         branch_->setAccessibleName(tr("Branch name"));
         base_->setAccessibleName(tr("Start from"));
-        layout->addWidget(new ket::FieldRow(tr("Branch name"), branch_,
-                                            tr("A new folder next to the repository: %1-<name>.")
-                                                .arg(QFileInfo(primaryWorktreePath_).fileName())));
-        layout->addWidget(new ket::FieldRow(tr("Start from"), base_));
-        startConversation_ = new ket::Choice(tr("Start a conversation in it"),
-                                             tr("Opens Agent Workspace on the new worktree"),
-                                             ket::ToggleKind::Checkbox, this);
+        layout->addWidget(
+            new faifo::FieldRow(tr("Branch name"), branch_,
+                                tr("A new folder next to the repository: %1-<name>.")
+                                    .arg(QFileInfo(primaryWorktreePath_).fileName())));
+        layout->addWidget(new faifo::FieldRow(tr("Start from"), base_));
+        startConversation_ = new faifo::Choice(tr("Start a conversation in it"),
+                                               tr("Opens Agent Workspace on the new worktree"),
+                                               faifo::ToggleKind::Checkbox, this);
         startConversation_->setObjectName(QStringLiteral("worktreeStartConversation"));
         startConversation_->setCheckable(true);
         startConversation_->setChecked(true);
@@ -325,17 +328,17 @@ AgentWorktreeDialog::AgentWorktreeDialog(const QString& repositoryPath, QWidget*
     updateActions();
 }
 
-ket::Dialog* AgentWorktreeDialog::present(QWidget* anchor) {
+faifo::Dialog* AgentWorktreeDialog::present(QWidget* anchor) {
     const bool conversation = purpose_ == Purpose::Conversation;
     auto* card =
-        new ket::Dialog(conversation ? tr("New conversation") : tr("Create worktree"), anchor);
+        new faifo::Dialog(conversation ? tr("New conversation") : tr("Create worktree"), anchor);
     card->setObjectName(objectName() + QStringLiteral("Card"));
     card->setCardWidth(conversation ? 560 : 440);
-    connect(card, &ket::Dialog::finished, card, &QObject::deleteLater);
+    connect(card, &faifo::Dialog::finished, card, &QObject::deleteLater);
     card->setBody(this);
-    auto* cancel = card->addButton(tr("Cancel"), ket::ButtonVariant::Ghost);
+    auto* cancel = card->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
     cancel->setObjectName(QStringLiteral("worktreeDialogCancel"));
-    confirm_ = card->addButton(tr("Create"), ket::ButtonVariant::Primary);
+    confirm_ = card->addButton(tr("Create"), faifo::ButtonVariant::Primary);
     confirm_->setObjectName(QStringLiteral("worktreeDialogConfirm"));
     if (conversation) {
         // The label follows the chosen section, so the button is sized for the
@@ -347,7 +350,7 @@ ket::Dialog* AgentWorktreeDialog::present(QWidget* anchor) {
         }
         confirm_->setMinimumWidth(width);
     }
-    connect(cancel, &QAbstractButton::clicked, card, &ket::Dialog::reject);
+    connect(cancel, &QAbstractButton::clicked, card, &faifo::Dialog::reject);
     connect(confirm_, &QAbstractButton::clicked, this, &AgentWorktreeDialog::tryAccept);
     card_ = card;
     updateActions();
@@ -370,7 +373,7 @@ void AgentWorktreeDialog::makeSearchable(QComboBox* combo) {
         completer->setCaseSensitivity(Qt::CaseInsensitive);
         completer->setCompletionMode(QCompleter::PopupCompletion);
     }
-    if (auto* select = dynamic_cast<ket::Select*>(combo))
+    if (auto* select = dynamic_cast<faifo::Select*>(combo))
         combo->lineEdit()->installEventFilter(new SelectValueCover(select, combo->lineEdit()));
 }
 
@@ -664,19 +667,24 @@ AgentConversationDeleteDialog::AgentConversationDeleteDialog(const QStringList& 
     message->setWordWrap(true);
     layout->addWidget(message);
     // What stays elsewhere, so "removed" is not read as removed everywhere.
-    auto* retained = new QLabel(tr("Provider history is not deleted, and any encrypted relay "
-                                   "copy remains until its retention expires."),
+    // T-60: the daemon deletes the Codex and Claude threads only this conversation used;
+    // another provider's history (Cursor's) stays in that provider's own store.
+    auto* retained = new QLabel(tr("Codex and Claude threads only this conversation used are "
+                                   "deleted with it. Other providers, such as Cursor, keep "
+                                   "their own history. Any encrypted relay copy remains until "
+                                   "its retention expires."),
                                 this);
     retained->setObjectName(QStringLiteral("conversationDeleteRetained"));
     retained->setWordWrap(true);
     const auto mute = [retained] {
         QPalette palette = retained->palette();
-        palette.setColor(QPalette::WindowText,
-                         ket::Tokens::color(u"text-muted", ket::Appearance::instance().theme()));
+        palette.setColor(
+            QPalette::WindowText,
+            faifo::Tokens::color(u"text-muted", faifo::Appearance::instance().theme()));
         retained->setPalette(palette);
     };
     mute();
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, retained, mute);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, retained, mute);
     layout->addWidget(retained);
     deleteLinked_->setObjectName(QStringLiteral("deleteLinkedWorktreeCheck"));
     deleteLinked_->setEnabled(linkedWorktreeCount > 0);
@@ -735,25 +743,25 @@ void AgentConversationDeleteDialog::updateConfirm() {
         confirm_->setText(force_->isChecked() ? tr("Delete and Discard Changes") : tr("Delete"));
 }
 
-ket::Dialog* AgentConversationDeleteDialog::present(QWidget* anchor) {
-    auto* card = new ket::Dialog(tr("Delete conversation?"), anchor);
+faifo::Dialog* AgentConversationDeleteDialog::present(QWidget* anchor) {
+    auto* card = new faifo::Dialog(tr("Delete conversation?"), anchor);
     card->setObjectName(QStringLiteral("conversationDeleteDialogCard"));
     card->setCardWidth(500); // the mock's deleteDialog, as Rename
-    connect(card, &ket::Dialog::finished, card, &QObject::deleteLater);
+    connect(card, &faifo::Dialog::finished, card, &QObject::deleteLater);
     card->setBody(this);
-    auto* cancel = card->addButton(tr("Cancel"), ket::ButtonVariant::Ghost);
+    auto* cancel = card->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
     cancel->setObjectName(QStringLiteral("conversationDeleteCancel"));
-    auto* archive = card->addButton(tr("Archive instead"), ket::ButtonVariant::Secondary);
+    auto* archive = card->addButton(tr("Archive instead"), faifo::ButtonVariant::Secondary);
     archive->setObjectName(QStringLiteral("conversationDeleteArchive"));
     connect(archive, &QAbstractButton::clicked, card, [this, card] {
         emit archiveRequested();
         card->reject();
     });
-    confirm_ = card->addButton(tr("Delete"), ket::ButtonVariant::Danger);
+    confirm_ = card->addButton(tr("Delete"), faifo::ButtonVariant::Danger);
     confirm_->setObjectName(QStringLiteral("conversationDeleteConfirm"));
     updateConfirm();
-    connect(cancel, &QAbstractButton::clicked, card, &ket::Dialog::reject);
-    connect(confirm_, &QAbstractButton::clicked, card, &ket::Dialog::accept);
+    connect(cancel, &QAbstractButton::clicked, card, &faifo::Dialog::reject);
+    connect(confirm_, &QAbstractButton::clicked, card, &faifo::Dialog::accept);
     card->open();
     return card;
 }

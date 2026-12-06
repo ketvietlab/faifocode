@@ -1,6 +1,6 @@
 #include "app/ExecutionWorktreeDialog.h"
-#include "KetDialog.h"
-#include "KetToast.h"
+#include "FaifoDialog.h"
+#include "FaifoToast.h"
 #include "ui/Theme.h"
 #include <QAbstractButton>
 #include <QGuiApplication>
@@ -41,7 +41,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
         ketplus::showExecutionWorktreeDialog(
             &window, [](const QString&, const QJsonObject&, auto done) { done({}, {}); },
             [](const QString&) {}, "/workspace/a", {"/workspace/a"}, "/workspace/a");
-        auto* dialog = window.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = window.findChild<faifo::Dialog*>("executionWorktreeDialog");
         QVERIFY(dialog && dialog->isVisible());
         // Offscreen there is no native stacking to look at: the card is a native child,
         // raised above the container.
@@ -94,7 +94,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
                      {});
             },
             [&](const QString& branch) { selected = branch; });
-        auto* dialog = parent.findChild<ket::Dialog*>();
+        auto* dialog = parent.findChild<faifo::Dialog*>();
         QVERIFY(dialog);
         auto* list = dialog->findChild<QListWidget*>("executionWorktreeList");
         QVERIFY(list);
@@ -116,7 +116,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
         list->setCurrentItem(list->item(1));
         QVERIFY(switched.isEmpty());
         QVERIFY(use->isEnabled());
-        const QPointer<ket::Dialog> open(dialog);
+        const QPointer<faifo::Dialog> open(dialog);
         use->click();
         QCOMPARE(switched.value("expected_context_revision").toInt(), 7);
         QCOMPARE(switched.value("worktree_path").toString(), "/repo-1");
@@ -169,7 +169,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
             [&](const QString& path) { selected = path; }, current,
             {"/workspace/b", "/workspace/a"}, "/workspace/a",
             [&](const QString&, qint64) { created = true; });
-        auto* dialog = parent.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = parent.findChild<faifo::Dialog*>("executionWorktreeDialog");
         QVERIFY(dialog);
         // An in-window card as the mock's: its title in the header, the actions in its footer.
         QCOMPARE(dialog->title(), QStringLiteral("Repository & worktree"));
@@ -246,11 +246,11 @@ class ExecutionWorktreeDialogTest final : public QObject {
         acknowledgement = {};
         use->click();
         QVERIFY(acknowledgement);
-        const QPointer<ket::Dialog> open(dialog);
+        const QPointer<faifo::Dialog> open(dialog);
         acknowledgement({{"ok", true}, {"worktree_path", "/workspace/b-pilot"}}, {});
         QCOMPARE(selected, "/workspace/b-pilot");
         // The next turn's place is announced, and the picker closes.
-        auto* toast = parent.findChild<ket::Toast*>();
+        auto* toast = parent.findChild<faifo::Toast*>();
         QVERIFY(toast);
         QCOMPARE(toast->text(), QStringLiteral("Next turn: b · feat/pilot"));
         QTRY_VERIFY(open.isNull() || !open->isVisible());
@@ -313,7 +313,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
             },
             [](const QString&) {}, "/workspace/a", {"/workspace/a", "/workspace/b"},
             "/workspace/a");
-        auto* dialog = parent.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = parent.findChild<faifo::Dialog*>("executionWorktreeDialog");
         auto* repos = dialog->findChild<QListWidget*>("executionRepositoryList");
         auto* list = dialog->findChild<QListWidget*>("executionWorktreeList");
         auto* use = dialog->findChild<QAbstractButton*>("useRepositoryButton");
@@ -404,7 +404,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
                 repository = listed;
                 revision = read;
             });
-        auto* dialog = parent.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = parent.findChild<faifo::Dialog*>("executionWorktreeDialog");
         auto* create = dialog->findChild<QAbstractButton*>("createWorktreeButton");
         QVERIFY(create && create->isVisibleTo(dialog));
         create->click();

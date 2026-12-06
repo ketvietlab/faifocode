@@ -1,5 +1,5 @@
-import Ket
-import Ket as Kit
+import Faifo
+import Faifo as Kit
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
@@ -566,7 +566,7 @@ Flickable {
         return {
             x: start.x,
             y: start.y,
-            width: Math.max(KetTheme.px(4, KetTheme.zoom), sameLine ? end.x - start.x : textItem.width - start.x),
+            width: Math.max(FaifoTheme.px(4, FaifoTheme.zoom), sameLine ? end.x - start.x : textItem.width - start.x),
             height: start.height
         };
     }
@@ -588,6 +588,10 @@ Flickable {
     function answerRow(entry) {
         return entry && entry.kind === "assistant" && entry.category !== "activity" && entry.subtype !== "question" && entry.subtype !== "approval";
     }
+    function startsTurn(entry) {
+        // A steer joins the running turn, while a task wake opens a new one.
+        return entry.eventType === "background_task.wake" || (entry.kind === "user" && entry.eventType !== "turn.steered");
+    }
     // Where a turn's answer ends: 0 inside a turn, 1 the last agent text before the next
     // request or its turn's end line, 2 the last agent text of the transcript (its turn may
     // still be running).
@@ -597,10 +601,7 @@ Flickable {
             return 0;
         for (let row = index + 1; row < messageModel.count; ++row) {
             const entry = messageModel.get(row);
-            // A steer joins the running turn; the answer goes on under it.
-            if (entry.kind === "user" && entry.eventType === "turn.steered")
-                continue;
-            if (entry.kind === "user" || entry.subtype === "turnEnd")
+            if (startsTurn(entry) || entry.subtype === "turnEnd")
                 return 1;
             if (answerRow(entry))
                 return 0;
@@ -616,7 +617,7 @@ Flickable {
             const entry = messageModel.get(row);
             if (entry.subtype === "turnEnd")
                 return entry.status !== "completed" && entry.status !== "failed";
-            if (entry.kind === "user" && entry.eventType !== "turn.steered")
+            if (startsTurn(entry))
                 return false;
         }
         return false;
@@ -629,10 +630,7 @@ Flickable {
         const parts = [];
         for (let row = index; row >= 0; --row) {
             const entry = messageModel.get(row);
-            // A steer joined the turn: what the agent wrote before it is the same answer.
-            if (entry.kind === "user" && entry.eventType === "turn.steered")
-                continue;
-            if (entry.kind === "user")
+            if (startsTurn(entry) || entry.subtype === "turnEnd")
                 break;
             if (answerRow(entry) && !entry.chunkContinuation)
                 parts.unshift(messageCopyText(row));
@@ -880,9 +878,9 @@ Flickable {
     // Widest body a delegate has reported at this layout: an assistant answer,
     // which spans the conversation column.
     property real bodyWidth: 0
-    readonly property font readingFont: Qt.font({family: KetTheme.fontFamily, pixelSize: KetTheme.markdownRecipe(KetTheme.dark, KetTheme.zoom).bodyPixels})
-    readonly property string layoutFingerprint: Math.round(width) + "|" + KetTheme.fontFamily + "|"
-        + agentHost.monoFontFamily + "|" + KetTheme.zoom + "|" + Qt.application.font.pixelSize + "|" + Screen.devicePixelRatio + "|" + shell.conversationColumnWidth
+    readonly property font readingFont: Qt.font({family: FaifoTheme.fontFamily, pixelSize: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels})
+    readonly property string layoutFingerprint: Math.round(width) + "|" + FaifoTheme.fontFamily + "|"
+        + agentHost.monoFontFamily + "|" + FaifoTheme.zoom + "|" + Qt.application.font.pixelSize + "|" + Screen.devicePixelRatio + "|" + shell.conversationColumnWidth
     onLayoutFingerprintChanged: {
         measurementPending = true;
         if (!messageModel)
@@ -1805,7 +1803,7 @@ Flickable {
     }
     ScrollBar.vertical: Basic.ScrollBar {
         id: transcriptScrollBar
-        width: KetTheme.px(7, KetTheme.zoom)
+        width: FaifoTheme.px(7, FaifoTheme.zoom)
         policy: ScrollBar.AlwaysOn
         hoverEnabled: false
         // The loaded rows are a window onto the conversation, and their height
@@ -1829,17 +1827,17 @@ Flickable {
         }
         background: null
         contentItem: Item {
-            implicitWidth: KetTheme.px(4, KetTheme.zoom)
+            implicitWidth: FaifoTheme.px(4, FaifoTheme.zoom)
         }
         Rectangle {
             id: positionThumb
             objectName: "transcriptPositionThumb"
-            width: KetTheme.px(4, KetTheme.zoom)
-            height: KetTheme.px(40, KetTheme.zoom)
-            radius: KetTheme.px(2, KetTheme.zoom)
+            width: FaifoTheme.px(4, FaifoTheme.zoom)
+            height: FaifoTheme.px(40, FaifoTheme.zoom)
+            radius: FaifoTheme.px(2, FaifoTheme.zoom)
             x: parent.width - width - 1.5
             y: 2 + transcript.conversationPosition * Math.max(0, parent.height - height - 4)
-            color: KetTheme.t.textMuted
+            color: FaifoTheme.t.textMuted
         }
         Behavior on opacity {
             NumberAnimation {
@@ -1976,31 +1974,31 @@ Flickable {
         objectName: "jumpToLatestButton"
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: KetTheme.px(12, KetTheme.zoom)
+        anchors.margins: FaifoTheme.px(12, FaifoTheme.zoom)
         // A Flickable adopts its children into the scrolling content; this button
         // belongs to the viewport, or it rides along with the rows and is only on
         // screen when the bottom of the loaded content is.
         parent: transcript
         z: 3
-        height: KetTheme.px(44, KetTheme.zoom)
-        width: KetTheme.px(44, KetTheme.zoom)
-        padding: KetTheme.px(13, KetTheme.zoom)
+        height: FaifoTheme.px(44, FaifoTheme.zoom)
+        width: FaifoTheme.px(44, FaifoTheme.zoom)
+        padding: FaifoTheme.px(13, FaifoTheme.zoom)
         visible: !transcript.followTail && transcript.messageModel.count > 0
         contentItem: Item {
-            implicitWidth: KetTheme.px(16, KetTheme.zoom)
+            implicitWidth: FaifoTheme.px(16, FaifoTheme.zoom)
             implicitHeight: implicitWidth
-            KetIcon {
+            FaifoIcon {
                 anchors.centerIn: parent
                 box: Math.min(parent.width, parent.height)
-                name: KetTheme.iconForLucide("arrow-up")
-                color: KetTheme.t.textMain
+                name: FaifoTheme.iconForLucide("arrow-up")
+                color: FaifoTheme.t.textMain
                 rotation: 180
             }
         }
         background: Rectangle {
-            color: parent.hovered ? KetTheme.t.surfaceHover : KetTheme.t.surfaceRaised
-            radius: KetTheme.px(5, KetTheme.zoom)
-            border.color: KetTheme.t.panelBorder
+            color: parent.hovered ? FaifoTheme.t.surfaceHover : FaifoTheme.t.surfaceRaised
+            radius: FaifoTheme.px(5, FaifoTheme.zoom)
+            border.color: FaifoTheme.t.panelBorder
         }
         onClicked: shell.jumpToLatest()
         Accessible.name: transcript.newMessageCount > 0 ? "Jump to latest, " + transcript.newMessageCount + " new" : "Jump to latest"
@@ -2010,24 +2008,24 @@ Flickable {
             visible: transcript.newMessageCount > 0
             anchors.right: parent.right
             anchors.bottom: parent.top
-            anchors.bottomMargin: -KetTheme.px(10, KetTheme.zoom)
-            anchors.rightMargin: -KetTheme.px(6, KetTheme.zoom)
-            height: KetTheme.px(18, KetTheme.zoom)
-            width: Math.max(KetTheme.px(18, KetTheme.zoom), newMessageLabel.implicitWidth + KetTheme.px(10, KetTheme.zoom))
-            radius: KetTheme.px(9, KetTheme.zoom)
-            color: KetTheme.t.accent
+            anchors.bottomMargin: -FaifoTheme.px(10, FaifoTheme.zoom)
+            anchors.rightMargin: -FaifoTheme.px(6, FaifoTheme.zoom)
+            height: FaifoTheme.px(18, FaifoTheme.zoom)
+            width: Math.max(FaifoTheme.px(18, FaifoTheme.zoom), newMessageLabel.implicitWidth + FaifoTheme.px(10, FaifoTheme.zoom))
+            radius: FaifoTheme.px(9, FaifoTheme.zoom)
+            color: FaifoTheme.t.accent
             Text {
                 id: newMessageLabel
                 objectName: "newMessageBadgeLabel"
                 anchors.centerIn: parent
                 text: transcript.newMessageCount + " new"
-                color: KetTheme.t.actionPrimaryInk
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.dayDividerRecipe(KetTheme.dark, KetTheme.zoom).fontPixels
+                color: FaifoTheme.t.actionPrimaryInk
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
                 font.weight: Font.DemiBold
             }
         }
-        KetToolTip {
+        FaifoToolTip {
             objectName: "ketToolTip"
             visible: jumpToLatestButton.hovered
             text: jumpToLatestButton.Accessible.name
@@ -2042,53 +2040,53 @@ Flickable {
         // The mock's padding above the first row. It doubles as the slim, non-blocking
         // edge row for older history: a spinner while a page loads and a retry control
         // only on error, so neither ever shifts the reading rows.
-        height: KetTheme.px(24, KetTheme.zoom)
+        height: FaifoTheme.px(24, FaifoTheme.zoom)
         readonly property bool showRetry: !!host.historyState.error || !!host.historyState.resyncRequired
         Row {
             objectName: "olderHistoryIndicator"
             anchors.centerIn: parent
-            spacing: KetTheme.px(6, KetTheme.zoom)
+            spacing: FaifoTheme.px(6, FaifoTheme.zoom)
             visible: historyHeader.height > 0 && !!host.historyState.loading && !historyHeader.showRetry
-            KetActivityIndicator {
+            FaifoActivityIndicator {
                 anchors.verticalCenter: parent.verticalCenter
-                width: KetTheme.px(14, KetTheme.zoom)
-                height: KetTheme.px(14, KetTheme.zoom)
+                width: FaifoTheme.px(14, FaifoTheme.zoom)
+                height: FaifoTheme.px(14, FaifoTheme.zoom)
                 running: parent.visible && transcript.windowVisible && host.workingMotionEnabled
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Loading earlier messages"
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
-                color: KetTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
+                color: FaifoTheme.t.textMuted
             }
         }
         Basic.Button {
             id: olderMessagesButton
             objectName: "loadOlderMessagesButton"
             anchors.centerIn: parent
-            width: Math.min(parent.width - KetTheme.px(32, KetTheme.zoom), implicitWidth)
-            height: KetTheme.px(22, KetTheme.zoom)
-            padding: KetTheme.px(2, KetTheme.zoom)
-            horizontalPadding: KetTheme.px(10, KetTheme.zoom)
+            width: Math.min(parent.width - FaifoTheme.px(32, FaifoTheme.zoom), implicitWidth)
+            height: FaifoTheme.px(22, FaifoTheme.zoom)
+            padding: FaifoTheme.px(2, FaifoTheme.zoom)
+            horizontalPadding: FaifoTheme.px(10, FaifoTheme.zoom)
             visible: historyHeader.height > 0 && historyHeader.showRetry
             enabled: !host.historyState.loading
             text: host.historyState.resyncRequired ? "History changed · Reload latest" : "Retry loading history"
             onClicked: transcript.retryHistory()
             contentItem: Text {
                 text: olderMessagesButton.text
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
-                color: KetTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
+                color: FaifoTheme.t.textSecondary
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
             }
             background: Rectangle {
-                color: olderMessagesButton.hovered ? KetTheme.t.surfaceHover : "transparent"
-                radius: KetTheme.px(5, KetTheme.zoom)
+                color: olderMessagesButton.hovered ? FaifoTheme.t.surfaceHover : "transparent"
+                radius: FaifoTheme.px(5, FaifoTheme.zoom)
             }
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "ketToolTip"
                 visible: olderMessagesButton.hovered && !!host.historyState.error
                 text: host.historyState.error || ""
@@ -2108,39 +2106,20 @@ Flickable {
         // real gutter above it so a one-line command delegate
         // can never paint beneath the footer while its implicit
         // layout is settling during a streamed model update.
-        // ADR 0106 (mock workspace/report-running): once the running turn reports, its card
-        // closes the transcript and carries the live activity in place of the run line.
-        readonly property var runningReport: host.sessionRunning && host.turnWorkReport
-            && host.turnWorkReport.items && host.turnWorkReport.items.length > 0 ? host.turnWorkReport : null
-        readonly property real sideMargin: Math.max(KetTheme.px(16, KetTheme.zoom), (width - shell.conversationColumnWidth) / 2 - KetTheme.px(4, KetTheme.zoom))
-        height: !host.sessionRunning ? 0
-            : runningReport ? runningCard.implicitHeight + KetTheme.px(24, KetTheme.zoom)
-            : KetTheme.px(62, KetTheme.zoom)
+        // A tool report is pending while work continues. Keep the ordinary run line;
+        // only the actual turn-end row renders the final report card.
+        readonly property real rowX: shell.transcriptRowX(width)
+        height: host.sessionRunning ? FaifoTheme.px(62, FaifoTheme.zoom) : 0
 
         AgentRunStatus {
             workspace: shell
-            visible: host.sessionRunning && !transcriptFooter.runningReport
+            visible: host.sessionRunning
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: transcriptFooter.sideMargin
-            anchors.rightMargin: transcriptFooter.sideMargin
+            anchors.leftMargin: transcriptFooter.rowX
+            anchors.rightMargin: transcriptFooter.rowX
             anchors.top: parent.top
-            anchors.topMargin: KetTheme.px(8, KetTheme.zoom)
-        }
-        TranscriptWorkReport {
-            id: runningCard
-            objectName: "runningWorkReport"
-            visible: !!transcriptFooter.runningReport
-            x: transcriptFooter.sideMargin
-            y: KetTheme.px(8, KetTheme.zoom)
-            width: parent.width - 2 * transcriptFooter.sideMargin
-            report: transcriptFooter.runningReport || ({})
-            running: true
-            activity: host.runStatus
-            animate: visible && host.workingMotionEnabled && !host.restoring
-                && Window.window !== null && Window.window.visible
-                && Window.window.visibility !== Window.Minimized
-            onOpenRequested: host.requestWorkReport()
+            anchors.topMargin: FaifoTheme.px(8, FaifoTheme.zoom)
         }
     }
 
@@ -2149,7 +2128,7 @@ Flickable {
         parent: transcript
         anchors.fill: parent
         workspace: shell
-        visible: transcript.messageModel.count === 0 && !transcript.messageModel.materializing && !host.historyState.loading && !host.historyState.error
+        visible: !host.transcriptOnly && transcript.messageModel.count === 0 && !transcript.messageModel.materializing && !host.historyState.loading && !host.historyState.error
         z: 2
     }
 

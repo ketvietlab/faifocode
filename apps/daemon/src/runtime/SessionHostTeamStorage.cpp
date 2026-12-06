@@ -1,0 +1,157 @@
+// ADR 0114 §10: the team page's disk warning and the removal of a done task's worktree, in the
+// session runtime. Measuring and git run off the event loop; the requests are served only to
+// the desktop (handleCommand refuses team.* from any other client).
+#include "runtime/ApprovalBroker.h"
+#include "runtime/SessionHost.h"
+#include "runtime/TeamWorktreeRemoval.h"
+#include "teams/TeamRules.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QPointer>
+#include <QStorageInfo>
+
+namespace ketplus::daemon {
+namespace {
+
+QJsonObject refusedAnswer(const teams::TeamError& error) {
+    return {{QStringLiteral("ok"), false},
+            {QStringLiteral("error_code"), error.code},
+            {QStringLiteral("error_message"), error.message}};
+}
+
+} // namespace
+
+void SessionHost::askStorage(const QString& volumePath, const QStringList& worktrees,
+                             teams::StorageDone done) {
+    QThreadPool::globalInstance()->start([guard = QPointer<SessionHost>(this), volumePath,
+                                          worktrees, done = std::move(done)]() mutable {
+        teams::StorageFacts facts;
+        QStorageInfo volume(volumePath);
+        if (volume.isValid() && volume.isReady())
+            facts.freeBytes = volume.bytesAvailable();
+        for (const QString& worktree : worktrees)
+            if (QFileInfo(worktree).isDir())
+                facts.sizes.insert(worktree, team_git::sizeOnDisk(worktree));
+        QMetaObject::invokeMethod(
+            guard, [done = std::move(done), facts = std::move(facts)] { done(facts); },
+            Qt::QueuedConnection);
+    });
+}
+
+// T-23: on its own thread, in the order the removals were asked. A done task's worktree is read
+// by no other team command, so it need not wait in the team's git queue, and a removal of
+// several gigabytes holds nothing of any team behind it.
+void SessionHost::askRemoveWorktree(const QString& repository, const QString& worktree,
+                                    teams::RemovalDone done) {
+    team_git::removeInBackground(teamWorktreeRemovals_, this, repository, worktree,
+                                 [done = std::move(done)](const QString& error) { done(error); });
+}
+
+QString SessionHost::conversationRunningIn(const QString& path) const {
+    const QString folder = QDir::cleanPath(path);
+    for (const Session& session : sessions_) {
+        const QString where = QDir::cleanPath(session.stored.worktreePath);
+        if (where != folder && !where.startsWith(folder + QLatin1Char('/')))
+            continue;
+        const bool approvals =
+            !approvals_->pendingPage(session.stored.id, session.stored.generation)
+                 .value(QStringLiteral("pending_approvals"))
+                 .toArray()
+                 .isEmpty();
+        const QString busy = teams::storage::busy(
+            session.stored.state, agentConversationOf(session).idle && !session.startingTurn,
+            approvals);
+        if (!busy.isEmpty())
+            return QStringLiteral("“%1” %2").arg(
+                session.stored.title.isEmpty() ? session.stored.id : session.stored.title, busy);
+    }
+    return {};
+}
+
+QList<teams::FolderConversation> SessionHost::conversationsIn(const QString& path) const {
+    const QString folder = QDir::cleanPath(path);
+    QList<teams::FolderConversation> found;
+    for (const Session& session : sessions_) {
+        const QString where = QDir::cleanPath(session.stored.worktreePath);
+        if (where == folder || where.startsWith(folder + QLatin1Char('/')))
+            found.append({.sessionId = session.stored.id, .title = session.stored.title});
+    }
+    return found;
+}
+
+void SessionHost::teamStorageCommand(const QJsonObject& request, CommandCallback done) {
+    const QString type = request.value(QStringLiteral("message_type")).toString();
+    const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
+    const qint64 teamId = payload.value(QStringLiteral("team_id")).toString().toLongLong();
+    if (!teams_ || !teams_->isLoaded()) {
+        done(refusedAnswer({QStringLiteral("teams_unavailable"),
+                            QStringLiteral("The teams could not be read. Try again.")}));
+        return;
+    }
+    if (type == QStringLiteral("team.storage.get")) {
+        teams_->storage(teamId,
+                        [done = std::move(done)](const std::optional<teams::TeamError>& error,
+                                                 const QJsonObject& storage) {
+                            done(error ? refusedAnswer(*error)
+                                       : QJsonObject{{QStringLiteral("ok"), true},
+                                                     {QStringLiteral("storage"), storage}});
+                        });
+        return;
+    }
+    if (type == QStringLiteral("team.delete")) {
+        // T-10: as team.delete in teamCommand, fenced the same way, after the done tasks'
+        // worktrees were removed or kept.
+        if (const teams::Team* fenced = teams_->team(teamId)) {
+            if (const auto stale = teams::rules::fence(*fenced, type, payload)) {
+                QJsonObject refusal = refusedAnswer(*stale);
+                refusal.insert(QStringLiteral("team"), teams_->teamJson(*fenced));
+                done(refusal);
+                return;
+            }
+        }
+        teams_->removeWithWorktrees(
+            teamId, [teamId, done = std::move(done)](const std::optional<teams::TeamError>& error,
+                                                     const QJsonObject& worktrees) {
+                QJsonObject answer =
+                    error ? refusedAnswer(*error)
+                          : QJsonObject{{QStringLiteral("ok"), true},
+                                        {QStringLiteral("team_id"), QString::number(teamId)}};
+                answer.insert(QStringLiteral("worktrees"), worktrees);
+                done(answer);
+            });
+        return;
+    }
+    if (type == QStringLiteral("team.worktree.cleanup")) {
+        // T-23: answers at once with the cleanup's state; the removals run in the background.
+        QStringList taskIds;
+        for (const QJsonValue& value : payload.value(QStringLiteral("task_ids")).toArray())
+            taskIds.append(value.toString());
+        teams_->cleanupWorktrees(
+            teamId, taskIds, QStringLiteral("user"),
+            [done = std::move(done)](const std::optional<teams::TeamError>& error,
+                                     const QJsonObject& cleanup) {
+                done(error ? refusedAnswer(*error)
+                           : QJsonObject{{QStringLiteral("ok"), true},
+                                         {QStringLiteral("cleanup"), cleanup}});
+            });
+        return;
+    }
+    teams_->removeWorktree(
+        teamId, payload.value(QStringLiteral("task_id")).toString(), QStringLiteral("user"),
+        [guard = QPointer<SessionHost>(this),
+         done = std::move(done)](const teams::TeamResult& result, const QString& note) {
+            if (!result.ok()) {
+                done(refusedAnswer(*result.error));
+                return;
+            }
+            const teams::Team* team = guard ? guard->teams_->team(result.teamId) : nullptr;
+            // `note` names a conversation that could not be moved out of the removed folder.
+            done({{QStringLiteral("ok"), true},
+                  {QStringLiteral("team"), team ? guard->teams_->teamJson(*team) : QJsonObject{}},
+                  {QStringLiteral("note"), note}});
+        });
+}
+
+} // namespace ketplus::daemon

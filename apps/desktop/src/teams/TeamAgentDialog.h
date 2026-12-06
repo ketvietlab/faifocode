@@ -1,0 +1,87 @@
+#pragma once
+
+#include <QJsonObject>
+#include <QString>
+#include <QVariantList>
+#include <QWidget>
+#include <functional>
+
+namespace faifo {
+class Dialog;
+class Select;
+} // namespace faifo
+class QLabel;
+
+namespace ketplus {
+
+// The agent a team member runs: a provider, a model of it and an effort (#465).
+struct TeamAgent final {
+    QString provider;
+    QString model;
+    QString effort;
+
+    [[nodiscard]] bool isEmpty() const { return provider.isEmpty(); }
+    [[nodiscard]] QJsonObject json() const;
+    friend bool operator==(const TeamAgent&, const TeamAgent&) = default;
+};
+
+// Choices over the app's model list (model/list entries tagged with their provider).
+namespace team_agents {
+[[nodiscard]] QStringList readyProviders(const QVariantList& models);
+[[nodiscard]] QString providerLabel(const QString& provider);
+// The provider's default model and its default effort; empty when the provider has none.
+[[nodiscard]] TeamAgent defaultFor(const QVariantList& models, const QString& provider);
+// "Claude · Opus · high".
+[[nodiscard]] QString label(const QVariantList& models, const TeamAgent& agent);
+
+// Claude leads and reviews; another ready provider develops. With one provider, all of it.
+struct Defaults final {
+    TeamAgent leader;
+    TeamAgent developer;
+    TeamAgent reviewer;
+    bool singleProvider{false};
+};
+[[nodiscard]] Defaults defaults(const QVariantList& models);
+// A new reviewer starts on Claude, which keeps a review read-only (ADR 0067).
+inline constexpr char reviewerProvider[] = "claude";
+// ketplus#295: Codex reviews only with Full access; FaifoCode checks the branch after each review.
+inline constexpr char fullAccessReviewerProvider[] = "codex";
+} // namespace team_agents
+
+// Which providers the chooser offers: any for a leader or developer; Claude for a reviewer, and
+// Codex too when its team starts members with Full access (listed but disabled otherwise).
+// `team` (T-3, Change provider…) lists every provider, one not set up disabled with how to
+// set it up, and sets model and effort side by side.
+enum class AgentChoice { member, reviewer, fullAccessReviewer, team };
+
+// The Model & context choice of one role, as the conversation's dialog offers it: a provider,
+// its models and their efforts. A reviewer's choice is limited and says why.
+class TeamAgentChooser final : public QWidget {
+    Q_OBJECT
+
+  public:
+    TeamAgentChooser(const QVariantList& models, const TeamAgent& current,
+                     AgentChoice choice = AgentChoice::member, QWidget* parent = nullptr);
+
+    [[nodiscard]] TeamAgent agent() const;
+    [[nodiscard]] faifo::Select* providers() const { return providers_; }
+    [[nodiscard]] faifo::Select* modelSelect() const { return models_; }
+    // Whether any provider offered can be chosen.
+    [[nodiscard]] bool hasChoice() const;
+
+    // Opens the chooser in a dialog over `anchor`; `chosen` runs on Use.
+    static faifo::Dialog* present(QWidget* anchor, const QString& role, const QVariantList& models,
+                                  const TeamAgent& current, AgentChoice choice,
+                                  std::function<void(const TeamAgent&)> chosen);
+
+  private:
+    void fillModels(const QString& model);
+    void fillEfforts(const QString& effort);
+
+    QVariantList entries_;
+    faifo::Select* providers_;
+    faifo::Select* models_;
+    faifo::Select* efforts_;
+};
+
+} // namespace ketplus

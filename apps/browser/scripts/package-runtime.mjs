@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stages the self-contained KetPlus browser runtime:
+// Stages the self-contained FaifoCode browser runtime:
 //
 //   <out>/
 //     bin/node                     pinned Node.js (sha256 verified against runtime/node-runtime.json)
@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { sourceDigest } from "./source-digest.mjs";
+import { smokeRuntime } from "./runtime-smoke.mjs";
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pin = JSON.parse(fs.readFileSync(path.join(appDir, "runtime", "node-runtime.json"), "utf8"));
@@ -150,12 +151,12 @@ function writeNotices(stage, nodeLicense) {
   const licensesDir = path.join(stage, "licenses");
   fs.mkdirSync(licensesDir, { recursive: true });
   const sections = [
-    "# KetPlus browser runtime third-party notices",
+    "# FaifoCode browser runtime third-party notices",
     "",
     "This directory is distributed inside KetPlus.app. The browser.v0 server source",
-    "(`src/`, `.claude/skills/ketplus-browser/`) is proprietary KetPlus code. The",
+    "(`src/`, `.claude/skills/ketplus-browser/`) is proprietary FaifoCode code. The",
     "components below are redistributed under their own licenses; full texts are in",
-    "`licenses/`. No browser binary is included: KetPlus uses the installed Google",
+    "`licenses/`. No browser binary is included: FaifoCode uses the installed Google",
     "Chrome or Microsoft Edge, or downloads Chrome for Testing into the user's data",
     "directory on first need.",
     "",
@@ -248,11 +249,7 @@ async function main() {
     fs.writeFileSync(path.join(stage, "runtime.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
     // Smoke test with the staged node only: loads the server graph and Playwright's registry.
-    const smoke = execFileSync(
-      stagedNode,
-      ["--input-type=module", "-e", 'await import("./src/browser-service.mjs"); const { createRequire } = await import("node:module"); createRequire(process.cwd() + "/").resolve("playwright-core/lib/coreBundle"); console.log(process.version)'],
-      { cwd: stage, env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" },
-    ).trim();
+    const smoke = smokeRuntime(stagedNode, stage, work);
     if (smoke !== pin.version) throw new Error(`Staged runtime smoke test failed: ${smoke}`);
 
     fs.rmSync(out, { recursive: true, force: true });

@@ -112,12 +112,12 @@ is not a performance benchmark or a substitute for real-device iOS measurements.
   Bundle ID and resolved worktree path, not title, identify the Atlas. The list supports empty, filter
   empty, starting, error, running and multiple-running states.
 - Each bundle row offers Edit and Open in browser as separate actions. Edit
-  opens the existing Atlas Builder map and Agent chat inside KétPlus for the
+  opens the existing Atlas Builder map and Agent chat inside FaifoCode for the
   selected bundle, without starting a viewer process. Back returns to the same
   conversation and Atlas list. Incomplete edits retain the last valid map;
   a missing bundle offers return to the list. The sidebar has no Atlas entry.
   An offline Linux host cannot open Edit until it reconnects.
-- Selecting Open in browser starts a managed KetAtlas viewer outside KétPlus.
+- Selecting Open in browser starts a managed KetAtlas viewer outside FaifoCode.
   Once running, Open browser returns to that viewer and Stop in the right pane
   terminates its process. The badge clears only after the stop acknowledgment.
   Closing the last external browser tab stops the viewer automatically and
@@ -125,7 +125,7 @@ is not a performance benchmark or a substitute for real-device iOS measurements.
   Retry without inventing a running process. An offline Linux host disables
   opening or creating its Atlases while keeping the list readable.
 - KetAtlas 0.6.1 supplies a managed CLI contract and browser-presence signal.
-  Native KétPlus must own process IDs and asynchronous state, reconcile process
+  Native FaifoCode must own process IDs and asynchronous state, reconcile process
   exit and browser closure, and avoid treating a stale event from an earlier
   launch as the current viewer. The static mock models these states; it does not
   launch a CLI, control a browser window or prove native lifecycle behavior.
@@ -172,7 +172,7 @@ Restart to update relaunches the window process only. Agent turns belong to the
 background daemon; an old daemon keeps serving its active turns and the new
 daemon replaces it after they finish (ADR 0003 handshake). Later keeps an
 **Update available** reminder in the sidebar until the user opens it. Scheduled
-checks that find an update while KetPlus is not focused show the same reminder
+checks that find an update while FaifoCode is not focused show the same reminder
 instead of an alert (Sparkle gentle reminders).
 
 ## Verification scope
@@ -183,7 +183,7 @@ They cover addressable states and model/DOM
 interactions; it does not render pixels, run an actual browser, or change native data.
 
 The current browser review and its limitations are recorded in REVIEW-2026-09.md.
-Native acceptance remains separate in `atlas.progress.json` and `tasks/desktop-refactor/`.
+Native acceptance remains separate in `atlas.progress.json` and `docs/testing.md`.
 Passing mock tests never completes a native acceptance check.
 
 

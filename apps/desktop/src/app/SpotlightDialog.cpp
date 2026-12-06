@@ -1,6 +1,6 @@
 #include "app/SpotlightDialog.h"
-#include "KetCommandPalette.h"
-#include "KetIcons.h"
+#include "FaifoCommandPalette.h"
+#include "FaifoIcons.h"
 #include <QCloseEvent>
 #include <QEvent>
 #include <QLineEdit>
@@ -11,10 +11,10 @@
 namespace ketplus {
 SpotlightDialog::SpotlightDialog(QWidget* parent)
     : QWidget(parent, Qt::Popup | Qt::FramelessWindowHint),
-      palette_(new ket::CommandPalette(this)) {
+      palette_(new faifo::CommandPalette(this)) {
     palette_->setParent(this);
     setObjectName("spotlightDialog");
-    setWindowTitle(tr("KétPlus Quick search"));
+    setWindowTitle(tr("FaifoCode Quick search"));
     // Agent Workspace embeds a native QQuickView. A native popup keeps the kit
     // overlay above that child window on every platform, not behind it.
     setAttribute(Qt::WA_TranslucentBackground);
@@ -26,17 +26,18 @@ SpotlightDialog::SpotlightDialog(QWidget* parent)
     query_->setObjectName("spotlightQuery");
     query_->setAccessibleName(tr("Search files and Atlases"));
     palette_->setPlaceholderText(tr("Search files and Atlases…"));
-    connect(palette_, &ket::CommandPalette::queryChanged, this, &SpotlightDialog::filter);
-    connect(palette_, &ket::CommandPalette::closed, this, &QWidget::close);
-    connect(palette_, &ket::CommandPalette::activated, this, [this](const ket::CommandItem& item) {
-        // The index may have refreshed between rendering and activation.
-        for (const auto& entry : entries_) {
-            if (entry.id == item.id && entry.available) {
-                emit entryActivated(entry.id);
-                break;
-            }
-        }
-    });
+    connect(palette_, &faifo::CommandPalette::queryChanged, this, &SpotlightDialog::filter);
+    connect(palette_, &faifo::CommandPalette::closed, this, &QWidget::close);
+    connect(palette_, &faifo::CommandPalette::activated, this,
+            [this](const faifo::CommandItem& item) {
+                // The index may have refreshed between rendering and activation.
+                for (const auto& entry : entries_) {
+                    if (entry.id == item.id && entry.available) {
+                        emit entryActivated(entry.id);
+                        break;
+                    }
+                }
+            });
     filter();
 }
 void SpotlightDialog::setEntries(const QVector<SpotlightEntry>& entries) {
@@ -95,7 +96,7 @@ void SpotlightDialog::filter() {
     }
     std::stable_sort(matches.begin(), matches.end(),
                      [](const auto& a, const auto& b) { return a.first > b.first; });
-    QList<ket::CommandGroup> groups;
+    QList<faifo::CommandGroup> groups;
     int count = 0;
     for (const auto& match : matches) {
         if (++count > 200)
@@ -108,7 +109,7 @@ void SpotlightDialog::filter() {
             groups.append({category, {}});
         groups.last().items.append(
             {entry.id, entry.title, entry.subtitle,
-             ket::Icons::codeForLucide(entry.kind == "atlas" ? u"network" : u"file-code")});
+             faifo::Icons::codeForLucide(entry.kind == "atlas" ? u"network" : u"file-code")});
     }
     palette_->setEmptyText(tr("No matching files or Atlases"),
                            unavailable > 0 ? tr("Matching entries are unavailable. Refresh the "

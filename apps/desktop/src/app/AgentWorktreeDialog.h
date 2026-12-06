@@ -16,10 +16,10 @@ class QLabel;
 class QLineEdit;
 class QRadioButton;
 
-namespace ket {
+namespace faifo {
 class Button;
 class Dialog;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -28,7 +28,7 @@ namespace ketplus {
 [[nodiscard]] bool agentDialogOpen(const QWidget* window, const QString& cardName);
 
 // The form of the "Create worktree" and "New conversation" dialogs. present() shows it as an
-// in-window ket::Dialog card, as the mock's KetDialog (#422).
+// in-window faifo::Dialog card, as the mock's FaifoDialog (#422).
 class AgentWorktreeDialog final : public QWidget {
     Q_OBJECT
 
@@ -54,7 +54,7 @@ class AgentWorktreeDialog final : public QWidget {
     // Opens the form in a card over `anchor`'s window and returns the card, which owns the
     // form and deletes itself once closed. The card accepts only a valid form: read the
     // answers in a slot on its accepted().
-    ket::Dialog* present(QWidget* anchor);
+    faifo::Dialog* present(QWidget* anchor);
 
   private:
     void populateWorktrees(const QVector<GitWorktree>& worktrees, const QString& repositoryPath);
@@ -87,14 +87,14 @@ class AgentWorktreeDialog final : public QWidget {
     QLabel* error_{nullptr};
     QLabel* status_{nullptr};
     // The card's primary action, once presented.
-    QPointer<ket::Button> confirm_;
-    QPointer<ket::Dialog> card_;
+    QPointer<faifo::Button> confirm_;
+    QPointer<faifo::Dialog> card_;
     QSet<QString> localBranches_;
     quint64 branchLoadGeneration_{0};
     bool branchesReady_{false};
 };
 
-// The form of "Delete conversation"; present() shows it as an in-window ket::Dialog card.
+// The form of "Delete conversation"; present() shows it as an in-window faifo::Dialog card.
 class AgentConversationDeleteDialog final : public QWidget {
     Q_OBJECT
 
@@ -108,7 +108,7 @@ class AgentConversationDeleteDialog final : public QWidget {
     [[nodiscard]] bool deleteLinkedWorktree() const;
     [[nodiscard]] bool forceDeleteWorktree() const;
     // As AgentWorktreeDialog::present.
-    ket::Dialog* present(QWidget* anchor);
+    faifo::Dialog* present(QWidget* anchor);
 
   signals:
     // Archive instead: the card closes and the conversation is archived, not deleted.
@@ -119,7 +119,7 @@ class AgentConversationDeleteDialog final : public QWidget {
 
     QCheckBox* deleteLinked_{nullptr};
     QCheckBox* force_{nullptr};
-    QPointer<ket::Button> confirm_;
+    QPointer<faifo::Button> confirm_;
 };
 
 } // namespace ketplus

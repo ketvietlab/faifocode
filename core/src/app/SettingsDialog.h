@@ -10,10 +10,10 @@ class QAbstractButton;
 class QDialogButtonBox;
 class QComboBox;
 class QListWidget;
-namespace ket {
+namespace faifo {
 class SegmentedControl;
 class ThemeCard;
-} // namespace ket
+} // namespace faifo
 class QStackedWidget;
 
 namespace ketplus {
@@ -127,7 +127,7 @@ class SettingsDialog final : public QDialog, public SettingsHost {
     QListWidget* navigation_{nullptr};
     QStackedWidget* pages_{nullptr};
     QAbstractButton* followSystem_{nullptr};
-    QList<ket::ThemeCard*> themeCards_;
+    QList<faifo::ThemeCard*> themeCards_;
     QComboBox* editorFontBox_{nullptr};
     QString editorFontFamily_;
     // Kept as loaded: the dialog has no terminal font picker yet.
@@ -137,7 +137,7 @@ class SettingsDialog final : public QDialog, public SettingsHost {
     PixelSelect* editorLineHeightBox_{nullptr};
     TypographyPreview* preview_{nullptr};
     QWidget* buttons_{nullptr};
-    ket::SegmentedControl* zoomControl_{nullptr};
+    faifo::SegmentedControl* zoomControl_{nullptr};
     QAbstractButton* resetButton_{nullptr};
     QList<SettingsPage*> extensionPages_;
     QList<RegisteredPage> registeredPages_;

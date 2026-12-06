@@ -1,6 +1,6 @@
 // Native, synthetic #126 workload. No provider, daemon, real journal or polling
 // probe is involved during the measured interval. See run-agent-idle.py.
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "ui/Theme.h"
@@ -139,8 +139,7 @@ int main(int argc, char** argv) {
     const QHash<QString, QString> panelButtons{{"mode", "permissionButton"},
                                                {"model", "modelButton"},
                                                {"limits", "usageLimitsButton"},
-                                               {"reviewer", "headerReviewerButton"},
-                                               {"tags", "headerAddTagButton"}};
+                                               {"reviewer", "headerReviewerButton"}};
     const auto panel = parser.value("open");
     // `welcome` opens no panel: the conversation has no messages, like the mock's welcome state.
     const bool welcome = panel == "welcome";
@@ -163,10 +162,10 @@ int main(int argc, char** argv) {
         transcript.isEmpty() || transcript == "error" ? QStringLiteral("claude") : transcript;
     ketplus::ThemeManager theme(app);
     // Applied before the view exists, like a saved appearance, for app/mock captures.
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     if (themeName != "system")
-        appearance.setMode(themeName == "dark" ? ket::Appearance::Mode::Dark
-                                               : ket::Appearance::Mode::Light);
+        appearance.setMode(themeName == "dark" ? faifo::Appearance::Mode::Dark
+                                               : faifo::Appearance::Mode::Light);
     appearance.setZoom(zoom);
     ketplus::AgentWorkspaceView view;
     view.setWindowTitle("KétPlus idle CPU fixture");
@@ -186,9 +185,7 @@ int main(int argc, char** argv) {
     if (capture) {
         auto active = conversations.first().toMap();
         active.insert("provider", captureProvider);
-        // The mock's header: one tag, and a reviewer picker with nobody assigned.
-        active.insert("tags", QVariantList{QVariantMap{{"label", "Review"}, {"color", "#7c5cd6"}}});
-        active.insert("tagsEditable", true);
+        // The mock's header: a reviewer picker with nobody assigned.
         // The mock's workspace/error: the turn failed, as the session reports it.
         if (transcript == "error" && work != "running")
             active.insert("status", "Error");

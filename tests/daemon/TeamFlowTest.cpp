@@ -1,9 +1,11 @@
-// ADR 0112 §7 and open point 2: what starts a turn, the leader's digest, pause and the budget
+// ADR 0114 §7 and open point 2: what starts a turn, the leader's digest, pause and the budget
 // of automatic turns. The coordinator runs on a real journal with a fake runtime and a short
 // quiet period. No provider is started.
 #include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
 #include "storage/LocalJournal.h"
+#include "teams/TeamRemoteView.h"
+#include "teams/TeamVerdictLine.h"
 
 #include <QDir>
 #include <QProcess>
@@ -12,6 +14,7 @@
 #include <QTest>
 
 using namespace ketplus::daemon;
+using namespace ketplus::daemon::teams;
 using namespace team_test;
 
 class TeamFlowTest final : public QObject {
@@ -57,6 +60,9 @@ class TeamFlowTest final : public QObject {
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
     void init() {
+        // Windows cannot delete a database that is still open.
+        teams_.reset();
+        journal_.reset();
         QFile::remove(directory_.filePath("journal.sqlite3"));
         host_ = {};
         for (const QString& id : {"lead", "dev1", "dev2"})
@@ -76,6 +82,35 @@ class TeamFlowTest final : public QObject {
         QCOMPARE(host_.messages.size(), 2);
         QCOMPARE(host_.messages.last().toSession, QStringLiteral("dev2"));
         QCOMPARE(team().automaticTurns, 2);
+    }
+
+    void routingDigestNamesTheLeaderAuditWithoutInventingAVerdict() {
+        start();
+        const QString id = task("A real task remains todo");
+        const QString question = task("An unrelated developer question");
+        QVERIFY(teams_->assignTask(team_, question, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, question, state::inProgress, "dev1").ok());
+        host_.messages.clear();
+        QVERIFY(teams_
+                    ->decideRoute(team_, {},
+                                  {{"expected_team_revision", team().revision},
+                                   {"kind", "synthesis"},
+                                   {"reason", "summarize_options"}},
+                                  "lead")
+                    .ok());
+        settle();
+        // An informational route must not manufacture an actionable digest.
+        QVERIFY(host_.of("digest").isEmpty());
+        QVERIFY(teams_->moveTask(team_, question, state::blocked, "dev1", "Need a decision?").ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!host_.of("digest").isEmpty(), 2000);
+        const auto digest = host_.of("digest").last().body;
+        QVERIFY(digest.contains("Leader route leader_direct"));
+        QVERIFY(digest.contains("actor lead"));
+        QVERIFY(digest.contains("evidence none"));
+        QVERIFY(digest.contains("historical audit, not reviewer verdict/approval"));
+        QVERIFY(!digest.contains("Verdict: no findings"));
+        QCOMPARE(team().task(id)->state, state::todo);
+        QCOMPARE(team().task(id)->round, 0);
     }
 
     void aNoteOrAMetMarkAloneStartsNoTurn() {
@@ -129,6 +164,269 @@ class TeamFlowTest final : public QObject {
         QCOMPARE(host_.messages.size(), 1);
     }
 
+    // A leader's turn that starts for another reason takes the digest that is due with it:
+    // posted at once, not after the quiet period, and not again when that turn ends.
+    // A digest that could not be stored reads nothing: the question is still due afterwards.
+    void aDigestThatCouldNotBeStoredIsStillDue() {
+        start();
+        const QString id = task("Cart");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        settle();
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "EUR or USD?").ok());
+        host_.messages.clear();
+        host_.postError = QStringLiteral("The journal is read-only.");
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+        QVERIFY(host_.messages.isEmpty());
+        host_.postError.clear();
+        const QString posted = teams_->postDigestForTurn("lead");
+        QVERIFY(!posted.isEmpty());
+        QCOMPARE(host_.messages.size(), 1);
+        QVERIFY(host_.messages.first().body.contains("EUR or USD?"));
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+    }
+
+    void aLeaderTurnAboutToStartTakesTheDueDigest() {
+        start();
+        const QString id = task("Cart");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        settle();
+        host_.messages.clear();
+        // Nothing needs the leader yet, and only a leader's turn takes a digest.
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "EUR or USD?").ok());
+        QVERIFY(teams_->postDigestForTurn("dev1").isEmpty());
+        QVERIFY(host_.messages.isEmpty());
+        const QString posted = teams_->postDigestForTurn("lead");
+        QVERIFY(!posted.isEmpty());
+        QCOMPARE(host_.messages.size(), 1);
+        QCOMPARE(host_.messages.first().kind, QStringLiteral("digest"));
+        QCOMPARE(host_.messages.first().id, posted);
+        QCOMPARE(host_.messages.first().toSession, QStringLiteral("lead"));
+        QVERIFY(host_.messages.first().body.contains("EUR or USD?"));
+        // The updates are read: neither the timer, the turn's end nor another turn repeats them.
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+        teams_->memberTurnEnded("lead");
+        settle();
+        QCOMPARE(host_.messages.size(), 1);
+        // A paused team adds nothing to a turn.
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Still EUR?").ok());
+        QVERIFY(teams_->update(team_, {{"paused", true}}, "user").ok());
+        QVERIFY(teams_->postDigestForTurn("lead").isEmpty());
+    }
+
+    // T-75: a task of dev1 with a pull request, in review, and the leader's inbox empty.
+    QString reviewed(const QString& title) {
+        const QString id = task(title);
+        if (!teams_->assignTask(team_, id, "dev1", "lead").ok() ||
+            !teams_
+                 ->updateTask(team_, id, {{"pull_request", "https://example.test/pull/12"}}, "lead")
+                 .ok() ||
+            !teams_->moveTask(team_, id, state::inProgress, "dev1").ok() ||
+            !teams_->moveTask(team_, id, state::inReview, "dev1").ok())
+            return {};
+        settle();
+        host_.messages.clear();
+        return id;
+    }
+    QString verdictUpdate(const QString& id, const bool actionable = true) {
+        for (const auto& update : journal_->teamUpdates(team_, false, 100))
+            if ((update.kind == "verdict" || update.kind == "round_limit") && update.taskId == id)
+                return update.actionable == actionable ? update.text
+                                                       : QStringLiteral("other actionability");
+        return {};
+    }
+
+    // T-75: a findings verdict below the limit sends the task back to its developer, who
+    // starts a turn for it. The leader's line, with the round, the reviewer and the findings
+    // by severity, starts no turn: it rides along with the next digest that has a reason.
+    void aFindingsVerdictBelowTheLimitWaitsForTheNextDigest() {
+        start();
+        const QString id = reviewed("Cart");
+        QVERIFY(!id.isEmpty());
+        QVERIFY(host_.of("digest").isEmpty());
+        finishReview(*teams_, "rev",
+                     "## Findings\n- **L1 — Low — `web/cart.ts:4`:** no total.\n"
+                     "- **L2 — Low — `web/cart.ts:9`:** rounding.\n"
+                     "- **N1 — Nit — `web/cart.ts:2`:** a name.\nL1 again: see above.\n"
+                     "Verdict: findings",
+                     false);
+        QCOMPARE(team().task(id)->state, state::inProgress);
+        const QString line = verdictUpdate(id, false);
+        QCOMPARE(line,
+                 QStringLiteral("Verdict on %1 (PR https://example.test/pull/12), round 1 of 2 by "
+                                "Reviewer: findings (0 High, 0 Medium, 2 Low, 1 Nit). Back to its "
+                                "developer; decide on any finding outside the task's scope.")
+                     .arg(id));
+        // The developer gets the findings; nothing goes from member to member besides.
+        QCOMPARE(host_.of("review").size(), 1);
+        QCOMPARE(host_.of("review").first().toSession, QStringLiteral("dev1"));
+        settle();
+        teams_->memberTurnEnded("lead");
+        QVERIFY2(host_.of("digest").isEmpty(), "Findings the developer is fixing start no turn.");
+        // The developer's question is a reason: the verdict is listed with it, unmarked.
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which currency?").ok());
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("digest").size(), 1, 2000);
+        const TeamMessage digest = host_.of("digest").first();
+        QCOMPARE(digest.toSession, QStringLiteral("lead"));
+        QVERIFY2(digest.body.contains(line), qPrintable(digest.body));
+        QVERIFY(!digest.body.contains(QStringLiteral("[needs you] ") + line));
+        QVERIFY(digest.body.contains("Which currency?"));
+    }
+
+    void aPassVerdictMakesTheLeadersDigestDue() {
+        start();
+        const QString id = reviewed("Cart");
+        finishReview(*teams_, "rev", "Nothing to fix.\nVerdict: no findings", true);
+        QCOMPARE(team().task(id)->state, state::ready);
+        const QString line = verdictUpdate(id);
+        QCOMPARE(line, QStringLiteral("Verdict on %1 (PR https://example.test/pull/12), round 1 "
+                                      "of 2 by Reviewer: no findings. Ready to merge.")
+                           .arg(id));
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("digest").size(), 1, 2000);
+        QVERIFY(host_.of("digest").first().body.contains(line));
+    }
+
+    void aRoundLimitVerdictMakesTheLeadersDigestDue() {
+        start();
+        QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        const QString id = reviewed("Cart");
+        host_.messages.clear();
+        finishReview(*teams_, "rev", "web/cart.ts:4 high: no total.\nVerdict: findings", false);
+        QCOMPARE(team().task(id)->state, state::blocked);
+        const QString line = verdictUpdate(id);
+        QVERIFY2(line.endsWith("round 1 of 1 by Reviewer: findings (1 High, 0 Medium, 0 Low, "
+                               "0 Nit). The round limit is reached: you decide."),
+                 qPrintable(line));
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("digest").size(), 1, 2000);
+        QVERIFY(host_.of("digest").first().body.contains(line));
+        QVERIFY(host_.of("review").isEmpty());
+        // One line says the limit is reached: the verdict is the round_limit warning.
+        int limits = 0;
+        for (const auto& update : journal_->teamUpdates(team_, false, 100))
+            limits += update.kind == "round_limit" || update.kind == "verdict" ? 1 : 0;
+        QCOMPARE(limits, 1);
+    }
+
+    // The team page's Updates and the phone's team payload carry the same verdict line.
+    void theVerdictLineIsInTheTeamPageAndThePhonePayload() {
+        start();
+        const QString id = reviewed("Cart");
+        finishReview(*teams_, "rev", "- **L1, Low.** `web/cart.ts:4`: no total.\nVerdict: findings",
+                     false);
+        const QString line = verdictUpdate(id, false);
+        QVERIFY(line.contains("(0 High, 0 Medium, 1 Low, 0 Nit)"));
+        const QJsonArray page = teams_->updatesJson(team_);
+        const auto has = [&line](const QJsonArray& updates, bool* warning = nullptr) {
+            for (const QJsonValue& value : updates) {
+                const QJsonObject update = value.toObject();
+                if (update.value("text").toString() != line)
+                    continue;
+                if (warning)
+                    *warning = update.value("warning").toBool();
+                // Below the limit the line is listed, not marked for the leader.
+                return !update.value("actionable").toBool();
+            }
+            return false;
+        };
+        QVERIFY(has(page));
+        bool warning = true;
+        QVERIFY(has(remote::updates(page, teams_->teamJson(team())), &warning));
+        QVERIFY(!warning);
+    }
+
+    // A busy leader reads the verdict when its turn ends, not before.
+    void aBusyLeaderReadsTheVerdictWhenItsTurnEnds() {
+        start();
+        const QString id = reviewed("Cart");
+        host_.setIdle("lead", false);
+        finishReview(*teams_, "rev", "Nothing to fix.\nVerdict: no findings", true);
+        settle();
+        QVERIFY(host_.of("digest").isEmpty());
+        host_.setIdle("lead", true);
+        teams_->memberTurnEnded("lead");
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("digest").size(), 1, 2000);
+        QVERIFY(host_.of("digest").first().body.contains(QStringLiteral("Verdict on %1").arg(id)));
+        QVERIFY(host_.of("digest").first().body.contains("Ready to merge"));
+    }
+
+    void severitiesAreCountedOncePerFinding() {
+        using verdict_line::count;
+        using verdict_line::counts;
+        QCOMPARE(counts(count("**M1 — Medium — a.cpp:1:** x\n**M1** again\n- L3 - low: y\n"
+                              "F2: Critical z\nVerdict: findings")),
+                 QStringLiteral("1 High, 1 Medium, 1 Low, 0 Nit"));
+        QCOMPARE(counts(count("a.cpp:4 medium: x\nb.cpp:2 nit: y\nVerdict: findings")),
+                 QStringLiteral("0 High, 1 Medium, 0 Low, 1 Nit"));
+        QCOMPARE(counts(count("Some issues.\nVerdict: findings")),
+                 QStringLiteral("severity not stated"));
+    }
+
+    // The formats the team's reviewers write, as they reached the board.
+    void severitiesAreCountedInTheReviewersFormats() {
+        using verdict_line::count;
+        using verdict_line::counts;
+        // "- **H1, High.** …", with the ids mentioned again in the prose and a summary.
+        QCOMPARE(counts(count("**Findings**\n- **H1, High.** `a.cpp:33`: both patterns miss.\n"
+                              "  - Counts — High: 0, Medium: 1, Low: 2 reads as one High.\n"
+                              "- **M1, Medium.** `a.cpp:38`: fixed findings count.\n"
+                              "- **L1, Low.** `b.cpp:134`: no test.\n"
+                              "- **N1, Nit.** `c.cpp:440`: three lines.\n"
+                              "- **N2, Nit.** `sources.cmake:135`: order.\n"
+                              "- **N3, Nit.** `a.h:22`: not the format. Fix with H1.\n"
+                              "In short: 1 High, 1 Medium, 1 Low and 3 Nit.\nVerdict: findings")),
+                 QStringLiteral("1 High, 1 Medium, 1 Low, 3 Nit"));
+        // "- **L1 (Low), file:**".
+        QCOMPARE(counts(count("- **L1 (Low), `a.cpp:12`:** stale summary.\n"
+                              "- **N1 (Nit), `b.qml:3`:** spacing.\nVerdict: findings")),
+                 QStringLiteral("0 High, 0 Medium, 1 Low, 1 Nit"));
+        // "- **Low**, `file`:", without ids.
+        QCOMPARE(counts(count("- **Low**, `a.cpp:4`: no total.\n- **Medium**, `b.cpp:9`: race.\n"
+                              "- Low-level calls are fine.\nVerdict: findings")),
+                 QStringLiteral("0 High, 1 Medium, 1 Low, 0 Nit"));
+    }
+
+    // Round 2 lists round 1's findings again with what became of them; only open ones count.
+    void settledFindingsAreNotCounted() {
+        using verdict_line::count;
+        using verdict_line::counts;
+        QCOMPARE(counts(count("- L1 — Low — fixed in abc123.\n- **N1 (Nit)** ✅ fixed\n"
+                              "✅ **N2, Nit.** sorted.\n- N3 — Nit — still open: the doc.\n"
+                              "Verdict: findings")),
+                 QStringLiteral("0 High, 0 Medium, 0 Low, 1 Nit"));
+        QCOMPARE(counts(count("- **L1, Low.** đã sửa.\nVerdict: findings")),
+                 QStringLiteral("0 High, 0 Medium, 0 Low, 0 Nit"));
+        QCOMPARE(counts(count("Counts — High: 0, Medium: 1, Low: 2\nVerdict: findings")),
+                 QStringLiteral("severity not stated"));
+        // T-62 r2 as it reached the board: the mark comes after the finding's text.
+        const QString settledLine =
+            "- **L1 (Low), xoá sạch thì trang mất tóm tắt:** ✅ **đã sửa.**\n";
+        QCOMPARE(counts(count(settledLine + settledLine + settledLine + "Verdict: findings")),
+                 QStringLiteral("0 High, 0 Medium, 0 Low, 0 Nit"));
+        QCOMPARE(counts(count("- **L1 (Low), xoá sạch thì trang mất tóm tắt:** ✅ **đã sửa.**\n"
+                              "- **L2 (Low), danh sách vẫn giữ dòng cũ:** ❌ chưa sửa.\n"
+                              "Verdict: findings")),
+                 QStringLiteral("0 High, 0 Medium, 1 Low, 0 Nit"));
+        // "fixed" in a finding's own words is not its mark.
+        QCOMPARE(counts(count("- **N1 (Nit), the docs say fixed-width:** still open.\n"
+                              "- **N2 (Nit), a.cpp:3:** fixed values are hard-coded.\n"
+                              "Verdict: findings")),
+                 QStringLiteral("0 High, 0 Medium, 0 Low, 2 Nit"));
+    }
+
+    // A summary of counts, or a severity with nothing under it, is no finding.
+    void summariesAndEmptySeveritiesAreNoFindings() {
+        using verdict_line::count;
+        for (const char* reply : {"High: 0, Medium: 1, Low: 2\nVerdict: findings",
+                                  "- High: 0\n- Medium: 1\n- Low: 2\nVerdict: findings",
+                                  "- **High**: không có.\n- **Medium**: none\nVerdict: findings"})
+            QVERIFY2(!count(QString::fromUtf8(reply)).any(), reply);
+        // Words after the severity are a finding, in either language.
+        QVERIFY(count("- **Low**: không có test cho trang.\nVerdict: findings").low == 1);
+    }
+
     void anIdleLeaderReadsABurstAsOneDigestAfterTheQuietPeriod() {
         start();
         const QString first = task("Cart");
@@ -172,11 +470,7 @@ class TeamFlowTest final : public QObject {
 
     void aHeldMessageToAMemberThatLeftIsDropped() {
         start();
-        Member third{.sessionId = "dev3",
-                     .role = role::developer,
-                     .name = "Dev 3",
-                     .lane = "Ui",
-                     .paths = {"ui"}};
+        Member third{.sessionId = "dev3", .role = role::developer, .name = "Dev 3", .lane = "Ui"};
         host_.add("dev3");
         QVERIFY(teams_->addMember(team_, third, "user").ok());
         const QString id = task("Cart");
@@ -216,7 +510,7 @@ class TeamFlowTest final : public QObject {
         QCOMPARE(team().decisions.first().state, QStringLiteral("withdrawn"));
         QVERIFY(!team().paused);
     }
-    void theLeadersTurnEndSendsTheWaitingDigestEndToEnd() {
+    void aLeaderTurnAboutToStartReadsTheWaitingDigestEndToEnd() {
         agent_test::Fixture fixture;
         QVERIFY(fixture.open(true));
         const QString repository = fixture.directory.filePath("shop");
@@ -265,19 +559,27 @@ class TeamFlowTest final : public QObject {
                             {{"task_id", "T-1"}, {"state", "blocked"}, {"question", "EUR?"}})
                     .value("ok")
                     .toBool());
-        // Any turn of the leader ends with the digest.
+        // The turn the developer's message starts reads the digest that is due as well: one
+        // turn of the leader, not a second one when the first ends.
+        const int before = fixture.count(leader, "turn.completed");
         QVERIFY(fixture.agents(developer, "agents.send", {{"to", "leader"}, {"text", "Hello"}})
                     .value("ok")
                     .toBool());
-        const auto digests = [&] {
-            int count = 0;
+        const auto delivered = [&](const bool digest) {
+            QList<qint64> turns;
             for (const auto& message : fixture.journal->agentMessagesOf(leader, 1, 20))
-                count += message.kind == QStringLiteral("digest") ? 1 : 0;
-            return count;
+                if (message.toSession == leader && message.state == QStringLiteral("delivered") &&
+                    (message.kind == QStringLiteral("digest")) == digest)
+                    turns.append(message.deliveredTurn);
+            return turns;
         };
-        QTRY_COMPARE_WITH_TIMEOUT(digests(), 1, 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 2, 10000);
-        QCOMPARE(digests(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(delivered(true).size(), 1, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") > before, 10000);
+        QVERIFY(delivered(false).contains(delivered(true).first()));
+        // Nothing is left for the turn's end or the quiet period to send.
+        QTest::qWait(500);
+        QCOMPARE(delivered(true).size(), 1);
+        QCOMPARE(fixture.count(leader, "turn.completed"), before + 1);
     }
 };
 

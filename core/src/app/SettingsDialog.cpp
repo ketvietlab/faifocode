@@ -4,12 +4,12 @@
 
 #include "ui/Theme.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetNavItem.h"
-#include "KetSegmentedControl.h"
-#include "KetThemeCard.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoNavItem.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoThemeCard.h"
 #include "app/PixelSelect.h"
 #include "app/SettingsFontNames.h"
 #include <QAbstractButton>
@@ -69,6 +69,10 @@ SettingsDialog::SettingsDialog(const EditorSettings& settings, QWidget* parent) 
 }
 
 SettingsDialog::~SettingsDialog() {
+    // A scheme panel cancels its preview while QWidget deletes the children. By
+    // then our control lists have already been destroyed, so stop theme callbacks now.
+    if (theme_)
+        disconnect(theme_, nullptr, this, nullptr);
     for (SettingsPage* page : std::as_const(extensionPages_)) {
         disconnect(page, nullptr, this, nullptr);
     }
@@ -116,7 +120,7 @@ void SettingsDialog::initialize(const AppearanceSettings& settings) {
     auto* actions = new QHBoxLayout(buttons_);
     actions->setContentsMargins(0, 0, 0, 0);
     // Every change applies as it is made (Jay, 2026-11-10), so the row holds only the reset.
-    resetButton_ = new ket::Button(tr("Restore defaults"), ket::ButtonVariant::Ghost, buttons_);
+    resetButton_ = new faifo::Button(tr("Restore defaults"), faifo::ButtonVariant::Ghost, buttons_);
     resetButton_->setProperty("kvRole", QStringLiteral("settingsReset"));
     resetButton_->setObjectName(QStringLiteral("settingsResetButton"));
     actions->addWidget(resetButton_);
@@ -138,7 +142,10 @@ void SettingsDialog::initialize(const AppearanceSettings& settings) {
     connect(navigation_, &QListWidget::currentRowChanged, pages_, &QStackedWidget::setCurrentIndex);
     connect(resetButton_, &QAbstractButton::clicked, this, [this] {
         setAppearanceSettings(AppearanceSettings::defaults());
-        selectThemeMode(static_cast<int>(ThemeManager::Mode::System));
+        if (theme_)
+            (void)theme_->setSchemeSelection(ThemeSelection{});
+        selectedThemeMode_ = static_cast<int>(theme_ ? theme_->mode() : ThemeManager::Mode::System);
+        updateThemeCards();
         for (SettingsPage* page : std::as_const(extensionPages_)) {
             page->resetToDefaults();
         }
@@ -162,9 +169,9 @@ void SettingsDialog::initialize(const AppearanceSettings& settings) {
 void SettingsDialog::addNavigationPage(const QString& id, const QString& title, QWidget* page) {
     auto* item = new QListWidgetItem(title, navigation_);
     item->setData(Qt::UserRole, id);
-    auto* row = new ket::NavItem(
+    auto* row = new faifo::NavItem(
         title,
-        ket::Icons::codeForLucide(id == QStringLiteral("appearance") ? u"palette" : u"settings"),
+        faifo::Icons::codeForLucide(id == QStringLiteral("appearance") ? u"palette" : u"settings"),
         navigation_);
     item->setSizeHint(row->sizeHint());
     navigation_->setItemWidget(item, row);
@@ -179,7 +186,7 @@ void SettingsDialog::addNavigationPage(const QString& id, const QString& title, 
     });
     // QListWidget deletes items immediately but defers deleting their widgets. A zoom
     // signal can arrive in that interval while Pro rebuilds its extension pages.
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, row,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, row,
             [navigation, row, index] {
                 if (navigation && index.isValid())
                     navigation->item(index.row())->setSizeHint(row->sizeHint());

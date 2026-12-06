@@ -1,0 +1,257 @@
+{
+    "editor": {
+        "bg": "#002B36",
+        "caret": "#D30102",
+        "fg": "#839496",
+        "gutterBg": "#002B36",
+        "gutterFg": "#839496",
+        "lineHighlight": "#073642",
+        "selection": "#274642"
+    },
+    "extends": "builtin-dark",
+    "id": "builtin.solarized-dark",
+    "kind": "dark",
+    "metadata": {
+        "author": "Microsoft Corporation",
+        "importReport": {
+            "counts": {
+                "approximated": 29,
+                "mapped": 36,
+                "skipped": 119
+            },
+            "path": "docs/theme-import-reports/solarized-dark.json"
+        },
+        "license": "MIT",
+        "manualAdjustments": [
+        ],
+        "sourceApp": "VS Code",
+        "sourceFile": "extensions/theme-solarized-dark/themes/solarized-dark-color-theme.json",
+        "sourceLabel": "VS Code",
+        "upstream": {
+            "author": "Microsoft Corporation",
+            "commit": "ec32a0c5dc71afc3675562ea111716d85375c1f8",
+            "files": [
+                {
+                    "path": "LICENSE.txt",
+                    "sha256": "9480271317925265e806a9a196aaa33410a962fa9d4d1e248a4a5187bc8c9df9",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/LICENSE.txt"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/2026-dark.json",
+                    "sha256": "fdf32b1e8b9b3e979370a5111b947c3493d6c7d5776c4bffe3ff00022ca33cb9",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/2026-dark.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/2026-light.json",
+                    "sha256": "6f02bb0ebc9c01e9a9c809b1cb2c0db0ebd7a9648937b292ad4da36da8253a59",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/2026-light.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/dark_modern.json",
+                    "sha256": "58d4ea55a2a36f65c0d5caf033dfddc4ec7d4b3a5d8b731a84bc36001d26a339",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/dark_modern.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/dark_plus.json",
+                    "sha256": "409f33088a5cfd6589384900ef80627787c568d367c25b12f31bc7940936e573",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/dark_plus.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/dark_vs.json",
+                    "sha256": "9fc2c16761400632eac6166ff7bb0435c5190a94bffa51ec1ef19b2ce78576b2",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/dark_vs.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/light_modern.json",
+                    "sha256": "a90d456cdd7d29fe50d4b8ccc032fd5eb5b7f40ffca7dea62c4f83eeb4760bf4",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/light_modern.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/light_plus.json",
+                    "sha256": "26fbb053bec8ce2b65706d5fcb993da8c19174cfdbf35a49b465236b5ed26203",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/light_plus.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/light_vs.json",
+                    "sha256": "ce562a2ebec8c9a91021afb9ba7c9e8bcf4176df634fec8b77c748b42e3ce748",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/light_vs.json"
+                },
+                {
+                    "path": "extensions/theme-solarized-dark/themes/solarized-dark-color-theme.json",
+                    "sha256": "920e68b8a62e3e6581cee8d7900af1772865e5fe2b9efe5904baa4a8a89bc445",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-solarized-dark/themes/solarized-dark-color-theme.json"
+                }
+            ],
+            "key": "vscode",
+            "license": "MIT",
+            "licenseFiles": [
+                {
+                    "distributionFile": "VSCode-Themes-MIT.txt",
+                    "source": "LICENSE.txt"
+                }
+            ],
+            "repo": "microsoft/vscode"
+        },
+        "upstreamCredits": [
+            {
+                "author": "Ethan Schoonover",
+                "commit": "62f656a02f93c5190a8753159e34b385588d5ff3",
+                "files": [
+                    {
+                        "path": "LICENSE",
+                        "sha256": "494aefdabf86acce06bd63001ad8aedad4ee38da23509d3f917d95aa3368b9a6",
+                        "url": "https://raw.githubusercontent.com/altercation/solarized/62f656a02f93c5190a8753159e34b385588d5ff3/LICENSE"
+                    }
+                ],
+                "key": "solarized",
+                "license": "MIT",
+                "licenseFiles": [
+                    {
+                        "distributionFile": "Solarized-MIT.txt",
+                        "source": "LICENSE"
+                    }
+                ],
+                "repo": "altercation/solarized"
+            }
+        ],
+        "vscodeSemanticHighlighting": true
+    },
+    "name": "Solarized Dark",
+    "schemaVersion": 1,
+    "syntax": {
+        "attribute": {
+            "bold": false,
+            "fg": "#93A1A1",
+            "italic": false,
+            "underline": false
+        },
+        "comment": {
+            "bold": false,
+            "fg": "#586E75",
+            "italic": true,
+            "underline": false
+        },
+        "constant": {
+            "bold": false,
+            "fg": "#268BD2",
+            "italic": false,
+            "underline": false
+        },
+        "declaration": {
+            "bold": true,
+            "fg": "#93A1A1",
+            "italic": false,
+            "underline": false
+        },
+        "function": {
+            "bold": false,
+            "fg": "#268BD2",
+            "italic": false,
+            "underline": false
+        },
+        "keyword": {
+            "bold": false,
+            "fg": "#859900",
+            "italic": false,
+            "underline": false
+        },
+        "number": {
+            "bold": false,
+            "fg": "#D33682",
+            "italic": false,
+            "underline": false
+        },
+        "operator": {
+            "bold": false,
+            "fg": "#859900",
+            "italic": false,
+            "underline": false
+        },
+        "property": {
+            "bold": false,
+            "fg": "#268BD2",
+            "italic": false,
+            "underline": false
+        },
+        "string": {
+            "bold": false,
+            "fg": "#2AA198",
+            "italic": false,
+            "underline": false
+        },
+        "type": {
+            "bold": false,
+            "fg": "#CB4B16",
+            "italic": false,
+            "underline": false
+        },
+        "variable": {
+            "bold": false,
+            "fg": "#268BD2",
+            "italic": false,
+            "underline": false
+        }
+    },
+    "terminal": {
+        "ansi0": "#073642",
+        "ansi1": "#DC322F",
+        "ansi10": "#586E75",
+        "ansi11": "#657B83",
+        "ansi12": "#839496",
+        "ansi13": "#6C71C4",
+        "ansi14": "#93A1A1",
+        "ansi15": "#FDF6E3",
+        "ansi2": "#859900",
+        "ansi3": "#B58900",
+        "ansi4": "#268BD2",
+        "ansi5": "#D33682",
+        "ansi6": "#2AA198",
+        "ansi7": "#EEE8D5",
+        "ansi8": "#002B36",
+        "ansi9": "#CB4B16",
+        "bg": "#002B36",
+        "cursor": "#D30102",
+        "fg": "#839496",
+        "selection": "#274642"
+    },
+    "ui": {
+        "button": {
+            "bg": "#2AA19899",
+            "hover": "#2AA19899"
+        },
+        "chrome": {
+            "accent": "#2AA19899",
+            "appBackground": "#002C39",
+            "border": "#2B2B4A",
+            "danger": "#FFEAEA",
+            "pageBackground": "#002B36",
+            "panelBackground": "#002B36",
+            "panelSubtle": "#00212B",
+            "textMain": "#839496",
+            "textSecondary": "#839496"
+        },
+        "focus": {
+            "border": "#2AA19899"
+        },
+        "input": {
+            "bg": "#003847",
+            "fg": "#93A1A1"
+        },
+        "list": {
+            "fg": "#839496",
+            "hover": "#004454AA",
+            "selection": "#005A6F"
+        },
+        "sidebar": {
+            "bg": "#00212B",
+            "border": "#2B2B4A",
+            "fg": "#839496"
+        },
+        "tab": {
+            "activeBg": "#002B37",
+            "activeFg": "#D6DBDB",
+            "inactiveBg": "#004052",
+            "inactiveFg": "#93A1A1"
+        }
+    }
+}

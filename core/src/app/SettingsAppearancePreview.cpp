@@ -1,15 +1,15 @@
 #include "app/SettingsAppearancePreview.h"
 
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetIcons.h"
-#include "KetRichRecipes.h"
-#include "KetSyntax.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoIcons.h"
+#include "FaifoRichRecipes.h"
+#include "FaifoSyntax.h"
+#include "FaifoTokens.h"
 #include <QEvent>
-#include <QIcon>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmap>
 
 namespace ketplus {
 namespace {
@@ -17,33 +17,33 @@ namespace {
 const QString previewCode = QStringLiteral("// Focus on what you are creating.\n"
                                            "property string workspace: \"develop\"\n"
                                            "color: theme.accentSubtle");
-ket::Theme theme() { return ket::Appearance::instance().theme(); }
+faifo::Theme theme() { return faifo::Appearance::instance().theme(); }
 
-QColor color(QStringView name) { return ket::Tokens::color(name, theme()); }
+QColor color(QStringView name) { return faifo::Tokens::color(name, theme()); }
 
 // Logical pixels at the interface zoom; the recipes give them at 100%.
-qreal px(qreal logical) { return ket::Appearance::instance().scaled(logical); }
+qreal px(qreal logical) { return faifo::Appearance::instance().scaled(logical); }
 int messageHeight() { return qRound(px(44)); }
 int messageInset() { return qRound(px(16)); }
 int markSize() { return qRound(px(18)); }
 qreal frameRadius() { return px(7); }
 
-ket::TabBarRecipe tabBar() {
-    auto recipe = ket::tabBarRecipe(theme());
+faifo::TabBarRecipe tabBar() {
+    auto recipe = faifo::tabBarRecipe(theme());
     recipe.height = px(recipe.height);
     return recipe;
 }
 
-ket::TabRecipe tabFor(bool selected) {
-    auto recipe = ket::tabRecipe(selected, {}, theme());
+faifo::TabRecipe tabFor(bool selected) {
+    auto recipe = faifo::tabRecipe(selected, {}, theme());
     for (qreal* length : {&recipe.height, &recipe.paddingInline, &recipe.spacing, &recipe.iconSize,
                           &recipe.indicatorHeight, &recipe.fontPixels})
         *length = px(*length);
     return recipe;
 }
 
-ket::CodeBlockRecipe codeBlock() {
-    auto recipe = ket::codeBlockRecipe(theme());
+faifo::CodeBlockRecipe codeBlock() {
+    auto recipe = faifo::codeBlockRecipe(theme());
     for (qreal* length : {&recipe.padding, &recipe.radius, &recipe.margin, &recipe.fontPixels})
         *length = px(*length);
     return recipe;
@@ -52,13 +52,13 @@ ket::CodeBlockRecipe codeBlock() {
 } // namespace
 
 WorkspacePreview::WorkspacePreview(QWidget* parent)
-    : QWidget(parent), badge_(new ket::Badge(tr("Completed"), ket::BadgeTone::Success, this)) {
+    : QWidget(parent), badge_(new faifo::Badge(tr("Completed"), faifo::BadgeTone::Success, this)) {
     setObjectName(QStringLiteral("settingsWorkspacePreview"));
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setAccessibleName(tr("Workspace preview"));
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             qOverload<>(&QWidget::update));
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this, [this] {
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, [this] {
         updateGeometry();
         layoutBadge();
         update();
@@ -122,7 +122,7 @@ void WorkspacePreview::resizeEvent(QResizeEvent* event) {
 void WorkspacePreview::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    const ket::Theme current = theme();
+    const faifo::Theme current = theme();
     const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
     QPainterPath clip;
     clip.addRoundedRect(frame, frameRadius(), frameRadius());
@@ -149,7 +149,7 @@ void WorkspacePreview::paintEvent(QPaintEvent*) {
         if (selected) {
             painter.drawPixmap(
                 QPointF(x + tab.paddingInline, (barHeight - tab.iconSize) / 2),
-                ket::Icons::pixmap(u"file-code", tab.iconSize, devicePixelRatioF(), tab.text));
+                faifo::Icons::pixmap(u"file-code", tab.iconSize, devicePixelRatioF(), tab.text));
             painter.fillRect(
                 QRectF(x, barHeight - tab.indicatorHeight, tabWidth, tab.indicatorHeight),
                 tab.indicator);
@@ -174,11 +174,11 @@ void WorkspacePreview::paintEvent(QPaintEvent*) {
     painter.drawPixmap(
         QPointF(surface.right() - block.padding / 2 - copy - px(6),
                 surface.top() + block.padding / 2 + px(6)),
-        ket::Icons::pixmap(u"copy", copy, devicePixelRatioF(), color(u"text-secondary")));
+        faifo::Icons::pixmap(u"copy", copy, devicePixelRatioF(), color(u"text-secondary")));
     const QFont code = codeFont();
     const QFontMetrics metrics(code);
     painter.setFont(code);
-    const auto syntax = ket::syntaxRecipe(current);
+    const auto syntax = faifo::syntaxRecipe(current);
     const int lineHeight = codeLineHeight();
     int state = 0;
     qreal baseline =
@@ -192,9 +192,9 @@ void WorkspacePreview::paintEvent(QPaintEvent*) {
             painter.drawText(QPointF(left, baseline), part);
             left += metrics.horizontalAdvance(part);
         };
-        for (const auto& span : ket::highlightLine(line, u"qml", state)) {
+        for (const auto& span : faifo::highlightLine(line, u"qml", state)) {
             draw(from, span.start - from, block.text);
-            draw(span.start, span.length, ket::syntaxColor(syntax, span.role));
+            draw(span.start, span.length, faifo::syntaxColor(syntax, span.role));
             from = span.start + span.length;
         }
         draw(from, line.size() - from, block.text);
@@ -203,11 +203,13 @@ void WorkspacePreview::paintEvent(QPaintEvent*) {
 
     // A finished agent message under the code, with the badge placed by layoutBadge().
     const int top = height() - messageHeight();
-    const QString mark = current == ket::Theme::Dark
-                             ? QStringLiteral(":/agent/icons/ketplus-mark-dark.svg")
-                             : QStringLiteral(":/agent/icons/ketplus-mark-light.svg");
-    QIcon(mark).paint(&painter, QRect(messageInset(), top + (messageHeight() - markSize()) / 2,
-                                      markSize(), markSize()));
+    // The approved FaifoCode mark, which each application embeds (as the mock's preview row).
+    const QPixmap mark(QStringLiteral(":/brand/ketplus-mark-256.png"));
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    if (!mark.isNull())
+        painter.drawPixmap(
+            QRect(messageInset(), top + (messageHeight() - markSize()) / 2, markSize(), markSize()),
+            mark);
     QFont message = font();
     message.setPixelSize(qRound(px(13)));
     painter.setFont(message);

@@ -1,4 +1,6 @@
 #include "app/MainWindow.h"
+#include "app/theme/SchemeQuickPicker.h"
+#include "ui/AboutDialog.h"
 
 #include "editor/DocumentFormatControls.h"
 
@@ -30,7 +32,6 @@
 #include <QSettings>
 #include <QShortcut>
 
-#include <ScintillaMessages.h>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
@@ -39,12 +40,27 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <ScintillaMessages.h>
 
 #include <algorithm>
 #include <functional>
 
 namespace ketplus {
 void MainWindow::createActions() {
+    const auto addViewOption = [this](QMenu* menu, const QString& label,
+                                      const QKeySequence& shortcut,
+                                      bool EditorViewOptions::* field) {
+        auto* action = menu->addAction(label);
+        action->setCheckable(true);
+        action->setChecked(viewOptions_.*field);
+        action->setShortcut(shortcut);
+        connect(action, &QAction::toggled, this, [this, field](const bool checked) {
+            auto options = viewOptions_;
+            options.*field = checked;
+            applyViewOptions(options);
+        });
+        return action;
+    };
     auto* fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
 
     auto* newAction = fileMenu->addAction(QStringLiteral("&New Tab"));
@@ -60,8 +76,7 @@ void MainWindow::createActions() {
     connect(openFolderAction, &QAction::triggered, this, &MainWindow::chooseFolder);
 
     recentFoldersMenu_ = fileMenu->addMenu(QStringLiteral("Open Recent Folder"));
-    connect(recentFoldersMenu_, &QMenu::aboutToShow, this,
-            &MainWindow::rebuildRecentFoldersMenu);
+    connect(recentFoldersMenu_, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentFoldersMenu);
 
     recentFilesMenu_ = fileMenu->addMenu(QStringLiteral("Open Recent File"));
     connect(recentFilesMenu_, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentFilesMenu);
@@ -88,6 +103,13 @@ void MainWindow::createActions() {
     auto* saveAllAction = fileMenu->addAction(QStringLiteral("Save A&ll"));
     saveAllAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+S")));
     connect(saveAllAction, &QAction::triggered, this, &MainWindow::saveAllDocuments);
+    addViewOption(fileMenu, QStringLiteral("A&uto Save"), {}, &EditorViewOptions::autoSave);
+    addViewOption(fileMenu, QStringLiteral("Trim Trailing Whitespace on Save"), {},
+                  &EditorViewOptions::trimTrailingWhitespaceOnSave);
+    addViewOption(fileMenu, QStringLiteral("Insert Final Newline on Save"), {},
+                  &EditorViewOptions::insertFinalNewline);
+    addViewOption(fileMenu, QStringLiteral("Keep Unsaved Changes on Quit"), {},
+                  &EditorViewOptions::hotExit);
 
     fileMenu->addSeparator();
     auto* quitAction = fileMenu->addAction(QStringLiteral("&Quit"));
@@ -181,27 +203,14 @@ void MainWindow::createActions() {
         });
         return action;
     };
-    const auto addViewOption = [this](QMenu* menu, const QString& label,
-                                      const QKeySequence& shortcut,
-                                      bool EditorViewOptions::*field) {
-        auto* action = menu->addAction(label);
-        action->setCheckable(true);
-        action->setChecked(viewOptions_.*field);
-        action->setShortcut(shortcut);
-        connect(action, &QAction::toggled, this, [this, field](const bool checked) {
-            auto options = viewOptions_;
-            options.*field = checked;
-            applyViewOptions(options);
-        });
-        return action;
-    };
 
     editMenu->addSeparator();
     auto* lineMenu = editMenu->addMenu(QStringLiteral("&Line"));
     addEditorAction(lineMenu, QStringLiteral("&Duplicate Line"),
                     QKeySequence(QStringLiteral("Ctrl+Shift+D")),
                     [](EditorWidget& editor) { editor.duplicateLines(); });
-    addEditorAction(lineMenu, QStringLiteral("Move Line &Up"), QKeySequence(QStringLiteral("Alt+Up")),
+    addEditorAction(lineMenu, QStringLiteral("Move Line &Up"),
+                    QKeySequence(QStringLiteral("Alt+Up")),
                     [](EditorWidget& editor) { editor.moveLinesUp(); });
     addEditorAction(lineMenu, QStringLiteral("Move Line Dow&n"),
                     QKeySequence(QStringLiteral("Alt+Down")),
@@ -209,8 +218,27 @@ void MainWindow::createActions() {
     addEditorAction(lineMenu, QStringLiteral("De&lete Line"),
                     QKeySequence(QStringLiteral("Ctrl+Shift+K")),
                     [](EditorWidget& editor) { editor.deleteLines(); });
+    addEditorAction(lineMenu, QStringLiteral("&Copy Line Up"),
+                    QKeySequence(QStringLiteral("Alt+Shift+Up")),
+                    [](EditorWidget& editor) { editor.copyLines(false); });
+    addEditorAction(lineMenu, QStringLiteral("Copy Line Do&wn"),
+                    QKeySequence(QStringLiteral("Alt+Shift+Down")),
+                    [](EditorWidget& editor) { editor.copyLines(true); });
     addEditorAction(lineMenu, QStringLiteral("&Join Lines"), QKeySequence(QStringLiteral("Ctrl+J")),
                     [](EditorWidget& editor) { editor.joinLines(); });
+    addEditorAction(lineMenu, QStringLiteral("Insert Line &Below"),
+                    QKeySequence(QStringLiteral("Ctrl+Return")),
+                    [](EditorWidget& editor) { editor.insertLine(false); });
+    addEditorAction(lineMenu, QStringLiteral("Insert Line &Above"),
+                    QKeySequence(QStringLiteral("Ctrl+Shift+Return")),
+                    [](EditorWidget& editor) { editor.insertLine(true); });
+    lineMenu->addSeparator();
+    addEditorAction(lineMenu, QStringLiteral("&Indent Line"),
+                    QKeySequence(QStringLiteral("Ctrl+]")),
+                    [](EditorWidget& editor) { editor.indentLines(false); });
+    addEditorAction(lineMenu, QStringLiteral("&Outdent Line"),
+                    QKeySequence(QStringLiteral("Ctrl+[")),
+                    [](EditorWidget& editor) { editor.indentLines(true); });
     lineMenu->addSeparator();
     addEditorAction(lineMenu, QStringLiteral("&Sort Lines"), {},
                     [](EditorWidget& editor) { editor.sortLines(false); });
@@ -222,6 +250,14 @@ void MainWindow::createActions() {
     addEditorAction(editMenu, QStringLiteral("Toggle &Comment"),
                     QKeySequence(QStringLiteral("Ctrl+/")), [this](EditorWidget& editor) {
                         if (!editor.toggleComment()) {
+                            statusBar()->showMessage(
+                                QStringLiteral("Comments are not available for this file type"),
+                                2500);
+                        }
+                    });
+    addEditorAction(editMenu, QStringLiteral("Toggle &Block Comment"),
+                    QKeySequence(QStringLiteral("Alt+Shift+A")), [this](EditorWidget& editor) {
+                        if (!editor.toggleBlockComment()) {
                             statusBar()->showMessage(
                                 QStringLiteral("Comments are not available for this file type"),
                                 2500);
@@ -277,6 +313,7 @@ void MainWindow::createActions() {
     settingsAction->setMenuRole(QAction::PreferencesRole);
     settingsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     connect(settingsAction, &QAction::triggered, this, &MainWindow::showSettings);
+    createKeymapMenu(editMenu);
 
     connect(editMenu, &QMenu::aboutToShow, this, &MainWindow::updateEditorActions);
 
@@ -345,8 +382,7 @@ void MainWindow::createActions() {
     sourceControlAction_ = gitMenu_->addAction(QStringLiteral("Source Control"));
     sourceControlAction_->setCheckable(true);
     sourceControlAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+G")));
-    connect(sourceControlAction_, &QAction::toggled, this,
-            &MainWindow::setSourceControlVisible);
+    connect(sourceControlAction_, &QAction::toggled, this, &MainWindow::setSourceControlVisible);
 
     gitMenu_->addSeparator();
     viewDiffAction_ = gitMenu_->addAction(QStringLiteral("View Current File Diff"));
@@ -412,12 +448,14 @@ void MainWindow::createActions() {
     addViewOption(viewMenu, QStringLiteral("Indent Guides"), {}, &EditorViewOptions::indentGuides);
     addViewOption(viewMenu, QStringLiteral("Column Ruler"), {}, &EditorViewOptions::showRuler);
     addViewOption(viewMenu, QStringLiteral("Code Folding"), {}, &EditorViewOptions::codeFolding);
+    addViewOption(viewMenu, QStringLiteral("Preview Tabs"), {}, &EditorViewOptions::previewTabs);
     addEditorAction(viewMenu, QStringLiteral("Fold All"), {},
                     [](EditorWidget& editor) { editor.setAllFoldsExpanded(false); });
     addEditorAction(viewMenu, QStringLiteral("Unfold All"), {},
                     [](EditorWidget& editor) { editor.setAllFoldsExpanded(true); });
 
     auto* indentationMenu = viewMenu->addMenu(QStringLiteral("Indentation"));
+    indentationMenu_ = indentationMenu;
     addViewOption(indentationMenu, QStringLiteral("Indent Using Tabs"), {},
                   &EditorViewOptions::useTabs);
     indentationMenu->addSeparator();
@@ -429,6 +467,9 @@ void MainWindow::createActions() {
         action->setChecked(viewOptions_.tabWidth == width);
         tabWidthGroup->addAction(action);
         connect(action, &QAction::triggered, this, [this, width] {
+            // A width chosen here applies to the open file even when it showed another.
+            if (auto* editor = currentEditor())
+                editor->useConfiguredIndentation();
             auto options = viewOptions_;
             options.tabWidth = width;
             applyViewOptions(options);
@@ -501,10 +542,10 @@ void MainWindow::createActions() {
         this, {.document = [this] { return documentOwner(); },
                .restyle =
                    [this](EditorWidget* editor) {
-                       editor->applyTheme(theme_.palette());
+                       editor->applyColorScheme(theme_.colorScheme());
                        if (editor == splitSource_ && splitEditor_ != nullptr) {
                            splitEditor_->shareDocumentWith(*editor);
-                           splitEditor_->applyTheme(theme_.palette());
+                           splitEditor_->applyColorScheme(theme_.colorScheme());
                        }
                    },
                .reopened =
@@ -519,6 +560,11 @@ void MainWindow::createActions() {
 
     viewMenu->addSeparator();
     auto* appearanceMenu = viewMenu->addMenu(QStringLiteral("Appearance"));
+    auto* schemeAction = appearanceMenu->addAction(tr("Color Scheme…"));
+    schemeAction->setObjectName(QStringLiteral("selectColorScheme"));
+    connect(schemeAction, &QAction::triggered, this,
+            [this] { showColorSchemePicker(theme_, this); });
+    appearanceMenu->addSeparator();
     auto* appearanceGroup = new QActionGroup(this);
     appearanceGroup->setExclusive(true);
 
@@ -540,5 +586,18 @@ void MainWindow::createActions() {
             action->setChecked(action->data().toInt() == static_cast<int>(theme_.mode()));
         }
     });
+
+    // About sits in a trailing Help menu; on macOS, AboutRole moves it into the application
+    // menu instead, so it stays in Edit there rather than leaving an empty Help menu.
+#ifdef Q_OS_MACOS
+    QMenu* aboutMenu = editMenu;
+#else
+    QMenu* aboutMenu = menuBar()->addMenu(QStringLiteral("&Help"));
+#endif
+    auto* aboutAction = aboutMenu->addAction(QStringLiteral("About FaifoCode"));
+    aboutAction->setObjectName(QStringLiteral("aboutAction"));
+    aboutAction->setMenuRole(QAction::AboutRole);
+    connect(aboutAction, &QAction::triggered, this,
+            [this] { showAboutDialog(this, BrandLockup::Edition::Lite); });
 }
 } // namespace ketplus

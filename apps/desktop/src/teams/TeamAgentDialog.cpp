@@ -1,0 +1,272 @@
+#include "teams/TeamAgentDialog.h"
+
+#include "agent/ProviderDisplay.h"
+
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoSelect.h"
+
+#include <QCoreApplication>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QStandardItemModel>
+#include <QVBoxLayout>
+
+#include <tuple>
+
+namespace ketplus {
+namespace {
+
+QString tr(const char* text) { return QCoreApplication::translate("TeamAgentDialog", text); }
+
+QVariantList modelsOf(const QVariantList& models, const QString& provider) {
+    QVariantList result;
+    for (const QVariant& value : models)
+        if (value.toMap().value(QStringLiteral("provider")).toString() == provider &&
+            !value.toMap().value(QStringLiteral("hidden")).toBool() &&
+            (provider != "copilot" || !value.toMap().value("permissions").toList().isEmpty()))
+            result.append(value);
+    return result;
+}
+
+bool providerEnabled(const QComboBox* providers, const int index) {
+    const auto* items = qobject_cast<const QStandardItemModel*>(providers->model());
+    return !items || !items->item(index) || items->item(index)->isEnabled();
+}
+
+QVariantMap entry(const QVariantList& models, const TeamAgent& agent) {
+    for (const QVariant& value : modelsOf(models, agent.provider))
+        if (value.toMap().value(QStringLiteral("model")).toString() == agent.model)
+            return value.toMap();
+    return {};
+}
+
+} // namespace
+
+QJsonObject TeamAgent::json() const {
+    QJsonObject result{{QStringLiteral("provider"), provider}};
+    if (!model.isEmpty())
+        result.insert(QStringLiteral("model"), model);
+    if (!effort.isEmpty())
+        result.insert(QStringLiteral("effort"), effort);
+    return result;
+}
+
+QStringList team_agents::readyProviders(const QVariantList& models) {
+    QStringList providers;
+    for (const QVariant& value : models) {
+        const QString provider = value.toMap().value(QStringLiteral("provider")).toString();
+        if (value.toMap().value("hidden").toBool() ||
+            (provider == "copilot" && value.toMap().value("permissions").toList().isEmpty()))
+            continue;
+        if (!provider.isEmpty() && !providers.contains(provider))
+            providers.append(provider);
+    }
+    return providers;
+}
+
+QString team_agents::providerLabel(const QString& provider) {
+    return provider_display::name(provider);
+}
+
+TeamAgent team_agents::defaultFor(const QVariantList& models, const QString& provider) {
+    const QVariantList own = modelsOf(models, provider);
+    if (own.isEmpty())
+        return {};
+    QVariantMap chosen = own.first().toMap();
+    for (const QVariant& value : own)
+        if (value.toMap().value(QStringLiteral("isDefault")).toBool())
+            chosen = value.toMap();
+    return {provider, chosen.value(QStringLiteral("model")).toString(),
+            chosen.value(QStringLiteral("defaultReasoningEffort")).toString()};
+}
+
+QString team_agents::label(const QVariantList& models, const TeamAgent& agent) {
+    if (agent.isEmpty())
+        return tr("Choose an agent");
+    const QVariantMap model = entry(models, agent);
+    QStringList parts{providerLabel(agent.provider)};
+    const QString name = model.value(QStringLiteral("displayName")).toString();
+    if (!name.isEmpty() || !agent.model.isEmpty())
+        parts.append(name.isEmpty() ? agent.model : name);
+    if (!agent.effort.isEmpty())
+        parts.append(agent.effort);
+    return parts.join(QStringLiteral(" · "));
+}
+
+team_agents::Defaults team_agents::defaults(const QVariantList& models) {
+    const QStringList ready = readyProviders(models);
+    Defaults result;
+    result.singleProvider = ready.size() <= 1;
+    const QString lead = ready.contains(QStringLiteral("claude"))
+                             ? QStringLiteral("claude")
+                             : (ready.isEmpty() ? QString{} : ready.first());
+    QString develop = lead;
+    for (const QString& provider :
+         {QStringLiteral("codex"), QStringLiteral("cursor"), QStringLiteral("copilot")})
+        if (provider != lead && ready.contains(provider)) {
+            develop = provider;
+            break;
+        }
+    result.leader = defaultFor(models, lead);
+    result.developer = defaultFor(models, develop);
+    result.reviewer = defaultFor(models, QLatin1String(reviewerProvider));
+    return result;
+}
+
+TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& current,
+                                   const AgentChoice choice, QWidget* parent)
+    : QWidget(parent), entries_(models), providers_(new faifo::Select(this)),
+      models_(new faifo::Select(this)), efforts_(new faifo::Select(this)) {
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    providers_->setObjectName(QStringLiteral("teamAgentProvider"));
+    models_->setObjectName(QStringLiteral("teamAgentModel"));
+    efforts_->setObjectName(QStringLiteral("teamAgentEffort"));
+    const QLatin1String claude(team_agents::reviewerProvider);
+    const QLatin1String codex(team_agents::fullAccessReviewerProvider);
+    const QStringList ready = team_agents::readyProviders(models);
+    // T-3: a whole team's change lists every provider; one not set up says how to set it up.
+    if (choice == AgentChoice::team) {
+        for (const provider_display::Provider& known : provider_display::providers()) {
+            const QString provider = QString::fromLatin1(known.id);
+            if (provider == QStringLiteral("ketrouter"))
+                continue;
+            providers_->addItem(provider_display::choice(provider), provider);
+            if (ready.contains(provider))
+                continue;
+            if (auto* items = qobject_cast<QStandardItemModel*>(providers_->model())) {
+                QStandardItem* item = items->item(providers_->count() - 1);
+                item->setEnabled(false);
+                item->setToolTip(tr("Set up %1 in Settings → Agents first.")
+                                     .arg(provider_display::name(provider)));
+            }
+        }
+    }
+    for (const QString& provider : choice == AgentChoice::team ? QStringList{} : ready) {
+        if (choice != AgentChoice::member && provider != claude && provider != codex)
+            continue;
+        // The company first, from the one provider table ("Anthropic – Claude").
+        providers_->addItem(provider_display::choice(provider), provider);
+        // ketplus#295: listed, so the reviewer sees why it cannot be chosen.
+        if (choice == AgentChoice::reviewer && provider == codex)
+            if (auto* items = qobject_cast<QStandardItemModel*>(providers_->model()))
+                items->item(providers_->count() - 1)->setEnabled(false);
+    }
+    QString help;
+    if (choice == AgentChoice::team) {
+        help = tr("Only providers set up on this computer can be chosen.");
+    } else if (choice != AgentChoice::member) {
+        providers_->setEnabled(choice == AgentChoice::fullAccessReviewer &&
+                               providers_->count() > 1);
+        help = choice == AgentChoice::fullAccessReviewer
+                   ? tr("Reviews with Full access; FaifoCode checks the branch after each review.")
+                   : tr("The reviewer runs on Claude, which keeps a review read-only. Codex can "
+                        "review only with Full access.");
+        if (!hasChoice())
+            help = tr("The reviewer needs Claude. Set up Claude in Settings → Agents.");
+    }
+    // As Model & context: each select has its label above. A member's dialog keeps model and
+    // effort one below the other, so a long model name still fits a narrow card; a whole
+    // team's dialog is wide and sets them side by side.
+    auto* details = new QHBoxLayout;
+    details->setContentsMargins(0, 0, 0, 0);
+    for (auto [label, control, hint] :
+         {std::tuple{tr("Provider"), providers_, help}, std::tuple{tr("Model"), models_, QString{}},
+          std::tuple{tr("Effort"), efforts_, QString{}}}) {
+        auto* row = new faifo::FieldRow(label, control, hint, this);
+        row->setStacked(true);
+        if (choice == AgentChoice::team && control != providers_)
+            details->addWidget(row, control == models_ ? 3 : 2);
+        else
+            layout->addWidget(row);
+    }
+    if (details->isEmpty())
+        delete details;
+    else
+        layout->addLayout(details);
+    int index = providers_->findData(current.provider);
+    if (index < 0 || !providerEnabled(providers_, index))
+        index = providers_->findData(claude);
+    if (index < 0 || !providerEnabled(providers_, index))
+        for (index = 0; index < providers_->count() && !providerEnabled(providers_, index);)
+            ++index;
+    providers_->setCurrentIndex(index < providers_->count() ? index : 0);
+    fillModels(current.model);
+    fillEfforts(current.effort);
+    connect(providers_, &QComboBox::currentIndexChanged, this, [this] {
+        fillModels(team_agents::defaultFor(entries_, providers_->currentData().toString()).model);
+        fillEfforts({});
+    });
+    connect(models_, &QComboBox::currentIndexChanged, this, [this] { fillEfforts({}); });
+}
+
+void TeamAgentChooser::fillModels(const QString& model) {
+    const QSignalBlocker block(models_);
+    models_->clear();
+    for (const QVariant& value : modelsOf(entries_, providers_->currentData().toString())) {
+        const QVariantMap entry = value.toMap();
+        const QString id = entry.value(QStringLiteral("model")).toString();
+        const QString name = entry.value(QStringLiteral("displayName")).toString();
+        models_->addItem(name.isEmpty() ? id : name, id);
+    }
+    const int index = models_->findData(model);
+    models_->setCurrentIndex(index >= 0 ? index : 0);
+}
+
+void TeamAgentChooser::fillEfforts(const QString& effort) {
+    efforts_->clear();
+    const QVariantMap model = entry(
+        entries_, {providers_->currentData().toString(), models_->currentData().toString(), {}});
+    for (const QVariant& value :
+         model.value(QStringLiteral("supportedReasoningEfforts")).toList()) {
+        const QString id = value.toMap().value(QStringLiteral("reasoningEffort")).toString();
+        if (!id.isEmpty())
+            efforts_->addItem(id, id);
+    }
+    const QString wanted = effort.isEmpty()
+                               ? model.value(QStringLiteral("defaultReasoningEffort")).toString()
+                               : effort;
+    const int index = efforts_->findData(wanted);
+    efforts_->setCurrentIndex(index >= 0 ? index : 0);
+    efforts_->setEnabled(efforts_->count() > 1);
+}
+
+bool TeamAgentChooser::hasChoice() const {
+    for (int index = 0; index < providers_->count(); ++index)
+        if (providerEnabled(providers_, index))
+            return true;
+    return false;
+}
+
+TeamAgent TeamAgentChooser::agent() const {
+    return {providers_->currentData().toString(), models_->currentData().toString(),
+            efforts_->currentData().toString()};
+}
+
+faifo::Dialog* TeamAgentChooser::present(QWidget* anchor, const QString& role,
+                                         const QVariantList& models, const TeamAgent& current,
+                                         const AgentChoice choice,
+                                         std::function<void(const TeamAgent&)> chosen) {
+    auto* dialog = new faifo::Dialog(tr("Model & context · %1").arg(role), anchor);
+    dialog->setObjectName(QStringLiteral("teamAgentDialog"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto* chooser = new TeamAgentChooser(models, current, choice);
+    dialog->setBody(chooser);
+    dialog->setCardWidth(420);
+    auto* cancel = dialog->addButton(tr("Cancel"));
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* use = dialog->addButton(tr("Use"), faifo::ButtonVariant::Primary);
+    use->setObjectName(QStringLiteral("teamAgentUse"));
+    use->setEnabled(chooser->hasChoice());
+    QObject::connect(use, &QAbstractButton::clicked, dialog,
+                     [dialog, chooser, chosen = std::move(chosen)] {
+                         chosen(chooser->agent());
+                         dialog->accept();
+                     });
+    dialog->open();
+    return dialog;
+}
+
+} // namespace ketplus

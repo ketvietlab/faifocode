@@ -1,17 +1,22 @@
+#include "FaifoButton.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AppearanceSettings.h"
 #include "app/MainWindow.h"
 #include "app/SettingsDialog.h"
+#include "ui/AboutDialog.h"
+#include "ui/BrandLockup.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceFont.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
+#include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
 
-#include "KetConversationRow.h"
-#include "KetNavItem.h"
-#include "KetProfile.h"
-#include "KetSegmentedControl.h"
+#include "FaifoNavItem.h"
+#include "FaifoProfile.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSidebarTree.h"
 
 #include "app/PixelSelect.h"
 #include <QAbstractButton>
@@ -91,7 +96,7 @@ class DesktopZoomTest final : public QObject {
                           "Nội dung dài tự xuống dòng trong hội thoại. Số tiền: 1.234.567 ₫.\n\n"
                           "- Small giữ giao diện gọn.\n- Medium giữ tỷ lệ thiết kế.\n"
                           "- Large tăng kích thước điều khiển và khoảng cách."},
-                         {"meta", "KetPlus Agent"}}});
+                         {"meta", "FaifoCode Agent"}}});
         layout->addWidget(bar);
         layout->addWidget(agent, 1);
         surface.resize(1180, 760);
@@ -105,8 +110,10 @@ class DesktopZoomTest final : public QObject {
         repo.conversations = {QVariantMap{{"id", "first"}, {"path", repo.path}, {"title", title}}};
         bar->setRepositories({repo});
         bar->setMode(ActivityBar::Mode::AgentWorkspace);
-        const auto* nav = bar->findChild<QAbstractButton*>("agentWorkspaceActivityButton");
-        QVERIFY(nav);
+        const auto* destinations = sidebar_destinations::destinationSwitch(*bar);
+        QVERIFY(destinations);
+        QCOMPARE(destinations->currentIndex(), 0);
+        const auto* toggle = bar->titleBand()->sidebarToggle();
         const auto* root = agent->quickView()->rootObject();
         QVERIFY(root);
         auto* header = root->findChild<QQuickItem*>("agentWorkspaceHeader");
@@ -117,17 +124,28 @@ class DesktopZoomTest final : public QObject {
             bar->applyPalette(theme.palette(), zoom);
             agent->applyTheme(theme.palette(), zoom);
             QTest::qWait(80);
-            QCOMPARE(ket::Appearance::instance().zoom(), InterfaceZoomMetrics::factor(zoom));
+            QCOMPARE(faifo::Appearance::instance().zoom(), InterfaceZoomMetrics::factor(zoom));
             const auto px = [zoom](int n) { return InterfaceZoomMetrics::geometry(n, zoom); };
             QCOMPARE(inherited.font().pixelSize(), InterfaceZoomMetrics::scale(14, zoom));
-            QCOMPARE(nav->height(), nav->sizeHint().height());
+            // The switch keeps its size, and the sidebar never runs it under the toggle.
+            QTRY_COMPARE(destinations->size(), destinations->sizeHint());
+            QVERIFY(destinations->mapTo(bar, QPoint()).x() >=
+                    toggle->mapTo(bar, QPoint(toggle->width(), 0)).x() + px(8));
             QTRY_COMPARE(header->height(), px(44));
             QTRY_COMPARE(footer->height(), px(28));
-            auto* row = bar->findChild<ket::ConversationRow*>("productConversationButton");
+            // The approved FaifoCode Pro lockup at the mock sidebar's 17 px wordmark.
+            auto* lockup = bar->findChild<BrandLockup*>("productBrandLockup");
+            QVERIFY(lockup);
+            QCOMPARE(lockup->edition(), BrandLockup::Edition::Pro);
+            QCOMPARE(lockup->scaledWordSize(),
+                     faifo::Appearance::scale(17, InterfaceZoomMetrics::factor(zoom)));
+            QTRY_COMPARE(lockup->size(), lockup->sizeHint());
+            QVERIFY(lockup->mapTo(bar, QPoint(lockup->width(), 0)).x() <= bar->width());
+            auto* row = bar->findChild<faifo::SidebarRow*>("productConversationButton");
             QVERIFY(row);
             QCOMPARE(row->height(), row->sizeHint().height());
             QCOMPARE(row->text(), title);
-            QVERIFY(row->recipe().titleLineHeight > 0);
+            QVERIFY(row->recipe().height > 0);
             // Rows created after a zoom change inherit the same geometry.
             repo.conversations.append(QVariantMap{
                 {"id", QString::number(zoom) + QString::number(repo.conversations.size())},
@@ -143,6 +161,15 @@ class DesktopZoomTest final : public QObject {
             if (!capture.isEmpty()) {
                 QDir().mkpath(capture);
                 QVERIFY(bar->grab().save(capture + QString("/sidebar-%1.png").arg(zoom)));
+                if (zoom == 100) {
+                    QCoreApplication::setApplicationVersion(QStringLiteral("0.1.52"));
+                    showAboutDialog(&surface, BrandLockup::Edition::Pro);
+                    QTest::qWait(120);
+                    QVERIFY(surface.grab().save(capture + QStringLiteral("/about-pro.png")));
+                    if (auto* about = surface.findChild<QWidget*>("aboutDialog"))
+                        about->close();
+                    QTest::qWait(60);
+                }
                 // The mock's workspace/storage-warning: the journal banner above Update ready.
                 bar->setStorageStatus(
                     {{"ok", true},
@@ -217,13 +244,13 @@ class DesktopZoomTest final : public QObject {
         second.openFolder(repo2.path());
         first.show();
         second.show();
-        first.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
-        second.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(first));
+        QVERIFY(sidebar_destinations::openAgentWorkspace(second));
         auto* one = first.findChild<AgentWorkspaceView*>();
         auto* two = second.findChild<AgentWorkspaceView*>();
         QVERIFY(one && two);
         openSettings(first);
-        auto* zoom = first.findChild<ket::SegmentedControl*>("interfaceZoom");
+        auto* zoom = first.findChild<faifo::SegmentedControl*>("interfaceZoom");
         QVERIFY(zoom);
         zoom->setCurrentIndex(int(InterfaceZoomMetrics::steps().indexOf(125)));
         expectApplied(first);
@@ -236,10 +263,10 @@ class DesktopZoomTest final : public QObject {
                 .pixelSize();
         };
         QTRY_COMPARE(readingPixels(one), InterfaceZoomMetrics::scale(
-                                             qRound(ket::Profile::current().readingPixels), 125));
+                                             qRound(faifo::Profile::current().readingPixels), 125));
         QTRY_COMPARE(readingPixels(two), readingPixels(one));
         openSettings(second);
-        auto* secondZoom = second.findChild<ket::SegmentedControl*>("interfaceZoom");
+        auto* secondZoom = second.findChild<faifo::SegmentedControl*>("interfaceZoom");
         QVERIFY(secondZoom);
         QCOMPARE(secondZoom->currentIndex(), int(InterfaceZoomMetrics::steps().indexOf(125)));
         auto* family = second.findChild<QComboBox*>("editorFontFamily");

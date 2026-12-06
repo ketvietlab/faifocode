@@ -1,6 +1,6 @@
 #include "ui/InterfaceFont.h"
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AppearanceSettings.h"
 #include "ui/InterfaceZoom.h"
@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QQuickTextDocument>
 #include <QRawFont>
@@ -37,7 +38,7 @@ class InterfaceFontTest final : public QObject {
     void initTestCase();
     // Run first: another font test must not preload fonts and hide a startup failure.
     void agentThemeUsesKitAndEditorMono();
-    void resolvedFamilyPrefersEmbeddedKetSans();
+    void resolvedFamilyPrefersEmbeddedPortoFaifoSans();
     void embeddedWeightsCoverVietnamese_data();
     void embeddedWeightsCoverVietnamese();
     void typeScaleApplyAndLiteralScalingAreMediumInert();
@@ -49,19 +50,19 @@ void InterfaceFontTest::initTestCase() {
     QCoreApplication::setApplicationName(QStringLiteral("KetPlus"));
 }
 
-void InterfaceFontTest::resolvedFamilyPrefersEmbeddedKetSans() {
+void InterfaceFontTest::resolvedFamilyPrefersEmbeddedPortoFaifoSans() {
     const QString family = ketplus::InterfaceUiFont::resolvedFamily();
-    QCOMPARE(family, QStringLiteral("KET Sans"));
-    QCOMPARE(ketplus::InterfaceUiFont::settingsLabel(), QStringLiteral("KÉT Sans"));
+    QCOMPARE(family, QStringLiteral("Porto Faifo Sans"));
+    QCOMPARE(ketplus::InterfaceUiFont::settingsLabel(), QStringLiteral("Porto Faifo Sans"));
     const QString sheet = ketplus::InterfaceUiFont::styleSheetFamilyList();
-    QVERIFY(sheet.startsWith(QStringLiteral("\"KET Sans\",")));
+    QVERIFY(sheet.startsWith(QStringLiteral("\"Porto Faifo Sans\",")));
     QVERIFY(!sheet.contains(QStringLiteral("SF Pro")));
     QVERIFY(sheet.contains(QStringLiteral("sans-serif")));
 #ifdef Q_OS_MACOS
     if (QGuiApplication::platformName() != QStringLiteral("offscreen")) {
         QVERIFY(family != QStringLiteral("Sans Serif"));
         const QString label = ketplus::InterfaceUiFont::settingsLabel();
-        QCOMPARE(label, QStringLiteral("KÉT Sans"));
+        QCOMPARE(label, QStringLiteral("Porto Faifo Sans"));
     }
 #endif
 }
@@ -71,6 +72,7 @@ void InterfaceFontTest::embeddedWeightsCoverVietnamese_data() {
     QTest::newRow("light") << int(QFont::Light);
     QTest::newRow("regular") << int(QFont::Normal);
     QTest::newRow("medium") << int(QFont::Medium);
+    QTest::newRow("semibold") << int(QFont::DemiBold);
     QTest::newRow("bold") << int(QFont::Bold);
 }
 
@@ -81,16 +83,19 @@ void InterfaceFontTest::embeddedWeightsCoverVietnamese() {
     font.setWeight(QFont::Weight(weight));
     const auto raw = QRawFont::fromFont(font);
     QVERIFY(raw.isValid());
-    QCOMPARE(raw.familyName(), QStringLiteral("KET Sans"));
+    QCOMPARE(raw.familyName(), QStringLiteral("Porto Faifo Sans"));
     QCOMPARE(int(raw.weight()), weight);
     const auto sample =
         QStringLiteral("Két Việt — Cộng hoà, quyền sở hữu, dữ liệu, ĐƯỜNG ₫ a\u0306\u0301");
     for (const auto ch : sample.toUcs4())
         QVERIFY2(raw.supportsCharacter(ch), qPrintable(QString("Missing U+%1").arg(ch, 4, 16)));
-    const auto advances = raw.advancesForGlyphIndexes(raw.glyphIndexesForString("0123456789"));
-    QCOMPARE(advances.size(), 10);
-    for (const auto& advance : advances)
-        QCOMPARE(advance.x(), advances.first().x());
+    // Porto Faifo draws proportional figures; text that lines numbers up asks for `tnum`.
+    QFont tabular(font);
+    tabular.setFeature(QFont::Tag("tnum"), 1);
+    const QFontMetricsF metrics(tabular);
+    const qreal zero = metrics.horizontalAdvance(QStringLiteral("0"));
+    for (const auto digit : QStringLiteral("123456789"))
+        QCOMPARE(metrics.horizontalAdvance(QString(digit)), zero);
 }
 
 void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
@@ -106,12 +111,12 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     QCOMPARE(ketplus::AppearanceSettings::load().editor.fontFamily, QStringLiteral("Courier New"));
 
     ketplus::ThemeManager theme(*qApp);
-    auto& kit = ket::Appearance::instance();
+    auto& kit = faifo::Appearance::instance();
     const auto previousMode = kit.mode();
     const auto previousZoom = kit.zoom();
-    const auto original = ket::Profile::current();
+    const auto original = faifo::Profile::current();
     const auto restore = qScopeGuard([&] {
-        ket::Profile::setCurrent(original);
+        faifo::Profile::setCurrent(original);
         kit.setMode(previousMode);
         kit.setZoom(previousZoom);
     });
@@ -185,22 +190,28 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     };
     // No host applyTheme call: every mounted view must react to the shared authority.
     for (bool dark : {false, true}) {
-        kit.setMode(dark ? ket::Appearance::Mode::Dark : ket::Appearance::Mode::Light);
+        kit.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
         for (qreal zoom : {1.0, 1.25, 1.0}) {
             kit.setZoom(zoom);
             QTRY_COMPARE(title->property("font").value<QFont>().pixelSize(),
-                         qRound(ket::Appearance::scale(original.readingPixels, zoom)));
+                         qRound(faifo::Appearance::scale(original.readingPixels, zoom)));
             QTRY_COMPARE(number->property("font").value<QFont>().pixelSize(),
-                         qRound(ket::Appearance::scale(original.buttonFontPixels, zoom)));
+                         qRound(faifo::Appearance::scale(original.buttonFontPixels, zoom)));
             QTRY_COMPARE(title->property("color").value<QColor>(),
-                         ket::Tokens::color(u"text-main", kit.theme()));
+                         faifo::Tokens::color(u"text-main", kit.theme()));
             QTRY_COMPARE(pane->property("color").value<QColor>(),
-                         ket::Tokens::color(u"page-bg", kit.theme()));
-            QCOMPARE(view.quickView()->color(), ket::Tokens::color(u"page-bg", kit.theme()));
+                         faifo::Tokens::color(u"page-bg", kit.theme()));
+            QCOMPARE(view.quickView()->color(), faifo::Tokens::color(u"page-bg", kit.theme()));
             QTRY_VERIFY(documentGeometryMatches());
-            auto* logo = findVisual(findVisual, root, "productBrandImage");
+            auto* logo = findVisual(findVisual, root, "productBrandLockup");
             QVERIFY(logo);
-            QVERIFY(logo->x() >= 0 && logo->x() + logo->width() <= logo->parentItem()->width());
+            // The sidebar's minimum follows the zoom; its layout settles after the zoom change.
+            QTRY_VERIFY2(logo->x() >= 0 && logo->x() + logo->width() <= logo->parentItem()->width(),
+                         qPrintable(QStringLiteral("lockup x %1 width %2 in %3 at zoom %4")
+                                        .arg(logo->x())
+                                        .arg(logo->width())
+                                        .arg(logo->parentItem()->width())
+                                        .arg(zoom)));
             const auto capture = qEnvironmentVariable("KETPLUS_THEME_AUTHORITY_CAPTURE");
             if (!capture.isEmpty()) {
                 QTest::qWait(60);
@@ -212,10 +223,10 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     }
     auto custom = original;
     custom.readingPixels = 19;
-    ket::Profile::setCurrent(custom);
+    faifo::Profile::setCurrent(custom);
     kit.setZoom(18.0 / 14);
     QTRY_COMPARE(title->property("font").value<QFont>().pixelSize(), qRound(19 * 18.0 / 14));
-    appearance.editor.fontFamily = QStringLiteral("KÉT Sans Mono");
+    appearance.editor.fontFamily = QStringLiteral("Menlo");
     appearance.save();
     view.applyTheme(ketplus::currentThemePalette());
     QTRY_COMPARE(number->property("font").value<QFont>().family(),
@@ -228,7 +239,7 @@ void InterfaceFontTest::typeScaleApplyAndLiteralScalingAreMediumInert() {
         "QToolButton { font-size: {{title}}px; }");
     const QString medium =
         ketplus::TypeScale::apply(templateSheet, ketplus::InterfaceZoomMetrics::defaultPercent);
-    const auto& p = ket::Profile::current();
+    const auto& p = faifo::Profile::current();
     const auto expected = [&p](int zoom) {
         const auto px = [zoom](qreal n) {
             return ketplus::InterfaceZoomMetrics::scale(qRound(n), zoom);

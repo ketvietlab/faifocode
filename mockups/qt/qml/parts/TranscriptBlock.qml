@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock
 
 // One block of a conversation, in the order the journal replays it. `host.type`:
 //   day, user, steer, queued, commentary, answer, activity, changes, question, approval,
-//   agent, event, reconnect, error, working, turn, trimmed
+//   agent, event, reconnect, error, working, turn, trimmed, team (TeamTranscriptBlock, #468)
 // See TranscriptFixtures for the fields each type reads and the journal events behind it.
 Loader {
     id: host
@@ -14,32 +14,144 @@ Loader {
     required property var window
     required property string provider
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     width: parent ? parent.width : 0
     sourceComponent: ({
-        day: day, user: user, steer: user, queued: queued, commentary: commentary,
+        day: day, user: host.block.from ? incoming : user, steer: host.block.from ? incoming : user, queued: queued, commentary: commentary,
         answer: answer, activity: activity, changes: changes, question: question,
         approval: approval, agent: agent, event: event, reconnect: reconnect, error: error,
-        working: working, turn: turn, trimmed: note
+        working: working, turn: turn, wait: wait, trimmed: note, team: team
     })[host.block.type] || null
+
+    // Both message directions use the same four-line, selectable preview.
+    component AgentCard: Rectangle {
+        id: card
+        property string label
+        property string message
+        property string details: ""
+        property color iconColor: FaifoTheme.t.accentText
+        property bool incoming: false
+        property bool expanded: false
+        property var taskIds: []
+        property bool extraContent: false
+        property bool expandBody: true
+        width: parent ? parent.width : 0
+        implicitHeight: cardColumn.implicitHeight + host.px(20)
+        radius: host.px(6)
+        color: FaifoTheme.t.panelBgSubtle
+        border.color: FaifoTheme.t.panelBorder
+        Column {
+            id: cardColumn
+            x: host.px(14)
+            y: host.px(10)
+            width: parent.width - 2 * x
+            spacing: host.px(6)
+            Row {
+                width: parent.width
+                spacing: host.px(8)
+                FaifoIcon {
+                    name: card.incoming ? "arrow-down" : "send"
+                    box: host.px(14)
+                    color: card.iconColor
+                }
+                Text {
+                    width: parent.width - host.px(22)
+                    function escaped(value) { return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+                    text: "<b>" + escaped(card.label) + "</b>" + (card.details ? "&nbsp;&nbsp;" + escaped(card.details) : "")
+                    wrapMode: Text.Wrap
+                    textFormat: Text.StyledText
+                    color: FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: host.px(13)
+                }
+            }
+            TextEdit {
+                id: cardBody
+                width: parent.width
+                height: card.expanded && card.expandBody ? contentHeight : Math.min(contentHeight, metrics.height * 4)
+                clip: true
+                text: card.message
+                textFormat: TextEdit.PlainText
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: host.px(13)
+            }
+            Flickable {
+                width: parent.width
+                height: visible ? taskActions.implicitHeight : 0
+                visible: card.taskIds.length > 0 && !card.expanded
+                contentWidth: taskActions.implicitWidth
+                contentHeight: height
+                clip: true
+                flickableDirection: Flickable.HorizontalFlick
+                Row {
+                    id: taskActions
+                    spacing: host.px(6)
+                    Repeater {
+                        model: card.taskIds
+                        FaifoButton {
+                            required property string modelData
+                            text: "Open " + modelData
+                            variant: FaifoTheme.ButtonVariant.Ghost
+                            controlSize: FaifoTheme.ControlSize.Small
+                            onClicked: host.window.openTeamTask(modelData)
+                        }
+                    }
+                }
+            }
+            FaifoButton {
+                visible: cardBody.contentHeight > metrics.height * 4 + 1 || card.extraContent
+                text: card.expanded ? "Collapse" : "Expand"
+                variant: FaifoTheme.ButtonVariant.Ghost
+                controlSize: FaifoTheme.ControlSize.Small
+                onClicked: {
+                    let scroll = card.parent;
+                    while (scroll && scroll.contentY === undefined)
+                        scroll = scroll.parent;
+                    const top = scroll ? card.mapToItem(scroll, 0, 0).y : 0;
+                    card.expanded = !card.expanded;
+                    if (scroll)
+                        Qt.callLater(() => {
+                            scroll.contentY += card.mapToItem(scroll, 0, 0).y - top;
+                        });
+                }
+            }
+        }
+        FontMetrics {
+            id: metrics
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: host.px(13)
+        }
+    }
+    Component {
+        id: incoming
+        AgentCard {
+            incoming: true
+            label: "From " + (host.block.from.number ? "@agent/" + host.block.from.number + " · " : "") + host.block.from.title + (host.block.from.provider ? " · " + host.block.from.provider : "")
+            message: host.block.text
+        }
+    }
 
     // A quiet line of the transcript: an icon, a bold label and the rest.
     component Line: Row {
         property string iconName
-        property color iconColor: KetTheme.t.textMuted
+        property color iconColor: FaifoTheme.t.textMuted
         property string label
         property string message
         width: parent ? parent.width : 0
         spacing: host.px(8)
-        KetIcon { name: iconName; box: host.px(14); color: iconColor; anchors.verticalCenter: parent.verticalCenter }
+        FaifoIcon { name: iconName; box: host.px(14); color: iconColor; anchors.verticalCenter: parent.verticalCenter }
         Text {
             width: parent.width - host.px(22)
             wrapMode: Text.Wrap
             text: (label ? "<b>" + label + "</b>&nbsp;&nbsp;" : "") + message
             textFormat: Text.StyledText
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: host.px(13)
         }
     }
@@ -54,35 +166,47 @@ Loader {
         width: parent ? parent.width : 0
         implicitHeight: noteColumn.implicitHeight + host.px(20)
         radius: host.px(6)
-        color: KetTheme.t.panelBgSubtle
-        border.color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBgSubtle
+        border.color: FaifoTheme.t.panelBorder
         Column {
             id: noteColumn
             x: host.px(14)
             y: host.px(10)
             width: parent.width - 2 * x
             spacing: host.px(8)
-            Line { id: noteLine; iconColor: KetTheme.t.accentText }
+            Line { id: noteLine; iconColor: FaifoTheme.t.accentText }
             Row { id: noteExtra; x: host.px(22); visible: children.length > 0; spacing: host.px(8) }
         }
     }
 
-    Component { id: day; KetDayDivider { text: host.block.text } }
+    Component { id: day; FaifoDayDivider { text: host.block.text } }
 
-    // user.message (text, images, a message from another conversation) and turn.steered.
+    Component {
+        id: team
+        Column {
+            AgentCard {
+                id: teamCard
+                incoming: true
+                label: "From " + host.block.team
+                message: host.block.text || host.block.title || host.block.kind
+                taskIds: [host.block.task].concat((host.block.groups || []).map(group => group.task)).filter((id, index, all) => id && all.indexOf(id) === index)
+                extraContent: true
+                expandBody: false
+            }
+            TeamTranscriptBlock {
+                width: parent.width
+                visible: teamCard.expanded
+                block: host.block
+                window: host.window
+            }
+        }
+    }
+
+    // Owner-authored user.message and turn.steered; incoming messages use the card above.
     Component {
         id: user
         Column {
             spacing: host.px(6)
-            Text {
-                visible: !!host.block.from
-                anchors.right: parent.right
-                text: host.block.from ? "From @agent/" + host.block.from.number + " · " + host.block.from.title
-                                         + " · " + host.block.from.provider : ""
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
-                font.pixelSize: host.px(12)
-            }
             Row {
                 visible: !!(host.block.images && host.block.images.length)
                 anchors.right: parent.right
@@ -96,21 +220,21 @@ Loader {
                         height: host.px(78)
                         radius: host.px(8)
                         clip: true
-                        color: KetTheme.t.panelBgSubtle
-                        border.color: KetTheme.t.panelBorder
+                        color: FaifoTheme.t.panelBgSubtle
+                        border.color: FaifoTheme.t.panelBorder
                         Image { anchors.fill: parent; anchors.margins: 1; source: modelData.source; fillMode: Image.PreserveAspectCrop }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: host.window.openImages(host.block.images, index) }
                     }
                 }
             }
-            KetUserMessage { width: parent.width; text: host.block.text }
+            FaifoUserMessage { width: parent.width; text: host.block.text }
             Text {
                 visible: host.block.type === "steer"
                 anchors.right: parent.right
                 text: "Sent while " + host.provider + " was working · joined the running turn"
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: host.px(12)
             }
         }
@@ -123,8 +247,8 @@ Loader {
             iconName: "clock"
             label: "Queued"
             message: host.block.text + "  ·  sends when this turn ends"
-            KetButton { text: "Send now"; controlSize: KetTheme.ControlSize.Small; onClicked: host.window.notify("Steered the running turn") }
-            KetButton { text: "Remove"; controlSize: KetTheme.ControlSize.Small; variant: KetTheme.ButtonVariant.Ghost; onClicked: host.window.notify("Removed the queued message") }
+            FaifoButton { text: "Send now"; controlSize: FaifoTheme.ControlSize.Small; onClicked: host.window.notify("Steered the running turn") }
+            FaifoButton { text: "Remove"; controlSize: FaifoTheme.ControlSize.Small; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: host.window.notify("Removed the queued message") }
         }
     }
 
@@ -152,18 +276,18 @@ Loader {
             Text {
                 visible: host.block.status === "interrupted"
                 text: "Stopped before the answer finished"
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: host.px(12)
             }
-            KetIconButton { iconName: "copy"; text: "Copy answer"; onClicked: host.window.notify("Copied the answer") }
+            FaifoIconButton { iconName: "copy"; text: "Copy answer"; onClicked: host.window.notify("Copied the answer") }
         }
     }
 
     // A run of item.started/item.completed steps, grouped by the daemon's activity index.
     Component {
         id: activity
-        KetActivityGroup {
+        FaifoActivityGroup {
             text: host.block.summary
             expanded: host.block.expanded !== false
             Repeater {
@@ -179,11 +303,11 @@ Loader {
 
     Component {
         id: changes
-        KetChangedFiles {
+        FaifoChangedFiles {
             files: host.block.files
             note: host.block.note || "Not committed"
             onFileActivated: host.window.notify("Opened the diff")
-            footer: KetButton { text: "Review changes"; controlSize: KetTheme.ControlSize.Small; onClicked: host.window.notify("Opened Changes") }
+            footer: FaifoButton { text: "Review changes"; controlSize: FaifoTheme.ControlSize.Small; onClicked: host.window.notify("Opened Changes") }
         }
     }
 
@@ -195,31 +319,31 @@ Loader {
             sourceComponent: (host.block.state || "pending") === "pending" ? pendingQuestion : closedQuestion
             Component {
                 id: pendingQuestion
-                KetQuestionCard {
+                FaifoQuestionCard {
                     width: host.width
                     label: host.block.header ? "Your input is needed · " + host.block.header : "Your input is needed"
                     step: host.block.step || ""
                     question: host.block.question
                     Repeater {
                         model: host.block.options
-                        KetChoice {
+                        FaifoChoice {
                             required property var modelData
                             required property int index
                             width: parent.width
-                            kind: host.block.multi ? KetTheme.ToggleKind.Checkbox : KetTheme.ToggleKind.Radio
+                            kind: host.block.multi ? FaifoTheme.ToggleKind.Checkbox : FaifoTheme.ToggleKind.Radio
                             checked: index === 0
                             text: modelData.label
                             description: modelData.description || ""
                         }
                     }
-                    KetTextField {
+                    FaifoTextField {
                         visible: !!host.block.allowCustom
                         width: parent.width
                         placeholderText: "Other: type your own answer"
                     }
                     footer: [
-                        KetButton { text: "Answer"; variant: KetTheme.ButtonVariant.Primary; onClicked: host.window.notify("Answered") },
-                        KetButton { text: "Later"; variant: KetTheme.ButtonVariant.Ghost; onClicked: host.window.notify("Deferred the question") }
+                        FaifoButton { text: "Answer"; variant: FaifoTheme.ButtonVariant.Primary; onClicked: host.window.notify("Answered") },
+                        FaifoButton { text: "Later"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: host.window.notify("Deferred the question") }
                     ]
                 }
             }
@@ -228,7 +352,7 @@ Loader {
                 Note {
                     width: host.width
                     iconName: host.block.state === "answered" ? "check" : "clock"
-                    iconColor: host.block.state === "answered" ? KetTheme.t.success : KetTheme.t.textMuted
+                    iconColor: host.block.state === "answered" ? FaifoTheme.t.success : FaifoTheme.t.textMuted
                     label: host.block.state === "answered" ? "Answered" : host.block.state === "deferred" ? "Deferred" : "Question expired"
                     message: host.block.question + (host.block.answer ? "  ·  " + host.block.answer : "")
                 }
@@ -243,15 +367,15 @@ Loader {
             sourceComponent: (host.block.state || "pending") === "pending" ? pendingApproval : closedApproval
             Component {
                 id: pendingApproval
-                KetQuestionCard {
+                FaifoQuestionCard {
                     width: host.width
                     label: "Approval needed · " + host.block.tool
                     question: host.block.reason
-                    KetCodeBlock { width: parent.width; code: host.block.command; language: "sh" }
+                    FaifoCodeBlock { width: parent.width; code: host.block.command; language: "sh" }
                     footer: [
-                        KetButton { text: "Allow once"; variant: KetTheme.ButtonVariant.Primary; onClicked: host.window.notify("Allowed once") },
-                        KetButton { text: "Allow in this conversation"; onClicked: host.window.notify("Allowed for this conversation") },
-                        KetButton { text: "Deny"; variant: KetTheme.ButtonVariant.GhostDanger; onClicked: host.window.notify("Denied") }
+                        FaifoButton { text: "Allow once"; variant: FaifoTheme.ButtonVariant.Primary; onClicked: host.window.notify("Allowed once") },
+                        FaifoButton { text: "Allow in this conversation"; onClicked: host.window.notify("Allowed for this conversation") },
+                        FaifoButton { text: "Deny"; variant: FaifoTheme.ButtonVariant.GhostDanger; onClicked: host.window.notify("Denied") }
                     ]
                 }
             }
@@ -260,7 +384,7 @@ Loader {
                 Note {
                     width: host.width
                     iconName: host.block.state === "denied" ? "close" : host.block.state === "expired" ? "clock" : "shield"
-                    iconColor: host.block.state === "denied" ? KetTheme.t.danger : KetTheme.t.success
+                    iconColor: host.block.state === "denied" ? FaifoTheme.t.danger : FaifoTheme.t.success
                     label: host.block.state === "denied" ? "Denied" : host.block.state === "expired" ? "Approval expired" : "Approved"
                     message: host.block.tool + " · " + host.block.command
                 }
@@ -271,18 +395,18 @@ Loader {
     // agent_message.state of an outgoing request, reply or notice.
     Component {
         id: agent
-        Note {
+        AgentCard {
             readonly property var states: ({
-                sent: "Sent", replied: "Replied", failed: "Not delivered", expired: "Expired",
-                held: "Held until the turn ends"
-            })
-            iconName: "send"
-            iconColor: host.block.state === "failed" ? KetTheme.t.danger : KetTheme.t.accentText
-            label: (host.block.kind === "reply" ? "Reply to" : host.block.kind === "notice" ? "Notice to" : "Message to")
-                   + " @agent/" + host.block.peer.number
-            message: host.block.peer.title + " · " + host.block.peer.provider + " · " + states[host.block.state]
-                     + (host.block.expectReply && host.block.state === "sent" ? " · reply requested" : "")
-                     + (host.block.text ? "<br>" + host.block.text : "")
+                    sent: "Sent",
+                    replied: "Replied",
+                    failed: "Not delivered",
+                    expired: "Expired",
+                    held: "Held until the turn ends"
+                })
+            label: (host.block.kind === "reply" ? "Reply to" : host.block.kind === "notice" ? "Notice to" : "Message to") + " @agent/" + host.block.peer.number
+            details: host.block.peer.title + " · " + host.block.peer.provider + " · " + states[host.block.state] + (host.block.expectReply && host.block.state === "sent" ? " · reply requested" : "")
+            message: host.block.text || ""
+            iconColor: host.block.state === "failed" ? FaifoTheme.t.danger : FaifoTheme.t.accentText
         }
     }
 
@@ -292,13 +416,13 @@ Loader {
         id: event
         Column {
             spacing: host.px(4)
-            KetDayDivider { width: parent.width; text: host.block.text }
+            FaifoDayDivider { width: parent.width; text: host.block.text }
             Text {
                 visible: !!host.block.detail
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: host.block.detail || ""
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: host.px(12)
             }
         }
@@ -309,11 +433,11 @@ Loader {
         id: reconnect
         Row {
             spacing: host.px(8)
-            KetActivityIndicator { anchors.verticalCenter: parent.verticalCenter; color: KetTheme.t.warning }
+            FaifoActivityIndicator { anchors.verticalCenter: parent.verticalCenter; color: FaifoTheme.t.warning }
             Text {
                 text: host.block.text
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: host.px(13)
             }
         }
@@ -322,8 +446,8 @@ Loader {
     // runtime.error that ends the turn.
     Component {
         id: error
-        KetBanner {
-            tone: KetTheme.BannerTone.Danger
+        FaifoBanner {
+            tone: FaifoTheme.BannerTone.Danger
             title: host.block.title
             message: host.block.message
             actionText: host.block.action || "Retry"
@@ -335,11 +459,11 @@ Loader {
         id: working
         Row {
             spacing: host.px(8)
-            KetActivityIndicator { anchors.verticalCenter: parent.verticalCenter }
+            FaifoActivityIndicator { anchors.verticalCenter: parent.verticalCenter }
             Text {
                 text: "Working · " + host.block.text
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: host.px(13)
             }
         }
@@ -351,9 +475,40 @@ Loader {
         Line {
             readonly property string status: host.block.status || "completed"
             iconName: status === "failed" ? "error" : status === "interrupted" ? "stop-circle" : "success"
-            iconColor: status === "failed" ? KetTheme.t.danger : status === "interrupted" ? KetTheme.t.textMuted : KetTheme.t.success
+            iconColor: status === "failed" ? FaifoTheme.t.danger : status === "interrupted" ? FaifoTheme.t.textMuted : FaifoTheme.t.success
             label: status === "failed" ? "Failed" : status === "interrupted" ? "Stopped" : "Completed"
             message: host.block.text
+        }
+    }
+
+    // turn.completed while the conversation still owns a live managed job (ADR 0127 §7a):
+    // not Completed, but what the turn waits on. Show job opens the task bar's row.
+    Component {
+        id: wait
+        Row {
+            spacing: host.px(8)
+            FaifoIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: host.block.mark
+                box: host.px(14)
+                color: host.block.mark === "warning" ? FaifoTheme.t.warning : FaifoTheme.t.accentText
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "<b>Turn finished</b>&nbsp;&nbsp;" + host.block.text
+                textFormat: Text.StyledText
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: host.px(13)
+            }
+            FaifoButton {
+                visible: !!host.block.action
+                anchors.verticalCenter: parent.verticalCenter
+                text: host.block.action || ""
+                controlSize: FaifoTheme.ControlSize.Small
+                variant: FaifoTheme.ButtonVariant.Ghost
+                onClicked: host.window.showJob()
+            }
         }
     }
 
@@ -362,10 +517,10 @@ Loader {
         id: note
         Note {
             iconName: "archive"
-            iconColor: KetTheme.t.textMuted
+            iconColor: FaifoTheme.t.textMuted
             label: "Detail trimmed"
             message: host.block.text
-            KetButton { text: "Storage settings"; controlSize: KetTheme.ControlSize.Small; variant: KetTheme.ButtonVariant.Ghost; onClicked: host.window.showScreen("settings/storage") }
+            FaifoButton { text: "Storage settings"; controlSize: FaifoTheme.ControlSize.Small; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: host.window.showScreen("settings/storage") }
         }
     }
 }

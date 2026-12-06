@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QLocalSocket>
 #include <QObject>
+#include <QPointer>
 #include <QStringList>
 #include <QTimer>
 
@@ -17,7 +18,15 @@ class DaemonClient final : public QObject {
   public:
     using ResponseCallback = std::function<void(const QJsonObject&, const QString&)>;
 
+    // Supplies the daemon's local credential for daemon.hello; held only in memory.
+    using CredentialSource = std::function<QByteArray()>;
+
+    // This Mac's daemon: connects to its socket, starts it when absent and reconnects itself.
     explicit DaemonClient(QObject* parent = nullptr);
+    // A remote daemon whose route (SSH) owns the connection: the client never starts, replaces or
+    // reconnects a daemon. Calls queue until adoptConnection() hands it a connected socket and the
+    // hello succeeds, and they replay after a disconnect as they do locally.
+    explicit DaemonClient(CredentialSource credential, QObject* parent = nullptr);
     ~DaemonClient() override;
 
     [[nodiscard]] bool isAvailable() const noexcept;
@@ -27,13 +36,30 @@ class DaemonClient final : public QObject {
     [[nodiscard]] bool hasFeature(const QString& feature) const {
         return features_.contains(feature);
     }
+    // ADR 0119 "Machine identity": the host key fingerprint the daemon named at daemon.hello
+    // (daemon.host_identity/1); empty until then or from a daemon that names none.
+    [[nodiscard]] QString hostKeyFingerprint() const { return hostKeyFingerprint_; }
     [[nodiscard]] bool hasCapability(const QString& capability) const {
         return ready_ && capabilities_.contains(capability);
     }
+    // ADR 0119 "Host key rotation": the machine id a remote route last trusted. Set, a hello that
+    // names another fingerprint (or none) fails closed: nothing queued is sent, every call fails
+    // with identityRejectedReason() and the client stops reconnecting until this is set again.
+    void setTrustedHostKeyFingerprint(const QString& fingerprint);
+    [[nodiscard]] bool identityRejected() const noexcept { return identityRejected_; }
+    // A remote route names its machine by this fingerprint, so a hello that names none fails
+    // closed like a changed one. The first fingerprint seen is trusted for the rest of the session.
+    void setHostIdentityRequired(bool required) { hostIdentityRequired_ = required; }
+    // Fails the calls still waiting for a hello with `reason`, for a route that went Offline.
+    void failWaitingCalls(const QString& reason);
+    [[nodiscard]] static QString identityRejectedReason();
     // Set before connecting; only transcript-aware Desktop opts into summary-only events.
     void setActivityGroupsEnabled(bool enabled) { activityGroupsEnabled_ = enabled; }
     void call(const QString& type, const QJsonObject& payload, const QString& sessionId,
               qint64 generation, ResponseCallback callback);
+    // Remote clients only: speak the protocol over `socket`, which stays owned by the route. A
+    // new socket replaces the previous one; null ends the current connection.
+    void adoptConnection(QLocalSocket* socket);
 
     [[nodiscard]] static QString defaultSocketPath();
     [[nodiscard]] static QString defaultStatePath();
@@ -42,9 +68,16 @@ class DaemonClient final : public QObject {
   signals:
     void readyChanged(bool ready);
     void eventReceived(const QJsonObject& event);
-    // A daemon push that is not a session event, such as `tags.changed` (#429).
+    // ADR 0114: team.changed and team.removed, sent to every client without a session.
+    void teamEventReceived(const QString& type, const QJsonObject& payload);
+    // ADR 0126: schedule.changed and schedule.run, sent without a session.
+    void scheduleEventReceived(const QString& type, const QJsonObject& payload);
+    // A daemon push that is not a session event: `tags.changed` (#429) and
+    // `runner.pairing.changed` ({ticket_id, state}).
     void noticeReceived(const QString& type, const QJsonObject& payload);
     void disconnected(const QString& reason);
+    // The hello named `presented` instead of the trusted fingerprint (empty: it named none).
+    void hostIdentityRejected(const QString& presented);
 
   private:
     friend class DaemonClientTestAccess;
@@ -67,6 +100,10 @@ class DaemonClient final : public QObject {
     // backing off instead of reconnecting at once after every hello.
     static constexpr int stableConnectionMs = 5'000;
 
+    void initialiseTimers();
+    void attachSocket(QLocalSocket* socket);
+    void handleDisconnected();
+    void abortConnection();
     void connectToDaemon();
     void scheduleReconnect();
     // ~/Library/Logs/KetPlus/daemon.log, rotated once past 8 MiB; empty if it cannot be made.
@@ -77,6 +114,7 @@ class DaemonClient final : public QObject {
     // Queues a call, merged into an identical read already waiting to be sent.
     void enqueue(QueuedCall call);
     void sendQueued();
+    void expireTranscriptCall(quint64 sequence);
     void replaceIdleDaemon(const QString& daemonVersion);
     void sendCall(QueuedCall call);
     void sendEnvelope(const QJsonObject& envelope);
@@ -87,7 +125,9 @@ class DaemonClient final : public QObject {
     [[nodiscard]] static QString daemonExecutable();
     [[nodiscard]] static QByteArray encodeFrame(const QJsonObject& envelope);
 
-    QLocalSocket socket_;
+    QPointer<QLocalSocket> socket_;
+    CredentialSource credential_;
+    bool adopted_{false};
     QTimer reconnectTimer_;
     QTimer stableTimer_;
     QByteArray buffer_;
@@ -100,6 +140,10 @@ class DaemonClient final : public QObject {
     QString clientId_;
     QStringList features_;
     QStringList capabilities_;
+    QString hostKeyFingerprint_;
+    QString trustedHostKeyFingerprint_;
+    bool identityRejected_{false};
+    bool hostIdentityRequired_{false};
     bool activityGroupsEnabled_{false};
     int protocolMinor_{0};
     bool ready_{false};

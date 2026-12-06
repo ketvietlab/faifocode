@@ -1,9 +1,10 @@
-#include "KetConversationRow.h"
+#include "FaifoSidebarTree.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/CodexAppServer.h"
 #include "app/WaitingBadge.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/SidebarRepositoryListDetail.h"
 #include "workspace/SymbolIcons.h"
 
 #include <QApplication>
@@ -16,6 +17,8 @@
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QtTest>
+
+#include <algorithm>
 
 using namespace ketplus;
 
@@ -71,9 +74,9 @@ for line in sys.stdin:
         QSignalSpy changes(&manager, &AgentSessionManager::conversationsChanged);
         manager.submitPrompt(path, "Synthetic attention test");
         QTRY_COMPARE(manager.messages(path).size(), 2);
-        ket::ConversationRow* icon = nullptr;
-        QTRY_VERIFY((icon = bar.findChild<ket::ConversationRow*>("productConversationButton")));
-        QVERIFY((icon->status() == ket::ConversationStatus::Working));
+        faifo::SidebarRow* icon = nullptr;
+        QTRY_VERIFY((icon = bar.findChild<faifo::SidebarRow*>("productConversationButton")));
+        QVERIFY((icon->status() == faifo::ConversationStatus::Working));
 
         // This conversation is now in the background; attention must still update its row.
         manager.activate(directory.filePath("other"));
@@ -91,7 +94,7 @@ for line in sys.stdin:
                       {"question", "Continue?"},
                       {"options", QJsonArray{QJsonObject{{"id", "yes"}, {"label", "Yes"}}}}}}}});
         };
-        const auto paused = [&] { return icon->status() == ket::ConversationStatus::NeedsInput; };
+        const auto paused = [&] { return icon->status() == faifo::ConversationStatus::NeedsInput; };
         changes.clear();
         request("first");
         QVERIFY(!changes.isEmpty());
@@ -111,27 +114,27 @@ for line in sys.stdin:
             {{"threadId", "attention-thread"}, {"requestId", "second"}, {"expired", true}});
         QVERIFY(!changes.isEmpty());
         QVERIFY(!manager.conversations(path).first().toMap().value("needsInput").toBool());
-        QVERIFY((icon->status() == ket::ConversationStatus::Working));
+        QVERIFY((icon->status() == faifo::ConversationStatus::Working));
         request("answer-only");
         QVERIFY(paused());
         const QString answerKey =
             manager.messages(path).last().toMap().value("messageKey").toString();
         manager.answerQuestion(path, answerKey,
                                {{"q", QVariantMap{{"option_ids", QStringList{"yes"}}}}});
-        QVERIFY((icon->status() == ket::ConversationStatus::Working));
+        QVERIFY((icon->status() == faifo::ConversationStatus::Working));
         request("third");
         QVERIFY(paused());
         server.notificationReceived("daemon/approvalEnded",
                                     {{"threadId", "attention-thread"}, {"approvalId", "third"}});
-        QVERIFY((icon->status() == ket::ConversationStatus::Working));
+        QVERIFY((icon->status() == faifo::ConversationStatus::Working));
         request("completed-pending");
         QVERIFY(paused());
         server.notificationReceived(
             "turn/completed",
             {{"threadId", "attention-thread"},
              {"turn", QJsonObject{{"id", "attention-turn"}, {"status", "completed"}}}});
-        QVERIFY(!(icon->status() == ket::ConversationStatus::Working));
-        QCOMPARE(icon->status(), ket::ConversationStatus::Completed);
+        QVERIFY(!(icon->status() == faifo::ConversationStatus::Working));
+        QCOMPARE(icon->status(), faifo::ConversationStatus::Completed);
         QVERIFY(!manager.conversations(path).first().toMap().value("awaitingReply").toBool());
     }
 
@@ -183,9 +186,9 @@ for line in sys.stdin:
         QTRY_VERIFY(!manager.isRunning(path));
         const auto row = [&] { return manager.conversations(path).first().toMap(); };
         QVERIFY(row().value("awaitingReply").toBool());
-        ket::ConversationRow* icon = nullptr;
-        QTRY_VERIFY((icon = bar.findChild<ket::ConversationRow*>("productConversationButton")));
-        QCOMPARE(icon->status(), ket::ConversationStatus::AwaitingReply);
+        faifo::SidebarRow* icon = nullptr;
+        QTRY_VERIFY((icon = bar.findChild<faifo::SidebarRow*>("productConversationButton")));
+        QCOMPARE(icon->status(), faifo::ConversationStatus::AwaitingReply);
 
         auto& badge = WaitingBadge::instance();
         QObject first;
@@ -208,6 +211,135 @@ for line in sys.stdin:
         QCOMPARE(badge.total(), 0);
     }
 
+    // ADR 0127: a turn that ends on a live managed job waits on it, so its row is neither
+    // done nor unread; a job whose cleanup needs the user makes the row wait on the user.
+    void waitingOnJob() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString executable = directory.filePath("fake-codex");
+        QFile file(executable);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"PY(#!/usr/bin/python3
+import json, sys
+def send(value): print(json.dumps(value), flush=True)
+for line in sys.stdin:
+    request = json.loads(line)
+    method, rid = request.get("method"), request.get("id")
+    if method == "initialize": send({"id":rid,"result":{}})
+    elif method == "thread/start":
+        send({"id":rid,"result":{"thread":{"id":"job-thread","turns":[]}}})
+    elif method == "turn/start":
+        send({"id":rid,"result":{"turn":{"id":"job-turn"}}})
+        send({"method":"turn/started","params":{"threadId":"job-thread","turn":{"id":"job-turn"}}})
+        item = {"id":"note","type":"agentMessage","phase":"commentary","text":"Started a job"}
+        send({"method":"item/completed","params":{"threadId":"job-thread","turnId":"job-turn","item":item}})
+)PY");
+        file.close();
+        QVERIFY(file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                    QFileDevice::ExeOwner));
+        CodexAppServer server(executable);
+        AgentSessionManager manager(&server);
+        ActivityBar bar;
+        const QString path = QFileInfo(directory.path()).canonicalFilePath();
+        connect(&manager, &AgentSessionManager::conversationsChanged, &bar,
+                [&](const QString& changedPath, const QVariantList& conversations) {
+                    if (changedPath == path)
+                        bar.setRepositories({{path, "Repository", true, conversations}});
+                });
+        manager.submitPrompt(path, "Synthetic job test");
+        QTRY_COMPARE(manager.messages(path).size(), 2);
+        server.notificationReceived(
+            "turn/completed", {{"threadId", "job-thread"},
+                               {"turn", QJsonObject{{"id", "job-turn"}, {"status", "completed"}}}});
+        QTRY_VERIFY(!manager.isRunning(path));
+        const auto job = [&](const QString& state, int revision) {
+            server.notificationReceived(
+                "thread/backgroundTasks/updated",
+                {{"threadId", "job-thread"},
+                 {"tasks", QJsonArray{QJsonObject{{"task_id", "job-1"},
+                                                  {"schema_version", 1},
+                                                  {"kind", "shell"},
+                                                  {"title", "Large library check"},
+                                                  {"state", state},
+                                                  {"revision", revision}}}}});
+        };
+        const auto row = [&] { return manager.conversations(path).first().toMap(); };
+        faifo::SidebarRow* icon = nullptr;
+        QTRY_VERIFY((icon = bar.findChild<faifo::SidebarRow*>("productConversationButton")));
+        QCOMPARE(icon->status(), faifo::ConversationStatus::Completed);
+
+        QSignalSpy changed(&manager, &AgentSessionManager::conversationsChanged);
+        job("queued", 1);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(row().value("liveJobs").toInt(), 1);
+        QCOMPARE(row().value("queuedJobs").toInt(), 1);
+        QTRY_COMPARE(
+            (icon = bar.findChild<faifo::SidebarRow*>("productConversationButton"))->status(),
+            faifo::ConversationStatus::WaitingOnTask);
+        QVERIFY(icon->stateText().contains(QStringLiteral("Queued · Large library check")));
+        QVERIFY(!icon->isUnread());
+        QVERIFY(!sidebar_list::waitsForUser(row(), false));
+
+        // A projection that leaves the row as it was does not republish the list.
+        job("queued", 1);
+        QCOMPARE(changed.size(), 1);
+
+        job("running", 2);
+        QTRY_VERIFY(!(icon = bar.findChild<faifo::SidebarRow*>("productConversationButton"))
+                         ->stateText()
+                         .contains(QStringLiteral("Queued")));
+        QVERIFY(icon->stateText().contains(QStringLiteral("Large library check")));
+        QCOMPARE(icon->status(), faifo::ConversationStatus::WaitingOnTask);
+
+        // The retired state is no live job: the row stops waiting on it.
+        job("needs_attention", 3);
+        QVERIFY(!row().contains("liveJobs"));
+
+        job("completed", 4);
+        QVERIFY(!row().contains("liveJobs"));
+        QTRY_COMPARE(
+            (icon = bar.findChild<faifo::SidebarRow*>("productConversationButton"))->status(),
+            faifo::ConversationStatus::Completed);
+
+        // A daemon owner summary covers the whole registry: it wins over the cached rows,
+        // which keep a live record the bounded projection has dropped (ADR 0127 §8).
+        const auto projected = [&](const QString& id, const QString& state, int revision,
+                                   const QJsonObject& summary) {
+            QJsonArray tasks;
+            tasks.append(QJsonObject{{"task_id", id},
+                                     {"schema_version", 1},
+                                     {"kind", "shell"},
+                                     {"title", "Hidden " + id},
+                                     {"state", state},
+                                     {"revision", revision}});
+            server.notificationReceived(
+                "thread/backgroundTasks/updated",
+                {{"threadId", "job-thread"}, {"tasks", tasks}, {"summary", summary}});
+        };
+        projected("job-2", "running", 1, {{"live_jobs", 1}, {"job_title", "Hidden job-2"}});
+        QTRY_COMPARE(
+            (icon = bar.findChild<faifo::SidebarRow*>("productConversationButton"))->status(),
+            faifo::ConversationStatus::WaitingOnTask);
+        // job-2 ends outside the projection: its cached row still reads running.
+        projected("job-old", "completed", 1, {{"live_jobs", 0}});
+        QVERIFY(std::any_of(manager.backgroundTasks(path).cbegin(),
+                            manager.backgroundTasks(path).cend(), [](const QVariant& value) {
+                                return value.toMap().value("task_id") == "job-2" &&
+                                       value.toMap().value("state") == "running";
+                            }));
+        QVERIFY(!row().contains("liveJobs"));
+        QTRY_COMPARE(
+            (icon = bar.findChild<faifo::SidebarRow*>("productConversationButton"))->status(),
+            faifo::ConversationStatus::Completed);
+        // Jobs beyond the projection still make the row wait on them.
+        projected("job-old", "completed", 1,
+                  {{"live_jobs", 2}, {"queued_jobs", 0}, {"job_title", "Library check"}});
+        QTRY_COMPARE(
+            (icon = bar.findChild<faifo::SidebarRow*>("productConversationButton"))->status(),
+            faifo::ConversationStatus::WaitingOnTask);
+        QVERIFY(icon->stateText().contains(QStringLiteral("Library check and 1 more")));
+    }
+
     void nativeStatusMarks() {
         ThemeManager theme(*qApp);
         for (const bool dark : {false, true}) {
@@ -228,10 +360,10 @@ for line in sys.stdin:
             bar.setRepositories({{"/synthetic/repository", "Repository", true, conversations}});
             bar.show();
             QVERIFY(QTest::qWaitForWindowExposed(&bar));
-            const auto icons = bar.findChildren<ket::ConversationRow*>("productConversationButton");
+            const auto icons = bar.findChildren<faifo::SidebarRow*>("productConversationButton");
             QCOMPARE(icons.size(), 4);
             for (int index = 0; index < icons.size(); ++index) {
-                QCOMPARE((icons.at(index)->status() == ket::ConversationStatus::Working),
+                QCOMPARE((icons.at(index)->status() == faifo::ConversationStatus::Working),
                          icons.at(index)->property("conversationId") == "Working");
                 QVERIFY(icons.at(index)->isVisible());
             }

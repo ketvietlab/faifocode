@@ -1,26 +1,22 @@
 #include "workspace/SidebarRepositoryList.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetConversationRow.h"
-#include "KetTreeItem.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoSidebarTree.h"
+#include "FaifoStyle.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
+#include "workspace/SidebarPinMark.h"
+#include "workspace/SidebarRepositoryListDetail.h"
 
-#include "workspace/SymbolIcons.h"
-
+#include "workspace/SidebarFilterText.h"
 #include <QEvent>
-#include <QFileInfo>
-#include <QHBoxLayout>
 #include <QLabel>
-#include <QPaintEvent>
-#include <QPainter>
+#include <QMenu>
 #include <QPushButton>
 #include <QSet>
 #include <QSettings>
 #include <QSizePolicy>
-#include <QStyle>
-#include <QTimer>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -28,107 +24,11 @@
 namespace ketplus {
 namespace {
 
-constexpr int kConversationSpacing = 2;
-constexpr int kGroupSpacing = 12;
-constexpr int kPreviewConversationCount = 5;
-constexpr int kShowMoreHeight = 26;
+using sidebar_list::previewedConversationIds;
+using sidebar_list::runningAgentSender;
+
+constexpr int kShowMoreHeight = 28;
 const auto kCollapsedSetting = QStringLiteral("sidebar/collapsedRepositories");
-
-ket::ConversationStatus conversationStatus(const QVariantMap& conversation) {
-    using Status = ket::ConversationStatus;
-    const auto status = conversation.value(QStringLiteral("status")).toString().toLower();
-    if (conversation.value(QStringLiteral("needsInput")).toBool() || status.contains("input") ||
-        status.contains("question") || status == QStringLiteral("waiting for your answer…"))
-        return Status::NeedsInput;
-    if (conversation.value(QStringLiteral("awaitingReply")).toBool())
-        return Status::AwaitingReply;
-    if (conversation.value(QStringLiteral("running")).toBool())
-        return Status::Working;
-    if (status.contains("fail") || status.contains("error") || status.contains("disconnect") ||
-        status.contains("missing") || status.contains("not found"))
-        return Status::Error;
-    if (status.contains("stop"))
-        return Status::Stopped;
-    return conversation.value(QStringLiteral("started")).toBool() ? Status::Completed
-                                                                  : Status::NotStarted;
-}
-
-void updateConversation(ket::ConversationRow* row, const QVariantMap& conversation, bool seen) {
-    const auto status = conversationStatus(conversation);
-    row->setStatus(status);
-    const bool unread = status == ket::ConversationStatus::Completed && !seen;
-    row->setProperty("unread", unread);
-    QString label =
-        unread ? QObject::tr("Completed, unread") : ket::conversationStatusLabel(status);
-    const QString sender = conversation.value(QStringLiteral("agentTurnNumber")).toString();
-    if (status == ket::ConversationStatus::Working && !sender.isEmpty())
-        label += QObject::tr(" · from #%1").arg(sender);
-    row->setStatusLabel(label);
-    row->setAccessibleDescription(label);
-    QList<ket::ConversationTag> tags;
-    for (const auto& value : conversation.value(QStringLiteral("tags")).toList()) {
-        const auto tag = value.toMap();
-        const auto text = tag.value(QStringLiteral("label"), value.toString()).toString().trimmed();
-        if (text.isEmpty())
-            continue;
-        QColor color(tag.value(QStringLiteral("color")).toString());
-        if (!color.isValid())
-            color = ket::conversationStatusRecipe(ket::ConversationStatus::Working,
-                                                  ket::Appearance::instance().theme())
-                        .iconColor;
-        tags.append({text, color});
-    }
-    row->setTags(tags);
-}
-
-// Everything that needs new widgets. Selection and turn status are updated in place.
-// The conversation whose message started a running turn; empty once the turn ends.
-QString runningAgentSender(const QVariantMap& conversation) {
-    return conversation.value(QStringLiteral("running")).toBool()
-               ? conversation.value(QStringLiteral("agentTurnNumber")).toString()
-               : QString();
-}
-
-QStringList structureOf(const QVector<SidebarRepository>& repositories) {
-    QStringList structure;
-    for (const SidebarRepository& repository : repositories) {
-        // The active repository is state, not structure: switching repositories must not rebuild.
-        structure << repository.path << repository.name;
-        for (const QVariant& value : repository.conversations) {
-            const QVariantMap conversation = value.toMap();
-            structure << conversation.value(QStringLiteral("id")).toString()
-                      << conversation.value(QStringLiteral("path")).toString()
-                      << conversation.value(QStringLiteral("title")).toString()
-                      << conversation.value(QStringLiteral("number")).toString()
-                      << runningAgentSender(conversation);
-        }
-        structure << QString();
-    }
-    return structure;
-}
-
-// Newest rows stay first. Running and selected conversations keep a slot even
-// when that pushes the visible set past five.
-QSet<QString> previewedConversationIds(const QVariantList& conversations, const bool showAll) {
-    QSet<QString> kept;
-    if (showAll || conversations.size() <= kPreviewConversationCount) {
-        for (const QVariant& value : conversations)
-            kept.insert(value.toMap().value(QStringLiteral("id")).toString());
-        return kept;
-    }
-    for (const QVariant& value : conversations) {
-        const QVariantMap conversation = value.toMap();
-        if (conversation.value(QStringLiteral("running")).toBool() ||
-            conversation.value(QStringLiteral("selected")).toBool())
-            kept.insert(conversation.value(QStringLiteral("id")).toString());
-    }
-    for (const QVariant& value : conversations) {
-        if (kept.size() >= kPreviewConversationCount)
-            break;
-        kept.insert(value.toMap().value(QStringLiteral("id")).toString());
-    }
-    return kept;
-}
 
 int compareNames(const QString& left, const QString& right) {
     return QString::localeAwareCompare(left.toCaseFolded(), right.toCaseFolded());
@@ -136,6 +36,18 @@ int compareNames(const QString& left, const QString& right) {
 
 qint64 turnStartedAt(const QVariant& conversation) {
     return conversation.toMap().value(QStringLiteral("lastTurnStartedAt")).toLongLong();
+}
+
+int conversationCount(const SidebarRepository& repository) {
+    int count = static_cast<int>(repository.conversations.size());
+    for (const SidebarTeam& team : repository.teams)
+        count += static_cast<int>(team.members.size());
+    return count;
+}
+
+faifo::SidebarTreeGuide* heldOf(QWidget* group) {
+    return group->findChild<faifo::SidebarTreeGuide*>(QStringLiteral("productRepositoryHeld"),
+                                                      Qt::FindDirectChildrenOnly);
 }
 
 } // namespace
@@ -159,21 +71,18 @@ void sortSidebarRepositories(QVector<SidebarRepository>& repositories) {
                              rightMap.value(QStringLiteral("id")).toString();
                   });
     }
-    // The first conversation is the newest now, so it dates its repository.
-    const auto latest = [](const SidebarRepository& repository) {
-        return repository.conversations.isEmpty() ? 0
-                                                  : turnStartedAt(repository.conversations.first());
-    };
-    std::sort(repositories.begin(), repositories.end(),
-              [&latest](const SidebarRepository& left, const SidebarRepository& right) {
-                  if (left.promoted != right.promoted)
-                      return left.promoted;
-                  if (latest(left) != latest(right))
-                      return latest(left) > latest(right);
-                  if (const int names = compareNames(left.name, right.name); names != 0)
-                      return names < 0;
-                  return left.path < right.path;
-              });
+    // Activity can reorder conversations within a group, never the repository groups.
+    std::stable_sort(repositories.begin(), repositories.end(),
+                     [](const SidebarRepository& left, const SidebarRepository& right) {
+                         const bool leftPinned = left.pinOrder >= 0;
+                         if (leftPinned != (right.pinOrder >= 0))
+                             return leftPinned;
+                         if (leftPinned && left.pinOrder != right.pinOrder)
+                             return left.pinOrder < right.pinOrder;
+                         if (const int names = compareNames(left.name, right.name); names != 0)
+                             return names < 0;
+                         return left.path < right.path;
+                     });
 }
 
 SidebarRepositoryList::SidebarRepositoryList(QWidget* parent)
@@ -182,14 +91,29 @@ SidebarRepositoryList::SidebarRepositoryList(QWidget* parent)
     chrome_geometry::spacing(layout_, 0);
     const QStringList collapsed = QSettings().value(kCollapsedSetting).toStringList();
     collapsedPaths_ = QSet<QString>(collapsed.cbegin(), collapsed.cend());
+    pins_.load();
+    filterEmpty_ = new QLabel(sidebar_filter::text(sidebar_filter::empty), this);
+    filterEmpty_->setObjectName(QStringLiteral("sidebarFilterEmpty"));
+    filterEmpty_->setWordWrap(true);
+    layout_->addWidget(filterEmpty_);
+    filterEmpty_->hide();
+    // The parts follow the kit's zoom; the list's own height follows them.
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
+            [this] { applyPresentation(); });
 }
 
 void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& projected) {
     QVector<SidebarRepository> repositories = projected;
+    // T-92: the pins are this list's; a repository that cannot be pinned never sorts as one.
+    for (SidebarRepository& repository : repositories)
+        repository.pinOrder = repository.pinnable ? pins_.order(repository.path) : -1;
     sortSidebarRepositories(repositories);
     bool seenChanged = false;
     for (const SidebarRepository& repository : repositories) {
-        for (const QVariant& value : repository.conversations) {
+        QVariantList listed = repository.conversations;
+        for (const SidebarTeam& team : repository.teams)
+            listed += team.members;
+        for (const QVariant& value : std::as_const(listed)) {
             const QVariantMap conversation = value.toMap();
             const QString id = conversation.value(QStringLiteral("id")).toString();
             // Daemon-backed `seen` is authoritative across relaunch; drop stale local marks
@@ -207,167 +131,69 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
     }
     // Streaming status updates often repeat the same projection; keep the rows stable.
     if (built_ && repositories == repositories_) {
-        if (seenChanged)
+        if (seenChanged) {
             updateRows(repositories_);
+            applyPresentation();
+        }
         return;
     }
-    const QStringList structure = structureOf(repositories);
     repositories_ = repositories;
-    if (built_ && structure == structure_) {
-        // Selecting a conversation only changes state; rebuilding would flash the sidebar.
-        updateRows(repositories);
-        applyPresentation();
-        return;
-    }
-    built_ = true;
-    structure_ = structure;
-    rows_.clear();
-    headers_.clear();
-    groups_.clear();
-    setUpdatesEnabled(false);
-    while (auto* item = layout_->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    for (qsizetype groupIndex = 0; groupIndex < repositories.size(); ++groupIndex) {
-        const SidebarRepository& repository = repositories.at(groupIndex);
-        if (groupIndex > 0)
-            chrome_geometry::addSpacing(layout_, kGroupSpacing);
-        auto* group = new QWidget(this);
-        group->setObjectName(QStringLiteral("productRepositoryGroup"));
-        group->setProperty("repositoryPath", repository.path);
-        auto* groupLayout = new QVBoxLayout(group);
-        chrome_geometry::margins(groupLayout, 0, 0, 0, 0);
-        chrome_geometry::spacing(groupLayout, kConversationSpacing);
-
-        auto* header = new ket::GroupHeader(repository.name, group);
-        header->setObjectName(QStringLiteral("productRepositoryGroupHeader"));
-        auto* name = header->toggle();
-        name->setObjectName(QStringLiteral("productRepositoryGroupButton"));
-        name->setToolTip(repository.path);
-        name->setProperty("activeRepository", repository.active);
-        header->setSelected(repository.active);
-        header->setProperty("activeRepository", repository.active);
-        connect(name, &QAbstractButton::clicked, this,
-                [this, path = repository.path] { onRepositoryHeaderClicked(path); });
-        auto* create = header->action();
-        create->setObjectName(QStringLiteral("productNewConversationButton"));
-        create->setToolTip(tr("New conversation in %1").arg(repository.name));
-        connect(header, &ket::GroupHeader::actionTriggered, this,
-                [this, path = repository.path] { emit newConversationRequested(path); });
-        headers_.append(header);
-        groupLayout->addWidget(header);
-
-        for (const QVariant& value : repository.conversations) {
-            const QVariantMap conversation = value.toMap();
-            const QString id = conversation.value(QStringLiteral("id")).toString();
-            const QString worktreePath = conversation.value(QStringLiteral("path")).toString();
-            QString title = conversation.value(QStringLiteral("title")).toString();
-            if (title.isEmpty())
-                title = tr("New conversation");
-            const bool seen = conversation.value(QStringLiteral("seen")).toBool() ||
-                              seenConversationIds_.contains(id);
-            const bool selected = conversation.value(QStringLiteral("selected")).toBool();
-
-            auto* button = new ket::ConversationRow(title, group);
-            button->setObjectName(QStringLiteral("productConversationButton"));
-            button->setProperty("kvRole", QStringLiteral("productConversation"));
-            button->setProperty("worktreePath", worktreePath);
-            button->setProperty("conversationId", id);
-            button->installEventFilter(this);
-            button->setCheckable(true);
-            button->setChecked(selected);
-            button->setProperty("selectedConversation", selected);
-            button->setContextMenuPolicy(Qt::CustomContextMenu);
-            // The worktree is an attribute of the conversation; name it without a machine path.
-            // ADR 0027: agents and the user call a conversation by this number.
-            const QString number = conversation.value(QStringLiteral("number")).toString();
-            const QString numbered =
-                number.isEmpty() ? title : QLatin1Char('#') + number + QLatin1Char(' ') + title;
-            const QString sender = runningAgentSender(conversation);
-            QString origin;
-            if (!sender.isEmpty()) {
-                const QString senderTitle =
-                    conversation.value(QStringLiteral("agentTurnTitle")).toString();
-                origin = (conversation.value(QStringLiteral("agentTurnReply")).toBool()
-                              ? tr("Reply from #%1")
-                              : tr("Message from #%1"))
-                             .arg(sender) +
-                         (senderTitle.isEmpty() ? QString() : QStringLiteral(" · ") + senderTitle);
-            }
-            button->setToolTip(numbered + QLatin1Char('\n') +
-                               (origin.isEmpty() ? QString() : origin + QLatin1Char('\n')) +
-                               QFileInfo(worktreePath).fileName());
-            button->setAccessibleName(numbered);
-            button->setNumber(number);
-            updateConversation(button, conversation, seen);
-            connect(button, &QAbstractButton::clicked, this, [this, button, worktreePath, id] {
-                markConversationSeen(id);
-                // Selection follows the session manager; the refresh re-checks the row.
-                button->setChecked(button->property("selectedConversation").toBool());
-                emit conversationRequested(worktreePath, id);
-            });
-            connect(button, &QWidget::customContextMenuRequested, this, [this, worktreePath, id] {
-                emit conversationContextMenuRequested(worktreePath, id);
-            });
-            groupLayout->addWidget(button);
-            rows_.append(button);
-        }
-        if (repository.conversations.size() > kPreviewConversationCount) {
-            // A QPushButton honours text-align, so the label starts where the mock's does.
-            auto* showMore = new QPushButton(group);
-            showMore->setObjectName(QStringLiteral("productShowMoreConversations"));
-            showMore->setProperty("kvRole", QStringLiteral("productShowMoreConversations"));
-            showMore->setProperty("repositoryPath", repository.path);
-            showMore->setText(tr("Show more"));
-            showMore->setFlat(true);
-            showMore->setCursor(Qt::PointingHandCursor);
-            chrome_geometry::fixedHeight(showMore, kShowMoreHeight);
-            showMore->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-            connect(showMore, &QToolButton::clicked, this, [this, path = repository.path] {
-                showAllPaths_.insert(path);
-                applyPresentation();
-            });
-            groupLayout->addWidget(showMore);
-        }
-        groups_.append(group);
-        layout_->addWidget(group);
-    }
-    applyPresentation();
-    setUpdatesEnabled(true);
+    forgetMissingTeams(repositories);
+    // Selecting a conversation only changes state; rebuilding would flash the sidebar. Only the
+    // groups whose shown structure changed are built again.
+    presentGroups(repositories);
 }
 
 void SidebarRepositoryList::updateRows(const QVector<SidebarRepository>& repositories) {
     for (qsizetype group = 0; group < repositories.size() && group < headers_.size(); ++group) {
-        auto* header = qobject_cast<ket::GroupHeader*>(headers_.at(group));
-        header->setSelected(repositories.at(group).active);
-        header->toggle()->setProperty("activeRepository", repositories.at(group).active);
-        header->setProperty("activeRepository", repositories.at(group).active);
+        const SidebarRepository& repository = repositories.at(group);
+        auto* header = headers_.at(group);
+        header->setSelected(repository.active);
+        header->setProperty("activeRepository", repository.active);
+        header->setConversationCount(conversationCount(repository));
+        header->setWaitingCount(waitingCount(repository));
     }
-    qsizetype row = 0;
-    for (const SidebarRepository& repository : repositories) {
-        for (const QVariant& value : repository.conversations) {
-            if (row >= rows_.size())
-                return;
-            const QVariantMap conversation = value.toMap();
-            const bool selected = conversation.value(QStringLiteral("selected")).toBool();
-            const QString id = conversation.value(QStringLiteral("id")).toString();
-            const bool seen = conversation.value(QStringLiteral("seen")).toBool() ||
-                              seenConversationIds_.contains(id);
-            auto* button = rows_.at(row++);
-            button->setProperty("selectedConversation", selected);
-            button->setChecked(selected);
-            updateConversation(button, conversation, seen);
-        }
+    for (qsizetype group = 0; group < repositories.size() && group < groupRows_.size(); ++group) {
+        const SidebarRepository& repository = repositories.at(group);
+        const QHash<QString, faifo::SidebarRow*>& rows = groupRows_.at(group);
+        const auto update = [this, &rows](const QVariantList& listed) {
+            for (const QVariant& value : listed) {
+                const QVariantMap conversation = value.toMap();
+                if (auto* row = rows.value(conversation.value(QStringLiteral("id")).toString()))
+                    updateRow(row, conversation);
+            }
+        };
+        for (const SidebarTeam& team : repository.teams)
+            update(team.members);
+        update(repository.conversations);
     }
+    updateTeamFolders(repositories);
+}
+
+int SidebarRepositoryList::waitingCount(const SidebarRepository& repository) const {
+    QVariantList listed = repository.conversations;
+    int waiting = 0;
+    for (const SidebarTeam& team : repository.teams) {
+        listed += team.members;
+        waiting += team.openDecisions;
+    }
+    for (const QVariant& value : std::as_const(listed)) {
+        const QVariantMap conversation = value.toMap();
+        const bool seen = conversation.value(QStringLiteral("seen")).toBool() ||
+                          seenConversationIds_.contains(conversation.value("id").toString());
+        waiting += sidebar_list::waitsForUser(conversation, seen) ? 1 : 0;
+    }
+    return waiting;
 }
 
 void SidebarRepositoryList::markConversationSeen(const QString& conversationId) {
     if (conversationId.isEmpty() || seenConversationIds_.contains(conversationId))
         return;
     seenConversationIds_.insert(conversationId);
-    if (built_)
+    if (built_) {
         updateRows(repositories_);
+        applyPresentation();
+    }
     emit iconPresentationChanged();
 }
 
@@ -376,65 +202,71 @@ void SidebarRepositoryList::applyZoom(const int zoomPercent) {
     applyPresentation();
 }
 
-void SidebarRepositoryList::setTagFilter(const QString& tag) {
-    tagFilter_ = tag;
-    applyPresentation();
-}
-
 void SidebarRepositoryList::applyPresentation() {
     const auto px = [this](int n) {
         return InterfaceZoomMetrics::geometry(n, chrome_geometry::zoomPercent(this));
     };
-    int height = 0;
     for (qsizetype index = 0; index < groups_.size() && index < repositories_.size(); ++index) {
-        if (index > 0)
-            height += px(kGroupSpacing);
         QWidget* group = groups_.at(index);
+        group->show();
         const SidebarRepository& repository = repositories_.at(index);
         const bool collapsed =
-            !repository.conversations.isEmpty() && collapsedPaths_.contains(repository.path);
+            (!repository.conversations.isEmpty() || !repository.teams.isEmpty()) &&
+            collapsedPaths_.contains(repository.path);
         const bool showAll = showAllPaths_.contains(repository.path);
         const QSet<QString> preview = previewedConversationIds(repository.conversations, showAll);
-        int visibleRows = 0;
-        for (auto* button : group->findChildren<ket::ConversationRow*>(
-                 QStringLiteral("productConversationButton"))) {
-            const auto tags = button->tags();
-            const bool matches =
-                tagFilter_.isEmpty() ||
-                std::any_of(tags.cbegin(), tags.cend(), [this](const ket::ConversationTag& tag) {
-                    return tag.label == tagFilter_;
-                });
-            const bool visible = matches && !collapsed &&
-                                 (!tagFilter_.isEmpty() ||
-                                  preview.contains(button->property("conversationId").toString()));
-            button->setFixedHeight(button->sizeHint().height());
-            button->setVisible(visible);
-            if (visible)
-                ++visibleRows;
+        headers_.at(index)->setExpanded(!collapsed);
+        auto* held = heldOf(group);
+        held->setVisible(!collapsed &&
+                         (!repository.conversations.isEmpty() || !repository.teams.isEmpty()));
+        // A team's members are laid out by their folder.
+        for (auto* row : held->findChildren<faifo::SidebarRow*>(
+                 QStringLiteral("productConversationButton"), Qt::FindDirectChildrenOnly))
+            row->setVisible(preview.contains(row->property("conversationId").toString()));
+        if (auto* section = held->findChild<faifo::SidebarSectionLabel*>(
+                QStringLiteral("productConversationsSection"), Qt::FindDirectChildrenOnly)) {
+            section->setCount(static_cast<int>(repository.conversations.size()));
+            section->setVisible(!repository.conversations.isEmpty());
         }
-        auto* showMore =
-            group->findChild<QPushButton*>(QStringLiteral("productShowMoreConversations"));
-        const bool moreVisible = tagFilter_.isEmpty() && showMore != nullptr && !collapsed &&
-                                 !showAll && repository.conversations.size() > preview.size();
-        if (showMore != nullptr)
-            showMore->setVisible(moreVisible);
-        if (auto* name = group->findChild<QAbstractButton*>(
-                QStringLiteral("productRepositoryGroupButton"))) {
-            name->setAccessibleDescription(repository.conversations.isEmpty() ? QString()
-                                           : collapsed                        ? tr("Collapsed")
-                                                                              : tr("Expanded"));
+        if (auto* showMore =
+                held->findChild<QPushButton*>(QStringLiteral("productShowMoreConversations"))) {
+            const auto hidden = repository.conversations.size() - preview.size();
+            showMore->setText(tr("Show %1 more").arg(hidden));
+            showMore->setVisible(!showAll && hidden > 0);
+            // Under the titles of the rows it adds.
+            const int text =
+                qRound(faifo::sidebarTreeColumns(0, faifo::Appearance::instance().zoom()).text);
+            // A style sheet is parsed and polished again on every set; most presentations only
+            // change selection.
+            const QString padding = QStringLiteral("padding-left: %1px;").arg(text);
+            if (showMore->styleSheet() != padding)
+                showMore->setStyleSheet(padding);
+            showMore->setFixedHeight(px(kShowMoreHeight));
         }
-        const int extra = moreVisible ? px(kShowMoreHeight) + px(kConversationSpacing) : 0;
-        auto* header = qobject_cast<ket::GroupHeader*>(headers_.at(index));
-        header->setExpanded(!collapsed);
-        group->setFixedHeight(header->sizeHint().height() +
-                              visibleRows *
-                                  ((rows_.isEmpty() ? 0 : rows_.first()->sizeHint().height()) +
-                                   px(kConversationSpacing)) +
-                              extra);
-        height += group->height();
+        presentTeamFolders(held);
     }
-    setFixedHeight(height);
+    applyFilter();
+    const auto refreshLayout = [](QWidget* widget) {
+        if (widget != nullptr && widget->layout() != nullptr) {
+            widget->layout()->invalidate();
+            widget->layout()->activate();
+        }
+    };
+    // Refresh from the leaves up: hiding rows/Show more invalidates a guide's hint,
+    // but its ancestors do not receive that LayoutRequest until the next event turn.
+    // Measuring sooner retains the hidden content's height and spreads the surplus.
+    for (QWidget* folder : std::as_const(folders_)) {
+        refreshLayout(folder->findChild<faifo::SidebarTreeGuide*>());
+        refreshLayout(folder);
+    }
+    for (QWidget* group : std::as_const(groups_)) {
+        refreshLayout(heldOf(group));
+        refreshLayout(group);
+    }
+    layout_->invalidate();
+    layout_->activate();
+    setFixedHeight(layout_->hasHeightForWidth() ? layout_->totalHeightForWidth(width())
+                                                : layout_->sizeHint().height());
 }
 
 void SidebarRepositoryList::onRepositoryHeaderClicked(const QString& path) {
@@ -445,7 +277,9 @@ void SidebarRepositoryList::onRepositoryHeaderClicked(const QString& path) {
             break;
         }
     }
-    if (repository == nullptr || repository->conversations.isEmpty()) {
+    if (repository == nullptr ||
+        (repository->conversations.isEmpty() && repository->teams.isEmpty())) {
+        applyPresentation();
         emit repositoryRequested(path);
         return;
     }
@@ -459,6 +293,53 @@ void SidebarRepositoryList::onRepositoryHeaderClicked(const QString& path) {
     applyPresentation();
 }
 
+void SidebarRepositoryList::setRepositoryPinned(const QString& path, const bool pinned) {
+    if (pinned)
+        pins_.pin(path);
+    else
+        pins_.unpin(path);
+    // The order and the pin marks are structure: rebuild from what was last shown.
+    if (built_)
+        setRepositories(repositories_);
+}
+
+QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget* parent) {
+    const auto found = std::find_if(
+        repositories_.cbegin(), repositories_.cend(),
+        [&path](const SidebarRepository& repository) { return repository.path == path; });
+    if (found == repositories_.cend() || !found->pinnable)
+        return nullptr;
+    auto* menu = new QMenu(parent);
+    menu->setObjectName(QStringLiteral("productRepositoryMenu"));
+    const bool pinned = pins_.isPinned(path);
+    QAction* pin = menu->addAction(pinned ? tr("Unpin") : tr("Pin to top"));
+    pin->setObjectName(QStringLiteral("productRepositoryPinAction"));
+    connect(pin, &QAction::triggered, this,
+            [this, path, pinned] { setRepositoryPinned(path, !pinned); });
+    if (repositoryRemovalAvailable_) {
+        menu->addSeparator();
+        auto* remove = menu->addAction(faifo::Icons::icon(u"trash"), tr("Remove from workspace…"));
+        remove->setObjectName(QStringLiteral("productRepositoryRemoveAction"));
+        remove->setProperty(faifo::Style::kDangerProperty, true);
+        connect(remove, &QAction::triggered, this,
+                [this, path] { emit repositoryRemovalRequested(path); });
+    }
+    return menu;
+}
+
+void SidebarRepositoryList::presentPinMark(faifo::SidebarRepositoryHeader* header,
+                                           const bool pinned) const {
+    if (!pinned)
+        return;
+    auto* mark = new SidebarPinMark(header);
+    mark->setObjectName(QStringLiteral("productRepositoryPinMark"));
+    mark->setToolTip(tr("Pinned to top"));
+    mark->setAccessibleName(tr("Pinned"));
+    mark->place();
+    header->installEventFilter(mark);
+    mark->show();
+}
+
 void SidebarRepositoryList::persistCollapsedRepositories() const {
     QStringList values(collapsedPaths_.cbegin(), collapsedPaths_.cend());
     values.sort();
@@ -466,6 +347,8 @@ void SidebarRepositoryList::persistCollapsedRepositories() const {
 }
 
 bool SidebarRepositoryList::eventFilter(QObject* watched, QEvent* event) {
+    if (handleDrag(watched, event))
+        return true;
     if (event->type() == QEvent::MouseButtonDblClick) {
         const QString conversationId = watched->property("conversationId").toString();
         if (!conversationId.isEmpty()) {
@@ -473,12 +356,6 @@ bool SidebarRepositoryList::eventFilter(QObject* watched, QEvent* event) {
                                              conversationId);
             return true;
         }
-    }
-    if (event->type() == QEvent::Enter || event->type() == QEvent::Leave) {
-        // Every repository offers a new conversation; another repository opens first.
-        if (auto* action =
-                qobject_cast<QWidget*>(watched->property("hoverAction").value<QObject*>()))
-            action->setVisible(event->type() == QEvent::Enter);
     }
     return QWidget::eventFilter(watched, event);
 }

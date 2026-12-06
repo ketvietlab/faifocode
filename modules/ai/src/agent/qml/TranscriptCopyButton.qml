@@ -1,4 +1,4 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
@@ -11,26 +11,26 @@ Basic.ToolButton {
     property string label: "Copy"
     property bool showToolTip: true
     property color idleColor: "transparent"
-    property color hoverColor: KetTheme.t.surfaceHover
-    property real cornerRadius: KetTheme.px(4, KetTheme.zoom)
+    property color hoverColor: FaifoTheme.t.surfaceHover
+    property real cornerRadius: FaifoTheme.px(4, FaifoTheme.zoom)
     property bool focusBorder: false
     property int copiedInterval: 1500
     readonly property bool copied: copiedTimer.running
 
     focusPolicy: Qt.TabFocus
     contentItem: Item {
-        implicitWidth: KetTheme.px(16, KetTheme.zoom)
+        implicitWidth: FaifoTheme.px(16, FaifoTheme.zoom)
         implicitHeight: implicitWidth
-        KetIcon {
+        FaifoIcon {
             anchors.centerIn: parent
             box: Math.min(parent.width, parent.height)
-            name: KetTheme.iconForLucide(control.copied ? "check" : "copy")
-            color: control.copied ? KetTheme.t.textMain : KetTheme.t.textMuted
+            name: FaifoTheme.iconForLucide(control.copied ? "check" : "copy")
+            color: control.copied ? FaifoTheme.t.textMain : FaifoTheme.t.textMuted
         }
     }
     background: Rectangle {
         color: control.hovered ? control.hoverColor : control.idleColor
-        border.color: control.focusBorder && control.visualFocus ? KetTheme.t.colorFocus : "transparent"
+        border.color: control.focusBorder && control.visualFocus ? FaifoTheme.t.colorFocus : "transparent"
         radius: control.cornerRadius
     }
     // Runs alongside the instance's own onClicked, which does the copying.
@@ -41,7 +41,7 @@ Basic.ToolButton {
         id: copiedTimer
         interval: control.copiedInterval
     }
-    KetToolTip {
+    FaifoToolTip {
         objectName: "ketToolTip"
         visible: control.showToolTip && (control.hovered || control.copied)
         text: control.copied ? "Copied" : control.label

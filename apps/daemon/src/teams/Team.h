@@ -1,5 +1,11 @@
 #pragma once
 
+#include "TeamLanguage.h"
+#include "teams/TeamReviewPolicy.h"
+#include "teams/TeamRiskPolicy.h"
+
+#include <QDateTime>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
@@ -10,7 +16,12 @@
 
 namespace ketplus::daemon::teams {
 
-// ADR 0112. Role, state and policy names are the protocol's strings.
+// Fixed English system text. The language argument remains for source compatibility.
+[[nodiscard]] inline QString say(const QString& language, const char* source) {
+    return ::ketplus::remote::team_language::text(language, "Team", source);
+}
+
+// ADR 0114. Role, state and policy names are the protocol's strings.
 namespace role {
 inline const QString leader = QStringLiteral("leader");
 inline const QString developer = QStringLiteral("developer");
@@ -26,20 +37,141 @@ inline const QString blocked = QStringLiteral("blocked");
 inline const QString done = QStringLiteral("done");
 } // namespace state
 
+// The choice of a "Merge T-n?" decision that lets the leader merge that task (ADR 0114 §5).
+// T-56: the daemon's fixed choices are shown in the team's language (say()); an answer is
+// matched by its place among the decision's choices, so the answer must match the stored choice at
+// that position, even after a language change.
+inline constexpr const char* leaderMergesSource =
+    QT_TRANSLATE_NOOP("Team", "Let the leader merge this one");
+inline const QString leaderMergesChoice = QString::fromLatin1(leaderMergesSource);
+
+namespace decision_kind {
+// A counted review pass beyond the team's Max review passes: the first choice allows it.
+inline const QString reviewPass = QStringLiteral("review_pass");
+} // namespace decision_kind
+
+// The choices of the "stalled" decision the watchdog raises (ADR 0114 §8).
+inline constexpr const char* wakeLeaderSource = QT_TRANSLATE_NOOP("Team", "Wake the leader again");
+inline constexpr const char* pauseTeamSource = QT_TRANSLATE_NOOP("Team", "Pause the team");
+inline const QString wakeLeaderChoice = QString::fromLatin1(wakeLeaderSource);
+inline const QString pauseTeamChoice = QString::fromLatin1(pauseTeamSource);
+
+// Fixed English status text. auto keeps the same canonical words as legacy English.
+[[nodiscard]] inline QString stateName(const QString& language, const QString& value) {
+    if (::ketplus::remote::team_language::orEnglish(language) !=
+        ::ketplus::remote::team_language::vietnamese)
+        return value;
+    if (value == state::todo)
+        return say(language, QT_TRANSLATE_NOOP("Team", "todo"));
+    if (value == state::inProgress)
+        return say(language, QT_TRANSLATE_NOOP("Team", "in progress"));
+    if (value == state::inReview)
+        return say(language, QT_TRANSLATE_NOOP("Team", "in review"));
+    if (value == state::ready)
+        return say(language, QT_TRANSLATE_NOOP("Team", "ready"));
+    if (value == state::blocked)
+        return say(language, QT_TRANSLATE_NOOP("Team", "blocked"));
+    if (value == state::done)
+        return say(language, QT_TRANSLATE_NOOP("Team", "done"));
+    return value;
+}
+
+[[nodiscard]] inline QString roleName(const QString& language, const QString& value) {
+    if (value == role::leader)
+        return say(language, QT_TRANSLATE_NOOP("Team", "leader"));
+    if (value == role::developer)
+        return say(language, QT_TRANSLATE_NOOP("Team", "developer"));
+    if (value == role::reviewer)
+        return say(language, QT_TRANSLATE_NOOP("Team", "reviewer"));
+    return value;
+}
+
+// T-40: where a team's reviews happen: on the board (the reviewer's reply is the record) or
+// on the task's pull request (the findings become a comment there, and the board keeps the
+// verdict and the comment's link).
+namespace place {
+inline const QString board = QStringLiteral("board");
+inline const QString pullRequest = QStringLiteral("pull_request");
+} // namespace place
+
 inline constexpr int maximumDevelopers = 5;
+// T-23: a team has one or two reviewers.
+inline constexpr int maximumReviewers = 2;
 inline constexpr int maximumCriteria = 20;
+// T-40, T-53: the review passes a team gives a task before the leader decides, one to five
+// (Max review passes per PR). The default stays at the user's rule of two.
 inline constexpr int defaultReviewRounds = 2;
-// Automatic turns a team may start since the user last acted on it (ADR 0112, open point 2).
+inline constexpr int maximumReviewRounds = 5;
+// Automatic turns a team may start since the user last acted on it (ADR 0114, open point 2):
+// the daemon's global value until the user changes it (Settings → Teams), and the range a
+// team's own value and the global one keep.
 inline constexpr int defaultTurnBudget = 40;
+inline constexpr int minimumTurnBudget = 5;
+inline constexpr int maximumTurnBudget = 200;
+
+// T-1: when a turn the team starts gets a fresh native context, so a member's context does
+// not grow with every wake. "task_and_threshold": a developer or reviewer woken for another
+// task than its context's, and every member past the turn threshold; "threshold": only the
+// threshold; "never". A threshold of 0 turns the threshold off. Either policy also starts
+// fresh when the provider's cache has gone cold (context_reset_idle_minutes); 0 turns that off.
+namespace context_reset {
+inline const QString taskAndThreshold = QStringLiteral("task_and_threshold");
+inline const QString threshold = QStringLiteral("threshold");
+inline const QString never = QStringLiteral("never");
+inline constexpr int defaultContextTokens = 150000;
+inline constexpr int maximumContextTokens = 10000000;
+inline constexpr int defaultTurns = 12;
+inline constexpr int minimumTurns = 4;
+inline constexpr int maximumTurns = 100;
+// A member woken after its thread rested this many minutes (0: never) may start fresh when the
+// provider's cache has gone cold; see context_reset::decide.
+inline constexpr int defaultIdleMinutes = 60;
+inline constexpr int minimumIdleMinutes = 5;
+inline constexpr int maximumIdleMinutes = 1440;
+
+// What the daemon knows of a member's native thread when a turn the team starts is about to
+// begin: when its last turn ended and how large its context was then (-1: not known), and
+// the time now. Without the first two (a daemon that has not seen the thread work, a provider
+// that reports no usage) the cache is never judged cold.
+struct ThreadActivity final {
+    QDateTime lastTurnEnded;
+    qint64 contextTokens{-1};
+    QDateTime now;
+};
+} // namespace context_reset
+
+// T-1: what a member's current native context began with: the task it was for (empty: none
+// yet), the native thread it is (empty until the provider names the fresh one), and the
+// conversation's turn count before its first turn.
+struct ContextMark final {
+    QString task;
+    QString thread;
+    qint64 since{0};
+    bool operator==(const ContextMark&) const = default;
+};
+
+// T-2 (team.provider.set): the agent a member moves to when its next turn starts. A turn that
+// runs, or waits for an approval, is never interrupted for it. An empty model or effort is the
+// new provider's default: a model of one provider means nothing to another.
+struct ProviderSwitch final {
+    QString provider;
+    QString model;
+    QString effort;
+    QString requestedAt;
+    bool operator==(const ProviderSwitch&) const = default;
+};
 
 struct Member final {
     QString sessionId;
     QString role;
     QString name;
-    // Developers only: the lane's name and its path prefixes relative to the repository root.
+    // Developers only: the lane's name. T-10: a lane is only a name; it holds no paths.
     QString lane;
-    QStringList paths;
     QString joinedAt;
+    std::optional<ProviderSwitch> pendingSwitch;
+    // T-3: the execution policy the member's conversation takes when its next turn starts,
+    // after team.provider.set gave the team Full access. Empty when none waits.
+    QString pendingPolicy;
 };
 
 struct Criterion final {
@@ -55,7 +187,27 @@ struct HistoryEntry final {
     QString kind;
     QString text;
     QJsonObject data;
+    // T-36: the text before the cut, when `text` was cut. Never in the document: commit()
+    // saves it to the journal, where team_tasks reads it by entry, and clears it.
+    QString wholeText;
 };
+
+// A team's whole document goes to clients in one daemon frame (1 MiB), so what a task keeps
+// grows with its work, never with the size of a diff. A list longer than the bound keeps its
+// first entries and records the full count next to it as "<key>_total".
+inline constexpr qsizetype maximumHistoryText = 2000;
+inline constexpr qsizetype maximumHistoryListItems = 50;
+// T-36: the most of one entry's text the journal keeps whole beside the document.
+inline constexpr qsizetype maximumWholeHistoryText = 65536;
+
+// The entry within the bounds above. Entries read from older documents are bounded too, and
+// so are the team's Updates (their text and data), when written and when read.
+[[nodiscard]] HistoryEntry bounded(HistoryEntry entry);
+[[nodiscard]] QString boundedText(QString text);
+// `text` within `bound` characters; a cut one ends "… (N more characters; <hint>)", or
+// without the hint when it is empty.
+[[nodiscard]] QString cutText(QString text, qsizetype bound, const QString& hint = {});
+[[nodiscard]] QJsonObject boundedData(QJsonObject data);
 
 struct Task final {
     QString id;
@@ -68,24 +220,63 @@ struct Task final {
     QString state{state::todo};
     // The state a blocked task returns to when its question is answered.
     QString resumeState;
+    QString externalWaitQuestion;
     QString question;
+    // Protocol reason, never inferred from the localized question.
+    QString reviewBlock;
     QString branch;
     QString worktree;
     QString baseCommit;
     QString headCommit;
     QString pullRequest;
+    std::optional<risk::Decision> routingDecision;
+    // Structured findings of the last completed review; never a permission token.
+    std::optional<review_policy::Record> reviewFindings;
+    // T-90 (ADR 0123): the repository and integration branch the task works in when they are
+    // not the team's: named when the task was created, or kept from before the team's
+    // repository changed. Empty: the team's. Read them through taskScope().
+    QString repository;
+    QString integrationBranch;
+    // T-93 (ADR 0123 §9): the branch the task's worktree gets, `<type>/<slug>-t<n>`, named or
+    // derived when it was created. Empty slug: a task from before, `team/<id>/t-<n>`.
+    QString branchType;
+    QString branchSlug;
     int round{0};
-    QStringList outsideLane;
-    // ADR 0112, open point 5: an assignment made before the first plan is approved.
+    // T-23: the reviewer of its last round, which reviews its next round while it is on the
+    // team.
+    QString reviewer;
+    // T-19: replies in a row without a verdict line for the round in review.
+    int missingVerdicts{0};
+    // T-40: the team's rounds and review place when the task last entered review, so a
+    // change of the team's settings applies to tasks that enter review afterwards. The place
+    // is the board for a task without a pull request. Zero and empty: never reviewed.
+    int roundLimit{0};
+    // The team's Max review passes when this pass started: the reviewer was told it, so the
+    // verdict of the pass is read against it whatever the setting is by then. Zero: never
+    // reviewed, or reviewed by an earlier build.
+    int passLimit{0};
+    // One explicit leader arbitration may authorize one further content round at this head.
+    int arbitratedRound{0};
+    QString arbitrationHead;
+    QString reviewPlace;
+    // The link of the comment its last review on the pull request left there.
+    QString reviewComment;
+    // ADR 0114, open point 5: an assignment made before the first plan is approved.
     bool assignmentHeld{false};
     // The user allowed the leader to merge this task under mergePolicy "user".
     bool leaderMayMerge{false};
+    // ADR 0114 §5: the task was offered for merging (ready, its dependencies done), once.
+    bool mergeOffered{false};
     QList<HistoryEntry> history;
+    // ADR 0116 §4: the team revision at which this task last changed, the fence of a change
+    // a paired phone asks for.
+    qint64 changedRevision{0};
 };
 
 struct Decision final {
     QString id;
-    // "question" (the leader), "first_plan", "budget", "merge", "empty_role".
+    // "question" (the leader), "first_plan", "budget", "merge", "empty_role", "stalled",
+    // "review_pass" (a review pass beyond the team's limit).
     QString kind{QStringLiteral("question")};
     QString question;
     QString context;
@@ -99,34 +290,90 @@ struct Decision final {
     QString answer;
     QString answeredAt;
     QString reason;
+    // ADR 0116 §4: the team revision at which this decision last changed.
+    qint64 changedRevision{0};
+};
+
+// A member that must leave a worktree that was handed to someone else. It is stored with
+// the handover and kept until the conversation has left: a conversation cannot always move
+// while its turn runs (ADR 0114, point 1).
+struct Relocation final {
+    QString session;
+    QString from;
+    bool operator==(const Relocation&) const = default;
+};
+
+// T-23: one reviewer's share of the reviews (ADR 0114 §2): the task it reviews, the request
+// that review is bound to, and the tasks waiting for it, first in first out. A team keeps
+// one per reviewer, in the order the reviewers joined.
+struct ReviewSlot final {
+    QString reviewer;
+    QString reviewing;
+    // The id of the message that asks for that review, chosen when the review starts and
+    // stored with it, before the message is sent. Empty with a review in flight only in a
+    // journal written before reviews were bound to their request.
+    QString message;
+    QStringList queue;
 };
 
 struct Team final {
     qint64 id{0};
     QString repository;
+    // Sidebar placement is immutable; repository remains the mutable execution scope.
+    // Absent on legacy teams, empty for a team created without a repository.
+    std::optional<QString> sidebarRepository;
     QString name;
     QString goal;
     QString integrationBranch;
     QString mergePolicy{role::leader};
+    // What the leader and the developers may do without asking: a conversation's execution
+    // policy ("read-only", "ask" or "full"), given to every such member the team starts.
+    // The reviewer is not in it: a review turn is always read-only (ADR 0067).
+    QString executionPolicy{QStringLiteral("ask")};
+    // T-2: the agent ("codex", "claude", ...) a member added later starts with when its request
+    // names none; empty when the team has no single provider (a legacy or mixed team).
+    QString provider;
+    // Content preference only: auto follows the prompt; legacy en/vi are fallback hints.
+    QString language{QStringLiteral("auto")};
     bool leaderWritesRequirements{true};
     bool paused{false};
     QString pausedReason;
-    QStringList sharedPaths;
+    QString quiescedReason;
     int maxRounds{defaultReviewRounds};
+    QString reviewPlace{place::board};
     int turnBudget{defaultTurnBudget};
     int automaticTurns{0};
+    QString contextReset{context_reset::taskAndThreshold};
+    int contextResetTurns{context_reset::defaultTurns};
+    int contextResetTokens{context_reset::defaultContextTokens};
+    int contextResetIdleMinutes{context_reset::defaultIdleMinutes};
+    // T-1: each member's current context, by session id. Bookkeeping, not a setting.
+    QHash<QString, ContextMark> contexts;
     bool planApproved{false};
     // The leader has had its first turn with the goal.
     bool leaderStarted{false};
     QList<Member> members;
     QList<Task> tasks;
     QList<Decision> decisions;
-    // Automatic turns held while the team is paused, oldest first (ADR 0112, open point 2):
+    // Automatic turns held while the team is paused, oldest first (ADR 0114, open point 2):
     // {to, from, kind, task_id, body, expect_reply}.
     QJsonArray held;
+    // T-28: messages the team decided to send, in the same form, sent after the command that
+    // decided them is answered. Stored, so a restart sends what is left, once.
+    QJsonArray outbox;
+    // ADR 0114 §2, T-23: each reviewer's reviews, and the tasks in review that wait while the
+    // team has no reviewer, first in first out.
+    QList<ReviewSlot> reviews;
+    QStringList reviewQueue;
+    QList<Relocation> relocations;
     int nextTask{1};
     int nextDecision{1};
+    std::optional<risk::Decision> lastRoutingDecision;
     qint64 revision{0};
+    // ADR 0116 §4: the team revisions at which its settings (name, goal, branch, merge
+    // setting, paused and its reason) and its member list last changed.
+    qint64 settingsRevision{0};
+    qint64 membersRevision{0};
     QString createdAt;
     QString changedAt;
 
@@ -137,8 +384,19 @@ struct Team final {
     [[nodiscard]] const Task* task(const QString& id) const;
     [[nodiscard]] Task* task(const QString& id);
     [[nodiscard]] Decision* decision(const QString& id);
+    [[nodiscard]] const Decision* decision(const QString& id) const;
     [[nodiscard]] int openDecisions() const;
     [[nodiscard]] QStringList memberSessions() const;
+    [[nodiscard]] ReviewSlot* reviewSlot(const QString& reviewer);
+    [[nodiscard]] const ReviewSlot* reviewSlot(const QString& reviewer) const;
+    // The slot that reviews the task now or has it queued, else nullptr.
+    [[nodiscard]] const ReviewSlot* reviewSlotOf(const QString& taskId) const;
+    // A reviewer reviews the task now.
+    [[nodiscard]] bool reviewInFlight(const QString& taskId) const;
+    // The task is reviewed now, queued for a reviewer, or waits for one.
+    [[nodiscard]] bool reviewPending(const QString& taskId) const;
+    // A reviewer reviews something now, or has something queued.
+    [[nodiscard]] bool reviewsWaiting() const;
 };
 
 // The document stored in the journal and sent to clients (without the client-only fields
@@ -146,6 +404,26 @@ struct Team final {
 [[nodiscard]] QJsonObject toJson(const Team& team);
 [[nodiscard]] Team teamFromJson(const QJsonObject& json);
 [[nodiscard]] QJsonObject toJson(const Task& task, bool withHistory = true);
+
+// T-90 (ADR 0123): the team as the task sees it: its repository and integration branch are
+// the task's own when it has them. Git about a task (its worktree, branch, merge, diff and
+// cleanup) reads them from here, never from the team directly.
+[[nodiscard]] Team taskScope(const Team& team, const Task& task);
+
+// ADR 0115: what clients read is bounded by the size of the team, never by how long it ran.
+// The summary lists the newest answered decisions; the rest comes from team.task.get,
+// team.updates and team.decision.list, page by page.
+inline constexpr qsizetype summaryAnsweredDecisions = 20;
+inline constexpr int defaultPage = 50;
+inline constexpr int maximumPage = 200;
+
+// The task without history in a summary.
+[[nodiscard]] QJsonObject summaryJson(const Task& task);
+// The task with one page of its history: the newest `limit` entries before index `before`
+// (the end when negative), oldest first, with "history_total" and "history_start".
+[[nodiscard]] QJsonObject taskPageJson(const Task& task, int limit = defaultPage,
+                                       qsizetype before = -1);
+[[nodiscard]] QJsonObject toJson(const HistoryEntry& entry);
 [[nodiscard]] QJsonObject toJson(const Decision& decision);
 [[nodiscard]] QJsonObject toJson(const Member& member);
 

@@ -1,7 +1,8 @@
 #include "preview/MarkdownModeController.h"
-#include "KetAppearance.h"
-#include "KetSegmentedControl.h"
+#include "FaifoAppearance.h"
+#include "FaifoSegmentedControl.h"
 #include "preview/MarkdownPreviewPane.h"
+#include "ui/theme/ColorScheme.h"
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QPlainTextEdit>
@@ -23,10 +24,10 @@ MarkdownModeController::MarkdownModeController(QWidget* surface, Source source, 
     QStringList labels;
     for (const auto& mode : modes)
         labels.append(mode.left(1).toUpper() + mode.mid(1));
-    segments_ = new ket::SegmentedControl(labels, bar_);
+    segments_ = new faifo::SegmentedControl(labels, bar_);
     segments_->setAccessibleName(QStringLiteral("Markdown display mode"));
     layout->addWidget(segments_);
-    connect(segments_, &ket::SegmentedControl::currentChanged, this, [this, modes](int index) {
+    connect(segments_, &faifo::SegmentedControl::currentChanged, this, [this, modes](int index) {
         if (index >= 0 && index < modes.size())
             setMode(modes.at(index));
     });
@@ -35,7 +36,8 @@ MarkdownModeController::MarkdownModeController(QWidget* surface, Source source, 
     refreshTimer_->setInterval(100);
     connect(refreshTimer_, &QTimer::timeout, this, &MarkdownModeController::refresh);
     surface_->installEventFilter(this);
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this, [this] { place(); });
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
+            [this] { place(); });
 }
 void MarkdownModeController::configure(const QString& path, const ThemePalette& palette,
                                        bool enabled) {
@@ -71,6 +73,8 @@ void MarkdownModeController::setMode(const QString& mode) {
     if (mode == "preview" && !preview_) {
         preview_ = new MarkdownPreviewPane(surface_);
         preview_->setEmbedded(true);
+        if (scheme_)
+            preview_->applyColorScheme(*scheme_);
         preview_->setTypography(fontSize_, lineHeight_);
         connect(preview_, &MarkdownPreviewPane::fileOpenRequested, this,
                 &MarkdownModeController::fileOpenRequested);
@@ -109,6 +113,12 @@ void MarkdownModeController::setMode(const QString& mode) {
     refresh();
     emit modeChanged();
 }
+void MarkdownModeController::applyColorScheme(const ColorScheme& scheme) {
+    scheme_ = std::make_shared<const ColorScheme>(resolveColorScheme(scheme));
+    palette_ = colorSchemePalette(*scheme_);
+    if (preview_)
+        preview_->applyColorScheme(*scheme_);
+}
 void MarkdownModeController::invalidate() {
     dirty_ = true;
     if (enabled_ && (mode_ == "preview" || (diff_ && mode_ == "source")))
@@ -145,7 +155,7 @@ void MarkdownModeController::place() {
     bar_->adjustSize();
     bar_->move(qMax(8, (surface_->width() - bar_->width()) / 2),
                qMax(8, surface_->height() - bar_->height() -
-                           qRound(ket::Appearance::instance().scaled(100))));
+                           qRound(faifo::Appearance::instance().scaled(100))));
     bar_->raise();
 }
 bool MarkdownModeController::eventFilter(QObject* watched, QEvent* event) {

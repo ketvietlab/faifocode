@@ -1,14 +1,74 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
-import QtQuick.Controls.Basic as Basic
+import Faifo as Kit
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 Item {
     id: header
     required property var workspace
     objectName: "agentWorkspaceHeader"
-    implicitHeight: KetTheme.px(44, KetTheme.zoom)
+    implicitHeight: FaifoTheme.px(44, FaifoTheme.zoom)
+
+    // The desktop shell's stand-in for the title bar (AgentWorkspaceView.titleBand): with the
+    // sidebar hidden, the window buttons and the sidebar toggle sit over the header's left, as
+    // in the mock, and the header's content starts after them.
+    readonly property var titleBand: agentHost.titleBand || ({})
+    readonly property bool leading: !!titleBand.leading
+    readonly property real buttonsRight: titleBand.buttonsRight || 0
+    readonly property real inset: !leading ? 0 : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width : buttonsRight
+    readonly property real contentStart: inset > 0 ? inset + FaifoTheme.px(14, FaifoTheme.zoom) : FaifoTheme.px(16, FaifoTheme.zoom)
+    // Set in the header bar (AgentWorkspaceHeaderBar.qml), whose window is only as tall as the
+    // header: its menus and tooltips then open as windows of their own.
+    property bool windowPopups: false
+    readonly property var conversationViews: ["git", "editor", "chat"]
+    readonly property int conversationViewIndex: Math.max(0, conversationViews.indexOf(agentHost.conversationView))
+    // The view switch leads the header at a fixed place, so switching views never moves it; the
+    // rest of the row starts after it.
+    readonly property real switchRoom: viewSwitch.visible ? viewSwitch.implicitWidth + FaifoTheme.px(12, FaifoTheme.zoom) : 0
+
+    component HeaderTip: FaifoToolTip {
+        property bool windowed: false
+        popupType: windowed ? T.Popup.Window : T.Popup.Item
+    }
+    component HeaderIconButton: Kit.FaifoIconButton {
+        id: iconButton
+        property bool windowPopups: false
+        showToolTip: !windowPopups
+        HeaderTip {
+            windowed: true
+            visible: iconButton.windowPopups && iconButton.hovered && iconButton.text !== ""
+            text: iconButton.text
+        }
+    }
+
+    // Without a title bar, dragging the header's empty space moves the window and a
+    // double-click does what a title bar's does. The controls above keep their own clicks.
+    Item {
+        anchors.fill: parent
+        enabled: !!header.titleBand.movable
+        DragHandler {
+            target: null
+            onActiveChanged: if (active) agentHost.requestTitleBand("move")
+        }
+        TapHandler {
+            onDoubleTapped: agentHost.requestTitleBand("double-click")
+        }
+    }
+
+    // In the same place as the sidebar's own toggle (TitleBand::toggleLeft), so it stays put
+    // when the sidebar hides.
+    HeaderIconButton {
+        id: sidebarToggle
+        objectName: "headerSidebarToggle"
+        windowPopups: header.windowPopups
+        visible: header.leading && !!header.titleBand.toggle
+        x: header.buttonsRight > 0 ? header.buttonsRight + FaifoTheme.px(10, FaifoTheme.zoom) : FaifoTheme.px(8, FaifoTheme.zoom)
+        anchors.verticalCenter: parent.verticalCenter
+        iconName: "panel-left"
+        text: header.titleBand.sidebarOpen === false ? "Show sidebar" : "Hide sidebar"
+        onClicked: agentHost.requestTitleBand("toggle-sidebar")
+    }
 
     readonly property var selectedConversation: {
         for (const conversation of agentHost.conversations || [])
@@ -16,10 +76,9 @@ Item {
                 return conversation;
         return ({});
     }
-    readonly property var tags: (selectedConversation.tags || []).map(tag => typeof tag === "string" ? {
-            label: tag,
-            color: KetTheme.t.accent
-        } : tag)
+    // ADR 0114 (#467): a member's role, set by its team. The sidebar shows it; here it takes
+    // the Reviewer choice away and can lock the worktree scope.
+    readonly property var teamRole: (agentHost.teamRoles || {})[selectedConversation.sessionId || ""] || null
     readonly property var selectedWorktree: {
         for (let candidate of agentHost.worktrees) {
             if (candidate.selected)
@@ -27,31 +86,29 @@ Item {
         }
         return ({});
     }
-    readonly property real maximumTitleWidth: Math.max(KetTheme.px(160, KetTheme.zoom), Math.min(KetTheme.px(420, KetTheme.zoom), width * 0.45))
+    readonly property real maximumTitleWidth: Math.max(FaifoTheme.px(160, FaifoTheme.zoom), Math.min(FaifoTheme.px(420, FaifoTheme.zoom), width * 0.45))
+    readonly property string integrationBranch: teamRole ? (teamRole.integration_branch || "") : ""
+    readonly property bool scopeLocked: integrationBranch.length > 0
     readonly property string scopeBranch: agentHost.executionBranch || selectedWorktree.branch || "workspace"
-    // The header gives way from the right as it narrows, in the mock's order: the tags and Add
-    // tag first, then the Reviewer label, then the title and the worktree elide, then the
-    // worktree keeps only its icon, then the number leaves (the sidebar shows it), then Compact
-    // window and New conversation (the sidebar and the menus have both). Each step is measured
-    // from implicit widths, so hiding an item cannot feed back into its own test.
+    // The header gives way from the right as it narrows, in the mock's order: the Reviewer
+    // label first, then the title and the worktree elide, then the worktree keeps only its
+    // icon, then the number leaves (the sidebar shows it), then Compact window and New
+    // conversation (the sidebar and the menus have both). Each step is measured from implicit
+    // widths, so hiding an item cannot feed back into its own test.
     readonly property real gap: titleRow.spacing
-    readonly property real statusWidth: Math.min(conversationStatusBadge.Layout.preferredWidth, conversationStatusBadge.Layout.maximumWidth)
     readonly property real numberWidth: conversationNumber.number.length > 0 ? conversationNumber.implicitWidth + gap : 0
-    readonly property real fixedWidth: numberWidth + Math.min(conversationTitle.implicitWidth, maximumTitleWidth) + gap + statusWidth + gap + (scopeChip.visible ? scopeChip.fullWidth + gap : 0)
-    readonly property real minimumTitle: KetTheme.px(80, KetTheme.zoom)
+    readonly property real fixedWidth: numberWidth + Math.min(conversationTitle.implicitWidth, maximumTitleWidth) + gap + (scopeChip.visible ? scopeChip.fullWidth + gap : 0)
+    readonly property real minimumTitle: FaifoTheme.px(80, FaifoTheme.zoom)
     // What the row needs besides the worktree with the title at its minimum.
-    readonly property real narrowWidth: numberWidth + minimumTitle + gap + statusWidth + gap + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + slack
+    readonly property real narrowWidth: numberWidth + minimumTitle + gap + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + slack
     readonly property bool fullWorktree: titleRow.width >= narrowWidth + Math.min(scopeChip.fullWidth, minimumTitle) + gap
     readonly property bool showNumber: titleRow.width >= narrowWidth + scopeChip.iconWidth + gap
     // The row layout rounds every item to whole pixels, so a fit needs that much to spare.
-    readonly property real slack: KetTheme.px(8, KetTheme.zoom)
+    readonly property real slack: FaifoTheme.px(8, FaifoTheme.zoom)
     readonly property bool fullReviewer: titleRow.width >= fixedWidth + reviewerProbe.implicitWidth + gap + slack
-    readonly property bool tagsEditable: !agentHost.compactWindow && selectedConversation.tagsEditable === true
-    readonly property real tagGroupWidth: (tags.length > 0 ? conversationTags.implicitWidth + gap : 0) + (tagsEditable ? addTagButton.implicitWidth + gap : 0)
-    readonly property bool showTags: (!reviewerButton.visible || fullReviewer) && titleRow.width >= fixedWidth + (reviewerButton.visible ? reviewerProbe.implicitWidth + gap : 0) + tagGroupWidth + slack
-    readonly property int actionCount: (agentHost.compactMode ? 0 : 1) + (agentHost.compactWindow ? 0 : 1) + (agentHost.compactMode || agentHost.compactWindow ? 0 : agentHost.detailsOpen ? 1 : 4)
+    readonly property int actionCount: (agentHost.compactMode ? 0 : 1) + (agentHost.compactWindow ? 0 : 1) + (agentHost.compactMode || agentHost.compactWindow ? 0 : 4)
     readonly property real fullActionsWidth: actionCount * atlasButton.implicitWidth + Math.max(0, actionCount - 1) * headerActions.spacing
-    readonly property bool globalActions: agentHost.compactWindow || width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= statusWidth + (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + 2 * gap
+    readonly property bool globalActions: agentHost.compactWindow || width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + (reviewerButton.visible ? collapsedReviewerProbe.implicitWidth + gap : 0) + gap
     // "Claude · Opus 5.5": the provider and its default model, when the catalog has it.
     function reviewerTitle(provider, title) {
         for (let model of agentHost.models)
@@ -59,17 +116,44 @@ Item {
                 return title + " · " + (model.displayName || model.model)
         return title
     }
-    readonly property string scopeLabel: (agentHost.repositoryName || "Repository") + " · " + scopeBranch
+    readonly property string scopeLabel: scopeLocked
+            ? "Team leaders use the team’s integration branch: " + integrationBranch
+              + (scopeBranch === integrationBranch ? "" : ". Current checkout: " + scopeBranch)
+            : (agentHost.repositoryName || "Repository") + " · " + scopeBranch
 
-    // One compact row: title, status and a muted scope chip on the left, icon actions right.
+    // How the conversation lays out its content (the mock's Git | Editor | Chat); each
+    // conversation keeps its own choice. The compact window always shows the chat.
+    Kit.FaifoSegmentedControl {
+        id: viewSwitch
+        objectName: "conversationViewSwitch"
+        visible: agentHost.conversationViewsEnabled && !agentHost.compactWindow && !agentHost.compactMode
+        x: header.contentStart - FaifoTheme.px(6, FaifoTheme.zoom)
+        anchors.verticalCenter: parent.verticalCenter
+        options: ["Git", "Editor", "Chat"]
+        icons: ["branch", "code", "chat"]
+        currentIndex: header.conversationViewIndex
+        // The shell decides (a compact window keeps the chat); select() replaced the binding.
+        onActivated: index => {
+            agentHost.requestConversationView(header.conversationViews[index]);
+            currentIndex = Qt.binding(() => header.conversationViewIndex);
+        }
+        Accessible.name: "Conversation view"
+        HeaderTip {
+            windowed: header.windowPopups
+            visible: viewSwitch.hovered
+            text: "Git: changes and their diff. Editor: files and content. Both keep the conversation on the right. Chat: the conversation in the middle, content on the right."
+        }
+    }
+
+    // One compact row: title and worktree scope on the left, icon actions on the right.
     RowLayout {
         id: titleRow
         anchors.left: parent.left
         anchors.right: headerActions.left
-        anchors.leftMargin: KetTheme.px(16, KetTheme.zoom)
-        anchors.rightMargin: KetTheme.px(8, KetTheme.zoom)
+        anchors.leftMargin: header.contentStart + header.switchRoom
+        anchors.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
-        spacing: KetTheme.px(8, KetTheme.zoom)
+        spacing: FaifoTheme.px(8, FaifoTheme.zoom)
 
         Text {
             id: conversationNumber
@@ -86,98 +170,37 @@ Item {
             visible: number.length > 0 && (agentHost.compactWindow || header.showNumber)
             // Jay's choice for agent references, as in the mock's header and the sidebar.
             text: "@agent/" + number
-            color: KetTheme.t.textMuted
+            color: FaifoTheme.t.textMuted
             font.family: agentHost.monoFontFamily
-            font.pixelSize: KetTheme.px(14, KetTheme.zoom)
+            font.pixelSize: FaifoTheme.px(14, FaifoTheme.zoom)
             Accessible.name: "Conversation number " + number
         }
         Text {
             id: conversationTitle
             objectName: "conversationTitle"
-            // Long handoff titles must not push the status badge and scope chip away.
             // Everything else at its narrowest, each with its spacing; the trailing filler adds one more.
-            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - Math.min(conversationStatusBadge.Layout.preferredWidth, conversationStatusBadge.Layout.maximumWidth) - titleRow.spacing - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - (reviewerButton.visible ? reviewerButton.implicitWidth + titleRow.spacing : 0) - (conversationNumber.visible ? conversationNumber.implicitWidth + titleRow.spacing : 0) - (conversationTags.visible ? conversationTags.implicitWidth + titleRow.spacing : 0) - (addTagButton.visible ? addTagButton.implicitWidth + titleRow.spacing : 0) - titleRow.spacing))
+            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - (reviewerButton.visible ? reviewerButton.implicitWidth + titleRow.spacing : 0) - (conversationNumber.visible ? conversationNumber.implicitWidth + titleRow.spacing : 0) - titleRow.spacing))
             text: agentHost.sessionTitle
-            color: KetTheme.t.textMain
+            color: FaifoTheme.t.textMain
             elide: Text.ElideRight
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.markdownRecipe(KetTheme.dark, KetTheme.zoom).bodyPixels
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
             font.weight: Font.Medium
             Accessible.role: Accessible.Heading
             Accessible.name: text
         }
-        Rectangle {
-            id: conversationStatusBadge
-            objectName: "conversationStatusBadge"
-            // The mock's KetBadge: the conversation's status in the kit's words and tone, read
-            // from the same facts as its sidebar row. Long statuses still elide.
-            // #125: a finished turn that asks the user to decide reads "Waiting for you" (Info).
-            readonly property bool awaiting: !agentHost.sessionRunning && header.selectedConversation.awaitingReply === true
-            readonly property string sessionText: String(agentHost.sessionStatus || "")
-            readonly property int status: {
-                const conversation = header.selectedConversation
-                const text = String(conversation.status || sessionText).toLowerCase()
-                if (conversation.needsInput === true || text.indexOf("input") >= 0 || text.indexOf("question") >= 0)
-                    return KetTheme.ConversationStatus.NeedsInput
-                if (awaiting)
-                    return KetTheme.ConversationStatus.AwaitingReply
-                if (agentHost.sessionRunning)
-                    return KetTheme.ConversationStatus.Working
-                if (/fail|error|disconnect|missing|not found/.test(text))
-                    return KetTheme.ConversationStatus.Error
-                if (text.indexOf("stop") >= 0)
-                    return KetTheme.ConversationStatus.Stopped
-                return conversation.started === true ? KetTheme.ConversationStatus.Completed : KetTheme.ConversationStatus.NotStarted
-            }
-            // A failed reply reads as the kit's "Reply failed"; another fault (a missing worktree,
-            // a lost connection) and a conversation not started yet keep the session's own words.
-            readonly property string label: status === KetTheme.ConversationStatus.Error && /disconnect|missing|not found/.test(String(header.selectedConversation.status || sessionText).toLowerCase())
-                ? sessionText
-                : status === KetTheme.ConversationStatus.NotStarted && sessionText.length > 0 ? sessionText
-                : KetTheme.conversationStatusLabel(status)
-            readonly property int tone: {
-                switch (status) {
-                case KetTheme.ConversationStatus.Completed: return KetTheme.BadgeTone.Success
-                case KetTheme.ConversationStatus.Working: return KetTheme.BadgeTone.Accent
-                case KetTheme.ConversationStatus.NeedsInput: return KetTheme.BadgeTone.Warning
-                case KetTheme.ConversationStatus.AwaitingReply: return KetTheme.BadgeTone.Info
-                case KetTheme.ConversationStatus.Error: return KetTheme.BadgeTone.Danger
-                }
-                return KetTheme.BadgeTone.Neutral
-            }
-            readonly property var recipe: KetTheme.badgeRecipe(KetTheme.dark, KetTheme.zoom, tone)
-            Layout.preferredHeight: recipe.height
-            Layout.preferredWidth: statusText.implicitWidth + 2 * recipe.paddingInline
-            Layout.maximumWidth: KetTheme.px(120, KetTheme.zoom)
-            radius: recipe.radius
-            color: recipe.background
-            border.width: 1
-            border.color: recipe.border
-            Text {
-                id: statusText
-                anchors.centerIn: parent
-                width: Math.min(implicitWidth, parent.width - 2 * conversationStatusBadge.recipe.paddingInline)
-                text: conversationStatusBadge.label
-                color: conversationStatusBadge.recipe.text
-                font.family: KetTheme.fontFamily
-                font.pixelSize: conversationStatusBadge.recipe.fontPixels
-                font.weight: conversationStatusBadge.recipe.fontWeight
-                elide: Text.ElideRight
-            }
-            Accessible.role: Accessible.StaticText
-            Accessible.name: statusText.text
-        }
-        // The mock's worktree KetButton (Secondary, Small): the branch, with the repository in its tooltip.
+        // The mock's worktree FaifoButton (Secondary, Small): the branch, with the repository in its tooltip.
         Rectangle {
             id: scopeChip
             objectName: "workspaceScopeChip"
-            readonly property var recipe: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Small, scopeMouse.containsMouse, scopeMouse.pressed, true, activeFocus)
-            readonly property real chrome: 2 * recipe.paddingInline + recipe.iconSize + 2 * recipe.spacing + scopeChevron.implicitWidth
+            readonly property var recipe: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Small, scopeMouse.containsMouse, scopeMouse.pressed, true, activeFocus)
+            readonly property real chevronWidth: header.scopeLocked ? 0 : recipe.spacing + scopeChevron.implicitWidth
+            readonly property real chrome: 2 * recipe.paddingInline + recipe.iconSize + recipe.spacing + chevronWidth
             visible: !agentHost.compactWindow
             // Measure the unelided text independently of the allocated chip width.
             readonly property real fullWidth: scopeText.implicitWidth + chrome
             // The mock's narrow step: the icon and the chevron, the branch in the tooltip.
-            readonly property real iconWidth: chrome - recipe.spacing
+            readonly property real iconWidth: 2 * recipe.paddingInline + recipe.iconSize + chevronWidth
             readonly property bool iconOnly: !header.fullWorktree
             implicitWidth: iconOnly ? iconWidth : fullWidth
             Layout.preferredHeight: recipe.height
@@ -198,7 +221,7 @@ Item {
                 anchors.leftMargin: scopeChip.recipe.paddingInline
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: scopeChip.recipe.spacing
-                KetIcon {
+                FaifoIcon {
                     anchors.verticalCenter: parent.verticalCenter
                     width: scopeChip.recipe.iconSize
                     height: scopeChip.recipe.iconSize
@@ -215,16 +238,17 @@ Item {
                     text: header.scopeBranch
                     color: scopeChip.recipe.text
                     elide: Text.ElideMiddle
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: scopeChip.recipe.fontPixels
                     font.weight: scopeChip.recipe.fontWeight
                 }
                 Text {
                     id: scopeChevron
+                    visible: !header.scopeLocked
                     anchors.verticalCenter: parent.verticalCenter
                     text: "\u25BE"
                     color: scopeChip.recipe.text
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: scopeChip.recipe.fontPixels
                 }
             }
@@ -232,20 +256,25 @@ Item {
                 id: scopeMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                acceptedButtons: header.scopeLocked ? Qt.NoButton : Qt.LeftButton
+                cursorShape: header.scopeLocked ? Qt.ArrowCursor : Qt.PointingHandCursor
                 onClicked: agentHost.requestExecutionWorktree()
             }
-            KetToolTip {
+            HeaderTip {
                 objectName: "ketToolTip"
+                windowed: header.windowPopups
                 visible: scopeMouse.containsMouse
                 text: header.scopeLabel
             }
-            Accessible.role: Accessible.Button
-            Accessible.name: "Choose Files and Source Control worktree"
+            Accessible.role: header.scopeLocked ? Accessible.StaticText : Accessible.Button
+            Accessible.name: header.scopeLocked ? header.scopeBranch : "Choose Files and Source Control worktree"
             Accessible.description: header.scopeLabel
-            Accessible.onPressAction: agentHost.requestExecutionWorktree()
+            Accessible.onPressAction: {
+                if (!header.scopeLocked)
+                    agentHost.requestExecutionWorktree();
+            }
         }
-        Kit.KetButton {
+        Kit.FaifoButton {
             id: reviewerButton
             objectName: "headerReviewerButton"
             // ADR 0067: the conversation that reviews each finished turn and replies here.
@@ -254,48 +283,22 @@ Item {
             readonly property bool full: header.fullReviewer
             readonly property string fullText: (name ? "Reviewer · " + name : "Reviewer") + "  ▾"
             readonly property string detail: "An agent reviews each finished turn and replies to this conversation. Reviewers never merge."
-            visible: !agentHost.compactWindow && agentHost.reviewerState.available === true
+            // The team's reviewer reviews a member's tasks (#460); its room goes to the title.
+            visible: !agentHost.compactWindow && agentHost.reviewerState.available === true && !header.teamRole
             enabled: agentHost.reviewerState.pending !== true
-            controlSize: Kit.KetTheme.ControlSize.Small
-            variant: assigned ? Kit.KetTheme.ButtonVariant.Secondary : Kit.KetTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
+            variant: assigned ? Kit.FaifoTheme.ButtonVariant.Secondary : Kit.FaifoTheme.ButtonVariant.Ghost
             iconName: "eye"
             text: full ? fullText : "▾"
             onClicked: header.openReviewerMenu()
-            KetToolTip {
+            HeaderTip {
                 objectName: "reviewerToolTip"
+                windowed: header.windowPopups
                 visible: reviewerButton.hovered && !reviewerMenu.visible
                 text: agentHost.reviewerState.error ? agentHost.reviewerState.error : (reviewerButton.full ? "" : (reviewerButton.assigned ? "Reviewer: " + reviewerButton.name + ". " : "Reviewer. ")) + reviewerButton.detail
             }
             Accessible.name: assigned ? "Reviewer: " + name : "Reviewer"
             Accessible.description: detail
-        }
-        Row {
-            id: conversationTags
-            visible: header.tags.length > 0 && header.showTags
-            spacing: KetTheme.px(4, KetTheme.zoom)
-            Repeater {
-                // Every tag, as the mock: they show together when they fit and leave together.
-                model: header.tags
-                Kit.KetTag {
-                    required property var modelData
-                    objectName: "conversationTag_" + modelData.label
-                    text: modelData.label
-                    tagColor: modelData.color || KetTheme.t.accent
-                    maxWidth: KetTheme.px(100, KetTheme.zoom)
-                    filterable: true
-                    onClicked: agentHost.requestTagFilter(text)
-                }
-            }
-        }
-        Kit.KetIconButton {
-            id: addTagButton
-            objectName: "headerAddTagButton"
-            // The daemon stores a conversation's tags, so there is none to tag before it starts.
-            visible: header.tagsEditable && header.showTags
-            controlSize: Kit.KetTheme.ControlSize.Small
-            iconName: "plus"
-            text: "Add tag"
-            onClicked: tagMenu.popup(addTagButton, 0, addTagButton.height)
         }
         Item {
             Layout.fillWidth: true
@@ -305,27 +308,30 @@ Item {
     Row {
         id: headerActions
         anchors.right: parent.right
-        anchors.rightMargin: KetTheme.px(10, KetTheme.zoom)
+        anchors.rightMargin: FaifoTheme.px(10, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
-        spacing: KetTheme.px(2, KetTheme.zoom)
+        spacing: FaifoTheme.px(2, FaifoTheme.zoom)
 
-        Kit.KetIconButton {
+        HeaderIconButton {
             objectName: "headerCompactWindowButton"
+            windowPopups: header.windowPopups
             visible: !agentHost.compactMode && header.globalActions
             iconName: agentHost.compactWindow ? "fullscreen" : "panel-left"
             text: agentHost.compactWindow ? "Leave compact window" : "Compact window"
             onClicked: agentHost.requestCompactWindow()
         }
-        Kit.KetIconButton {
+        HeaderIconButton {
             objectName: "headerNewConversationButton"
+            windowPopups: header.windowPopups
             visible: !agentHost.compactMode && !agentHost.compactWindow && header.globalActions
             iconName: "compose"
             text: "New conversation"
             onClicked: agentHost.requestNewSession()
         }
-        Kit.KetIconButton {
+        HeaderIconButton {
             id: atlasButton
             objectName: "headerAtlasButton"
+            windowPopups: header.windowPopups
             visible: !agentHost.compactWindow
             iconName: "layers"
             text: agentHost.atlasRunningCount > 0 ? "Atlases, " + agentHost.atlasRunningCount + " running across worktrees" : "Atlases"
@@ -336,27 +342,30 @@ Item {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 text: agentHost.atlasRunningCount
-                color: KetTheme.t.accent
-                font.pixelSize: KetTheme.dayDividerRecipe(KetTheme.dark, KetTheme.zoom).fontPixels
+                color: FaifoTheme.t.accent
+                font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
             }
         }
-        Kit.KetIconButton {
+        HeaderIconButton {
             objectName: "headerChangesButton"
-            visible: !agentHost.compactMode && !agentHost.compactWindow && !agentHost.detailsOpen
+            windowPopups: header.windowPopups
+            visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "compare"
             text: "Changes"
             onClicked: agentHost.requestChanges()
         }
-        Kit.KetIconButton {
+        HeaderIconButton {
             objectName: "headerTerminalButton"
-            visible: !agentHost.compactMode && !agentHost.compactWindow && !agentHost.detailsOpen
+            windowPopups: header.windowPopups
+            visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "terminal"
             text: "Open terminal"
             onClicked: agentHost.requestTerminal()
         }
-        Kit.KetIconButton {
+        HeaderIconButton {
             objectName: "headerWorkReportButton"
-            visible: !agentHost.compactMode && !agentHost.compactWindow && !agentHost.detailsOpen
+            windowPopups: header.windowPopups
+            visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "view-list"
             text: "Work report"
             onClicked: agentHost.requestWorkReport()
@@ -364,18 +373,18 @@ Item {
     }
 
     // Off-screen measure of the full Reviewer button.
-    Kit.KetButton {
+    Kit.FaifoButton {
         id: reviewerProbe
         visible: false
-        controlSize: Kit.KetTheme.ControlSize.Small
+        controlSize: Kit.FaifoTheme.ControlSize.Small
         iconName: "eye"
         text: reviewerButton.fullText
     }
 
-    Kit.KetButton {
+    Kit.FaifoButton {
         id: collapsedReviewerProbe
         visible: false
-        controlSize: Kit.KetTheme.ControlSize.Small
+        controlSize: Kit.FaifoTheme.ControlSize.Small
         iconName: "eye"
         text: "▾"
     }
@@ -385,52 +394,10 @@ Item {
         reviewerMenu.popup(reviewerButton, 0, reviewerButton.height);
     }
 
-    Kit.KetMenu {
-        id: tagMenu
-        objectName: "conversationTagMenu"
-        // Checks are set on every open: triggering a checkable item replaces a binding.
-        onAboutToShow: {
-            for (let index = 0; index < count; ++index) {
-                const item = itemAt(index);
-                if (item && item.tagLabel)
-                    item.checked = header.tags.some(tag => tag.label.toLowerCase() === item.tagLabel.toLowerCase());
-            }
-        }
-        Instantiator {
-            model: agentHost.tagCatalog
-            // Above the separator and Manage tags…, which stay last.
-            onObjectAdded: (index, object) => tagMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => tagMenu.removeItem(object)
-            Kit.KetMenuItem {
-                required property var modelData
-                readonly property string tagLabel: modelData.label
-                objectName: "conversationTagItem_" + tagLabel
-                text: tagLabel
-                iconName: "tag"
-                checkable: true
-                onTriggered: agentHost.requestConversationTag(header.selectedConversation.id, tagLabel, checked)
-            }
-        }
-        Kit.KetMenuSeparator {}
-        Kit.KetMenuItem {
-            objectName: "conversationManageTagsItem"
-            text: "Manage tags…"
-            iconName: "settings"
-            onTriggered: manageTagsDialog.open()
-        }
-    }
-
-    ManageTagsDialog {
-        id: manageTagsDialog
-        objectName: "manageTagsDialog"
-        parent: Basic.Overlay.overlay
-        tags: agentHost.tagCatalog
-        onSaved: (tags, renames) => agentHost.requestTagCatalogSave(tags, renames)
-    }
-
-    Kit.KetMenu {
+    Kit.FaifoMenu {
         id: reviewerMenu
         objectName: "reviewerMenu"
+        popupType: header.windowPopups ? T.Popup.Window : T.Popup.Item
         property var candidates: []
         readonly property string assignedNumber: reviewerButton.assigned ? String(reviewerButton.assigned.number) : ""
         // Checks are set on every open: triggering a checkable item replaces a binding.
@@ -442,7 +409,7 @@ Item {
                     item.checked = item.reviewerNumber === assignedNumber;
             }
         }
-        Kit.KetMenuItem {
+        Kit.FaifoMenuItem {
             id: noReviewerItem
             objectName: "noReviewerItem"
             text: "No reviewer"
@@ -450,27 +417,29 @@ Item {
             checkable: true
             onTriggered: agentHost.chooseReviewer("", "")
         }
-        Kit.KetMenuSection {
+        Kit.FaifoMenuSection {
             text: "New review agent"
         }
         // As the mock, each provider names the model a new reviewer starts with: the
         // provider's default, which the daemon uses.
-        Kit.KetMenuItem {
+        Kit.FaifoMenuItem {
             objectName: "newClaudeReviewerItem"
             text: header.reviewerTitle("claude", "Claude")
             description: "Starts a reviewer in this worktree, read only"
             iconName: "bot"
             onTriggered: agentHost.chooseReviewer("", "claude")
         }
-        // ADR 0067: Codex cannot be held read only yet, so it is listed but cannot review.
-        Kit.KetMenuItem {
+        // ketplus#295: Codex reviews only with Full access, and a new reviewer starts read only,
+        // so a new Codex reviewer is listed but cannot be chosen; pick a Codex conversation with
+        // Full access below.
+        Kit.FaifoMenuItem {
             objectName: "newCodexReviewerItem"
             text: header.reviewerTitle("codex", "Codex")
-            description: "Cannot review yet: Codex cannot be held read only"
+            description: "Codex can review only with Full access. Choose a Codex conversation with Full access below."
             iconName: "bot"
             enabled: false
         }
-        Kit.KetMenuSection {
+        Kit.FaifoMenuSection {
             text: "Existing conversation"
         }
         // Appended in order after the section: a Repeater inside a Menu misplaces its items.
@@ -478,18 +447,18 @@ Item {
             model: reviewerMenu.candidates.length > 0 ? reviewerMenu.candidates : [
                 {
                     number: "",
-                    title: "No other Claude conversation"
+                    title: "No other Claude or Codex conversation"
                 }
             ]
             onObjectAdded: (index, object) => reviewerMenu.addItem(object)
             onObjectRemoved: (index, object) => reviewerMenu.removeItem(object)
-            Kit.KetMenuItem {
+            Kit.FaifoMenuItem {
                 required property var modelData
                 readonly property string reviewerNumber: String(modelData.number)
                 objectName: "existingReviewerItem_" + reviewerNumber
-                enabled: reviewerNumber.length > 0
+                enabled: reviewerNumber.length > 0 && modelData.enabled !== false
                 text: modelData.title
-                description: reviewerNumber.length > 0 ? ["@agent/" + reviewerNumber, modelData.worktree].filter(part => part).join(" · ") : ""
+                description: reviewerNumber.length > 0 ? ["@agent/" + reviewerNumber, modelData.worktree, modelData.reason].filter(part => part).join(" · ") : ""
                 iconName: "chat"
                 checkable: reviewerNumber.length > 0
                 onTriggered: agentHost.chooseReviewer(reviewerNumber, "")
@@ -501,6 +470,6 @@ Item {
         anchors.bottom: parent.bottom
         width: parent.width
         height: 1
-        color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBorder
     }
 }

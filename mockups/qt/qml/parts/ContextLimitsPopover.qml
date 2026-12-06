@@ -2,20 +2,26 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 
-// Context & limits, opened from the composer's ring: a port of KetPlus desktop's
+// Context & limits, opened from the composer's ring: a port of FaifoCode desktop's
 // UsageLimitsPopover and ClaudeUsageSection. No title; sections split by rules: the
 // context window, then for Claude the conversation and organization usage, then the plan
-// limits shared across conversations. Codex offers Compact session instead.
+// limits shared across conversations. Codex offers Compact session instead. Without an API key
+// the conversation and organization figures wait behind one "Cost details" row, closed each
+// time the popover opens.
 Basic.Popup {
     id: popover
 
     property string provider: "claude"
     property real contextUsed: 0.156
     readonly property bool claude: provider === "claude"
-    readonly property color track: KetTheme.t.panelBorder
+    // The conversation runs on an API key; the mock's fixture is runtime authentication.
+    property bool apiKey: false
+    property bool costExpanded: false
+    readonly property bool costFolds: claude && !apiKey
+    readonly property color track: FaifoTheme.t.panelBorder
     // A provider's setup state can supply its own rows (Fixtures.providerSetup.limit).
     property var rows: null
     readonly property var limitRows: rows ? rows : claude ? [
@@ -31,9 +37,11 @@ Basic.Popup {
 
     signal compactRequested()
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    onAboutToShow: costExpanded = false
+
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     function fill(percent) {
-        return percent >= 90 ? KetTheme.t.danger : percent >= 75 ? KetTheme.t.warning : KetTheme.t.accent
+        return percent >= 90 ? FaifoTheme.t.danger : percent >= 75 ? FaifoTheme.t.warning : FaifoTheme.t.accent
     }
     // Above the anchor, right edges aligned, inside the window.
     function toggleAbove(anchor) {
@@ -73,14 +81,14 @@ Basic.Popup {
     }
     component Label: Text {
         property int size: 15
-        color: KetTheme.t.textMain
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textMain
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: popover.px(size)
     }
     component Note: Label {
         Layout.fillWidth: true
         size: 13
-        color: KetTheme.t.textMuted
+        color: FaifoTheme.t.textMuted
         wrapMode: Text.WordWrap
     }
 
@@ -96,7 +104,7 @@ Basic.Popup {
     }
 
     background: Rectangle {
-        color: KetTheme.t.panelBg
+        color: FaifoTheme.t.panelBg
         radius: popover.px(10)
         border.width: 1
         border.color: popover.track
@@ -120,7 +128,7 @@ Basic.Popup {
                 Label {
                     text: Math.round(500 * popover.contextUsed) + "k / 500k ("
                           + Math.round(100 * popover.contextUsed) + "%)"
-                    color: KetTheme.t.textMuted
+                    color: FaifoTheme.t.textMuted
                 }
             }
             Track { percent: 100 * popover.contextUsed }
@@ -132,7 +140,7 @@ Basic.Popup {
                     size: 14
                     text: popover.claude ? "Context compaction is managed by the provider"
                                          : "Compacts automatically at 90%"
-                    color: KetTheme.t.textMuted
+                    color: FaifoTheme.t.textMuted
                 }
                 Basic.Button {
                     id: compactButton
@@ -142,18 +150,18 @@ Basic.Popup {
                     padding: 0
                     hoverEnabled: true
                     onClicked: { popover.close(); popover.compactRequested() }
-                    KetToolTip { visible: compactButton.hovered; text: "Compact this Codex conversation" }
+                    FaifoToolTip { visible: compactButton.hovered; text: "Compact this Codex conversation" }
                     contentItem: Label {
                         id: compactText
                         size: 14
                         text: "Compact session"
-                        color: compactButton.hovered ? KetTheme.t.accentActive : KetTheme.t.accent
+                        color: compactButton.hovered ? FaifoTheme.t.accentActive : FaifoTheme.t.accent
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
                     background: Rectangle {
                         radius: popover.px(4)
-                        color: compactButton.hovered ? KetTheme.t.accentSubtle : "transparent"
+                        color: compactButton.hovered ? FaifoTheme.t.accentSubtle : "transparent"
                     }
                 }
             }
@@ -161,25 +169,65 @@ Basic.Popup {
 
         Rule {}
 
-        // Claude: this conversation's runtime session and the Admin key's organization.
+        // Without an API key: one closed row in front of the two blocks below.
+        Rectangle {
+            id: costRow
+            visible: popover.costFolds
+            Layout.fillWidth: true
+            Layout.leftMargin: popover.px(10)
+            Layout.rightMargin: popover.px(10)
+            Layout.topMargin: popover.px(6)
+            Layout.bottomMargin: popover.costExpanded ? 0 : popover.px(6)
+            Layout.preferredHeight: popover.px(36)
+            radius: popover.px(5)
+            color: costArea.containsMouse ? FaifoTheme.t.surfaceHover : "transparent"
+            border.color: costRow.activeFocus ? FaifoTheme.t.accent : "transparent"
+            activeFocusOnTab: visible
+            Accessible.role: Accessible.Button
+            Accessible.name: "Cost details"
+            Accessible.description: popover.costExpanded ? "Expanded" : "Collapsed"
+            Keys.onSpacePressed: popover.costExpanded = !popover.costExpanded
+            Keys.onReturnPressed: popover.costExpanded = !popover.costExpanded
+            Row {
+                x: popover.px(6)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: popover.px(10)
+                FaifoIcon {
+                    name: popover.costExpanded ? "chevron-down" : "chevron-right"
+                    box: popover.px(14)
+                    color: FaifoTheme.t.textMuted
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Label { size: 14; text: "Cost details"; anchors.verticalCenter: parent.verticalCenter }
+            }
+            MouseArea {
+                id: costArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: popover.costExpanded = !popover.costExpanded
+            }
+        }
+
+        // Claude: this conversation's session and the Admin key's organization.
         ColumnLayout {
-            visible: popover.claude
+            visible: popover.claude && (!popover.costFolds || popover.costExpanded)
             Layout.fillWidth: true
             Layout.margins: popover.px(16)
             spacing: popover.px(8)
 
-            Label { Layout.fillWidth: true; text: "Conversation · Runtime authentication" }
+            Label { Layout.fillWidth: true; text: "Conversation · " + (popover.apiKey ? "API key" : "Runtime authentication") }
             Repeater {
                 model: [
                     { name: "SDK session estimate", value: "$139.6424" },
                     { name: "Input / output tokens", value: "22,383 / 1,561,880" },
                     { name: "Cache read / write", value: "400,672,151 / 3,522,600" },
-                    { name: "Query budget", value: "Managed by runtime" }
+                    { name: "Query budget", value: popover.apiKey ? "No query limit" : "Managed by runtime" }
                 ]
                 RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    Label { Layout.fillWidth: true; size: 14; text: modelData.name; color: KetTheme.t.textMuted; elide: Text.ElideRight }
+                    Label { Layout.fillWidth: true; size: 14; text: modelData.name; color: FaifoTheme.t.textMuted; elide: Text.ElideRight }
                     Label { size: 14; text: modelData.value; font.features: { "tnum": 1 } }
                 }
             }
@@ -213,17 +261,18 @@ Basic.Popup {
                         }
                         background: Rectangle {
                             radius: popover.px(5)
-                            color: accountButton.hovered ? KetTheme.t.surfaceHover : "transparent"
+                            color: accountButton.hovered ? FaifoTheme.t.surfaceHover : "transparent"
                             border.width: 1
-                            border.color: accountButton.activeFocus ? KetTheme.t.accent : popover.track
+                            border.color: accountButton.activeFocus ? FaifoTheme.t.accent : popover.track
                         }
                     }
                 }
             }
         }
 
-        // Plan limits, shared by every conversation on this provider.
+        // Plan limits, shared by every conversation on this provider. An API key has none.
         ColumnLayout {
+            visible: !popover.claude || !popover.apiKey
             Layout.fillWidth: true
             Layout.leftMargin: popover.px(16)
             Layout.rightMargin: popover.px(16)
@@ -231,7 +280,7 @@ Basic.Popup {
             Layout.bottomMargin: popover.px(12)
             spacing: popover.px(11)
 
-            Label { size: 14; text: "Plan usage limits"; color: KetTheme.t.textMuted }
+            Label { size: 14; text: "Plan usage limits"; color: FaifoTheme.t.textMuted }
             Repeater {
                 model: popover.limitRows
                 ColumnLayout {
@@ -245,7 +294,7 @@ Basic.Popup {
                         Label {
                             size: 14
                             text: modelData.resets + "  " + modelData.used + "%"
-                            color: KetTheme.t.textMuted
+                            color: FaifoTheme.t.textMuted
                             horizontalAlignment: Text.AlignRight
                         }
                     }
@@ -257,6 +306,7 @@ Basic.Popup {
         Rule {}
 
         Note {
+            visible: !popover.claude || !popover.apiKey
             Layout.leftMargin: popover.px(16)
             Layout.rightMargin: popover.px(16)
             Layout.topMargin: popover.px(11)

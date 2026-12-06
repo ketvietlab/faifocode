@@ -7,6 +7,9 @@
 #include "atlas/AtlasTab.h"
 #include "editor/DiskChangePrompt.h"
 #include "editor/DocumentFormatControls.h"
+#include "machine/MachineComposition.h"
+#include "machine/MachineConversationActions.h"
+#include "machine/MachineWorkspaceView.h"
 #include "workspace/AtlasIndex.h"
 
 #include "agent/AgentSessionManager.h"
@@ -24,12 +27,13 @@
 #include "ui/FindReplaceBar.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
+#include "ui/TitleBand.h"
 #include "update/AppUpdater.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/SearchPanel.h"
 
-#include "KetToast.h"
+#include "FaifoToast.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -90,7 +94,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     repositoryLookupPool_.setMaxThreadCount(2);
     theme_.setInterfaceScale(appearanceSettings_.interfaceFontSizePixels,
                              appearanceSettings_.interfaceZoomPercent);
-    setWindowTitle(QStringLiteral("KétPlus Pro"));
+    setWindowTitle(QStringLiteral("FaifoCode Pro"));
     atlasIndex_ = new AtlasIndex(this);
     connect(atlasIndex_, &AtlasIndex::changed, this, &MainWindow::populateSpotlight);
     refreshAtlasIndex();
@@ -123,6 +127,10 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     workspaceSplit_->setChildrenCollapsible(false);
     workspaceSplit_->setHandleWidth(1);
     workspaceSplit_->setMinimumSize(320, 240);
+    connect(workspaceSplit_, &QSplitter::splitterMoved, this, [this] {
+        navigationWidth_.remember(workspaceSplit_, explorer_);
+        navigationWidth_.remember(workspaceSplit_, gitChanges_);
+    });
     workspaceSplit_->addWidget(editorSplit_);
     mainSplit_->setChildrenCollapsible(false);
     mainSplit_->setHandleWidth(1);
@@ -141,28 +149,20 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     auto* productLayout = new QVBoxLayout(productSurface);
     productLayout->setContentsMargins(0, 0, 0, 0);
     productLayout->setSpacing(0);
+    productBand_ = new TitleBand(TitleBand::Surface::Page, productSurface);
+    productBand_->setObjectName(QStringLiteral("productTitleBand"));
+    productBand_->hide();
+    productLayout->addWidget(productBand_);
     productLayout->addWidget(mainSplit_, 1);
     shellLayout->addWidget(productSurface, 1);
     setCentralWidget(central);
 
     git_ = new GitService(this);
     createActions();
+    setupWindowChrome();
     activityBar_->applyPalette(theme_.palette(), theme_.interfaceZoomPercent());
-    connect(activityBar_, &ActivityBar::quickSearchRequested, this, &MainWindow::showSpotlight);
     connect(activityBar_, &ActivityBar::repositoryRequested, this, &MainWindow::chooseFolder);
-    connect(activityBar_, &ActivityBar::machineRequested, this, [this](const QString& id) {
-        if (id == selectedMachineId_)
-            return;
-        selectedMachineId_ = id;
-        activityBar_->setRemoteMachineSelected(id != QStringLiteral("local"));
-        if (id == QStringLiteral("local")) {
-            refreshSidebarRepositories();
-            setAgentWorkspaceVisible(true);
-        } else {
-            activityBar_->setRepositories({});
-            setRemoteWorkspaceVisible(true);
-        }
-    });
+    connect(activityBar_, &ActivityBar::machineRequested, this, &MainWindow::selectMachine);
     connect(activityBar_, &ActivityBar::repositoryActivationRequested, this,
             [this](const QString& path) {
                 // Open in this window; the sidebar spans repositories.
@@ -171,6 +171,12 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
             });
     connect(activityBar_, &ActivityBar::newConversationRequested, this,
             [this](const QString& repositoryPath) {
+                if (selectedMachineId_ != QStringLiteral("local")) {
+                    setMachineWorkspaceVisible(true);
+                    if (machines_->shown())
+                        machines_->existingView()->startNewConversation(repositoryPath);
+                    return;
+                }
                 // The action is offered on every repository; open another one in this window.
                 if (!repositoryPath.isEmpty() &&
                     normalizedPath(repositoryPath) != activeSidebarRepository())
@@ -182,11 +188,19 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
             &MainWindow::openSidebarConversation);
     connect(activityBar_, &ActivityBar::conversationContextMenuRequested, this,
             [this](const QString& worktreePath, const QString& conversationId) {
+                if (selectedMachineId_ != QStringLiteral("local")) {
+                    showMachineConversationMenu(machines_, conversationId, this);
+                    return;
+                }
                 ensureAgentWorkspace();
                 showAgentConversationContextMenu(normalizedPath(worktreePath), conversationId);
             });
     connect(activityBar_, &ActivityBar::conversationRenameRequested, this,
             [this](const QString& worktreePath, const QString& conversationId) {
+                if (selectedMachineId_ != QStringLiteral("local")) {
+                    renameMachineConversation(machines_, conversationId, this);
+                    return;
+                }
                 ensureAgentWorkspace();
                 // Leave the double-click event before running the modal dialog.
                 QMetaObject::invokeMethod(
@@ -197,14 +211,19 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
                     Qt::QueuedConnection);
             });
     connect(activityBar_, &ActivityBar::settingsRequested, this, &MainWindow::showSettings);
+    setupTeams();
+    setupRepositoryRemoval();
+    setupSchedules();
     // The status bar shows only with the editor; elsewhere its messages show as the mock's
     // app-wide toasts, so the Agent Workspace, Worktrees and Settings still give feedback.
     connect(statusBar(), &QStatusBar::messageChanged, this, [this](const QString& message) {
         // "Ready" is the status bar's idle text, not something that happened: opening the
         // app in the Agent Workspace showed it as a toast.
-        if (!message.isEmpty() && !statusBar()->isVisible() && message != QStringLiteral("Ready"))
+        // Settings covers the status bar.
+        if (!message.isEmpty() && (!statusBar()->isVisible() || settingsWorkspaceMode_) &&
+            message != QStringLiteral("Ready"))
             // Neutral: a status message may be a failure, never shown as a success.
-            ket::Toast::showMessage(this, message, ket::ToastTone::Neutral);
+            faifo::Toast::showMessage(this, message, faifo::ToastTone::Neutral);
     });
     connect(activityBar_, &ActivityBar::settingsSectionRequested, this,
             &MainWindow::showSettingsSection);
@@ -246,8 +265,9 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     });
     statusBar()->setSizeGripEnabled(false);
     statusBar()->setContentsMargins(activityBar_->width(), 0, 0, 0);
-    connect(activityBar_, &ActivityBar::sidebarWidthChanged, this,
-            [this](const int width) { statusBar()->setContentsMargins(width, 0, 0, 0); });
+    connect(activityBar_, &ActivityBar::sidebarWidthChanged, this, [this](const int width) {
+        statusBar()->setContentsMargins(sidebarShown() ? width : 0, 0, 0, 0);
+    });
     statusBar()->showMessage(QStringLiteral("Ready"));
     gitButton_->setProperty("kvRole", QStringLiteral("statusGit"));
     gitButton_->setPopupMode(QToolButton::InstantPopup);
@@ -397,6 +417,9 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
 
     createNewDocument();
     updateEditorActions();
+    // The sidebar lists every repository's conversations in every mode. A window that opens in
+    // the editor still loads them; the agent pane stays hidden until it is opened.
+    QTimer::singleShot(0, this, [this] { ensureAgentSessions(); });
     if (qEnvironmentVariableIsSet("KETPLUS_OPEN_REMOTE_WORKSPACE")) {
         QTimer::singleShot(0, this, [this] { setRemoteWorkspaceVisible(true); });
     }
@@ -435,7 +458,8 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::openFile(const QString& filePath) {
-    if (atlasWorkspaceMode_ || settingsWorkspaceMode_)
+    setSettingsWorkspaceVisible(false);
+    if (atlasWorkspaceMode_)
         setExplorerVisible(true);
     if (showAgentFile(filePath))
         return;
@@ -475,7 +499,7 @@ void MainWindow::openFile(const QString& filePath) {
         initialEditor->deleteLater();
     }
 
-    editor->applyTheme(theme_.palette());
+    editor->applyColorScheme(theme_.colorScheme());
     const int index = tabs_->addTab(editor, editor->document().displayName());
     configureTabCloseButton(index, editor);
     tabs_->setCurrentIndex(index);
@@ -487,6 +511,10 @@ void MainWindow::openFile(const QString& filePath) {
 }
 
 void MainWindow::openFolder(const QString& folderPath) {
+    openWorkspaceFolder(folderPath, !restoringWorkspaceState_);
+}
+
+void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool explicitlyOpened) {
     const QFileInfo folder(folderPath);
     if (!folder.isDir()) {
         QMessageBox::critical(this, QStringLiteral("Unable to open folder"),
@@ -500,6 +528,8 @@ void MainWindow::openFolder(const QString& folderPath) {
     const QString cachedRepositoryRoot = RepositoryRouter::cachedRepositoryRoot(workspaceRoot_);
     repositoryDisplayRoot_ = cachedRepositoryRoot.isEmpty() ? workspaceRoot_ : cachedRepositoryRoot;
     rememberRecentFolder(workspaceRoot_);
+    if (explicitlyOpened)
+        restoreSidebarRepository(workspaceRoot_);
     scheduleSidebarRefresh(true);
     workspaceFilesIndexedAt_ = 0;
     const bool keepAgentWorkspace = agentWorkspaceMode_;
@@ -512,7 +542,7 @@ void MainWindow::openFolder(const QString& folderPath) {
         setExplorerVisible(true);
     }
     syncAgentWorkspaceContext(keepAgentWorkspace);
-    setWindowTitle(QStringLiteral("%1 — KétPlus Pro").arg(folder.fileName()));
+    setWindowTitle(QStringLiteral("%1 — FaifoCode Pro").arg(folder.fileName()));
     statusBar()->showMessage(QStringLiteral("Opened %1").arg(workspaceRoot_), 2500);
     git_->setWorkspacePath(workspaceRoot_);
     if (!suppressWorkspaceRestore_ && !restoringWorkspaceState_) {
@@ -530,13 +560,11 @@ void MainWindow::setShellMode(const ActivityBar::Mode mode) {
     if (mode != ActivityBar::Mode::Settings)
         hideUtilityWorkspaces();
     activityBar_->setMode(mode);
-    activityBar_->show();
     // Search keeps the editor on screen, so its encoding/EOL/language controls stay reachable.
     const bool explorerStatus =
         mode == ActivityBar::Mode::Explorer || mode == ActivityBar::Mode::Search;
     statusBar()->setVisible(explorerStatus);
-    if (explorerStatus)
-        statusBar()->setContentsMargins(activityBar_->width(), 0, 0, 0);
+    applySidebarVisibility();
 }
 
 bool MainWindow::restoreLastWorkspace() {
@@ -544,7 +572,7 @@ bool MainWindow::restoreLastWorkspace() {
     if (path.isEmpty() || !QFileInfo(path).isDir()) {
         return false;
     }
-    openFolder(path);
+    openWorkspaceFolder(path, false);
     return true;
 }
 

@@ -45,10 +45,6 @@ bool CodexAppServer::hasArchiveSupport() const noexcept {
     return daemon_ && daemon_->hasFeature(QStringLiteral("session.archive/1"));
 }
 
-bool CodexAppServer::hasTagSupport() const noexcept {
-    return daemon_ && daemon_->hasFeature(QStringLiteral("session.tags/1"));
-}
-
 QString CodexAppServer::executable() const { return executable_; }
 
 void CodexAppServer::call(const QString& method, const QJsonObject& params,
@@ -62,11 +58,15 @@ void CodexAppServer::call(const QString& method, const QJsonObject& params,
         return;
     }
     if (method.startsWith(QStringLiteral("daemon/storage"))) {
-        callback({}, QStringLiteral("Storage settings require an updated local KetPlus daemon."));
+        callback({}, QStringLiteral("Storage settings require an updated local FaifoCode daemon."));
+        return;
+    }
+    if (method.startsWith(QStringLiteral("daemon/agentOptions/"))) {
+        callback({}, QStringLiteral("Agent options require a local FaifoCode daemon."));
         return;
     }
     if (method.startsWith(QStringLiteral("provider/claudeCredentials/"))) {
-        callback({}, QStringLiteral("Claude API key settings require a local KetPlus daemon."));
+        callback({}, QStringLiteral("Claude API key settings require a local FaifoCode daemon."));
         return;
     }
     // displayText and clientMessageId only tell the daemon what to journal; Codex rejects them.
@@ -251,6 +251,8 @@ QVariantList CodexAppServer::permissionProfiles() {
 }
 
 QVariantList CodexAppServer::permissionProfilesFor(const QString& provider) {
+    if (provider == QStringLiteral("copilot"))
+        return {}; // Only daemon-advertised Copilot model permissions are supported.
     if (provider == QStringLiteral("claude")) {
         return {QVariantMap{{"id", "read-only"},
                             {"label", "Read only"},

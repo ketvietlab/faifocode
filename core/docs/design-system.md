@@ -1,6 +1,6 @@
 # Design system
 
-KetPlus adapts the
+FaifoCode adapts the
 [KetJS design system](https://github.com/ketvietlab/ketjs/tree/develop/packages/design-system)
 to a native Qt Widgets application. The goal is visual continuity without
 copying web-specific implementation details.
@@ -10,13 +10,13 @@ copying web-specific implementation details.
 - Dense, operational layout with restrained decoration
 - Neutral canvas and panel surfaces with quiet borders
 - Két Blue for active and focused states. The palette follows Két Design System
-  0.1.44 (ketviet `e8adee2d`): accent `#1746FF` (hover `#1238DB`, active
+  0.1.44 (the published package): accent `#1746FF` (hover `#1238DB`, active
   `#102EB3`) for indicators, borders and focus; `accentText` (`#1238DB` light,
   `#9EB5FF` dark) for accent-coloured text and icons; and the softer
   `actionPrimary` `#365FD6` (hover `#3151C6`, pressed `#2B46B7`) for filled
   primary buttons with white text
 - Two-pixel active-tab indicator
-- KÉT Sans for application chrome and KÉT Sans Mono Medium for source text
+- Porto Faifo Sans for application chrome and Porto Faifo Mono for source text
 - Semantic chrome colors for application controls
 - Separate syntax roles so keywords, types, numbers, and strings stay distinct
 
