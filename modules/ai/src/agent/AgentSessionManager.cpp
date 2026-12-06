@@ -240,12 +240,11 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
             emit restoreStateChanged(false);
         }
     });
-    // A reviewer or work report read sent before the daemon listed its sessions is answered
+    // A work report read sent before the daemon listed its sessions is answered
     // "unknown session".
     connect(server_, &CodexAppServer::restoreStateChanged, this, [this](const bool restoring) {
         if (restoring)
             return;
-        retryReviewerReads();
         for (const QString& path : std::exchange(workReportReadsToRetry_, {}))
             readWorkReport(path);
     });

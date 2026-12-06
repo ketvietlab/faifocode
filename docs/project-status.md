@@ -726,10 +726,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   process-wide browser MCP server approves itself. A reply with findings starts
   the working agent's fix turn until `max_rounds` (default 2); "no findings",
   auto-fix off or the last round only records the reply. Verified with the
-  scripted fake providers and sidecar tests. The chat header's Reviewer button
-  (#159, as in the mock's ConversationHeader) offers No reviewer, a new Claude
-  review agent or another Claude conversation. It is hidden in compact windows
-  and until the conversation's first turn. The transcript shows review requests,
+  scripted fake providers and sidecar tests. Desktop no longer offers a reviewer
+  choice for a single conversation: agent teams review instead (ADR 0114), and the
+  chat header's Reviewer button is gone. The transcript shows review requests,
   skipped reviews and recorded reviews attributed to the reviewer. Verified
   offscreen and against a real daemon with the fake provider. No live provider
   run or native capture was made.
