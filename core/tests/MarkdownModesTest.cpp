@@ -115,14 +115,10 @@ class MarkdownModesTest final : public QObject {
         QApplication::sendEvent(browser->viewport(), &wheel);
         QTRY_VERIFY(bar->value() > 0);
 
-        // Dragging the scroll bar moves it.
+        // A click on the scroll bar's track, below its handle, pages the preview down.
         bar->setValue(0);
-        const QPoint handle = bar->rect().center();
-        const QPoint top(handle.x(), 4);
-        QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, top);
-        QTest::mouseMove(bar, QPoint(top.x(), bar->height() / 2));
-        QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier,
-                            QPoint(top.x(), bar->height() / 2));
+        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(bar->width() / 2, bar->height() - 20));
         QTRY_VERIFY(bar->value() > 0);
 
         // In Source mode the editor's own scroll bar is the one under the pointer.
