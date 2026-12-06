@@ -37,7 +37,7 @@ else:
    buffer, the declaration (up to its body, at most 12 lines), the doc comment
    with JSDoc tags as Markdown, and the type annotation if there is one. A
    parameter shows `(parameter) name: type` and its `@param` text. An import
-   binding shows the import statement.
+   binding gets what ADR 0138 finds in the other file, or no card.
 2. Any other name gets no card. No project index is read or written, and no
    language server is started for hover.
 

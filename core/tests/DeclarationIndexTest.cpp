@@ -77,6 +77,11 @@ class DeclarationIndexTest final : public QObject {
                  workspace.file("packages/shapes/src/circle.ts"));
         QCOMPARE(resolver.resolve(main, "left-pad"),
                  workspace.file("node_modules/left-pad/index.d.ts"));
+        // Declaration files whose specifiers name the `.ts` sources.
+        QCOMPARE(resolver.resolve(main, "kit"), workspace.file("node_modules/kit/dist/index.d.ts"));
+        QCOMPARE(
+            resolver.resolve(workspace.file("node_modules/kit/dist/index.d.ts"), "./server/fn.ts"),
+            workspace.file("node_modules/kit/dist/server/fn.d.ts"));
         QVERIFY(!resolver.resolve(main, "node:fs"));
         QVERIFY(!resolver.resolve(main, "./missing"));
         QVERIFY(!resolver.resolve(main, "not-installed"));
@@ -113,6 +118,15 @@ class DeclarationIndexTest final : public QObject {
         QVERIFY(index.lookup(main, import("Shape", "@demo/shapes")));
         found = index.lookup(main, import("leftPad", "left-pad"));
         QVERIFY(found && found->signature.contains(QStringLiteral("leftPad(text: string")));
+
+        found = index.lookup(main, import("defineFn", "kit"));
+        QVERIFY(found);
+        QCOMPARE(found->signature, QStringLiteral("function defineFn(spec: Row): Row"));
+        QCOMPARE(found->comment, QStringLiteral("/** Declares a server function. */"));
+        QCOMPARE(found->filePath, workspace.file("node_modules/kit/dist/server/fn.d.ts"));
+        found = index.lookup(main, import("Row", "kit")); // `export type { Row } from`
+        QVERIFY(found);
+        QCOMPARE(found->signature, QStringLiteral("type Row = Record<string, unknown>"));
 
         found = index.lookup(main, {"shapes", "*", "@demo/shapes"});
         QVERIFY(found && found->isModule);

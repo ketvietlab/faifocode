@@ -121,12 +121,11 @@ EditorHover::Answer EditorHover::answerAt(qint64 position) const {
     const QString filePath = editor_->document().filePath();
     const QString language = codeLanguageFor(filePath);
     const auto definition = tree->definitionAt(std::size_t(position));
-    // An imported name, or a member of a namespace import, shows what the other file declares;
-    // the import statement itself when that cannot be found.
+    // An imported name, or a member of a namespace import, shows what the other file declares,
+    // and nothing when that cannot be found: the import statement is already on screen.
     if (!definition || definition->kind == syntax::LocalKind::import) {
         answer.content = importedContent(*tree, position, filePath, language);
-        if (answer.content || !definition)
-            return answer;
+        return answer;
     }
     const std::string_view source = tree->text();
     LocalHoverInput input;

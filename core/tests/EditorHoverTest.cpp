@@ -108,15 +108,15 @@ class EditorHoverTest final : public QObject {
         QVERIFY(!hover->contentAt(offsetOf(source, "repeat")));
     }
 
-    void importsShowTheirStatement() {
+    void importsThatCannotBeFollowedHaveNoCard() {
         const QByteArray text = "import { readFile } from \"node:fs\";\n"
                                 "readFile(\"a\");\n";
         EditorWidget editor;
         QVERIFY(editor.loadFile(writeSource(QStringLiteral("imports.ts"), text)).ok);
         auto* hover = editor.findChild<EditorHover*>();
-        const auto content = hover->contentAt(offsetOf(text, "readFile(\"a"));
-        QVERIFY(content);
-        QVERIFY2(content->code.contains(QStringLiteral("readFile")), qPrintable(content->code));
+        // Not the import statement again: it is on screen already.
+        QVERIFY(!hover->contentAt(offsetOf(text, "readFile(\"a")));
+        QVERIFY(!hover->contentAt(offsetOf(text, "readFile }")));
     }
 
     void hoverFollowsUnsavedEdits() {

@@ -36,7 +36,7 @@ card's footer. Inferred types stay out of scope.
   format version is emptied.
 - **Resolution (`ModuleResolver`).** As the compiler's bundler resolution does:
   relative specifiers with or without an extension, a `.js` specifier naming a `.ts`
-  source, directory `index` files, `baseUrl` and `paths` of the nearest tsconfig or
+  source, a `.ts` specifier in a shipped declaration file naming its `.d.ts`, directory `index` files, `baseUrl` and `paths` of the nearest tsconfig or
   jsconfig and the configs it extends (comments and trailing commas allowed),
   workspace packages listed by package.json `workspaces` or pnpm-workspace.yaml, and
   installed packages through package.json `exports` (`types`, `import`, `default`),
@@ -46,7 +46,8 @@ card's footer. Inferred types stay out of scope.
   re-exports up to 8 levels. A file unchanged since the last lookup (same size and
   time) is not hashed again. There is no watcher and no background indexing: the
   store fills as people hover, and stays correct because it is keyed by content.
-  When nothing resolves, the card shows the import statement, as in ADR 0137.
+  When nothing resolves, there is no card: repeating the import statement, which is
+  on screen, told the reader nothing.
 - **Thread.** The lookup runs on the UI thread. A module is parsed once per content,
   in a few milliseconds; a barrel that re-exports many modules costs one parse each
   the first time.
