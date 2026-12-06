@@ -341,7 +341,7 @@ qt_add_resources(ketplus_desktop_shell "ketplus_brand"
 
 set_target_properties(ketplus PROPERTIES
     OUTPUT_NAME "KetPlus"
-    MACOSX_BUNDLE_BUNDLE_NAME "ketPlus Pro"
+    MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode Pro"
     MACOSX_BUNDLE_GUI_IDENTIFIER "dev.ketplus.editor"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -408,7 +408,7 @@ if(APPLE)
         DEPENDS ketplus ketplus_daemon ketplus_job_executor ketplus_stage_claude_sidecar
         VERBATIM
     )
-    # ADR 0030: KetPlus Computer is a separately signed app nested in Contents/Helpers so TCC
+    # ADR 0030: FaifoComputer is a separately signed app nested in Contents/Helpers so TCC
     # attributes Screen Recording and Accessibility to it. TCC keys grants to the signature's
     # designated requirement: an ad-hoc identity resets them on every rebuild.
     option(KETPLUS_BUNDLE_COMPUTER_AGENT
@@ -677,7 +677,7 @@ if(APPLE)
     # macdeployqt otherwise copies every plugin associated with a linked Qt
     # framework. Homebrew's Qt build includes optional PDF and virtual-keyboard
     # plugins whose frameworks are not installed, so deploy only the runtime
-    # plugins KetPlus actually uses and pass them back to macdeployqt for rpath
+    # plugins FaifoCode actually uses and pass them back to macdeployqt for rpath
     # rewriting and signing.
     function(ketplus_install_qt_plugin target plugin_type)
         if(NOT TARGET "${target}")

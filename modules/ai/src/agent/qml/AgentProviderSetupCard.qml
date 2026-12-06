@@ -9,7 +9,7 @@ import Faifo as Kit
 // provider_setup::guide map.
 //
 // A command is copied, or typed into a terminal beside the conversation for the user to run
-// with Return; KetPlus never runs it. Check again asks the daemon to probe again; when the
+// with Return; FaifoCode never runs it. Check again asks the daemon to probe again; when the
 // same guide comes back, the guide's `still` text says what to try next.
 Rectangle {
     id: card

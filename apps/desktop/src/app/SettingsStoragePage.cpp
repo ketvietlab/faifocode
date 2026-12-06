@@ -51,7 +51,7 @@ SettingsStoragePage::SettingsStoragePage(Requester requester, QWidget* parent)
     layout->setSpacing(0);
     layout->addWidget(label(tr("Storage"), "settingsWorkspaceSectionTitle", this));
     layout->addSpacing(7);
-    layout->addWidget(label(tr("KetPlus keeps every conversation in a local journal so "
+    layout->addWidget(label(tr("FaifoCode keeps every conversation in a local journal so "
                                "transcripts, remote devices and restarts can replay them. Choose "
                                "how long it keeps full detail and how large it may grow."),
                             "settingsWorkspaceIntro", this));
@@ -203,7 +203,7 @@ void SettingsStoragePage::request(const QString& operation, const QJsonObject& p
     timeout_->start();
     if (!requester_) {
         receive(operation, {},
-                tr("Connect to an updated local KetPlus daemon, then reload settings."));
+                tr("Connect to an updated local FaifoCode daemon, then reload settings."));
         return;
     }
     const QPointer<SettingsStoragePage> guard(this);
@@ -327,7 +327,7 @@ void SettingsStoragePage::receiveOptions(const QJsonObject& result, bool saving)
         poll("breakdown.read", {}, [this](const QJsonObject& reply) { showBreakdown(reply); });
 }
 void SettingsStoragePage::finish() {
-    status_->setText(saved_ ? tr("Saved. Changes apply while KetPlus is idle.") : QString());
+    status_->setText(saved_ ? tr("Saved. Changes apply while FaifoCode is idle.") : QString());
     saved_ = false;
     setBusy(false);
 }

@@ -1,6 +1,6 @@
 # Licensing and distribution
 
-This document records the license boundary planned for KetPlus, the licenses of
+This document records the license boundary planned for FaifoCode, the licenses of
 the dependencies currently used by the development tree, and the work required
 before distributing official binaries. It is an engineering compliance record,
 not legal advice.
@@ -11,7 +11,7 @@ The repository and licensing split is (ADR 0029):
 
 | Repository or product | Visibility | License |
 | --- | --- | --- |
-| `ketplus` / KétPlus (Lite) and KétPlus Pro | Public | MPL 2.0 |
+| `ketplus` / FaifoCode (Lite) and FaifoCode Pro | Public | MPL 2.0 |
 | the private mobile app | Private | Proprietary |
 | Ketsuite cloud services (hosted service, gateway, accounts, KétRouter) | Private | Proprietary |
 
@@ -30,8 +30,8 @@ Reference: https://www.mozilla.org/en-US/MPL/2.0/FAQ/
 
 ## Trademarks
 
-The ketPlus and ketPlus Pro names, the ketPlus mark
-(`mockups/qt/assets/ketplus-mark-v2.png` and every derivative: app icons, lockups,
+The FaifoCode and FaifoCode Pro names, the earlier FaifoCode and FaifoCode Pro names, the
+mark (`mockups/qt/assets/ketplus-mark-v2.png` and every derivative: app icons, lockups,
 installer artwork) and the wordmark lockups are trademarks, all rights reserved.
 They are visible in the public tree but not licensed: not by MPL 2.0, and not by the
 OFL texts that cover Porto Faifo Symbols, the Terminal icon and the fonts.
@@ -57,8 +57,8 @@ application.
 | tree-sitter-javascript | v0.25.0, commit `44c892e0` (inside KetPlus Syntax) | Generated parser compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-javascript-MIT.txt`) |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT | Include the copyright and license text (`Faifo-Design-LICENSE.txt`) |
 | Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`, the same text as the fonts) |
-| KetPlus Terminal app icon | `core/assets/brand/ketplus-terminal.svg`, Copyright 2026 Két Việt | Rendered into the Terminal app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
-| Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of KétPlus, KétPlus Terminal and KétPlus Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
+| FaifoTerm app icon | `core/assets/brand/ketplus-terminal.svg`, Copyright 2026 Két Việt | Rendered into the Terminal app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
+| Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Faifo Design | 0.4.0 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
 | Sparkle | 2.10.0 release archive pinned by SHA-256 | Unmodified framework in `Contents/Frameworks`, only when `KETPLUS_UPDATE_FEED_URL` is set (ADR 0019) | MIT, plus the bsdiff and other notices in its `LICENSE` | Ship `Sparkle-MIT.txt` complete |
 
@@ -152,8 +152,8 @@ https://doc.qt.io/qt-6/qtwebengine-licensing.html
 ## External tools
 
 The application currently discovers or invokes the following separately
-installed executables. They are not linked or bundled into KetPlus, so their
-licenses do not change the KetPlus source license.
+installed executables. They are not linked or bundled into FaifoCode, so their
+licenses do not change the FaifoCode source license.
 
 | Tool | Current use | License |
 | --- | --- | --- |
@@ -179,7 +179,7 @@ Mermaid CLI: https://github.com/mermaid-js/mermaid-cli
 
 ### Bundled browser runtime
 
-`apps/browser` is not linked into KetPlus, but macOS Release bundles built with
+`apps/browser` is not linked into FaifoCode, but macOS Release bundles built with
 `KETPLUS_BUNDLE_BROWSER_RUNTIME` (default ON) redistribute it as a separate
 helper process in `KetPlus.app/Contents/Resources/ketplus-browser`
 (`decisions/0009-bundled-browser-runtime.md`). That directory contains:
@@ -200,7 +200,7 @@ drop a notice. The `playwright` package (test runner and CLI) and the MCP client
 SDK 2.0.0 (MIT) are development-only and are not bundled. The browser server
 source and skill are MPL 2.0 with the rest of the repository.
 
-### KetPlus Computer
+### FaifoComputer
 
 `apps/computer` (ADR 0030) is MPL 2.0 with the rest of the repository. It links only
 Apple system frameworks (AppKit, ApplicationServices, Carbon, CoreGraphics, CryptoKit,
@@ -248,7 +248,7 @@ The following gaps exist in the current tree and packaging configuration:
   makes them directly accessible from the running application.
 - The referenced libvterm repository is archived. This does not change its MIT
   license, but upgrades and security maintenance need an explicit upstream or
-  maintained fork. KetPlus compiles a copy of its `src/screen.c` with a
+  maintained fork. FaifoCode compiles a copy of its `src/screen.c` with a
   one-character fix to the reflow cursor check, the same one Neovim's copy
   carries, so that a reflowing resize cannot abort the process
   (`core/cmake/Dependencies.cmake`).
@@ -311,7 +311,7 @@ The API key feature in [ADR 0026](decisions/0026-claude-api-key.md) uses each us
 own Anthropic account and keeps the upstream CLI binary unmodified. It does not
 resell Claude Code usage or change the existing runtime authentication options.
 Review Anthropic's current [integration conditions](https://code.claude.com/docs/en/legal-and-compliance)
-before release; SDK cost estimates must not be used to bill KétPlus users.
+before release; SDK cost estimates must not be used to bill FaifoCode users.
 
 ## Bundled color-scheme data
 

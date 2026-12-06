@@ -49,7 +49,7 @@ class AgentMessagingTest final : public QObject {
         QVERIFY(plainReply.contains("This is a reply to your message m1."));
         QVERIFY(plainReply.contains("Your final message is not sent back"));
         QVERIFY(automaticTurnGuidance({QJsonObject{{"expect_reply", false}}})
-                    .contains("KetPlus does not forward your final message"));
+                    .contains("FaifoCode does not forward your final message"));
 
         // A reply that asks something back is forwarded, so it must not say otherwise.
         reply.expectReply = true;
@@ -58,7 +58,7 @@ class AgentMessagingTest final : public QObject {
         QVERIFY(answeredReply.contains("The sender expects a reply."));
         QVERIFY(!answeredReply.contains("not sent back"));
         QVERIFY(automaticTurnGuidance({QJsonObject{{"expect_reply", true}}})
-                    .contains("KetPlus forwards it as the reply"));
+                    .contains("FaifoCode forwards it as the reply"));
     }
 
     void numbersAreHostUniqueStableAndListed() {
@@ -161,7 +161,7 @@ class AgentMessagingTest final : public QObject {
         QVERIFY(providerLog.contains("[KetPlus agent message]"));
         QVERIFY(providerLog.contains("<ketplus_agent_turn>"));
         // A request's final message is forwarded, so the receiver is told to answer with it.
-        QVERIFY(providerLog.contains("KetPlus forwards it as the reply to the request."));
+        QVERIFY(providerLog.contains("FaifoCode forwards it as the reply to the request."));
 
         // The receiver's final answer comes back to the sender, which starts its own turn.
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(sender, "turn.completed"), 2, 5000);
@@ -180,7 +180,7 @@ class AgentMessagingTest final : public QObject {
         QCOMPARE(replied.value("reply_to").toString(), sent.value("message_id").toString());
         // The reply's turn is told its final message stays local and to use agents_send.
         const QByteArray replyLog = logText(fixture.claudeLog);
-        QVERIFY(replyLog.contains("KetPlus does not forward your final message"));
+        QVERIFY(replyLog.contains("FaifoCode does not forward your final message"));
         QVERIFY(replyLog.contains(QStringLiteral("call agents_send with reply_to=\\\"%1\\\"")
                                       .arg(replyMessage.value("message_id").toString())
                                       .toUtf8()));

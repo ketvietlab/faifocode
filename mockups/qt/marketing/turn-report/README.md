@@ -6,11 +6,11 @@
 
 **Subhead:** End each turn with a clear view of completed work, supporting evidence, blockers, and the next action—with an owner.
 
-**Feature caption:** A finished turn doesn’t mean a finished project. KétPlus keeps open work visible, so you can pick up with context.
+**Feature caption:** A finished turn doesn’t mean a finished project. FaifoCode keeps open work visible, so you can pick up with context.
 
 **Short social caption:** Tests passed. Package built. Release blocked. See the difference at a glance—with the evidence and the person responsible for what happens next.
 
-**Alt text:** KétPlus Agent Workspace showing an end-of-turn release report. Code review and regression tests are complete, the package is built, release signing is blocked by missing key access, and device checks are waiting. Each open task names its next action and owner.
+**Alt text:** FaifoCode Agent Workspace showing an end-of-turn release report. Code review and regression tests are complete, the package is built, release signing is blocked by missing key access, and device checks are waiting. Each open task names its next action and owner.
 
 ## Fixture and scope
 

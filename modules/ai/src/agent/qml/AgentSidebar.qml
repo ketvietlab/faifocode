@@ -341,7 +341,7 @@ Rectangle {
                 spacing: 1
                 Text {
                     width: parent.width
-                    text: "ketPlus"
+                    text: "FaifoCode"
                     color: FaifoTheme.t.textMain
                     elide: Text.ElideRight
                     font.family: FaifoTheme.fontFamily

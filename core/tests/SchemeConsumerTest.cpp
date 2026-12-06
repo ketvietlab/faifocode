@@ -68,7 +68,7 @@ class SchemeConsumerTest final : public QObject {
         right->addWidget(&newTerminal, 1);
         const auto code =
             QByteArray("// Native comment and keyword parity\n#include <string>\nint main() {\n    "
-                       "const std::string name = \"ketPlus\";\n    return 42;\n}\n");
+                       "const std::string name = \"FaifoCode\";\n    return 42;\n}\n");
         for (auto* editor : {&legacy, &canonical}) {
             editor->setText(code);
             editor->configureLexerForPath(QStringLiteral("example.cpp"));

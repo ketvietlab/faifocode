@@ -445,7 +445,7 @@ class TurnReviewTest final : public QObject {
             if (line.startsWith("setup:") && line.contains("\"reviewGuard\": true"))
                 readOnly = line.contains("\"permission\": \"read-only\"");
         QVERIFY2(readOnly, log.constData());
-        QVERIFY(!log.contains("KetPlus records the reviewed branch"));
+        QVERIFY(!log.contains("FaifoCode records the reviewed branch"));
     }
 
     void aPendingReviewNeverJoinsTheReviewersOwnTurn() {

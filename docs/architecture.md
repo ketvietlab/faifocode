@@ -1,4 +1,4 @@
-# KetPlus architecture
+# FaifoCode architecture
 
 ## Boundaries
 
@@ -55,7 +55,7 @@ Qt application shell
   See ADR 0004. Conversation-owned worktrees use a second desktop SQLite map
   (`conversation-worktrees.sqlite`) written at conversation create and turn
   completion; see ADR 0010. The daemon journal is not the source of that map.
-- `core/src/editor` adapts Scintilla to KetPlus concepts. Scintilla API calls must not
+- `core/src/editor` adapts Scintilla to FaifoCode concepts. Scintilla API calls must not
   leak into the application shell. Editor typography is normalized and persisted
   here, then shared with read-only diff views.
 - The Lite window's editing commands beyond Scintilla's own (block comments, indent and
@@ -93,7 +93,7 @@ Qt application shell
   source buffers. The existing declaration index and text lookup remain available
   when the language server is unavailable ([ADR 0135](decisions/0135-local-clangd-definition-navigation.md)).
 - Editor hover (`core/src/editor/EditorHover`) answers from the file itself: for
-  TypeScript and JavaScript the lexer keeps a tree-sitter tree of the buffer (KetPlus
+  TypeScript and JavaScript the lexer keeps a tree-sitter tree of the buffer (FaifoCode
   Syntax), whose locals resolve a name to its declaration, doc comment and type
   annotation, and colour parameters apart from other locals. An imported name (or
   `ns.member` of a namespace import) shows the declaration as written in the module
@@ -149,7 +149,7 @@ Qt application shell
   CMake per platform). The Windows shell is `SHELL` if set, else pwsh, powershell, then cmd.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
-  live theme and typography controls as the Két settings page. KétPlus shows it as a
+  live theme and typography controls as the Két settings page. FaifoCode shows it as a
   full page inside the window; the Pro `SettingsWorkspacePage` derives from it, adds its
   own sections and opens as the body of a large `faifo::Dialog` over the window
   (`SettingsWorkspace::showInDialog()`), while the hidden public host continues to own preview, validation,
@@ -210,7 +210,7 @@ Qt application shell
   Remote daemon viewers use static mode; their start/reattach requests have no
   host-side renderer permission handoff and expose only the viewer origin.
   The registry tracks running viewers
-  across worktrees, and stops them on a browser close or KétPlus Stop command.
+  across worktrees, and stops them on a browser close or FaifoCode Stop command.
   Edit opens the existing in-app Atlas Builder in the current worktree.
 - Completed assistant messages can show compact Atlas result cards from explicit
   local Markdown links to `*.ketatlas/atlas.json`. The original message remains
@@ -383,7 +383,7 @@ releases from the last three months, reviewed monthly.
 Each provider entry also carries `readiness` (ADR 0110). It says whether the
 provider can start a turn (`ready`, `missing`, `outdated`, `signed_out`, `expired`,
 `key_rejected`, `limit_reached`, `runtime_missing` or `unknown`) and gives the
-install, sign-in and update commands, which KetPlus shows but never runs.
+install, sign-in and update commands, which FaifoCode shows but never runs.
 Readiness comes from the version check, quota-free sign-in probes (Codex
 `account/read`, Cursor `cli-config.json`) and the states providers reported. Those
 are kept in the owner-only `provider-readiness.json` beside the journal.
@@ -455,7 +455,7 @@ ADR 0014.
 ## Computer use
 
 `apps/computer` builds `KetPlus Computer.app` (Swift), a separately signed app
-nested in `KetPlus.app/Contents/Helpers`. It is the only KetPlus process that
+nested in `KetPlus.app/Contents/Helpers`. It is the only FaifoCode process that
 captures the screen or posts input, so macOS attributes Screen Recording and
 Accessibility to it. It also enforces per-conversation app grants, app tiers,
 the control lease and the kill switch. Input runs in the background through the

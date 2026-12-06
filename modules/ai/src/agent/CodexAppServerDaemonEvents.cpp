@@ -295,7 +295,7 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
     }
     if (found->windowReady && sessionId == daemonRestorePrioritySession_)
         found->windowCursor = cursor;
-    // KetPlus's own agents tools are team plumbing, not transcript rows (TranscriptVisibility.h).
+    // FaifoCode's own agents tools are team plumbing, not transcript rows (TranscriptVisibility.h).
     // The background task snapshot has its own notification above.
     if (type.startsWith(QStringLiteral("item.")) &&
         remote::transcript_visibility::hidden(type, data))

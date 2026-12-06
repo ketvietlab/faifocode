@@ -1,4 +1,4 @@
-# KetPlus Terminal mock: the standalone terminal restyled with the Faifo Qt kit (ketvietlab/faifo-qt).
+# FaifoTerm mock: the standalone terminal restyled with the Faifo Qt kit (ketvietlab/faifo-qt).
 # It links the real terminal from ../../core (PTY, libvterm session, view and tab), so it runs a
 # real shell. It is a standalone project and is not part of the Lite or Pro build.
 cmake_minimum_required(VERSION 3.24)
@@ -17,7 +17,7 @@ set(ketplus_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 # default under this project's source directory would land outside the ignored /.cache/.
 if(NOT DEFINED FETCHCONTENT_BASE_DIR)
     set(FETCHCONTENT_BASE_DIR "${ketplus_root}/.cache/fetchcontent"
-        CACHE PATH "Shared KetPlus FetchContent cache")
+        CACHE PATH "Shared FaifoCode FetchContent cache")
 endif()
 
 # The shipped terminal and the theme it takes its colours from, as core builds them for Lite and
@@ -48,7 +48,7 @@ qt_add_resources(ketplus_terminal_mock terminal_mock_mono
     BASE "${porto_faifo_mono_dir}/TTF"
     FILES "${porto_faifo_mono_dir}/TTF/PortoFaifoMono-Regular.ttf"
 )
-# The app icon, drawn for KetPlus Terminal and Lampion OS: Copyright 2026 Két Việt, SIL OFL 1.1
+# The app icon, drawn for FaifoTerm and Lampion OS: Copyright 2026 Két Việt, SIL OFL 1.1
 # (licence alongside).
 qt_add_resources(ketplus_terminal_mock terminal_mock_assets
     PREFIX "/"

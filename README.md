@@ -1,28 +1,32 @@
-# KetPlus
+# FaifoCode
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ketplus-pro-lockup-dark.png">
-    <img src="assets/brand/ketplus-pro-lockup-light.png" alt="ketPlus Pro" height="72">
+    <img src="assets/brand/ketplus-pro-lockup-light.png" alt="FaifoCode Pro" height="72">
   </picture>
 </p>
 
-KetPlus is an early-stage, fast, lightweight, cross-platform text editor for
+FaifoCode is an early-stage, fast, lightweight, cross-platform text editor for
 Windows, macOS, and Linux. One source tree builds two editions:
 
 | Edition | Product | Contents |
 | --- | --- | --- |
-| `lite` | **KétPlus** | The editor: workspace, Git, terminal and document preview |
-| `pro` | **KétPlus Pro** | The editor plus Agent Workspace, Atlas, the local daemon and remote sessions |
+| `lite` | **FaifoCode** | The editor: workspace, Git, terminal and document preview |
+| `pro` | **FaifoCode Pro** | The editor plus Agent Workspace, Atlas, the local daemon and remote sessions |
 
-Both editions are open source under MPL 2.0. The KétPlus mobile apps and the
+The editions were named FaifoCode and FaifoCode Pro; the applications now show the FaifoCode
+names. The repository, bundle identifiers, executables, the daemon and settings keep the
+ketplus names.
+
+Both editions are open source under MPL 2.0. The FaifoCode mobile apps and the
 hosted relay, gateway and account services are separate proprietary products.
 
 <p align="center">
-  <img src="docs/images/ketplus-pro-team.png" alt="A team page in KétPlus Pro: the decisions waiting for the user, the tasks with their owners, lanes and states, and the sidebar tree of repositories, teams and conversations" width="900">
+  <img src="docs/images/ketplus-pro-team.png" alt="A team page in FaifoCode Pro: the decisions waiting for the user, the tasks with their owners, lanes and states, and the sidebar tree of repositories, teams and conversations" width="900">
 </p>
 
-A team in KétPlus Pro: a leader plans the tasks, developers work on them and a
+A team in FaifoCode Pro: a leader plans the tasks, developers work on them and a
 reviewer checks each one, while decisions wait for the user. The picture is the
 design mock in [`mockups/qt`](mockups/qt/README.md) with fixture data.
 
@@ -59,11 +63,11 @@ export QT_ROOT="$(brew --prefix qt)"
 ## Build and test
 
 ```sh
-cmake --preset dev            # KétPlus Pro (macOS)
+cmake --preset dev            # FaifoCode Pro (macOS)
 cmake --build --preset dev
 ctest --preset dev
 
-cmake --preset lite-dev       # KétPlus, the editor alone (every platform)
+cmake --preset lite-dev       # FaifoCode, the editor alone (every platform)
 cmake --build --preset lite-dev
 ctest --preset lite-dev
 ```
@@ -90,13 +94,13 @@ build\\dev\\KetPlus.exe          # Windows
 ```
 
 Mermaid blocks in Markdown preview and assistant chat messages are optional. To enable them, install the
-official Mermaid CLI and restart KetPlus (or edit the document again):
+official Mermaid CLI and restart FaifoCode (or edit the document again):
 
 ```sh
 npm install -g @mermaid-js/mermaid-cli
 ```
 
-KetPlus also checks `KETPLUS_MMDC` when a custom `mmdc` executable path is needed.
+FaifoCode also checks `KETPLUS_MMDC` when a custom `mmdc` executable path is needed.
 Chat renders completed Mermaid fences asynchronously using the same cached
 renderer, retaining SVG output so large diagrams stay sharp while zooming.
 Click a diagram to open the zoom/pan viewer. Incomplete fences and
@@ -219,10 +223,10 @@ Performance baselines and the repeatable Release-mode benchmark suite live in
 
 ```text
 core/               editor, workspace, Git, terminal, preview (both editions; Lite app)
-apps/desktop/       KétPlus Pro desktop shell and executable
+apps/desktop/       FaifoCode Pro desktop shell and executable
 apps/daemon/        local and headless Linux daemon, ketplusctl
 apps/browser/       bundled browser runtime for agent tools
-apps/computer/      KetPlus Computer, the macOS computer-use helper app (Swift)
+apps/computer/      FaifoComputer, the macOS computer-use helper app (Swift)
 modules/ai/         Agent Workspace and provider transports
 modules/atlas/      Atlas integration and code index
 modules/remote/     daemon client and relay (Control v2) client
@@ -238,11 +242,11 @@ read [SECURITY.md](SECURITY.md) before sharing any details.
 
 ## License
 
-KetPlus is licensed under the [Mozilla Public License 2.0](LICENSE).
+FaifoCode is licensed under the [Mozilla Public License 2.0](LICENSE).
 Third-party components retain their respective licenses, and the Porto Faifo fonts
 are fetched from their official release at build time under their own license. See
 [docs/licensing.md](docs/licensing.md) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-The ketPlus and ketPlus Pro names, the ketPlus mark and its lockups are trademarks,
+The FaifoCode, FaifoCode Pro, FaifoCode and FaifoCode Pro names, the mark and its lockups are trademarks,
 all rights reserved; the MPL grants no licence to them. See [TRADEMARKS.md](TRADEMARKS.md).

@@ -64,8 +64,8 @@ Each edition keeps its own version:
 
 | Edition | Version source | Tag |
 | --- | --- | --- |
-| KétPlus (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
-| KétPlus Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
+| FaifoCode (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
+| FaifoCode Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
 
 Tags up to `cm-v0.3.6` are KetPlus CM releases from before the merge (ADR 0029)
 and stay as they are. To release:
@@ -80,7 +80,7 @@ and stay as they are. To release:
 ```sh
 git switch main
 git merge --ff-only develop
-git tag -a pro-v0.1.52 -m "KétPlus Pro 0.1.52"
+git tag -a pro-v0.1.52 -m "FaifoCode Pro 0.1.52"
 git push origin main pro-v0.1.52
 git switch develop
 ```

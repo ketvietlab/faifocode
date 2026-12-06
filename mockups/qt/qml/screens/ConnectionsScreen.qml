@@ -7,7 +7,7 @@ import KetPlusMock
 import KetPlusMock.Native
 
 // Connections: this Mac, paired phones and trusted Linux machines (over SSH or through the
-// ketPlus Relay, ADR 0118), and the account. Pairing and trust are
+// FaifoCode Relay, ADR 0118), and the account. Pairing and trust are
 // deterministic prototype states. Signed
 // out, it introduces connecting (parts/ConnectionsIntro) and opens the app's browser
 // sign-in dialog.
@@ -426,7 +426,7 @@ Item {
                 visible: !screen.devicesOnly
                 spacing: screen.px(8)
                 FaifoIcon { name: "shield"; box: screen.px(13); color: FaifoTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: "Linux machines connect over your SSH access (free) or through the ketPlus Relay (Pro). Verify the host fingerprint or pairing code before trusting one."; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
+                Text { text: "Linux machines connect over your SSH access (free) or through the FaifoCode Relay (Pro). Verify the host fingerprint or pairing code before trusting one."; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
             }
 
             Item {
@@ -467,7 +467,7 @@ Item {
     FaifoMenu {
         id: addMenu
         FaifoMenuItem { text: "Pair a phone or tablet"; description: "Scan a code with the KetPlus App"; iconName: "smartphone"; onTriggered: pairDialog.open() }
-        FaifoMenuItem { text: "Connect a Linux machine"; description: "Over SSH or the ketPlus Relay"; iconName: "terminal"; onTriggered: linuxDialog.open() }
+        FaifoMenuItem { text: "Connect a Linux machine"; description: "Over SSH or the FaifoCode Relay"; iconName: "terminal"; onTriggered: linuxDialog.open() }
     }
 
     // The app's pairing: scan the code, then compare the confirmation code on both screens
@@ -601,13 +601,13 @@ Item {
     }
 
     // The app's "Connect a Linux machine": SSH (free) with the user's own keys and a
-    // first-use host key, or the ketPlus Relay (Pro) pairing link from ketplusctl. No password.
+    // first-use host key, or the FaifoCode Relay (Pro) pairing link from ketplusctl. No password.
     FaifoDialog {
         id: linuxDialog
         title: "Connect a Linux machine"
         onOpened: { screen.linuxLinkChecked = false; screen.linuxHostKeyShown = false; screen.linuxMode = 0; identityMatch.checked = false }
         FaifoSegmentedControl {
-            options: ["SSH (free)", "ketPlus Relay (Pro)"]
+            options: ["SSH (free)", "FaifoCode Relay (Pro)"]
             currentIndex: screen.linuxMode
             onActivated: index => screen.linuxMode = index
         }
@@ -616,7 +616,7 @@ Item {
             // The dialog body is a ColumnLayout: a width binding would let the row overflow.
             Layout.fillWidth: true
             label: "Host"
-            help: "A host from ~/.ssh/config or user@host[:port]. ketPlus uses your SSH keys, agent and known_hosts and never asks for a password."
+            help: "A host from ~/.ssh/config or user@host[:port]. FaifoCode uses your SSH keys, agent and known_hosts and never asks for a password."
             FaifoTextField { width: parent.width; enabled: !screen.linuxHostKeyShown; placeholderText: "build-node-02 or user@host:22" }
         }
         Rectangle {
@@ -705,7 +705,7 @@ Item {
             Text { text: "Route"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
             Text {
                 Layout.fillWidth: true
-                text: screen.detailsMachine && screen.detailsMachine.via === "SSH" ? "SSH, with your SSH keys and known_hosts" : "ketPlus Relay, end-to-end encrypted"
+                text: screen.detailsMachine && screen.detailsMachine.via === "SSH" ? "SSH, with your SSH keys and known_hosts" : "FaifoCode Relay, end-to-end encrypted"
                 color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13)
             }
             Text { text: "State"; color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
@@ -737,7 +737,7 @@ Item {
         Text {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: "Continue in your browser to sign in with your KetSuite account. KetPlus never sees your password."
+            text: "Continue in your browser to sign in with your KetSuite account. FaifoCode never sees your password."
             color: FaifoTheme.t.textSecondary
             font.family: FaifoTheme.fontFamily
             font.pixelSize: FaifoTheme.px(FaifoTheme.t.textMd, FaifoTheme.zoom)

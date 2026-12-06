@@ -154,8 +154,9 @@ bool Session::convert(const QString& path, const QString& label, const QString& 
             if (it.key() != u"name" && it.key() != u"type" && it.key() != u"include" &&
                 it.key() != u"colors" && it.key() != u"tokenColors" &&
                 it.key() != u"semanticTokenColors" && it.key() != u"semanticHighlighting")
-                report(out, ImportDisposition::Skipped, layer.path + '/' + it.key(), {},
-                       QStringLiteral("Theme metadata/property has no supported KetPlus behavior"));
+                report(
+                    out, ImportDisposition::Skipped, layer.path + '/' + it.key(), {},
+                    QStringLiteral("Theme metadata/property has no supported FaifoCode behavior"));
         }
     }
     if (!semantic.isEmpty())

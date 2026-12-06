@@ -59,26 +59,26 @@ QString providerRequestDeclinedText(const QJsonObject& data) {
     if (data.value(QStringLiteral("reason")).toString() ==
         QStringLiteral("unsupported_elicitation"))
         return server.isEmpty()
-                   ? QStringLiteral("KetPlus declined an MCP request it cannot show yet.")
-                   : QStringLiteral("KetPlus declined a request from the %1 MCP server that it "
+                   ? QStringLiteral("FaifoCode declined an MCP request it cannot show yet.")
+                   : QStringLiteral("FaifoCode declined a request from the %1 MCP server that it "
                                     "cannot show yet.")
                          .arg(server);
     const QString method = data.value(QStringLiteral("method")).toString();
-    return QStringLiteral("KetPlus declined a Codex request it does not support yet (%1).")
+    return QStringLiteral("FaifoCode declined a Codex request it does not support yet (%1).")
         .arg(method.isEmpty() ? QStringLiteral("unknown") : method);
 }
 
 QString providerProtocolErrorText(const QJsonObject& data) {
     const QString method = data.value(QStringLiteral("method")).toString();
     if (const qint64 bytes = data.value(QStringLiteral("oversized_bytes")).toInteger(); bytes > 0)
-        return QStringLiteral("KetPlus skipped a %1 MiB Codex message (%2) that was too large to "
+        return QStringLiteral("FaifoCode skipped a %1 MiB Codex message (%2) that was too large to "
                               "read. Part of this turn may be missing.")
             .arg(bytes / (1024 * 1024))
             .arg(method.isEmpty() ? QStringLiteral("unknown") : method);
     QStringList missing;
     for (const auto& field : data.value(QStringLiteral("missing")).toArray())
         missing.append(field.toString());
-    return QStringLiteral("KetPlus skipped a Codex message it could not read (%1 without %2). "
+    return QStringLiteral("FaifoCode skipped a Codex message it could not read (%1 without %2). "
                           "Part of this turn may be missing.")
         .arg(method.isEmpty() ? QStringLiteral("unknown") : method,
              missing.isEmpty() ? QStringLiteral("a required field")
@@ -265,7 +265,7 @@ QString agentMessageStateText(const QJsonObject& data) {
     const auto taskId = data.value("task_id").toString();
     // Journal compatibility: earlier daemons wrote this kind. It reads as a plain ending now.
     if (kind == "background_task_attention")
-        return QStringLiteral("Background task %1 was ended by KetPlus.").arg(taskId);
+        return QStringLiteral("Background task %1 was ended by FaifoCode.").arg(taskId);
     if (kind == "background_wake_held") {
         if (data.value("reason") == "team_budget")
             return QStringLiteral("Background task %1's follow-up is on hold because the team "
@@ -298,7 +298,7 @@ QString agentMessageStateText(const QJsonObject& data) {
             return QStringLiteral(
                 "No review: only Claude, or Codex with Full access, can review turns.");
         if (reason == QStringLiteral("snapshot_failed"))
-            return QStringLiteral("No review: KetPlus could not read this turn's changes. The "
+            return QStringLiteral("No review: FaifoCode could not read this turn's changes. The "
                                   "next review includes them.");
         return QStringLiteral("The review request could not be sent.");
     }

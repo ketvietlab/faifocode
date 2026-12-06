@@ -168,7 +168,7 @@ QtObject {
     readonly property var efforts: ["Light", "Medium", "High", "Extra high", "Maximum"]
     readonly property var permissions: ["Workspace", "Read only", "Full access"]
 
-    // The composer's Mode menu, as KetPlus desktop lists it; keys 1–3 choose.
+    // The composer's Mode menu, as FaifoCode desktop lists it; keys 1–3 choose.
     readonly property var permissionModes: [
         { label: "Read only", icon: "lock", elevated: false,
           description: "Inspect files; stays in plan mode" },
@@ -286,7 +286,7 @@ QtObject {
         + "+        }\n"
         + "     }\n"
 
-    // The explorer (a conversation's Editor view, and the editor in KétPlus): the worktree's
+    // The explorer (a conversation's Editor view, and the editor in FaifoCode): the worktree's
     // folders and files in tree order. `path` is a file's folder; `status` its Git change.
     readonly property var explorer: [
         { name: "cinder-trail", folder: true, depth: 0, open: true, root: true },
@@ -962,7 +962,7 @@ to a local queue and are sent in order when the device reconnects. See
                       kindIcon: "terminal", current: true, status: FaifoTheme.TaskStatus.Stopping }],
             detail: { id: jobId, state: "Needs attention", tone: FaifoTheme.BadgeTone.Warning, command: jobCommand,
                 banner: { title: "Cleanup unverified",
-                          message: "The job stopped, but KetPlus could not verify that its processes ended. "
+                          message: "The job stopped, but FaifoCode could not verify that its processes ended. "
                                    + "Check for ctest and trail_picker_large, then acknowledge. Only you can do this." },
                 facts: [["Ended", "Root exit code 0 · cleanup remains unverified"],
                         ["Limits", "Still holds 1 of 4 slots until cleanup is acknowledged"],
@@ -1021,7 +1021,7 @@ to a local queue and are sent in order when the device reconnects. See
     readonly property string atlasSummary: atlasFlows.reduce((total, flow) => total + flow.nodes.length, 0)
                                            + " screens · " + atlasFlows.length + " flows"
 
-    // KetPlus Terminal sample output (mockups/terminal/demo/demo.sh): spans of [text, role],
+    // FaifoTerm sample output (mockups/terminal/demo/demo.sh): spans of [text, role],
     // where the role names a token colour; "" is text-main.
     readonly property var terminalLines: [
         [["$ ", "muted"], ["git status --short --branch", ""]],
@@ -1042,7 +1042,7 @@ to a local queue and are sent in order when the device reconnects. See
     // Settings → Providers when nothing needs the user. A provider with a setup state
     // (providerSetup) shows that state's badge, rows and guide instead.
     readonly property var providerStatus: [
-        { id: "codex", name: "Codex CLI", note: "Codex CLI 0.162.1 is newer than the newest version KetPlus has been tested with (0.154.0). It should work; some features may not.",
+        { id: "codex", name: "Codex CLI", note: "Codex CLI 0.162.1 is newer than the newest version FaifoCode has been tested with (0.154.0). It should work; some features may not.",
           badge: "Newer than tested", tone: "warning",
           rows: [["Version", "0.162.1"], ["Supported", "0.142.1 or newer · tested up to 0.154.0"],
                  ["Location", "~/.local/bin/codex"], ["Update with", "npm install -g @openai/codex@latest"]] },
@@ -1059,13 +1059,13 @@ to a local queue and are sent in order when the device reconnects. See
     // provider_unavailable, Claude's credential source ("none") and the provider's own text in
     // runtime.error (error, quoted as the provider wrote it). The commands are the daemon's
     // (CursorAdapter, the compatibility manifest) and the providers' documented ones. In the app,
-    // Type in Terminal types a command for the user to run with Return; KetPlus never runs it.
+    // Type in Terminal types a command for the user to run with Return; FaifoCode never runs it.
     // Codex and Cursor sign-ins stay with their CLIs; only the optional Anthropic API key is
-    // saved by KetPlus (Keychain, Settings → Providers). Here Type in Terminal only shows a toast.
+    // saved by FaifoCode (Keychain, Settings → Providers). Here Type in Terminal only shows a toast.
     //   limits: rows for the Context & limits popover while this state lasts.
     //   blocking: the provider cannot start a turn, so the guide sits above the composer;
     //   otherwise a turn ended with it and the guide closes that turn in the transcript.
-    //   source: who wrote `error` when it is not the provider (KetPlus's own messages).
+    //   source: who wrote `error` when it is not the provider (FaifoCode's own messages).
     //   summary: the reason as Settings → Providers says it, outside any turn.
     //   transient: about one model at one moment, so Settings does not flag the provider.
     //   topic: the failed conversation's title, when it is not "Speed up the cold start".
@@ -1074,7 +1074,7 @@ to a local queue and are sent in order when the device reconnects. See
         "cli-missing": {
             provider: "cursor", name: "Cursor", model: "Composer 2", blocking: true, tone: "danger",
             badge: "Not installed", title: "Cursor CLI isn't installed",
-            reason: "KetPlus runs Cursor through the Cursor CLI on this Mac and couldn't find it. The Cursor app alone is not enough.",
+            reason: "FaifoCode runs Cursor through the Cursor CLI on this Mac and couldn't find it. The Cursor app alone is not enough.",
             error: "Cursor CLI was not found.", source: "KetPlus",
             steps: [
                 { text: "Install the Cursor CLI in a terminal.", command: "curl https://cursor.com/install -fsS | bash" },
@@ -1082,14 +1082,14 @@ to a local queue and are sent in order when the device reconnects. See
                 { text: "Check again. Your message stays in the composer." }
             ],
             primary: "Check again", secondary: "Use Codex instead", secondaryAction: "switch:codex",
-            still: "Still not found. Run agent --version in a terminal: if it fails there too, the install didn't finish. If it works there, quit and reopen KetPlus so it sees the new location.",
+            still: "Still not found. Run agent --version in a terminal: if it fails there too, the install didn't finish. If it works there, quit and reopen FaifoCode so it sees the new location.",
             ready: "Cursor CLI 2026.9.18 is ready",
             rows: [["Supported", "2026.6.25 or newer · tested up to 2026.9.18"], ["Looked for", "agent and cursor-agent on PATH"]]
         },
         "cli-outdated": {
             provider: "codex", name: "Codex", model: "GPT-5.6 Luna", blocking: true, tone: "danger",
             badge: "Update needed", title: "Codex CLI 0.139.0 is too old",
-            reason: "KetPlus needs Codex CLI 0.142.1 or newer to talk to it. Updating keeps your Codex sign-in and settings.",
+            reason: "FaifoCode needs Codex CLI 0.142.1 or newer to talk to it. Updating keeps your Codex sign-in and settings.",
             steps: [
                 { text: "Update the Codex CLI in a terminal.", command: "npm install -g @openai/codex@latest" },
                 { text: "Installed it with Homebrew? Use this instead.", command: "brew upgrade codex" },
@@ -1102,7 +1102,7 @@ to a local queue and are sent in order when the device reconnects. See
         "signed-out": {
             provider: "codex", name: "Codex", model: "GPT-5.6 Luna", blocking: true, tone: "danger",
             badge: "Not signed in", title: "Codex CLI isn't signed in",
-            reason: "Codex is installed but has no account on this Mac. KetPlus uses the CLI's own sign-in and does not store Codex credentials.",
+            reason: "Codex is installed but has no account on this Mac. FaifoCode uses the CLI's own sign-in and does not store Codex credentials.",
             steps: [
                 { text: "Sign in in a terminal. A browser window opens for your ChatGPT account.", command: "codex login" },
                 { text: "Using an OpenAI API key instead? Pass it on standard input.", command: "printenv OPENAI_API_KEY | codex login --with-api-key" },
@@ -1115,7 +1115,7 @@ to a local queue and are sent in order when the device reconnects. See
         "claude-signed-out": {
             provider: "claude", name: "Claude", model: "Opus 5.5", blocking: true, tone: "danger",
             badge: "Not signed in", title: "Claude needs a sign-in",
-            reason: "Claude runs from the Agent SDK bundled with KetPlus. It can use your Claude subscription, signed in through Claude Code, or your own Anthropic API key.",
+            reason: "Claude runs from the Agent SDK bundled with FaifoCode. It can use your Claude subscription, signed in through Claude Code, or your own Anthropic API key.",
             steps: [
                 { text: "Subscription: install Claude Code if you don't have it.", command: "curl -fsSL https://claude.ai/install.sh | bash" },
                 { text: "Start it, type /login and finish in the browser.", command: "claude" },
@@ -1127,12 +1127,12 @@ to a local queue and are sent in order when the device reconnects. See
         },
         "sidecar-missing": {
             provider: "claude", name: "Claude", model: "Opus 5.5", blocking: true, tone: "danger",
-            badge: "Damaged install", title: "KetPlus can't find its Claude runtime",
-            reason: "The Claude Agent SDK that ships inside KetPlus is missing, often after an interrupted update. Your conversations are safe.",
+            badge: "Damaged install", title: "FaifoCode can't find its Claude runtime",
+            reason: "The Claude Agent SDK that ships inside FaifoCode is missing, often after an interrupted update. Your conversations are safe.",
             error: "Claude Agent SDK sidecar was not found.", source: "KetPlus",
             steps: [
-                { text: "Install the latest KetPlus over this copy from Settings › Updates, or download it again." },
-                { text: "Reopen KetPlus. Nothing else needs to change." }
+                { text: "Install the latest FaifoCode over this copy from Settings › Updates, or download it again." },
+                { text: "Reopen FaifoCode. Nothing else needs to change." }
             ],
             primary: "Check for updates", primaryAction: "settings/updates",
             secondary: "Use Codex instead", secondaryAction: "switch:codex",
@@ -1147,7 +1147,7 @@ to a local queue and are sent in order when the device reconnects. See
             error: "Failed to authenticate: OAuth session expired and could not be refreshed",
             steps: [
                 { text: "Sign in again: start Claude Code in a terminal, type /login and finish in the browser.", command: "claude" },
-                { text: "Retry. KetPlus sends your last message again.", turn: true }
+                { text: "Retry. FaifoCode sends your last message again.", turn: true }
             ],
             primary: "Retry", secondary: "Use an API key", secondaryAction: "settings/providers",
             prompt: "Find what makes the first window take four seconds on a cold start.",
@@ -1156,7 +1156,7 @@ to a local queue and are sent in order when the device reconnects. See
         "key-rejected": {
             provider: "claude", name: "Claude", model: "Opus 5.5", blocking: false, tone: "danger",
             badge: "Key rejected", title: "Anthropic rejected your API key",
-            reason: "KetPlus is set to use your Anthropic API key, and Anthropic refused it. The key may have been revoked, or its organization disabled.",
+            reason: "FaifoCode is set to use your Anthropic API key, and Anthropic refused it. The key may have been revoked, or its organization disabled.",
             summary: "Anthropic refuses the saved API key, so Claude turns fail. The key may have been revoked, or its organization disabled.",
             error: "Anthropic rejected this API key.", source: "KetPlus",
             steps: [

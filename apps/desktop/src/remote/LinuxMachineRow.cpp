@@ -28,10 +28,10 @@ bool hostAway(const LinuxMachine& machine) {
     return LinuxMachineModel::hostAway(machine, QDateTime::currentDateTimeUtc());
 }
 
-// What the route cannot do right now, for the row and Details: the Relay without ketPlus Pro.
+// What the route cannot do right now, for the row and Details: the Relay without FaifoCode Pro.
 QString unavailableText(const LinuxMachine& machine) {
     return machine.connectable ? QString()
-                               : tr("The ketPlus Relay is part of ketPlus Pro. Upgrade your "
+                               : tr("The FaifoCode Relay is part of FaifoCode Pro. Upgrade your "
                                     "KetSuite account to use this route; SSH stays free.");
 }
 
@@ -277,7 +277,7 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
     auto* route = value("linuxDetailsRoute");
     route->setText(machine.route == LinuxMachine::Route::Ssh
                        ? tr("SSH, with your SSH keys and known_hosts")
-                       : tr("ketPlus Relay, end-to-end encrypted"));
+                       : tr("FaifoCode Relay, end-to-end encrypted"));
     form->addRow(tr("Route"), route);
     auto* state = value("linuxDetailsState");
     form->addRow(tr("State"), state);
@@ -332,7 +332,7 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
     faifo::Button* trust = nullptr;
     // Nothing would carry out these before the backends are attached.
     if (model->backendsAttached()) {
-        // Only an SSH machine is ketPlus's own to remove; a Relay pairing is ended on the host.
+        // Only an SSH machine is FaifoCode's own to remove; a Relay pairing is ended on the host.
         if (machine.route == LinuxMachine::Route::Ssh || !machine.sshTarget.isEmpty()) {
             auto* remove = dialog->addButton(tr("Remove"), faifo::ButtonVariant::Ghost);
             remove->setObjectName(QStringLiteral("linuxDetailsRemove"));

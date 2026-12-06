@@ -805,7 +805,7 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
                 "an explicit Markdown link to each resulting `<slug>.ketatlas/atlas.json`. Do not "
                 "ask "
                 "the user to choose filenames or implementation details when a safe, reasonable "
-                "choice can be inferred. When KetPlus lists the ket-atlas default skill, follow "
+                "choice can be inferred. When FaifoCode lists the ket-atlas default skill, follow "
                 "it.%1\nUser request:\n%2")
                 .arg(preferredContext, value);
     }

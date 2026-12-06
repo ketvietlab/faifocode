@@ -83,7 +83,7 @@ SshPage makeSshPage(QWidget* parent) {
     ssh.host->setPlaceholderText(QStringLiteral("build-node-02 or user@host:22"));
     auto* row =
         new faifo::FieldRow(tr("Host"), ssh.host,
-                            tr("A host from ~/.ssh/config or user@host[:port]. ketPlus uses "
+                            tr("A host from ~/.ssh/config or user@host[:port]. FaifoCode uses "
                                "your SSH keys, agent and known_hosts and never asks for a "
                                "password."),
                             ssh.page);
@@ -194,7 +194,8 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(QMargins());
     layout->setSpacing(16);
-    auto* modes = new faifo::SegmentedControl({tr("SSH (free)"), tr("ketPlus Relay (Pro)")}, body);
+    auto* modes =
+        new faifo::SegmentedControl({tr("SSH (free)"), tr("FaifoCode Relay (Pro)")}, body);
     modes->setObjectName(QStringLiteral("linuxConnectMode"));
     layout->addWidget(modes, 0, Qt::AlignLeft);
     // Without an attached SSH backend nothing would answer Connect, so only the Relay is offered.
@@ -228,11 +229,11 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
         const bool entitled = signedIn && modelGuard && modelGuard->relayEntitled();
         relay.gate->setVisible(!entitled);
         relay.gate->setText(
-            signedIn ? tr("Pairing through the ketPlus Relay is part of ketPlus Pro. Use SSH, "
-                          "or upgrade your KetSuite account to ketPlus Pro to pair through the "
+            signedIn ? tr("Pairing through the FaifoCode Relay is part of FaifoCode Pro. Use SSH, "
+                          "or upgrade your KetSuite account to FaifoCode Pro to pair through the "
                           "Relay.")
                      : tr("Sign in with the KetSuite account the Linux daemon uses to pair "
-                          "through the ketPlus Relay."));
+                          "through the FaifoCode Relay."));
         relay.signIn->setVisible(!signedIn);
         relay.pairing->setVisible(entitled);
         check->setEnabled(entitled);
@@ -367,7 +368,7 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
         }
         resetSsh();
         showFeedback(ssh.feedback,
-                     tr("Host key rejected. ketPlus did not connect to %1.").arg(host), true);
+                     tr("Host key rejected. FaifoCode did not connect to %1.").arg(host), true);
     };
     QObject::connect(ssh.accept, &QAbstractButton::clicked, dialog, [decide] { decide(true); });
     QObject::connect(ssh.reject, &QAbstractButton::clicked, dialog, [decide] { decide(false); });
@@ -415,7 +416,7 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
                 {QStringLiteral("keyVersion"), query.queryItemValue(QStringLiteral("kv")).toInt()},
                 {QStringLiteral("fingerprint"), query.queryItemValue(QStringLiteral("fp"))}};
             clientGuard->claimPairing(
-                ticket, secret, QStringLiteral("KetPlus Desktop"), host,
+                ticket, secret, QStringLiteral("FaifoCode Desktop"), host,
                 [relay, check, ticketId, ticket, dialogGuard](const QJsonValue& value,
                                                               const QString& error) {
                     if (!dialogGuard)

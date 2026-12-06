@@ -17,8 +17,8 @@ bool LocalJournal::acceptsFormat() {
     }
     openedFormat_ = query.value(0).toInt();
     if (const int version = openedFormat_; !journal_format::supported(version)) {
-        setError(QStringLiteral("This journal was written by a newer KetPlus (journal format %1; "
-                                "this version opens up to %2). Update KetPlus.")
+        setError(QStringLiteral("This journal was written by a newer FaifoCode (journal format %1; "
+                                "this version opens up to %2). Update FaifoCode.")
                      .arg(version)
                      .arg(journal_format::current));
         return false;

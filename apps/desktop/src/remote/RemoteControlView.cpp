@@ -470,7 +470,7 @@ QWidget* RemoteControlView::createSignInPage() {
     // Rich text for the mock's 1.4 line height, which a style sheet cannot set on a label.
     auto* description =
         label(QStringLiteral("<p style=\"line-height:140%\">Continue in your browser to sign in "
-                             "with your KetSuite account. KetPlus never sees your password.</p>"),
+                             "with your KetSuite account. FaifoCode never sees your password.</p>"),
               "description");
     description->setTextFormat(Qt::RichText);
     description->setObjectName(QStringLiteral("remoteSignInDescription"));
@@ -533,8 +533,8 @@ QWidget* RemoteControlView::createControlPage() {
         phone->setEnabled(!offline_ && !requestInFlight_);
         auto* linux = menu.addAction(tr("Connect a Linux machine"));
         linux->setToolTip(linuxMachines_ && linuxMachines_->model()->backendsAttached()
-                              ? tr("Over SSH or the ketPlus Relay")
-                              : tr("Through the ketPlus Relay"));
+                              ? tr("Over SSH or the FaifoCode Relay")
+                              : tr("Through the FaifoCode Relay"));
         const auto* chosen = menu.exec(pairButton_->mapToGlobal(QPoint(0, pairButton_->height())));
         if (chosen == phone)
             createPairing();
@@ -1090,8 +1090,8 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
         // Enrollments from before ADR 0109 have no name until the next sign-in.
         accountName_->setText(name.isEmpty() ? QStringLiteral("Signed in") : name);
         accountMeta_->setText(!username.isEmpty() && username != name
-                                  ? QStringLiteral("%1 · ketPlus Pro").arg(username)
-                                  : QStringLiteral("ketPlus Pro"));
+                                  ? QStringLiteral("%1 · FaifoCode Pro").arg(username)
+                                  : QStringLiteral("FaifoCode Pro"));
         accountAvatar_->setName(name);
         accountAvatar_->setVisible(!name.isEmpty());
         emit accountChanged(configured_ ? name : QString());
@@ -1177,9 +1177,9 @@ void RemoteControlView::renderDevices(const QJsonArray& devices) {
     QHash<QString, QString> names;
     for (const QJsonValue& value : devices) {
         const QJsonObject device = value.toObject();
-        names.insert(
-            device.value(QStringLiteral("id")).toString(),
-            device.value(QStringLiteral("displayName")).toString(QStringLiteral("KetPlus Remote")));
+        names.insert(device.value(QStringLiteral("id")).toString(),
+                     device.value(QStringLiteral("displayName"))
+                         .toString(QStringLiteral("FaifoCode Remote")));
     }
     activity_->setDeviceNames(names);
     if (devices.isEmpty()) {
@@ -1208,8 +1208,8 @@ void RemoteControlView::renderDevices(const QJsonArray& devices) {
         auto* copy = new QVBoxLayout;
         chrome_geometry::spacing(copy, 6);
         copy->addStretch(1);
-        const QString name =
-            device.value(QStringLiteral("displayName")).toString(QStringLiteral("KetPlus Remote"));
+        const QString name = device.value(QStringLiteral("displayName"))
+                                 .toString(QStringLiteral("FaifoCode Remote"));
         copy->addWidget(label(name, "deviceName"));
         const QString platform = device.value(QStringLiteral("platform")).toString().toUpper();
         copy->addWidget(label(platform.isEmpty()
@@ -1437,7 +1437,7 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
     } else if (state == QStringLiteral("approved")) {
         pairingDialogTitle_->setText(QStringLiteral("Device connected"));
         pairingState_->setText(QStringLiteral("Your phone is ready"));
-        pairingHelp_->setText(QStringLiteral("You can now use this device to access KetPlus."));
+        pairingHelp_->setText(QStringLiteral("You can now use this device to access FaifoCode."));
         pairingScanSection_->hide();
         qrCode_->hide();
         pairingTimer_->hide();

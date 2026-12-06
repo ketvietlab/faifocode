@@ -273,7 +273,7 @@ set_source_files_properties(
     src/agent/mermaid-pending.svg
     PROPERTIES QT_RESOURCE_ALIAS "mermaid-pending.svg"
 )
-# The approved ketPlus mark (assets/brand, from mockups/qt): BrandLockup.qml, the welcome and
+# The approved FaifoCode mark (assets/brand, from mockups/qt): BrandLockup.qml, the welcome and
 # the Settings appearance preview load it under :/agent/icons.
 foreach(variant "" "-64" "-128")
     set_source_files_properties(

@@ -226,7 +226,7 @@ void TerminalWindow::createMenus() {
         [this] { closeTab(tabs_->currentIndex()); });
     add(fileMenu, QStringLiteral("Close Window"), QKeySequence(QStringLiteral("Ctrl+Shift+W")),
         [this] { close(); });
-    QAction* quitAction = add(fileMenu, QStringLiteral("Quit KétPlus Terminal"), QKeySequence::Quit,
+    QAction* quitAction = add(fileMenu, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
                               [] { QApplication::closeAllWindows(); });
     quitAction->setMenuRole(QAction::QuitRole);
 
@@ -319,12 +319,12 @@ void TerminalWindow::createMenus() {
     }
 
     QMenu* helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
-    QAction* aboutAction = helpMenu->addAction(QStringLiteral("About KétPlus Terminal"));
+    QAction* aboutAction = helpMenu->addAction(QStringLiteral("About FaifoTerm"));
     aboutAction->setMenuRole(QAction::AboutRole);
     connect(aboutAction, &QAction::triggered, this, [this] {
         message_dialog::information(
-            this, QStringLiteral("About KétPlus Terminal"),
-            QStringLiteral("KétPlus Terminal %1\n\nA lightweight native terminal for macOS.\n\n"
+            this, QStringLiteral("About FaifoTerm"),
+            QStringLiteral("FaifoTerm %1\n\nA lightweight native terminal for macOS.\n\n"
                            "Icons: Porto Faifo Symbols, SIL Open Font License 1.1.")
                 .arg(QCoreApplication::applicationVersion()));
     });
@@ -412,9 +412,8 @@ void TerminalWindow::showStatus(const QString& message) {
 
 void TerminalWindow::updateWindowTitle() {
     const TerminalTab* tab = currentTab();
-    const QString title = tab == nullptr
-                              ? QStringLiteral("KétPlus Terminal")
-                              : QStringLiteral("%1 — KétPlus Terminal").arg(tab->title());
+    const QString title = tab == nullptr ? QStringLiteral("FaifoTerm")
+                                         : QStringLiteral("%1 — FaifoTerm").arg(tab->title());
     setWindowTitle(title);
 }
 

@@ -38,13 +38,13 @@ Flickable {
             width: FaifoTheme.px(44, FaifoTheme.zoom)
             height: width
             sourceSize: Qt.size(width * 2, height * 2)
-            // The approved ketPlus mark, as on the mock's welcome.
+            // The approved FaifoCode mark, as on the mock's welcome.
             objectName: "agentEmptyStateMark"
             source: "qrc:/agent/icons/ketplus-mark-128.png"
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
-            Accessible.name: "ketPlus Pro"
+            Accessible.name: "FaifoCode Pro"
         }
         Text {
             objectName: "agentEmptyStateTitle"

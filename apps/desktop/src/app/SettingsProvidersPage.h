@@ -12,7 +12,7 @@ class QVBoxLayout;
 
 namespace ketplus {
 
-// Settings → Providers: the agent CLI versions the daemon found and whether KetPlus supports
+// Settings → Providers: the agent CLI versions the daemon found and whether FaifoCode supports
 // them (ADR 0015). Read-only; the daemon owns detection and the supported ranges.
 class SettingsProvidersPage final : public QWidget {
     Q_OBJECT

@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Faifo
 import KetPlusMock
 
-// The terminal below the editor, drawn like the KetPlus Terminal mock (mockups/terminal): tabs
+// The terminal below the editor, drawn like the FaifoTerm mock (mockups/terminal): tabs
 // with New tab, Find, Clear scrollback, Restart and Hide beside them, then the grid in KÉT
 // Sans Mono 14 px on 22 px lines over page-bg. Output is fixture data; nothing runs.
 Rectangle {

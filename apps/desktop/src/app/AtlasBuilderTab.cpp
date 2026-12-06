@@ -213,7 +213,7 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
     guidance_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     contentLayout->addWidget(guidance_);
 
-    samplePrompt_ = new QLabel(tr("<b>Try:</b> “Design onboarding for KetPlus Desktop using Két "
+    samplePrompt_ = new QLabel(tr("<b>Try:</b> “Design onboarding for FaifoCode Desktop using Két "
                                   "Design System.”"),
                                placeholderContent_);
     samplePrompt_->setObjectName(QStringLiteral("atlasBuilderSamplePrompt"));

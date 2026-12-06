@@ -315,7 +315,7 @@ QWidget* SettingsWorkspace::createTypography(const QString& interfaceFont) {
     font->addItem(interfaceFont);
     font->setAccessibleName(tr("Interface font"));
     addTypographyRow(0, tr("Interface font"),
-                     tr("KetPlus uses %1 throughout the interface.").arg(interfaceFont), font);
+                     tr("FaifoCode uses %1 throughout the interface.").arg(interfaceFont), font);
     // The text before the zoom; Appearance's Interface zoom scales it with the chrome.
     if (interfaceSize != nullptr)
         addTypographyRow(1, tr("Interface font size"), {}, interfaceSize);

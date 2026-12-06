@@ -37,7 +37,7 @@ QVariantList AgentWorkspaceView::reviewerCandidates() const {
         conversation.insert("enabled", enabled);
         if (codex)
             conversation.insert("reason",
-                                enabled ? QStringLiteral("Reviews with Full access; KetPlus "
+                                enabled ? QStringLiteral("Reviews with Full access; FaifoCode "
                                                          "checks the branch after each review.")
                                         : QStringLiteral("Codex can review only with Full "
                                                          "access."));

@@ -60,7 +60,7 @@ void SchemeLibraryPanel::duplicateSelected() {
 void SchemeLibraryPanel::exportSelected() {
     QFileDialog chooser(this, tr("Export color scheme"));
     chooser.setAcceptMode(QFileDialog::AcceptSave);
-    chooser.setNameFilter(tr("KetPlus color scheme (*.ketscheme.json)"));
+    chooser.setNameFilter(tr("FaifoCode color scheme (*.ketscheme.json)"));
     chooser.setDefaultSuffix(QStringLiteral("ketscheme.json"));
     chooser.selectFile(QStringLiteral("scheme.ketscheme.json"));
     if (chooser.exec() != QDialog::Accepted || chooser.selectedFiles().isEmpty())
@@ -84,9 +84,10 @@ void SchemeLibraryPanel::deleteSelected() {
     }
     auto* dialog = new faifo::Dialog(tr("Delete color scheme?"), this);
     connect(this, &QObject::destroyed, dialog, &faifo::Dialog::reject);
-    auto* description = new QLabel(tr("Delete “%1” from your library? This cannot be undone. "
-                                      "If it is in use, KetPlus will return to a built-in scheme.")
-                                       .arg(original.scheme.name));
+    auto* description =
+        new QLabel(tr("Delete “%1” from your library? This cannot be undone. "
+                      "If it is in use, FaifoCode will return to a built-in scheme.")
+                       .arg(original.scheme.name));
     description->setTextFormat(Qt::PlainText);
     description->setWordWrap(true);
     dialog->setBody(description);

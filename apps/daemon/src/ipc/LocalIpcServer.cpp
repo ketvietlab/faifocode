@@ -73,7 +73,7 @@ bool LocalIpcServer::listen() {
     }
     lock_ = std::make_unique<QLockFile>(lockPathFor(serverName_));
     if (!lock_->tryLock()) {
-        error_ = QStringLiteral("Another KetPlus Daemon owns the local endpoint.");
+        error_ = QStringLiteral("Another FaifoCode Daemon owns the local endpoint.");
         lock_.reset();
         return false;
     }

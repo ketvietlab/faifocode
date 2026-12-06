@@ -30,7 +30,7 @@ QString token(QStringView name, faifo::Theme theme) {
     return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
 }
 
-// The roles TerminalView reads, taken from Két Design System tokens instead of the KetPlus
+// The roles TerminalView reads, taken from Két Design System tokens instead of the FaifoCode
 // palette: the grid on the page background, the cursor in the accent, matches in warning.
 ketplus::ThemePalette terminalPalette(faifo::Theme theme) {
     ketplus::ThemePalette palette;
@@ -162,7 +162,7 @@ void TerminalMockWindow::createMenus() {
         [this] { closeTab(tabs_->currentIndex()); });
     add(file, QStringLiteral("Close Window"), QKeySequence(QStringLiteral("Ctrl+Shift+W")),
         [this] { close(); });
-    QAction* quit = add(file, QStringLiteral("Quit KetPlus Terminal"), QKeySequence::Quit,
+    QAction* quit = add(file, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
                         [] { QApplication::closeAllWindows(); });
     quit->setMenuRole(QAction::QuitRole);
 
@@ -224,14 +224,13 @@ void TerminalMockWindow::createMenus() {
     }
 
     QMenu* help = menuBar()->addMenu(QStringLiteral("&Help"));
-    QAction* about = help->addAction(QStringLiteral("About KetPlus Terminal"));
+    QAction* about = help->addAction(QStringLiteral("About FaifoTerm"));
     about->setMenuRole(QAction::AboutRole);
     connect(about, &QAction::triggered, this, [this] {
         QMessageBox box(this);
-        box.setWindowTitle(QStringLiteral("About KetPlus Terminal"));
+        box.setWindowTitle(QStringLiteral("About FaifoTerm"));
         box.setIconPixmap(windowIcon().pixmap(64, 64));
-        box.setText(
-            QStringLiteral("KetPlus Terminal %1").arg(QCoreApplication::applicationVersion()));
+        box.setText(QStringLiteral("FaifoTerm %1").arg(QCoreApplication::applicationVersion()));
         box.setInformativeText(QStringLiteral("A lightweight native terminal for macOS."));
         box.exec();
     });
@@ -305,6 +304,6 @@ void TerminalMockWindow::showStatus(const QString& message) {
 
 void TerminalMockWindow::updateWindowTitle() {
     const ketplus::TerminalTab* tab = currentTab();
-    setWindowTitle(tab ? QStringLiteral("%1 — KetPlus Terminal").arg(tab->title())
-                       : QStringLiteral("KetPlus Terminal"));
+    setWindowTitle(tab ? QStringLiteral("%1 — FaifoTerm").arg(tab->title())
+                       : QStringLiteral("FaifoTerm"));
 }

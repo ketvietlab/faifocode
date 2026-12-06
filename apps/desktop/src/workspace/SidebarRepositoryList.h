@@ -67,7 +67,7 @@ struct SidebarRepository final {
 // activity and the active selection never change the order of repository groups.
 void sortSidebarRepositories(QVector<SidebarRepository>& repositories);
 
-// The repository list of ketPlus Pro is the tree of the Qt mock (mockups/qt, "Sidebar tree"):
+// The repository list of FaifoCode Pro is the tree of the Qt mock (mockups/qt, "Sidebar tree"):
 // a repository is the root, its teams are branches under it, "Conversations (n)" labels the
 // conversations of no team where the repository has teams, and every conversation is one line.
 // The parts are faifo-qt's sidebar tree (FaifoSidebarTree.h); they share the columns of their

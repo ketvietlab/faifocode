@@ -96,7 +96,7 @@ class DesktopZoomTest final : public QObject {
                           "Nội dung dài tự xuống dòng trong hội thoại. Số tiền: 1.234.567 ₫.\n\n"
                           "- Small giữ giao diện gọn.\n- Medium giữ tỷ lệ thiết kế.\n"
                           "- Large tăng kích thước điều khiển và khoảng cách."},
-                         {"meta", "KetPlus Agent"}}});
+                         {"meta", "FaifoCode Agent"}}});
         layout->addWidget(bar);
         layout->addWidget(agent, 1);
         surface.resize(1180, 760);
@@ -133,7 +133,7 @@ class DesktopZoomTest final : public QObject {
                     toggle->mapTo(bar, QPoint(toggle->width(), 0)).x() + px(8));
             QTRY_COMPARE(header->height(), px(44));
             QTRY_COMPARE(footer->height(), px(28));
-            // The approved ketPlus Pro lockup at the mock sidebar's 17 px wordmark.
+            // The approved FaifoCode Pro lockup at the mock sidebar's 17 px wordmark.
             auto* lockup = bar->findChild<BrandLockup*>("productBrandLockup");
             QVERIFY(lockup);
             QCOMPARE(lockup->edition(), BrandLockup::Edition::Pro);

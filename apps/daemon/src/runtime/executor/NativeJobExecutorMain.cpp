@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
     // own, so only the deployed executor shows whether it can open its output spool.
     if (arguments.size() == 2 && arguments[1] == "--check-runtime") {
         if (!QSqlDatabase::isDriverAvailable(QStringLiteral("QSQLITE"))) {
-            QTextStream(stderr) << "KetPlus job executor runtime check failed: QSQLITE is "
+            QTextStream(stderr) << "FaifoCode job executor runtime check failed: QSQLITE is "
                                    "unavailable.\n";
             return 1;
         }

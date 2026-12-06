@@ -90,15 +90,15 @@ bool parseTheme(Source& source, const QByteArray& bytes, const QString& path,
                  QStringLiteral("UI dark declaration overrides inferred editor kind"));
         setKind(output.scheme, dark);
         item(output.report, ImportDisposition::Mapped, path + QStringLiteral("/dark"),
-             QStringLiteral("kind"), QStringLiteral("Explicit UI theme kind selects KetPlus base"));
+             QStringLiteral("kind"),
+             QStringLiteral("Explicit UI theme kind selects FaifoCode base"));
     } else
         item(output.report, ImportDisposition::Approximated, path + QStringLiteral("/dark"),
              QStringLiteral("kind"),
-             QStringLiteral("Missing dark flag; editor inference or KetPlus light base used"));
-    item(
-        output.report, ImportDisposition::Approximated, path, QStringLiteral("extends"),
-        QStringLiteral(
-            "IDE UI base definitions are unavailable; KetPlus built-in base supplies unmapped UI"));
+             QStringLiteral("Missing dark flag; editor inference or FaifoCode light base used"));
+    item(output.report, ImportDisposition::Approximated, path, QStringLiteral("extends"),
+         QStringLiteral("IDE UI base definitions are unavailable; FaifoCode built-in base supplies "
+                        "unmapped UI"));
     const auto palette = object.value(QStringLiteral("colors")).toObject();
     QSet<QString> usedColors;
     std::function<std::optional<QColor>(const QString&, QSet<QString>, int)> resolveColor =
@@ -137,7 +137,7 @@ bool parseTheme(Source& source, const QByteArray& bytes, const QString& path,
                 }
             if (target.isEmpty()) {
                 item(output.report, ImportDisposition::Skipped, sourcePath, {},
-                     QStringLiteral("No corresponding KetPlus component; "
+                     QStringLiteral("No corresponding FaifoCode component; "
                                     "wildcard/platform/geometry/font rules are not applied"));
                 continue;
             }
@@ -151,19 +151,20 @@ bool parseTheme(Source& source, const QByteArray& bytes, const QString& path,
             }
             setColor(output.scheme, target, *parsed);
             item(output.report, ImportDisposition::Approximated, sourcePath, target,
-                 QStringLiteral("JetBrains component color mapped to nearest KetPlus component; UI "
-                                "engines differ"));
+                 QStringLiteral(
+                     "JetBrains component color mapped to nearest FaifoCode component; UI "
+                     "engines differ"));
         }
     };
     mapUi(object.value(QStringLiteral("ui")).toObject(), {});
     for (auto it = palette.begin(); it != palette.end(); ++it)
-        item(
-            output.report,
-            usedColors.contains(it.key()) ? ImportDisposition::Mapped : ImportDisposition::Skipped,
-            path + QStringLiteral("/colors/") + it.key(), {},
-            usedColors.contains(it.key())
-                ? QStringLiteral("Named color resolved by a mapped UI key")
-                : QStringLiteral("Unused or unresolved palette entry has no direct KetPlus token"));
+        item(output.report,
+             usedColors.contains(it.key()) ? ImportDisposition::Mapped : ImportDisposition::Skipped,
+             path + QStringLiteral("/colors/") + it.key(), {},
+             usedColors.contains(it.key())
+                 ? QStringLiteral("Named color resolved by a mapped UI key")
+                 : QStringLiteral(
+                       "Unused or unresolved palette entry has no direct FaifoCode token"));
     const QSet<QString> known{QStringLiteral("name"), QStringLiteral("dark"),
                               QStringLiteral("colors"), QStringLiteral("ui"),
                               QStringLiteral("editorScheme")};

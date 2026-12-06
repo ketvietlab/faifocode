@@ -94,7 +94,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     repositoryLookupPool_.setMaxThreadCount(2);
     theme_.setInterfaceScale(appearanceSettings_.interfaceFontSizePixels,
                              appearanceSettings_.interfaceZoomPercent);
-    setWindowTitle(QStringLiteral("ketPlus Pro"));
+    setWindowTitle(QStringLiteral("FaifoCode Pro"));
     atlasIndex_ = new AtlasIndex(this);
     connect(atlasIndex_, &AtlasIndex::changed, this, &MainWindow::populateSpotlight);
     refreshAtlasIndex();
@@ -542,7 +542,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
         setExplorerVisible(true);
     }
     syncAgentWorkspaceContext(keepAgentWorkspace);
-    setWindowTitle(QStringLiteral("%1 — ketPlus Pro").arg(folder.fileName()));
+    setWindowTitle(QStringLiteral("%1 — FaifoCode Pro").arg(folder.fileName()));
     statusBar()->showMessage(QStringLiteral("Opened %1").arg(workspaceRoot_), 2500);
     git_->setWorkspacePath(workspaceRoot_);
     if (!suppressWorkspaceRestore_ && !restoringWorkspaceState_) {

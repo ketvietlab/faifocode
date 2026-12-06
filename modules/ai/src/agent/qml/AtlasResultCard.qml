@@ -75,7 +75,7 @@ Rectangle {
             spacing: Kit.FaifoTheme.px(8, FaifoTheme.zoom)
             Kit.FaifoButton {
                 objectName: "editAtlasResultButton"
-                text: "Edit in ketPlus"
+                text: "Edit in FaifoCode"
                 iconName: "edit"
                 variant: Kit.FaifoTheme.ButtonVariant.Primary
                 visible: !!card.result.available

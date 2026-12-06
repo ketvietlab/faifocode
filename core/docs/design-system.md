@@ -1,6 +1,6 @@
 # Design system
 
-KetPlus adapts the
+FaifoCode adapts the
 [KetJS design system](https://github.com/ketvietlab/ketjs/tree/develop/packages/design-system)
 to a native Qt Widgets application. The goal is visual continuity without
 copying web-specific implementation details.

@@ -100,12 +100,12 @@ void SettingsUpdatesPage::refresh() {
     const bool checks = configured && updater_.automaticallyChecksForUpdates();
     if (!configured)
         intro_->setText(tr("Updates are not configured for this build. Install new versions "
-                           "manually; ketPlus does not contact an update server."));
+                           "manually; FaifoCode does not contact an update server."));
     else if (checks)
-        intro_->setText(tr("ketPlus checks for updates every day and installs them when you "
+        intro_->setText(tr("FaifoCode checks for updates every day and installs them when you "
                            "restart."));
     else
-        intro_->setText(tr("ketPlus checks for updates when you ask and installs them when you "
+        intro_->setText(tr("FaifoCode checks for updates when you ask and installs them when you "
                            "restart."));
 
     const QString pending = updater_.pendingVersion();
@@ -113,21 +113,21 @@ void SettingsUpdatesPage::refresh() {
     card_->setVisible(configured);
     card_->setReady(downloaded);
     if (downloaded) {
-        card_->setTitle(tr("ketPlus Pro %1").arg(pending));
+        card_->setTitle(tr("FaifoCode Pro %1").arg(pending));
         badge_->setText(tr("Ready"));
         badge_->setTone(faifo::BadgeTone::Success);
         card_->setDetail(laterVersion_ == pending
-                             ? tr("Downloaded and verified. It installs the next time ketPlus "
+                             ? tr("Downloaded and verified. It installs the next time FaifoCode "
                                   "restarts.")
                              : tr("Downloaded and verified. Restart to finish installing; "
                                   "running turns finish first."));
     } else if (!pending.isEmpty()) {
-        card_->setTitle(tr("ketPlus Pro %1").arg(pending));
+        card_->setTitle(tr("FaifoCode Pro %1").arg(pending));
         badge_->setText(tr("Available"));
         badge_->setTone(faifo::BadgeTone::Accent);
         card_->setDetail(tr("Check for updates to review and install it."));
     } else {
-        card_->setTitle(tr("ketPlus Pro %1").arg(QCoreApplication::applicationVersion()));
+        card_->setTitle(tr("FaifoCode Pro %1").arg(QCoreApplication::applicationVersion()));
         const QDateTime checked = updater_.lastUpdateCheck();
         badge_->setText(checked.isValid() ? tr("Up to date") : tr("Installed"));
         badge_->setTone(faifo::BadgeTone::Neutral);
@@ -135,7 +135,7 @@ void SettingsUpdatesPage::refresh() {
                              ? tr("Checked %1.")
                                    .arg(QLocale(QLocale::English)
                                             .toString(checked.toLocalTime(), QLocale::ShortFormat))
-                             : tr("ketPlus has not checked for updates yet."));
+                             : tr("FaifoCode has not checked for updates yet."));
     }
     // UpdateCard shows its action row once it has an action; hide the row with its buttons.
     restart_->parentWidget()->setVisible(downloaded && laterVersion_ != pending);

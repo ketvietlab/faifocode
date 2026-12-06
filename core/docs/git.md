@@ -1,6 +1,6 @@
 # Git integration
 
-KetPlus deliberately keeps Git support read-only. It shows repository status,
+FaifoCode deliberately keeps Git support read-only. It shows repository status,
 separates staged changes from working-tree changes, opens a diff scoped to the
 selected group, and switches the active workspace between linked worktrees.
 Staging, commits, branch creation, rebases, and remote operations stay in the
@@ -23,7 +23,7 @@ terminal.
   the current workspace.
 
 Switching worktrees does not run checkout or modify files. Open tabs remain open,
-so unsaved work is not discarded. KetPlus remembers the most recently active
+so unsaved work is not discarded. FaifoCode remembers the most recently active
 relative file for each worktree during the current app session; on first visit it
 tries the same relative file that was active in the previous worktree.
 

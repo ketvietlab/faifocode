@@ -16,7 +16,7 @@ namespace ketplus {
 
 class LinuxMachineModel;
 
-// "Connect a Linux machine" (#419 scope item 4): SSH (free) or the ketPlus Relay (Pro).
+// "Connect a Linux machine" (#419 scope item 4): SSH (free) or the FaifoCode Relay (Pro).
 //
 // SSH takes a ~/.ssh/config alias or user@host[:port] and asks the model to connect. A host
 // not in known_hosts comes back as a host key to accept or reject before anything is trusted.

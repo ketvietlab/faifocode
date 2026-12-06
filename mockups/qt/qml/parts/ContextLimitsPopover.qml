@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Faifo
 import KetPlusMock
 
-// Context & limits, opened from the composer's ring: a port of KetPlus desktop's
+// Context & limits, opened from the composer's ring: a port of FaifoCode desktop's
 // UsageLimitsPopover and ClaudeUsageSection. No title; sections split by rules: the
 // context window, then for Claude the conversation and organization usage, then the plan
 // limits shared across conversations. Codex offers Compact session instead. Without an API key

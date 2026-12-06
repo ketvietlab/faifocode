@@ -2,6 +2,8 @@
 
 #include "git/GitTypes.h"
 
+#include <QSet>
+#include <QString>
 #include <QWidget>
 
 class QVBoxLayout;
@@ -59,6 +61,8 @@ class GitChangesPanel final : public QWidget {
     QLabel* emptyLabel_{nullptr};
     QStackedWidget* pages_{nullptr};
     QTreeWidget* tree_{nullptr};
+    // Folders the user closed, by group and path, kept across Git refreshes.
+    QSet<QString> collapsedFolders_;
 };
 
 } // namespace ketplus

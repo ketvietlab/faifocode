@@ -45,13 +45,13 @@ int main(int argc, char* argv[]) {
     // The application name also names the settings domain, so it stays ASCII; users see the
     // display name (ADR 0029).
     QCoreApplication::setApplicationName(QStringLiteral("KetPlus Terminal"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("KétPlus Terminal"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoTerm"));
     QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-terminal-icon.png")));
 
     // The kit draws the window: the KÉT fonts (its font-sans and the profile's monospace), the
-    // KétPlus metrics, the saved appearance, then the style.
+    // FaifoCode metrics, the saved appearance, then the style.
     ketplus::registerBundledFonts();
     faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     ketplus::restoreTerminalAppearance();

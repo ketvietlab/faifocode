@@ -6,7 +6,7 @@ import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
-// The KétPlus (Lite) window: the editor of core/src/app with one side panel at a time
+// The FaifoCode (Lite) window: the editor of core/src/app with one side panel at a time
 // (Explorer, Search in Files or Source Control), the terminal under the editor and
 // Settings with the pages Lite has. On Windows and Linux the window draws its own title bar
 // and menu bar (LiteWindowChrome); on macOS the system draws both.
@@ -37,7 +37,7 @@ Basic.ApplicationWindow {
     property bool storageWarning: false
     property var providerIssues: ({})
     property var archived: []
-    function openAgentModels() { notify("KétPlus has no agents") }
+    function openAgentModels() { notify("FaifoCode has no agents") }
 
     readonly property string modKey: platform === "macos" ? "⌘ " : "Ctrl "
 
@@ -135,7 +135,7 @@ Basic.ApplicationWindow {
     minimumWidth: 800
     minimumHeight: 560
     visible: true
-    title: "KétPlus · Mock"
+    title: "FaifoCode · Mock"
     flags: platform === "macos" ? Qt.Window : Qt.Window | Qt.FramelessWindowHint
     color: FaifoTheme.t.pageBg
     font.family: FaifoTheme.fontFamily
@@ -173,7 +173,7 @@ Basic.ApplicationWindow {
             window: app
             platform: app.platform === "linux" ? "linux" : "windows"
             title: (app.welcome ? "" : (app.screen === "settings" ? "Settings" : editor.current) + " — ")
-                   + app.repository + " — KétPlus"
+                   + app.repository + " — FaifoCode"
         }
 
         RowLayout {
@@ -251,7 +251,7 @@ Basic.ApplicationWindow {
                             width: parent.width
                             iconName: "folder-open"
                             title: "Open a folder to start"
-                            message: "KétPlus shows its files, searches them and tracks their changes."
+                            message: "FaifoCode shows its files, searches them and tracks their changes."
                             actionText: "Open Folder…"
                             actionIcon: "folder"
                             onActionTriggered: app.showScreen("explorer")

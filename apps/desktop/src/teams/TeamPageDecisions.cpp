@@ -254,7 +254,7 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
 
         const QString raisedBy = decision.value(QStringLiteral("raised_by")).toString();
         const QStringList about{
-            id, raisedBy == QStringLiteral("daemon") ? tr("ketPlus") : memberName(team, raisedBy),
+            id, raisedBy == QStringLiteral("daemon") ? tr("FaifoCode") : memberName(team, raisedBy),
             team_page::shortDateTime(decision.value(QStringLiteral("raised_at")).toString())};
         auto* meta = new Text(about.join(QStringLiteral(" · ")), card, Text::Fit::Elide);
         meta->setObjectName(QStringLiteral("teamDecisionAbout"));

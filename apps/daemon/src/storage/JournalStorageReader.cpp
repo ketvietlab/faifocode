@@ -342,7 +342,7 @@ std::optional<QJsonObject> exportConversations(const QString& databasePath,
                          query.value(1).toLongLong()});
     }
     const QString name = QDir(directory).filePath(
-        QStringLiteral("KetPlus conversations %1")
+        QStringLiteral("FaifoCode conversations %1")
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH.mm.ss"))));
     QString folder = name;
     for (int suffix = 2; QFileInfo::exists(folder); ++suffix)

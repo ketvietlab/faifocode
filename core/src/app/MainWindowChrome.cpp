@@ -179,7 +179,7 @@ void MainWindow::createChrome() {
     chromePages_->setObjectName(QStringLiteral("liteWorkspacePages"));
     chromePages_->addWidget(workspaceSplit_);
     auto* welcome = new faifo::EmptyState(
-        faifo::Icons::codeForLucide(u"folder"), tr("Welcome to ketPlus"),
+        faifo::Icons::codeForLucide(u"folder"), tr("Welcome to FaifoCode"),
         tr("Open a folder to start working, or create a new file."), chromePages_);
     welcome->setObjectName(QStringLiteral("liteWelcome"));
     welcome->setAttribute(Qt::WA_StyledBackground);

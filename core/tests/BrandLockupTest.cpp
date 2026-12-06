@@ -59,8 +59,8 @@ class BrandLockupTest : public QObject {
         BrandLockup pro(BrandLockup::Edition::Pro);
         QVERIFY(lite.badgeRect().isNull());
         QVERIFY(lite.sizeHint().width() < pro.sizeHint().width());
-        QCOMPARE(lite.accessibleName(), QStringLiteral("ketPlus"));
-        QCOMPARE(pro.accessibleName(), QStringLiteral("ketPlus Pro"));
+        QCOMPARE(lite.accessibleName(), QStringLiteral("FaifoCode"));
+        QCOMPARE(pro.accessibleName(), QStringLiteral("FaifoCode Pro"));
     }
 
     void coloursFollowTheTheme() {

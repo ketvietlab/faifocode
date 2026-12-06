@@ -15,7 +15,7 @@ enum class SupportStatus {
     Outdated,  // below the minimum: the provider is not started
     Unknown,   // the version could not be read: runs, with a warning
     Missing,   // no executable was found
-    Bundled,   // shipped inside KetPlus (Claude), so always the tested version
+    Bundled,   // shipped inside FaifoCode (Claude), so always the tested version
 };
 
 [[nodiscard]] QString statusName(SupportStatus status);

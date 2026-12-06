@@ -1284,7 +1284,7 @@ Item {
             } else {
                 appendMessage("assistant",
                               "The agent transcript stays virtualized while this response contains enough text to exercise wrapping and GPU-backed scrolling.",
-                              "KetPlus Agent", "")
+                              "FaifoCode Agent", "")
             }
         }
         transcript.positionViewAtBeginning()

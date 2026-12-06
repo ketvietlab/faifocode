@@ -8,7 +8,7 @@ import KetPlusMock.Native
 import "schedules/ScheduleRules.js" as ScheduleRules
 import "schedules/ScheduleSamples.js" as ScheduleSamples
 
-// The KetPlus Pro window: the sidebar and the current screen, with the app-wide overlays
+// The FaifoCode Pro window: the sidebar and the current screen, with the app-wide overlays
 // (Quick search, the repository picker, dialogs and toasts).
 Basic.ApplicationWindow {
     id: app
@@ -579,7 +579,7 @@ Basic.ApplicationWindow {
     minimumWidth: compact ? 360 : 1024
     minimumHeight: 640
     visible: false
-    title: "KétPlus Pro · Mock"
+    title: "FaifoCode Pro · Mock"
     color: FaifoTheme.t.pageBg
     font.family: FaifoTheme.fontFamily
 

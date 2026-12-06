@@ -208,7 +208,7 @@ void ManagedTaskBridge::dispatchWakes() {
                     owner.sessionId, owner.generation,
                     {{"kind", "background_wake_failed"}, {"task_id", id}, {"event_id", eventId}});
             } else {
-                // A team_wait the member set stays: it names something KetPlus does not
+                // A team_wait the member set stays: it names something FaifoCode does not
                 // track, such as a deployment, which this job's wake says nothing about.
                 activeWakes_.insert(owner.sessionId, {eventId, owner.generation,
                                                       accepted->stored.currentTurnSequence});
