@@ -141,6 +141,20 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         daemon_->call(capability, params, {}, -1, std::move(callback));
         return;
     }
+    if (method.startsWith(QStringLiteral("daemon/agentOptions/"))) {
+        // daemon/agentOptions/<read|apply> → agent.options.<operation> (ADR 0139).
+        const QString operation = method.section('/', -1);
+        const QString capability = QStringLiteral("agent.options.") + operation;
+        if (method.count('/') != 2 ||
+            (operation != QStringLiteral("read") && operation != QStringLiteral("apply")) ||
+            !daemon_->isReady() || !daemon_->hasCapability(capability)) {
+            callback({}, QStringLiteral("Connect to an updated local FaifoCode daemon to change "
+                                        "idle compaction."));
+            return;
+        }
+        daemon_->call(capability, params, {}, -1, std::move(callback));
+        return;
+    }
     if (method == QStringLiteral("model/list")) {
         daemon_->call(QStringLiteral("provider.models"),
                       {{QStringLiteral("cursor"), params.value(QStringLiteral("cursor"))}}, {}, -1,

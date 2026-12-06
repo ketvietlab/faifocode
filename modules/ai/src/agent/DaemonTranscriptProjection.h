@@ -44,6 +44,8 @@ QVariantMap joinedApprovalRows(const QVariantMap& older, const QVariantMap& newe
 void presentAgentError(QVariantMap& entry, const QString& message);
 QVariantMap providerNoticeMessage(const QString& text, const QString& itemId,
                                   const QString& title = QStringLiteral("Request declined"));
+// A user.message the daemon wrote itself, a background task's wake or an idle compaction
+// (ADR 0139), as a notice; empty for anything a person or an agent sent.
 QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& itemId);
 // ADR 0027: a user row another conversation's agent wrote (`origin: agent`) shows its sender.
 void markAgentOrigin(QVariantMap& entry, const QJsonArray& agentMessages);

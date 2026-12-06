@@ -64,6 +64,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
     void setClockForTest(std::function<QDateTime()> clock) { clock_ = std::move(clock); }
+    // ADR 0139: starts every idle compaction that is due by clock_(); its timer calls it.
+    void runDueIdleCompactions();
     // ADR 0110: the provider's credential changed, so its reported failures no longer apply.
     void forgetProviderFailure(const QString& provider) { readiness_.forget(provider); }
 
@@ -228,6 +230,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QDateTime lastTurnEnded;
         qint64 contextTokens{-1};
         bool threadActivityRestored{false};
+        // ADR 0139: the lifetime ("1h" or "5m") of the cache Claude's last writing request
+        // wrote; when the resting thread compacts (invalid: it does not); whether the turn that
+        // runs is that compaction, and whether the last one was.
+        QString cacheTtl;
+        QDateTime idleCompactionDue;
+        bool compactingIdle{false};
+        bool lastTurnCompacted{false};
+        // The conversation was read up to its last event when the compaction started, so the
+        // compaction's own events are marked read too.
+        bool compactionFromSeen{false};
         // Set when the running turn called a FaifoCode browser tool; its end closes the sessions.
         bool browserUsedThisTurn{false};
         // Last `provider.runtime` warning journaled for this session in this daemon.
@@ -777,6 +789,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // What the journal knows of the session's current thread, read once per daemon run: a
     // restart must not make a large cold context look warm (LocalJournal::threadActivity).
     void restoreThreadActivity(Session& session);
+    // ADR 0139 (SessionHostIdleCompaction.cpp): the next time a resting thread compacts.
+    void scheduleIdleCompaction(Session& session);
+    void armIdleCompactionTimer();
+    // Starts the compaction as a turn of its own; false, with the reason logged, when refused.
+    bool startIdleCompaction(Session& session);
+    [[nodiscard]] QJsonObject agentOptions(const QString& type, const QJsonObject& payload);
+    QTimer idleCompactionTimer_;
     // T-10: the clock the cold-cache reason reads; tests set a fake one.
     std::function<QDateTime()> clock_{[] { return QDateTime::currentDateTimeUtc(); }};
     // T-1: the task a team message names, kept by the message's id until the turn it is

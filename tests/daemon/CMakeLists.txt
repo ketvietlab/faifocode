@@ -18,6 +18,7 @@ if(WIN32)
 endif()
 set(KETPLUS_WINDOWS_SCRIPT_FIXTURE_TESTS
     ketplus_context_harness_tests
+    ketplus_idle_compaction_tests
     ketplus_provider_deletion_tests
     ketplus_daemon_worktree_context_tests
     ketplus_daemon_worktree_activity_tests
@@ -387,6 +388,8 @@ ketplus_add_daemon_test(ketplus_team_decision_tests TeamDecisionTest.cpp)
 ketplus_add_daemon_test(ketplus_team_budget_tests TeamBudgetTest.cpp)
 # T-1: a fresh native context for turns a team starts, and the briefing it begins with.
 ketplus_add_daemon_test(ketplus_team_context_reset_tests TeamContextResetTest.cpp)
+# ADR 0139: a resting conversation or leader compacts before its prompt cache expires.
+ketplus_add_daemon_test(ketplus_idle_compaction_tests IdleCompactionTest.cpp)
 # T-56: a team's language, its Updates, decisions and digests in it.
 ketplus_add_daemon_test(ketplus_team_language_tests TeamLanguageTest.cpp)
 ketplus_add_daemon_test(ketplus_team_merge_tests TeamMergeTest.cpp)
@@ -538,6 +541,7 @@ if(KETPLUS_SIDECAR_TEST_NODE)
         "${KETPLUS_SIDECAR_TESTS}/agent-tools.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/usage.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/compact-window.test.mjs"
+        "${KETPLUS_SIDECAR_TESTS}/idle-compaction.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/steer.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/fork.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/background-tasks.test.mjs"

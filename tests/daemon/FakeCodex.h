@@ -177,6 +177,13 @@ for line in sys.stdin:
             'threadId': thread_id, 'turn': {'id': turn_id}}})
         if text == 'hang':
             continue
+        if text == 'big-context':
+            emit({'method': 'thread/tokenUsage/updated', 'params': {
+                'threadId': thread_id, 'turnId': turn_id,
+                'tokenUsage': {'last': {'totalTokens': 250000},
+                               'modelContextWindow': 1000000}}})
+            threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
+            continue
         if text == 'outside-file-evidence':
             paths = json.loads(os.environ.get('KETPLUS_FAKE_CODEX_FILE_READS', '[]'))
             for index, path in enumerate(paths):
@@ -307,6 +314,23 @@ for line in sys.stdin:
                              }]}})
         else:
             threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
+    elif method == 'thread/compact/start':
+        # ADR 0139: the compaction runs as a turn of its own.
+        turns += 1
+        thread_id = message['params']['threadId']
+        turn_id = 'turn-' + str(turns)
+        log('compact:' + thread_id)
+        emit({'id': message_id, 'result': {}})
+        emit({'method': 'turn/started', 'params': {
+            'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
+        emit({'method': 'item/completed', 'params': {
+            'threadId': thread_id, 'turnId': turn_id,
+            'item': {'id': 'compact-' + turn_id, 'type': 'contextCompaction'}}})
+        emit({'method': 'thread/tokenUsage/updated', 'params': {
+            'threadId': thread_id, 'turnId': turn_id,
+            'tokenUsage': {'last': {'totalTokens': 20000}, 'modelContextWindow': 1000000}}})
+        emit({'method': 'turn/completed', 'params': {
+            'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'completed'}}})
     elif method == 'mcpServer/tool/call':
         log('toolcall:' + json.dumps(message['params'], sort_keys=True))
         emit({'id': message_id, 'result': {'content': []}})

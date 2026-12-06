@@ -137,6 +137,11 @@ an active turn are rejected. The RPC acknowledgement alone does not indicate
 completion. Older servers return a visible error; there is no prompt fallback.
 Saved compaction items are also shown when conversation history is restored.
 
+The daemon also compacts a resting conversation, or a team's leader, shortly before its
+prompt cache expires ([ADR 0139](decisions/0139-idle-compaction.md)). The transcript shows
+it as an "Idle compaction" notice, not a user message; it does not mark the conversation
+as awaiting a reply or unread. Settings → Providers → Context while away turns it off.
+
 ## Current behavior
 
 Desktop read acknowledgements use the latest event cursor received by the daemon

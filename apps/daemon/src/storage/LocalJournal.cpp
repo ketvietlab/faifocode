@@ -117,6 +117,12 @@ bool LocalJournal::initialize() {
             "singleton INTEGER PRIMARY KEY CHECK(singleton=1), "
             "revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0), "
             "policy TEXT NOT NULL CHECK(length(CAST(policy AS BLOB))<=4096))"),
+        // ADR 0139: the daemon's agent choices; one revision-fenced row, absent until saved.
+        QStringLiteral("CREATE TABLE IF NOT EXISTS agent_options ("
+                       "singleton INTEGER PRIMARY KEY CHECK(singleton=1), "
+                       "revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND "
+                       "revision>0), "
+                       "idle_compaction INTEGER NOT NULL CHECK(idle_compaction IN (0,1)))"),
         QStringLiteral("CREATE TABLE IF NOT EXISTS journal_compaction_state ("
                        "singleton INTEGER PRIMARY KEY CHECK(singleton=1), "
                        "completed_at TEXT NOT NULL, before_bytes INTEGER NOT NULL, "

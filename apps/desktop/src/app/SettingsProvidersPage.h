@@ -13,7 +13,9 @@ class QVBoxLayout;
 namespace ketplus {
 
 // Settings → Providers: the agent CLI versions the daemon found and whether FaifoCode supports
-// them (ADR 0015). Read-only; the daemon owns detection and the supported ranges.
+// them (ADR 0015). Read-only; the daemon owns detection and the supported ranges. Below them,
+// the daemon's idle compaction choice (ADR 0139) and Claude API access, both through
+// `credentials`: its "agentOptions.*" operations are the daemon's agent options.
 class SettingsProvidersPage final : public QWidget {
     Q_OBJECT
 
