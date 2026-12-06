@@ -147,6 +147,7 @@ target_link_libraries(ketplus_desktop_support PUBLIC
     ketplus_remote_control
     ketplus_team_language
     ketplus_remote_ssh_backend
+    ketplus_tool_locations
     ketplus_typography
     KetPlusCM::git
     KetPlusCM::ui

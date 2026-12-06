@@ -8,6 +8,7 @@
 #include "update/AppUpdater.h"
 
 #include "KetPlusProductVersion.h"
+#include "ToolLocations.h"
 
 #include <QAction>
 #include <QApplication>
@@ -43,6 +44,10 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_MACOS
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
 #endif
+    // Started from the Finder or a desktop launcher, PATH lacks where a terminal finds the
+    // provider CLIs (Homebrew, nvm and other Node version managers). The daemon it starts
+    // inherits it.
+    ketplus::tool_locations::addToolDirectoriesToPath();
     QtWebView::initialize();
     ketplus::applyApplicationAttributes();
     QApplication app(argc, argv);

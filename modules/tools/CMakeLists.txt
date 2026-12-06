@@ -1,5 +1,5 @@
-# Where external developer tools (node, npm, Git) live and how npm-installed CLIs are
-# started, including Windows' npm `.cmd` shims. Shared by modules/ai and modules/atlas
+# Where external developer tools (node, npm, Git, npm-installed CLIs under Node version
+# managers) live and how npm-installed CLIs are started, including Windows' npm `.cmd` shims. Shared by modules/ai and modules/atlas
 # (modules/browser has its own node probes for now); Qt Core only.
 add_library(ketplus_tool_locations STATIC
     src/ToolLocations.cpp
