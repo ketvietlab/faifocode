@@ -20,7 +20,10 @@ Declaration declarationOf(const syntax::ModuleExport& item, const QString& fileP
     Declaration result;
     result.name = toQString(item.name);
     result.kind = item.kind;
-    result.signature = toQString(item.signature);
+    // An ambient declaration (`export declare function f(): T;`) ends where its `;` does.
+    result.signature = toQString(item.signature).trimmed();
+    if (result.signature.endsWith(QLatin1Char(';')))
+        result.signature.chop(1);
     result.comment = toQString(item.comment);
     result.filePath = filePath;
     return result;
