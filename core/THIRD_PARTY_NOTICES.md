@@ -11,7 +11,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | Qt | 6.8 or later | Generated from the exact deployed Qt build before release |
 | Scintilla | `rel-5-5-2` | `third_party/licenses/Scintilla.txt` |
 | Lexilla | `rel-5-5-2` | `third_party/licenses/Lexilla.txt` |
-| KetPlus Syntax | `5eb9f444b32e23f9cce0dbc3976555dd82013533` — https://github.com/ketvietlab/ketplus-syntax | `third_party/licenses/KetPlus-Syntax-MPL-2.0.txt` |
+| KetPlus Syntax | `b91445b3a90695af0a6ff4dd341e07cac87a21c6` — https://github.com/ketvietlab/ketplus-syntax | `third_party/licenses/KetPlus-Syntax-MPL-2.0.txt` |
 | tree-sitter (in KetPlus Syntax) | v0.27.2 | `third_party/licenses/tree-sitter-MIT.txt` |
 | tree-sitter-typescript (in KetPlus Syntax) | v0.23.2 | `third_party/licenses/tree-sitter-typescript-MIT.txt` |
 | tree-sitter-javascript (in KetPlus Syntax) | v0.25.0 | `third_party/licenses/tree-sitter-javascript-MIT.txt` |

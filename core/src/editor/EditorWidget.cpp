@@ -1755,6 +1755,9 @@ void EditorWidget::configureEditor() {
     send(message(Scintilla::Message::SetCaretWidth), 2);
     send(message(Scintilla::Message::SetScrollWidth), 1);
     send(message(Scintilla::Message::SetScrollWidthTracking), 1);
+    // Keep the layout of every visible line, so scrolling a long line sideways does not lay it
+    // out again on each frame.
+    send(message(Scintilla::Message::SetLayoutCache), SC_CACHE_PAGE);
     send(message(Scintilla::Message::SetEndAtLastLine), 0);
     send(message(Scintilla::Message::SetTabIndents), 1);
     send(message(Scintilla::Message::SetBackSpaceUnIndents), 1);
