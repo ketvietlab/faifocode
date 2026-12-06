@@ -1,6 +1,7 @@
 #include "agent/TranscriptSyntax.h"
 #include "ui/theme/SchemeDocumentSyntax.h"
 
+#include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -27,6 +28,7 @@ void applyShellCommandSyntax(QTextDocument* document, const QString& command,
     const QString shell = QStringLiteral("shell");
     QTextCursor edit(document);
     bool editing = false;
+    QList<QTextBlock> changed;
     for (auto block = document->begin(); block.isValid(); block = block.next()) {
         const bool inCommand =
             start >= 0 && block.position() < end && block.position() + block.length() > start;
@@ -43,8 +45,16 @@ void applyShellCommandSyntax(QTextDocument* document, const QString& command,
         else
             format.clearProperty(QTextFormat::BlockCodeLanguage);
         QTextCursor(block).setBlockFormat(format);
+        changed.append(block);
     }
     if (editing)
         edit.endEditBlock();
+    // The highlighter does not always follow a change to block formats alone, so the lines whose
+    // language changed are highlighted again here.
+    if (auto* highlighter = document->findChild<QSyntaxHighlighter*>(
+            QStringLiteral("ketSchemeDocumentSyntax"), Qt::FindDirectChildrenOnly)) {
+        for (const QTextBlock& block : changed)
+            highlighter->rehighlightBlock(block);
+    }
 }
 } // namespace ketplus
