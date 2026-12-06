@@ -94,13 +94,18 @@ class MarkdownModesTest final : public QObject {
         QTRY_VERIFY(bar->maximum() > 0);
         QVERIFY(bar->isVisible());
 
-        // Nothing of the editor's own covers the preview's scroll bar.
-        const QPoint onBar = bar->mapTo(&editor, bar->rect().center());
-        QWidget* hit = editor.childAt(onBar);
-        qInfo() << "at the preview scroll bar:" << hit << (hit ? hit->objectName() : QString())
-                << "editor vbar visible" << editor.verticalScrollBar()->isVisible()
-                << editor.verticalScrollBar()->parentWidget();
-        QVERIFY2(hit == bar || bar->isAncestorOf(hit), qPrintable(QDebug::toString(hit)));
+        // The editor's own scroll bar stays under the preview, also after the editor lays its
+        // scroll bars out again.
+        const auto previewBarIsOnTop = [&] {
+            QWidget* hit = editor.childAt(bar->mapTo(&editor, bar->rect().center()));
+            return hit == bar || bar->isAncestorOf(hit);
+        };
+        QVERIFY(editor.verticalScrollBar()->isVisible());
+        QVERIFY(previewBarIsOnTop());
+        editor.resize(820, 560);
+        QTRY_VERIFY(previewBarIsOnTop());
+        editor.verticalScrollBar()->parentWidget()->raise();
+        QVERIFY(previewBarIsOnTop());
 
         // The wheel over the content scrolls the preview.
         const QPoint center = browser->viewport()->rect().center();
@@ -119,6 +124,13 @@ class MarkdownModesTest final : public QObject {
         QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier,
                             QPoint(top.x(), bar->height() / 2));
         QTRY_VERIFY(bar->value() > 0);
+
+        // In Source mode the editor's own scroll bar is the one under the pointer.
+        editor.setMarkdownPreviewVisible(false);
+        QScrollBar* editorBar = editor.verticalScrollBar();
+        QTRY_VERIFY(editorBar->isVisible());
+        QWidget* hit = editor.childAt(editorBar->mapTo(&editor, editorBar->rect().center()));
+        QVERIFY(hit == editorBar || editorBar->isAncestorOf(hit));
     }
 
     void refreshesPreviewWithoutChangingItsMode() {

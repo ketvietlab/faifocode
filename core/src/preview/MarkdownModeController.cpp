@@ -3,9 +3,11 @@
 #include "FaifoSegmentedControl.h"
 #include "preview/MarkdownPreviewPane.h"
 #include "ui/theme/ColorScheme.h"
+#include <QAbstractScrollArea>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QPlainTextEdit>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QWidget>
@@ -36,6 +38,18 @@ MarkdownModeController::MarkdownModeController(QWidget* surface, Source source, 
     refreshTimer_->setInterval(100);
     connect(refreshTimer_, &QTimer::timeout, this, &MarkdownModeController::refresh);
     surface_->installEventFilter(this);
+    // A scroll area raises its own scroll bars over its children whenever it lays them out
+    // (macOS overlay scroll bars), which put the editor's bar over the preview's: the preview
+    // could not be scrolled by its bar, and the editor's moved the hidden source instead.
+    if (auto* area = qobject_cast<QAbstractScrollArea*>(surface_)) {
+        for (QScrollBar* scrollBar : {area->verticalScrollBar(), area->horizontalScrollBar()}) {
+            QWidget* container = scrollBar ? scrollBar->parentWidget() : nullptr;
+            if (container && container != surface_ && container->parentWidget() == surface_) {
+                scrollBarContainers_.append(container);
+                container->installEventFilter(this);
+            }
+        }
+    }
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             [this] { place(); });
 }
@@ -100,13 +114,12 @@ void MarkdownModeController::setMode(const QString& mode) {
     surface_->setFocusProxy(mode == "preview"           ? static_cast<QWidget*>(preview_)
                             : diff_ && mode == "source" ? static_cast<QWidget*>(sourceView_)
                                                         : nullptr);
-    if (mode == "preview") {
-        preview_->raise();
+    raisePresentation();
+    if (mode == "preview")
         preview_->setFocus();
-    } else if (diff_ && mode == "source") {
-        sourceView_->raise();
+    else if (diff_ && mode == "source")
         sourceView_->setFocus();
-    } else
+    else
         surface_->setFocus();
     bar_->show();
     place();
@@ -156,9 +169,19 @@ void MarkdownModeController::place() {
     bar_->move(qMax(8, (surface_->width() - bar_->width()) / 2),
                qMax(8, surface_->height() - bar_->height() -
                            qRound(faifo::Appearance::instance().scaled(100))));
+    raisePresentation();
+}
+void MarkdownModeController::raisePresentation() {
+    if (preview_ && preview_->isVisibleTo(surface_))
+        preview_->raise();
+    if (sourceView_ && sourceView_->isVisibleTo(surface_))
+        sourceView_->raise();
     bar_->raise();
 }
 bool MarkdownModeController::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::ZOrderChange &&
+        scrollBarContainers_.contains(static_cast<QWidget*>(watched)))
+        raisePresentation();
     if (watched == surface_ && (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
         place();
         if (event->type() == QEvent::Show)
