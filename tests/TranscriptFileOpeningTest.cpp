@@ -118,7 +118,7 @@ class TranscriptFileOpeningTest final : public QObject {
         QTest::newRow("typescript") << QStringLiteral("main.ts")
                                     << QByteArray("export const answer: number = 42;\n") << true;
         QTest::newRow("javascript-module")
-            << QStringLiteral("brand.mjs") << QByteArray("export const brand = 'KetPlus';\n")
+            << QStringLiteral("brand.mjs") << QByteArray("export const brand = 'FaifoCode';\n")
             << true;
         QTest::newRow("json") << QStringLiteral("config.json") << QByteArray("{\"enabled\":true}\n")
                               << true;

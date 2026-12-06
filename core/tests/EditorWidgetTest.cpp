@@ -444,7 +444,7 @@ void EditorWidgetTest::highlightsPopularLanguages() {
 
 void EditorWidgetTest::colorsYamlRolesDistinctly() {
     const QByteArray code =
-        "name: KetPlus\ncount: 42\nenabled: true\ndescription: |\n  Lightweight editor\n";
+        "name: FaifoCode\ncount: 42\nenabled: true\ndescription: |\n  Lightweight editor\n";
     ketplus::ThemePalette palette;
     palette.textSecondary = QStringLiteral("#4E5156");
     palette.syntaxKeyword = QStringLiteral("#3F4DB8");

@@ -172,7 +172,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     auto* brandLayout = new QHBoxLayout(brand);
     chrome_geometry::margins(brandLayout, 4, 4, 2, 14);
     chrome_geometry::spacing(brandLayout, 6);
-    // The approved ketPlus Pro lockup at the mock sidebar's 17 px wordmark; it follows the
+    // The approved FaifoCode Pro lockup at the mock sidebar's 17 px wordmark; it follows the
     // theme and the interface zoom itself.
     brandLockup_ = new BrandLockup(BrandLockup::Edition::Pro, brand);
     brandLockup_->setObjectName(QStringLiteral("productBrandLockup"));

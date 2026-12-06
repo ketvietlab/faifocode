@@ -6,7 +6,7 @@ import KetPlusMock
 
 // The explorer: the worktree's folders and files (Fixtures.explorer). Folders open and close
 // here; a file reports fileActivated for its editor to open. Used by the editor (Files &
-// Editor in KétPlus) and by a conversation's Editor view in KétPlus Pro.
+// Editor in FaifoCode) and by a conversation's Editor view in FaifoCode Pro.
 Rectangle {
     id: pane
 

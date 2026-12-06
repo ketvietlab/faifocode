@@ -2,7 +2,7 @@
 .pragma library
 
 // The branding data: the lockup (BrandLockup.qml) draws from it, and the Brand screen lists
-// it for copying. The product is being renamed from ketPlus to FaifoCode; the mark is unchanged.
+// it for copying. The product is being renamed from FaifoCode to FaifoCode; the mark is unchanged.
 var name = "FaifoCode"
 var editions = { lite: "FaifoCode", pro: "FaifoCode Pro" }
 var previousName = "ketPlus"

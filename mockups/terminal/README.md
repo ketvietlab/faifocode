@@ -1,12 +1,12 @@
-# KétPlus Terminal · Qt mock
+# FaifoTerm · Qt mock
 
-KetPlus Terminal restyled with the
+FaifoTerm restyled with the
 [Faifo Qt kit](https://github.com/ketvietlab/faifo-qt) Widgets
 ([ADR 0034](../../docs/decisions/0034-terminal-mock.md)). Unlike `mockups/qt`
 it runs a real shell: it links the shipped terminal from `core/`
 (`KetPlusCM::terminal_ui`: `PtyProcess`, `TerminalSession`, `TerminalView`,
 `TerminalTab` and the theme they draw with) and only the window around it
-belongs to the mock. It is independent of the KétPlus
+belongs to the mock. It is independent of the FaifoCode
 desktop mock and of the Lite and Pro builds.
 
 What the mock owns:

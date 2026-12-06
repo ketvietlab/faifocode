@@ -289,7 +289,7 @@ class SettingsRunnersPageTest final : public QObject {
             << "unknown_operation" << "" << signedIn << "Update FaifoCode to use runners";
         QTest::newRow("no daemon")
             << "" << "Connection refused" << signedIn << "FaifoCode Daemon is not running";
-        QTest::newRow("network") << "network" << "" << signedIn << "Cannot reach KetPlus Relay";
+        QTest::newRow("network") << "network" << "" << signedIn << "Cannot reach FaifoCode Relay";
     }
     void unavailableCasesHaveTheirOwnWords() {
         QFETCH(QString, code);

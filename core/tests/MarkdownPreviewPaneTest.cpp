@@ -62,7 +62,7 @@ ketplus::ThemePalette previewTestPalette() {
 
 void MarkdownPreviewPaneTest::rendersMarkdownFromTheLiveBuffer() {
     ketplus::MarkdownPreviewPane preview;
-    preview.setSource(QStringLiteral("# KetPlus\n\n- live preview"),
+    preview.setSource(QStringLiteral("# FaifoCode\n\n- live preview"),
                       QStringLiteral("/tmp/README.md"), ketplus::ThemePalette{});
 
     auto* browser = preview.findChild<QTextBrowser*>(QStringLiteral("markdownPreviewBrowser"));

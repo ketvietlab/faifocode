@@ -15,7 +15,7 @@ class TerminalTab;
 // the canonical committed selection, migrating the legacy value only once.
 void restoreTerminalAppearance();
 
-// A KétPlus Terminal window drawn with the Két Qt kit: document tabs with New tab, Find, Clear
+// A FaifoTerm window drawn with the Két Qt kit: document tabs with New tab, Find, Clear
 // scrollback and Restart beside them, status messages as Két toasts, and colours from Két DS
 // tokens. faifo::Style must be installed on the application.
 class TerminalWindow final : public QMainWindow {

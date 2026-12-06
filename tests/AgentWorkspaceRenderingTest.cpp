@@ -1080,7 +1080,7 @@ void AgentWorkspaceViewTest::copiesConversationTranscript() {
                      {QStringLiteral("filePath"), QString()}},
          QVariantMap{{QStringLiteral("kind"), QStringLiteral("assistant")},
                      {QStringLiteral("body"), QStringLiteral("Done")},
-                     {QStringLiteral("meta"), QStringLiteral("KetPlus Agent")},
+                     {QStringLiteral("meta"), QStringLiteral("FaifoCode Agent")},
                      {QStringLiteral("filePath"), QString()}},
          QVariantMap{
              {QStringLiteral("kind"), QStringLiteral("file")},

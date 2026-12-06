@@ -1,8 +1,8 @@
 # Agent instructions
 
 These instructions apply to the entire public `ketplus` repository. It builds two
-editions from one source tree (ADR 0029): KétPlus (`KETPLUS_EDITION=lite`, the
-editor in `core/`) and KétPlus Pro (`pro`).
+editions from one source tree (ADR 0029): FaifoCode (`KETPLUS_EDITION=lite`, the
+editor in `core/`) and FaifoCode Pro (`pro`).
 
 ## Start here
 
@@ -99,7 +99,7 @@ still takes colours or metrics from that stylesheet or from `ThemePalette`:
 - `apps/runner`: `ketplus-runner`, the process on a Linux build node: state directory,
   registration, pairing, access tokens, heartbeat, and `run`, which takes jobs and runs them.
 - `apps/browser`: bundled browser runtime, a separate helper process.
-- `apps/computer`: KetPlus Computer, the separately signed macOS app for agent
+- `apps/computer`: FaifoComputer, the separately signed macOS app for agent
   computer use (Swift Package; ADR 0030-0032).
 - `modules/ai`: provider transport and Agent Workspace.
 - `modules/atlas`: Atlas process, WebView, and code index.

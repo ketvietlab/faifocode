@@ -1,7 +1,7 @@
 {
   "$schema": "./ketatlas.schema.json",
   "version": 1,
-  "title": "KetPlus Desktop · A space to create",
+  "title": "FaifoCode Desktop · A space to create",
   "description": "UI redesign based on current features · Két Design System · Interactive prototype with sample data.",
   "viewport": {
     "width": 1440,
@@ -15,7 +15,7 @@
     },
     {
       "id": "atlas-builder",
-      "title": "Edit Atlas in KétPlus",
+      "title": "Edit Atlas in FaifoCode",
       "url": "./screens/atlas-builder.html"
     },
     {
@@ -1150,7 +1150,7 @@
         {
           "id": "edit",
           "screen": "atlas-builder",
-          "title": "Edit Atlas in KétPlus",
+          "title": "Edit Atlas in FaifoCode",
           "url": "./screens/atlas-builder.html?bundle=desktop&fromConversation=navigation&chat=collapsed",
           "column": 2,
           "row": 1
@@ -1199,7 +1199,7 @@
           "id": "browser",
           "type": "external",
           "title": "External browser window",
-          "description": "KetAtlas opens outside KétPlus. The managed viewer reports browser presence to KétPlus.",
+          "description": "KetAtlas opens outside FaifoCode. The managed viewer reports browser presence to FaifoCode.",
           "column": 3,
           "row": 0
         },
@@ -1222,7 +1222,7 @@
         {
           "id": "stopped",
           "screen": "workspace",
-          "title": "Stopped from KétPlus",
+          "title": "Stopped from FaifoCode",
           "url": "./screens/workspace.html?panel=atlas&atlasView=stopped",
           "column": 6,
           "row": 0
@@ -1262,7 +1262,7 @@
         {
           "from": "library",
           "to": "edit",
-          "label": "Edit the selected Atlas inside KétPlus",
+          "label": "Edit the selected Atlas inside FaifoCode",
           "kind": "primary"
         },
         {
@@ -1352,13 +1352,13 @@
         {
           "from": "multiple",
           "to": "running",
-          "label": "Stop one Atlas from KétPlus",
+          "label": "Stop one Atlas from FaifoCode",
           "kind": "recovery"
         },
         {
           "from": "running",
           "to": "stopping",
-          "label": "Stop Atlas from KétPlus",
+          "label": "Stop Atlas from FaifoCode",
           "kind": "primary"
         },
         {
@@ -3353,14 +3353,14 @@
         {
           "from": "offline",
           "to": "orphaned",
-          "label": "KetPlus restarted (worker_restart)",
+          "label": "FaifoCode restarted (worker_restart)",
           "kind": "conditional"
         }
       ]
     },
     {
       "id": "update-journey",
-      "title": "Keep KetPlus up to date",
+      "title": "Keep FaifoCode up to date",
       "start": "build",
       "ends": [
         "updated",
@@ -4411,7 +4411,7 @@
         {
           "from": "method",
           "to": "add",
-          "label": "Pair through KetPlus Relay (Pro)"
+          "label": "Pair through FaifoCode Relay (Pro)"
         },
         {
           "from": "method",

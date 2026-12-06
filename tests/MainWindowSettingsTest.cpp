@@ -149,7 +149,7 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
                     {"minimum", "0.142.1"},
                     {"newest_tested", "0.154.0"},
                     {"update_command", "npm install -g @openai/codex@latest"},
-                    {"message", "Codex CLI 0.120.0 is older than the oldest version KetPlus "
+                    {"message", "Codex CLI 0.120.0 is older than the oldest version FaifoCode "
                                 "supports (0.142.1)."}},
         QJsonObject{{"provider", "claude"},
                     {"name", "Claude Agent SDK"},
@@ -1121,7 +1121,7 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
     userMenuCheck->trigger();
     QCOMPARE(updater.checks_, 2);
 
-    // A scheduled check found an update while KetPlus was not in focus.
+    // A scheduled check found an update while FaifoCode was not in focus.
     auto* reminder = window.findChild<QAbstractButton*>(QStringLiteral("productUpdateReadyButton"));
     QVERIFY(reminder != nullptr);
     QVERIFY(reminder->isHidden());

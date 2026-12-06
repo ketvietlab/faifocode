@@ -1579,7 +1579,7 @@ void AgentWorkspaceViewTest::builtInBrowserSkillFollowsBrowserTools() {
     QFile skillFile(QDir(skillDirectory).filePath(QStringLiteral("SKILL.md")));
     QVERIFY(skillFile.open(QIODevice::WriteOnly | QIODevice::Text));
     skillFile.write(
-        "---\nname: ketplus-browser\ndescription: Drive the KetPlus browser API.\n---\n");
+        "---\nname: ketplus-browser\ndescription: Drive the FaifoCode browser API.\n---\n");
     skillFile.close();
 
     ketplus::browser_tools::Settings settings;

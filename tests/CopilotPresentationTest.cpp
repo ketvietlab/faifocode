@@ -69,7 +69,7 @@ class CopilotPresentationTest final : public QObject {
                  install);
         QVERIFY(missing.value("reason").toString().contains("machine running the daemon"));
         const auto signedOut = provider_setup::copilotGuide(runtime("signed_out"), {}, platform);
-        QVERIFY(!signedOut.value("blocking").toBool()); // Credentials can change outside KetPlus.
+        QVERIFY(!signedOut.value("blocking").toBool()); // Credentials can change outside FaifoCode.
         QCOMPARE(signedOut.value("steps").toList().first().toMap().value("command").toString(),
                  QStringLiteral("copilot login"));
         QVERIFY(provider_setup::guide(runtime("ready")).isEmpty());

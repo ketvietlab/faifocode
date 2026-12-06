@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Faifo
 import KetPlusMock
 
-// Edit an Atlas in KétPlus: flows on the left, the map of screens, and the AI Chat that
+// Edit an Atlas in FaifoCode: flows on the left, the map of screens, and the AI Chat that
 // edits it. Back returns to the conversation that opened it.
 Item {
     id: screen

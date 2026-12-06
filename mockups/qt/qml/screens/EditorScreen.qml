@@ -12,11 +12,11 @@ Item {
     id: screen
 
     required property var window
-    // KétPlus (LiteMain.qml) puts Search beside the editor instead of the explorer, has one
+    // FaifoCode (LiteMain.qml) puts Search beside the editor instead of the explorer, has one
     // status bar (singleStatusBar) and uses Ctrl on Windows and Linux.
     property bool explorerVisible: true
-    property string productName: "KétPlus Pro"
-    // KétPlus has one status bar: the branch, then the document's position and format.
+    property string productName: "FaifoCode Pro"
+    // FaifoCode has one status bar: the branch, then the document's position and format.
     property bool singleStatusBar: false
     property alias terminal: terminalPanel
     property string quickOpenKey: "⌘ K"

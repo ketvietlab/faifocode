@@ -12,7 +12,7 @@ import KetPlusMock
 // Settings → Providers open it again (window.openSetupGuide), so hiding is never a dead end.
 //
 // A command is copied, or (in the app) typed into a terminal beside the conversation for the
-// user to run with Return; KetPlus never runs it. The mock's Type in Terminal only shows a
+// user to run with Return; FaifoCode never runs it. The mock's Type in Terminal only shows a
 // toast. Check again and Retry walk the mock's live states:
 // checking, then still failing once when the state has `still`, then fixed.
 Rectangle {

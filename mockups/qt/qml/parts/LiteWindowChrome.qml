@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import Faifo
 
-// The top of the KétPlus window on Windows and Linux, where the system has no global menu
+// The top of the FaifoCode window on Windows and Linux, where the system has no global menu
 // bar: the title bar (drawn here because the mock window is frameless) and the menu bar in
 // the window, with the menus of core/src/app/MainWindowActions.cpp (File, Edit, Go, Git,
 // View). Windows puts the title on the left and square caption buttons on the right; Linux

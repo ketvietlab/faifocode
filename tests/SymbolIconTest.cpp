@@ -36,7 +36,7 @@ class SymbolIconTest final : public QObject {
         }
         QVERIFY(!QFile::exists(QStringLiteral(":/agent/icons/plus.svg")));
         QVERIFY(!QFile::exists(QStringLiteral(":/atlas/icons/plus.svg")));
-        // The agent resources are linked, so the removals above are real; the approved ketPlus
+        // The agent resources are linked, so the removals above are real; the approved FaifoCode
         // mark replaced the Két Symbol SVG marks and tile. QML loads only its 128 px derivative
         // (sharp up to a 64 pt mark at 2x), never the 1024 px master.
         const QImage mark(QStringLiteral(":/agent/icons/ketplus-mark-128.png"));

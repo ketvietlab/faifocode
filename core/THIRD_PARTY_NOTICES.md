@@ -3,7 +3,7 @@
 KetPlus CM includes or links the components below. Their complete license texts
 are stored in `third_party/licenses` and must accompany binary distributions.
 
-The ketPlus names, mark and lockups are trademarks, all rights reserved, and are
+The FaifoCode names, mark and lockups are trademarks, all rights reserved, and are
 not covered by any licence listed here; see `TRADEMARKS.md` at the repository root.
 
 | Component | Version | License file |
@@ -21,7 +21,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | FaifoQt | `a9f7701630edf349f9b93780aca8b942b5be3069` — https://github.com/ketvietlab/faifo-qt | `third_party/licenses/FaifoQt-MPL-2.0.txt` |
 | Faifo Design tokens (in FaifoQt) | 0.4.0 | `third_party/licenses/Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
-| KetPlus Terminal app icon (`assets/brand/ketplus-terminal.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` (licence text) |
+| FaifoTerm app icon (`assets/brand/ketplus-terminal.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` (licence text) |
 
 Qt is expected to be dynamically linked under LGPL 3.0 for open-source release
 builds. This source-tree notice is not a substitute for the Qt and Qt
@@ -29,7 +29,7 @@ third-party notices generated from each exact deployed build.
 
 ## Bundled color schemes
 
-Palette data is converted to the KetPlus format; source JSON/XML and rendering
+Palette data is converted to the FaifoCode format; source JSON/XML and rendering
 semantics are approximated by the importers. No extension/plugin code is shipped
 or executed. Original attribution and permission notices are preserved below.
 

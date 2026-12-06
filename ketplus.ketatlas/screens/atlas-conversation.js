@@ -4,7 +4,7 @@ K.atlasEntries = () => {
     const standard = K.repo === "api-service" || (K.tree !== "develop" && K.tree !== "feature-onboarding") ? []
         : K.repo === "ketplus-desktop" && K.tree === "develop"
         ? [
-              { id: "desktop", title: "KétPlus Desktop", detail: "18 flows · 7 screens", updated: "Updated just now" },
+              { id: "desktop", title: "FaifoCode Desktop", detail: "18 flows · 7 screens", updated: "Updated just now" },
               { id: "onboarding", title: "Onboarding experience", detail: "4 flows · 8 screens", updated: "Updated yesterday" },
           ]
         : [
@@ -32,7 +32,7 @@ K.otherAtlasSessions = () => Object.entries(K.demo.scopes).flatMap(([scopeKey, s
         id,
         scopeKey,
         scope,
-        title: scope.atlasBundles?.[id] || (id === "desktop" ? "KétPlus Desktop" : id === "onboarding" ? "Onboarding experience" : id),
+        title: scope.atlasBundles?.[id] || (id === "desktop" ? "FaifoCode Desktop" : id === "onboarding" ? "Onboarding experience" : id),
     })));
 K.runningAtlasCount = () => K.activeAtlasSessions().length + K.otherAtlasSessions().length;
 K.atlasHeaderButton = () => {
@@ -48,7 +48,7 @@ K.atlasPanel = (remoteUnavailable = false) => {
         : state === "stopping"
           ? `<div class="atlas-panel-notice" role="status">${K.icon("loader-circle")}<span>Stopping Atlas…</span></div>`
         : state === "stopped" || state === "owner-stop"
-          ? `<div class="atlas-panel-notice" role="status">${K.icon("square")}<span>Atlas stopped from KétPlus.</span></div>`
+          ? `<div class="atlas-panel-notice" role="status">${K.icon("square")}<span>Atlas stopped from FaifoCode.</span></div>`
           : state === "error"
             ? `<div class="atlas-panel-notice error" role="alert">${K.icon("triangle-alert")}<span>Atlas could not start. Check the CLI and try again.</span>${K.button("Retry", "atlas-retry", "refresh-cw", "ghost")}</div>`
             : remoteUnavailable

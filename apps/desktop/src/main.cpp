@@ -36,7 +36,7 @@ int main(int argc, char* argv[]) {
     const auto settingsName = QStringLiteral("KetPlus");
     if (const auto error = ketplus::configureQaSettingsIsolation(settingsName, settingsName);
         !error.isEmpty()) {
-        std::fprintf(stderr, "KetPlus QA settings isolation failed: %s\n", qPrintable(error));
+        std::fprintf(stderr, "FaifoCode QA settings isolation failed: %s\n", qPrintable(error));
         return 1;
     }
 

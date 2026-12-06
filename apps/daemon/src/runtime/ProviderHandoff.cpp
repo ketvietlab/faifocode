@@ -88,7 +88,7 @@ QString providerName(const QString& provider) {
 
 QString renderTranscript(const QJsonArray& events) {
     QStringList out{QStringLiteral("# Conversation transcript"),
-                    QStringLiteral("Written by KetPlus. Each turn is headed with the provider "
+                    QStringLiteral("Written by FaifoCode. Each turn is headed with the provider "
                                    "that handled it and the cursor of its first event.")};
     QString provider = QStringLiteral("codex");
     qint64 turn = -1;
@@ -245,7 +245,7 @@ QString handoffNote(const QString& fromProvider, const QString& transcriptPath,
 
 QString contextResetNote(const QString& transcriptPath) {
     return QStringLiteral(
-               "[KetPlus context reset] KetPlus started a fresh context for this conversation to "
+               "[KetPlus context reset] FaifoCode started a fresh context for this conversation to "
                "keep it small. The transcript of the conversation so far is at:\n%1\n"
                "Read it only when you need something from earlier turns, starting from its end; "
                "do not replay it. The worktree already contains the changes made so far. Do not "

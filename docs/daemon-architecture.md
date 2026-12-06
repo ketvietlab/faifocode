@@ -1,4 +1,4 @@
-# KetPlus Daemon architecture
+# FaifoCode Daemon architecture
 
 Status: local ownership and outbound Control API v2 transport are implemented;
 staging deployment and production operations remain pending.
@@ -10,7 +10,7 @@ remote UI is deferred; the local socket is not exposed over TCP.
 
 ## Role
 
-KetPlus Daemon is the closed-source local control plane for managed remote
+FaifoCode Daemon is the closed-source local control plane for managed remote
 sessions. It lives in `apps/daemon` in this repository and runs independently
 from the desktop UI. The initial implementation uses C++20 with non-GUI Qt
 Core/Network/Sql facilities so it can reuse the private toolchain without
@@ -22,7 +22,7 @@ The target daemon owns:
 - worktree/session association and resumable session metadata;
 - local capability enforcement for filesystem, terminal, and process actions;
 - device identity and secure credential storage integration;
-- authenticated local IPC with KetPlus Desktop;
+- authenticated local IPC with FaifoCode Desktop;
 - an outbound authenticated connection to the hosted service;
 - bounded buffering, reconnect, heartbeats, and session cleanup.
 
@@ -37,7 +37,7 @@ The explicit economic context harness (ADR 0021) accepts
 `payload.options.compactWindow` on `session.start_turn`, including existing
 sessions that resume a native thread. It is an integer request from 100,000 to
 1,000,000 tokens; omission inherits the journaled request, and `null` removes
-KetPlus's override. Idle `session.configuration.apply` also accepts it with the
+FaifoCode's override. Idle `session.configuration.apply` also accepts it with the
 usual revision fences. Invalid values fail before turn creation; Cursor rejects
 non-null windows. Minor-1 negotiation advertises `session.compact_window/1`.
 
@@ -706,7 +706,7 @@ Protocol code should be transport-independent. The desktop and daemon may link
 ```text
 mobile app
   -> hosted gateway
-     -> KetPlus Control API
+     -> FaifoCode Control API
      -> the hosted service
         -> outbound daemon connection
            -> local capability check
@@ -737,7 +737,7 @@ The identity key signs UTF-8 compact JSON `["ketplus",2,"daemon-challenge",id,ma
 
 Production packages compile the service address into the desktop and daemon (`KETPLUS_PRODUCTION_RELEASE=ON`); developer builds use a configurable default. The service answers `/v2/...` at the root of its host. A base URL may still carry a path: every request and the message socket append their path to that base (`cloud/ControlEndpoint.h`); resolving an absolute path against it would drop it.
 
-KetPlus never asks for a password. Signing a Mac in is a browser handoff (RFC 8252 with PKCE S256, `cloud/CloudControlSignIn.cpp`):
+FaifoCode never asks for a password. Signing a Mac in is a browser handoff (RFC 8252 with PKCE S256, `cloud/CloudControlSignIn.cpp`):
 
 1. `remote.sign_in` listens on a random `127.0.0.1` port (`BrowserSignIn`), starts a handoff with the installation ID, the loopback redirect, a random `state` and the code challenge, and answers with the service's authorization URL. The daemon refuses a page on another host than its service.
 2. The desktop opens that page in the system browser, where the viewer signs in and approves.

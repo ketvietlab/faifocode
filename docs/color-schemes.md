@@ -1,4 +1,4 @@
-# KetPlus color schemes
+# FaifoCode color schemes
 
 The canonical, application-independent format is UTF-8 JSON with the extension
 `.ketscheme.json`. VS Code and JetBrains importers convert their supported colors
@@ -135,7 +135,7 @@ I/O. Repeated variant/include/tmTheme reads share a 100 MiB cumulative budget.
 this purpose; it is consumed across calls, including unsuccessful parses.
 
 `VsCodeMapping.h` defines ordered workbench fallback chains. For each target the
-first authored, valid source color wins; absent chains inherit the KetPlus base.
+first authored, valid source color wins; absent chains inherit the FaifoCode base.
 For example:
 
 | Target | Source IDs, highest priority first |
@@ -266,7 +266,7 @@ at 100 MiB, including repeated editor resource reads.
 
 The mapping tables are explicit in `JetBrainsMapping.h`:
 
-| JetBrains source | KetPlus target |
+| JetBrains source | FaifoCode target |
 | --- | --- |
 | `TEXT` / `DEFAULT_TEXT` foreground/background | `editor.fg`, `editor.bg` |
 | `CARET_COLOR`, `CARET_ROW_COLOR` | `editor.caret`, `editor.lineHighlight` |
@@ -286,20 +286,20 @@ XML accepts unpadded RGB numbers (for example `0` is black), six-digit RGB and
 eight-digit RGBA; JSON UI colors accept six/eight-digit hex and named entries in
 `colors`. Nested UI objects are flattened to dotted keys. Named aliases detect
 cycles and have a 16-level limit; nested UI traversal has a 32-level limit.
-Invalid/unsupported color values retain the KetPlus fallback with a skipped
-report entry. Missing data stays sparse and inherits the selected KetPlus base.
+Invalid/unsupported color values retain the FaifoCode fallback with a skipped
+report entry. Missing data stays sparse and inherits the selected FaifoCode base.
 
 Compatibility limits are deliberate and appear in `ImportReport`:
 
 - IDE `parent_scheme` data (including Default/Darcula) is unavailable. The importer
-  chooses an approximate KetPlus base from an opaque editor background's weighted
+  chooses an approximate FaifoCode base from an opaque editor background's weighted
   brightness (threshold 128), otherwise a Darcula/dark parent name or light. A UI
   theme's explicit `dark` boolean takes precedence, with a report entry on a
   disagreement. Other IDE parent names do not import their original palettes.
 - Java/Kotlin keys map only through a short explicit alias table into shared
   roles. Generic DEFAULT roles take precedence. Other language-specific keys and
   `baseAttributes` inheritance without an authored value are skipped. Several IDE
-  attributes can share one KetPlus role. Its primary DEFAULT key wins regardless
+  attributes can share one FaifoCode role. Its primary DEFAULT key wins regardless
   of XML order: FUNCTION_DECLARATION for `function`, LOCAL_VARIABLE for `variable`,
   INSTANCE_FIELD for `property`,
   CLASS_NAME for `type`, LINE_COMMENT for `comment`, and the matching KEYWORD,
@@ -316,7 +316,7 @@ Compatibility limits are deliberate and appear in `ImportReport`:
   regardless of option order; missing/invalid effect colors retain underline=false.
   Border, strikeout and unknown effects are skipped; effect
   colors and geometry are omitted. The importer does not reproduce IDE rendering.
-- Only UI keys with corresponding KetPlus components are applied. Wildcards,
+- Only UI keys with corresponding FaifoCode components are applied. Wildcards,
   platform rules, icon substitution, background images, fonts, metrics and plugin
   behavior are skipped. Named palettes do not create tokens by themselves.
 - Standard external XML DOCTYPE identifiers are accepted without fetching DTDs.
@@ -335,7 +335,7 @@ No upstream source or theme palette is copied into the fixtures.
 ## Bundled schemes
 
 The catalog embeds ten read-only schemes. The original Két Light and Két Dark
-(displayed as KétPlus Light/Dark) stay first and remain the defaults. Their
+(displayed as FaifoCode Light/Dark) stay first and remain the defaults. Their
 persisted IDs `builtin-light` and `builtin-dark` remain compatible with existing
 settings and inheritance. The eight additions use stable `builtin.<slug>` IDs.
 Both `builtin-` and `builtin.` namespaces are reserved: files in the user directory
@@ -379,7 +379,7 @@ resource paths into the two UI JSON files. These steps are recorded in
 The importer still approximates IDE parent schemes, UI inheritance, unsupported
 attributes/effects, TextMate contexts and omitted workbench keys as documented
 above; a bundled name does not promise identical IDE rendering. Darcula has many
-omissions because its UI JSON includes component keys without KetPlus equivalents.
+omissions because its UI JSON includes component keys without FaifoCode equivalents.
 
 JetBrains is pinned to the Apache-2.0 snapshot from 2024, not current IDE-build
 terms. Dracula uses the official v2.24.3 VSIX release, matched to its tag commit

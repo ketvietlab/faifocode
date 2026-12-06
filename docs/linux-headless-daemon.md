@@ -1,6 +1,6 @@
 # Linux headless daemon
 
-KetPlus 0.1.29 can build and install the private daemon independently of Desktop.
+FaifoCode 0.1.29 can build and install the private daemon independently of Desktop.
 The Linux server owns provider processes, repositories, the durable SQLite journal,
 session keys and approval decisions. iOS and a remote Desktop client communicate
 through Control v2. Nothing connects to the local Unix socket over the network;
@@ -99,7 +99,7 @@ in an administrative shell, especially the unit's socket path
 directory and runtime directory, with a shared data-directory fallback.
 Linux credentials use an unlocked default Secret Service collection on this user's
 local Unix session bus. Provision the service and unlock the collection using the
-OS administration tools before enrollment; KetPlus does not request an interactive
+OS administration tools before enrollment; FaifoCode does not request an interactive
 unlock and never falls back to a plaintext file. An absent/locked store reports an
 error. The service unit must reach the same user session bus. Existing owner-only
 credential files are migration sources, removed after a verified store commit;
@@ -109,7 +109,7 @@ unlock credentials and backups. See [ADR 0130](decisions/0130-os-credential-stor
 Install Git and the providers that the server will run. Authenticate each provider
 under the service user using that provider's supported login method. The service
 PATH includes `~/.local/bin`; custom paths can be supplied in `daemon.env`.
-Provider login is distinct from KetPlus account login.
+Provider login is distinct from FaifoCode account login.
 
 ## Enroll, register and pair
 

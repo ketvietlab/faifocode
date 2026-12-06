@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "builtin-dark",
-  "name": "KétPlus Dark",
+  "name": "FaifoCode Dark",
   "kind": "dark",
   "extends": "builtin-dark",
   "ui": {

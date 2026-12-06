@@ -51,7 +51,7 @@ class TerminalAppTest final : public QObject {
 };
 
 void TerminalAppTest::initTestCase() {
-    // Keep the developer's own KetPlus Terminal preferences out of the test.
+    // Keep the developer's own FaifoTerm preferences out of the test.
     QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTerminalAppTest"));
     QCoreApplication::setApplicationName(QStringLiteral("TerminalAppTest"));
     QSettings().clear();
@@ -212,17 +212,17 @@ void TerminalAppTest::usesTheSavedFontFamily() {
 }
 
 void TerminalAppTest::showsTheKetPlusName() {
-    // ADR 0029: users see KétPlus Terminal; the application name keeps naming the settings.
+    // ADR 0029: users see FaifoTerm; the application name keeps naming the settings.
     TerminalWindow window(QDir::tempPath());
-    QVERIFY2(window.windowTitle().endsWith(QStringLiteral(" — KétPlus Terminal")),
+    QVERIFY2(window.windowTitle().endsWith(QStringLiteral(" — FaifoTerm")),
              qPrintable(window.windowTitle()));
     QStringList texts;
     for (const QAction* action : window.findChildren<QAction*>()) {
         texts.append(action->text());
     }
-    QVERIFY(texts.contains(QStringLiteral("Quit KétPlus Terminal")));
-    QVERIFY(texts.contains(QStringLiteral("About KétPlus Terminal")));
-    QVERIFY(!texts.join(QLatin1Char('\n')).contains(QStringLiteral("KetPlus Terminal")));
+    QVERIFY(texts.contains(QStringLiteral("Quit FaifoTerm")));
+    QVERIFY(texts.contains(QStringLiteral("About FaifoTerm")));
+    QVERIFY(!texts.join(QLatin1Char('\n')).contains(QStringLiteral("FaifoTerm")));
 }
 
 void TerminalAppTest::aboutUsesTheKitDialog() {
@@ -230,7 +230,7 @@ void TerminalAppTest::aboutUsesTheKitDialog() {
     window.show();
     QAction* about = nullptr;
     for (auto* action : window.findChildren<QAction*>()) {
-        if (action->text() == QStringLiteral("About KétPlus Terminal"))
+        if (action->text() == QStringLiteral("About FaifoTerm"))
             about = action;
     }
     QVERIFY(about != nullptr);
@@ -246,7 +246,7 @@ void TerminalAppTest::aboutUsesTheKitDialog() {
         QTest::keyClick(dialog, Qt::Key_Escape);
     });
     about->trigger();
-    QCOMPARE(title, QStringLiteral("About KétPlus Terminal"));
+    QCOMPARE(title, QStringLiteral("About FaifoTerm"));
     QVERIFY2(body.contains(QStringLiteral("Porto Faifo Symbols")), qPrintable(body));
 }
 

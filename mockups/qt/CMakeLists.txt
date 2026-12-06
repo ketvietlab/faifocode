@@ -1,4 +1,4 @@
-# KetPlus Qt mock: the interactive design reference for KétPlus Pro, built with the Faifo Qt kit
+# FaifoCode Qt mock: the interactive design reference for FaifoCode Pro, built with the Faifo Qt kit
 # (ketvietlab/faifo-qt). It replaces ketplus.ketatlas (ADR 0033). It is a standalone project and
 # is not part of the Lite or Pro build.
 cmake_minimum_required(VERSION 3.24)

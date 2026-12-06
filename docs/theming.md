@@ -7,7 +7,7 @@ integration sections below remain proposals.
 
 ## Goals and boundaries
 
-Install VS Code color themes into KetPlus and apply them consistently to native
+Install VS Code color themes into FaifoCode and apply them consistently to native
 widgets, QML chat, Scintilla editors, terminals, diffs, and previews. A theme
 changes colors and supported token font styles, not application geometry, UI
 fonts, shortcuts, or behavior.
@@ -143,7 +143,7 @@ fallbacks with diagnostics rather than leaving controls unstyled.
 
 Example workbench mappings:
 
-| KetPlus token group | VS Code color IDs |
+| FaifoCode token group | VS Code color IDs |
 | --- | --- |
 | Editor | `editor.background`, `editor.foreground`, `editor.selectionBackground` |
 | Sidebar | `sideBar.background`, `sideBar.foreground`, `sideBar.border` |
@@ -156,7 +156,7 @@ Example workbench mappings:
 
 Maintain this mapping as an explicit, testable table with per-token fallback
 chains. It is not a promise to implement every VS Code view or color ID. Chat
-uses KetPlus semantic tokens derived from editor/panel/list colors where there is
+uses FaifoCode semantic tokens derived from editor/panel/list colors where there is
 no equivalent component. Keep foreground/background selection pairs together.
 
 Retain alpha for QML/native APIs that support it; otherwise composite against the
@@ -177,7 +177,7 @@ all function/type/variable contexts, so syntax colors are an approximation even
 when a selector parses successfully. Keep the raw rules for future improvements.
 
 Store `semanticTokenColors` and `semanticHighlighting`, but mark them inactive
-until KetPlus has a semantic-token producer and rendering path. Do not pretend
+until FaifoCode has a semantic-token producer and rendering path. Do not pretend
 that mapping Lexilla styles implements semantic highlighting. Full TextMate
 compatibility is a separate tokenizer/editor project, not an install prerequisite.
 

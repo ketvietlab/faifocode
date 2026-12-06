@@ -1420,7 +1420,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         computer_tools::loadSettings().enabled)
         return error(
             QStringLiteral("computer_policy_error"),
-            QStringLiteral("KetPlus could not turn off computer use for this remote turn."));
+            QStringLiteral("FaifoCode could not turn off computer use for this remote turn."));
     // Persist repository identity before a checkout is removed; git runs off this thread.
     rememberRepositoryIdentity(it->stored.worktreePath);
     const bool worktreeMissing = !QFileInfo(it->stored.worktreePath).isDir();
@@ -1588,7 +1588,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         input.append(QJsonObject{
             {"type", "text"},
             {"text",
-             QStringLiteral("KetPlus execution context for this turn: %1. "
+             QStringLiteral("FaifoCode execution context for this turn: %1. "
                             "Earlier messages may reference other worktrees. Re-read the "
                             "target worktree's instructions and files before editing.")
                  .arg(QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)))}});
@@ -1598,7 +1598,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             {"type", "text"},
             {"text", QStringLiteral("KetPlus: this conversation's worktree %1 no longer exists, so "
                                     "this turn runs in %2. If you recreate a worktree for this "
-                                    "work, KetPlus moves the conversation to it after the turn.")
+                                    "work, FaifoCode moves the conversation to it after the turn.")
                          .arg(it->stored.worktreePath, executionDirectory(*it))}});
     if (agentOrigin.isEmpty()) {
         if (teams_ && !payload.contains(QStringLiteral("schedule_id")))
@@ -1716,10 +1716,10 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
         return error(QStringLiteral("journal_error"),
                      QStringLiteral("Provider thread ownership could not be read; the conversation "
                                     "was kept."));
-    // T-60: only Codex and Claude delete the threads KetPlus started for a conversation. A
+    // T-60: only Codex and Claude delete the threads FaifoCode started for a conversation. A
     // thread of another provider (Cursor, or one this daemon does not know) lives in that
     // provider's own store, outside KetPlus-owned paths: deleting the conversation removes
-    // KetPlus's local data and leaves that history to the provider, as the delete dialog says.
+    // FaifoCode's local data and leaves that history to the provider, as the delete dialog says.
     QJsonArray cleanup;
     for (const auto& value : *targets) {
         const auto provider = value.toObject().value("provider").toString();
@@ -2553,7 +2553,8 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
         }
         // Browser tools never prompt (ADR 0008). The launch config already sets
         // `default_tools_approval_mode = "approve"`; this covers a Codex that ignores it. A
-        // `ketplus_browser` server KetPlus did not inject (user config) gets a card like any other.
+        // `ketplus_browser` server FaifoCode did not inject (user config) gets a card like any
+        // other.
         if (codex_requests::isInjectedBrowserToolApproval(
                 params, adapter_->launchedBrowserArguments(session->stored.threadId))) {
             adapter_->respond(requestId, codex_requests::mcpElicitationResult(true));

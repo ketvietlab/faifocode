@@ -52,11 +52,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - The applications show the product as FaifoCode (Lite) and FaifoCode Pro: window and
   About titles, the application display name, the macOS bundle name, the Linux desktop
   entries, the `BrandLockup` wordmark ("Faifo" in the text colour, "Code" in the accent),
-  the README and DMG lockups and the messages that name the app or its daemon. The mark,
-  bundle identifiers, executables, `ketplus-daemon`/`ketplusctl`, settings, data paths,
-  package and DMG volume names, credential-store labels and agent-facing instructions keep
-  the ketplus names. KetPlus Computer, KetPlus Terminal, the mobile app, the Relay and the
-  ketPlus Pro plan keep their names until each is renamed on its own.
+  the README and DMG lockups, the messages that name the app or its daemon, the Relay
+  (FaifoCode Relay) and the Pro plan. The standalone terminal shows as FaifoTerm and the
+  computer-use helper as FaifoComputer. The mark, bundle identifiers, executables and
+  bundle file names (`KetPlus.app`, `KetPlus Terminal.app`, `KetPlus Computer.app`),
+  `ketplus-daemon`/`ketplusctl`, settings, data paths, package and DMG volume names,
+  credential-store labels, agent message markers, the KetPlus CM and KetPlus Syntax
+  libraries and the mobile app keep the ketplus names.
 - Linux Pro build-only AppImage/deb assembly uses native Ubuntu 24.04 Docker
   recipes, Qt/QML/WebEngine deployment, bundled browser/sidecar runtimes, fixed
   production build identity, checksums and an SDK-free offline smoke. Both amd64
@@ -348,14 +350,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   actionable error (host key changed, SSH key refused, daemon not installed),
   Details with the verified fingerprint, and Connect / Disconnect. "Connect a
   Linux machine" has an SSH (free) mode (host alias or user@host[:port], a
-  first-use host key to accept or reject, no password field) and a ketPlus
+  first-use host key to accept or reject, no password field) and a FaifoCode
   Hosted service (Pro) mode (the existing pairing link). The SSH route is wired to
   `SshMachineBackend` through `LinuxSshMachines` (docs/ssh-transport.md
   "Connections"): live state, the verified host key, a mismatched key shown as
   such, Connect / Disconnect / Remove, Forget old key after a mismatch of a
-  key ketPlus accepted, and Trust new identity after an ADR 0119 rotation.
+  key FaifoCode accepted, and Trust new identity after an ADR 0119 rotation.
   Removing a machine deletes its identity and its accepted key from the
-  KetPlus known_hosts file. The hosted service route is wired to the hosted-service machine backend
+  FaifoCode known_hosts file. The hosted service route is wired to the hosted-service machine backend
   through the hosted-service machine list: live state, the pinned host identity, host
   presence ("Host offline, last seen …"), requests that wait for an absent
   host, and pending outcomes. The hosted service is
@@ -920,7 +922,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   JSON while keeping concise errors and local export. MCP captures expose their
   original local PNG paths for agent asset/evidence reuse; copies must be made
   before browser-session cleanup (ADR 0023).
-  Host instructions automatically route browser work through KetPlus on new and
+  Host instructions automatically route browser work through FaifoCode on new and
   resumed sessions; disabled/unavailable tools produce explicit no-fallback guidance.
   Codex screenshots render in the transcript gallery; Claude/Cursor gallery
   parity remains separate from MCP tool availability.
@@ -942,7 +944,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   at conversation create and turn completion, used by conversation-delete
   cleanup.
 - AI Workspace and Codex app-server transport under `modules/ai`.
-- KetPlus Daemon core under `apps/daemon`, with authenticated framed IPC, Codex,
+- FaifoCode Daemon core under `apps/daemon`, with authenticated framed IPC, Codex,
   Claude, and Cursor process ownership, approval brokering, SQLite cursor replay, outbound Control
   API v2 synchronization, encrypted command/event envelopes, and provider-neutral
   transcript paging by turn. The daemon remains the full-history authority while
@@ -1013,7 +1015,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   appearance with the viewer.
 - AI-assisted Atlas creation with a compact builder conversation, automatic
   KetAtlas output instructions, and in-tab preview activation.
-- One public MPL 2.0 repository builds KétPlus (Lite, `core/`) and KétPlus Pro
+- One public MPL 2.0 repository builds FaifoCode (Lite, `core/`) and FaifoCode Pro
   (ADR 0029).
 - Desktop product zoom scales fonts, spacing, control heights and icons together;
   appearance saves synchronize open windows and refresh chat monospace fonts.
@@ -1108,7 +1110,7 @@ future directory without first defining and testing its contract.
   through the daemon. Its transports are separate translation units, but about 20
   `usesDaemon()` branches in the `AgentSession*` sources still serve only that test
   path. Retiring it means moving those tests onto a daemon fixture first.
-- KétPlus (`core/src/app`) and KétPlus Pro (`apps/desktop/src/app`) each have their own
+- FaifoCode (`core/src/app`) and FaifoCode Pro (`apps/desktop/src/app`) each have their own
   `ketplus::MainWindow`, carried over from the two-repository era (ADR 0029). Shared
   behavior moves into `core` libraries one slice at a time; the Language, Line Endings
   and Encoding controls are `DocumentFormatControls` (`core/src/editor`). Search
@@ -1177,13 +1179,13 @@ from the Két Qt kit. It covers every screen and workflow of the frozen
 `ketplus.ketatlas` with deterministic fixtures, and `--smoke` fails on any QML
 warning. It is a standalone CMake project, not part of the Lite or Pro build.
 
-KetPlus Terminal has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
+FaifoTerm has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
 It compiles the shipped terminal from `core/src`, runs a real shell, and draws
 the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `ketplus_ui`
-and requires Qt 6.8 (ADR 0035). KetPlus Terminal's window is the first shipped UI
-drawn by it (#146): `faifo::Style`, the KétPlus profile and `faifo::Appearance` replace
+and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI
+drawn by it (#146): `faifo::Style`, the FaifoCode profile and `faifo::Appearance` replace
 `ThemeManager` in that app only; Lite and Pro keep `ThemeManager` until #142. The rest
 of the shipped UI moves to it area by area (#141–#167).
 

@@ -1,13 +1,13 @@
-# KétPlus Pro brand assets
+# FaifoCode Pro brand assets
 
-The "Khối K+" logo set for KétPlus Pro (indigo `#707BFD`, border `#5D65E4`), supplied by
+The "Khối K+" logo set for FaifoCode Pro (indigo `#707BFD`, border `#5D65E4`), supplied by
 the KétViệt design team on 2026-11-05. The SVG files are copied unchanged; the PNG files
 are rendered from them without redrawing, recoloring or added effects.
 
 - `ketplus-mark.svg`, `ketplus-mark-transparent.png` (supplied 1024 px master): the square
   mark for avatars, welcome, loading, previews and compact navigation.
 - `ketplus-logo-light.svg`, `ketplus-logo-light.png` (1440 × 360): horizontal logo for
-  the light sidebar. The wordmark already reads "KétPlus Pro", so no edition label
+  the light sidebar. The wordmark already reads "FaifoCode Pro", so no edition label
   follows it.
 - `ketplus-logo-dark.svg`, `ketplus-logo-dark.png` (1440 × 360): the same on a
   transparent background for the dark sidebar.

@@ -21,7 +21,7 @@ bool writeFile(const QString& path, const QByteArray& content) {
 class DocumentTest final : public QObject {
     Q_OBJECT
 
-private slots:
+  private slots:
     void savesAndLoadsUtf8Content();
     void reportsMissingFiles();
     void detectsAndRoundTripsEncodings_data();
@@ -35,7 +35,7 @@ void DocumentTest::savesAndLoadsUtf8Content() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("sample.txt"));
-    const QByteArray content("Hello, KetPlus!\nXin chào!\n");
+    const QByteArray content("Hello, FaifoCode!\nXin chào!\n");
 
     ketplus::Document written;
     const auto saveResult = written.saveAs(path, content);
@@ -114,8 +114,8 @@ void DocumentTest::rejectsCharactersOutsideLatin1() {
     QVERIFY(directory.isValid());
     ketplus::Document document;
     document.setTextEncoding(ketplus::TextEncoding::Latin1);
-    const auto result =
-        document.saveAs(directory.filePath(QStringLiteral("x.txt")), QByteArray("Xin ch\xC3\xA0o \xE1\xBB\x9D"));
+    const auto result = document.saveAs(directory.filePath(QStringLiteral("x.txt")),
+                                        QByteArray("Xin ch\xC3\xA0o \xE1\xBB\x9D"));
     QVERIFY(!result.ok);
     QVERIFY(result.error.contains(QStringLiteral("ISO-8859-1")));
 }

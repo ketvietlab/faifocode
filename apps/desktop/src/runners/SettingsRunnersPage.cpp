@@ -284,7 +284,7 @@ void SettingsRunnersPage::showList(const runners::RunnerList& list) {
     }
     QStringList notes;
     if (!list.complete)
-        notes << tr("KetPlus Relay listed only part of your runners. Refresh to try again.");
+        notes << tr("FaifoCode Relay listed only part of your runners. Refresh to try again.");
     if (!list.unlistedPins.isEmpty())
         notes << runners::counted(
             int(list.unlistedPins.size()),
@@ -356,7 +356,7 @@ void SettingsRunnersPage::confirm(const RowAction action, const QString& runnerI
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
     auto* text = runners::dialog_text::make(
-        removing ? tr("%1 is removed from your KetPlus account and from every computer it is "
+        removing ? tr("%1 is removed from your FaifoCode account and from every computer it is "
                       "paired with, and no job goes to it again. To use that node again, "
                       "register it again.")
                        .arg(name)

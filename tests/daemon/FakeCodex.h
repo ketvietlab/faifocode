@@ -264,14 +264,14 @@ for line in sys.stdin:
                              '_meta': {'codex_approval_kind': 'mcp_tool_call'},
                              'requestedSchema': {'type': 'object', 'properties': {}}}})
         elif text in ('browser-tool', 'docs-tool'):
-            # One MCP tool call on KetPlus' browser server or on another server.
+            # One MCP tool call on FaifoCode' browser server or on another server.
             server = 'ketplus_browser' if text == 'browser-tool' else 'docs'
             for phase, status in (('item/started', 'inProgress'), ('item/completed', 'completed')):
                 emit({'method': phase, 'params': {'threadId': thread_id, 'item': {
                     'id': 'tool-' + turn_id, 'type': 'mcpToolCall', 'server': server,
                     'tool': 'browser_pages', 'arguments': {}, 'status': status}}})
             finish(thread_id, turn_id)
-        elif 'KetPlus records the reviewed branch' in text:
+        elif 'FaifoCode records the reviewed branch' in text:
             # ketplus#295: a review with Full access. A test may leave a shell command in
             # `<log>.review` that the review runs in its worktree (a commit, a dirty file...),
             # and the reply in `<log>.reply`.

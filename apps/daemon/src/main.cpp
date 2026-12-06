@@ -39,7 +39,7 @@ int main(int argc, char* argv[]) {
     DaemonApplication::addBundledPluginPath();
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("KetPlus local session daemon"));
+    parser.setApplicationDescription(QStringLiteral("FaifoCode local session daemon"));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOptions(
@@ -86,7 +86,8 @@ int main(int argc, char* argv[]) {
 
     if (parser.isSet(QStringLiteral("check-runtime"))) {
         if (!QSqlDatabase::isDriverAvailable(QStringLiteral("QSQLITE"))) {
-            QTextStream(stderr) << "KetPlus Daemon runtime check failed: QSQLITE is unavailable.\n";
+            QTextStream(stderr)
+                << "FaifoCode Daemon runtime check failed: QSQLITE is unavailable.\n";
             return 1;
         }
         QTextStream(stdout) << "ketplus-daemon runtime ok\n";
@@ -139,7 +140,8 @@ int main(int argc, char* argv[]) {
 #endif
     DaemonService service(std::move(configuration));
     if (!service.start()) {
-        QTextStream(stderr) << "KetPlus Daemon failed to start: " << service.errorString() << '\n';
+        QTextStream(stderr) << "FaifoCode Daemon failed to start: " << service.errorString()
+                            << '\n';
         return 1;
     }
     return application.exec();

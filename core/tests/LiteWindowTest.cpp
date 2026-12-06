@@ -1,4 +1,4 @@
-// The ketPlus (Lite) window against the Lite mock (mockups/qt, --edition=lite).
+// The FaifoCode (Lite) window against the Lite mock (mockups/qt, --edition=lite).
 #include "FaifoCommandPalette.h"
 #include "TestSymlink.h"
 #include "app/Keymap.h"

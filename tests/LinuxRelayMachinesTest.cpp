@@ -202,7 +202,7 @@ class LinuxRelayMachinesTest : public QObject {
         links_.value(QStringLiteral("relay-1"))->connectToRelay();
         QCOMPARE(model.machines().first().route, Route::Ssh);
         QCOMPARE(model.machines().first().error, Error::HostKeyMismatch);
-        // Nor is the Relay used without ketPlus Pro.
+        // Nor is the Relay used without FaifoCode Pro.
         ssh.error = Error::Other;
         model.setSshMachines({ssh});
         relay.setEnabled(false);
@@ -314,7 +314,7 @@ class LinuxRelayMachinesTest : public QObject {
         QVERIFY(!row->findChild<QAbstractButton*>(QStringLiteral("linuxMachineToggle")));
         auto* note = row->findChild<QLabel*>(QStringLiteral("linuxMachinePresence"));
         QVERIFY(note);
-        QVERIFY(note->text().contains(QStringLiteral("ketPlus Pro")));
+        QVERIFY(note->text().contains(QStringLiteral("FaifoCode Pro")));
         QVERIFY(note->text().contains(QStringLiteral("KetSuite account")));
         QVERIFY(note->text().contains(QStringLiteral("SSH stays free")));
         delete row;

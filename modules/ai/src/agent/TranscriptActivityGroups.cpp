@@ -183,7 +183,7 @@ QString activityGroupSummary(const QList<QVariantMap>& rows, const qsizetype fir
                    subtype == QStringLiteral("ketplusBrowser") ||
                    subtype == QStringLiteral("integration")) {
             QString server = facts.value(QStringLiteral("server")).toString();
-            // KetPlus's own browser always goes by its server's name, as in the mock.
+            // FaifoCode's own browser always goes by its server's name, as in the mock.
             if (subtype == QStringLiteral("ketplusBrowser"))
                 server = QStringLiteral("ketplus_browser");
             else if (server.isEmpty() && subtype != QStringLiteral("integration"))

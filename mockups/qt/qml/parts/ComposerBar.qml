@@ -6,7 +6,7 @@ import Faifo
 import KetPlusMock
 import "../schedules/ScheduleRules.js" as Rules
 
-// The composer as KetPlus desktop lays it out: the card holds only the message and its
+// The composer as FaifoCode desktop lays it out: the card holds only the message and its
 // send/stop circle; the row below holds attachments and the mode on the left, then the
 // model with its effort and the Context & limits ring on the right. The model button opens
 // Model & context; the ring opens its panel in place.

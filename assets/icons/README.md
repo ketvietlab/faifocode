@@ -4,7 +4,7 @@ The mark (`assets/brand/ketplus-mark.png`, 1024 px) is the approved artwork
 from `mockups/qt/assets/ketplus-mark-v2.png`, in the interface's accent blue. It is
 not licensed under MPL 2.0; all rights reserved. The wordmark is `FaifoCode` in
 Porto Faifo Sans Bold 700 (SIL OFL 1.1), with "Code" and the framed Pro badge in the
-accent-text blue (`#1238DB` light, `#9EB5FF` dark). The product was named ketPlus until
+accent-text blue (`#1238DB` light, `#9EB5FF` dark). The product was named FaifoCode until
 the display rename; the mark did not change.
 
 Lockup geometry, shared by `mockups/qt/qml/parts/BrandLockup.qml`,
@@ -36,7 +36,7 @@ The Linux desktop entries are `core/assets/linux/ketplus.desktop` and
 into `share/applications` and `share/icons/hicolor`. `core/` keeps its own copies
 because it builds without the Pro directories.
 
-KetPlus Terminal keeps its own icon (`core/assets/brand/ketplus-terminal.svg`,
+FaifoTerm keeps its own icon (`core/assets/brand/ketplus-terminal.svg`,
 SIL OFL 1.1, see `third_party/licenses/Porto-Faifo-OFL-1.1.txt`), exported by
 `core/assets/icons/generate-terminal-icon.sh`.
 

@@ -14,7 +14,7 @@ struct BundledSkill {
     QString file; // Canonical path of the skill's SKILL.md.
 };
 
-// Skills KetPlus ships for every workspace, in policy order. Missing skills are omitted.
+// Skills FaifoCode ships for every workspace, in policy order. Missing skills are omitted.
 // applicationDirPath may be the desktop's Contents/MacOS or the daemon's Contents/Helpers.
 [[nodiscard]] QList<BundledSkill> bundledSkills(const QString& applicationDirPath);
 

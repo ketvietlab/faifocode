@@ -1,5 +1,5 @@
 {
-  "comment": "Pinned Node.js for the bundled KetPlus browser runtime. Hashes copied from https://nodejs.org/dist/v24.21.0/SHASUMS256.txt; update version and every hash together.",
+  "comment": "Pinned Node.js for the bundled FaifoCode browser runtime. Hashes copied from https://nodejs.org/dist/v24.21.0/SHASUMS256.txt; update version and every hash together.",
   "version": "v24.21.0",
   "lts": "Krypton",
   "baseUrl": "https://nodejs.org/dist",

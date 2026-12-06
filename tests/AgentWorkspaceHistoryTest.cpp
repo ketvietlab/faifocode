@@ -523,10 +523,10 @@ void AgentWorkspaceViewTest::transcriptModelDeduplicatesPagesAndBoundsPayloads()
 }
 
 void AgentWorkspaceViewTest::presentationGroupingIsDerivedAndDeterministic() {
-    const QString handoff =
-        QStringLiteral("# Context\nMany instructions and previous results.\n"
-                       "User request: Thực hiện harden mock UI của KétPlus Desktop, sử dụng Atlas\n"
-                       "<ketplus_response_preferences>More instructions");
+    const QString handoff = QStringLiteral(
+        "# Context\nMany instructions and previous results.\n"
+        "User request: Thực hiện harden mock UI của FaifoCode Desktop, sử dụng Atlas\n"
+        "<ketplus_response_preferences>More instructions");
     const QString suggested = ketplus::agent_message::firstLine(handoff);
     QVERIFY(suggested.startsWith(QStringLiteral("Thực hiện harden mock UI")));
     QVERIFY(suggested.size() <= 56);

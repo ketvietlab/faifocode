@@ -55,8 +55,8 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
         textLabel(tr("Computer use"), QStringLiteral("settingsWorkspaceSectionTitle"), this));
     layout->addSpacing(7);
     layout->addWidget(textLabel(
-        tr("Let agents see and control native Mac apps through KetPlus Computer, for tasks no "
-           "command or the KetPlus browser can do."),
+        tr("Let agents see and control native Mac apps through FaifoComputer, for tasks no "
+           "command or the FaifoCode browser can do."),
         QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(14);
 
@@ -113,8 +113,8 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
 
     section(tr("macOS permissions"));
     layout->addWidget(textLabel(
-        tr("KetPlus Computer asks for Screen Recording and Accessibility the first time an agent "
-           "needs them. Grant both to KetPlus Computer, not to FaifoCode."),
+        tr("FaifoComputer asks for Screen Recording and Accessibility the first time an agent "
+           "needs them. Grant both to FaifoComputer, not to FaifoCode."),
         QStringLiteral("settingsWorkspaceHelp"), this));
     layout->addSpacing(14);
     auto* privacy =
@@ -140,8 +140,8 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
 void SettingsComputerPage::load() {
     const auto settings = computer_tools::loadSettings(settingsPath_);
     const bool installed = !computer_tools::findFrontExecutable(applicationDir_).isEmpty();
-    status_->setText(installed ? tr("KetPlus Computer is installed with this app.")
-                               : tr("KetPlus Computer is not included in this build, so agents "
+    status_->setText(installed ? tr("FaifoComputer is installed with this app.")
+                               : tr("FaifoComputer is not included in this build, so agents "
                                     "cannot use the computer."));
     const QSignalBlocker blockEnabled(enabled_);
     enabled_->setChecked(settings.enabled);

@@ -327,12 +327,12 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("rows"),
                      rows(provider,
                           {row(tr("Signed in"),
-                               // `since` is when KetPlus first saw it, not when it expired.
+                               // `since` is when FaifoCode first saw it, not when it expired.
                                since > 0 ? tr("Expired · reported %1").arg(resetText(since))
                                          : tr("Expired"))},
                           false));
     } else if (setupId == QStringLiteral("key-rejected") && id != QStringLiteral("claude")) {
-        // Codex and Cursor take a key from their own sign-in or environment, not from KetPlus.
+        // Codex and Cursor take a key from their own sign-in or environment, not from FaifoCode.
         const bool codex = id == QStringLiteral("codex");
         value.insert(QStringLiteral("blocking"), false);
         value.insert(QStringLiteral("title"),

@@ -9,7 +9,7 @@
 namespace ketplus::remote {
 
 // ADR 0119: what Desktop needs from one machine, whatever carries it. This Mac's daemon socket,
-// the KetPlus Relay (Control v2) and SSH to a Linux user's own daemon socket each implement it,
+// the FaifoCode Relay (Control v2) and SSH to a Linux user's own daemon socket each implement it,
 // so the sidebar, Agent Workspace, worktree picker and approvals bind to the selected machine and
 // never to a transport.
 //

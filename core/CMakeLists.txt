@@ -12,11 +12,11 @@ option(KETPLUS_CM_BUILD_TESTS "Build KetPlus CM tests" ON)
 option(KETPLUS_CM_BUILD_BENCHMARKS "Build KetPlus CM performance benchmarks" OFF)
 if(APPLE)
     option(KETPLUS_CM_BUILD_TERMINAL_APP
-        "Build the standalone KetPlus Terminal application" ON
+        "Build the standalone FaifoTerm application" ON
     )
 else()
     option(KETPLUS_CM_BUILD_TERMINAL_APP
-        "Build the standalone KetPlus Terminal application" OFF
+        "Build the standalone FaifoTerm application" OFF
     )
 endif()
 
@@ -539,7 +539,7 @@ if(APPLE AND KETPLUS_CM_BUILD_APP AND KETPLUS_CM_BUILD_TERMINAL_APP)
 
     set_target_properties(ketplus_terminal_app PROPERTIES
         OUTPUT_NAME "KetPlus Terminal"
-        MACOSX_BUNDLE_BUNDLE_NAME "KétPlus Terminal"
+        MACOSX_BUNDLE_BUNDLE_NAME "FaifoTerm"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.terminal"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
