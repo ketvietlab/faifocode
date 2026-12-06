@@ -96,6 +96,7 @@ add_library(ketplus_ai STATIC
     src/agent/AgentWorkspaceHeaderBar.cpp
     src/agent/AgentWorkspaceToast.cpp
     src/agent/AgentWorkspaceViewTeams.cpp
+    src/agent/AgentWorkspaceCommandSyntax.cpp
     src/agent/AgentWorkspaceHeldMessages.cpp
     src/agent/AgentWorkspaceReviewers.cpp
     src/agent/AgentWorkspaceAtlasResults.cpp

@@ -574,6 +574,8 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void formatMessageDocument(QObject* document, qreal fontPixelSize,
                                            qreal availableWidth);
     Q_INVOKABLE QVariantList messageCodeBlocks(QObject* document) const;
+    // Colours the shell command in an activity's command or details text.
+    Q_INVOKABLE void formatCommandDocument(QObject* document, const QString& command);
     QUrl messageBaseUrl() const;
     Q_INVOKABLE QUrl messageImageAt(QObject* document, int position) const;
     Q_INVOKABLE QString messageLinkAt(QObject* document, int position) const;
