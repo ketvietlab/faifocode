@@ -256,6 +256,7 @@ class MainWindow final : public QMainWindow {
     // Sizes the columns of the Editor and Git views (ConversationViewLayout).
     void layoutConversationView();
     void scheduleConversationViewLayout();
+    void rememberConversationViewWidths();
     // Git > Source Control: the conversation's Git view where there is one; true when shown.
     bool showConversationSourceControl();
     // Quick search and Source Control: a file opens in the conversation's Editor view.
@@ -596,6 +597,9 @@ class MainWindow final : public QMainWindow {
     QString conversationViewKey_;
     // The view workspaceSplit_ is laid out for; Chat outside Agent Workspace.
     conversation_view::View conversationViewShown_{conversation_view::View::Chat};
+    // The Editor and Git columns the user dragged, for this window; opening files, switching
+    // conversations and resizing keep them.
+    conversation_view::DraggedWidths conversationViewWidths_;
     bool conversationViewLayoutPending_{false};
     QPointer<QWidget> conversationHeaderBar_;
     QList<QAction*> conversationViewActions_;
