@@ -407,6 +407,14 @@ class LocalJournal final {
     bool setRetentionPolicy(const JournalRetentionPolicy& policy, qint64 expectedRevision);
     [[nodiscard]] std::optional<JournalStorageOptions> storageOptions() const;
     bool setStorageOptions(const JournalStorageOptions& options, qint64 expectedRevision);
+    // ADR 0139: whether resting conversations compact while their cache is warm. A missing
+    // row is the default (on, revision 0); nullopt only when the row cannot be read.
+    struct AgentOptions final {
+        bool idleCompaction{true};
+        qint64 revision{0};
+    };
+    [[nodiscard]] std::optional<AgentOptions> agentOptions() const;
+    bool setAgentOptions(const AgentOptions& options, qint64 expectedRevision);
     // The last Compact now run (ADR 0108): an empty object when none has finished.
     [[nodiscard]] std::optional<QJsonObject> lastCompaction() const;
     bool recordCompaction(const QDateTime& completedAt, qint64 beforeBytes, qint64 afterBytes);

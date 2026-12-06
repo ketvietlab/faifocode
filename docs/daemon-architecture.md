@@ -62,6 +62,17 @@ model change. Events from older daemons omit it and read as a neutral
 Automatic cache/payer selection remains planned, and native auto-compaction
 timing remains provider-owned; see [ADR 0021](decisions/0021-economic-compact-window.md).
 
+Idle compaction ([ADR 0139](decisions/0139-idle-compaction.md)): a resting Claude
+conversation whose last request wrote a 1-hour cache compacts 54 minutes after its last turn
+ended, and a Codex one after 27 minutes (an estimate), when its context is at least 200,000
+tokens and it is still idle. Team developers and reviewers are never compacted. The
+compaction is a turn with `agent_origin.compaction = "idle"`: Claude runs `/compact`, Codex
+`thread/compact/start`. Its events carry `compaction: "idle"` and raise no push signal.
+Claude's `turn.completed` reports `cache_ttl`. Local IPC `agent.options.read`/`apply` reads
+and sets the daemon's on-by-default choice with a revision fence; control v2 refuses them.
+Scheduled compactions are not journaled, so a restarted daemon schedules again at each
+conversation's next turn end.
+
 An opt-in local worktree-context protocol keeps conversation identity stable when
 switching between idle Codex turns. Context history and switch events are durable;
 legacy remote resource access stays gated after switching until its provenance

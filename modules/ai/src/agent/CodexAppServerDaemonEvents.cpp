@@ -466,7 +466,10 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
                           {QStringLiteral("status"), data.value(QStringLiteral("status"))},
                           // #125: the answer asks the user to decide.
                           {QStringLiteral("awaitingReply"),
-                           data.value(QStringLiteral("awaiting_reply")).toBool()}}}});
+                           data.value(QStringLiteral("awaiting_reply")).toBool()},
+                          // ADR 0139: the daemon compacted a resting conversation.
+                          {QStringLiteral("compaction"),
+                           data.value(QStringLiteral("compaction")).toString()}}}});
         emitNotice();
         found->turnId.clear();
         return;

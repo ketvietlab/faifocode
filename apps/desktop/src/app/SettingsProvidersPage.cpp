@@ -4,6 +4,7 @@
 #include "agent/ProviderSetupGuide.h"
 #include "app/ProviderSetupCard.h"
 #include "app/SettingsClaudeAnalytics.h"
+#include "app/SettingsIdleCompaction.h"
 #include "app/SettingsRows.h"
 
 #include <QAbstractButton>
@@ -86,6 +87,10 @@ SettingsProvidersPage::SettingsProvidersPage(Fetcher fetcher, QWidget* parent,
     listLayout_->setContentsMargins(0, 0, 0, 0);
     listLayout_->setSpacing(20);
     layout->addWidget(list_);
+    layout->addSpacing(20);
+    layout->addWidget(settings_rows::divider(this));
+    layout->addSpacing(20);
+    layout->addWidget(new SettingsIdleCompaction(credentials, this));
     layout->addSpacing(20);
     layout->addWidget(settings_rows::divider(this));
     layout->addSpacing(20);

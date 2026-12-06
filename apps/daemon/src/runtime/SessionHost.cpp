@@ -638,6 +638,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {
         result = storageRetention(type, request.value("payload").toObject());
+    } else if (type.startsWith("agent.options.")) {
+        if (clientId == QStringLiteral("cloud-control-v2"))
+            return error("unknown_operation", "Agent options require local administration.");
+        result = agentOptions(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.options.")) {
         result = storageOptions(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.compaction.") || type.startsWith("storage.breakdown.") ||
@@ -1582,6 +1586,17 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
     turnOptions.insert(QStringLiteral("compactWindow"),
                        context_harness::compactWindowJson(it->stored.compactWindow));
+    // ADR 0139: the provider's own compaction command, with nothing FaifoCode adds to a turn.
+    const bool compaction = agentOrigin.value(QStringLiteral("compaction")).isString();
+    if (compaction) {
+        it->compactingIdle = true;
+        turnOptions.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
+        prepareTurn(sessionId, it->stored.generation, input, turnOptions);
+        return ok({{QStringLiteral("accepted"), true},
+                   {QStringLiteral("session_id"), sessionId},
+                   {QStringLiteral("session_generation"), it->stored.generation},
+                   {QStringLiteral("last_event_cursor"), it->stored.lastCursor}});
+    }
     if (it->stored.contextRevision > 1) {
         const QJsonObject context{{"worktree_path", it->stored.worktreePath},
                                   {"context_revision", it->stored.contextRevision}};
@@ -1813,6 +1828,11 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         return error(QStringLiteral("turn_not_running"),
                      QStringLiteral("The session has no active turn to steer."));
     }
+    // ADR 0139: the compaction is the provider's own command, which takes no other input.
+    if (session->compactingIdle)
+        return error(QStringLiteral("session_busy"),
+                     QStringLiteral("The conversation is compacting its context. Send this "
+                                    "again when it finishes."));
     if (claude && provider(QStringLiteral("claude")) == nullptr) {
         return error(QStringLiteral("provider_unavailable"),
                      missingProviderMessage(QStringLiteral("claude")));
@@ -2395,7 +2415,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         abandonTurnApprovals(session->stored.id);
         session->stored.turnId.clear();
         session->stored.state = turn.value(QStringLiteral("status")).toString();
-        if (session->stored.state.isEmpty() ||
+        if (session->stored.state.isEmpty() || session->compactingIdle ||
             session->stored.state == QStringLiteral("completed")) {
             session->stored.state = QStringLiteral("ready");
         }
@@ -2782,9 +2802,12 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     }
     // T-10: the thread's cache is as warm as its last request, so a turn's end (not the user's
     // last message) starts the rest, and the context size is the latest the provider named.
-    if (type == QStringLiteral("turn.completed") || type == QStringLiteral("runtime.stopped"))
+    if (type == QStringLiteral("turn.completed") || type == QStringLiteral("runtime.stopped")) {
         session.lastTurnEnded = clock_();
-    else if (type == QStringLiteral("usage.context"))
+        scheduleIdleCompaction(session);
+    } else if (type == QStringLiteral("user.message")) {
+        session.idleCompactionDue = {};
+    } else if (type == QStringLiteral("usage.context"))
         session.contextTokens = payload.value(QStringLiteral("tokenUsage"))
                                     .toObject()
                                     .value(QStringLiteral("last"))
@@ -2864,6 +2887,7 @@ bool SessionHost::isMutating(const QString& messageType) {
            messageType == QStringLiteral("storage.size.apply") ||
            messageType == QStringLiteral("storage.retention.apply") ||
            messageType == QStringLiteral("storage.options.apply") ||
+           messageType == QStringLiteral("agent.options.apply") ||
            messageType == QStringLiteral("storage.compaction.start") ||
            messageType == QStringLiteral("storage.export.start") ||
            messageType == QStringLiteral("session.worktree.switch") ||
@@ -3006,13 +3030,18 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
         return;
     }
     if (type == QStringLiteral("turn.completed")) {
+        // ADR 0139: a turn whose requests only read the cache leaves the lifetime as it was.
+        const QString cacheTtl = payload.value(QStringLiteral("cache_ttl")).toString();
+        if (cacheTtl == QStringLiteral("1h") || cacheTtl == QStringLiteral("5m"))
+            it->cacheTtl = cacheTtl;
         // A live background task keeps asking after its turn ends; its requests stay.
         if (!hasLiveBackgroundTasks(*it))
             abandonTurnApprovals(it->stored.id);
         it->stored.turnId.clear();
         const QString status = payload.value(QStringLiteral("status")).toString();
-        it->stored.state =
-            status == QStringLiteral("failed") ? QStringLiteral("failed") : QStringLiteral("ready");
+        it->stored.state = status == QStringLiteral("failed") && !it->compactingIdle
+                               ? QStringLiteral("failed")
+                               : QStringLiteral("ready");
         journal_->upsertSession(it->stored);
         appendEvent(*it, QStringLiteral("turn.completed"), turnCompletion(*it, status));
         for (const QString& path : std::exchange(it->materializedAttachments, {}))

@@ -61,6 +61,10 @@ void CodexAppServer::call(const QString& method, const QJsonObject& params,
         callback({}, QStringLiteral("Storage settings require an updated local FaifoCode daemon."));
         return;
     }
+    if (method.startsWith(QStringLiteral("daemon/agentOptions/"))) {
+        callback({}, QStringLiteral("Agent options require a local FaifoCode daemon."));
+        return;
+    }
     if (method.startsWith(QStringLiteral("provider/claudeCredentials/"))) {
         callback({}, QStringLiteral("Claude API key settings require a local FaifoCode daemon."));
         return;

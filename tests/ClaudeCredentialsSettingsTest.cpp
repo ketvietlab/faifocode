@@ -2,6 +2,7 @@
 #include "app/SettingsClaudeAnalytics.h"
 #include "app/SettingsClaudeCredentials.h"
 #include "app/SettingsDialog.h"
+#include "app/SettingsIdleCompaction.h"
 #include "app/SettingsWorkspacePage.h"
 #include "ui/Theme.h"
 
@@ -147,6 +148,49 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QVERIFY(status);
         QCOMPARE(status->text(), "Admin access denied");
         QVERIFY(save->isEnabled());
+    }
+    void idleCompactionAppliesWithTheDaemonRevision() {
+        QStringList operations;
+        QJsonObject last;
+        ketplus::SettingsIdleCompaction::Reply pending;
+        ketplus::SettingsIdleCompaction page(
+            [&](const QString& op, const QJsonObject& payload, auto reply) {
+                operations << op;
+                last = payload;
+                if (op == "agentOptions.read")
+                    reply({{"ok", true},
+                           {"revision", 3},
+                           {"options", QJsonObject{{"idle_compaction", true}}}},
+                          {});
+                else
+                    pending = std::move(reply);
+            });
+        page.show();
+        auto* enabled = page.findChild<QAbstractButton*>("idleCompactionEnabled");
+        QVERIFY(enabled);
+        QTRY_VERIFY(enabled->isEnabled());
+        QCOMPARE(operations, QStringList{"agentOptions.read"});
+        QVERIFY(enabled->isChecked());
+        QTest::mouseClick(enabled, Qt::LeftButton);
+        QCOMPARE(operations.last(), "agentOptions.apply");
+        QCOMPARE(last.value("expected_revision").toInteger(), 3);
+        QCOMPARE(last.value("options").toObject().value("idle_compaction"), QJsonValue(false));
+        QVERIFY(!enabled->isEnabled());
+        pending(
+            {{"ok", true}, {"revision", 4}, {"options", QJsonObject{{"idle_compaction", false}}}},
+            {});
+        QVERIFY(enabled->isEnabled());
+        QVERIFY(!enabled->isChecked());
+        // A conflict leaves the box disabled and says why.
+        QTest::mouseClick(enabled, Qt::LeftButton);
+        QCOMPARE(last.value("expected_revision").toInteger(), 4);
+        pending({{"ok", false},
+                 {"error_code", "options_conflict"},
+                 {"error_message", "Agent options changed; reload before saving."}},
+                {});
+        QVERIFY(!enabled->isEnabled());
+        auto* status = page.findChild<QLabel*>("idleCompactionStatus");
+        QVERIFY(status && status->text().contains("Agent options changed"));
     }
     void savesSecretWithoutDisplayingItAndChecksConnection() {
         QJsonObject state{

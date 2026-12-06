@@ -215,7 +215,9 @@ when the thread rested at least the team's `context_reset_idle_minutes` (60 by d
 counted from the end of its last turn, and its last recorded context size is 50,000
 tokens or more. It reads no payer, retention or model; a thread whose time or size is not
 known keeps its context. It does not infer a payer from the device, hard-code a shared TTL,
-call a summarizer, or trigger an additional compaction request.
+call a summarizer, or trigger an additional compaction request. ADR 0139 later adds one
+compaction request: a resting Claude or Codex conversation, or a team's leader, compacts
+shortly before its prompt cache expires.
 
 ### Boundaries and observation
 

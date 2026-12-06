@@ -184,6 +184,8 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/runtime/ApprovalBroker.h
     src/runtime/CompactWindowPolicy.cpp
     src/runtime/CompactWindowPolicy.h
+    src/runtime/IdleCompaction.cpp
+    src/runtime/IdleCompaction.h
     src/runtime/CodexItems.cpp
     src/runtime/CodexItems.h
     src/runtime/ProviderCatalogCache.cpp
@@ -284,6 +286,7 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamAgents.cpp
     src/runtime/SessionHostTeamInterrupt.cpp
     src/runtime/SessionHostContextReset.cpp
+    src/runtime/SessionHostIdleCompaction.cpp
     src/storage/LocalJournalAgentRelease.cpp
     src/runtime/SessionHostUsage.cpp
     src/runtime/SessionHostStorage.cpp
@@ -336,6 +339,7 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/storage/JournalSizePolicy.cpp
     src/storage/LocalJournalSizePolicy.cpp
     src/storage/JournalStorageOptions.cpp
+    src/storage/LocalJournalAgentOptions.cpp
     src/storage/LocalJournalStorageOptions.cpp
     src/storage/JournalStorageReader.cpp
     src/storage/JournalRetentionPolicy.cpp

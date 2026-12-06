@@ -956,6 +956,13 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
                 reply({}, SettingsProvidersPage::tr("Agents are not available."));
                 return;
             }
+            // "agentOptions.read"/"agentOptions.apply": Settings → Providers' idle compaction.
+            if (operation.startsWith(QStringLiteral("agentOptions."))) {
+                agents->appServer()->call(QStringLiteral("daemon/agentOptions/") +
+                                              operation.section('.', 1),
+                                          payload, std::move(reply));
+                return;
+            }
             agents->appServer()->call(QStringLiteral("provider/claudeCredentials/") + operation,
                                       payload, std::move(reply));
         },

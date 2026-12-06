@@ -71,6 +71,14 @@ class PushSignalsTest final : public QObject {
         QVERIFY(PushSignals::message(text).isEmpty());
     }
 
+    void idleCompactionsRaiseNothing() {
+        for (const auto* kind : {"turn.completed", "runtime.error"}) {
+            auto event = journalEvent(kind);
+            event.insert("payload", QJsonObject{{"status", "completed"}, {"compaction", "idle"}});
+            QVERIFY2(PushSignals::message(event).isEmpty(), kind);
+        }
+    }
+
     void sendsOnlyWhileEnabled() {
         Harness h;
         h.open = true;

@@ -209,6 +209,13 @@ QVariantMap providerNoticeMessage(const QString& text, const QString& itemId,
 }
 
 QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& itemId) {
+    // ADR 0139: the daemon compacting a resting conversation; nobody typed it.
+    if (data.value("compaction").toString() == QStringLiteral("idle")) {
+        auto entry = providerNoticeMessage(data.value("text").toString(), itemId,
+                                           QStringLiteral("Idle compaction"));
+        entry.insert("eventType", "compaction.idle");
+        return entry;
+    }
     // The wake already carries its origin in the journal. A user's text can quote the headline.
     const auto kind = data.value("kind");
     const auto taskId = data.value("background_task_id").toString();

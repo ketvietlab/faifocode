@@ -421,9 +421,10 @@ void CodexAdapter::initialize() {
 
 void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Callback callback) {
     const quint64 id = nextRequestId_++;
-    if (method == QStringLiteral("turn/start")) {
+    if (method == QStringLiteral("turn/start") ||
+        method == QStringLiteral("thread/compact/start")) {
         // The turn is active from the request, not from turn/started: a reload between the
-        // response and that notification would kill the new turn.
+        // response and that notification would kill the new turn. A compaction is one too.
         const QString thread = params.value(QStringLiteral("threadId")).toString();
         activeTurns_.insert(thread);
         callback = [this, thread, callback = std::move(callback)](const QJsonObject& result,
