@@ -6,11 +6,13 @@
 #include <QFile>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextBrowser>
 #include <QTextFrame>
 #include <QToolButton>
+#include <QWheelEvent>
 #include <QtTest>
 
 class MarkdownModesTest final : public QObject {
@@ -74,6 +76,51 @@ class MarkdownModesTest final : public QObject {
         editor.setMarkdownPreviewVisible(true);
         QTRY_VERIFY(browser->toPlainText().contains("paragraph"));
     }
+    void previewScrollsWithItsOwnScrollBarAndTheWheel() {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("long.md");
+        write(path, QByteArray("# Heading\n\nA paragraph of text.\n\n").repeated(300));
+        ketplus::EditorWidget editor;
+        editor.resize(900, 600);
+        editor.applyTheme(palette());
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        QVERIFY(editor.loadFile(path).ok);
+        auto* browser = editor.findChild<QTextBrowser*>("markdownPreviewBrowser");
+        QVERIFY(browser);
+        QTRY_VERIFY(browser->toPlainText().contains("paragraph"));
+        QTest::qWait(50);
+        auto* bar = browser->verticalScrollBar();
+        QTRY_VERIFY(bar->maximum() > 0);
+        QVERIFY(bar->isVisible());
+
+        // Nothing of the editor's own covers the preview's scroll bar.
+        const QPoint onBar = bar->mapTo(&editor, bar->rect().center());
+        QWidget* hit = editor.childAt(onBar);
+        qInfo() << "at the preview scroll bar:" << hit << (hit ? hit->objectName() : QString())
+                << "editor vbar visible" << editor.verticalScrollBar()->isVisible()
+                << editor.verticalScrollBar()->parentWidget();
+        QVERIFY2(hit == bar || bar->isAncestorOf(hit), qPrintable(QDebug::toString(hit)));
+
+        // The wheel over the content scrolls the preview.
+        const QPoint center = browser->viewport()->rect().center();
+        QWheelEvent wheel(QPointF(center), QPointF(browser->viewport()->mapToGlobal(center)),
+                          QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QApplication::sendEvent(browser->viewport(), &wheel);
+        QTRY_VERIFY(bar->value() > 0);
+
+        // Dragging the scroll bar moves it.
+        bar->setValue(0);
+        const QPoint handle = bar->rect().center();
+        const QPoint top(handle.x(), 4);
+        QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, top);
+        QTest::mouseMove(bar, QPoint(top.x(), bar->height() / 2));
+        QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier,
+                            QPoint(top.x(), bar->height() / 2));
+        QTRY_VERIFY(bar->value() > 0);
+    }
+
     void refreshesPreviewWithoutChangingItsMode() {
         QTemporaryDir directory;
         const auto path = directory.filePath("notes.md");
