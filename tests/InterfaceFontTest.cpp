@@ -140,11 +140,9 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     auto* root = view.quickView()->rootObject();
     QVERIFY(root);
     auto* title = root->findChild<QQuickItem*>("conversationTitle");
-    auto* number = root->findChild<QQuickItem*>("conversationNumber");
     auto* pane = root->findChild<QQuickItem*>("chatPane");
-    QVERIFY(title && number && pane);
+    QVERIFY(title && pane);
     QCOMPARE(view.monoFontFamily(), QStringLiteral("Courier New"));
-    QCOMPARE(number->property("font").value<QFont>().family(), QStringLiteral("Courier New"));
     QCOMPARE(title->property("font").value<QFont>().family(),
              ketplus::InterfaceUiFont::resolvedFamily());
     QVERIFY(view.metaObject()->indexOfProperty("tokens") < 0);
@@ -195,8 +193,6 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
             kit.setZoom(zoom);
             QTRY_COMPARE(title->property("font").value<QFont>().pixelSize(),
                          qRound(faifo::Appearance::scale(original.readingPixels, zoom)));
-            QTRY_COMPARE(number->property("font").value<QFont>().pixelSize(),
-                         qRound(faifo::Appearance::scale(original.buttonFontPixels, zoom)));
             QTRY_COMPARE(title->property("color").value<QColor>(),
                          faifo::Tokens::color(u"text-main", kit.theme()));
             QTRY_COMPARE(pane->property("color").value<QColor>(),
@@ -229,8 +225,7 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     appearance.editor.fontFamily = QStringLiteral("Menlo");
     appearance.save();
     view.applyTheme(ketplus::currentThemePalette());
-    QTRY_COMPARE(number->property("font").value<QFont>().family(),
-                 ketplus::AppearanceSettings::load().editor.fontFamily);
+    QTRY_COMPARE(view.monoFontFamily(), ketplus::AppearanceSettings::load().editor.fontFamily);
 }
 
 void InterfaceFontTest::typeScaleApplyAndLiteralScalingAreMediumInert() {

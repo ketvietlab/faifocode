@@ -209,11 +209,10 @@ class AgentWorkspaceViewTest final : public QObject {
     void contextMenuFollowsDesignSystem();
     void conversationMenusOfferFork();
     void hiddenConversationReferenceTakesNoKeyFocus();
-    void reviewerPickerFollowsTheActiveConversation();
     void agentMentionsCompleteConversations();
-    void teamMemberHeaderHasNoReviewerOrRole();
-    void reviewerLabelCollapsesBeforeTheTitleSqueezes_data();
-    void reviewerLabelCollapsesBeforeTheTitleSqueezes();
+    void teamMemberHeaderHasNoRole();
+    void headerKeepsTitleAndBranchOnly_data();
+    void headerKeepsTitleAndBranchOnly();
     void selectsModelsInUnifiedPicker();
     void restoresStoredConversationModelInsteadOfCatalogDefault();
     void prefetchesModelsWhenAgentBecomesAvailable();

@@ -1,8 +1,10 @@
 #include "AgentWorkspaceViewTest.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 
 #include <QAccessible>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -26,10 +28,10 @@ QVariantMap leaderRole() {
 
 } // namespace
 
-// ADR 0114 (#467): a member's header has no Reviewer choice; leaving the team restores the
-// choice with the setting it had. ADR 0117: the header draws no user tag, even when a row
-// still carries one, offers no way to add or manage tags, and leaves the role to the sidebar.
-void AgentWorkspaceViewTest::teamMemberHeaderHasNoReviewerOrRole() {
+// ADR 0117: the header draws no user tag, even when a row still carries one, offers no way to
+// add or manage tags, and leaves the role to the sidebar. A leader's worktree scope is locked
+// to the team's integration branch (ADR 0114).
+void AgentWorkspaceViewTest::teamMemberHeaderHasNoRole() {
     ketplus::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
@@ -40,25 +42,16 @@ void AgentWorkspaceViewTest::teamMemberHeaderHasNoReviewerOrRole() {
     auto* root = view.quickView()->rootObject();
     view.setConversations(
         {conversation("s-lead", {QVariantMap{{"label", "Leader"}, {"color", "#3377cc"}}})});
-    view.acceptReviewerState(
-        {{"available", true}, {"reviewer", QVariantMap{{"number", "1093"}, {"title", "Parser"}}}});
-    QQuickItem* reviewer = nullptr;
-    QTRY_VERIFY((reviewer = findVisualItem(root, "headerReviewerButton")));
-    QTRY_VERIFY(reviewer->isVisible());
+    QTRY_VERIFY(findVisualItem(root, "conversationTitle"));
 
     view.setTeamRoles({{"s-lead", leaderRole()}});
-    QTRY_VERIFY(!reviewer->isVisible());
     // The role shows in the sidebar only. No user tag, Add tag, tag menu or Manage tags… remains.
     for (const char* name : {"conversationRoleTag", "conversationTag_Leader", "headerAddTagButton"})
         QVERIFY2(!findVisualItem(root, name), name);
     for (const char* name : {"conversationTagMenu", "manageTagsDialog", "roleTagToolTip"})
         QVERIFY2(!root->findChild<QObject*>(name), name);
 
-    // Leaving the team: the Reviewer choice returns with its reviewer.
     view.setTeamRoles({});
-    QTRY_VERIFY(reviewer->isVisible());
-    QVERIFY(reviewer->property("text").toString().contains("@agent/1093"));
-
     auto* scope = findVisualItem(root, "workspaceScopeChip");
     auto* label = findVisualItem(root, "workspaceScopeLabel");
     QVERIFY(scope && label);
@@ -89,4 +82,58 @@ void AgentWorkspaceViewTest::teamMemberHeaderHasNoReviewerOrRole() {
     QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));
     clickScope();
     QCOMPARE(choose.size(), 1);
+}
+
+void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly_data() {
+    QTest::addColumn<qreal>("zoom");
+    QTest::newRow("medium") << qreal(1);
+    QTest::newRow("largest") << qreal(1.5);
+}
+
+// The header shows the title and the worktree's branch: the sidebar shows the @agent number,
+// and teams review instead of a per-conversation Reviewer. The branch chip is as wide as a
+// short name and at most 200 points, and the title elides before the chip narrows.
+void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly() {
+    QFETCH(qreal, zoom);
+    auto& appearance = faifo::Appearance::instance();
+    const qreal previousZoom = appearance.zoom();
+    appearance.setZoom(zoom);
+    const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });
+    ketplus::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.setActivePath(QDir::tempPath());
+    view.setProductSidebarVisible(false);
+    view.setConversations({conversation("s-1")});
+    view.setSessionState("Fix the product template page in the admin for every storefront", "Ready",
+                         false);
+    view.setExecutionBranch("main");
+    view.resize(1400, 700);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    QQuickItem* chip = nullptr;
+    QTRY_VERIFY((chip = findVisualItem(root, "workspaceScopeChip")) && chip->isVisible());
+    auto* label = findVisualItem(root, "workspaceScopeLabel");
+    auto* title = findVisualItem(root, "conversationTitle");
+    QVERIFY(label && title);
+    for (const char* name : {"conversationNumber", "headerReviewerButton"})
+        QVERIFY2(!findVisualItem(root, name), name);
+    QVERIFY(!root->findChild<QObject*>("reviewerMenu"));
+
+    const qreal cap = 200 * zoom;
+    // A short branch: the chip fits its name, nothing elides.
+    QTRY_VERIFY(qAbs(label->width() - label->implicitWidth()) < 1);
+    QVERIFY(chip->width() < cap);
+    // A long one: the chip stops at 200 points and the name elides in the middle.
+    view.setExecutionBranch("feat/customer-care-routine-workflow-for-every-storefront");
+    QTRY_VERIFY(qAbs(chip->width() - cap) <= 1);
+    QVERIFY(label->width() < label->implicitWidth());
+    QVERIFY(label->x() + label->width() <= chip->width());
+    // Narrower: the title elides and the chip keeps its width.
+    view.resize(900, 700);
+    QTRY_VERIFY(title->width() < title->implicitWidth());
+    QVERIFY(qAbs(chip->width() - cap) <= 1);
+    QVERIFY(title->mapToItem(root, QPointF(title->width(), 0)).x() <=
+            chip->mapToItem(root, QPointF()).x());
 }

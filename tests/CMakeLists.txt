@@ -121,7 +121,6 @@ ketplus_add_gui_test(ketplus_agent_tests
     AgentWorkspaceSessionTest.cpp
     AgentWorkspaceMissingWorktreeTest.cpp
     AgentConversationForkMenuTest.cpp
-    AgentReviewerPickerTest.cpp
     AgentTeamHeaderTest.cpp
     AgentWorkspaceViewTest.cpp
     AgentWorkspaceViewTest.h

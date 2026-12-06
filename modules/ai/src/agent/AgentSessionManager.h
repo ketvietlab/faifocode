@@ -62,11 +62,6 @@ class AgentSessionManager final : public QObject {
     [[nodiscard]] QVariantMap usageSnapshot(const QString& worktreePath) const;
     [[nodiscard]] QVariantList backgroundTasks(const QString& worktreePath) const;
     void heldMessageAction(const QString& worktreePath, const QString& messageId, bool release);
-    // ADR 0067. readReviewer only reads; setReviewer assigns conversation #reviewerNumber,
-    // starts a new reviewer with newProvider, or clears the reviewer when both are empty.
-    void readReviewer(const QString& worktreePath);
-    void setReviewer(const QString& worktreePath, const QString& reviewerNumber,
-                     const QString& newProvider);
     // ADR 0106: reads the active conversation's work report; workReportChanged answers, and
     // follows the conversation's later reports.
     void readWorkReport(const QString& worktreePath);
@@ -184,10 +179,6 @@ class AgentSessionManager final : public QObject {
     // result: {output,total_bytes,truncated}, or {error} when the task cannot be read or stopped.
     void heldMessageResult(const QString& worktreePath, const QString& conversationId,
                            const QString& messageId, const QVariantMap& result);
-    // result: {available, reviewer: {number,title,provider,model} or absent}, or {error, change}
-    // where change tells a failed assignment from a failed read.
-    void reviewerResult(const QString& worktreePath, const QString& conversationId,
-                        const QVariantMap& result);
     // report is the daemon ledger, empty before the first report. error is set when it cannot
     // be read.
     void workReportChanged(const QString& worktreePath, const QString& conversationId,
@@ -418,12 +409,8 @@ class AgentSessionManager final : public QObject {
     bool markSeen(const SessionPtr& session);
     [[nodiscard]] bool isActiveSession(const SessionPtr& session) const;
     void applyModelOverride(QJsonObject& params, bool includeEffort) const;
-    void callReviewer(const QString& worktreePath, const QString& method,
-                      const QJsonObject& reviewer);
-    // Reads that failed, often because the daemon had not listed its sessions yet. Each is
-    // tried once more when the daemon finishes restoring.
-    void retryReviewerReads();
-    QSet<QString> reviewerReadsToRetry_;
+    // Work report reads that failed, often because the daemon had not listed its sessions yet.
+    // Each is tried once more when the daemon finishes restoring.
     QSet<QString> workReportReadsToRetry_;
     [[nodiscard]] static QString normalizedPath(const QString& path);
 

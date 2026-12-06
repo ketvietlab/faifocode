@@ -43,7 +43,6 @@ add_library(ketplus_ai STATIC
     src/agent/TeamTranscriptBlocks.h
     src/agent/AgentSessionManager.cpp
     src/agent/AgentSessionArchive.cpp
-    src/agent/AgentSessionReviewers.cpp
     src/agent/AgentSessionWorkReports.cpp
     src/agent/AgentSessionConfiguration.cpp
     src/agent/AgentSessionManager.h
@@ -98,7 +97,6 @@ add_library(ketplus_ai STATIC
     src/agent/AgentWorkspaceViewTeams.cpp
     src/agent/AgentWorkspaceCommandSyntax.cpp
     src/agent/AgentWorkspaceHeldMessages.cpp
-    src/agent/AgentWorkspaceReviewers.cpp
     src/agent/AgentWorkspaceAtlasResults.cpp
     src/agent/TranscriptAtlasLinks.cpp
     src/agent/TranscriptAtlasLinks.h

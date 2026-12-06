@@ -489,7 +489,8 @@ current-window value.
   scan lands the previous list stays, and a prompt or steering input sent in that
   window rescans synchronously first, so it never carries another worktree's skills.
 - Every daemon conversation shows its number (`#4821`, ADR 0027) at the start of
-  its sidebar row and before the header title. Typing `#` or `@agent/` in the composer offers
+  its sidebar row; the header shows the title and the worktree's branch, in a chip as
+  wide as the branch name and at most 200 points. Typing `#` or `@agent/` in the composer offers
   numbered conversations by number or title; the daemon lists the ones a
   message names for the agent, which contacts them through `ketplus_agents`
   only when asked. The content pane beside the transcript opens at 45% of the

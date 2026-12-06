@@ -1149,9 +1149,8 @@ provider sandbox with writes limited to `review-scratch/<session id>` and the
 temporary directories, and a `PreToolUse` hook that refuses changes to the work. Review requests never join a
 user turn. The verdict line of the reply, whether it is the final answer or an
 `agents_send` reply, decides whether the working agent starts a fix turn or the
-reply is only recorded. `session.reviewer.get/set` are local Desktop operations;
-Desktop calls them as `reviewer/get` and `reviewer/set` through `CodexAppServer`
-and resolves the picker's conversation numbers to session ids itself.
+reply is only recorded. `session.reviewer.get/set` are local IPC operations; Desktop
+no longer calls them, since agent teams review instead.
 
 Providers launch `ketplus_daemon --mcp-agents` with the endpoint's absolute path
 and the token. `daemon.hello` with `agent_token` authenticates an agents-only
