@@ -25,6 +25,8 @@ class SchemeQuickPicker final : public QObject {
     void previewHighlighted();
     void activate(const QString& id);
     QPointer<ThemeManager> theme_;
+    // A frameless popup window over the anchor's window that holds the palette (see the .cpp).
+    QPointer<QWidget> host_;
     QPointer<faifo::CommandPalette> palette_;
     QList<ColorScheme> schemes_;
     QStringList filteredIds_;

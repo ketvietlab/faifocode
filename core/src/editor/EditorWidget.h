@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+class QColor;
 class QContextMenuEvent;
 class QEvent;
 class QMouseEvent;
@@ -217,6 +218,9 @@ class EditorWidget final : public ScintillaEditBase {
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
+    // Paints the caret line under the text: Scintilla draws any translucent caret line over it,
+    // and an opaque one hides the line's code. The colour is blended onto `background` first.
+    void setCaretLineColor(const QColor& highlight, const QColor& background);
     void updateMarkdownPresentation(bool opened = false);
     MarkdownModeController* markdownPresentation_{nullptr};
     ThemePalette presentationPalette_;

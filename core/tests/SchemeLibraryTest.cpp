@@ -410,6 +410,13 @@ void SchemeLibraryTest::keyboardPickerPreviewsCommitsAndRestores() {
     window.show();
     QPointer<SchemeQuickPicker> picker = new SchemeQuickPicker(theme, &window, root.path());
     picker->open();
+    // The palette opens in its own popup window over the main window, so native child windows
+    // such as Pro's transcript view cannot paint over it.
+    QWidget* host = picker->palette()->window();
+    QVERIFY(host != &window);
+    QVERIFY(host->windowFlags().testFlag(Qt::Popup));
+    QTRY_VERIFY(host->isVisible());
+    QCOMPARE(host->geometry(), QRect(window.mapToGlobal(QPoint(0, 0)), window.size()));
     QTest::keyClick(picker->palette()->searchField(), Qt::Key_Down);
     QTRY_COMPARE(theme.colorScheme().id, QStringLiteral("builtin-dark"));
     QCOMPARE(theme.schemeSelection(), initial);

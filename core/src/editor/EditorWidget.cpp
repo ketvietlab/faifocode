@@ -660,8 +660,9 @@ void EditorWidget::applyTheme(const ThemePalette& palette) {
     send(message(Scintilla::Message::SetSelBack), 1, scintillaColor(palette.accentMuted));
     send(message(Scintilla::Message::SetCaretFore), scintillaColor(palette.accent));
     send(message(Scintilla::Message::SetCaretLineVisible), 1);
-    send(message(Scintilla::Message::SetCaretLineBack), scintillaColor(palette.accentSubtle));
-    send(message(Scintilla::Message::SetCaretLineBackAlpha), palette.dark ? 36 : 52);
+    QColor caretLine(palette.accentSubtle);
+    caretLine.setAlpha(palette.dark ? 36 : 52);
+    setCaretLineColor(caretLine, QColor(palette.panelBackground));
     send(message(Scintilla::Message::SetWhitespaceFore), 1, scintillaColor(palette.borderStrong));
     send(message(Scintilla::Message::SetFoldMarginColour), 1, scintillaColor(palette.panelSubtle));
     send(message(Scintilla::Message::SetFoldMarginHiColour), 1,
