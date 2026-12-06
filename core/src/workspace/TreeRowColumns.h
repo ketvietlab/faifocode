@@ -13,7 +13,8 @@ namespace ketplus::tree_rows {
 // the icon and the name columns: the file keeps the width of the folder's chevron free, so
 // nothing about a row's kind moves what follows it. Depths indent as faifo::FileRow does: the
 // open folder's own entries are depth 0 and start at the row's padding, under the folder's
-// name, and deeper rows follow the kit's `.indent-N` steps.
+// name, and each depth steps by the kit's indent step (a chevron and its gap), so a folder's
+// entries start under its icon.
 struct ExplorerColumns final {
     int chevron = 0;
     int icon = 0;
