@@ -410,14 +410,18 @@ faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
     QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);
     dialog->setCardWidth(560);
-    const auto fit = [scroll, form] {
-        QTimer::singleShot(0, scroll, [scroll, form] {
-            // Wrapped text is as tall as the width it gets: measure at the viewport's width, so
-            // the body shrinks to the results instead of keeping the taller form's height.
+    const auto fit = [scroll, form, anchor] {
+        QTimer::singleShot(0, scroll, [scroll, form, anchor] {
+            // Wrapped text is as tall as the width it gets: measure at the viewport's width.
             const int width = scroll->viewport()->width();
             const int content = form->hasHeightForWidth() && width > 0 ? form->heightForWidth(width)
                                                                        : form->sizeHint().height();
-            scroll->setMinimumHeight(qMin(content, scroll->maximumHeight()));
+            // The body is exactly as tall as its content, so it shrinks when the results replace
+            // the taller form, up to what the window leaves beside the dialog's header and
+            // footer at this zoom; past that it scrolls.
+            const int room =
+                qMax(team_page::px(160), anchor->window()->height() - team_page::px(300));
+            scroll->setFixedHeight(qMin(content, room));
         });
     };
     auto* cancel = dialog->addButton(tr("Cancel"));
