@@ -143,6 +143,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void handleAgentCommandDeferred(const QString& token, const QString& type,
                                     const QJsonObject& payload, CommandCallback done);
     [[nodiscard]] QString agentToken(const QString& sessionId);
+    // True while the schedule runner is waiting for its next fire.
+    [[nodiscard]] bool scheduleAlarmArmed() const;
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
 
   signals:
@@ -738,6 +740,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void publishWorkReportScope(Session& session, qint64 acceptedCursor);
     QJsonObject recordWorkReport(const QString& sessionId, qint64 generation,
                                  const QJsonObject& payload) override;
+    QJsonObject agentSchedule(const QString& sessionId, const QString& operation,
+                              const QJsonObject& payload) override;
+    void disableAgentSchedules(const QString& sessionId);
     [[nodiscard]] QJsonObject readWorkReport(const QJsonObject& request);
     [[nodiscard]] AgentConversation agentConversationOf(const Session& session) const;
     // The ketplus_agents launch for a conversation generation, when an endpoint is set.

@@ -473,6 +473,7 @@ if(WIN32)
         ENVIRONMENT_MODIFICATION "QTEST_FUNCTION_TIMEOUT=set:900000")
 endif()
 ketplus_add_daemon_test(ketplus_daemon_schedule_storage_tests ScheduleStorageTest.cpp)
+ketplus_add_daemon_test(ketplus_agent_schedule_tests AgentScheduleTest.cpp)
 ketplus_add_daemon_test(ketplus_daemon_schedule_host_tests ScheduleHostTest.cpp)
 # Reads SQLite's own statement counters through the driver's handle; needs the same SQLite.
 find_package(SQLite3)
