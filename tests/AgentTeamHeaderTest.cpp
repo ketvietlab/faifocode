@@ -77,6 +77,18 @@ void AgentWorkspaceViewTest::teamMemberHeaderHasNoRole() {
     QCOMPARE(choose.size(), 0);
     view.setExecutionBranch("release/cart");
     QTRY_COMPARE(label->property("text").toString(), QStringLiteral("release/cart"));
+    // A daemon that gives the leader its own copy of the integration branch names it.
+    leader.insert("leader_branch", "team/7/leader");
+    view.setTeamRoles({{"s-lead", leader}});
+    view.setExecutionBranch("team/7/leader");
+    QTRY_COMPARE(label->property("text").toString(), QStringLiteral("team/7/leader"));
+    QTRY_VERIFY(scopeAccess->text(QAccessible::Description)
+                    .contains("works on team/7/leader, its own copy of release/cart"));
+    QVERIFY(!scopeAccess->text(QAccessible::Description).contains("Current checkout"));
+    view.setExecutionBranch("topic");
+    QTRY_VERIFY(scopeAccess->text(QAccessible::Description).contains("Current checkout: topic"));
+    clickScope();
+    QCOMPARE(choose.size(), 0);
     view.setTeamRoles({});
     view.setExecutionBranch("main");
     QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));

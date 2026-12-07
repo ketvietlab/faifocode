@@ -22,12 +22,13 @@ QJsonObject refusal(const QString& code, const QString& reason) {
 }
 
 QJsonObject checkoutBlocked(const QString& branch, const QString& reason) {
-    return refusal(
-        "team_checkout_blocked",
-        QStringLiteral("The leader needs integration branch %1. %2").arg(branch, reason));
+    return refusal("team_checkout_blocked",
+                   QStringLiteral("The leader's copy of integration branch %1 is not ready. %2")
+                       .arg(branch, reason));
 }
 
-bool onIntegration(const QString& worktree, const QString& repository, const QString& branch) {
+// Whether `worktree` is a checkout of `repository` on the leader's own branch.
+bool onLeaderBranch(const QString& worktree, const QString& repository, const QString& branch) {
     if (worktree.isEmpty() || checkoutBranch(worktree) != branch)
         return false;
     const QString common = worktreeCommonDirectory(worktree);
@@ -82,7 +83,8 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
     }
     // The IPC replay or broker retry may take the worker's answer for this checkout.
     if (!session.leaderCheckoutReady.hasExpired() &&
-        onIntegration(session.stored.worktreePath, team->repository, team->integrationBranch))
+        onLeaderBranch(session.stored.worktreePath, team->repository,
+                       team_git::leaderBranch(team->id)))
         return {};
     const QString branch = team->integrationBranch;
     if (session.startingTurn || session.interruptPending || turnActive(session.stored.state) ||
@@ -100,7 +102,8 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
         return pending;
     leaderCheckoutWaiters_.insert(sessionId, {});
 
-    const teams::Team integration{.repository = team->repository, .integrationBranch = branch};
+    const teams::Team integration{
+        .id = team->id, .repository = team->repository, .integrationBranch = branch};
     const auto repository = integration.repository;
     const auto teamId = team->id;
     const auto generation = session.stored.generation;
@@ -108,10 +111,7 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
     const auto previous = session.stored.worktreePath;
     teamGit_.start([guard = QPointer<SessionHost>(this), sessionId, teamId, generation, revision,
                     previous, repository, branch, integration, busy = busyIntegrationCheckouts()] {
-        const QString blocked = team_git::syncIntegration(integration, busy);
-        const auto ready = blocked.isEmpty()
-                               ? team_git::prepareLeaderCheckout(repository, branch, previous)
-                               : team_git::LeaderCheckout{.error = blocked, .notice = blocked};
+        const auto ready = team_git::prepareLeaderCheckout(integration, previous, busy);
         QMetaObject::invokeMethod(
             guard,
             [guard, sessionId, teamId, generation, revision, previous, repository, branch, ready] {
@@ -133,12 +133,13 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                 } else if (!ready.error.isEmpty()) {
                     result = checkoutBlocked(branch, ready.error);
                     notice = ready.notice;
-                } else if (!onIntegration(ready.worktree, repository, branch)) {
+                } else if (!onLeaderBranch(ready.worktree, repository,
+                                           team_git::leaderBranch(teamId))) {
                     notice = QStringLiteral("The checkout changed while Git was preparing it.");
                     result = checkoutBlocked(branch, notice);
                 } else if (previous != ready.worktree) {
-                    const auto moved =
-                        guard->moveSessionWorktree(*current, ready.worktree, {}, branch);
+                    const auto moved = guard->moveSessionWorktree(*current, ready.worktree, {},
+                                                                  team_git::leaderBranch(teamId));
                     if (!moved.value("ok").toBool()) {
                         result = moved;
                         notice = QStringLiteral("The daemon could not save the checkout change.");

@@ -89,6 +89,8 @@ Item {
     readonly property real maximumTitleWidth: Math.max(FaifoTheme.px(160, FaifoTheme.zoom), Math.min(FaifoTheme.px(420, FaifoTheme.zoom), width * 0.45))
     readonly property string integrationBranch: teamRole ? (teamRole.integration_branch || "") : ""
     readonly property bool scopeLocked: integrationBranch.length > 0
+    // The leader's own copy of the integration branch; empty from an older daemon.
+    readonly property string leaderBranch: teamRole ? (teamRole.leader_branch || "") : ""
     readonly property string scopeBranch: agentHost.executionBranch || selectedWorktree.branch || "workspace"
     // The header gives way from the right as it narrows: the title elides first, then the
     // worktree keeps only its icon, then Compact window and New conversation leave (the sidebar
@@ -103,8 +105,11 @@ Item {
     readonly property real fullActionsWidth: actionCount * atlasButton.implicitWidth + Math.max(0, actionCount - 1) * headerActions.spacing
     readonly property bool globalActions: agentHost.compactWindow || width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + gap
     readonly property string scopeLabel: scopeLocked
-            ? "Team leaders use the team’s integration branch: " + integrationBranch
-              + (scopeBranch === integrationBranch ? "" : ". Current checkout: " + scopeBranch)
+            ? (leaderBranch.length > 0
+               ? "The team leader works on " + leaderBranch + ", its own copy of " + integrationBranch
+                 + (scopeBranch === leaderBranch ? "" : ". Current checkout: " + scopeBranch)
+               : "Team leaders use the team’s integration branch: " + integrationBranch
+                 + (scopeBranch === integrationBranch ? "" : ". Current checkout: " + scopeBranch))
             : (agentHost.repositoryName || "Repository") + " · " + scopeBranch
 
     // How the conversation lays out its content (the mock's Git | Editor | Chat); each
