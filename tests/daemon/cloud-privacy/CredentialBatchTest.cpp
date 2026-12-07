@@ -39,6 +39,13 @@ class CountingBackend final : public CredentialBackend {
         *value = records.value(service);
         return records.contains(service) ? Result::Found : Result::Missing;
     }
+    // A cached record still asks the store whether it is accessible (the keychain's lock state),
+    // so a slow store stays slow for every transaction.
+    bool accessible(const QString&, QString*) override {
+        if (delayMs)
+            QThread::msleep(delayMs);
+        return true;
+    }
     bool write(const QString& service, const QByteArray& value, QString* error) override {
         ++writes;
         if (failWrite) {
