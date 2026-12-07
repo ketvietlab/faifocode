@@ -190,6 +190,9 @@ class AgentBroker final : public QObject {
     void forget(const QString& sessionId);
     // Delivers messages that were queued while the daemon was not running.
     void resume();
+    // The leader's checkout is ready: what waited for it is delivered now. A retry on its own
+    // schedule could miss the short time the checkout counts as ready, again and again.
+    void checkoutReady(const QString& sessionId);
     // Called only by authenticated local UI IPC, never by the agents.* dispatcher.
     [[nodiscard]] QJsonObject heldMessages(const QString& sessionId, qint64 generation,
                                            const QStringList& ids) const;

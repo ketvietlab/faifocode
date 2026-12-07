@@ -526,6 +526,14 @@ void AgentBroker::retryCheckoutDelivery(const QString& sessionId) {
     timer->start(initialDelayMs);
 }
 
+void AgentBroker::checkoutReady(const QString& sessionId) {
+    auto* timer = checkoutRetries_.value(sessionId);
+    if (!timer)
+        return;
+    timer->stop();
+    scheduleDelivery(sessionId);
+}
+
 void AgentBroker::processDeliveries() {
     const QSet<QString> sessions = std::exchange(pendingDeliveries_, {});
     for (const QString& sessionId : sessions)
