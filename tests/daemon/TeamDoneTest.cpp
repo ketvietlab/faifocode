@@ -434,6 +434,10 @@ class TeamDoneTest final : public QObject {
         teams_->checkPullRequests(team_);
         QVERIFY(!host_.linkAsks.contains(id));
         QCOMPARE(updates("pull_request_linked"), 1);
+        // Its merge finishes the task once the reviewer accepted it (ADR 0134).
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
+        QCOMPARE(get(id).state, state::ready);
         merge();
         teams_->checkPullRequests(team_);
         QCOMPARE(get(id).state, state::done);

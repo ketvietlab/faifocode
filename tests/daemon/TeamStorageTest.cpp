@@ -80,6 +80,23 @@ class TeamStorageTest final : public QObject {
         }();
         return id;
     }
+    // The reviewer accepts dev1's task in review at its head (ADR 0134).
+    void accept(const QString& id) {
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
+        QCOMPARE(get(id).state, state::ready);
+    }
+    // The pull request `url` of the task is merged at the accepted head into integration.
+    void merged(const QString& id, const QString& url) {
+        const Task& task = get(id);
+        host_.pullRequests.insert(url, {.state = QStringLiteral("merged"),
+                                        .mergeCommit = evidence,
+                                        .error = {},
+                                        .headCommit = task.headCommit,
+                                        .headBranch = task.branch,
+                                        .baseBranch = taskScope(team(), task).integrationBranch,
+                                        .url = url,
+                                        .repositoryId = host_.completionRepository(team(), task)});
+    }
     const Team& team() { return *teams_->team(team_); }
     const Task& get(const QString& id) { return *team().task(id); }
     QJsonObject storage() {
@@ -817,8 +834,8 @@ class TeamStorageTest final : public QObject {
         QVERIFY(host_.removals.isEmpty());
         QVERIFY(QFileInfo(path).isDir());
 
-        host_.pullRequests.insert(
-            url, {.state = QStringLiteral("merged"), .mergeCommit = evidence, .error = {}});
+        accept(id);
+        merged(id, url);
         teams_->checkPullRequests(team_);
         QCOMPARE(get(id).state, state::done);
         QTRY_VERIFY(get(id).worktree.isEmpty());
@@ -845,9 +862,10 @@ class TeamStorageTest final : public QObject {
         const QString path = get(id).worktree;
         const QString url = QStringLiteral("https://github.com/o/r/pull/8");
         QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        accept(id);
         host_.runningIn.insert(path, QStringLiteral("“rev” is running a turn"));
-        host_.pullRequests.insert(
-            url, {.state = QStringLiteral("merged"), .mergeCommit = evidence, .error = {}});
+        merged(id, url);
         teams_->checkPullRequests(team_);
         QCOMPARE(get(id).state, state::done);
         for (int i = 0; i < 5; ++i)
@@ -862,7 +880,7 @@ class TeamStorageTest final : public QObject {
     }
 
     // ADR 0140: a pull request closed without merging keeps the task and its worktree; a task
-    // the leader closes by hand keeps it too, offered on the team page for the user to remove.
+    // the user closes by hand keeps it too, offered on the team page for the user to remove.
     void aClosedPullRequestKeepsTheWorktree() {
         const QString id = taskWithWorktree("Cart", false);
         const QString path = get(id).worktree;
@@ -873,7 +891,7 @@ class TeamStorageTest final : public QObject {
         teams_->checkPullRequests(team_);
         QCoreApplication::processEvents();
         QVERIFY(get(id).state != state::done);
-        QVERIFY(teams_->closeTask(team_, id, evidence, "Abandoned.", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::done, "user", "Abandoned.", {}, true).ok());
         for (int i = 0; i < 5; ++i)
             QCoreApplication::processEvents();
         QVERIFY(host_.removals.isEmpty());

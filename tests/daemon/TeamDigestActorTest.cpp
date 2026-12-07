@@ -84,19 +84,20 @@ class TeamDigestActorTest final : public QObject {
         return result;
     }
 
-    // What the leader does by itself: change criteria, create and assign a task, and close the
-    // blocked task of dev1 by hand, which is the actionable "→ done" update of ADR 0114 §7.
+    // What the leader does by itself: change criteria, create and assign a task, and block
+    // dev1's other task, which is an actionable "→ blocked" update of ADR 0114 §7. The leader
+    // no longer closes a task by hand: completion needs an accepted head (ADR 0134).
     // The next digest without a real reason must still be silent.
-    // dev1 keeps another task and dev2 gets one, so closing leaves nobody idle and the goal open:
-    // those consequences are the daemon's, and are tested apart.
+    // dev1 keeps its task and dev2 gets one, so nobody is idle and the goal stays open.
     void leaderWorks(const QString& id) {
-        QVERIFY(!newTask("Search", "dev1").isEmpty());
+        const QString search = newTask("Search", "dev1");
+        QVERIFY(!search.isEmpty());
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which endpoint?").ok());
         settle();
         QVERIFY(teams_->setCriteria(team_, id, {"Works", "Is fast"}, "lead").ok());
-        QVERIFY(teams_->closeTask(team_, id, "abcdef1234567", "Dev 2 chose the endpoint.", "lead")
-                    .ok());
+        QVERIFY(
+            teams_->moveTask(team_, search, state::blocked, "lead", "Waits for the API contract.")
+                .ok());
         QVERIFY(!newTask("Billing", "dev2").isEmpty());
         QVERIFY2(actionableBy("lead") > 0, "The fixture must make an actionable update.");
     }
@@ -190,7 +191,7 @@ class TeamDigestActorTest final : public QObject {
         const QString id = newTask("Cart", "dev1");
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
         const int turns = team().automaticTurns;
-        QVERIFY(teams_->closeTask(team_, id, "abcdef1234567", "Finished.", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::done, "user", "Finished.", {}, true).ok());
         leaderTurnEnds();
         QVERIFY(host_.of("digest").isEmpty());
         QCOMPARE(team().automaticTurns, turns);
@@ -262,11 +263,12 @@ class TeamDigestActorTest final : public QObject {
     void manualClosureStaysActionableInTheJournalWhenTheTeamQuiesces() {
         const QString id = newTask("Cart", "dev1");
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
-        QVERIFY(teams_->closeTask(team_, id, "abcdef1234567", "Closed by hand.", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::done, "user", "Closed by hand.", {}, true).ok());
         QCOMPARE(team().quiescedReason, "tasks_done");
         const auto updates = journal_->teamUpdates(team_, true, 100);
         const auto closure = std::find_if(updates.cbegin(), updates.cend(), [&](const auto& entry) {
-            return entry.taskId == id && entry.data.value("completion").toString() == "closed";
+            return entry.taskId == id &&
+                   entry.data.value("completion").toString() == "user_completion_override";
         });
         QVERIFY(closure != updates.cend());
         QVERIFY(closure->actionable);
@@ -275,7 +277,7 @@ class TeamDigestActorTest final : public QObject {
     void newDecisionReopensAQuiescedTeamForTheUsersAnswer() {
         const QString id = newTask("Cart", "dev1");
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
-        QVERIFY(teams_->closeTask(team_, id, "abcdef1234567", "Finished.", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::done, "user", "Finished.", {}, true).ok());
         settle();
         QCOMPARE(team().quiescedReason, "tasks_done");
 
@@ -346,10 +348,10 @@ class TeamDigestActorTest final : public QObject {
         const QStringList real = linesWith(body, "Which endpoint?");
         QVERIFY2(!real.isEmpty(), qPrintable(body));
         QVERIFY(real.first().contains("[needs you]"));
-        // What the leader closed by hand is listed, without the mark.
-        const QStringList closed = linesWith(body, "closed by");
-        QCOMPARE(closed.size(), 1);
-        QVERIFY2(!closed.first().contains("[needs you]"), qPrintable(body));
+        // What the leader blocked itself is listed, without the mark.
+        const QStringList blocked = linesWith(body, "API contract");
+        QCOMPARE(blocked.size(), 1);
+        QVERIFY2(!blocked.first().contains("[needs you]"), qPrintable(body));
         // The leader's own task creation is listed as an ordinary line.
         const QStringList created = linesWith(body, "Billing");
         QVERIFY2(!created.isEmpty(), qPrintable(body));
@@ -433,18 +435,24 @@ class TeamDigestActorTest final : public QObject {
             finishReview(*teams_, "rev", "Verdict: no findings", true);
             QCOMPARE(team().task(second)->state, state::ready);
         }
+        // The leader asks for the completion of reviewed, merged work; the daemon verifies it
+        // and finishes the task (ADR 0134).
+        QVERIFY(teams_->moveTask(team_, first, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
+        QCOMPARE(team().task(first)->state, state::ready);
         settle();
-        QVERIFY(teams_->closeTask(team_, first, "abcdef1234567", "Merged by hand.", "lead").ok());
+        host_.merged.insert(first);
+        QVERIFY(
+            teams_
+                ->closeTask(team_, first, team().task(first)->headCommit, "Merged by hand.", "lead")
+                .ok());
+        QTRY_COMPARE(team().task(first)->state, state::done);
         leaderTurnEnds();
         const QString body = digestTo("lead");
         QVERIFY2(!body.isEmpty(), "The daemon's consequence of a leader command starts a digest.");
         const QStringList lines = linesWith(body, needle);
         QVERIFY2(!lines.isEmpty(), qPrintable(body));
         QVERIFY2(lines.first().contains("[needs you]"), qPrintable(body));
-        // The leader's own closing stays an ordinary line.
-        const QStringList closed = linesWith(body, "closed by");
-        QCOMPARE(closed.size(), 1);
-        QVERIFY2(!closed.first().contains("[needs you]"), qPrintable(body));
     }
 
     // T-12: an idle developer is recorded either way, but wakes the leader only when there is a
