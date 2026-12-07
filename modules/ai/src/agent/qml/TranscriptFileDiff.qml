@@ -4,7 +4,8 @@ import Faifo as Kit
 
 // A file's changes under its open step, as the mock's expanded edit draws them with the kit's
 // diff lines. A created or deleted file's diff is its content. The lines are bounded, so a
-// large rewrite never builds thousands of rows; the diff viewer is always a click away.
+// large rewrite never builds thousands of rows; the diff viewer is always a click away. The code
+// is coloured in the language its file name gives, when the kit knows that language.
 Column {
     id: fileDiff
     required property string diff
@@ -12,6 +13,19 @@ Column {
     required property string path
     required property var host
     readonly property int lineLimit: 400
+    // The fence language for the kit's syntax colours: the extension, with a few aliases.
+    readonly property string language: {
+        const name = path.split("/").pop().toLowerCase();
+        if (name === "cmakelists.txt")
+            return "cmake";
+        const dot = name.lastIndexOf(".");
+        if (dot <= 0)
+            return "";
+        const extension = name.slice(dot + 1);
+        const aliases = { mjs: "js", cjs: "js", mts: "ts", cts: "ts", hh: "cpp", hxx: "cpp",
+                          ipp: "cpp", inl: "cpp", m: "objc", mm: "objc", kts: "kt", pyw: "py" };
+        return aliases[extension] || extension;
+    }
     readonly property var allLines: {
         if (diff.length === 0)
             return [];
@@ -33,6 +47,7 @@ Column {
         width: parent.width
         clip: true
         lines: fileDiff.allLines.slice(0, fileDiff.lineLimit)
+        language: fileDiff.language
     }
     Kit.FaifoButton {
         id: fullDiff
