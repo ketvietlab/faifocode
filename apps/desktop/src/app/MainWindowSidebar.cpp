@@ -158,6 +158,13 @@ void MainWindow::refreshSidebarRepositories() {
     // Conversations are stored per worktree. Group them under their repository so the
     // sidebar reads repository > conversation, with the worktree carried by each row.
     QHash<QString, QVariantList> conversationsByRepository;
+    QHash<QString, QString> navigationRoots;
+    const auto navigationRoot = [&navigationRoots](const QString& path) {
+        auto it = navigationRoots.constFind(path);
+        return it == navigationRoots.cend()
+                   ? *navigationRoots.insert(path, sidebarRepositoryKey(path))
+                   : *it;
+    };
     // T-92: the open conversation's group is the highlighted one, also after it switched to a
     // worktree of another repository.
     QString selectedRepository;
@@ -180,13 +187,16 @@ void MainWindow::refreshSidebarRepositories() {
             // Resolved once per worktree: it touches the file system.
             for (const QVariant& value : agentManager_->conversations(path)) {
                 QVariantMap conversation = value.toMap();
+                // The daemon keeps the path a repository had when the conversation began. A
+                // repository that moved and left a link there resolves to the group it has now.
                 const auto fallback =
                     conversation.value(QStringLiteral("sidebarRepositoryFallback")).toString();
                 const QString repository =
                     conversation.value(QStringLiteral("sidebarRepositoryKnown")).toBool()
-                        ? conversation.value(QStringLiteral("sidebarRepositoryPath")).toString()
+                        ? navigationRoot(conversation.value(QStringLiteral("sidebarRepositoryPath"))
+                                             .toString())
                     : fallback.isEmpty() ? sidebarRepositoryForPath(path)
-                                         : fallback;
+                                         : navigationRoot(fallback);
                 const bool selected = path == currentWorktree &&
                                       conversation.value(QStringLiteral("active")).toBool();
                 // Activating a worktree creates an untitled placeholder. Keep those hidden so
@@ -214,17 +224,16 @@ void MainWindow::refreshSidebarRepositories() {
     }
 
     // Placement is independent of a team's mutable execution repository (ADR 0123).
-    if (teams_ != nullptr)
-        for (const auto& team : teams_->teams()) {
-            const auto root = team.value(QStringLiteral("sidebar_repository"))
-                                  .toString(team.value(QStringLiteral("repository")).toString());
-            if (!roots.contains(root))
-                roots.append(root);
-        }
+    const QHash<QString, QList<QJsonObject>> sidebarTeams =
+        teams_ != nullptr && teams_->hasTeams() ? teams_->sidebarTeamsByRepository()
+                                                : QHash<QString, QList<QJsonObject>>{};
+    for (auto it = sidebarTeams.cbegin(); it != sidebarTeams.cend(); ++it)
+        if (!roots.contains(it.key()))
+            roots.append(it.key());
     // Members stay under their team, whichever execution worktree a task gives them.
     QHash<QString, QVector<SidebarTeam>> teamsByRepository;
     for (const QString& root : std::as_const(roots)) {
-        auto folders = takeSidebarTeams(root, conversationsByRepository);
+        auto folders = takeSidebarTeams(root, sidebarTeams, conversationsByRepository);
         for (const auto& team : folders)
             for (const auto& member : team.members)
                 if (member.toMap().value(QStringLiteral("selected")).toBool()) {
@@ -235,7 +244,9 @@ void MainWindow::refreshSidebarRepositories() {
     }
     QVector<SidebarRepository> repositories;
     repositories.reserve(roots.size());
-    for (const QString& root : std::as_const(roots))
+    for (const QString& root : std::as_const(roots)) {
+        if (removedSidebarRepositories_.contains(root))
+            continue;
         repositories.append(
             {.path = root,
              .name = root.isEmpty() ? tr("Other conversations") : QFileInfo(root).fileName(),
@@ -243,6 +254,7 @@ void MainWindow::refreshSidebarRepositories() {
              .conversations = conversationsByRepository.value(root),
              .teams = teamsByRepository.value(root),
              .pinnable = !root.isEmpty()});
+    }
     activityBar_->setRepositories(repositories);
     updateTeamRoles();
     if (trace) {

@@ -16,6 +16,14 @@
 class QSocketNotifier;
 
 namespace ketplus::daemon::executor {
+// Who asked the supervisor to stop: the signal and the sender the kernel reported.
+struct SupervisorStopSignal final {
+    int signal{0}; // 0: none received
+    qint64 senderPid{0};
+    qint64 senderUid{0};
+};
+[[nodiscard]] SupervisorStopSignal supervisorStopSignal();
+
 class NativeJobSupervisor final : public QObject {
   public:
     NativeJobSupervisor(QString directory, QString taskId, QString lease,
@@ -29,6 +37,8 @@ class NativeJobSupervisor final : public QObject {
     void command(const QJsonObject& message);
     void send(const QString& event, const QJsonObject& data = {});
     bool persist();
+    bool checkLease();
+    void renewLease();
     void launch(const QJsonObject& message);
     bool prepareLaunchGate(QString* error);
     void commitLaunchIdentity();
@@ -36,10 +46,12 @@ class NativeJobSupervisor final : public QObject {
     void drainOutput();
     void refreshKnown();
     void signalKnown(int signal);
+    void recordStopSender();
     void requestStop(const QString& reason);
     void tick();
     void linuxTick();
     void finish();
+    bool verifyGroupEmpty();
 
     QString directory_;
     QString taskId_;
@@ -61,6 +73,9 @@ class NativeJobSupervisor final : public QObject {
     QHash<qint64, NativeProcessIdentity> known_;
     std::optional<NativeProcessIdentity> root_;
     qint64 lastPulse_{0};
+    bool pulsed_{false};
+    qint64 maxPingGap_{0};
+    qint64 channelLostAt_{-1};
     qint64 deadline_{0};
     qint64 killAt_{0};
     qint64 finishCleanupAt_{0};
@@ -72,5 +87,7 @@ class NativeJobSupervisor final : public QObject {
     bool finalized_{false};
     int exitCode_{-1};
     QString stopReason_;
+    QString stopCause_;
+    bool leaseOrChannelExpired();
 };
 } // namespace ketplus::daemon::executor

@@ -1,8 +1,11 @@
 #include "workspace/ExplorerPanel.h"
-#include "KetAvatar.h"
-#include "KetBanner.h"
-#include "KetProfile.h"
-#include "KetSidebarTree.h"
+#include "FaifoAvatar.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoProfile.h"
+#include "FaifoSidebarTree.h"
+#include "SidebarDestinations.h"
+#include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SymbolIcons.h"
 
@@ -136,7 +139,7 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     auto* subtitle = bar.findChild<QLabel*>(QStringLiteral("productIdentitySubtitle"));
     auto* avatar = bar.findChild<QLabel*>(QStringLiteral("productIdentityAvatar"));
     QVERIFY(identity && name && subtitle && avatar);
-    QCOMPARE(name->text(), QStringLiteral("ketPlus"));
+    QCOMPARE(name->text(), QStringLiteral("FaifoCode"));
     QCOMPARE(subtitle->text(), QStringLiteral("Personal workspace"));
     QCOMPARE(avatar->text(), QStringLiteral("KP"));
     // The button draws no text of its own: a QToolButton would centre it.
@@ -146,7 +149,7 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QCOMPARE(name->text(), QStringLiteral("Minh & Lan"));
     QCOMPARE(name->textFormat(), Qt::PlainText);
     QCOMPARE(identity->accessibleName(), QStringLiteral("Minh & Lan Personal workspace"));
-    QCOMPARE(avatar->text(), ket::Avatar::initialsOf(QStringLiteral("Minh & Lan")));
+    QCOMPARE(avatar->text(), faifo::Avatar::initialsOf(QStringLiteral("Minh & Lan")));
     bar.setAccount(QStringLiteral("Minh Tran"));
     QCOMPARE(avatar->text(), QStringLiteral("MT"));
     QCOMPARE(identity->toolTip(), QStringLiteral("Minh Tran"));
@@ -167,7 +170,7 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QCOMPARE(bar.width(), ketplus::ActivityBar::kWidth);
     // Signing out returns to the product name.
     bar.setAccount({});
-    QCOMPARE(name->text(), QStringLiteral("ketPlus"));
+    QCOMPARE(name->text(), QStringLiteral("FaifoCode"));
     QCOMPARE(avatar->text(), QStringLiteral("KP"));
 }
 
@@ -175,32 +178,41 @@ void ExplorerPanelTest::switchesActivityModes() {
     ketplus::ActivityBar bar;
     QSignalSpy requested(&bar, &ketplus::ActivityBar::modeRequested);
     QVERIFY(bar.findChild<QToolButton*>(QStringLiteral("atlasActivityButton")) == nullptr);
-    auto* agent = bar.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"));
-    auto* source = bar.findChild<QAbstractButton*>(QStringLiteral("sourceControlActivityButton"));
-    auto* remote = bar.findChild<QAbstractButton*>(QStringLiteral("remoteActivityButton"));
-    QVERIFY(agent != nullptr);
-    QVERIFY(source != nullptr);
-    QVERIFY(remote != nullptr);
+    // Files and changes left the sidebar for the View menu; the top band switches between the
+    // Agent Workspace and Connections.
+    for (const char* removed : {"agentWorkspaceActivityButton", "explorerActivityButton",
+                                "sourceControlActivityButton", "remoteActivityButton"})
+        QVERIFY(bar.findChild<QAbstractButton*>(QString::fromLatin1(removed)) == nullptr);
+    auto* destinations = sidebar_destinations::destinationSwitch(bar);
+    QVERIFY(destinations != nullptr);
+    QVERIFY(destinations->parentWidget() == bar.titleBand());
+    QCOMPARE(destinations->options(),
+             QStringList({QStringLiteral("Agent Workspace"), QStringLiteral("Connections")}));
+    QVERIFY(destinations->iconOnly());
+    // Explorer is neither destination.
+    QCOMPARE(destinations->currentIndex(), -1);
 
-    agent->click();
+    QVERIFY(sidebar_destinations::openAgentWorkspace(bar));
     QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
     QCOMPARE(requested.count(), 1);
-    remote->click();
+    QVERIFY(sidebar_destinations::openConnections(bar));
     QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::Remote);
-    QVERIFY(remote->isChecked());
-    QVERIFY(!agent->isChecked());
+    QCOMPARE(destinations->currentIndex(), 1);
     QCOMPARE(requested.count(), 2);
-
-    bar.setSourceControlAvailable(false);
-    QVERIFY(!source->isEnabled());
-    bar.setSourceControlAvailable(true);
-    source->click();
-    QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::SourceControl);
+    // A click on the selected destination still asks for it, as from another screen.
+    QVERIFY(sidebar_destinations::openConnections(bar));
     QCOMPARE(requested.count(), 3);
-    remote->click();
-    QCOMPARE(requested.count(), 4);
-    QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::Remote);
-    QVERIFY(!source->isChecked());
+    QCOMPARE(requested.last().first().value<ketplus::ActivityBar::Mode>(),
+             ketplus::ActivityBar::Mode::Remote);
+
+    // The shell's mode moves the selection without asking again; Atlas is the Agent Workspace's.
+    bar.setMode(ketplus::ActivityBar::Mode::SourceControl);
+    QCOMPARE(destinations->currentIndex(), -1);
+    bar.setMode(ketplus::ActivityBar::Mode::Atlas);
+    QCOMPARE(destinations->currentIndex(), 0);
+    bar.setMode(ketplus::ActivityBar::Mode::Settings);
+    QCOMPARE(destinations->currentIndex(), -1);
+    QCOMPARE(requested.count(), 3);
 
     // Repository > conversation; each conversation names the worktree it runs in.
     const QVariantList conversations = {
@@ -309,6 +321,32 @@ void ExplorerPanelTest::switchesActivityModes() {
     QCOMPARE(widthChanged.last().first().toInt(), scaled);
     bar.applyPalette(theme.palette(), ketplus::InterfaceZoomMetrics::defaultPercent);
     QCOMPARE(bar.width(), ketplus::ActivityBar::kWidth);
+
+    // In a window narrower than 1600 points the sidebar gives up 15% and keeps the chosen width;
+    // from 1600 it shows all of it.
+    QWidget window;
+    window.resize(1200, 700);
+    auto* hosted = new ketplus::ActivityBar(&window);
+    hosted->setSidebarWidth(ketplus::ActivityBar::kWidth);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTRY_COMPARE(hosted->width(), 204);
+    QCOMPARE(hosted->widthFactor(), ketplus::ActivityBar::kNarrowFactor);
+    window.resize(ketplus::ActivityBar::kWideWindow, 700);
+    QTRY_COMPARE(hosted->width(), ketplus::ActivityBar::kWidth);
+    QCOMPARE(hosted->sidebarWidth(), ketplus::ActivityBar::kWidth);
+    window.resize(1200, 700);
+    QTRY_COMPARE(hosted->width(), 204);
+    // Never so narrow that the switch runs under the toggle.
+    hosted->setSidebarWidth(ketplus::ActivityBar::kMinWidth);
+    auto* toggle = hosted->titleBand()->sidebarToggle();
+    auto* hostedSwitch = hosted->destinationSwitch();
+    QTRY_COMPARE(hostedSwitch->size(), hostedSwitch->sizeHint());
+    QVERIFY(hostedSwitch->mapTo(hosted, QPoint()).x() >=
+            toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 8);
+    QCOMPARE(hosted->width(), qMax(qRound(ketplus::ActivityBar::kMinWidth * 0.85),
+                                   qRound(hosted->titleBand()->toggleRight()) + 18 +
+                                       hostedSwitch->sizeHint().width()));
 }
 
 void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {
@@ -421,7 +459,7 @@ void ExplorerPanelTest::conversationStatusMarksUnreadCompletionAndRotatesWorking
         const auto row = std::find_if(rows.cbegin(), rows.cend(), [&id](QAbstractButton* button) {
             return button->property("conversationId").toString() == id;
         });
-        return row == rows.cend() ? nullptr : qobject_cast<ket::SidebarRow*>(*row);
+        return row == rows.cend() ? nullptr : qobject_cast<faifo::SidebarRow*>(*row);
     };
     auto* seen = statusFor(QStringLiteral("seen"));
     auto* persisted = statusFor(QStringLiteral("persisted"));
@@ -436,8 +474,8 @@ void ExplorerPanelTest::conversationStatusMarksUnreadCompletionAndRotatesWorking
     QVERIFY(!seen->property("unread").toBool());
     QVERIFY(!persisted->property("unread").toBool());
     QVERIFY(unread->property("unread").toBool());
-    QCOMPARE(working->status(), ket::ConversationStatus::Working);
-    QCOMPARE(waiting->status(), ket::ConversationStatus::NeedsInput);
+    QCOMPARE(working->status(), faifo::ConversationStatus::Working);
+    QCOMPARE(waiting->status(), faifo::ConversationStatus::NeedsInput);
     const auto unreadRow = std::find_if(rows.cbegin(), rows.cend(), [](QAbstractButton* button) {
         return button->property("conversationId").toString() == QStringLiteral("unread");
     });
@@ -472,7 +510,7 @@ void ExplorerPanelTest::runningAgentTurnNamesItsSender() {
         return bar.findChild<QAbstractButton*>(QStringLiteral("productConversationButton"));
     };
     QVERIFY(row());
-    auto* conversation = qobject_cast<ket::SidebarRow*>(row());
+    auto* conversation = qobject_cast<faifo::SidebarRow*>(row());
     QVERIFY(conversation);
     QCOMPARE(conversation->number(), QStringLiteral("1093"));
     ketplus::ThemeManager theme(*qApp);
@@ -487,7 +525,7 @@ void ExplorerPanelTest::runningAgentTurnNamesItsSender() {
     // The label belongs to the running turn; it goes when the turn ends.
     woken.insert(QStringLiteral("running"), false);
     bar.setRepositories({{QStringLiteral("/repo"), QStringLiteral("repo"), true, {woken}}});
-    QVERIFY(!qobject_cast<ket::SidebarRow*>(row())->stateText().contains("from #"));
+    QVERIFY(!qobject_cast<faifo::SidebarRow*>(row())->stateText().contains("from #"));
     QVERIFY(!row()->toolTip().contains(QStringLiteral("#4821")));
 }
 
@@ -583,7 +621,7 @@ void ExplorerPanelTest::drawsNoTagsAndUsesAuthoritativeStorageWarning() {
     // ADR 0117: no tag filter above the repositories and no user tag on a row, even when the
     // metadata still carries one.
     QVERIFY(!bar.findChild<QWidget*>("sidebarTagFilter"));
-    const auto rows = bar.findChildren<ket::SidebarRow*>("productConversationButton");
+    const auto rows = bar.findChildren<faifo::SidebarRow*>("productConversationButton");
     QCOMPARE(rows.size(), 2);
     for (auto* row : rows) {
         QTRY_VERIFY(row->isVisible());
@@ -598,7 +636,7 @@ void ExplorerPanelTest::drawsNoTagsAndUsesAuthoritativeStorageWarning() {
                                                  {"limit_bytes", 5'000'000'000LL}}}});
     QVERIFY(warning->isVisible());
     // The mock's banner text; the banner itself opens Settings → Storage.
-    auto* banner = warning->findChild<ket::Banner*>();
+    auto* banner = warning->findChild<faifo::Banner*>();
     QCOMPARE(banner->title(), QString("Journal is 9.0 GB"));
     QCOMPARE(banner->message(), QString("Over its 5 GB limit"));
     // The banner's text keeps its tone inside the clickable wrapper, as in the mock.
@@ -653,7 +691,7 @@ void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
     palette.danger = QStringLiteral("#EF665C");
     palette.dark = true;
 
-    const auto& profile = ket::Profile::current();
+    const auto& profile = faifo::Profile::current();
     QCOMPARE(ketplus::TypeScale::pixels(ketplus::TypeStep::Body, 100),
              qRound(profile.buttonFontPixels));
     QCOMPARE(ketplus::TypeScale::pixels(ketplus::TypeStep::Body, 125),

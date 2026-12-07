@@ -2852,7 +2852,7 @@ class DaemonProtocolTest final : public QObject {
         QCOMPARE(aged, 2);
         DaemonService second(configuration);
         QVERIFY(!second.start());
-        QVERIFY2(second.errorString().contains("Another KetPlus Daemon"),
+        QVERIFY2(second.errorString().contains("Another FaifoCode Daemon"),
                  qPrintable(second.errorString()));
         QLocalSocket client;
         client.connectToServer(configuration.socketName);
@@ -2957,7 +2957,7 @@ class DaemonProtocolTest final : public QObject {
             0);
         DaemonService second(configuration);
         QVERIFY(!second.start());
-        QVERIFY2(second.errorString().contains("Another KetPlus Daemon"),
+        QVERIFY2(second.errorString().contains("Another FaifoCode Daemon"),
                  qPrintable(second.errorString()));
         QCOMPARE(readToken(), served);
 #else

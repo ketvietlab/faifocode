@@ -1,13 +1,13 @@
 #include "app/PixelSelect.h"
 
-#include "KetSelect.h"
+#include "FaifoSelect.h"
 
 #include <QHBoxLayout>
 #include <QSignalBlocker>
 
 namespace ketplus {
 
-PixelSelect::PixelSelect(QWidget* parent) : QWidget(parent), select_(new ket::Select(this)) {
+PixelSelect::PixelSelect(QWidget* parent) : QWidget(parent), select_(new faifo::Select(this)) {
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(0, 0, 0, 0);
     row->addWidget(select_);

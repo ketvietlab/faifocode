@@ -276,7 +276,7 @@ bool isAuthenticationFailure(const Failure& failure) {
 QString notAuthenticatedMessage() {
     return QStringLiteral(
         "GitHub Copilot CLI needs sign-in. Run `copilot login` in a terminal on the machine "
-        "running the KetPlus daemon, then retry. For headless use, configure a supported "
+        "running the FaifoCode daemon, then retry. For headless use, configure a supported "
         "Copilot token in that daemon's environment.");
 }
 

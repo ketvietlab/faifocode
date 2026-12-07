@@ -1,4 +1,3 @@
-#include "runner/entry/RemoteGuidance.h"
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/RemoteJobRows.h"
 
@@ -25,6 +24,7 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
                                                   qint64 revision,
                                                   const BackgroundTaskChange& change,
                                                   const BackgroundTaskEffects& effects) {
+    const QString previous = record.value("state").toString();
     std::optional<bool> stopped = effects.executorStopped;
     const auto stop = [&](const bool value) {
         if (!stopped)
@@ -46,25 +46,15 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
         record.insert("output_truncated", *change.outputTruncated);
     if (!change.errorCode.isEmpty())
         record.insert("error", change.errorCode);
-    if (change.state == "running")
+    if (change.state == "running") {
+        if (!record.contains("started_at"))
+            record.insert("started_at", record.value("updated_at"));
         stop(false);
+    }
     if (change.state == "stopping")
         record.insert("cleanup_status", "pending");
     if (!change.cleanupStatus.isEmpty())
         record.insert("cleanup_status", change.cleanupStatus);
-    if (change.state == "needs_attention") {
-        record.insert("cleanup_status", "unverified");
-        record.insert("reason", "cleanup_unverified");
-        if (stopped.value_or(false)) {
-            record.insert("slot_held", false);
-            record.insert("parked", false);
-        }
-        record.insert("manual_guidance", "Check the recorded executor and descendants, then "
-                                         "acknowledge cleanup in the task UI.");
-        if (remote_job_rows::phaseOf(database_, id).value_or(remote_job_rows::Phase::Local) !=
-            remote_job_rows::Phase::Local)
-            record.insert("manual_guidance", runner::entry::remoteManualGuidance());
-    }
     if (change.permissionApproved)
         record.insert("permission_approved", true);
     if (change.handshakeCommitted)
@@ -73,32 +63,37 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
     if (terminal(change.state)) {
         record.insert("slot_held", false);
         record.insert("parked", false);
-        if (!effects.userAcknowledgement) {
-            stop(true);
-            record.insert("cleanup_status", change.neverLaunched              ? "not_required"
-                                            : !change.cleanupStatus.isEmpty() ? change.cleanupStatus
-                                            : effects.native ? "best_effort_complete"
-                                                             : "verified");
-        }
+        stop(true);
+        record.insert("cleanup_status", change.neverLaunched              ? "not_required"
+                                        : !change.cleanupStatus.isEmpty() ? change.cleanupStatus
+                                        : effects.native                  ? "best_effort_complete"
+                                                                          : "verified");
     }
+    // The evidence kind lives only as long as the verified status it supports.
+    if (change.groupVerified && record.value("cleanup_status") == "verified")
+        record.insert("cleanup_verification", "process_group_empty");
+    else if (record.value("cleanup_status") != "verified")
+        record.remove("cleanup_verification");
     if (!change.terminalTarget.isEmpty())
         record.insert("terminal_target", change.terminalTarget);
     if (!change.executionIdentity.isEmpty())
         record.insert("execution_identity", change.executionIdentity);
     QSqlQuery query(database_);
-    if (effects.userAcknowledgement) {
-        query.prepare(
-            "INSERT INTO managed_job_cleanup_audit(task_id,revision,source,user_client_id,"
-            "recorded_at) VALUES(?,?,?,?,?)");
+    if (!change.cleanupDiagnostic.isEmpty()) {
+        // Internal diagnostics only: never part of the task record clients and agents read.
+        query.prepare("INSERT OR REPLACE INTO managed_job_diagnostics(task_id,revision,issue,"
+                      "recorded_at) VALUES(?,?,?,?)");
         query.addBindValue(id);
         query.addBindValue(revision + 1);
-        query.addBindValue(effects.auditSource);
-        query.addBindValue(effects.auditClientId);
+        query.addBindValue(change.cleanupDiagnostic);
         query.addBindValue(QDateTime::currentMSecsSinceEpoch());
         if (!query.exec())
             return failure("storage_error", query.lastError().text());
     }
     if (terminal(change.state)) {
+        const auto superseded = supersedeNotices(id);
+        if (!superseded.value("ok").toBool())
+            return superseded;
         const QString eventId = id + ":" + QString::number(revision + 1);
         record.insert("completion_event_id", eventId);
         record.insert("ended_at", record.value("updated_at"));
@@ -128,8 +123,7 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
                   "parked=CASE WHEN ? THEN 0 ELSE parked END WHERE task_id=?");
     query.addBindValue(json(record));
     query.addBindValue(change.state);
-    const bool releaseSlot =
-        terminal(change.state) || (change.state == "needs_attention" && stopped.value_or(false));
+    const bool releaseSlot = terminal(change.state);
     query.addBindValue(releaseSlot);
     query.addBindValue(releaseSlot);
     query.addBindValue(id);

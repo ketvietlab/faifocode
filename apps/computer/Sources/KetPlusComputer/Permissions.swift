@@ -2,7 +2,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-/// TCC state of this process. The agent app is the only KetPlus process that
+/// TCC state of this process. The agent app is the only FaifoCode process that
 /// asks for these grants (ADR 0030).
 enum Permissions {
     static var screenRecording: Bool { CGPreflightScreenCaptureAccess() }

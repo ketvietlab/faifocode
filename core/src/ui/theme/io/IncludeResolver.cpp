@@ -16,7 +16,7 @@
 #include <qt_windows.h>
 #endif
 
-namespace ket::theme::io {
+namespace faifo::theme::io {
 namespace detail {
 QString withTrailingSeparator(const QString& root, QChar separator) {
     return root.endsWith(separator) ? root : root + separator;
@@ -236,4 +236,4 @@ bool IncludeResolver::loadJsonChain(const QString& path, QVector<JsonSource>* ch
     *chain = std::move(result);
     return true;
 }
-} // namespace ket::theme::io
+} // namespace faifo::theme::io

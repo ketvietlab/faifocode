@@ -257,6 +257,22 @@ void SearchViewTest::searchesWorkspaceWithOpenBuffers() {
     QCOMPARE(ketplus::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr, {})
                  .fileCount,
              1);
+    // A leading `!` leaves files out; a name without a slash matches a folder too.
+    filtered.includePatterns = QStringLiteral("!src");
+    QStringList included;
+    ketplus::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr,
+                             [&included](const ketplus::WorkspaceSearchFileResult& file) {
+                                 included.append(file.relativePath);
+                             });
+    QCOMPARE(included, QStringList{QStringLiteral("a.txt")});
+    filtered.includePatterns = QStringLiteral("src, !*.txt");
+    QCOMPARE(ketplus::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr, {})
+                 .fileCount,
+             1);
+    filtered.includePatterns = QStringLiteral("*.txt, !a.txt");
+    QCOMPARE(ketplus::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr, {})
+                 .fileCount,
+             0);
 
     const std::atomic_bool cancelled{true};
     QCOMPARE(ketplus::searchWorkspace(root.absolutePath(), options, expression, {}, &cancelled, {})

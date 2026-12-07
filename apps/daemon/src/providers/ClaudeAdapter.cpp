@@ -349,8 +349,14 @@ void ClaudeAdapter::configureProcess() {
 }
 
 void ClaudeAdapter::initialize() {
+    // stop() waits for a process that is still starting, and that wait reports the start: a
+    // process being stopped is not initialized, or its failed handshake would read as a crash.
+    if (stopping_)
+        return;
     sendCall(QStringLiteral("initialize"), {}, [this](const QJsonObject&, const QString& error) {
         starting_ = false;
+        if (!error.isEmpty() && stopping_)
+            return; // stop() failed the handshake: nothing stopped unexpectedly.
         if (!error.isEmpty()) {
             const QString reason =
                 QStringLiteral("Claude sidecar initialization failed: %1").arg(error);
@@ -391,7 +397,8 @@ void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, C
             QCoreApplication::applicationDirPath());
         QJsonObject servers =
             computer_tools::withClaudeMcpServer(browser_tools::claudeMcpServers(launch), computer);
-        QString instructions = browser_tools::hostAgentInstructions(launch.has_value()) +
+        const QString teamRole = params.value(QStringLiteral("teamRole")).toString();
+        QString instructions = browser_tools::hostAgentInstructions(launch.has_value(), teamRole) +
                                QStringLiteral("\n\n") +
                                computer_tools::agentInstructions(computer.has_value());
         // ADR 0027: the conversation's ketplus_agents server, supplied by SessionHost.

@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QPointer>
+#include <QTimer>
 
 #include <utility>
 
@@ -70,10 +71,16 @@ void TeamCoordinator::conversationFree(const QString& sessionId) {
 void TeamCoordinator::settleRelocations(const qint64 teamId, const QString& sessionId,
                                         PointDone done) {
     whenConversationFree(sessionId, [this, teamId, sessionId, done = std::move(done)] {
-        settleStep(teamId, sessionId, [this, sessionId, done](const QString& waiting) {
+        settleStep(teamId, sessionId, [this, teamId, sessionId, done](const QString& waiting) {
             if (done)
                 done(waiting);
             conversationFree(sessionId);
+            // ADR 0140: a merged task's worktree may have waited for this move.
+            if (mergedRemovals_.contains(teamId))
+                QTimer::singleShot(0, this, [guard = QPointer<TeamCoordinator>(this), teamId] {
+                    if (guard)
+                        guard->removeMergedWorktrees(teamId);
+                });
         });
     });
 }

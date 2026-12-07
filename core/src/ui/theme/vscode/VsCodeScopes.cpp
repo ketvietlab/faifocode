@@ -1,67 +1,66 @@
 #include "VsCodeImport_p.h"
 #include "VsCodeMapping.h"
 #include <QSet>
+#include <array>
+#include <iterator>
 
 namespace ketplus::vscode_detail {
 namespace {
-QString roleFor(const QString& scope) {
+bool supportedAtom(const QString& scope) {
+    if (scope.isEmpty())
+        return false;
     for (const auto c : scope) {
         if (!((c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9') ||
               c == u'.' || c == u'-' || c == u'_'))
-            return {};
+            return false;
     }
-    for (const auto& mapping : scopeMappings) {
-        const auto prefix = QLatin1String(mapping.scope);
-        if (scope == prefix || scope.startsWith(QString(prefix) + '.'))
-            return QLatin1String(mapping.role);
-    }
-    return {};
+    return true;
 }
-void applySettings(const QJsonObject& settings, const QString& role, ColorScheme& scheme,
-                   ImportReport& out, const QString& source) {
-    auto& style = scheme.syntax[role];
-    if (settings.contains(QStringLiteral("foreground"))) {
-        const auto fg = parseColor(settings.value(QStringLiteral("foreground")));
-        if (fg)
-            style.fg = *fg;
+// How specific a selector atom is for a scope: its number of dotted parts when it is the
+// scope or a dotted prefix of it, otherwise zero.
+int specificity(const QString& atom, const QString& scope) {
+    if (scope != atom && !scope.startsWith(atom + u'.'))
+        return 0;
+    return int(atom.count(u'.')) + 1;
+}
+struct Candidate {
+    int specificity = 0;
+    qsizetype order = -1;
+    QJsonValue value;
+    QString source;
+};
+// TextMate ranking: the more specific selector wins, and a later rule wins a tie.
+void consider(Candidate& best, int specificity, qsizetype order, const QJsonValue& value,
+              const QString& source) {
+    if (specificity > best.specificity ||
+        (specificity == best.specificity && specificity > 0 && order > best.order))
+        best = {specificity, order, value, source};
+}
+void applyFontStyle(const QJsonValue& font, SyntaxStyle& style, ImportReport& out,
+                    const QString& source) {
+    if (!font.isString()) {
+        report(out, ImportDisposition::Skipped, source + QStringLiteral("/fontStyle"), {},
+               QStringLiteral("fontStyle must be a string; flags left unset"));
+        return;
+    }
+    style.bold = false;
+    style.italic = false;
+    style.underline = false;
+    auto text = font.toString();
+    for (auto& c : text)
+        if (c.isSpace())
+            c = u' ';
+    for (const auto& flag : text.split(' ', Qt::SkipEmptyParts)) {
+        if (flag == u"bold")
+            style.bold = true;
+        else if (flag == u"italic")
+            style.italic = true;
+        else if (flag == u"underline")
+            style.underline = true;
         else
-            report(out, ImportDisposition::Skipped, source + QStringLiteral("/foreground"), {},
-                   QStringLiteral("Invalid syntax foreground; previous/default color retained"));
+            report(out, ImportDisposition::Skipped, source + QStringLiteral("/fontStyle/") + flag,
+                   {}, QStringLiteral("Unsupported font effect (including strikethrough) omitted"));
     }
-    if (settings.contains(QStringLiteral("fontStyle"))) {
-        const auto font = settings.value(QStringLiteral("fontStyle"));
-        if (font.isString()) {
-            style.bold = false;
-            style.italic = false;
-            style.underline = false;
-            auto text = font.toString();
-            for (auto& c : text)
-                if (c.isSpace())
-                    c = u' ';
-            for (const auto& flag : text.split(' ', Qt::SkipEmptyParts)) {
-                if (flag == u"bold")
-                    style.bold = true;
-                else if (flag == u"italic")
-                    style.italic = true;
-                else if (flag == u"underline")
-                    style.underline = true;
-                else
-                    report(out, ImportDisposition::Skipped,
-                           source + QStringLiteral("/fontStyle/") + flag, {},
-                           QStringLiteral(
-                               "Unsupported font effect (including strikethrough) omitted"));
-            }
-        } else
-            report(out, ImportDisposition::Skipped, source + QStringLiteral("/fontStyle"), {},
-                   QStringLiteral("fontStyle must be a string; previous flags retained"));
-    }
-    for (auto it = settings.begin(); it != settings.end(); ++it)
-        if (it.key() != u"foreground" && it.key() != u"fontStyle")
-            report(out, ImportDisposition::Skipped, source + '/' + it.key(), {},
-                   QStringLiteral("Syntax background or setting has no shared-role equivalent"));
-    report(out, ImportDisposition::Approximated, source, QStringLiteral("syntax.") + role,
-           QStringLiteral("Scope collapsed to a shared Lexilla role; later explicit fields win "
-                          "without a TextMate scope stack"));
 }
 } // namespace
 void mapGlobalColors(const QList<Rule>& rules, AuthoredColors& colors,
@@ -115,7 +114,10 @@ void mapGlobalColors(const QList<Rule>& rules, AuthoredColors& colors,
     }
 }
 void mapRules(const QList<Rule>& rules, ColorScheme& scheme, ImportReport& out) {
-    for (const auto& rule : rules) {
+    constexpr auto roleCount = std::size(roleScopes);
+    std::array<Candidate, roleCount> foreground, fontStyle;
+    for (qsizetype order = 0; order < rules.size(); ++order) {
+        const auto& rule = rules[order];
         const auto rawSettings = rule.value.value(QStringLiteral("settings"));
         if (!rawSettings.isObject()) {
             report(out, ImportDisposition::Skipped, rule.source, {},
@@ -143,22 +145,68 @@ void mapRules(const QList<Rule>& rules, ColorScheme& scheme, ImportReport& out) 
                    QStringLiteral("Scope must be a string or array"));
             continue;
         }
-        QStringList roles;
+        bool used = false;
         for (const auto& raw : selectors) {
-            const auto scope = raw.trimmed();
-            const auto role = roleFor(scope);
-            if (role.isEmpty())
-                report(out, ImportDisposition::Skipped,
-                       rule.source + QStringLiteral("/scope/") + scope, {},
-                       QStringLiteral("Unsupported selector; only documented single dotted scope "
-                                      "prefixes are recognized"));
-            else if (!roles.contains(role))
-                roles.append(role);
+            const auto atom = raw.trimmed();
+            const auto source = rule.source + QStringLiteral("/scope/") + atom;
+            if (!supportedAtom(atom)) {
+                report(out, ImportDisposition::Skipped, source, {},
+                       QStringLiteral("Unsupported selector; only single dotted scopes are "
+                                      "matched, without a scope stack"));
+                continue;
+            }
+            bool matched = false;
+            for (std::size_t role = 0; role < roleCount; ++role) {
+                const int rank = specificity(atom, QString::fromLatin1(roleScopes[role].scope));
+                if (rank == 0)
+                    continue;
+                matched = true;
+                if (settings.contains(QStringLiteral("foreground")))
+                    consider(foreground[role], rank, order,
+                             settings.value(QStringLiteral("foreground")), rule.source);
+                if (settings.contains(QStringLiteral("fontStyle")))
+                    consider(fontStyle[role], rank, order,
+                             settings.value(QStringLiteral("fontStyle")), rule.source);
+            }
+            if (!matched)
+                report(out, ImportDisposition::Skipped, source, {},
+                       QStringLiteral("No shared role's representative scope matches"));
+            used = used || matched;
         }
-        // Deduplicate comma selectors targeting the same role. Different
-        // roles receive identical settings; ordering between rules is unchanged.
-        for (const auto& role : roles)
-            applySettings(settings, role, scheme, out, rule.source);
+        if (used)
+            for (auto it = settings.begin(); it != settings.end(); ++it)
+                if (it.key() != u"foreground" && it.key() != u"fontStyle")
+                    report(out, ImportDisposition::Skipped, rule.source + '/' + it.key(), {},
+                           QStringLiteral(
+                               "Syntax background or setting has no shared-role equivalent"));
+    }
+    const auto defaultForeground = scheme.editor.value(QStringLiteral("fg"));
+    for (std::size_t role = 0; role < roleCount; ++role) {
+        const QString name = QString::fromLatin1(roleScopes[role].role);
+        const QString target = QStringLiteral("syntax.") + name;
+        const QString scope = QString::fromLatin1(roleScopes[role].scope);
+        SyntaxStyle style;
+        if (const auto& best = foreground[role]; best.specificity > 0) {
+            if (const auto fg = parseColor(best.value)) {
+                style.fg = *fg;
+                report(out, ImportDisposition::Approximated, best.source, target,
+                       QStringLiteral("Most specific rule for ") + scope +
+                           QStringLiteral("; later rules win ties"));
+            } else
+                report(out, ImportDisposition::Skipped, best.source + QStringLiteral("/foreground"),
+                       target, QStringLiteral("Invalid syntax foreground; role left unset"));
+        } else if (defaultForeground.isValid()) {
+            // VS Code draws a token no rule colours in the editor foreground.
+            style.fg = defaultForeground;
+            report(out, ImportDisposition::Approximated, QStringLiteral("editor.fg"), target,
+                   QStringLiteral("No rule colours ") + scope +
+                       QStringLiteral("; editor foreground used"));
+        }
+        if (const auto& best = fontStyle[role]; best.specificity > 0)
+            applyFontStyle(best.value, style, out, best.source);
+        else
+            style.bold = style.italic = style.underline = false;
+        scheme.syntax.insert(name, style);
     }
 }
 } // namespace ketplus::vscode_detail

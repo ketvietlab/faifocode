@@ -7,7 +7,8 @@
   "sessionMetadataTeam": {
     "id": "3",
     "revision": 11,
-    "role": "developer"
+    "role": "developer",
+    "activity": 42
   },
   "directory": {
     "request": {
@@ -52,24 +53,33 @@
             {
               "session_id": "session-leader",
               "number": "9692",
-              "role": "leader"
+              "role": "leader",
+              "state": "idle",
+              "task": ""
             },
             {
               "session_id": "session-dev-1",
               "number": "3651",
-              "role": "developer"
+              "role": "developer",
+              "state": "working",
+              "task": "T-3"
             },
             {
               "session_id": "session-dev-2",
               "number": "4120",
-              "role": "developer"
+              "role": "developer",
+              "state": "waiting_for_review",
+              "task": ""
             },
             {
               "session_id": "session-reviewer",
               "number": "6913",
-              "role": "reviewer"
+              "role": "reviewer",
+              "state": "working",
+              "task": ""
             }
-          ]
+          ],
+          "working": 2
         }
       ],
       "teams_total": 1,
@@ -132,6 +142,7 @@
         "merge_policy": "leader",
         "leader_writes_requirements": true,
         "execution_policy": "ask",
+        "provider": "",
         "language": "en",
         "paused": false,
         "paused_reason": "",
@@ -181,11 +192,6 @@
             "title": "Remote protocol",
             "role": "developer",
             "lane": "Remote protocol",
-            "paths": [
-              "apps/daemon",
-              "docs/decisions",
-              "contracts"
-            ],
             "state": "working",
             "now": {
               "task_id": "T-3",
@@ -205,9 +211,6 @@
             "title": "Mobile UI",
             "role": "developer",
             "lane": "Mobile UI",
-            "paths": [
-              "apps/ios"
-            ],
             "state": "waiting_for_review",
             "now": {
               "task_id": "T-4",
@@ -381,7 +384,7 @@
         "branch": "team/3/t-3",
         "worktree_id": "worktree-t-3",
         "assignment_held": false,
-        "outside_lane_total": 1,
+        "outside_lane_total": 0,
         "decision_id": "",
         "changed_revision": 11,
         "description": "Write the ADR and the contract for teams on paired devices.",
@@ -415,13 +418,7 @@
             "met": false
           }
         ],
-        "outside_lane": [
-          {
-            "path": "src/mobile/Teams.swift",
-            "lane": "Mobile UI",
-            "owner_number": "4120"
-          }
-        ],
+        "outside_lane": [],
         "criteria_note": "Changed today at 08:03: a criterion was added. @agent/3651 was told.",
         "history": [
           {
@@ -498,6 +495,7 @@
         "merge_policy": "leader",
         "leader_writes_requirements": true,
         "execution_policy": "ask",
+        "provider": "",
         "language": "en",
         "paused": false,
         "paused_reason": "",
@@ -547,11 +545,6 @@
             "title": "Remote protocol",
             "role": "developer",
             "lane": "Remote protocol",
-            "paths": [
-              "apps/daemon",
-              "docs/decisions",
-              "contracts"
-            ],
             "state": "working",
             "now": {
               "task_id": "T-3",
@@ -571,9 +564,6 @@
             "title": "Mobile UI",
             "role": "developer",
             "lane": "Mobile UI",
-            "paths": [
-              "apps/ios"
-            ],
             "state": "waiting_for_review",
             "now": {
               "task_id": "T-4",
@@ -762,6 +752,7 @@
         "merge_policy": "leader",
         "leader_writes_requirements": true,
         "execution_policy": "ask",
+        "provider": "",
         "language": "en",
         "paused": false,
         "paused_reason": "",
@@ -811,11 +802,6 @@
             "title": "Remote protocol",
             "role": "developer",
             "lane": "Remote protocol",
-            "paths": [
-              "apps/daemon",
-              "docs/decisions",
-              "contracts"
-            ],
             "state": "working",
             "now": {
               "task_id": "T-3",
@@ -835,9 +821,6 @@
             "title": "Mobile UI",
             "role": "developer",
             "lane": "Mobile UI",
-            "paths": [
-              "apps/ios"
-            ],
             "state": "waiting_for_review",
             "now": {
               "task_id": "T-4",

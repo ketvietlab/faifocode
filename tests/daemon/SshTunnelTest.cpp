@@ -591,7 +591,7 @@ class SshTunnelTest : public QObject {
         QVERIFY(QFile::remove(fixture.path("local.token")));
         tunnel.open();
         QTRY_COMPARE_WITH_TIMEOUT(tunnel.state(), SshTunnel::State::DaemonSocketMissing, patience);
-        QCOMPARE(tunnel.lastError(), "KetPlus daemon not installed or not initialised");
+        QCOMPARE(tunnel.lastError(), "FaifoCode daemon not installed or not initialised");
         QCOMPARE(fixture.daemonConnections.size(), 0);
         tunnel.close();
     }

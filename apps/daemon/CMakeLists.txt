@@ -10,7 +10,8 @@ target_sources(ketplus_daemon_core PRIVATE
     src/teams/TeamRoutingEvidence.cpp src/teams/TeamRoutingEvidence.h
     src/runtime/SessionHostTeamRouting.cpp)
 if(APPLE)
-    target_link_libraries(ketplus_daemon_core PRIVATE "-framework Security" "-framework CoreFoundation" "-framework IOKit" proc)
+    target_sources(ketplus_daemon_core PRIVATE src/service/DaemonApplicationMac.mm)
+    target_link_libraries(ketplus_daemon_core PRIVATE "-framework Security" "-framework CoreFoundation" "-framework Foundation" "-framework IOKit" proc)
 endif()
 target_link_libraries(ketplus_daemon_core PUBLIC
     Qt6::Concurrent
@@ -109,7 +110,6 @@ target_sources(ketplus_daemon_core PRIVATE
     src/runner/remote/SnapshotPorts.cpp src/runner/remote/SnapshotPorts.h
     src/runner/remote/SnapshotStores.cpp src/runner/remote/SnapshotStores.h
     src/runner/remote/TaskSnapshots.cpp src/runner/remote/TaskSnapshots.h
-    src/runner/entry/RemoteCleanup.h src/runner/entry/RemoteGuidance.h
     src/runner/entry/RemoteJobPort.h src/runner/entry/RemoteLiveTasks.h
     src/runner/entry/RemoteOutput.h
     src/runner/entry/RemoteJobEntry.cpp src/runner/entry/RemoteJobEntry.h
@@ -206,6 +206,7 @@ else()
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/review-guard.mjs"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/background-policy.mjs"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/process-barrier.mjs"
+            "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/compaction.mjs"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/session-delete.mjs"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/package.json"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/package-lock.json"

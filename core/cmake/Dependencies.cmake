@@ -1,7 +1,7 @@
 if(NOT DEFINED FETCHCONTENT_BASE_DIR)
     set(FETCHCONTENT_BASE_DIR
         "${CMAKE_SOURCE_DIR}/.cache/fetchcontent"
-        CACHE PATH "Shared KetPlus FetchContent cache"
+        CACHE PATH "Shared FaifoCode FetchContent cache"
     )
 endif()
 
@@ -20,8 +20,9 @@ FetchContent_Declare(
 FetchContent_Declare(
     ketplus_syntax
     GIT_REPOSITORY https://github.com/ketvietlab/ketplus-syntax.git
-    GIT_TAG cb7435c1e9237ee32d3459a58917b0e84b8b6025
-    GIT_SUBMODULES third_party/lexilla
+    GIT_TAG 2a189e6ee279aafa7d1cd2567b00566c8f6ff279
+    GIT_SUBMODULES third_party/lexilla third_party/tree-sitter third_party/tree-sitter-typescript
+                   third_party/tree-sitter-javascript
 )
 set(KETPLUS_SYNTAX_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(KETPLUS_SYNTAX_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
@@ -32,25 +33,51 @@ FetchContent_Declare(
     GIT_TAG 9d6d2112335080312ef8c36667fa717ded4f7daf
 )
 
-# Két Design System tokens, Két Symbol icons and Qt Widgets components (ADR 0035). The kit is
+# Faifo Design tokens, Porto Faifo Symbols icons and Qt Widgets components (ADR 0035). The kit is
 # linked statically, so its tests, examples and install rules stay off; an app that needs the QML
-# module sets KETQT_BUILD_QUICK before including core.
+# module sets FAIFOQT_BUILD_QUICK before including core.
 FetchContent_Declare(
-    ketqt
-    GIT_REPOSITORY https://github.com/ketvietlab/ket-qt.git
-    GIT_TAG ad2ebc89c6fcff41a595409d3624def49212fcc2 # ket-qt develop: merged #58 (QuickTheme MSVC C3246)
+    faifoqt
+    GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
+    GIT_TAG e3553e68c7e807de5b5d250fc13625b7e7771d0a # faifo-qt: even file tree indent
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
-    BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/ketqt-build"
+    BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"
 )
-set(KETQT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(KETQT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(KETQT_INSTALL OFF CACHE BOOL "" FORCE)
-if(NOT DEFINED KETQT_BUILD_QUICK)
-    set(KETQT_BUILD_QUICK OFF CACHE BOOL "Build the Ket QML module (KetQt::Quick)")
+set(FAIFOQT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(FAIFOQT_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(FAIFOQT_INSTALL OFF CACHE BOOL "" FORCE)
+if(NOT DEFINED FAIFOQT_BUILD_QUICK)
+    set(FAIFOQT_BUILD_QUICK OFF CACHE BOOL "Build the Faifo QML module (FaifoQt::Quick)")
 endif()
 
-FetchContent_MakeAvailable(scintilla ketplus_syntax libvterm ketqt)
+FetchContent_MakeAvailable(scintilla ketplus_syntax libvterm faifoqt)
+
+# libvterm aborts the process when a reflowing resize pushes the cursor's wrapped line off the
+# top of the screen with the cursor on that line's last row: the check that places the cursor at
+# the top excludes the last row, so no position is found and resize_buffer() calls abort(). A
+# terminal shrunk to a few rows under a long prompt hits it. Neovim's copy of libvterm includes
+# the last row (src/nvim/vterm/screen.c); upstream is archived, so compile a copy with that
+# fix. The pinned upstream file stays untouched in the shared dependency cache.
+file(READ "${libvterm_SOURCE_DIR}/src/screen.c" libvterm_screen)
+set(libvterm_reflow_cursor_upstream
+    "if(old_row_start <= old_cursor.row && old_cursor.row < old_row_end) {")
+set(libvterm_reflow_cursor_fixed
+    "if(old_row_start <= old_cursor.row && old_cursor.row <= old_row_end) { /* KetPlus: last row too (core/cmake/Dependencies.cmake) */")
+string(FIND "${libvterm_screen}" "${libvterm_reflow_cursor_upstream}" libvterm_reflow_cursor_at)
+if(libvterm_reflow_cursor_at EQUAL -1)
+    message(FATAL_ERROR "libvterm's reflow cursor check changed; review the resize abort fix")
+endif()
+string(REPLACE "${libvterm_reflow_cursor_upstream}" "${libvterm_reflow_cursor_fixed}"
+               libvterm_screen "${libvterm_screen}")
+set(libvterm_screen_copy "${CMAKE_CURRENT_BINARY_DIR}/libvterm/screen.c")
+if(EXISTS "${libvterm_screen_copy}")
+    file(READ "${libvterm_screen_copy}" libvterm_screen_written)
+endif()
+if(NOT libvterm_screen_written STREQUAL libvterm_screen)
+    file(WRITE "${libvterm_screen_copy}" "${libvterm_screen}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${libvterm_SOURCE_DIR}/src/screen.c")
 
 add_library(ketplus_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/encoding.c"
@@ -58,7 +85,7 @@ add_library(ketplus_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/mouse.c"
     "${libvterm_SOURCE_DIR}/src/parser.c"
     "${libvterm_SOURCE_DIR}/src/pen.c"
-    "${libvterm_SOURCE_DIR}/src/screen.c"
+    "${libvterm_screen_copy}"
     "${libvterm_SOURCE_DIR}/src/state.c"
     "${libvterm_SOURCE_DIR}/src/unicode.c"
     "${libvterm_SOURCE_DIR}/src/vterm.c"

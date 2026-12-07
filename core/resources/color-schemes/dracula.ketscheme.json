@@ -18,9 +18,9 @@
         "author": "Dracula Theme",
         "importReport": {
             "counts": {
-                "approximated": 53,
+                "approximated": 23,
                 "mapped": 47,
-                "skipped": 334
+                "skipped": 386
             },
             "path": "docs/theme-import-reports/dracula.json"
         },
@@ -67,43 +67,70 @@
             "underline": false
         },
         "comment": {
-            "fg": "#6272A4"
+            "bold": false,
+            "fg": "#6272A4",
+            "italic": false,
+            "underline": false
         },
         "constant": {
-            "fg": "#F8F8F2"
+            "bold": false,
+            "fg": "#F8F8F2",
+            "italic": false,
+            "underline": false
+        },
+        "declaration": {
+            "bold": false,
+            "fg": "#FF79C6",
+            "italic": false,
+            "underline": false
         },
         "function": {
             "bold": false,
-            "fg": "#8BE9FD",
+            "fg": "#50FA7B",
             "italic": false,
             "underline": false
         },
         "keyword": {
             "bold": false,
-            "fg": "#F8F8F2",
-            "italic": true,
+            "fg": "#FF79C6",
+            "italic": false,
+            "underline": false
+        },
+        "number": {
+            "bold": false,
+            "fg": "#BD93F9",
+            "italic": false,
             "underline": false
         },
         "operator": {
-            "bold": true,
+            "bold": false,
+            "fg": "#FF79C6",
+            "italic": false,
+            "underline": false
+        },
+        "property": {
+            "bold": false,
             "fg": "#F8F8F2",
             "italic": false,
             "underline": false
         },
         "string": {
-            "fg": "#6272A4"
+            "bold": false,
+            "fg": "#F1FA8C",
+            "italic": false,
+            "underline": false
         },
         "type": {
             "bold": false,
-            "fg": "#FFB86C",
-            "italic": true,
+            "fg": "#8BE9FD",
+            "italic": false,
             "underline": false
         },
         "variable": {
             "bold": false,
-            "fg": "#8BE9FD",
-            "italic": true,
-            "underline": true
+            "fg": "#F8F8F2",
+            "italic": false,
+            "underline": false
         }
     },
     "terminal": {

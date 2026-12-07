@@ -2,17 +2,17 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 
-// The terminal below the editor, drawn like the KetPlus Terminal mock (mockups/terminal): tabs
+// The terminal below the editor, drawn like the FaifoTerm mock (mockups/terminal): tabs
 // with New tab, Find, Clear scrollback, Restart and Hide beside them, then the grid in KÉT
 // Sans Mono 14 px on 22 px lines over page-bg. Output is fixture data; nothing runs.
 Rectangle {
     id: panel
 
     required property var window
-    property var tabs: ["ketplus — demo", "~"]
+    property var tabs: ["cinder-trail · zsh", "~"]
     property int current: 0
     property bool searching: false
     property string query: "Passed"
@@ -32,7 +32,7 @@ Rectangle {
     // Shown again after its last tab closed, it starts a new shell, as the app does.
     onVisibleChanged: if (visible && tabs.length === 0) tabs = ["~"]
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     readonly property var lines: cleared ? [Fixtures.terminalLines[Fixtures.terminalLines.length - 1]]
                                          : Fixtures.terminalLines
@@ -47,13 +47,13 @@ Rectangle {
 
     function roleColor(role) {
         switch (role) {
-        case "muted": return KetTheme.t.textMuted
-        case "success": return KetTheme.t.success
-        case "danger": return KetTheme.t.danger
-        case "warning": return KetTheme.t.warning
-        case "info": return KetTheme.t.info
-        case "accent": return KetTheme.t.accentText
-        default: return KetTheme.t.textMain
+        case "muted": return FaifoTheme.t.textMuted
+        case "success": return FaifoTheme.t.success
+        case "danger": return FaifoTheme.t.danger
+        case "warning": return FaifoTheme.t.warning
+        case "info": return FaifoTheme.t.info
+        case "accent": return FaifoTheme.t.accentText
+        default: return FaifoTheme.t.textMain
         }
     }
     function escapeHtml(text) {
@@ -66,16 +66,16 @@ Rectangle {
             let body = escapeHtml(span[0])
             if (searching && query !== "")
                 body = body.split(escapeHtml(query)).join("<span style='background-color:"
-                    + Qt.alpha(KetTheme.t.warning, 0.35) + "'>" + escapeHtml(query) + "</span>")
+                    + Qt.alpha(FaifoTheme.t.warning, 0.35) + "'>" + escapeHtml(query) + "</span>")
             html += "<font color='" + roleColor(span[1]) + "'>" + body + "</font>"
         }
         return html
     }
 
-    color: KetTheme.t.pageBg
+    color: FaifoTheme.t.pageBg
 
     // The editor above ends on this rule.
-    Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: KetTheme.t.panelBorder; z: 1 }
+    Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder; z: 1 }
 
     ColumnLayout {
         anchors.fill: parent
@@ -85,13 +85,13 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: 0
-            KetTabBar {
+            FaifoTabBar {
                 Layout.fillWidth: true
                 currentIndex: panel.current
                 Repeater {
                     id: tabRepeater
                     model: panel.tabs
-                    KetTabButton {
+                    FaifoTabButton {
                         required property string modelData
                         required property int index
                         text: modelData
@@ -104,7 +104,7 @@ Rectangle {
                 }
             }
             Rectangle {
-                readonly property var strip: KetTheme.tabBarRecipe(KetTheme.dark, KetTheme.zoom)
+                readonly property var strip: FaifoTheme.tabBarRecipe(FaifoTheme.dark, FaifoTheme.zoom)
                 implicitHeight: strip.height
                 implicitWidth: actions.implicitWidth + panel.px(12)
                 color: strip.background
@@ -113,20 +113,20 @@ Rectangle {
                     id: actions
                     anchors.centerIn: parent
                     spacing: panel.px(2)
-                    KetIconButton {
+                    FaifoIconButton {
                         iconName: "plus"; text: "New tab"
                         onClicked: { panel.tabs = panel.tabs.concat(["~"]); panel.current = panel.tabs.length - 1 }
                     }
-                    KetIconButton { iconName: "search"; text: "Find in terminal"; onClicked: panel.searching = !panel.searching }
-                    KetIconButton {
+                    FaifoIconButton { iconName: "search"; text: "Find in terminal"; onClicked: panel.searching = !panel.searching }
+                    FaifoIconButton {
                         iconName: "trash"; text: "Clear terminal scrollback"
                         onClicked: panel.cleared = true
                     }
-                    KetIconButton {
+                    FaifoIconButton {
                         iconName: "refresh"; text: "Restart terminal session"
                         onClicked: { panel.cleared = false; panel.window.notify("Terminal session restarted") }
                     }
-                    KetIconButton { iconName: "close"; text: "Hide terminal"; onClicked: panel.hideRequested() }
+                    FaifoIconButton { iconName: "close"; text: "Hide terminal"; onClicked: panel.hideRequested() }
                 }
             }
         }
@@ -154,7 +154,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         textFormat: Text.RichText
                         text: panel.render(modelData)
-                        font.family: KetTheme.monoFontFamily
+                        font.family: FaifoTheme.monoFontFamily
                         font.pixelSize: panel.px(14)
                     }
                     // The block cursor after the prompt on the last line.
@@ -164,7 +164,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: panel.px(8.4)
                         height: panel.px(18)
-                        color: KetTheme.t.accent
+                        color: FaifoTheme.t.accent
                     }
                 }
             }
@@ -178,13 +178,13 @@ Rectangle {
                 width: findRow.implicitWidth + panel.px(12)
                 height: findRow.implicitHeight + panel.px(8)
                 radius: panel.px(6)
-                color: KetTheme.t.panelBg
-                border.color: KetTheme.t.panelBorder
+                color: FaifoTheme.t.panelBg
+                border.color: FaifoTheme.t.panelBorder
                 Row {
                     id: findRow
                     anchors.centerIn: parent
                     spacing: panel.px(4)
-                    KetTextField {
+                    FaifoTextField {
                         width: panel.px(200)
                         text: panel.query
                         placeholderText: "Find in terminal"
@@ -195,13 +195,13 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         horizontalAlignment: Text.AlignHCenter
                         text: panel.matches ? "1 / " + panel.matches : "0 / 0"
-                        color: KetTheme.t.textSecondary
-                        font.family: KetTheme.fontFamily
+                        color: FaifoTheme.t.textSecondary
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: panel.px(13)
                     }
-                    KetIconButton { iconName: "arrow-up"; text: "Previous match" }
-                    KetIconButton { iconName: "arrow-down"; text: "Next match" }
-                    KetIconButton { iconName: "close"; text: "Close search"; onClicked: panel.searching = false }
+                    FaifoIconButton { iconName: "arrow-up"; text: "Previous match" }
+                    FaifoIconButton { iconName: "arrow-down"; text: "Next match" }
+                    FaifoIconButton { iconName: "close"; text: "Close search"; onClicked: panel.searching = false }
                 }
             }
         }

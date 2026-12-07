@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "KetPlus daemon sidecar that hosts the Claude Agent SDK over newline JSON-RPC.",
+  "description": "FaifoCode daemon sidecar that hosts the Claude Agent SDK over newline JSON-RPC.",
   "engines": {
     "node": ">=22"
   },

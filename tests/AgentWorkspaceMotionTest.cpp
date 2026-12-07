@@ -72,13 +72,19 @@ void AgentWorkspaceViewTest::transcriptFrameAnimationsStopOnTheirOwn() {
     QTRY_VERIFY_WITH_TIMEOUT(!growth->property("running").toBool(), 10000);
     QTRY_VERIFY(transcript->property("contentY").toReal() > 0); // opened at the newest row
 
-    // One wheel notch towards older rows glides, then stops.
+    // One wheel notch towards older rows glides, then stops. Rows above that render on the way
+    // replace their estimated height with the measured one and the anchor repair moves contentY
+    // by the difference, so the glide is measured net of that growth.
     const qreal before = transcript->property("contentY").toReal();
+    const qreal heightBefore = transcript->property("contentHeight").toReal();
+    const auto travelled = [&] {
+        const qreal growth = transcript->property("contentHeight").toReal() - heightBefore;
+        return transcript->property("contentY").toReal() - growth < before;
+    };
     QVERIFY(QMetaObject::invokeMethod(transcript, "glideWheel", Q_ARG(QVariant, 360.0)));
-    QTRY_VERIFY(glide->property("running").toBool() ||
-                transcript->property("contentY").toReal() < before);
+    QTRY_VERIFY(glide->property("running").toBool() || travelled());
     QTRY_VERIFY_WITH_TIMEOUT(!glide->property("running").toBool(), 5000);
-    QVERIFY(transcript->property("contentY").toReal() < before);
+    QVERIFY(travelled());
     QCOMPARE(transcript->property("wheelGlideRemaining").toReal(), 0.0);
     // Growing the realized window after the scroll ends as well.
     QTRY_VERIFY_WITH_TIMEOUT(!growth->property("running").toBool(), 10000);
@@ -128,7 +134,7 @@ void AgentWorkspaceViewTest::agentQmlUsesBoundedAnimationsAndKitPrimitives() {
     QVERIFY(files.size() > 20);
     QVERIFY(!QFile::exists(QStringLiteral(":/agent/ChromeMetrics.js")));
     QVERIFY(!QFile::exists(QStringLiteral(":/agent/TintedIcon.qml")));
-    QVERIFY(!QFile::exists(QStringLiteral(":/agent/KetToolTip.qml")));
+    QVERIFY(!QFile::exists(QStringLiteral(":/agent/FaifoToolTip.qml")));
     const QRegularExpression frames(QStringLiteral("FrameAnimation\\s*\\{\\s*id:\\s*(\\w+)"));
     int frameCount = 0;
     for (const QString& file : files) {

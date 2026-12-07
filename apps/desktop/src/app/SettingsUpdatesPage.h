@@ -5,10 +5,10 @@
 class QAbstractButton;
 class QLabel;
 
-namespace ket {
+namespace faifo {
 class Badge;
 class UpdateCard;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -29,8 +29,8 @@ class SettingsUpdatesPage final : public QWidget {
 
     AppUpdater& updater_;
     QLabel* intro_{nullptr};
-    ket::UpdateCard* card_{nullptr};
-    ket::Badge* badge_{nullptr};
+    faifo::UpdateCard* card_{nullptr};
+    faifo::Badge* badge_{nullptr};
     QAbstractButton* restart_{nullptr};
     QAbstractButton* later_{nullptr};
     QAbstractButton* check_{nullptr};
