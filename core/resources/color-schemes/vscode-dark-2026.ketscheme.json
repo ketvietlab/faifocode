@@ -1,0 +1,233 @@
+{
+    "diff": {
+        "added": "#57AB5A4D",
+        "removed": "#F470674D"
+    },
+    "editor": {
+        "bg": "#121314",
+        "caret": "#BBBEBF",
+        "fg": "#BBBEBF",
+        "gutterBg": "#121314",
+        "gutterFg": "#858889",
+        "lineHighlight": "#242526",
+        "selection": "#276782DD"
+    },
+    "extends": "builtin-dark",
+    "id": "builtin.vscode-dark-2026",
+    "kind": "dark",
+    "metadata": {
+        "author": "Microsoft Corporation",
+        "importReport": {
+            "counts": {
+                "approximated": 15,
+                "mapped": 39,
+                "skipped": 539
+            },
+            "path": "docs/theme-import-reports/vscode-dark-2026.json"
+        },
+        "license": "MIT",
+        "manualAdjustments": [
+        ],
+        "sourceApp": "VS Code",
+        "sourceFile": "extensions/theme-defaults/themes/2026-dark.json",
+        "sourceLabel": "VS Code",
+        "upstream": {
+            "author": "Microsoft Corporation",
+            "commit": "ec32a0c5dc71afc3675562ea111716d85375c1f8",
+            "files": [
+                {
+                    "path": "LICENSE.txt",
+                    "sha256": "9480271317925265e806a9a196aaa33410a962fa9d4d1e248a4a5187bc8c9df9",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/LICENSE.txt"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/2026-dark.json",
+                    "sha256": "fdf32b1e8b9b3e979370a5111b947c3493d6c7d5776c4bffe3ff00022ca33cb9",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/2026-dark.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/2026-light.json",
+                    "sha256": "6f02bb0ebc9c01e9a9c809b1cb2c0db0ebd7a9648937b292ad4da36da8253a59",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/2026-light.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/dark_modern.json",
+                    "sha256": "58d4ea55a2a36f65c0d5caf033dfddc4ec7d4b3a5d8b731a84bc36001d26a339",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/dark_modern.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/dark_plus.json",
+                    "sha256": "409f33088a5cfd6589384900ef80627787c568d367c25b12f31bc7940936e573",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/dark_plus.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/dark_vs.json",
+                    "sha256": "9fc2c16761400632eac6166ff7bb0435c5190a94bffa51ec1ef19b2ce78576b2",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/dark_vs.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/light_modern.json",
+                    "sha256": "a90d456cdd7d29fe50d4b8ccc032fd5eb5b7f40ffca7dea62c4f83eeb4760bf4",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/light_modern.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/light_plus.json",
+                    "sha256": "26fbb053bec8ce2b65706d5fcb993da8c19174cfdbf35a49b465236b5ed26203",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/light_plus.json"
+                },
+                {
+                    "path": "extensions/theme-defaults/themes/light_vs.json",
+                    "sha256": "ce562a2ebec8c9a91021afb9ba7c9e8bcf4176df634fec8b77c748b42e3ce748",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/light_vs.json"
+                },
+                {
+                    "path": "extensions/theme-solarized-dark/themes/solarized-dark-color-theme.json",
+                    "sha256": "920e68b8a62e3e6581cee8d7900af1772865e5fe2b9efe5904baa4a8a89bc445",
+                    "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-solarized-dark/themes/solarized-dark-color-theme.json"
+                }
+            ],
+            "key": "vscode",
+            "license": "MIT",
+            "licenseFiles": [
+                {
+                    "distributionFile": "VSCode-Themes-MIT.txt",
+                    "source": "LICENSE.txt"
+                }
+            ],
+            "repo": "microsoft/vscode"
+        },
+        "vscodeSemanticHighlighting": true,
+        "vscodeSemanticTokenColors": {
+            "customLiteral": "#DCDCAA",
+            "newOperator": "#C586C0",
+            "numberLiteral": "#b5cea8",
+            "stringLiteral": "#ce9178"
+        }
+    },
+    "name": "VS Code Dark 2026",
+    "schemaVersion": 1,
+    "syntax": {
+        "attribute": {
+            "bold": false,
+            "fg": "#9CDCFE",
+            "italic": false,
+            "underline": false
+        },
+        "comment": {
+            "bold": false,
+            "fg": "#8B949E",
+            "italic": false,
+            "underline": false
+        },
+        "constant": {
+            "bold": false,
+            "fg": "#79C0FF",
+            "italic": false,
+            "underline": false
+        },
+        "declaration": {
+            "bold": false,
+            "fg": "#FF7B72",
+            "italic": false,
+            "underline": false
+        },
+        "function": {
+            "bold": false,
+            "fg": "#D2A8FF",
+            "italic": false,
+            "underline": false
+        },
+        "keyword": {
+            "bold": false,
+            "fg": "#C586C0",
+            "italic": false,
+            "underline": false
+        },
+        "number": {
+            "bold": false,
+            "fg": "#B5CEA8",
+            "italic": false,
+            "underline": false
+        },
+        "operator": {
+            "bold": false,
+            "fg": "#D4D4D4",
+            "italic": false,
+            "underline": false
+        },
+        "property": {
+            "bold": false,
+            "fg": "#C9D1D9",
+            "italic": false,
+            "underline": false
+        },
+        "string": {
+            "bold": false,
+            "fg": "#A5D6FF",
+            "italic": false,
+            "underline": false
+        },
+        "type": {
+            "bold": false,
+            "fg": "#4EC9B0",
+            "italic": false,
+            "underline": false
+        },
+        "variable": {
+            "bold": false,
+            "fg": "#C9D1D9",
+            "italic": false,
+            "underline": false
+        }
+    },
+    "terminal": {
+        "bg": "#191A1B",
+        "cursor": "#BFBFBF",
+        "fg": "#CCCCCC",
+        "selection": "#3994BC33"
+    },
+    "ui": {
+        "button": {
+            "bg": "#297AA0",
+            "fg": "#FFFFFF",
+            "hover": "#2B7DA3"
+        },
+        "chrome": {
+            "accent": "#3994BCB3",
+            "appBackground": "#191A1B",
+            "border": "#2A2B2C",
+            "danger": "#F48771",
+            "pageBackground": "#121314",
+            "panelBackground": "#191A1B",
+            "panelSubtle": "#191A1B",
+            "textDisabled": "#555555",
+            "textMain": "#BFBFBF",
+            "textSecondary": "#8C8C8C"
+        },
+        "focus": {
+            "border": "#3994BCB3"
+        },
+        "input": {
+            "bg": "#191A1B",
+            "border": "#333536",
+            "fg": "#BFBFBF"
+        },
+        "list": {
+            "fg": "#BFBFBF",
+            "hover": "#FFFFFF14",
+            "selection": "#FFFFFF22",
+            "selectionFg": "#EDEDED"
+        },
+        "sidebar": {
+            "bg": "#191A1B",
+            "border": "#2A2B2C",
+            "fg": "#BFBFBF"
+        },
+        "tab": {
+            "activeBg": "#121314",
+            "activeFg": "#BFBFBF",
+            "inactiveBg": "#191A1B",
+            "inactiveFg": "#8C8C8C"
+        }
+    }
+}

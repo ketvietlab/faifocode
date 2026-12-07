@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 // A file's changes under its open step, as the mock's expanded edit draws them with the kit's
 // diff lines. A created or deleted file's diff is its content. The lines are bounded, so a
@@ -24,34 +24,34 @@ Column {
     }
 
     objectName: "transcriptFileDiff"
-    spacing: KetTheme.px(6, KetTheme.zoom)
+    spacing: FaifoTheme.px(6, FaifoTheme.zoom)
     visible: allLines.length > 0
 
-    Kit.KetDiffView {
+    Kit.FaifoDiffView {
         id: diffLines
         objectName: "transcriptFileDiffLines"
         width: parent.width
         clip: true
         lines: fileDiff.allLines.slice(0, fileDiff.lineLimit)
     }
-    Kit.KetButton {
+    Kit.FaifoButton {
         id: fullDiff
         objectName: "transcriptFullDiff"
-        variant: Kit.KetTheme.ButtonVariant.Ghost
-        controlSize: Kit.KetTheme.ControlSize.Small
+        variant: Kit.FaifoTheme.ButtonVariant.Ghost
+        controlSize: Kit.FaifoTheme.ControlSize.Small
         text: fileDiff.allLines.length > fileDiff.lineLimit ? (fileDiff.allLines.length - fileDiff.lineLimit) + " more lines · Open the full diff" : "Open in the diff viewer"
         Accessible.name: text
-        padding: KetTheme.px(6, KetTheme.zoom)
+        padding: FaifoTheme.px(6, FaifoTheme.zoom)
         contentItem: Text {
             text: fullDiff.text
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
         }
         background: Rectangle {
-            color: fullDiff.hovered ? KetTheme.t.interactiveHover : "transparent"
-            border.color: fullDiff.activeFocus ? KetTheme.t.colorFocus : KetTheme.t.panelBorder
-            radius: KetTheme.px(4, KetTheme.zoom)
+            color: fullDiff.hovered ? FaifoTheme.t.interactiveHover : "transparent"
+            border.color: fullDiff.activeFocus ? FaifoTheme.t.colorFocus : FaifoTheme.t.panelBorder
+            radius: FaifoTheme.px(4, FaifoTheme.zoom)
         }
         onClicked: fileDiff.host.requestFileDiff(fileDiff.path)
     }

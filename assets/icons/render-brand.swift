@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-// Renders the approved ketPlus brand rasters from the 1024 px mark and KÉT Sans Bold.
+// Renders the approved FaifoCode brand rasters from the 1024 px mark and Porto Faifo Sans Bold.
 //
-//   swift render-brand.swift icon <lite|pro> <mark.png> <KETSans-Bold.ttf> <side> <out.png>
-//   swift render-brand.swift lockup <lite|pro> <mark.png> <KETSans-Bold.ttf> <size> <light|dark> <out.png>
+//   swift render-brand.swift icon <lite|pro> <mark.png> <PortoFaifoSans-Bold.ttf> <side> <out.png>
+//   swift render-brand.swift lockup <lite|pro> <mark.png> <PortoFaifoSans-Bold.ttf> <size> <light|dark> <out.png>
 //
 // The geometry is the one of mockups/qt/qml/parts/BrandLockup.qml: the mark is 1.45× the
-// wordmark pixel size, the gap is 0.12× the mark, "Plus" and the framed Pro badge use the
+// wordmark pixel size, the gap is 0.12× the mark, "Code" and the framed Pro badge use the
 // accent-text blue (#1238DB light, #9EB5FF dark). An icon is the mark on the white tile of the
 // mock's Brand screen, inside the macOS icon grid (an 824 px tile on a 1024 px canvas). Jay
 // decided (2026-11-12) that app icons carry no "Pro": both editions get the same icon, and the
@@ -24,10 +24,12 @@ guard edition == "lite" || edition == "pro" else { fail("edition must be lite or
 guard let mark = NSImage(contentsOfFile: args[3]) else { fail("cannot read the mark") }
 let fontURL = URL(fileURLWithPath: args[4])
 var registerError: Unmanaged<CFError>?
-// A failure here is normally "already registered"; ketSansBold() below fails on a real miss.
+// A failure here is normally "already registered"; wordmarkBold() below fails on a real miss.
 _ = CTFontManagerRegisterFontsForURL(fontURL as CFURL, .process, &registerError)
-func ketSansBold(_ size: CGFloat) -> NSFont {
-    guard let font = NSFont(name: "KETSans-Bold", size: size) else { fail("KETSans-Bold not found") }
+func wordmarkBold(_ size: CGFloat) -> NSFont {
+    guard let font = NSFont(name: "PortoFaifoSans-Bold", size: size) else {
+        fail("PortoFaifoSans-Bold not found")
+    }
     return font
 }
 func rgb(_ hex: UInt32) -> NSColor {
@@ -66,12 +68,12 @@ func attributed(_ text: String, _ font: NSFont, _ color: NSColor, kern: CGFloat 
 // The framed "Pro" badge. `size` is the wordmark pixel size it sits next to; `midY` is the
 // vertical centre (the wordmark's x-height middle); `fill` is nil for the transparent frame.
 func badgeSize(_ size: CGFloat) -> CGSize {
-    let font = ketSansBold(size * 0.6)
+    let font = wordmarkBold(size * 0.6)
     let label = attributed("Pro", font, .black).size()
     return CGSize(width: label.width + font.pointSize * 0.7, height: label.height + font.pointSize * 0.24)
 }
 func drawBadge(x: CGFloat, midY: CGFloat, size: CGFloat, color: NSColor, fill: NSColor?) -> CGRect {
-    let font = ketSansBold(size * 0.6)
+    let font = wordmarkBold(size * 0.6)
     let box = badgeSize(size)
     let rect = CGRect(x: x, y: midY - box.height / 2, width: box.width, height: box.height)
     let stroke = 1.5 * size / 17
@@ -128,12 +130,10 @@ case "lockup":
     let dark = args[6] == "dark"
     let text = dark ? rgb(0xF5F7FF) : rgb(0x202024)
     let brand = dark ? rgb(0x9EB5FF) : rgb(0x1238DB)
-    let font = ketSansBold(size)
+    let font = wordmarkBold(size)
     let kern = -size * 0.015
-    let ket = attributed("ket", font, text, kern: kern)
-    let plus = attributed("Plus", font, brand, kern: kern)
-    let word = NSMutableAttributedString(attributedString: ket)
-    word.append(plus)
+    let word = NSMutableAttributedString(attributedString: attributed("Faifo", font, text, kern: kern))
+    word.append(attributed("Code", font, brand, kern: kern))
     let wordSize = word.size()
     let markSide = size * 1.45
     let wordX = markSide * 1.12

@@ -1,9 +1,9 @@
 #include "app/AtlasConversationPanel.h"
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetTextField.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoTextField.h"
+#include "FaifoTokens.h"
 
 #include "atlas/ManagedAtlasViewers.h"
 #include "ui/TypeScale.h"
@@ -37,12 +37,12 @@ AtlasConversationPanel::AtlasConversationPanel(AtlasIndex* index, QWidget* paren
     auto* title = new QLabel(tr("Atlases in this worktree"), this);
     title->setObjectName(QStringLiteral("conversationAtlasTitle"));
     heading->addWidget(title, 1);
-    auto* create = new ket::Button(tr("New Atlas"), ket::ButtonVariant::Primary, this);
+    auto* create = new faifo::Button(tr("New Atlas"), faifo::ButtonVariant::Primary, this);
     create->setObjectName(QStringLiteral("conversationAtlasNew"));
     connect(create, &QAbstractButton::clicked, this, &AtlasConversationPanel::newRequested);
     heading->addWidget(create);
     layout->addLayout(heading);
-    search_ = new ket::TextField(this);
+    search_ = new faifo::TextField(this);
     search_->setObjectName(QStringLiteral("conversationAtlasSearch"));
     search_->setPlaceholderText(tr("Search Atlases"));
     search_->setAccessibleName(tr("Search Atlases"));
@@ -162,11 +162,11 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
     const bool ready = active && viewer->state == ManagedAtlasViewers::State::Running;
     const auto error = ManagedAtlasViewers::instance()->errorFor(atlas.path);
     if (active) {
-        auto* status = new ket::Badge(
+        auto* status = new faifo::Badge(
             ready                                                   ? tr("Running")
             : viewer->state == ManagedAtlasViewers::State::Starting ? tr("Starting…")
                                                                     : tr("Stopping…"),
-            ready ? ket::BadgeTone::Success : ket::BadgeTone::Neutral, row);
+            ready ? faifo::BadgeTone::Success : faifo::BadgeTone::Neutral, row);
         status->setProperty("atlasMeta", true);
         actions->addWidget(status);
     } else if (!error.isEmpty()) {
@@ -175,8 +175,8 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
         status->setWordWrap(true);
         body->addWidget(status);
         if (error.contains(QStringLiteral("0.6.1"))) {
-            auto* install =
-                new ket::Button(tr("Install KetAtlas 0.6.1"), ket::ButtonVariant::Secondary, row);
+            auto* install = new faifo::Button(tr("Install KetAtlas 0.6.1"),
+                                              faifo::ButtonVariant::Secondary, row);
             install->setObjectName(QStringLiteral("conversationAtlasInstallCli"));
             connect(install, &QAbstractButton::clicked, this, [this, atlas] { installCli(atlas); });
             actions->addWidget(install);
@@ -184,22 +184,22 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
     }
     actions->addStretch();
     if (!elsewhere) {
-        auto* edit = new ket::Button(tr("Edit"), ket::ButtonVariant::Primary, row);
+        auto* edit = new faifo::Button(tr("Edit"), faifo::ButtonVariant::Primary, row);
         edit->setObjectName(QStringLiteral("conversationAtlasEdit"));
-        edit->setAccessibleName(tr("Edit %1 in ketPlus").arg(atlas.title));
+        edit->setAccessibleName(tr("Edit %1 in FaifoCode").arg(atlas.title));
         connect(edit, &QAbstractButton::clicked, this,
                 [this, atlas] { emit editRequested(atlas); });
         actions->addWidget(edit);
-        auto* open = new ket::Button(ready ? tr("Focus browser") : tr("Open in browser"),
-                                     ket::ButtonVariant::Secondary, row);
+        auto* open = new faifo::Button(ready ? tr("Focus browser") : tr("Open in browser"),
+                                       faifo::ButtonVariant::Secondary, row);
         open->setObjectName(QStringLiteral("conversationAtlasOpen"));
         open->setEnabled(!active || ready);
         connect(open, &QAbstractButton::clicked, this,
-                [atlas] { ManagedAtlasViewers::instance()->open(atlas); });
+                [this, atlas] { ManagedAtlasViewers::instance()->open(atlas, this); });
         actions->addWidget(open);
     }
     if (active) {
-        auto* stop = new ket::Button(tr("Stop"), ket::ButtonVariant::GhostDanger, row);
+        auto* stop = new faifo::Button(tr("Stop"), faifo::ButtonVariant::GhostDanger, row);
         stop->setObjectName(QStringLiteral("conversationAtlasStop"));
         stop->setEnabled(viewer->state != ManagedAtlasViewers::State::Stopping);
         stop->setAccessibleName(tr("Stop viewer for %1").arg(atlas.title));
@@ -241,7 +241,7 @@ void AtlasConversationPanel::installCli(const AtlasDescriptor& atlas) {
                 const auto cli = QFileInfo(npm).absoluteDir().filePath(QStringLiteral("ketatlas"));
                 if (QFileInfo(cli).isExecutable())
                     QSettings().setValue(QStringLiteral("atlas/cliPath"), cli);
-                ManagedAtlasViewers::instance()->open(atlas);
+                ManagedAtlasViewers::instance()->open(atlas, this);
             });
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {

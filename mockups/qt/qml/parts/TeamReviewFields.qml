@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
@@ -21,18 +21,18 @@ Column {
     // Shown under the place in the team's settings: when a change applies.
     property string note: ""
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     spacing: px(12)
 
-    KetFieldRow {
+    FaifoFieldRow {
         width: parent.width
         label: fields.copy("Max review passes per PR")
         help: fields.rounds === 1
               ? fields.copy("Findings in the only pass go to the leader, who decides.")
               : fields.copy("Findings go back to the developer until pass ") + fields.rounds
                 + fields.copy("; findings in pass ") + fields.rounds + fields.copy(" go to the leader, who decides.")
-        KetSelect {
+        FaifoSelect {
             objectName: "teamReviewRounds"
             width: parent.width
             model: ["1", "2", "3", "4", "5"]
@@ -40,7 +40,7 @@ Column {
             onActivated: index => fields.rounds = index + 1
         }
     }
-    KetFieldRow {
+    FaifoFieldRow {
         width: parent.width
         label: fields.copy("Review on")
         help: (fields.place === "pull_request"
@@ -50,18 +50,18 @@ Column {
         Row {
             width: parent.width
             spacing: fields.px(6)
-            KetChoice {
+            FaifoChoice {
                 objectName: "teamReviewPlaceBoard"
                 width: (parent.width - parent.spacing) / 2
-                kind: KetTheme.ToggleKind.Radio
+                kind: FaifoTheme.ToggleKind.Radio
                 checked: fields.place === "board"
                 text: fields.copy("Board")
                 onToggled: if (checked) fields.place = "board"
             }
-            KetChoice {
+            FaifoChoice {
                 objectName: "teamReviewPlacePullRequest"
                 width: (parent.width - parent.spacing) / 2
-                kind: KetTheme.ToggleKind.Radio
+                kind: FaifoTheme.ToggleKind.Radio
                 checked: fields.place === "pull_request"
                 text: fields.copy("Pull request")
                 onToggled: if (checked) fields.place = "pull_request"

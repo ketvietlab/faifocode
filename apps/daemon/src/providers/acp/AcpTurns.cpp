@@ -47,6 +47,8 @@ QString mimeForPath(const QString& path) {
 
 namespace ketplus::daemon {
 void AcpAdapter::call(const QString& method, const QJsonObject& params, Callback callback) {
+    if (routeIsolatedCall(method, params, callback))
+        return;
     if (!isAvailable()) {
         callback({}, missingMessage());
         return;
@@ -105,11 +107,12 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback) {
             turn.itemId = QStringLiteral("%1-answer-%2").arg(name(), turn.turnId);
             turn.permission = permissionBySession_.value(sessionId);
             turns_.insert(sessionId, turn);
-            callback(QJsonObject{{QStringLiteral("turn"),
-                                  QJsonObject{{QStringLiteral("id"), turn.turnId}}},
-                                 {QStringLiteral("thread"),
-                                  QJsonObject{{QStringLiteral("id"), turn.acpSessionId}}}},
-                     {});
+            QJsonObject reply{
+                {QStringLiteral("turn"), QJsonObject{{QStringLiteral("id"), turn.turnId}}},
+                {QStringLiteral("thread"), QJsonObject{{QStringLiteral("id"), turn.acpSessionId}}}};
+            if (isolatedWorker_)
+                reply.insert("managedTransportEpoch", params.value("managedTransportEpoch"));
+            callback(reply, {});
             sendPrompt(turns_[sessionId], params);
         });
 }
@@ -118,8 +121,10 @@ void AcpAdapter::sendPrompt(TurnState& turn, const QJsonObject& params) {
     // ACP has no system-prompt field. Supply host context as a separate block;
     // the journal and user prompt remain unchanged, including image attachments.
     auto prompt = promptContent(params);
+    const QString teamRole = params.value(QStringLiteral("teamRole")).toString();
     QString hostText =
-        browser_tools::hostAgentInstructions(browserSessions_.contains(turn.ketplusSessionId)) +
+        browser_tools::hostAgentInstructions(browserSessions_.contains(turn.ketplusSessionId),
+                                             teamRole) +
         QStringLiteral("\n\n") +
         computer_tools::agentInstructions(computerSessions_.contains(turn.ketplusSessionId));
     const bool agentTools = agentSessions_.contains(turn.ketplusSessionId);

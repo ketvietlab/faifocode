@@ -1,14 +1,14 @@
 #include "teams/TeamPage.h"
 
-#include "KetAppearance.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetEmptyState.h"
-#include "KetExpandableText.h"
-#include "KetIcon.h"
-#include "KetIcons.h"
-#include "KetStyle.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoEmptyState.h"
+#include "FaifoExpandableText.h"
+#include "FaifoIcon.h"
+#include "FaifoIcons.h"
+#include "FaifoStyle.h"
+#include "FaifoTokens.h"
 #include "TeamLanguage.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
@@ -33,6 +33,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace ketplus {
 namespace team_language = remote::team_language;
@@ -58,10 +59,16 @@ QString pausedReason(const QString& reason) {
 
 } // namespace
 
+TeamPage::~TeamPage() { flushDecisionAnswers(); }
+
 TeamPage::TeamPage(TeamDirectory* teams, const QString& teamId, const QString& repository,
                    QWidget* parent)
     : QWidget(parent), teams_(teams), teamId_(teamId), repository_(repository),
       scroll_(new QScrollArea(this)) {
+    decisionSaveTimer_ = new QTimer(this);
+    decisionSaveTimer_->setSingleShot(true);
+    decisionSaveTimer_->setInterval(250);
+    connect(decisionSaveTimer_, &QTimer::timeout, this, &TeamPage::flushDecisionAnswers);
     setObjectName(QStringLiteral("teamPage"));
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -71,17 +78,26 @@ TeamPage::TeamPage(TeamDirectory* teams, const QString& teamId, const QString& r
     // The page fits its width; nothing is reached by scrolling sideways.
     scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     outer->addWidget(scroll_);
+    // The directory reports every team, often several times while one frame of the daemon is
+    // read: the page follows once those are handled, and only a change of its own team.
     connect(teams_, &TeamDirectory::changed, this, [this] {
-        // The directory reports every team: only a change of this one rebuilds the page.
-        if (teams_->team(teamId_).value_or(QJsonObject{}) != shown_)
-            rebuild();
-        readUpdates();
+        if (std::exchange(followPending_, true))
+            return;
+        QTimer::singleShot(0, this, [this] {
+            followPending_ = false;
+            followTeam();
+        });
     });
     // Sizes follow the zoom and the task table's colours the theme.
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             [this] { rebuild(); });
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             [this] { rebuild(); });
+    // T-23: the daemon's cleanup of worktrees moved on: its rows and summary are read again.
+    connect(teams_, &TeamDirectory::storageChanged, this, [this](const QString& teamId) {
+        if (teamId == teamId_)
+            readStorage();
+    });
     // The free space changes without the team: it is read again every minute. The daemon
     // walks a worktree only the first time it lists it, so this reads the volume alone.
     auto* storageTimer = new QTimer(this);
@@ -102,6 +118,7 @@ void TeamPage::send(const QString& what, const QString& source, const QString& t
 }
 
 void TeamPage::readUpdates() {
+    readFor_ = teams_->team(teamId_).value_or(QJsonObject{});
     // Measuring walks the worktrees: with the team, only when its done tasks changed.
     if (const QString done = TeamPage::doneTasks(teams_->team(teamId_).value_or(QJsonObject{}));
         done != storageTasks_) {
@@ -121,6 +138,9 @@ void TeamPage::readUpdates() {
                             if (!alive)
                                 return;
                             alive->readPending_ = false;
+                            // The team this answer stored is read: it asks for no other read.
+                            alive->readFor_ =
+                                alive->teams_->team(alive->teamId_).value_or(QJsonObject{});
                             if (!error.isEmpty())
                                 return;
                             QJsonArray updates = result.value(QStringLiteral("updates")).toArray();
@@ -130,7 +150,7 @@ void TeamPage::readUpdates() {
                                 return;
                             alive->updates_ = updates;
                             alive->newestHaveMore_ = more;
-                            alive->rebuild();
+                            alive->rebuildSections({Section::Updates});
                         });
     });
 }
@@ -161,7 +181,7 @@ void TeamPage::readOlderUpdates() {
                         for (const auto& value : result.value(QStringLiteral("updates")).toArray())
                             alive->olderUpdates_.append(value);
                         alive->olderHaveMore_ = result.value(QStringLiteral("has_more")).toBool();
-                        alive->rebuild();
+                        alive->rebuildSections({Section::Updates});
                     });
 }
 
@@ -312,17 +332,12 @@ void TeamPage::rebuild() {
     layout_->setSpacing(px(14));
     const auto team = teams_->team(teamId_);
     shown_ = team.value_or(QJsonObject{});
-    if (!team) {
+    sections_.fill(nullptr);
+    if (!team)
         buildEmpty();
-    } else {
-        buildHeading(*team);
-        buildBanners(*team);
-        buildDecisions(*team);
-        buildTasks(*team);
-        buildDoneWorktrees(*team);
-        buildMembers(*team);
-        buildUpdates();
-    }
+    else
+        for (int section = 0; section < kSections; ++section)
+            buildSection(static_cast<Section>(section), *team, section);
     layout_->addStretch();
     scroll_->setWidget(content_); // deletes the previous content
     // An update keeps the reader where it was.
@@ -398,15 +413,15 @@ void TeamPage::buildHeading(const QJsonObject& team) {
     title->setAccessibleName(name);
     titles->addWidget(title);
     line->addLayout(titles, 1);
-    auto* add = new ket::Button(tr("Add member"), ket::ButtonVariant::Secondary, row);
+    auto* add = new faifo::Button(tr("Add member"), faifo::ButtonVariant::Secondary, row);
     add->setObjectName(QStringLiteral("teamPageAddMember"));
-    add->setIcon(ket::Icons::icon(u"plus"));
+    add->setIcon(faifo::Icons::icon(u"plus"));
     const QString full = team_roles::fullReason(team);
     add->setEnabled(full.isEmpty());
     add->setToolTip(full);
     connect(add, &QAbstractButton::clicked, this, [this] { emit addMemberRequested(teamId_); });
     line->addWidget(add, 0, Qt::AlignTop);
-    auto* more = new ket::IconButton(ket::Icons::icon(u"more"), tr("Team actions"), row);
+    auto* more = new faifo::IconButton(faifo::Icons::icon(u"more"), tr("Team actions"), row);
     more->setObjectName(QStringLiteral("teamPageMenu"));
     connect(more, &QAbstractButton::clicked, this,
             [this, more] { showMenu(more, *teams_->team(teamId_)); });
@@ -416,9 +431,10 @@ void TeamPage::buildHeading(const QJsonObject& team) {
         auto* purpose = team_goal::foldedGoal(
             goal, conversations_ ? conversations_() : QVariantList{}, column_);
         purpose->setExpanded(goalExpanded_);
-        connect(purpose, &ket::ExpandableText::expandedChanged, this,
+        connect(purpose, &faifo::ExpandableText::expandedChanged, this,
                 [this](const bool expanded) { goalExpanded_ = expanded; });
-        connect(purpose, &ket::ExpandableText::mentionActivated, this, &TeamPage::mentionRequested);
+        connect(purpose, &faifo::ExpandableText::mentionActivated, this,
+                &TeamPage::mentionRequested);
         // The goal whole, under the heading at the column's width (ADR 0114).
         layout_->addWidget(purpose);
     }
@@ -440,8 +456,9 @@ void TeamPage::buildHeading(const QJsonObject& team) {
         pair->setContentsMargins(0, 0, 0, 0);
         pair->setSpacing(px(6));
         if (!icon.isEmpty()) {
-            auto* glyph = new ket::Icon(icon, 13, chip);
-            glyph->setColor(ket::Tokens::color(u"text-muted", ket::Appearance::instance().theme()));
+            auto* glyph = new faifo::Icon(icon, 13, chip);
+            glyph->setColor(
+                faifo::Tokens::color(u"text-muted", faifo::Appearance::instance().theme()));
             pair->addWidget(glyph);
         }
         auto* label = new Text(value, chip, Text::Fit::ElideMiddle);
@@ -476,7 +493,7 @@ void TeamPage::buildHeading(const QJsonObject& team) {
 void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
     QMenu menu(this);
     menu.setObjectName(QStringLiteral("teamPageActions"));
-    auto* create = menu.addAction(ket::Icons::icon(u"users"), tr("New team…"));
+    auto* create = menu.addAction(faifo::Icons::icon(u"users"), tr("New team…"));
     const bool userMerges =
         team.value(QStringLiteral("merge_policy")).toString() == QStringLiteral("user");
     auto* merges =
@@ -484,19 +501,22 @@ void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
     const bool paused = team.value(QStringLiteral("paused")).toBool();
     auto* pause =
         menu.addAction(paused ? tr("Resume automatic turns") : tr("Pause automatic turns"));
-    auto* budget = menu.addAction(ket::Icons::icon(u"clock"), tr("Automatic turns…"));
+    auto* budget = menu.addAction(faifo::Icons::icon(u"clock"), tr("Automatic turns…"));
     budget->setObjectName(QStringLiteral("teamPageTurnBudget"));
-    auto* review = menu.addAction(ket::Icons::icon(u"eye"), tr("Review…"));
+    auto* review = menu.addAction(faifo::Icons::icon(u"eye"), tr("Review…"));
     review->setObjectName(QStringLiteral("teamPageReview"));
     // T-90: where the team works; started tasks keep theirs.
-    auto* repository = menu.addAction(ket::Icons::icon(u"folder"), tr("Repository…"));
+    auto* repository = menu.addAction(faifo::Icons::icon(u"folder"), tr("Repository…"));
     repository->setObjectName(QStringLiteral("teamPageRepositorySettings"));
+    // T-3: every member, or the ones left checked, moves to another provider.
+    auto* provider = menu.addAction(faifo::Icons::icon(u"sparkles"), tr("Change provider…"));
+    provider->setObjectName(QStringLiteral("teamPageChangeProvider"));
     // T-23: a second reviewer, at any team size; a team has at most two.
-    auto* reviewer = menu.addAction(ket::Icons::icon(u"plus"), tr("Add a second reviewer…"));
+    auto* reviewer = menu.addAction(faifo::Icons::icon(u"plus"), tr("Add a second reviewer…"));
     reviewer->setObjectName(QStringLiteral("teamPageAddReviewer"));
     reviewer->setEnabled(TeamDirectory::count(team, QStringLiteral("reviewer")) < 2);
-    // T-56: the team's language, as the leader works in it.
-    QMenu* languages = menu.addMenu(tr("Language"));
+    // Content preference only; the interface always stays English.
+    QMenu* languages = menu.addMenu(tr("Content language"));
     languages->setObjectName(QStringLiteral("teamPageLanguage"));
     const QString language =
         team_language::orEnglish(team.value(QStringLiteral("language")).toString());
@@ -508,8 +528,8 @@ void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
         choice->setChecked(code == language);
     }
     menu.addSeparator();
-    auto* remove = menu.addAction(ket::Icons::icon(u"trash"), tr("Delete team…"));
-    remove->setProperty(ket::Style::kDangerProperty, true);
+    auto* remove = menu.addAction(faifo::Icons::icon(u"trash"), tr("Delete team…"));
+    remove->setProperty(faifo::Style::kDangerProperty, true);
     merges->setObjectName(QStringLiteral("teamPageMergePolicy"));
     pause->setObjectName(QStringLiteral("teamPagePause"));
     remove->setObjectName(QStringLiteral("teamPageDelete"));
@@ -520,6 +540,7 @@ void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
     commands->bind(budget, commandKey(QStringLiteral("turn_budget")));
     commands->bind(review, commandKey(QStringLiteral("review")));
     commands->bind(repository, commandKey(QStringLiteral("repository")));
+    commands->bind(provider, commandKey(QStringLiteral("provider")));
     commands->bind(remove, commandKey(QStringLiteral("delete")));
     commands->bind(languages->menuAction(), commandKey(QStringLiteral("language")));
     QAction* chosen = menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
@@ -541,6 +562,8 @@ void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
         afterMenuCloses(this, [this, team] { (void)teamReviewSettings(this, teams_, team); });
     else if (chosen == repository)
         afterMenuCloses(this, [this, team] { (void)teamRepositorySettings(this, teams_, team); });
+    else if (chosen == provider)
+        afterMenuCloses(this, [this] { emit changeProviderRequested(teamId_); });
     else if (chosen == reviewer)
         afterMenuCloses(this, [this] { emit addReviewerRequested(teamId_); });
     else if (chosen == remove)
@@ -552,8 +575,8 @@ void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
 
 void TeamPage::buildBanners(const QJsonObject& team) {
     if (team.value(QStringLiteral("paused")).toBool()) {
-        auto* banner = new ket::Banner(
-            ket::BannerTone::Warning, tr("Automatic turns are paused"),
+        auto* banner = new faifo::Banner(
+            faifo::BannerTone::Warning, tr("Automatic turns are paused"),
             pausedReason(team.value(QStringLiteral("paused_reason")).toString()), column_);
         banner->setObjectName(QStringLiteral("teamPausedBanner"));
         QAbstractButton* resume = banner->setAction(tr("Resume"));
@@ -566,12 +589,24 @@ void TeamPage::buildBanners(const QJsonObject& team) {
         });
         layout_->addWidget(banner);
     }
+    if (!team.value(QStringLiteral("paused")).toBool() &&
+        team.value(QStringLiteral("quiesced")).toBool()) {
+        const bool completed = team.value(QStringLiteral("quiesced_reason")).toString() ==
+                               QStringLiteral("tasks_done");
+        auto* banner = new faifo::Banner(
+            faifo::BannerTone::Info, tr("Team is idle"),
+            completed ? tr("All tasks are done.")
+                      : tr("The remaining tasks are waiting for an external event."),
+            column_);
+        banner->setObjectName(QStringLiteral("teamQuiescedBanner"));
+        layout_->addWidget(banner);
+    }
     const int developers = TeamDirectory::count(team, QStringLiteral("developer"));
     // T-23: a second reviewer takes the queue away, so the banner offers one until it is there.
     if (developers >= kQueueBannerDevelopers &&
         TeamDirectory::count(team, QStringLiteral("reviewer")) < 2) {
-        auto* banner = new ket::Banner(
-            ket::BannerTone::Info, tr("The reviewer is the queue"),
+        auto* banner = new faifo::Banner(
+            faifo::BannerTone::Info, tr("The reviewer is the queue"),
             tr("%1 developers share one reviewer, so finished tasks wait their turn. A second "
                "reviewer reviews another task at the same time; a second team, from the team's "
                "menu, gives the next developers their own.")
@@ -588,7 +623,7 @@ void TeamPage::buildBanners(const QJsonObject& team) {
 }
 
 void TeamPage::buildEmpty() {
-    auto* empty = new ket::EmptyState(
+    auto* empty = new faifo::EmptyState(
         QStringLiteral("users"), tr("No team here yet"),
         tr("A team is a leader, developers and a reviewer working toward one goal, each in its "
            "own worktree. The leader plans the tasks; the team asks you only when it needs a "

@@ -1,0 +1,32 @@
+#include "runtime/IdleCompaction.h"
+
+namespace ketplus::daemon::idle_compaction {
+
+std::optional<QDateTime> dueAt(const Thread& thread) {
+    if (!thread.enabled || thread.lastTurnCompacted || !thread.lastTurnEnded.isValid())
+        return std::nullopt;
+    if (!thread.role.isEmpty() && thread.role != QStringLiteral("leader"))
+        return std::nullopt;
+    qint64 lifetime = 0;
+    if (thread.provider == QStringLiteral("claude"))
+        lifetime = thread.cacheTtl == QStringLiteral("1h") ? claudeOneHourMs : 0;
+    else if (thread.provider == QStringLiteral("codex"))
+        lifetime = codexAssumedLifetimeMs;
+    if (lifetime <= 0)
+        return std::nullopt;
+    return thread.lastTurnEnded.addMSecs(static_cast<qint64>(lifetime * lifetimeShare));
+}
+
+QString refusal(const Moment& moment) {
+    if (moment.now.msecsTo(moment.due) < -lateToleranceMs)
+        return QStringLiteral("lapsed");
+    if (!moment.hasThread)
+        return QStringLiteral("no_thread");
+    if (!moment.idle)
+        return QStringLiteral("busy");
+    if (moment.contextTokens < minimumContextTokens)
+        return QStringLiteral("small");
+    return {};
+}
+
+} // namespace ketplus::daemon::idle_compaction

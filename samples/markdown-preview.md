@@ -1,13 +1,13 @@
-# KetPlus Markdown Preview
+# FaifoCode Markdown Preview
 
-File này dùng để kiểm tra Markdown preview, Mermaid và theme của KetPlus.
+File này dùng để kiểm tra Markdown preview, Mermaid và theme của FaifoCode.
 
 > Mở file rồi nhấn **Cmd/Ctrl + Shift + V** để bật preview.
 > Click vào một sơ đồ Mermaid để mở popup; cuộn để zoom và kéo để pan.
 
 ## Nội dung cơ bản
 
-KetPlus hỗ trợ **bold**, *italic*, ~~strikethrough~~, `inline code` và
+FaifoCode hỗ trợ **bold**, *italic*, ~~strikethrough~~, `inline code` và
 [liên kết tới phần Mermaid](#mermaid).
 
 ### Checklist
@@ -36,7 +36,7 @@ KetPlus hỗ trợ **bold**, *italic*, ~~strikethrough~~, `inline code` và
 #include <iostream>
 
 int main() {
-    std::cout << "Hello from KetPlus!\n";
+    std::cout << "Hello from FaifoCode!\n";
     return 0;
 }
 ```
@@ -68,7 +68,7 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     actor User
-    participant Editor as KetPlus Editor
+    participant Editor as FaifoCode Editor
     participant Preview as Markdown Preview
     participant MMDC as mmdc
 

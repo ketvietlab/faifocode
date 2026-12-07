@@ -1,5 +1,6 @@
 // ADR 0118: a task is done when its pull request is merged on the remote, or when the leader
 // closes it by hand. Git's own rule (TeamCoordinatorMerges.cpp) stays for tasks merged locally.
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QDateTime>
@@ -32,6 +33,15 @@ QString lastPullRequestNote(const Task& task) {
     return {};
 }
 
+// The state the board last saw the task's pull request in, from its history entries.
+QString lastPullRequestState(const Task& task) {
+    for (auto it = task.history.crbegin(); it != task.history.crend(); ++it)
+        if (it->kind == pullRequestKind &&
+            !it->data.value(QStringLiteral("state")).toString().isEmpty())
+            return it->data.value(QStringLiteral("state")).toString();
+    return {};
+}
+
 } // namespace
 
 bool TeamCoordinator::recordsPullRequest(const Task& task) {
@@ -58,6 +68,8 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
         });
         pullRequestTimer_->start();
     }
+    // ADR 0140: a merged task's worktree that waited for its conversation is asked again.
+    removeMergedWorktrees(teamId);
     const Team* team = this->team(teamId);
     if (!team || pullRequestChecks_.contains(teamId))
         return;
@@ -66,13 +78,32 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
         if (task.state != state::done && isPullRequestUrl(task.pullRequest) &&
             !urls.contains(task.pullRequest.trimmed()))
             urls.append(task.pullRequest.trimmed());
-    if (urls.isEmpty())
+    // T-3: a task with work and a branch but no pull request may have one a workflow opened.
+    QList<Task> unlinked;
+    for (const Task& task : team->tasks)
+        if (task.state != state::done && task.state != state::todo &&
+            task.pullRequest.trimmed().isEmpty() && !task.branch.trimmed().isEmpty())
+            unlinked.append(task);
+    if (urls.isEmpty() && unlinked.isEmpty())
         return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const auto last = pullRequestCheckedAt_.constFind(teamId);
     if (last != pullRequestCheckedAt_.cend() && now - *last < pullRequestGap_)
         return;
     pullRequestCheckedAt_.insert(teamId, now);
+    if (!unlinked.isEmpty() && !pullRequestLinks_.contains(teamId)) {
+        pullRequestLinks_.insert(teamId);
+        host_->askPullRequestLinks(
+            *team, unlinked,
+            [self = QPointer<TeamCoordinator>(this), teamId](const QHash<QString, QString>& links) {
+                if (!self)
+                    return;
+                self->pullRequestLinks_.remove(teamId);
+                self->applyPullRequestLinks(teamId, links);
+            });
+    }
+    if (urls.isEmpty())
+        return;
     // Bounded: one request per pull request, at most a page of them per check. The page starts
     // where the last check stopped asking, in sorted order and wrapping around, so the board is
     // gone through in turn and a pull request that never answers (it ends its batch) is asked
@@ -122,6 +153,39 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
         if (task.state == state::done || fact == facts.cend())
             continue;
         if (fact->state == QStringLiteral("merged")) {
+            // Do not retain a Team copy across finishTask(): it shares tasks;
+            // a later mutable traversal would detach and strand the audit entry.
+            const QString integration = taskScope(*team, task).integrationBranch;
+            const bool accepted = completion::valid(*team, task);
+            const auto clean = accepted ? host_->hasUncommittedWork(task.worktree) : std::nullopt;
+            const QString liveHead =
+                accepted ? host_->taskCommit(taskScope(*team, task), task) : QString{};
+            const QString origin = accepted ? host_->completionRepository(*team, task) : QString{};
+            if (!accepted || !completion::canFinish(*team, task) ||
+                fact->headCommit != task.headCommit || fact->headBranch != task.branch ||
+                fact->baseBranch != integration || fact->url != task.pullRequest.trimmed() ||
+                !risk::evidenceId(task.acceptance->repositoryId) ||
+                fact->repositoryId != task.acceptance->repositoryId ||
+                origin != task.acceptance->repositoryId || !isCommit(fact->mergeCommit) ||
+                fact->mergeCommit.size() != 40 || liveHead != task.headCommit || !clean || *clean) {
+                const QString note = QStringLiteral("Merged PR is not verified completion at the "
+                                                    "accepted head, repository and integration; "
+                                                    "fresh review/proof or explicit user action "
+                                                    "is required.");
+                if (lastPullRequestNote(task) != note) {
+                    addHistory(
+                        task, QStringLiteral("daemon"), pullRequestKind, note,
+                        {{QStringLiteral("reason"), QStringLiteral("completion_unverified")}});
+                    updates.append({.kind = QStringLiteral("pull_request_unchecked"),
+                                    .text = note,
+                                    .taskId = task.id,
+                                    .actionable = true});
+                }
+                if (accepted && (liveHead != task.headCommit || !clean || *clean ||
+                                 origin != task.acceptance->repositoryId))
+                    invalidateAcceptance(*team, task, note, updates);
+                continue;
+            }
             const QString commit = fact->mergeCommit;
             finishTask(
                 *team, task, QStringLiteral("daemon"),
@@ -130,9 +194,27 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                     : QStringLiteral("%1 is merged as %2").arg(task.pullRequest, commit.left(12)),
                 QStringLiteral("merged"),
                 {{QStringLiteral("pull_request"), task.pullRequest},
-                 {QStringLiteral("merge_commit"), commit}},
+                 {QStringLiteral("merge_commit"), commit},
+                 {QStringLiteral("accepted_head"), task.headCommit},
+                 {QStringLiteral("accepted_branch"), task.branch},
+                 {QStringLiteral("integration_branch"), integration},
+                 {QStringLiteral("repository_id"), task.acceptance->repositoryId},
+                 {QStringLiteral("acceptance_source"), task.acceptance->source}},
                 updates);
             finished = true;
+            continue;
+        }
+        // T-3: a pull request that is open again after it was closed wakes the leader.
+        const QString seen = lastPullRequestState(task);
+        if (fact->state == QStringLiteral("open") && seen == QStringLiteral("closed")) {
+            const QString text = QStringLiteral("%1 is open again.").arg(task.pullRequest);
+            addHistory(task, QStringLiteral("daemon"), pullRequestKind, text,
+                       {{QStringLiteral("pull_request"), task.pullRequest},
+                        {QStringLiteral("state"), QStringLiteral("open")}});
+            updates.append({.kind = QStringLiteral("pull_request_changed"),
+                            .text = QStringLiteral("%1: %2").arg(task.id, text),
+                            .taskId = task.id,
+                            .actionable = true});
             continue;
         }
         // Open: nothing to say. Closed unmerged or unknown: said once, until the reason changes.
@@ -161,6 +243,37 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
         offerMerges(*team, updates);
         noteGoalReached(*team, updates);
     }
+    if (commit(*team, before, QStringLiteral("daemon"), updates))
+        qWarning("Unable to record the pull requests of team %lld.",
+                 static_cast<long long>(teamId));
+}
+
+void TeamCoordinator::applyPullRequestLinks(const qint64 teamId,
+                                            const QHash<QString, QString>& links) {
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return;
+    const Team before = *team;
+    QList<Update> updates;
+    for (Task& task : team->tasks) {
+        const auto link = links.constFind(task.id);
+        // Only a task still without one: the person's own record is never replaced.
+        if (link == links.cend() || task.state == state::done ||
+            !task.pullRequest.trimmed().isEmpty() || !isPullRequestUrl(*link))
+            continue;
+        task.pullRequest = link->trimmed();
+        const QString text = QStringLiteral("%1 was opened from branch %2 and is linked.")
+                                 .arg(task.pullRequest, task.branch);
+        addHistory(task, QStringLiteral("daemon"), pullRequestKind, text,
+                   {{QStringLiteral("pull_request"), task.pullRequest},
+                    {QStringLiteral("state"), QStringLiteral("open")}});
+        updates.append({.kind = QStringLiteral("pull_request_linked"),
+                        .text = QStringLiteral("%1: %2").arg(task.id, text),
+                        .taskId = task.id,
+                        .actionable = true});
+    }
+    if (updates.isEmpty())
+        return;
     if (commit(*team, before, QStringLiteral("daemon"), updates))
         qWarning("Unable to record the pull requests of team %lld.",
                  static_cast<long long>(teamId));
@@ -197,21 +310,33 @@ TeamResult TeamCoordinator::closeTask(const qint64 teamId, const QString& taskId
         return {.error = TeamError{QStringLiteral("invalid_payload"),
                                    QStringLiteral("Say in a note why the task is done.")},
                 .teamId = teamId};
+    if (!completion::canFinish(*team, *found))
+        return {.error = TeamError{QStringLiteral("review_required"),
+                                   QStringLiteral("Obtain exact-head acceptance before requesting "
+                                                  "verified completion.")},
+                .teamId = teamId};
+    const auto clean = host_->hasUncommittedWork(found->worktree);
+    if (!clean || *clean ||
+        host_->taskCommit(taskScope(*team, *found), *found) != found->headCommit ||
+        host_->completionRepository(*team, *found) != found->acceptance->repositoryId)
+        return {.error = TeamError{QStringLiteral("stale_revision"),
+                                   QStringLiteral("The accepted checkout or repository origin "
+                                                  "changed; obtain fresh proof or review.")},
+                .teamId = teamId};
+    if (proof != found->headCommit && proof != found->pullRequest.trimmed())
+        return {.error = TeamError{QStringLiteral("unverified_completion"),
+                                   QStringLiteral("A caller's URL or hash is not merge proof; "
+                                                  "name the accepted head or recorded PR.")},
+                .teamId = teamId};
     const Team before = *team;
     Task* task = team->task(taskId);
     QList<Update> updates;
-    const QString by = actorName(*team, actor);
-    finishTask(*team, *task, actor,
-               QStringLiteral("closed by %1 (%2): %3").arg(by, proof, note.trimmed()),
-               QStringLiteral("closed"),
-               {{QStringLiteral("by"), by},
-                {QStringLiteral("evidence"), proof},
-                {QStringLiteral("note"), note.trimmed()}},
-               updates);
-    offerMerges(*team, updates);
-    noteGoalReached(*team, updates);
+    addHistory(
+        *task, actor, QStringLiteral("completion_requested"), note.trimmed(),
+        {{QStringLiteral("requested_evidence"), proof}, {QStringLiteral("verified_merge"), false}});
     if (auto error = commit(*team, before, actor, updates))
         return {.error = error, .teamId = teamId};
+    QTimer::singleShot(0, this, [this, teamId] { checkMerged(teamId); });
     return {.error = std::nullopt, .teamId = teamId};
 }
 
@@ -230,7 +355,31 @@ void TeamCoordinator::finishTask(Team& team, Task& task, const QString& actor,
         }
     dropReview(team, task.id);
     task.question.clear();
+    const qsizetype stateUpdate = updates.size();
     applyMove(team, task, state::done, actor, reason, updates);
+    updates[stateUpdate].data.insert(QStringLiteral("completion"), kind);
+    if (kind == QStringLiteral("merged")) {
+        // The state change is routine. The observation wakes the leader when the merge changes
+        // what it can do next: a task waited for this one, or no open task is left. Any other
+        // merge is a line in its next digest.
+        updates[stateUpdate].actionable = false;
+        bool waitedFor = false;
+        bool openLeft = false;
+        for (const Task& other : team.tasks) {
+            if (other.id == task.id || other.state == state::done)
+                continue;
+            openLeft = true;
+            waitedFor = waitedFor || other.dependsOn.contains(task.id);
+        }
+        updates.append({.kind = QStringLiteral("merge_observed"),
+                        .text = QStringLiteral("%1: %2").arg(task.id, reason),
+                        .taskId = task.id,
+                        .actionable = waitedFor || !openLeft,
+                        .actor = actor});
+        // ADR 0140: the worktree stayed through the review; the merged work no longer needs it.
+        if (!task.worktree.isEmpty())
+            queueMergedRemoval(team.id, task.id);
+    }
     addHistory(task, actor, kind, reason, data);
     // T-90: the owner does not stay in the worktree of work that is in. It moves to its task
     // in progress, another open task, or the team's repository (relocationHome), once the
@@ -260,7 +409,8 @@ void TeamCoordinator::noteGoalReached(const Team& team, QList<Update>& updates) 
                                         "Team", "Every task is done. Report to the user once what "
                                                 "%1 contains; merging it onward is the user's."))
                                     .arg(team.integrationBranch),
-                        .actionable = true});
+                        .actionable = true,
+                        .actor = QStringLiteral("daemon")});
 }
 
 } // namespace ketplus::daemon::teams

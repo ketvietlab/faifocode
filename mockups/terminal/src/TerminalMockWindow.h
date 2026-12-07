@@ -9,7 +9,7 @@ namespace ketplus {
 class TerminalTab;
 }
 
-// A KetPlus Terminal window drawn with the Két Qt kit around the shipped terminal tab: the
+// A FaifoTerm window drawn with the Két Qt kit around the shipped terminal tab: the
 // menus and shortcuts of core/src/terminal_app/TerminalWindow, document tabs with find, clear
 // and restart beside them, and status messages as Két toasts.
 class TerminalMockWindow final : public QMainWindow {

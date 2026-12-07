@@ -58,7 +58,7 @@ final class AgentServer {
         let key = (try? Data(contentsOf: paths.hostKey)) ?? Data()
         guard ConversationToken.verify(key: key, conversation: conversation, token: token) else {
             throw AgentFailure(code: "UNAUTHORIZED",
-                               message: "This server was not started by KetPlus for this conversation.")
+                               message: "This server was not started by FaifoCode for this conversation.")
         }
         if FileManager.default.fileExists(atPath: paths.remoteTurnMarker(conversation: conversation).path) {
             throw AgentFailure(code: "REMOTE_TURN",

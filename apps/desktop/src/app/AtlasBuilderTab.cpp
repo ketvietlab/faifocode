@@ -1,9 +1,9 @@
 #include "app/AtlasBuilderTab.h"
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetChrome.h"
-#include "KetIcons.h"
-#include "KetTokens.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoChrome.h"
+#include "FaifoIcons.h"
+#include "FaifoTokens.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/SymbolIcon.h"
 
@@ -34,9 +34,9 @@ constexpr int placeholderMaximumWidth = 440;
 
 QString builderStyle(const QPalette& palette, const int zoomPercent) {
     const bool dark = palette.color(QPalette::Window).lightness() < 128;
-    const auto theme = dark ? ket::Theme::Dark : ket::Theme::Light;
+    const auto theme = dark ? faifo::Theme::Dark : faifo::Theme::Light;
     const auto color = [theme](QStringView name) {
-        return ket::Tokens::color(name, theme).name(QColor::HexArgb);
+        return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
     };
     const QString page = color(u"page-bg");
     const QString panel = color(u"panel-bg");
@@ -94,9 +94,9 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
     : QWidget(parent), index_(index), atlas_(new AtlasTab(index, this)),
       placeholder_(new QWidget(this)), chatFrame_(new QFrame(this)),
       chat_(new AgentWorkspaceView(chatFrame_)),
-      collapse_(
-          new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"panel-right-close")),
-                              tr("Hide AI Chat"), chatFrame_)),
+      collapse_(new faifo::IconButton(
+          faifo::Icons::icon(faifo::Icons::codeForLucide(u"panel-right-close")), tr("Hide AI Chat"),
+          chatFrame_)),
       workspaceRoot_(workspaceRoot) {
     setObjectName(QStringLiteral("atlasBuilderTab"));
     // A tab opened after the zoom changed starts at that zoom.
@@ -108,8 +108,9 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
     // The mock's header: back, the flow glyph and the Atlas, then the preview state and AI Chat.
     chrome_geometry::margins(toolbarLayout, 10, 0, 12, 0);
     chrome_geometry::spacing(toolbarLayout, 10);
-    auto* back = new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"arrow-left")),
-                                     tr("Back to the conversation"), toolbar_);
+    auto* back =
+        new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"arrow-left")),
+                              tr("Back to the conversation"), toolbar_);
     back->setObjectName(QStringLiteral("atlasBackToConversation"));
     // Back has nowhere to go until a conversation is bound to this builder.
     back->setEnabled(false);
@@ -133,15 +134,15 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
     connect(this, &AtlasBuilderTab::titleChanged, this, &AtlasBuilderTab::updateFlowContext);
     toolbarLayout->addLayout(toolbarCopy);
     toolbarLayout->addStretch();
-    validated_ = new ket::Badge(tr("Validated preview"), ket::BadgeTone::Success, toolbar_);
+    validated_ = new faifo::Badge(tr("Validated preview"), faifo::BadgeTone::Success, toolbar_);
     validated_->setObjectName(QStringLiteral("atlasBuilderValidated"));
     validated_->hide();
     auto* actions = new QHBoxLayout;
     chrome_geometry::spacing(actions, 8);
     actions->addWidget(validated_);
     toolbarLayout->addLayout(actions);
-    aiButton_ = new ket::Button(tr("Hide AI Chat"), ket::ButtonVariant::Secondary, toolbar_);
-    static_cast<ket::Button*>(aiButton_)->setControlSize(ket::ControlSize::Small);
+    aiButton_ = new faifo::Button(tr("Hide AI Chat"), faifo::ButtonVariant::Secondary, toolbar_);
+    static_cast<faifo::Button*>(aiButton_)->setControlSize(faifo::ControlSize::Small);
     aiButton_->setObjectName(QStringLiteral("atlasBuilderAiButton"));
     aiButton_->setText(tr("Hide AI Chat"));
     aiButton_->setCheckable(true);
@@ -212,7 +213,7 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
     guidance_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     contentLayout->addWidget(guidance_);
 
-    samplePrompt_ = new QLabel(tr("<b>Try:</b> “Design onboarding for KetPlus Desktop using Két "
+    samplePrompt_ = new QLabel(tr("<b>Try:</b> “Design onboarding for FaifoCode Desktop using Két "
                                   "Design System.”"),
                                placeholderContent_);
     samplePrompt_->setObjectName(QStringLiteral("atlasBuilderSamplePrompt"));
@@ -238,10 +239,10 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
     auto* chatLayout = new QVBoxLayout(chatFrame_);
     chrome_geometry::margins(chatLayout, 0, 0, 0, 0);
     chrome_geometry::spacing(chatLayout, 0);
-    auto* chatHeader = new ket::PaneHeader(tr("AI Chat"), QStringLiteral("chat"), chatFrame_);
+    auto* chatHeader = new faifo::PaneHeader(tr("AI Chat"), QStringLiteral("chat"), chatFrame_);
     chatHeader->setObjectName(QStringLiteral("atlasBuilderChatHeader"));
     collapse_->setObjectName(QStringLiteral("atlasBuilderChatCollapse"));
-    static_cast<ket::IconButton*>(collapse_)->setControlSize(ket::ControlSize::Small);
+    static_cast<faifo::IconButton*>(collapse_)->setControlSize(faifo::ControlSize::Small);
     collapse_->setToolTip(tr("Hide chat — AI keeps running"));
     collapse_->setAccessibleName(tr("Hide Atlas Builder chat"));
     chatHeader->actions()->addWidget(collapse_);
@@ -345,9 +346,10 @@ void AtlasBuilderTab::applyPalette(const QPalette& palette, const int zoomPercen
     if (flowGlyph_) {
         const bool dark = palette.color(QPalette::Window).lightness() < 128;
         const qreal box = InterfaceZoomMetrics::geometry(14, zoomPercent);
-        flowGlyph_->setPixmap(ket::Icons::pixmap(
+        flowGlyph_->setPixmap(faifo::Icons::pixmap(
             u"branch", box, devicePixelRatioF(),
-            ket::Tokens::color(u"text-secondary", dark ? ket::Theme::Dark : ket::Theme::Light)));
+            faifo::Tokens::color(u"text-secondary",
+                                 dark ? faifo::Theme::Dark : faifo::Theme::Light)));
     }
     applyingStyle_ = false;
     if (toolbar_)
@@ -555,7 +557,7 @@ void AtlasBuilderTab::updateAiButton() {
     aiButton_->setAccessibleName(action + ". " + state);
     if (!needsAnswer && !running) {
         // Idle, the button carries the mock's chat glyph; activity replaces it with a dot.
-        aiButton_->setIcon(ket::Icons::icon(QStringLiteral("chat")));
+        aiButton_->setIcon(faifo::Icons::icon(QStringLiteral("chat")));
         return;
     }
     QPixmap indicator(12, 12);
@@ -574,7 +576,7 @@ void AtlasBuilderTab::updateAiButton() {
 
 void AtlasBuilderTab::setPreviewValidated(const bool validated) {
     validated_->setText(validated ? tr("Validated preview") : tr("Checking changes"));
-    validated_->setTone(validated ? ket::BadgeTone::Success : ket::BadgeTone::Neutral);
+    validated_->setTone(validated ? faifo::BadgeTone::Success : faifo::BadgeTone::Neutral);
     validated_->setVisible(built_);
 }
 

@@ -15,47 +15,6 @@ TeamError refusal(const QString& code, const QString& message) { return {code, m
 
 } // namespace
 
-std::optional<QStringList> normalisedPaths(const QStringList& paths) {
-    QStringList result;
-    for (QString path : paths) {
-        path = path.trimmed();
-        path.replace(QLatin1Char('\\'), QLatin1Char('/'));
-        while (path.endsWith(QLatin1Char('/')))
-            path.chop(1);
-        if (path.isEmpty() || path.startsWith(QLatin1Char('/')) || path.size() > 512)
-            return std::nullopt;
-        const QStringList parts = path.split(QLatin1Char('/'));
-        for (const QString& part : parts)
-            if (part.isEmpty() || part == QStringLiteral(".") || part == QStringLiteral(".."))
-                return std::nullopt;
-        if (!result.contains(path))
-            result.append(path);
-    }
-    if (result.size() > 32)
-        return std::nullopt;
-    return result;
-}
-
-bool pathUnder(const QString& path, const QString& prefix) {
-    return path == prefix || path.startsWith(prefix + QLatin1Char('/'));
-}
-
-std::optional<TeamError> laneOverlap(const Team& team, const QString& exceptSession,
-                                     const QStringList& paths) {
-    for (const Member& member : team.members) {
-        if (member.sessionId == exceptSession || member.role != role::developer)
-            continue;
-        for (const QString& mine : paths)
-            for (const QString& theirs : member.paths)
-                if (pathUnder(mine, theirs) || pathUnder(theirs, mine))
-                    return refusal(
-                        QStringLiteral("lane_overlap"),
-                        QStringLiteral("%1 is already in the lane of %2.")
-                            .arg(mine, member.name.isEmpty() ? member.lane : member.name));
-    }
-    return std::nullopt;
-}
-
 std::optional<TeamError> validGoal(const QString& goal) {
     if (goal.size() > maximumGoalCharacters)
         return refusal(QStringLiteral("invalid_payload"),
@@ -110,6 +69,45 @@ std::optional<TeamError> validTurnBudget(const QJsonValue& value, int* budget) {
     return std::nullopt;
 }
 
+std::optional<TeamError> validContextReset(const QJsonValue& value, QString* mode) {
+    const QString text = value.toString();
+    if (!value.isString() || (text != context_reset::taskAndThreshold &&
+                              text != context_reset::threshold && text != context_reset::never))
+        return refusal(
+            QStringLiteral("invalid_payload"),
+            QStringLiteral("A context reset is task_and_threshold, threshold or never."));
+    *mode = text;
+    return std::nullopt;
+}
+
+std::optional<TeamError> validContextResetTurns(const QJsonValue& value, int* turns) {
+    const double number = value.toDouble(-1);
+    if (!value.isDouble() || number != std::floor(number) ||
+        (number != 0 &&
+         (number < context_reset::minimumTurns || number > context_reset::maximumTurns)))
+        return refusal(QStringLiteral("invalid_payload"),
+                       QStringLiteral("The context reset threshold is 0 (off) or a whole number "
+                                      "from %1 to %2 turns.")
+                           .arg(context_reset::minimumTurns)
+                           .arg(context_reset::maximumTurns));
+    *turns = static_cast<int>(number);
+    return std::nullopt;
+}
+
+std::optional<TeamError> validContextResetIdleMinutes(const QJsonValue& value, int* minutes) {
+    const double number = value.toDouble(-1);
+    if (!value.isDouble() || number != std::floor(number) ||
+        (number != 0 && (number < context_reset::minimumIdleMinutes ||
+                         number > context_reset::maximumIdleMinutes)))
+        return refusal(QStringLiteral("invalid_payload"),
+                       QStringLiteral("The context reset idle time is 0 (off) or a whole number "
+                                      "of minutes from %1 to %2.")
+                           .arg(context_reset::minimumIdleMinutes)
+                           .arg(context_reset::maximumIdleMinutes));
+    *minutes = static_cast<int>(number);
+    return std::nullopt;
+}
+
 std::optional<TeamError> validReviewRounds(const QJsonValue& value, int* rounds) {
     const double number = value.toDouble(-1);
     if (!value.isDouble() || number != std::floor(number) || number < 1 ||
@@ -124,7 +122,8 @@ std::optional<TeamError> validReviewRounds(const QJsonValue& value, int* rounds)
 std::optional<TeamError> validLanguage(const QString& language) {
     if (!::ketplus::remote::team_language::isSupported(language))
         return refusal(QStringLiteral("invalid_payload"),
-                       QStringLiteral("A team works in English (\"en\") or Vietnamese (\"vi\")."));
+                       QStringLiteral("Choose a content preference: follow prompt (\"auto\"), "
+                                      "English (\"en\") or Vietnamese (\"vi\")."));
     return std::nullopt;
 }
 
@@ -238,12 +237,6 @@ std::optional<TeamError> canAddMember(const Team& team, const Member& member,
         if (team.count(role::developer) >= maximumDevelopers)
             return refusal(QStringLiteral("team_full"),
                            QStringLiteral("The team has five developers."));
-        const auto paths = normalisedPaths(member.paths);
-        if (!paths)
-            return refusal(QStringLiteral("invalid_payload"),
-                           QStringLiteral("A lane's paths are relative to the repository root."));
-        if (auto overlap = laneOverlap(team, member.sessionId, *paths))
-            return overlap;
     }
     return std::nullopt;
 }
@@ -280,9 +273,16 @@ std::optional<TeamError> fence(const Team& team, const QString& type, const QJso
         const Decision* decision =
             team.decision(payload.value(QStringLiteral("decision_id")).toString());
         changed = decision ? decision->changedRevision : 0;
+    } else if (type == QStringLiteral("team.decisions.answer_batch")) {
+        for (const auto value : payload.value("answers").toArray()) {
+            const auto id = value.toObject().value("decision_id").toString();
+            if (const auto* decision = team.decision(id))
+                changed = std::max(changed, decision->changedRevision);
+        }
     } else if (type == QStringLiteral("team.update")) {
         changed = team.settingsRevision;
-    } else if (type == QStringLiteral("team.delete")) {
+    } else if (type == QStringLiteral("team.delete") ||
+               type == QStringLiteral("team.provider.set")) {
         changed = std::max(team.settingsRevision, team.membersRevision);
     } else if (type == QStringLiteral("team.member.add") ||
                type == QStringLiteral("team.member.remove") ||

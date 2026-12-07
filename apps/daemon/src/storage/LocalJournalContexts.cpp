@@ -1,7 +1,11 @@
 #include "storage/LocalJournal.h"
+#include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
@@ -31,6 +35,19 @@ bool LocalJournal::initializeContexts() {
         setError(query.lastError().text());
         return false;
     }
+    // Additive only: old rows stay NULL rather than inventing a repository from their current cwd.
+    if (!query.exec("PRAGMA table_info(conversation_navigation)")) {
+        setError(query.lastError().text());
+        return false;
+    }
+    bool hasRepository = false;
+    while (query.next())
+        hasRepository = hasRepository || query.value(1).toString() == "repository_path";
+    if (!hasRepository &&
+        !query.exec("ALTER TABLE conversation_navigation ADD COLUMN repository_path TEXT")) {
+        setError(query.lastError().text());
+        return false;
+    }
     return true;
 }
 
@@ -43,11 +60,29 @@ QString LocalJournal::conversationPath(const StoredSession& session) const {
 }
 bool LocalJournal::recordConversationPath(const StoredSession& session) {
     QSqlQuery q(database_);
-    q.prepare("INSERT OR IGNORE INTO conversation_navigation VALUES (?,?,?)");
+    q.prepare("INSERT OR IGNORE INTO conversation_navigation "
+              "(session_id,generation,path,repository_path) VALUES (?,?,?,?)");
     q.addBindValue(session.id);
     q.addBindValue(session.generation);
     q.addBindValue(session.worktreePath);
+    // A null QString is also SQL NULL; normalize known-no-repository to a non-null empty string.
+    q.addBindValue(session.sidebarRepository
+                       ? QVariant(session.sidebarRepository->isEmpty() ? QStringLiteral("")
+                                                                       : *session.sidebarRepository)
+                       : QVariant(QMetaType::fromType<QString>()));
     return q.exec();
+}
+
+std::optional<QString>
+LocalJournal::conversationSidebarRepository(const StoredSession& session) const {
+    QSqlQuery q(database_);
+    q.prepare("SELECT repository_path FROM conversation_navigation WHERE session_id=? AND "
+              "generation=?");
+    q.addBindValue(session.id);
+    q.addBindValue(session.generation);
+    if (!q.exec() || !q.next() || q.value(0).isNull())
+        return std::nullopt;
+    return q.value(0).toString();
 }
 
 bool LocalJournal::rememberWorktree(const QString& path) {
@@ -58,6 +93,29 @@ bool LocalJournal::rememberWorktree(const QString& path) {
     q.addBindValue(path);
     q.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
     return q.exec();
+}
+
+QStringList LocalJournal::worktreePathsAfter(const QString& after, const int limit,
+                                             const bool conversationsOnly) const {
+    QSqlQuery query(database_);
+    if (conversationsOnly) {
+        query.prepare(QStringLiteral("SELECT DISTINCT s.worktree_path FROM sessions s "
+                                     "JOIN worktree_catalog c ON c.path = s.worktree_path "
+                                     "WHERE s.worktree_path > ? ORDER BY s.worktree_path LIMIT ?"));
+    } else {
+        query.prepare(QStringLiteral(
+            "SELECT path FROM worktree_catalog WHERE path > ? ORDER BY path LIMIT ?"));
+    }
+    query.addBindValue(after);
+    query.addBindValue(limit);
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return {};
+    }
+    QStringList paths;
+    while (query.next())
+        paths.append(query.value(0).toString());
+    return paths;
 }
 
 bool LocalJournal::recordWorktreeActivity(const StoredSession& session, const QString& path,
@@ -139,6 +197,147 @@ QJsonArray LocalJournal::sessionContexts(const QString& sessionId, qint64 genera
     return result;
 }
 
+bool LocalJournal::initializeRecordedFileAccess() {
+    QSqlQuery schema(database_);
+    if (!schema.exec("SELECT 1 FROM sqlite_schema WHERE name='recorded_file_access'")) {
+        setError(schema.lastError().text());
+        return false;
+    }
+    const bool initialized = schema.next();
+    schema.finish();
+    if (initialized)
+        return true;
+    if (!database_.transaction()) {
+        setError(database_.lastError().text());
+        return false;
+    }
+    QSqlQuery history(database_);
+    history.setForwardOnly(true);
+    // The schema doubles as the migration marker. The index and the historical rows are
+    // published together, so a failed upgrade retries on the next start.
+    if (!schema.exec(
+            "CREATE TABLE recorded_file_access (session_id TEXT NOT NULL, generation INTEGER "
+            "NOT NULL, path TEXT NOT NULL, cursor INTEGER NOT NULL, "
+            "PRIMARY KEY(session_id,generation,path,cursor), "
+            "FOREIGN KEY(session_id,generation,cursor) REFERENCES "
+            "replay_events(session_id,generation,cursor) ON DELETE CASCADE) WITHOUT ROWID") ||
+        !schema.exec("CREATE INDEX recorded_file_access_event ON "
+                     "recorded_file_access(session_id,generation,cursor)") ||
+        !history.exec(R"sql(
+            WITH forks AS (
+                SELECT session_id, generation, max(cursor) AS cursor FROM replay_events
+                WHERE event_type='session.forked' GROUP BY session_id, generation
+            )
+            SELECT r.session_id, r.generation, r.cursor, r.payload FROM replay_events r
+            JOIN sessions s ON s.id=r.session_id AND s.generation=r.generation
+            LEFT JOIN forks f ON f.session_id=r.session_id AND f.generation=r.generation
+            WHERE r.event_type='item.completed'
+              AND r.cursor > max(s.inherited_resource_cursor, coalesce(f.cursor, 0))
+        )sql")) {
+        setError(schema.lastError().isValid() ? schema.lastError().text()
+                                              : history.lastError().text());
+        database_.rollback();
+        return false;
+    }
+    QString error;
+    while (history.next()) {
+        if (!indexRecordedFileAccess(
+                history.value(0).toString(), history.value(1).toLongLong(),
+                history.value(2).toLongLong(), "item.completed",
+                QJsonDocument::fromJson(history.value(3).toByteArray()).object(), &error, true))
+            break;
+    }
+    if (history.lastError().isValid())
+        error = history.lastError().text();
+    history.finish();
+    if (error.isEmpty() && database_.commit())
+        return true;
+    setError(error.isEmpty() ? database_.lastError().text() : error);
+    database_.rollback();
+    return false;
+}
+
+bool LocalJournal::indexRecordedFileAccess(const QString& sessionId, qint64 generation,
+                                           qint64 cursor, const QString& type,
+                                           const QJsonObject& payload, QString* error,
+                                           bool historical) {
+    if (type != "item.completed")
+        return true;
+    const auto item = payload.value("item").toObject();
+    if (item.value("status") != "completed")
+        return true;
+
+    // Structured tool fields are evidence. Free-form output and assistant text are not.
+    QSet<QString> paths;
+    const auto add = [&](const QString& path) {
+        const auto canonical = historical ? ReadOnlyWorkspaceFiles::recordedFileSelector(path)
+                                          : ReadOnlyWorkspaceFiles::canonicalRecordedFile(path);
+        if (!canonical.isEmpty())
+            paths.insert(canonical);
+    };
+    const auto itemType = item.value("type").toString();
+    if (itemType == "fileChange") {
+        for (const auto& change : item.value("changes").toArray())
+            add(change.toObject().value("path").toString());
+    } else if (itemType == "dynamicToolCall" || itemType == "mcpToolCall") {
+        static const QSet<QString> fileTools{"read", "read_file", "write",     "write_file",
+                                             "edit", "edit_file", "multiedit", "notebookedit"};
+        const auto tool = item.value("tool").toString(item.value("name").toString()).toLower();
+        const auto isError = item.value("result").toObject().value("isError");
+        if (fileTools.contains(tool) && !isError.toBool() && isError.toInt() == 0) {
+            const auto arguments = item.value("arguments").toObject();
+            add(item.value("path").toString());
+            for (const auto* key : {"path", "file_path", "notebook_path"})
+                add(arguments.value(QLatin1String(key)).toString());
+        }
+    } else if (itemType == "commandExecution" && item.value("exitCode") == 0) {
+        const auto actions = item.value("commandActions").toArray();
+        const auto action = actions.size() == 1 ? actions.first().toObject() : QJsonObject{};
+        if (action.value("type") == "read") {
+            const auto path = action.value("path").toString();
+            const auto cwd = item.value("cwd").toString();
+            add(QDir::isAbsolutePath(path) || cwd.isEmpty() ? path : QDir(cwd).filePath(path));
+        }
+    }
+    if (paths.isEmpty())
+        return true;
+
+    QSqlQuery insert(database_);
+    insert.prepare("INSERT INTO recorded_file_access(session_id,generation,path,cursor) "
+                   "VALUES(?,?,?,?)");
+    for (const auto& path : paths) {
+        insert.bindValue(0, sessionId);
+        insert.bindValue(1, generation);
+        insert.bindValue(2, path);
+        insert.bindValue(3, cursor);
+        if (!insert.exec() || insert.numRowsAffected() != 1) {
+            if (error)
+                *error = insert.lastError().isValid()
+                             ? insert.lastError().text()
+                             : QStringLiteral("Recorded file access was not stored.");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool LocalJournal::recordsCompletedFileAccess(const QString& sessionId, qint64 generation,
+                                              const QString& absolutePath) const {
+    QSqlQuery query(database_);
+    query.prepare("SELECT 1 FROM recorded_file_access AS access "
+                  "JOIN sessions AS s ON s.id=access.session_id AND s.generation=access.generation "
+                  "WHERE access.session_id=? AND access.generation=? AND access.path=? "
+                  "AND access.cursor > s.inherited_resource_cursor LIMIT 1");
+    query.addBindValue(sessionId);
+    query.addBindValue(generation);
+    query.addBindValue(absolutePath);
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return query.next();
+}
+
 qint64 LocalJournal::switchSessionWorktree(const StoredSession& previous, const QString& target,
                                            const QString& messageId, const QJsonObject& result,
                                            QString* error) {
@@ -181,6 +380,48 @@ bool LocalJournal::forgetWorktree(const QString& path) {
     QSqlQuery query(database_);
     query.prepare("DELETE FROM worktree_catalog WHERE path = ?");
     query.addBindValue(path);
+    return query.exec();
+}
+
+std::optional<QStringList> LocalJournal::removedWorkspaceRepositories() const {
+    QSqlQuery query(database_);
+    if (!query.exec("SELECT path FROM removed_workspace_repositories ORDER BY path")) {
+        setError(query.lastError().text());
+        return std::nullopt;
+    }
+    QStringList paths;
+    while (query.next())
+        paths.append(query.value(0).toString());
+    if (query.lastError().isValid()) {
+        setError(query.lastError().text());
+        return std::nullopt;
+    }
+    return paths;
+}
+
+bool LocalJournal::forgetWorkspaceRepository(const QString& repository,
+                                             const QStringList& worktrees) {
+    if (!database_.transaction())
+        return false;
+    for (const auto& path : worktrees) {
+        if (forgetWorktree(path))
+            continue;
+        database_.rollback();
+        return false;
+    }
+    QSqlQuery query(database_);
+    query.prepare("INSERT OR IGNORE INTO removed_workspace_repositories(path) VALUES (?)");
+    query.addBindValue(repository);
+    if (query.exec() && database_.commit())
+        return true;
+    database_.rollback();
+    return false;
+}
+
+bool LocalJournal::restoreWorkspaceRepository(const QString& repository) {
+    QSqlQuery query(database_);
+    query.prepare("DELETE FROM removed_workspace_repositories WHERE path = ?");
+    query.addBindValue(repository);
     return query.exec();
 }
 

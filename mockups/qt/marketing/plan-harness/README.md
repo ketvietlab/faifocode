@@ -1,6 +1,6 @@
 # Conversation plan harness — concept mock
 
-The plan belongs to a conversation, not to a project-wide Planning screen. Open **Plan** as a document in the conversation’s existing right content pane. The pane uses the editor’s KetTabBar and KetTabButton: one closable tab per file, diff, Atlas, terminal session or plan, rather than fixed content-type segments. The transcript and composer stay visible on the left; there is no Conversation / Plan switch above the transcript. Conversation 4821 and 4822 have independent in-memory plans; switching conversations preserves progress, evidence, timers and follow-up budgets separately. No global Planning navigation item exists.
+The plan belongs to a conversation, not to a project-wide Planning screen. Open **Plan** as a document in the conversation’s existing right content pane. The pane uses the editor’s FaifoTabBar and FaifoTabButton: one closable tab per file, diff, Atlas, terminal session or plan, rather than fixed content-type segments. The transcript and composer stay visible on the left; there is no Conversation / Plan switch above the transcript. Conversation 4821 and 4822 have independent in-memory plans; switching conversations preserves progress, evidence, timers and follow-up budgets separately. No global Planning navigation item exists.
 
 ## Compact presentation
 

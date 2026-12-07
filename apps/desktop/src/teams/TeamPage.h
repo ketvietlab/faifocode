@@ -8,8 +8,11 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
+#include <QVariantMap>
 #include <QWidget>
 
+#include <array>
 #include <optional>
 
 class QLabel;
@@ -17,9 +20,11 @@ class QScrollArea;
 class QTableWidget;
 class QVBoxLayout;
 
-namespace ket {
+namespace faifo {
+class Button;
+class Choice;
 class Dialog;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -44,6 +49,8 @@ class TeamPage final : public QWidget {
     TeamPage(TeamDirectory* teams, const QString& teamId, const QString& repository,
              QWidget* parent = nullptr);
 
+    ~TeamPage() override;
+
     [[nodiscard]] QString teamId() const { return teamId_; }
     [[nodiscard]] QScrollArea* scrollArea() const { return scroll_; }
     [[nodiscard]] QTableWidget* tasksTable() const { return tasks_; }
@@ -52,7 +59,25 @@ class TeamPage final : public QWidget {
     // Names the goal's mentions and marks the numbers not on this computer.
     void setConversationDirectory(team_goal::ConversationDirectory directory);
     // Opens the task dialog (description, criteria, dependencies, history, Hand over…).
-    ket::Dialog* openTask(const QString& taskId);
+    faifo::Dialog* openTask(const QString& taskId);
+
+    // T-6: the page's sections, in their order. Each is built in a box of its own, and a change
+    // of the team builds again only the sections whose data changed (TeamPageRefresh.cpp).
+    enum class Section {
+        Heading,
+        Banners,
+        Decisions,
+        DecisionTrail,
+        Tasks,
+        DoneWorktrees,
+        Members,
+        Updates
+    };
+    static constexpr int kSections = 8;
+    // How many times a section was built; the tests count rebuilds with it.
+    [[nodiscard]] int sectionBuildsForTesting(Section section) const {
+        return builds_.at(static_cast<int>(section));
+    }
 
   signals:
     void conversationRequested(const QString& sessionId);
@@ -61,6 +86,8 @@ class TeamPage final : public QWidget {
     void addMemberRequested(const QString& teamId);
     // T-23: the banner's "Add a second reviewer".
     void addReviewerRequested(const QString& teamId);
+    // T-3: Change provider…, for the whole team or the members left checked.
+    void changeProviderRequested(const QString& teamId);
     void newTeamRequested(const QString& repository);
     void deleteRequested(const QString& teamId);
     void removeMemberRequested(const QString& teamId, const QString& sessionId);
@@ -71,7 +98,15 @@ class TeamPage final : public QWidget {
     void hideEvent(QHideEvent* event) override;
 
   private:
+    // Builds the whole page: the first time, and when the theme, the zoom, the width or what
+    // the page holds beside the team (storage, drafts) changes.
     void rebuild();
+    // The team changed: once per turn of the event loop, the sections whose data changed.
+    void followTeam();
+    void rebuildSections(const QList<Section>& sections);
+    void buildSection(Section section, const QJsonObject& team, int at);
+    // What a section shows of the team; a section is built again only when this changes.
+    [[nodiscard]] static QJsonValue sectionInput(Section section, const QJsonObject& team);
     void readUpdates();
     // ADR 0115: the page of Updates before the oldest one shown.
     void readOlderUpdates();
@@ -90,9 +125,16 @@ class TeamPage final : public QWidget {
     void buildHeading(const QJsonObject& team);
     void buildBanners(const QJsonObject& team);
     void buildDecisions(const QJsonObject& team);
-    // T-55 (TeamDecisionOther.cpp): a decision's last choice, "Other…", and the field it opens.
-    [[nodiscard]] QWidget* decisionOther(QWidget* card, const QString& id, const QString& what,
-                                         bool sentences);
+    void buildDecisionTrail(const QJsonObject& team);
+    void stageDecisionAnswer(const QString& id, const QString& answer, bool debounce = false);
+    void flushDecisionAnswers();
+    [[nodiscard]] QVariantMap decisionAnswers() const;
+    void refreshDecisionSubmit();
+    [[nodiscard]] QString decisionSettingsKey() const;
+    [[nodiscard]] QJsonArray stagedDecisionAnswers() const;
+    // A decision's last choice, "Other…", and the field it opens.
+    [[nodiscard]] faifo::Choice* decisionOther(QWidget* card, const QString& id,
+                                               const QString& what);
     [[nodiscard]] QWidget* decisionDraft(QWidget* card, const QString& id, const QString& what);
     void buildTasks(const QJsonObject& team);
     void buildMembers(const QJsonObject& team);
@@ -103,6 +145,12 @@ class TeamPage final : public QWidget {
     [[nodiscard]] static QString doneTasks(const QJsonObject& team);
     void buildDiskBanner();
     void buildDoneWorktrees(const QJsonObject& team);
+    // T-23 (TeamPageCleanup.cpp): the daemon's background cleanup of done worktrees. Its state
+    // is the daemon's, read with the storage, so it is there when the page is opened again.
+    [[nodiscard]] bool cleanupRuns() const;
+    [[nodiscard]] bool hasCleanupSummary() const;
+    void buildCleanupSummary();
+    void lockRemoval(faifo::Button* remove, const QString& taskId, const QString& removal);
     void buildRemovalSummary();
     void forgetStaleRemoval();
     void buildUpdates();
@@ -134,6 +182,13 @@ class TeamPage final : public QWidget {
     bool olderPending_{false};
     // The team the content was built from; empty for the page without a team.
     QJsonObject shown_;
+    // The sections' boxes, null on the page without a team, and what each was built from.
+    std::array<QWidget*, kSections> sections_{};
+    std::array<QJsonValue, kSections> inputs_;
+    std::array<int, kSections> builds_{};
+    bool followPending_{false};
+    // The team as it was when the Updates were last read: team.get only after it changes.
+    QJsonObject readFor_;
     QScrollArea* scroll_;
     QWidget* content_{nullptr};
     // The column of sections, centred in content_.
@@ -154,6 +209,11 @@ class TeamPage final : public QWidget {
         int position{-1};
     };
     QHash<QString, DecisionDraft> decisionDrafts_;
+    QStringList openDecisionIds_;
+    QVariantMap pendingDecisionAnswers_;
+    QTimer* decisionSaveTimer_;
+    QString decisionRejections_;
+    QPointer<faifo::Button> decisionSubmit_;
     // A rebuild waits while a written answer is mid-composition in an input method.
     bool rebuildDeferred_{false};
     [[nodiscard]] bool composingDraft() const;
@@ -168,6 +228,8 @@ class TeamPage final : public QWidget {
     // team.storage.get's last answer; empty when the daemon has none.
     QJsonObject storage_;
     bool storagePending_{false};
+    // An event said the storage moved while an answer was on its way: read it again after.
+    bool storageStale_{false};
     // T-62: "Remove all…" is running, and what its last run did (kept until the next one).
     bool removingAll_{false};
     std::optional<team_storage::Outcome> removalOutcome_;

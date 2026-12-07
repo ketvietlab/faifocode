@@ -13,7 +13,7 @@ ColorScheme newScheme(const QString& path, const QByteArray& bytes, const QStrin
 void setKind(ColorScheme& scheme, bool dark);
 bool parseEditor(const QByteArray& bytes, const QString& path, JetBrainsImportedScheme& output);
 struct Source {
-    const ket::theme::io::IncludeResolver& resolver;
+    const faifo::theme::io::IncludeResolver& resolver;
     quint64 bytesRead = 0;
     bool read(const QString& path, QByteArray& data, ImportReport& report);
 };

@@ -1,4 +1,5 @@
-#include "KetDialog.h"
+#include "FaifoDialog.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -44,7 +45,7 @@ class WorktreePickerTest : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(first);
         window.show();
-        window.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         QVERIFY(agent);
         const auto before = agent->activePath();
@@ -78,7 +79,7 @@ class WorktreePickerTest : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(a);
         window.show();
-        window.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         auto* manager = window.findChild<ketplus::AgentSessionManager*>();
         auto* server = manager->findChild<ketplus::CodexAppServer*>();
@@ -104,13 +105,14 @@ class WorktreePickerTest : public QObject {
                  b);
         QTRY_VERIFY(window.findChild<QAbstractButton*>("productRepositoryGroupButton"));
         const auto groups = window.findChildren<QAbstractButton*>("productRepositoryGroupButton");
-        QCOMPARE(groups.first()->toolTip(), QFileInfo(b).canonicalFilePath());
+        // T-92: execution moves the header and Files, not the conversation's owning group.
+        QCOMPARE(groups.first()->toolTip(), QFileInfo(a).canonicalFilePath());
         emit server->executionContextChanged("same-conversation", "old", a, 1);
         QCOMPARE(agent->executionPath(), b);
         manager->activate(anchor, false);
         QCOMPARE(agent->executionPath(), b);
         QVERIFY(manager->isRunning(anchor));
-        // A removed linked tree keeps the conversation in the target repository group.
+        // A removed execution tree still leaves the conversation in its owning group.
         QCOMPARE(QProcess::execute("git", {"-C", b, "-c", "user.name=Fixture", "-c",
                                            "user.email=fixture@example.invalid", "-c",
                                            "commit.gpgsign=false", "commit", "--allow-empty", "-qm",
@@ -122,13 +124,14 @@ class WorktreePickerTest : public QObject {
                                              QFileInfo(linked).canonicalFilePath(), 3);
         QCOMPARE(QProcess::execute("git", {"-C", b, "worktree", "remove", linked}), 0);
         manager->activate(anchor, false);
-        QTest::qWait(50);
-        bool targetActive = false;
-        for (auto* group : window.findChildren<QAbstractButton*>("productRepositoryGroupButton")) {
-            if (group->toolTip() == QFileInfo(b).canonicalFilePath())
-                targetActive = group->property("activeRepository").toBool();
-        }
-        QVERIFY(targetActive);
+        const auto owningGroupIsActive = [&] {
+            for (auto* group :
+                 window.findChildren<QAbstractButton*>("productRepositoryGroupButton"))
+                if (group->toolTip() == QFileInfo(a).canonicalFilePath())
+                    return group->property("activeRepository").toBool();
+            return false;
+        };
+        QTRY_VERIFY(owningGroupIsActive());
     }
 
     void transcriptFilesSwitchCheckoutInSameWindow() {
@@ -159,7 +162,7 @@ class WorktreePickerTest : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(first);
         window.show();
-        window.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         auto* service = window.findChild<ketplus::GitService*>();
         QVERIFY(agent && service);
@@ -169,6 +172,11 @@ class WorktreePickerTest : public QObject {
         QSignalSpy routedDiff(&window, &ketplus::MainWindow::repositoryFileDiffRequested);
         QSignalSpy diffReady(service, &ketplus::GitService::diffReady);
         agent->fileDiffRequested(filePath);
+        QVERIFY(diffReady.isEmpty());
+        QCOMPARE(window.findChild<ketplus::ExplorerPanel*>()->rootPath(),
+                 QFileInfo(first).canonicalFilePath());
+        agent->setExecutionBranch({}, second);
+        agent->fileDiffRequested(QStringLiteral("example.txt"));
         QTRY_VERIFY(!diffReady.isEmpty());
         QVERIFY2(diffReady.last().last().toString().isEmpty(),
                  qPrintable(diffReady.last().last().toString()));
@@ -211,9 +219,9 @@ class WorktreePickerTest : public QObject {
                      {});
             },
             [&](const QString& path) { selected = path; }, "/repo/tree-0");
-        auto* dialog = parent.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = parent.findChild<faifo::Dialog*>("executionWorktreeDialog");
         QVERIFY(dialog);
-        // The card pads its body, as the mock's KetDialog does.
+        // The card pads its body, as the mock's FaifoDialog does.
         QCOMPARE(dialog->body()->layout()->contentsMargins(), QMargins());
         auto* list = dialog->findChild<QListWidget*>("executionWorktreeList");
         QVERIFY(!list->isEnabled());

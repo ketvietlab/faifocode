@@ -1,6 +1,7 @@
 #include "service/DaemonService.h"
 #include "DaemonCredentialFile.h"
 #include "DaemonPaths.h"
+#include "OwnerOnlyAccess.h"
 #include "providers/ClaudeAccountUsage.h"
 #include "providers/ClaudeCredentials.h"
 
@@ -10,6 +11,8 @@
 #include "providers/CodexAdapter.h"
 #include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
+#include "runner/entry/RemoteJobEntry.h"
+#include "runner/remote/RemoteJobsService.h"
 #include "runtime/SessionHost.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
@@ -116,9 +119,16 @@ DaemonService::~DaemonService() {
     if (cursor_) {
         cursor_->stop();
     }
+    if (copilot_) {
+        copilot_->stop();
+    }
     ipc_.reset();
+    if (host_)
+        host_->setRemoteJobs(nullptr);
+    remoteJobs_.reset();
     cloud_.reset();
     host_.reset();
+    copilot_.reset();
     cursor_.reset();
     claude_.reset();
     adapter_.reset();
@@ -141,6 +151,15 @@ bool DaemonService::start() {
         return false;
     }
 #endif
+#if defined(Q_OS_WIN)
+    // Mode bits do not exist here: replace the directory's access list with the current user
+    // alone and make everything created below inherit it (journal, WAL/SHM, token, media).
+    if (!remote::restrictToCurrentUser(stateInfo.absolutePath(), true, &error_) ||
+        !remote::restrictToCurrentUser(tokenInfo.absolutePath(), true, &error_)) {
+        error_ = QStringLiteral("Unable to restrict the daemon state directory to its owner.");
+        return false;
+    }
+#endif
 #if defined(Q_OS_MACOS)
     // Before anything is created here, so new files inherit no entries. A linked directory is
     // handled at its target, which is where new files take their entries from.
@@ -155,7 +174,7 @@ bool DaemonService::start() {
     // closing.
     journalLock_ = std::make_unique<QLockFile>(configuration_.statePath + QStringLiteral(".lock"));
     if (!journalLock_->tryLock(5'000)) {
-        error_ = QStringLiteral("Another KetPlus Daemon uses this journal.");
+        error_ = QStringLiteral("Another FaifoCode Daemon uses this journal.");
         journalLock_.reset();
         return false;
     }
@@ -235,6 +254,11 @@ bool DaemonService::start() {
     }
     // ADR 0027: agents reach this endpoint through `ketplus_daemon --mcp-agents`.
     host_->setAgentEndpoint(ipc_->fullServerName(), QCoreApplication::applicationFilePath());
+    // Remote jobs resume and take runner messages before the Relay socket first opens.
+    remoteJobs_ = std::make_unique<runner::remote::RemoteJobsService>(
+        journal_->backgroundTasks(), *cloud_, stateInfo.absolutePath());
+    remoteJobs_->start();
+    host_->setRemoteJobs(&remoteJobs_->entry());
     cloud_->start();
     spaceTimer_ = new QTimer(this);
     spaceTimer_->setInterval(reclaimIntervalMs);

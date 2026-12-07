@@ -9,6 +9,7 @@
 
 class QLabel;
 class QTableView;
+class QScrollBar;
 class QAbstractButton;
 
 namespace ketplus {
@@ -36,8 +37,12 @@ class GitDiffView final : public QWidget {
     void openFileRequested(const QString& path);
     void refreshRequested(const QString& path, ketplus::GitDiffMode mode);
 
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
   private:
     void updateHeader();
+    void updateCodeColumnWidth();
     MarkdownModeController* markdownModes_{nullptr};
     GitRevisionContent* revisionContent_{nullptr};
     QString revisionText_;
@@ -55,6 +60,8 @@ class GitDiffView final : public QWidget {
     QLabel* statsLabel_{nullptr};
     QAbstractButton* openButton_{nullptr};
     QAbstractButton* contextButton_{nullptr};
+    // Scrolls the code column sideways; the line numbers stay put.
+    QScrollBar* codeScroll_{nullptr};
     QString filePath_;
     QString rawDiff_;
     ThemePalette palette_;

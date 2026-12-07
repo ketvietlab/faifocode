@@ -99,7 +99,8 @@ QString definitionExpression(const QString& symbol, const QString& syntaxName) {
     return QStringLiteral(
                // `keyword Name`, a typed declaration such as `int Name(`, or `Name = function`
                "(?:\\b(?:%1)\\s+[\\w:<>,\\*&\\[\\]\\s]*?\\b%2\\b)"
-               "|(?:^\\s*[\\w:<>,\\*&\\[\\]]+[\\*&\\s]+%2\\s*\\()"
+               "|(?:^\\s*(?!(?:return|co_return|co_yield|throw|new)\\b)"
+               "[\\w:<>,\\*&\\[\\]]+[\\*&\\s]+%2\\s*\\()"
                "|(?:\\b%2\\s*(?:=|:=)\\s*(?:async\\s+)?(?:function\\b|\\(|\\[|new\\b))"
                "|(?:^\\s*(?:def|fn|func|function|sub)\\s+%2\\b)")
         .arg(keywords, name);
@@ -145,12 +146,12 @@ QStringList fileReferenceCandidates(const QString& token) {
         }
     }
     static const QStringList suffixes{
-        QStringLiteral(".ts"),   QStringLiteral(".tsx"),  QStringLiteral(".js"),
-        QStringLiteral(".jsx"),  QStringLiteral(".mjs"),  QStringLiteral(".cjs"),
+        QStringLiteral(".ts"),    QStringLiteral(".tsx"), QStringLiteral(".js"),
+        QStringLiteral(".jsx"),   QStringLiteral(".mjs"), QStringLiteral(".cjs"),
         QStringLiteral(".astro"), QStringLiteral(".vue"), QStringLiteral(".svelte"),
-        QStringLiteral(".json"), QStringLiteral(".css"),  QStringLiteral(".scss"),
-        QStringLiteral(".py"),   QStringLiteral(".rb"),   QStringLiteral(".go"),
-        QStringLiteral(".rs"),   QStringLiteral(".h"),    QStringLiteral(".hpp")};
+        QStringLiteral(".json"),  QStringLiteral(".css"), QStringLiteral(".scss"),
+        QStringLiteral(".py"),    QStringLiteral(".rb"),  QStringLiteral(".go"),
+        QStringLiteral(".rs"),    QStringLiteral(".h"),   QStringLiteral(".hpp")};
     for (const QString& suffix : suffixes) {
         candidates.append(token + suffix);
     }

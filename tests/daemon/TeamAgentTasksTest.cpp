@@ -43,16 +43,14 @@ class TeamAgentTasksTest final : public QObject {
                     {{"repository", repository},
                      {"name", "Shop"},
                      {"integration_branch", "integration"},
-                     {"plan",
-                      QJsonObject{
-                          {"leader", QJsonObject{{"provider", "claude"}}},
-                          {"developers",
-                           QJsonObject{
-                               {"count", 2},
-                               {"provider", "codex"},
-                               {"members", QJsonArray{QJsonObject{{"paths", QJsonArray{"web"}}},
-                                                      QJsonObject{{"paths", QJsonArray{"api"}}}}}}},
-                          {"reviewer", QJsonObject{{"provider", "claude"}}}}}}),
+                     {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                                          {"developers",
+                                           QJsonObject{{"count", 2},
+                                                       {"provider", "codex"},
+                                                       {"members",
+                                                        QJsonArray{QJsonObject{{"lane", "Web"}},
+                                                                   QJsonObject{{"lane", "Api"}}}}}},
+                                          {"reviewer", QJsonObject{{"provider", "claude"}}}}}}),
             "desktop-test");
         const QJsonArray members = created.value("team").toObject().value("members").toArray();
         if (members.size() != 4)
@@ -138,7 +136,20 @@ class TeamAgentTasksTest final : public QObject {
         const QJsonObject closed = fixture.agents(
             team.leader, "agents.team_task_close",
             {{"task_id", "T-40"}, {"evidence", "abc1234def"}, {"note", "Not needed"}});
-        QVERIFY2(closed.value("ok").toBool(), qPrintable(text(closed)));
+        QCOMPARE(closed.value("error_code").toString(), QStringLiteral("review_required"));
+        const QString teamId = fixture.agents(team.leader, "agents.team_get")
+                                   .value("team")
+                                   .toObject()
+                                   .value("id")
+                                   .toString();
+        const auto userClosed = fixture.host->handleCommand(
+            request("team.task.move", {{"team_id", teamId},
+                                       {"task_id", "T-40"},
+                                       {"state", "done"},
+                                       {"user_override", true},
+                                       {"note", "User intentionally retires this task"}}),
+            "desktop-test");
+        QVERIFY2(userClosed.value("ok").toBool(), qPrintable(text(userClosed)));
         const QJsonArray open = fixture.agents(team.leader, "agents.team_tasks", {{"open", true}})
                                     .value("tasks")
                                     .toArray();

@@ -1,16 +1,17 @@
 // The page's sections that are lists of rows: what waits for the user, the members, the updates.
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetIcon.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoIcon.h"
+#include "FaifoTokens.h"
+#include "agent/ProviderDisplay.h"
 #include "teams/TeamCommands.h"
+#include "teams/TeamDecisionView.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
 
-#include <QDateTime>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QSet>
@@ -24,26 +25,16 @@ namespace {
 using team_page::px;
 using team_page::Text;
 
-// Past this a choice is a sentence, not a button's label (mockups/qt, Teams).
-constexpr int kButtonChoiceLength = 28;
 constexpr int kUpdateLines = 3;
-
-// Today's time alone; an earlier day with its date.
-QString when(const QString& iso) {
-    const QDateTime at = QDateTime::fromString(iso, Qt::ISODateWithMs).toLocalTime();
-    return at.toString(at.date() == QDate::currentDate() ? QStringLiteral("HH:mm")
-                                                         : QStringLiteral("d MMM, HH:mm"));
+faifo::BadgeTone roleTone(const QString& role) {
+    return role == QStringLiteral("leader")     ? faifo::BadgeTone::Accent
+           : role == QStringLiteral("reviewer") ? faifo::BadgeTone::Info
+                                                : faifo::BadgeTone::Neutral;
 }
 
-ket::BadgeTone roleTone(const QString& role) {
-    return role == QStringLiteral("leader")     ? ket::BadgeTone::Accent
-           : role == QStringLiteral("reviewer") ? ket::BadgeTone::Info
-                                                : ket::BadgeTone::Neutral;
-}
-
-ket::Icon* glyph(const QString& name, const QStringView tone, QWidget* parent) {
-    auto* icon = new ket::Icon(name, 14, parent);
-    icon->setColor(ket::Tokens::color(tone, ket::Appearance::instance().theme()));
+faifo::Icon* glyph(const QString& name, const QStringView tone, QWidget* parent) {
+    auto* icon = new faifo::Icon(name, 14, parent);
+    icon->setColor(faifo::Tokens::color(tone, faifo::Appearance::instance().theme()));
     return icon;
 }
 
@@ -59,131 +50,6 @@ QVBoxLayout* pair(QWidget* first, QWidget* second) {
 }
 
 } // namespace
-
-void TeamPage::buildDecisions(const QJsonObject& team) {
-    QList<QJsonObject> open;
-    for (const auto& value : team.value(QStringLiteral("decisions")).toArray())
-        if (value.toObject().value(QStringLiteral("state")).toString() == QStringLiteral("open"))
-            open.append(value.toObject());
-    // A written answer is kept only while its decision is open.
-    for (auto it = decisionDrafts_.begin(); it != decisionDrafts_.end();)
-        it = std::any_of(open.cbegin(), open.cend(),
-                         [&](const QJsonObject& decision) {
-                             return decision.value(QStringLiteral("id")).toString() == it.key();
-                         })
-                 ? std::next(it)
-                 : decisionDrafts_.erase(it);
-    // Absent when nothing waits.
-    if (open.isEmpty())
-        return;
-    addSection(tr("Waiting for you"),
-               open.size() == 1 ? tr("1 decision") : tr("%1 decisions").arg(open.size()),
-               "teamWaitingHeading");
-    for (const QJsonObject& decision : std::as_const(open)) {
-        const QString id = decision.value(QStringLiteral("id")).toString();
-        const QString question = decision.value(QStringLiteral("question")).toString();
-        auto* card = new team_page::Panel(column_, true);
-        card->setObjectName(QStringLiteral("teamDecision_") + id);
-        card->setAccessibleName(question);
-        auto* column = new QVBoxLayout(card);
-        column->setContentsMargins(px(18), px(16), px(18), px(16));
-        column->setSpacing(px(6));
-        auto* asked = new Text(question, card);
-        asked->setObjectName(QStringLiteral("teamDecisionQuestion"));
-        asked->setType(15, QFont::Medium);
-        column->addWidget(asked);
-        if (const QString context = decision.value(QStringLiteral("context")).toString();
-            !context.isEmpty()) {
-            auto* detail = new Text(context, card);
-            detail->setObjectName(QStringLiteral("teamDecisionContext"));
-            detail->setTone(QStringLiteral("text-secondary"));
-            column->addWidget(detail);
-        }
-        column->addSpacing(px(4));
-
-        QStringList ordered;
-        for (const auto& value : decision.value(QStringLiteral("choices")).toArray())
-            ordered.append(value.toString());
-        const QString recommended = decision.value(QStringLiteral("recommended")).toString();
-        if (ordered.removeAll(recommended) > 0)
-            ordered.prepend(recommended);
-        auto* error = new Text({}, card);
-        error->setObjectName(QStringLiteral("teamDecisionError"));
-        error->setTone(QStringLiteral("danger"));
-        error->setVisible(false);
-        // One answer per decision: the choice taken looks pressed and every choice waits for
-        // the daemon, through a rebuild too (TeamCommands).
-        const QString what = QStringLiteral("decision/") + id;
-        teams_->commands()->bindStatus(error, commandKey(what));
-        const auto answers = [this, id, what](QAbstractButton* button, const QString& choice) {
-            button->setObjectName(QStringLiteral("teamDecisionChoice"));
-            button->setProperty("choice", choice);
-            teams_->commands()->bind(button, commandKey(what), choice);
-            connect(button, &QAbstractButton::clicked, this, [this, id, what, choice] {
-                send(what, choice, QStringLiteral("team.decision.answer"),
-                     {{QStringLiteral("decision_id"), id}, {QStringLiteral("choice"), choice}});
-            });
-        };
-        // A choice written as a sentence is a row of its own; short choices are buttons.
-        const bool sentences =
-            std::any_of(ordered.cbegin(), ordered.cend(),
-                        [](const QString& choice) { return choice.size() > kButtonChoiceLength; });
-        auto* actions = new QWidget(card);
-        auto* flow = new team_page::Flow(actions, px(8), px(8));
-        for (const QString& choice : std::as_const(ordered)) {
-            const bool best = choice == recommended;
-            if (sentences) {
-                auto* row = new team_page::ChoiceRow(choice, best, card);
-                answers(row, choice);
-                column->addWidget(row);
-                continue;
-            }
-            auto* button = new team_page::ChoiceButton(
-                best ? tr("%1 (recommended)").arg(choice) : choice,
-                best ? ket::ButtonVariant::Primary : ket::ButtonVariant::Secondary, actions);
-            answers(button, choice);
-            flow->addWidget(button);
-        }
-        // T-55: the last choice is the user's own words, written on the card.
-        const bool writing = decisionDrafts_.contains(id);
-        if (!writing) {
-            QWidget* other = decisionOther(sentences ? static_cast<QWidget*>(card) : actions, id,
-                                           what, sentences);
-            if (sentences)
-                column->addWidget(other);
-            else
-                flow->addWidget(other);
-        }
-
-        // Beside the choices: who asked, when, and what the answer unblocks.
-        const QString raisedBy = decision.value(QStringLiteral("raised_by")).toString();
-        QStringList about{
-            id, raisedBy == QStringLiteral("daemon") ? tr("ketPlus") : memberName(team, raisedBy),
-            when(decision.value(QStringLiteral("raised_at")).toString())};
-        if (const QString task = decision.value(QStringLiteral("task_id")).toString();
-            !task.isEmpty())
-            about.append(tr("blocks %1").arg(task));
-        auto* meta = new Text(about.join(QStringLiteral(" · ")), card, Text::Fit::Elide);
-        meta->setObjectName(QStringLiteral("teamDecisionAbout"));
-        meta->setTone(QStringLiteral("text-muted"));
-        meta->setType(12);
-        auto* foot = new QHBoxLayout;
-        foot->setContentsMargins(0, sentences ? px(2) : 0, 0, 0);
-        foot->setSpacing(px(12));
-        foot->addWidget(actions, 1);
-        if (roomy_) {
-            foot->addWidget(meta, 0, Qt::AlignVCenter);
-            column->addLayout(foot);
-        } else {
-            column->addLayout(foot);
-            column->addWidget(meta);
-        }
-        if (writing)
-            column->addWidget(decisionDraft(card, id, what));
-        column->addWidget(error);
-        layout_->addWidget(card);
-    }
-}
 
 void TeamPage::buildMembers(const QJsonObject& team) {
     const int developers = TeamDirectory::count(team, QStringLiteral("developer"));
@@ -217,7 +83,7 @@ void TeamPage::buildMembers(const QJsonObject& team) {
             new Text(member.value(QStringLiteral("name")).toString(), row, Text::Fit::Elide);
         name->setObjectName(QStringLiteral("teamMemberName"));
         name->setType(14, QFont::Medium);
-        auto* badge = new ket::Badge(team_roles::label(role), roleTone(role), row);
+        auto* badge = new faifo::Badge(team_roles::label(role), roleTone(role), row);
         badge->setObjectName(QStringLiteral("teamMemberRole"));
         auto* titled = new QHBoxLayout;
         titled->setSpacing(px(8));
@@ -234,8 +100,16 @@ void TeamPage::buildMembers(const QJsonObject& team) {
             reference->setType(12, QFont::Medium, true);
             identity->addWidget(reference);
         }
-        auto* provider =
-            new Text(member.value(QStringLiteral("provider")).toString(), row, Text::Fit::Elide);
+        // T-3: the provider's short name, and the one a pending switch moves it to.
+        QString runs = provider_display::name(member.value(QStringLiteral("provider")).toString());
+        if (const QString next = member.value(QStringLiteral("pending_switch"))
+                                     .toObject()
+                                     .value(QStringLiteral("provider"))
+                                     .toString();
+            !next.isEmpty())
+            runs = tr("%1 → %2 at its next turn").arg(runs, provider_display::name(next));
+        auto* provider = new Text(runs, row, Text::Fit::Elide);
+        provider->setObjectName(QStringLiteral("teamMemberProvider"));
         provider->setTone(QStringLiteral("text-muted"));
         provider->setType(12);
         identity->addWidget(provider, 1);
@@ -256,7 +130,7 @@ void TeamPage::buildMembers(const QJsonObject& team) {
             line->addWidget(holder);
         }
 
-        // What it holds: a developer's lane and its paths, or what the role does.
+        // What it holds: a developer's lane, or what the role does.
         const bool developer = role == QStringLiteral("developer");
         const QString lane = member.value(QStringLiteral("lane")).toString();
         auto* holds =
@@ -267,33 +141,9 @@ void TeamPage::buildMembers(const QJsonObject& team) {
         holds->setObjectName(QStringLiteral("teamMemberLane"));
         holds->setTone(developer && !lane.isEmpty() ? QStringLiteral("text-main")
                                                     : QStringLiteral("text-secondary"));
-        QStringList paths;
-        for (const auto& path : member.value(QStringLiteral("paths")).toArray())
-            paths.append(path.toString());
-        Text* where = nullptr;
-        if (developer && !paths.isEmpty()) {
-            where =
-                new Text(paths.size() == 1
-                             ? paths.first()
-                             : QStringLiteral("%1  +%2").arg(paths.first()).arg(paths.size() - 1),
-                         row, Text::Fit::ElideMiddle);
-            where->setObjectName(QStringLiteral("teamMemberPaths"));
-            where->setTone(QStringLiteral("text-muted"));
-            where->setType(12, QFont::Medium, true);
-            // T-38: the paths any lane may change go with each lane.
-            QStringList shared;
-            for (const auto& path : team.value(QStringLiteral("shared_paths")).toArray())
-                shared.append(path.toString());
-            where->setToolTip(shared.isEmpty() ? paths.join(QLatin1Char('\n'))
-                                               : tr("%1\nAny lane: %2")
-                                                     .arg(paths.join(QLatin1Char('\n')),
-                                                          shared.join(QStringLiteral(", "))));
-        }
-        line->addLayout(pair(holds, where), compact_ ? 0 : 6);
+        line->addLayout(pair(holds, nullptr), compact_ ? 0 : 6);
         // The narrowest page keeps who and the actions; the lane stays one hover away.
         holds->setVisible(!compact_);
-        if (where)
-            where->setVisible(!compact_);
         if (compact_)
             row->setToolTip(holds->text());
 
@@ -349,7 +199,7 @@ void TeamPage::buildMembers(const QJsonObject& team) {
         row->setAccessibleName(QStringLiteral("%1, %2, %3")
                                    .arg(memberName(team, session), team_roles::label(role), doing));
 
-        auto* open = new ket::Button(tr("Open"), ket::ButtonVariant::Ghost, row);
+        auto* open = new faifo::Button(tr("Open"), faifo::ButtonVariant::Ghost, row);
         open->setObjectName(QStringLiteral("teamMemberOpen"));
         open->setAccessibleName(tr("Open %1").arg(memberName(team, session)));
         connect(open, &QAbstractButton::clicked, this,
@@ -357,7 +207,7 @@ void TeamPage::buildMembers(const QJsonObject& team) {
         line->addWidget(open);
         // A developer leaves a team, and one of two reviewers (T-23); the others keep the
         // column so Open stays aligned.
-        auto* remove = new ket::Button(tr("Remove…"), ket::ButtonVariant::GhostDanger, row);
+        auto* remove = new faifo::Button(tr("Remove…"), faifo::ButtonVariant::GhostDanger, row);
         if (developer || (role == QStringLiteral("reviewer") && reviewers > 1)) {
             remove->setObjectName(QStringLiteral("teamMemberRemove"));
             remove->setAccessibleName(tr("Remove %1…").arg(memberName(team, session)));
@@ -412,7 +262,10 @@ void TeamPage::buildUpdates() {
     for (qsizetype index = 0; index < updates.size(); ++index) {
         const QJsonObject& update = updates.at(index);
         const QString kind = update.value(QStringLiteral("kind")).toString();
-        const bool warning = kind == QStringLiteral("outside_lane");
+        // T-10 removed the lane check; an Update it wrote before still shows as a warning.
+        const bool warning = kind == QStringLiteral("outside_lane") ||
+                             kind == QStringLiteral("review_interrupted") ||
+                             kind == QStringLiteral("review_tampered");
         auto* row = new team_page::Row(panel, index > 0);
         row->setObjectName(QStringLiteral("teamUpdateRow"));
         auto* line = new QHBoxLayout(row);
@@ -427,21 +280,18 @@ void TeamPage::buildUpdates() {
                               warning ? u"warning" : u"text-secondary", row),
                         0, Qt::AlignTop);
         // A report is a paragraph: three lines, and the rest on request.
-        auto* text = new Text(update.value(QStringLiteral("text")).toString(), row);
+        auto* text = new Text(TeamDecisionView::eventText(update), row);
         text->setObjectName(QStringLiteral("teamUpdate"));
-        const QString actor = update.value(QStringLiteral("actor")).toString();
-        QStringList from{actor == QStringLiteral("daemon") ? tr("ketPlus")
-                         : actor == QStringLiteral("user") ? tr("You")
-                                                           : memberName(team, actor)};
+        QStringList from{TeamDecisionView::actorName(team, update.value("actor"))};
         if (const QString task = update.value(QStringLiteral("task_id")).toString();
             !task.isEmpty())
             from.append(task);
         auto* detail = new Text(from.join(QStringLiteral(" · ")), row, Text::Fit::Elide);
         detail->setTone(QStringLiteral("text-muted"));
         detail->setType(12);
-        auto* more = new ket::Button(tr("Show more"), ket::ButtonVariant::Ghost, row);
+        auto* more = new faifo::Button(tr("Show more"), faifo::ButtonVariant::Ghost, row);
         more->setObjectName(QStringLiteral("teamUpdateMore"));
-        more->setControlSize(ket::ControlSize::Small);
+        more->setControlSize(faifo::ControlSize::Small);
         more->setVisible(false);
         connect(text, &Text::truncatedChanged, more, [more, text](const bool cut) {
             // Stays while expanded, to fold the text again.
@@ -465,8 +315,8 @@ void TeamPage::buildUpdates() {
         body->addWidget(text);
         body->addLayout(under);
         line->addLayout(body, 1);
-        auto* at =
-            new Text(when(update.value(QStringLiteral("at")).toString()), row, Text::Fit::Elide);
+        auto* at = new Text(team_page::shortDateTime(update.value(QStringLiteral("at")).toString()),
+                            row, Text::Fit::Elide);
         at->setTone(QStringLiteral("text-muted"));
         at->setType(12);
         line->addWidget(at, 0, Qt::AlignTop);
@@ -474,9 +324,9 @@ void TeamPage::buildUpdates() {
     }
     // ADR 0115: older Updates come a page at a time.
     if (olderUpdates_.isEmpty() ? newestHaveMore_ : olderHaveMore_) {
-        auto* older = new ket::Button(tr("Show older"), ket::ButtonVariant::Ghost, panel);
+        auto* older = new faifo::Button(tr("Show older"), faifo::ButtonVariant::Ghost, panel);
         older->setObjectName(QStringLiteral("teamUpdatesOlder"));
-        older->setControlSize(ket::ControlSize::Small);
+        older->setControlSize(faifo::ControlSize::Small);
         auto* line = new QHBoxLayout;
         line->setContentsMargins(px(18), px(8), px(18), px(10));
         line->addWidget(older);

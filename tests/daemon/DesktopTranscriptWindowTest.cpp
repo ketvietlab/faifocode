@@ -480,7 +480,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         const auto providerLog = env.directory.filePath("provider.log");
-        const auto executable = env.directory.filePath("fake-codex");
+        const auto executable = env.directory.filePath(fixtureName("fake-codex"));
         QVERIFY(writeFakeCodex(executable, providerLog));
         DaemonService service({env.directory.filePath("journal.sqlite3"),
                                env.directory.filePath("local.token"),
@@ -1602,7 +1602,13 @@ class DesktopTranscriptWindowTest final : public QObject {
     // A live turn completing rebuilds the projection under the reader's window. The
     // older page is then refused as snapshot_changed and paging must continue against
     // the new head and revision, which the daemon fences exactly as the journal does.
+    void olderPagingRefencesAfterLiveProjectionChange_data() {
+        QTest::addColumn<bool>("stallHead");
+        QTest::newRow("new snapshot") << false;
+        QTest::newRow("head request times out and can be retried") << true;
+    }
     void olderPagingRefencesAfterLiveProjectionChange() {
+        QFETCH(bool, stallHead);
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
@@ -1629,6 +1635,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         qint64 head = 300;
         qint64 revision = 1;
         QList<QJsonObject> windowRequests;
+        QJsonObject lateReply;
         FakeDaemon daemon(
             env.directory.filePath("daemon.sock"),
             [&](const QString& type, const QJsonObject& envelope) -> QJsonObject {
@@ -1658,17 +1665,25 @@ class DesktopTranscriptWindowTest final : public QObject {
                             {"error_message", "Transcript compaction changed this snapshot."}};
                 const int end = before > 0 ? int((before - 1) / 2) : 150;
                 const int first = before > 0 ? std::max(0, end - 7) : 147;
-                return {{"transcript_window_version", 1},
-                        {"session_id", id},
-                        {"session_generation", 1},
-                        {"snapshot_cursor", snapshot},
-                        {"projection_revision", revision},
-                        {"current_turn_sequence", 150},
-                        {"state", "ready"},
-                        {"pending_approvals", QJsonArray{}},
-                        {"events", turnEvents(first, end - 1)},
-                        {"before_cursor", 2 * first + 1},
-                        {"has_more_before", first > 0}};
+                QJsonObject reply{{"transcript_window_version", 1},
+                                  {"session_id", id},
+                                  {"session_generation", 1},
+                                  {"snapshot_cursor", snapshot},
+                                  {"projection_revision", revision},
+                                  {"current_turn_sequence", 150},
+                                  {"state", "ready"},
+                                  {"pending_approvals", QJsonArray{}},
+                                  {"events", turnEvents(first, end - 1)},
+                                  {"before_cursor", 2 * first + 1},
+                                  {"has_more_before", first > 0}};
+                if (stallHead && before == 0 && revision == 2 && lateReply.isEmpty()) {
+                    reply.insert("ok", true);
+                    lateReply = {{"message_type", type + ".result"},
+                                 {"correlation_id", envelope.value("message_id")},
+                                 {"payload", reply}};
+                    return {{"__defer_test_response", true}};
+                }
+                return reply;
             });
         QVERIFY(daemon.listening);
         CodexAppServer server;
@@ -1690,6 +1705,17 @@ class DesktopTranscriptWindowTest final : public QObject {
         revision = 2;
 
         desktop.loadOlderMessages(path, 700, 100);
+        if (stallHead) {
+            QTRY_VERIFY(!lateReply.isEmpty());
+            QVERIFY(desktop.historyState(path).value("loading").toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(desktop.historyState(path).value("error").toString(),
+                                      "History loading timed out. Please retry.", 13'000);
+            QVERIFY(!desktop.historyState(path).value("loading").toBool());
+            QVERIFY(!desktop.historyState(path).value("errorNewer").toBool());
+            QCOMPARE(desktop.messages(path).size(), 8);
+            daemon.push(lateReply);
+            desktop.loadOlderMessages(path, 700, 100);
+        }
         QTRY_VERIFY_WITH_TIMEOUT(!desktop.historyState(path).value("loading").toBool(), 5000);
         QVERIFY2(desktop.historyState(path).value("error").toString().isEmpty(),
                  qPrintable(desktop.historyState(path).value("error").toString()));
