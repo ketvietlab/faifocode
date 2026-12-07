@@ -1,8 +1,11 @@
 #include "AgentWorkspaceViewTest.h"
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 
+#include <QDateTime>
 #include <QDir>
+#include <QFont>
+#include <QQuickItem>
 #include <QQuickView>
 #include <QSignalSpy>
 #include <QtTest>
@@ -18,23 +21,25 @@ QVariantMap task(const QString& id, const QString& state) {
             {"state", state},
             {"revision", 21},
             {"containment_mode", "native_best_effort"},
-            {"cleanup_status", state == "needs_attention"                  ? "unverified"
-                               : state == "completed" || state == "failed" ? "best_effort_complete"
-                                                                           : "not_required"},
+            {"cleanup_status",
+             state == "completed" || state == "failed" ? "best_effort_complete" : "not_required"},
             {"exit_code", 0}};
 }
 QVariantMap access(const QString& scope = "owner:1") {
-    return {{"scope", scope}, {"canRead", true}, {"canControl", true}, {"canResolve", true}};
+    return {{"scope", scope}, {"canRead", true}, {"canControl", true}};
 }
 } // namespace
 
-void AgentWorkspaceViewTest::managedTaskCleanupRequiresUserConfirmation() {
+// The daemon settles cleanup itself: whatever state a task is in, the user is shown no cleanup
+// warning, no acknowledgement control and no assurance line.
+void AgentWorkspaceViewTest::managedTaskNeverShowsCleanupToTheUser() {
     ketplus::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setActivePath(QDir::tempPath());
     view.setBackgroundTaskState(access());
-    view.setBackgroundTasks({task("attention", "needs_attention")});
+    view.setBackgroundTasks(
+        {task("running", "running"), task("ended", "interrupted"), task("done", "completed")});
     view.resize(900, 760);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
@@ -42,70 +47,91 @@ void AgentWorkspaceViewTest::managedTaskCleanupRequiresUserConfirmation() {
     auto* bar = findVisualItem(root, "backgroundTaskBar");
     QVERIFY(bar);
     QTRY_VERIFY(bar->isVisible());
-    QVERIFY(bar->property("headline").toString().contains("cleanup needs attention"));
-    auto* details = findVisualItem(root, "backgroundTaskDetails_attention");
-    QVERIFY(details);
-    QVERIFY(details->property("text").toString().contains("Root exit code: 0"));
-    QVERIFY(details->property("text").toString().contains("cleanup remains unverified"));
-    auto* row = findVisualItem(root, "backgroundTaskCard_attention");
-    QVERIFY(row);
-    auto* warning = findVisualItem(root, "backgroundTaskAttention_attention");
-    QVERIFY(warning);
-    QVERIFY(warning->isVisible());
-    QVERIFY(!row->isVisible()); // A warning banner, never a success or spinner row.
-    QVERIFY(QMetaObject::invokeMethod(row, "dismissRequested"));
-    QVERIFY(bar->isVisible()); // An unresolved incident cannot be dismissed locally.
+    QVERIFY(!bar->property("headline").toString().contains("cleanup", Qt::CaseInsensitive));
+    QVERIFY(!bar->property("headline").toString().contains("attention", Qt::CaseInsensitive));
+    for (const auto* name : {"backgroundTaskAssurance", "backgroundTaskAttention_running",
+                             "resolveTaskCleanup_running", "retryTaskCleanup_running",
+                             "backgroundTaskAttention_ended", "resolveTaskCleanup_ended"})
+        QVERIFY2(!findVisualItem(root, name), name);
+    QVERIFY(!root->findChild<QObject*>("backgroundTaskCleanupDialog"));
+    QVERIFY(!root->findChild<QObject*>("confirmTaskCleanup"));
+    for (const auto* id : {"running", "ended", "done"}) {
+        auto* details = findVisualItem(root, QByteArray("backgroundTaskDetails_") + id);
+        QVERIFY(details);
+        QVERIFY(!details->property("text").toString().contains("cleanup", Qt::CaseInsensitive));
+    }
+    QVERIFY(findVisualItem(root, "backgroundTaskCard_running")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(findVisualItem(root, "backgroundTaskCard_ended"),
+                                      "dismissRequested"));
+    QTRY_VERIFY(!findVisualItem(root, "backgroundTaskCard_ended"));
+    // A record an earlier daemon left in the retired state is read as a plain ended task.
+    view.setBackgroundTasks({task("legacy", "needs_attention")});
+    QTRY_VERIFY(findVisualItem(root, "backgroundTaskCard_legacy"));
+    QVERIFY(!findVisualItem(root, "backgroundTaskAttention_legacy"));
+    QVERIFY(!findVisualItem(root, "resolveTaskCleanup_legacy"));
+}
 
-    QSignalSpy resolved(&view,
-                        &ketplus::AgentWorkspaceView::backgroundTaskCleanupResolutionRequested);
-    QSignalSpy stopped(&view, &ketplus::AgentWorkspaceView::backgroundTaskStopRequested);
-    auto* resolve = findVisualItem(root, "resolveTaskCleanup_attention");
-    QVERIFY(resolve);
-    QVERIFY(QMetaObject::invokeMethod(resolve, "clicked"));
-    auto* dialog = root->findChild<QObject*>("backgroundTaskCleanupDialog");
-    QVERIFY(dialog);
-    QTRY_VERIFY(dialog->property("visible").toBool());
-    QCOMPARE(resolved.count(), 0);
-    auto newer = task("attention", "needs_attention");
-    newer.insert("revision", 22);
-    view.setBackgroundTasks({newer});
-    // The decision keeps the revision shown when opening, even after an update.
-    auto* confirm = root->findChild<QObject*>("confirmTaskCleanup");
-    QVERIFY(confirm);
-    QVERIFY(QMetaObject::invokeMethod(confirm, "clicked"));
-    QCOMPARE(resolved.count(), 1);
-    QCOMPARE(resolved.first().at(1).toLongLong(), 21);
-    view.resolveBackgroundTaskCleanup("attention", 22);
-    QCOMPARE(resolved.count(), 1); // No duplicate mutation while waiting.
-    view.acceptBackgroundTaskResult("attention", "resolve_cleanup",
-                                    {{"error", "Task revision changed; review it again."}});
-    QTRY_VERIFY(findVisualItem(root, "backgroundTaskActionError_attention")
-                    ->property("text")
-                    .toString()
-                    .contains("revision changed"));
-    QCOMPARE(view.backgroundTasks().first().toMap().value("state").toString(), "needs_attention");
-
-    auto* retry = findVisualItem(root, "retryTaskCleanup_attention");
-    QVERIFY(retry);
-    QVERIFY(QMetaObject::invokeMethod(retry, "clicked"));
-    QCOMPARE(stopped.count(), 1);
-    view.acceptBackgroundTaskResult("attention", "stop", {{"ok", true}});
-    view.setAgentAvailable(false);
-    QTRY_VERIFY(!retry->isEnabled());
-    QTRY_VERIFY(!findVisualItem(root, "resolveTaskCleanup_attention")->isEnabled());
-    view.stopBackgroundTask("attention");
-    view.resolveBackgroundTaskCleanup("attention", 22);
-    QCOMPARE(stopped.count(), 1);
-    QCOMPARE(resolved.count(), 1);
+// ADR 0127: a turn that ended on a live job says so in the sidebar, and the opened job says
+// when it was created, its timeout and that the agent continues with its result.
+void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
+    ketplus::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
     view.setAgentAvailable(true);
-    QTRY_VERIFY(retry->isEnabled());
-    auto readOnly = access();
-    readOnly.insert("canControl", false);
-    readOnly.insert("canResolve", false);
-    view.setBackgroundTaskState(readOnly);
-    QTRY_VERIFY(!retry->isEnabled());
-    view.stopBackgroundTask("attention");
-    QCOMPARE(stopped.count(), 1);
+    view.setBackgroundTaskState(access());
+    const auto conversation = []() {
+        return QVariantMap{
+            {"id", "owner"},         {"title", "Picker check"},
+            {"active", true},        {"started", true},
+            {"status", "Completed"}, {"liveJobs", 1},
+            {"queuedJobs", 0},       {"jobTitle", "Build and verify the background worker"}};
+    };
+    view.setConversations({conversation()});
+    auto running = task("job", "running");
+    running.insert("created_at", QDateTime::currentMSecsSinceEpoch() - 194000);
+    running.insert("timeout_ms", 30 * 60 * 1000);
+    view.setBackgroundTasks({running});
+    view.setProductSidebarVisible(true);
+    view.resize(1000, 820);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    QVERIFY(root);
+    QQuickItem* conversationRow = nullptr;
+    QTRY_VERIFY((conversationRow = findVisualItem(root, "conversationRow_owner")) &&
+                conversationRow->isVisible());
+    QCOMPARE(conversationRow->property("statusLabel").toString(),
+             QStringLiteral("Waiting on job · Build and verify the background worker"));
+
+    view.requestBackgroundTaskOutput("job");
+    auto* facts = root->findChild<QQuickItem*>("backgroundTaskFacts");
+    QVERIFY(facts);
+    QTRY_VERIFY(facts->isVisible());
+    const auto rows = facts->property("rows").toList();
+    QStringList names;
+    for (const auto& row : rows)
+        names << row.toList().value(0).toString();
+    QCOMPARE(names, (QStringList{"Created", "Timeout", "When it ends"}));
+    QVERIFY(rows.at(0).toList().value(1).toString().startsWith(QStringLiteral("3m 1")));
+    QCOMPARE(rows.at(1).toList().value(1).toString(), QStringLiteral("30m"));
+    // KETPLUS_JOB_WAIT_CAPTURE_DIR saves the sidebar and the opened job, to set beside
+    // KetPlusMock --screen=workspace/job-running --open=job.
+    const auto captures = qEnvironmentVariable("KETPLUS_JOB_WAIT_CAPTURE_DIR");
+    const auto capture = [&](const QString& name) {
+        if (captures.isEmpty())
+            return;
+        QTest::qWait(100);
+        QVERIFY(QDir().mkpath(captures));
+        QVERIFY(view.quickView()->grabWindow().save(captures + "/" + name + ".png"));
+    };
+    capture("job-waiting");
+
+    // A job stopping toward cancellation wakes no one (ADR 0127): the pane says so.
+    auto cancelling = task("job", "stopping");
+    cancelling.insert("revision", 22);
+    cancelling.insert("terminal_target", "cancelled");
+    view.setBackgroundTasks({cancelling});
+    QTRY_COMPARE(facts->property("rows").toList().last().toList().value(1).toString(),
+                 QStringLiteral("It ends as cancelled; the agent is not woken"));
 }
 
 void AgentWorkspaceViewTest::managedTaskOutputFencesRequestsAndKeepsCursors() {
@@ -214,6 +240,13 @@ void AgentWorkspaceViewTest::managedTaskOutputRetriesAfterReadError() {
     auto* output = root->findChild<QObject*>("backgroundTaskOutputText");
     QVERIFY(output);
     QTRY_COMPARE(output->property("text").toString(), "Recovered output");
+    // The opened output, not the row, names the task.
+    auto* footer = findVisualItem(root, "backgroundTaskOutputFooter");
+    QVERIFY(footer);
+    QTRY_VERIFY(footer->isVisible());
+    QCOMPARE(footer->property("text").toString(), "Task job");
+    view.setBackgroundTasks({task("job", "running")});
+    QTRY_COMPARE(footer->property("text").toString(), "Task job");
 }
 
 void AgentWorkspaceViewTest::managedTaskStatesRender_data() {
@@ -228,9 +261,9 @@ void AgentWorkspaceViewTest::managedTaskStatesRender_data() {
 void AgentWorkspaceViewTest::managedTaskStatesRender() {
     QFETCH(bool, dark);
     QFETCH(int, width);
-    ket::Appearance::instance().setMode(dark ? ket::Appearance::Mode::Dark
-                                             : ket::Appearance::Mode::Light);
-    ket::Appearance::instance().setZoom(width == 390 ? 1.25 : 1.0);
+    faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                               : faifo::Appearance::Mode::Light);
+    faifo::Appearance::instance().setZoom(width == 390 ? 1.25 : 1.0);
     ketplus::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
@@ -238,7 +271,7 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
     auto page = access();
     page.insert("nextCursor", "opaque-registry-page");
     view.setBackgroundTaskState(page);
-    QVariantList tasks{task("attention", "needs_attention")};
+    QVariantList tasks;
     for (const auto& state : {"queued", "starting", "running", "stopping", "completed", "failed",
                               "cancelled", "timed_out", "interrupted"}) {
         auto record = task(state, state);
@@ -261,13 +294,32 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
     QVERIFY(bar);
     QTRY_VERIFY(bar->isVisible());
     QTRY_VERIFY(findVisualItem(root, "backgroundTaskCard_queued-14"));
-    QCOMPARE(view.backgroundTasks().size(), 25);
+    QCOMPARE(view.backgroundTasks().size(), 24);
     for (const auto& value : tasks) {
         const auto id = value.toMap().value("task_id").toString();
         auto* card = findVisualItem(root, "backgroundTaskCard_" + id);
         QVERIFY(card);
         QVERIFY2(!card->property("meta").toString().contains("undefined"), qPrintable(id));
+        // Under a card only notes about that task, set like its meta line: no task id and
+        // no machine-wide assurance repeated per row.
+        auto* details = findVisualItem(root, "backgroundTaskDetails_" + id);
+        QVERIFY(details);
+        const auto text = details->property("text").toString();
+        QVERIFY2(!text.contains("Task " + id) && !text.contains("Native macOS"), qPrintable(id));
+        const auto recipe = card->property("recipe").toMap();
+        QVERIFY2(qAbs(details->property("font").value<QFont>().pixelSize() -
+                      recipe.value("metaPixels").toReal()) < 1.0,
+                 qPrintable(id));
     }
+    auto* quiet = findVisualItem(root, "backgroundTaskDetails_queued-0");
+    QVERIFY(quiet);
+    QVERIFY(!quiet->isVisible());
+    // A failed card's meta is red; its follow-up note is not an error.
+    QCOMPARE(findVisualItem(root, "backgroundTaskDetails_failed")->property("color"),
+             findVisualItem(root, "backgroundTaskDetails_completed")->property("color"));
+    QVERIFY(
+        findVisualItem(root, "backgroundTaskDetails_running")->property("leftPadding").toReal() >
+        0);
     QSignalSpy pages(&view, &ketplus::AgentWorkspaceView::backgroundTasksRequested);
     auto* more = findVisualItem(root, "backgroundTasksLoadMore");
     QVERIFY(more);
@@ -275,19 +327,11 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
     QCOMPARE(pages.count(), 1);
     QVERIFY(pages.first().at(0).toBool());
     QTRY_VERIFY(bar->width() > 0);
-    auto* warning = findVisualItem(root, "backgroundTaskDetails_attention");
-    QVERIFY(warning);
-    QTRY_VERIFY(warning->height() > 0);
-    QVERIFY(warning->width() <= bar->width() + 1);
     const auto barRight = bar->mapToScene(QPointF(bar->width(), 0)).x();
     QVERIFY2(barRight <= view.quickView()->width() + 1, qPrintable(QString::number(barRight)));
     QVERIFY(bar->height() < view.height());
     auto* scroll = findVisualItem(root, "backgroundTaskRows");
-    auto* acknowledgement = findVisualItem(root, "resolveTaskCleanup_attention");
     QVERIFY(scroll);
-    QVERIFY(acknowledgement);
-    QTRY_VERIFY(acknowledgement->mapToScene(QPointF(0, acknowledgement->height())).y() <=
-                scroll->mapToScene(QPointF(0, scroll->height())).y() + 1);
     const auto captures = qEnvironmentVariable("KETPLUS_BACKGROUND_CAPTURE_DIR");
     if (!captures.isEmpty()) {
         QVERIFY(QDir().mkpath(captures));
@@ -297,14 +341,13 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
         QVERIFY(image.save(captures +
                            QString("/tasks-%1-%2.png").arg(dark ? "dark" : "light").arg(width)));
     }
-    view.acceptBackgroundTaskResult("attention", "resolve_cleanup",
-                                    {{"error", "Task changed. Review cleanup again."}});
-    auto* failure = findVisualItem(root, "backgroundTaskActionError_attention");
+    view.acceptBackgroundTaskResult("running", "stop", {{"error", "Task changed. Try again."}});
+    auto* failure = findVisualItem(root, "backgroundTaskActionError_running");
     QVERIFY(failure);
     QTRY_VERIFY(failure->isVisible());
     QTRY_VERIFY(failure->mapToScene(QPointF(0, failure->height())).y() <=
                 scroll->mapToScene(QPointF(0, scroll->height())).y() + 1);
-    view.acceptBackgroundTaskResult("attention", "resolve_cleanup", {{"ok", true}});
+    view.acceptBackgroundTaskResult("running", "stop", {{"ok", true}});
     QPointer<QQuickItem> focused = findVisualItem(root, "backgroundTaskCard_queued");
     QVERIFY(focused);
     view.quickView()->requestActivate();
@@ -319,10 +362,10 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
     QCOMPARE(findVisualItem(root, "backgroundTaskCard_queued"), focused.data());
     page.insert("loading", false);
     view.setBackgroundTaskState(page);
-    ket::Appearance::instance().setMode(dark ? ket::Appearance::Mode::Light
-                                             : ket::Appearance::Mode::Dark);
-    ket::Appearance::instance().setZoom(width == 390 ? 1.0 : 1.25);
+    faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Light
+                                               : faifo::Appearance::Mode::Dark);
+    faifo::Appearance::instance().setZoom(width == 390 ? 1.0 : 1.25);
     view.applyTheme(testPalette());
     QTRY_VERIFY(bar->mapToScene(QPointF(bar->width(), 0)).x() <= view.quickView()->width() + 1);
-    QCOMPARE(view.backgroundTasks().size(), 25);
+    QCOMPARE(view.backgroundTasks().size(), 24);
 }

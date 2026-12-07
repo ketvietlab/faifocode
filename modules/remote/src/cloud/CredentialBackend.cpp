@@ -17,13 +17,14 @@ class Unavailable final : public CredentialBackend {
         read({}, &ignored, error);
         return false;
     }
+    bool accessible(const QString&, QString* error) override { return write({}, {}, error); }
 };
 } // namespace
 std::shared_ptr<CredentialBackend> nativeCredentialBackend() {
     // Unit tests must explicitly inject a fake or an isolated OS-store fixture.
     if (QStandardPaths::isTestModeEnabled())
         return std::make_shared<Unavailable>();
-#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     return platformCredentialBackend();
 #else
     return std::make_shared<Unavailable>();

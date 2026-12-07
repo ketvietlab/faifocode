@@ -1,21 +1,23 @@
 // T-23: a team has one or two reviewers (ADR 0114 §2). Each task in review goes to one of
 // them: the reviewer of its last round while that one is on the team, else the idle one,
-// else the one with the shorter queue. A reviewer that leaves hands its reviews to the
-// other one, and a team without a reviewer keeps them waiting for the next.
+// else the one with the shorter queue. An idle slot can take queued work from the other
+// one. A reviewer that leaves hands its reviews over.
 #include "teams/TeamCoordinator.h"
+
+#include <utility>
 
 namespace ketplus::daemon::teams {
 namespace {
 
 // What a reviewer has to do: the review in flight and the queue.
-qsizetype load(const ReviewSlot& slot) {
+qsizetype reviewLoad(const ReviewSlot& slot) {
     return slot.queue.size() + (slot.reviewing.isEmpty() ? 0 : 1);
 }
 
 ReviewSlot* leastLoaded(Team& team, const QString& except = {}) {
     ReviewSlot* chosen = nullptr;
     for (ReviewSlot& slot : team.reviews)
-        if (slot.reviewer != except && (!chosen || load(slot) < load(*chosen)))
+        if (slot.reviewer != except && (!chosen || reviewLoad(slot) < reviewLoad(*chosen)))
             chosen = &slot;
     return chosen;
 }
@@ -52,6 +54,37 @@ void TeamCoordinator::reviewerJoined(Team& team, const QString& sessionId) {
     // What waited while the team had no reviewer is this one's now.
     team.reviews.last().queue = team.reviewQueue;
     team.reviewQueue.clear();
+}
+
+bool TeamCoordinator::rebalanceReviewQueues(Team& team) {
+    const auto& reviews = std::as_const(team.reviews);
+    if (reviews.size() != 2)
+        return false;
+    const qsizetype idleIndex = reviewLoad(reviews.first()) == 0 ? 0 : 1;
+    if (reviewLoad(reviews.at(idleIndex)) != 0)
+        return false;
+    const qsizetype sourceIndex = 1 - idleIndex;
+    const ReviewSlot& source = reviews.at(sourceIndex);
+    bool keepNext = source.reviewing.isEmpty();
+    for (qsizetype i = 0; i < source.queue.size(); ++i) {
+        const QString& id = source.queue.at(i);
+        const Task* task = std::as_const(team).task(id);
+        if (!task || task->state != state::inReview || id == source.reviewing)
+            continue;
+        // If the source has no review in flight, it can take its own first task.
+        // Its diff may already be on the way.
+        if (keepNext) {
+            keepNext = false;
+            continue;
+        }
+        // A later round or a retry stays with the reviewer that already saw the task.
+        if (task->reviewer == source.reviewer)
+            continue;
+        const QString moved = team.reviews[sourceIndex].queue.takeAt(i);
+        team.reviews[idleIndex].queue.append(moved);
+        return true;
+    }
+    return false;
 }
 
 void TeamCoordinator::reviewerLeft(Team& team, const QString& sessionId) {

@@ -4,15 +4,15 @@
 #include "schedules/ScheduleEditor.h"
 #include "schedules/ScheduleRules.h"
 
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetEmptyState.h"
-#include "KetSelect.h"
-#include "KetTextArea.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoEmptyState.h"
+#include "FaifoSelect.h"
+#include "FaifoTextArea.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
 
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -29,7 +29,7 @@
 namespace ketplus {
 namespace {
 
-int scaled(const qreal logical) { return qRound(ket::Appearance::instance().scaled(logical)); }
+int scaled(const qreal logical) { return qRound(faifo::Appearance::instance().scaled(logical)); }
 
 QLabel* fact(QFormLayout* form, const QString& label) {
     auto* value = new QLabel;
@@ -74,13 +74,13 @@ void ScheduleWindow::build() {
     titleFont.setPixelSize(scaled(22));
     titleFont.setWeight(QFont::DemiBold);
     title->setFont(titleFont);
-    count_ = new ket::Badge(QStringLiteral("0"), ket::BadgeTone::Neutral, this);
+    count_ = new faifo::Badge(QStringLiteral("0"), faifo::BadgeTone::Neutral, this);
     count_->setObjectName(QStringLiteral("schedulesCount"));
-    filter_ = new ket::Select(this);
+    filter_ = new faifo::Select(this);
     filter_->setObjectName(QStringLiteral("schedulesFilter"));
     filter_->addItems({tr("All schedules"), tr("Enabled"), tr("Paused"), tr("Agent-created")});
     filter_->setMinimumWidth(scaled(160));
-    search_ = new ket::TextField(this);
+    search_ = new faifo::TextField(this);
     search_->setObjectName(QStringLiteral("schedulesSearch"));
     search_->setPlaceholderText(tr("Search schedules…"));
     search_->setLeadingIcon(QStringLiteral("search"));
@@ -99,8 +99,9 @@ void ScheduleWindow::build() {
     root->addWidget(banner_);
 
     stack_ = new QStackedWidget(this);
-    empty_ = new ket::EmptyState(QStringLiteral("clock"), tr("No schedules yet"),
-                                 tr("Create schedules from New conversation or New team."), stack_);
+    empty_ =
+        new faifo::EmptyState(QStringLiteral("clock"), tr("No schedules yet"),
+                              tr("Create schedules from New conversation or New team."), stack_);
     empty_->setObjectName(QStringLiteral("schedulesEmpty"));
     empty_->setAction(tr("Clear filters"));
     empty_->action()->setObjectName(QStringLiteral("schedulesClearFilters"));
@@ -137,7 +138,7 @@ void ScheduleWindow::build() {
     nameFont.setWeight(QFont::DemiBold);
     detailName_->setFont(nameFont);
     detailName_->setWordWrap(true);
-    detailEnabled_ = new ket::Checkbox(tr("Enabled"), detail_);
+    detailEnabled_ = new faifo::Checkbox(tr("Enabled"), detail_);
     detailEnabled_->setObjectName(QStringLiteral("scheduleEnabled"));
     connect(detailEnabled_, &QAbstractButton::toggled, this, [this](bool enabled) {
         if (!rebuilding_)
@@ -156,7 +157,7 @@ void ScheduleWindow::build() {
     nextRun_ = fact(form, tr("Next run"));
     detailColumn->addLayout(form);
 
-    prompt_ = new ket::TextArea(detail_);
+    prompt_ = new faifo::TextArea(detail_);
     prompt_->setObjectName(QStringLiteral("schedulePrompt"));
     prompt_->editor()->setReadOnly(true);
     prompt_->setMinimumHeight(scaled(96));
@@ -168,7 +169,7 @@ void ScheduleWindow::build() {
     history_->setObjectName(QStringLiteral("scheduleRunHistory"));
     new QVBoxLayout(history_);
     detailColumn->addWidget(history_);
-    showMore_ = new ket::Button(tr("Show more"), ket::ButtonVariant::Ghost, detail_);
+    showMore_ = new faifo::Button(tr("Show more"), faifo::ButtonVariant::Ghost, detail_);
     showMore_->setObjectName(QStringLiteral("scheduleShowMore"));
     connect(showMore_, &QAbstractButton::clicked, this,
             [this] { client_->loadRuns(selectedId_, true); });
@@ -176,13 +177,13 @@ void ScheduleWindow::build() {
     detailColumn->addStretch(1);
 
     auto* actions = new QHBoxLayout;
-    runNowButton_ = new ket::Button(tr("Run now"), ket::ButtonVariant::Primary, detail_);
+    runNowButton_ = new faifo::Button(tr("Run now"), faifo::ButtonVariant::Primary, detail_);
     runNowButton_->setObjectName(QStringLiteral("scheduleRunNow"));
-    pause_ = new ket::Button(tr("Pause"), ket::ButtonVariant::Secondary, detail_);
+    pause_ = new faifo::Button(tr("Pause"), faifo::ButtonVariant::Secondary, detail_);
     pause_->setObjectName(QStringLiteral("schedulePause"));
-    edit_ = new ket::Button(tr("Edit"), ket::ButtonVariant::Secondary, detail_);
+    edit_ = new faifo::Button(tr("Edit"), faifo::ButtonVariant::Secondary, detail_);
     edit_->setObjectName(QStringLiteral("scheduleEdit"));
-    remove_ = new ket::Button(tr("Delete"), ket::ButtonVariant::Danger, detail_);
+    remove_ = new faifo::Button(tr("Delete"), faifo::ButtonVariant::Danger, detail_);
     remove_->setObjectName(QStringLiteral("scheduleDelete"));
     connect(runNowButton_, &QAbstractButton::clicked, this, &ScheduleWindow::runNow);
     connect(pause_, &QAbstractButton::clicked, this, [this] {
@@ -277,14 +278,14 @@ void ScheduleWindow::confirmDelete() {
     if (schedule.isEmpty())
         return;
     const QString id = schedule.value(QStringLiteral("id")).toString();
-    auto* dialog = new ket::Dialog(tr("Delete schedule?"), this);
+    auto* dialog = new faifo::Dialog(tr("Delete schedule?"), this);
     dialog->setObjectName(QStringLiteral("scheduleDeleteDialog"));
     auto* body = new QLabel(tr("Past conversations stay. This only removes the schedule."));
     body->setWordWrap(true);
     dialog->setBody(body);
     auto* cancel = dialog->addButton(tr("Cancel"));
-    connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* confirm = dialog->addButton(tr("Delete"), ket::ButtonVariant::Danger);
+    connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* confirm = dialog->addButton(tr("Delete"), faifo::ButtonVariant::Danger);
     confirm->setObjectName(QStringLiteral("scheduleDeleteConfirm"));
     const QPointer<ScheduleWindow> alive(this);
     connect(confirm, &QAbstractButton::clicked, this, [alive, dialog, id] {
@@ -297,7 +298,7 @@ void ScheduleWindow::confirmDelete() {
                                         alive->showFailure(result, error);
                                 });
     });
-    connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+    connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     dialog->open();
 }
 

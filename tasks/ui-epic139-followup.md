@@ -7,10 +7,10 @@ release-only gate. Plan/harness and release deployment remain outside this work.
 
 ## Foundation correction (#157)
 
-- [x] Remove the product `ChromeMetrics.js` and call `KetTheme.px` with kit zoom.
-- [x] Replace `TintedIcon` consumers with the public `KetIcon`; keep legacy
+- [x] Remove the product `ChromeMetrics.js` and call `FaifoTheme.px` with kit zoom.
+- [x] Replace `TintedIcon` consumers with the public `FaifoIcon`; keep legacy
   provider icon-name conversion at the data boundary.
-- [x] Remove the local `KetToolTip` type and consume the kit tooltip directly.
+- [x] Remove the local `FaifoToolTip` type and consume the kit tooltip directly.
 - [x] Use the shared-clock activity indicator for history loading; the active
   turn indicator follows the kit's reduced inactive clock rate.
 - [x] Stop transcript measurement when measurable bodies are exhausted. Skip

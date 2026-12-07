@@ -26,7 +26,7 @@ namespace ketplus {
 // errors are written into the LinuxMachineModel under the daemon's host key fingerprint, the
 // ADR 0119 machine id. It carries out the model's intents for SSH machines: the dialog's
 // connect flow (with the first-use host key), Connect, Disconnect, Remove, forgetting a
-// mismatched key ketPlus accepted, and trusting a changed daemon identity. Relay machines'
+// mismatched key FaifoCode accepted, and trusting a changed daemon identity. Relay machines'
 // intents are left to the Relay backend.
 class LinuxSshMachines final : public QObject {
     Q_OBJECT
@@ -34,7 +34,7 @@ class LinuxSshMachines final : public QObject {
   public:
     using LinkFactory =
         std::function<std::unique_ptr<remote::ssh::SshLink>(const remote::ssh::SshTarget&)>;
-    // Links over the system OpenSSH client with the KetPlus known_hosts file.
+    // Links over the system OpenSSH client with the FaifoCode known_hosts file.
     [[nodiscard]] static LinkFactory systemLinks();
 
     LinuxSshMachines(LinuxMachineModel* model,

@@ -326,8 +326,8 @@ Lane nào cũng được: %2</translation>
             <translation>; một mức còn lượt sẽ cho team chạy tiếp.</translation>
         </message>
         <message>
-            <source>A reviewer runs on Claude, which keeps a review read-only, or on Codex, which reviews with Full access; KetPlus checks the branch after each review.</source>
-            <translation>Reviewer chạy trên Claude, giữ cho việc review chỉ đọc, hoặc trên Codex, review với Toàn quyền; KetPlus kiểm tra branch sau mỗi lượt review.</translation>
+            <source>A reviewer runs on Claude, which keeps a review read-only, or on Codex, which reviews with Full access; FaifoCode checks the branch after each review.</source>
+            <translation>Reviewer chạy trên Claude, giữ cho việc review chỉ đọc, hoặc trên Codex, review với Toàn quyền; FaifoCode kiểm tra branch sau mỗi lượt review.</translation>
         </message>
         <message>
             <source>A reviewer runs on Claude, which keeps a review read-only. Codex can review only with Full access.</source>
@@ -682,6 +682,18 @@ Lane nào cũng được: %2</translation>
             <translation>Mọi thứ chạy trên một provider. Provider thứ hai cho review độc lập hơn.</translation>
         </message>
         <message>
+            <source>Filter by repository name/path or conversation title (%1)</source>
+            <translation>Lọc theo tên/đường dẫn kho mã hoặc tiêu đề hội thoại (%1)</translation>
+        </message>
+        <message>
+            <source>Filter repos / conversations</source>
+            <translation>Lọc kho mã / hội thoại</translation>
+        </message>
+        <message>
+            <source>Filter repositories and conversations</source>
+            <translation>Lọc kho mã và hội thoại</translation>
+        </message>
+        <message>
             <source>findings</source>
             <translation>có lỗi</translation>
         </message>
@@ -806,12 +818,12 @@ Lane nào cũng được: %2</translation>
             <translation>Đã giữ lại 1 worktree kèm lý do.</translation>
         </message>
         <message>
-            <source>ketPlus</source>
-            <translation>ketPlus</translation>
+            <source>FaifoCode</source>
+            <translation>FaifoCode</translation>
         </message>
         <message>
-            <source>ketPlus runs git worktree remove, without force, and then git worktree prune from the repository's main checkout. It refuses a worktree with uncommitted or untracked changes or with commits on no remote branch, the main checkout, and the folder of a conversation that is running or waits for you. An idle conversation in the folder moves to the main checkout.</source>
-            <translation>ketPlus chạy git worktree remove, không force, rồi git worktree prune từ checkout chính của repository. Nó từ chối worktree có thay đổi chưa commit hoặc chưa track, có commit không nằm trên branch remote nào, checkout chính, và thư mục của conversation đang chạy hoặc đang chờ bạn. Conversation rảnh trong thư mục đó chuyển sang checkout chính.</translation>
+            <source>FaifoCode runs git worktree remove, without force, and then git worktree prune from the repository's main checkout. It refuses a worktree with uncommitted or untracked changes or with commits on no remote branch, the main checkout, and the folder of a conversation that is running or waits for you. An idle conversation in the folder moves to the main checkout.</source>
+            <translation>FaifoCode chạy git worktree remove, không force, rồi git worktree prune từ checkout chính của repository. Nó từ chối worktree có thay đổi chưa commit hoặc chưa track, có commit không nằm trên branch remote nào, checkout chính, và thư mục của conversation đang chạy hoặc đang chờ bạn. Conversation rảnh trong thư mục đó chuyển sang checkout chính.</translation>
         </message>
         <message>
             <source>Lane</source>
@@ -928,6 +940,10 @@ Lane nào cũng được: %2</translation>
         <message>
             <source>No lane yet</source>
             <translation>Chưa có lane</translation>
+        </message>
+        <message>
+            <source>No matching repositories or conversations</source>
+            <translation>Không có kho mã hoặc hội thoại phù hợp</translation>
         </message>
         <message>
             <source>No task is %1.</source>
@@ -1254,8 +1270,8 @@ Lane nào cũng được: %2</translation>
             <translation>Review mọi lane</translation>
         </message>
         <message>
-            <source>Reviews with Full access; KetPlus checks the branch after each review.</source>
-            <translation>Review với Toàn quyền; KetPlus kiểm tra branch sau mỗi lượt review.</translation>
+            <source>Reviews with Full access; FaifoCode checks the branch after each review.</source>
+            <translation>Review với Toàn quyền; FaifoCode kiểm tra branch sau mỗi lượt review.</translation>
         </message>
         <message>
             <source>Review…</source>
@@ -1378,8 +1394,8 @@ Lane nào cũng được: %2</translation>
             <translation>Trạng thái</translation>
         </message>
         <message>
-            <source>Still waiting for KetPlus Daemon. The command stays pending until it answers.</source>
-            <translation>Vẫn đang chờ KetPlus Daemon. Lệnh vẫn treo cho đến khi nó trả lời.</translation>
+            <source>Still waiting for FaifoCode Daemon. The command stays pending until it answers.</source>
+            <translation>Vẫn đang chờ FaifoCode Daemon. Lệnh vẫn treo cho đến khi nó trả lời.</translation>
         </message>
         <message>
             <source>Still waiting…</source>
@@ -1430,8 +1446,8 @@ Lane nào cũng được: %2</translation>
             <translation>TEAM · TẠM DỪNG</translation>
         </message>
         <message>
-            <source>Teams need a KetPlus Daemon that supports them.</source>
-            <translation>Team cần một KetPlus Daemon có hỗ trợ team.</translation>
+            <source>Teams need a FaifoCode Daemon that supports them.</source>
+            <translation>Team cần một FaifoCode Daemon có hỗ trợ team.</translation>
         </message>
         <message>
             <source>The branch reviewed tasks merge into</source>
@@ -1500,6 +1516,10 @@ Lane nào cũng được: %2</translation>
         <message>
             <source>The new conversation's provider, model and effort.</source>
             <translation>Provider, model và effort của conversation mới.</translation>
+        </message>
+        <message>
+            <source>The reviewer's conversation was not moved to %1: %2</source>
+            <translation>Conversation của reviewer chưa được chuyển sang %1: %2</translation>
         </message>
         <message>
             <source>The owner's conversation was not moved to %1: %2</source>
@@ -1700,6 +1720,10 @@ Lane nào cũng được: %2</translation>
         <message>
             <source>You paused it. Messages wait until you resume.</source>
             <translation>Bạn đã tạm dừng. Tin nhắn chờ cho đến khi bạn cho chạy tiếp.</translation>
+        </message>
+        <message>
+            <source>FaifoCode removed the worktree %1: the task's work is merged.</source>
+            <translation>FaifoCode đã xoá worktree %1: phần việc của task đã được merge.</translation>
         </message>
         <message>
             <source>You removed the worktree %1.</source>

@@ -8,13 +8,13 @@
 class QAbstractButton;
 class QLabel;
 
-namespace ket {
+namespace faifo {
 class Avatar;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
-// Settings → Account & devices as in the mock: who signed this Mac in to KetPlus Relay
+// Settings → Account & devices as in the mock: who signed this Mac in to FaifoCode Relay
 // (ADR 0109), Manage connections and Sign out. Connections owns signing in and out; this page
 // asks it to. The mock's relay usage meter is left out: the relay reports no usage.
 class SettingsAccountPage final : public QWidget {
@@ -39,7 +39,7 @@ class SettingsAccountPage final : public QWidget {
     void apply(const QJsonObject& status);
 
     StatusReader reader_;
-    ket::Avatar* avatar_{nullptr};
+    faifo::Avatar* avatar_{nullptr};
     QLabel* name_{nullptr};
     QLabel* meta_{nullptr};
     QAbstractButton* manage_{nullptr};

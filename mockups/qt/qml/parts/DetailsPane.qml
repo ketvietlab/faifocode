@@ -2,8 +2,9 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
+import KetPlusMock.Native
 
 // One editor-style tab per open document/session, scoped to the conversation.
 Rectangle {
@@ -12,30 +13,36 @@ Rectangle {
     required property var window
     property var session: null
     property var planRun: null
+    property bool reportEvidence: false
     readonly property var document: session ? session.current : null
     readonly property string tab: document ? document.kind : ""
+    // The close action: hides the pane beside the conversation, or leaves the Editor view.
+    property string closeText: "Hide content pane"
     signal closeRequested()
     signal planRequested()
-    function px(n) { return KetTheme.px(n, KetTheme.zoom) }
+    function px(n) { return FaifoTheme.px(n, FaifoTheme.zoom) }
     function icon(kind) {
         return ({ terminal: "terminal", plan: "check-all", report: "view-list", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
     }
-    function openFile(name) {
-        const code = name === "NavigationRail.qml" ? Fixtures.navigationRail
-            : "// WorktreeItem.qml · sample source\nimport QtQuick\n\nItem {\n    id: worktreeRow\n    property string branch: \"develop\"\n    property bool selected: false\n}\n"
-        session.open("file", "modules/ai/src/agent/qml/" + name, name, code)
+    // A file of the worktree; `path` is its folder (Fixtures.explorer), src/trails by default.
+    function openFile(name, path) {
+        const folder = path === undefined ? "src/trails" : path
+        const known = Object.assign({
+            "licensing.md": Mock.resourceText(":/docs/licensing.md")
+        }, Fixtures.sources)
+        session.open("file", (folder ? folder + "/" : "") + name, name, known[name] || name + " · sample file\n")
     }
     function openContent(kind) {
         if (!session) return
         if (kind === "terminal") session.newTerminal()
         else if (kind === "plan") session.open("plan", "conversation-plan", "Plan", "")
-        else if (kind === "atlas") session.open("atlas", "onboarding.ketatlas", "onboarding.ketatlas", "")
+        else if (kind === "atlas") session.open("atlas", "first-field-entry.ketatlas", "first-field-entry.ketatlas", "")
         else if (kind === "report") session.open("report", "conversation-report", "Report", "")
         else session.open("changes", "conversation-changes", "Changes", "")
     }
     function openTabMenu() { tabMenu.popup(allTabsButton, 0, allTabsButton.height) }
 
-    color: KetTheme.t.panelBg
+    color: FaifoTheme.t.panelBg
 
     ColumnLayout {
         anchors.fill: parent
@@ -44,7 +51,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: 0
-            KetTabBar {
+            FaifoTabBar {
                 id: documentTabs
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -67,7 +74,7 @@ Rectangle {
                 Component.onCompleted: Qt.callLater(revealCurrent)
                 Repeater {
                     model: pane.session ? pane.session.tabs : []
-                    KetTabButton {
+                    FaifoTabButton {
                         id: documentTab
                         required property var modelData
                         text: modelData.title
@@ -78,12 +85,12 @@ Rectangle {
                         onCloseRequested: pane.session.close(modelData.id)
                         Keys.onLeftPressed: event => { documentTabs.selectRelative(-1); event.accepted = true }
                         Keys.onRightPressed: event => { documentTabs.selectRelative(1); event.accepted = true }
-                        KetToolTip { visible: documentTab.hovered; text: modelData.kind === "terminal" ? modelData.title : modelData.path }
+                        FaifoToolTip { visible: documentTab.hovered; text: modelData.kind === "terminal" ? modelData.title : modelData.path }
                     }
                 }
             }
             Rectangle {
-                readonly property var strip: KetTheme.tabBarRecipe(KetTheme.dark, KetTheme.zoom)
+                readonly property var strip: FaifoTheme.tabBarRecipe(FaifoTheme.dark, FaifoTheme.zoom)
                 implicitHeight: strip.height
                 implicitWidth: actions.implicitWidth + pane.px(8)
                 color: strip.background
@@ -92,9 +99,9 @@ Rectangle {
                 Row {
                     id: actions
                     anchors.centerIn: parent
-                    KetIconButton { id: addButton; iconName: "plus"; text: "Open content"; onClicked: addMenu.popup(addButton, 0, addButton.height) }
-                    KetIconButton { id: allTabsButton; iconName: "chevron-down"; text: "Open tabs"; onClicked: pane.openTabMenu() }
-                    KetIconButton { iconName: "panel-right-close"; text: "Hide content pane"; onClicked: pane.closeRequested() }
+                    FaifoIconButton { id: addButton; iconName: "plus"; text: "Open content"; onClicked: addMenu.popup(addButton, 0, addButton.height) }
+                    FaifoIconButton { id: allTabsButton; iconName: "chevron-down"; text: "Open tabs"; onClicked: pane.openTabMenu() }
+                    FaifoIconButton { iconName: "panel-right-close"; text: pane.closeText; onClicked: pane.closeRequested() }
                 }
             }
         }
@@ -119,23 +126,35 @@ Rectangle {
                     width: parent.width
                     report: Fixtures.turnReport
                     ledger: true
+                    openItem: pane.reportEvidence ? "picker-dialog" : ""
                 }
-                KetChangedFiles {
+                FaifoChangedFiles {
                     visible: pane.tab === "changes"
                     width: parent.width
                     files: Fixtures.changedFiles
-                    note: "develop · sample changes"
+                    note: "develop · uncommitted"
                     onFileActivated: index => {
                         const file = Fixtures.changedFiles[index]
-                        pane.session.open("diff", file.path + "/" + file.name, file.name + " · diff", Fixtures.sampleDiff)
+                        pane.session.open("diff", file.path + "/" + file.name, file.name + " · diff", file.diff)
                     }
-                    footer: KetButton {
+                    footer: FaifoButton {
                         text: "Open Source Control"
-                        controlSize: KetTheme.ControlSize.Small
-                        onClicked: pane.window.showScreen("changes")
+                        controlSize: FaifoTheme.ControlSize.Small
+                        onClicked: pane.window.openSourceControl()
                     }
                 }
-                KetDiffView {
+                FaifoPaneHeader {
+                    visible: pane.tab === "changes" || (pane.tab === "report" && pane.reportEvidence)
+                    width: parent.width
+                    title: Fixtures.changedFiles[0].name
+                    iconName: "compare"
+                }
+                FaifoDiffView {
+                    visible: pane.tab === "changes" || (pane.tab === "report" && pane.reportEvidence)
+                    width: parent.width
+                    lines: parseUnified(Fixtures.sampleDiff)
+                }
+                FaifoDiffView {
                     id: diff
                     visible: pane.tab === "diff"
                     width: parent.width
@@ -144,15 +163,15 @@ Rectangle {
 
                 Repeater {
                     model: pane.tab === "atlas" ? [
-                        { title: "Onboarding experience", detail: "2 flows · 4 screens · sample Atlas" }
+                        { title: "First field entry", detail: Fixtures.atlasSummary + " · preview validated" }
                     ] : []
                     Rectangle {
                         required property var modelData
                         width: parent.width
                         height: atlasColumn.implicitHeight + pane.px(28)
                         radius: pane.px(7)
-                        color: KetTheme.t.pageBg
-                        border.color: KetTheme.t.panelBorder
+                        color: FaifoTheme.t.pageBg
+                        border.color: FaifoTheme.t.panelBorder
                         Column {
                             id: atlasColumn
                             x: pane.px(14)
@@ -160,14 +179,14 @@ Rectangle {
                             spacing: pane.px(8)
                             Row {
                                 spacing: pane.px(8)
-                                KetIcon { name: "layers"; box: pane.px(16); color: KetTheme.t.accentText }
-                                Text { text: modelData.title; color: KetTheme.t.textMain; font.family: KetTheme.fontFamily; font.pixelSize: pane.px(14); font.weight: Font.Medium }
+                                FaifoIcon { name: "layers"; box: pane.px(16); color: FaifoTheme.t.accentText }
+                                Text { text: modelData.title; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: pane.px(14); font.weight: Font.Medium }
                             }
-                            Text { text: modelData.detail; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: pane.px(12) }
+                            Text { text: modelData.detail; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: pane.px(12) }
                             Row {
                                 spacing: pane.px(6)
-                                KetButton { text: "Edit"; controlSize: KetTheme.ControlSize.Small; iconName: "edit"; onClicked: pane.window.showScreen("atlas") }
-                                KetButton { text: "Open in browser"; controlSize: KetTheme.ControlSize.Small; variant: KetTheme.ButtonVariant.Ghost; iconName: "open"; onClicked: pane.window.notify("Opened in the browser") }
+                                FaifoButton { text: "Edit"; controlSize: FaifoTheme.ControlSize.Small; iconName: "edit"; onClicked: pane.window.showScreen("atlas") }
+                                FaifoButton { text: "Open in browser"; controlSize: FaifoTheme.ControlSize.Small; variant: FaifoTheme.ButtonVariant.Ghost; iconName: "open"; onClicked: pane.window.notify("Opened in the browser") }
                             }
                         }
                     }
@@ -197,26 +216,26 @@ Rectangle {
             Column {
                 anchors.centerIn: parent
                 spacing: pane.px(12)
-                Text { text: "No open content"; color: KetTheme.t.textMuted; font.family: KetTheme.fontFamily; font.pixelSize: pane.px(14) }
-                KetButton { text: "New terminal"; iconName: "terminal"; onClicked: pane.openContent("terminal") }
+                Text { text: "No open content"; color: FaifoTheme.t.textMuted; font.family: FaifoTheme.fontFamily; font.pixelSize: pane.px(14) }
+                FaifoButton { text: "New terminal"; iconName: "terminal"; onClicked: pane.openContent("terminal") }
             }
         }
     }
-    KetMenu {
+    FaifoMenu {
         id: addMenu
-        KetMenuItem { text: "New terminal"; iconName: "terminal"; onTriggered: pane.openContent("terminal") }
-        KetMenuItem { text: "NavigationRail.qml"; iconName: "file-code"; onTriggered: pane.openFile("NavigationRail.qml") }
-        KetMenuItem { text: "WorktreeItem.qml"; iconName: "file-code"; onTriggered: pane.openFile("WorktreeItem.qml") }
-        KetMenuItem { text: "Conversation plan"; iconName: "check-all"; enabled: !!pane.planRun; onTriggered: pane.planRequested() }
-        KetMenuItem { text: "Changes"; iconName: "compare"; onTriggered: pane.openContent("changes") }
-        KetMenuItem { text: "Work report"; iconName: "view-list"; onTriggered: pane.openContent("report") }
-        KetMenuItem { text: "onboarding.ketatlas"; iconName: "layers"; onTriggered: pane.openContent("atlas") }
+        FaifoMenuItem { text: "New terminal"; iconName: "terminal"; onTriggered: pane.openContent("terminal") }
+        FaifoMenuItem { text: "TrailList.qml"; iconName: "file-code"; onTriggered: pane.openFile("TrailList.qml") }
+        FaifoMenuItem { text: "TrailRow.qml"; iconName: "file-code"; onTriggered: pane.openFile("TrailRow.qml") }
+        FaifoMenuItem { text: "Conversation plan"; iconName: "check-all"; enabled: !!pane.planRun; onTriggered: pane.planRequested() }
+        FaifoMenuItem { text: "Changes"; iconName: "compare"; onTriggered: pane.openContent("changes") }
+        FaifoMenuItem { text: "Work report"; iconName: "view-list"; onTriggered: pane.openContent("report") }
+        FaifoMenuItem { text: "first-field-entry.ketatlas"; iconName: "layers"; onTriggered: pane.openContent("atlas") }
     }
-    KetMenu {
+    FaifoMenu {
         id: tabMenu
         Repeater {
             model: pane.session ? pane.session.tabs : []
-            KetMenuItem {
+            FaifoMenuItem {
                 required property var modelData
                 text: modelData.title
                 iconName: pane.icon(modelData.kind)

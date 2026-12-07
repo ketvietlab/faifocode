@@ -41,6 +41,8 @@ struct Verdict final {
     bool findings{false};
     // The leader decides next: the round limit was reached with findings.
     bool atLimit{false};
+    // The findings do not block: the task is ready all the same.
+    bool ready{false};
     QString reply;
     QString language{QStringLiteral("en")};
 };

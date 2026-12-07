@@ -2,28 +2,28 @@
 // the refused create, the Claude-only reviewer and the small window, against a fake daemon.
 // Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamDialogs.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetProfile.h"
-#include "KetSegmentedControl.h"
-#include "KetSelect.h"
-#include "KetStyle.h"
-#include "KetTextArea.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoProfile.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSelect.h"
+#include "FaifoStyle.h"
+#include "FaifoTextArea.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include "TeamLanguage.h"
 #include "app/AgentWorktreeDialog.h"
 #include "teams/TeamAgentDialog.h"
+#include "teams/TeamDeveloperRows.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamTurnBudget.h"
 #include "ui/Theme.h"
 
 #include <QApplication>
-#include <QCheckBox>
 #include <QDir>
 #include <QJsonArray>
 #include <QLabel>
@@ -90,11 +90,11 @@ class TeamDialogsTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
-        ket::Profile::setCurrent(ket::Profile::ketPlus());
+        faifo::Style::install(*qApp);
+        faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     }
 
-    void cleanup() { ket::Appearance::instance().setZoom(1.0); }
+    void cleanup() { faifo::Appearance::instance().setZoom(1.0); }
 
     void init() {
         daemon_ = {};
@@ -114,8 +114,8 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(form.memberCount(), 4);
         QCOMPARE(form.agentButton("leader")->text(), QStringLiteral("Claude · Opus · medium"));
         QVERIFY(form.hint().isEmpty());
-        QVERIFY(form.findChild<ket::Radio*>("teamLeaderMerges")->isChecked());
-        QVERIFY(form.findChild<ket::Checkbox*>("teamLeaderWritesRequirements")->isChecked());
+        QVERIFY(form.findChild<faifo::Radio*>("teamLeaderMerges")->isChecked());
+        QVERIFY(form.findChild<faifo::Checkbox*>("teamLeaderWritesRequirements")->isChecked());
         QSignalSpy counted(&form, &NewTeamForm::memberCountChanged);
         form.developerCount()->setCurrentIndex(4);
         QCOMPARE(counted.last().first().toInt(), 7);
@@ -149,10 +149,10 @@ class TeamDialogsTest final : public QObject {
         NewTeamForm form(teams_.get(), "/repo", bothProviders);
         form.nameField()->setText(" Shop ");
         form.goalField()->setText("Checkout in one page");
-        form.findChild<ket::TextField*>("teamIntegrationBranchField")->setText("team/shop");
-        form.findChild<ket::Radio*>("teamUserMerges")->setChecked(true);
+        form.findChild<faifo::TextField*>("teamIntegrationBranchField")->setText("team/shop");
+        form.findChild<faifo::Radio*>("teamUserMerges")->setChecked(true);
         // Workspace unless chosen; the help says what the choice means.
-        auto* permissions = form.findChild<ket::Select*>("teamPermissions");
+        auto* permissions = form.findChild<faifo::Select*>("teamPermissions");
         QCOMPARE(permissions->currentData().toString(), QStringLiteral("ask"));
         QCOMPARE(form.payload().value("execution_policy").toString(), QStringLiteral("ask"));
         QVERIFY(!form.payload().value("risk_acknowledged").toBool());
@@ -232,7 +232,7 @@ class TeamDialogsTest final : public QObject {
         QWidget window;
         window.resize(1440, 900);
         window.show();
-        ket::Dialog* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", bothProviders);
+        faifo::Dialog* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", bothProviders);
         auto* form = dialog->findChild<NewTeamForm*>();
         QTRY_VERIFY(form->budgetField()->isVisible());
         QVERIFY(dialog->card()->geometry().contains(
@@ -279,7 +279,7 @@ class TeamDialogsTest final : public QObject {
 
     // A refusal keeps what was typed and shows the error at the role it names.
     void aRefusedCreateStaysOpenWithTheError() {
-        ket::Dialog* dialog = nullptr;
+        faifo::Dialog* dialog = nullptr;
         QWidget window;
         window.resize(1024, 640);
         window.show();
@@ -290,7 +290,7 @@ class TeamDialogsTest final : public QObject {
                                                {"error_code", "provider_unavailable"},
                                                {"error_message", "Sign in to Codex first."},
                                                {"role", "developer"}});
-        dialog->findChild<ket::Button*>("teamCreateButton")->click();
+        dialog->findChild<faifo::Button*>("teamCreateButton")->click();
         QCOMPARE(daemon_.sent.size(), 1);
         QVERIFY(dialog->isOpen());
         QCOMPARE(form->error("developer"), QStringLiteral("Sign in to Codex first."));
@@ -301,7 +301,7 @@ class TeamDialogsTest final : public QObject {
             "team.create", {{"ok", false},
                             {"error_code", "invalid_payload"},
                             {"error_message", "The name of The team is longer than 120 bytes."}});
-        dialog->findChild<ket::Button*>("teamCreateButton")->click();
+        dialog->findChild<faifo::Button*>("teamCreateButton")->click();
         QVERIFY(!form->error("name").isEmpty());
         QVERIFY(form->error("developer").isEmpty());
         dialog->reject();
@@ -342,6 +342,32 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(open.agent().model, QStringLiteral("gpt-5"));
     }
 
+    // T-12: the provider is a select with its label above, company first; the model and effort
+    // selects follow it, each the dialog's width.
+    void theProviderIsASelectAboveModelAndEffort() {
+        TeamAgentChooser chooser(bothProviders, {"claude", "opus", {}});
+        chooser.resize(420, chooser.sizeHint().height());
+        chooser.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&chooser));
+        QCOMPARE(chooser.providers()->itemText(chooser.providers()->findData("claude")),
+                 QStringLiteral("Anthropic \u2013 Claude"));
+        QCOMPARE(chooser.providers()->itemText(chooser.providers()->findData("codex")),
+                 QStringLiteral("OpenAI \u2013 Codex"));
+        const auto rows = chooser.findChildren<faifo::FieldRow*>();
+        QCOMPARE(rows.size(), 3);
+        for (const faifo::FieldRow* row : rows)
+            QVERIFY(row->isStacked());
+        const QRect provider(chooser.providers()->mapTo(&chooser, QPoint{}),
+                             chooser.providers()->size());
+        const QPoint model = chooser.modelSelect()->mapTo(&chooser, QPoint{});
+        const QPoint effort =
+            chooser.findChild<QWidget*>("teamAgentEffort")->mapTo(&chooser, QPoint{});
+        QVERIFY(provider.width() > chooser.width() * 0.8);
+        QVERIFY(model.y() > provider.bottom());
+        QVERIFY(effort.y() > model.y());
+        QCOMPARE(effort.x(), model.x());
+    }
+
     // At 1024 x 640 the card stays inside the window and its buttons stay reachable.
     void theDialogFitsASmallWindow() {
         QWidget window;
@@ -353,7 +379,7 @@ class TeamDialogsTest final : public QObject {
         const QRect card = dialog->card()->geometry();
         QVERIFY2(card.bottom() <= window.height() && card.top() >= 0,
                  qPrintable(QStringLiteral("card %1..%2").arg(card.top()).arg(card.bottom())));
-        auto* create = dialog->findChild<ket::Button*>("teamCreateButton");
+        auto* create = dialog->findChild<faifo::Button*>("teamCreateButton");
         QVERIFY(create->isVisible());
         QCOMPARE(create->text(), QStringLiteral("Create with 4 members"));
         QVERIFY(dialog->findChild<QWidget*>("teamDialogScroll"));
@@ -413,7 +439,7 @@ class TeamDialogsTest final : public QObject {
         const QVariantList longNames{
             model("codex", "gpt-6.1-super", "GPT-6.1-Super-Long-Context (recommended)", true),
             model("claude", "default", "Default (recommended) with a very long name", true)};
-        const auto misfit = [](ket::Dialog* dialog, const QString& when) -> QString {
+        const auto misfit = [](faifo::Dialog* dialog, const QString& when) -> QString {
             auto* scroll = dialog->findChild<QScrollArea*>("teamDialogScroll");
             auto* form = dialog->findChild<NewTeamForm*>();
             QString widest;
@@ -433,14 +459,14 @@ class TeamDialogsTest final : public QObject {
                     .arg(form->minimumSizeHint().width())
                     .arg(scroll->width())
                     .arg(dialog->card()->width());
-            for (const ket::FieldRow* row : form->findChildren<ket::FieldRow*>()) {
+            for (const faifo::FieldRow* row : form->findChildren<faifo::FieldRow*>()) {
                 const QWidget* control = row->control();
                 if (control->mapTo(form, control->rect().bottomRight()).x() >= form->width())
                     return QStringLiteral("%1: a control ends outside the form").arg(when);
             }
             // A label that wraps gets every line of it, not only the first.
             const auto* requirements =
-                form->findChild<ket::Checkbox*>("teamLeaderWritesRequirements");
+                form->findChild<faifo::Checkbox*>("teamLeaderWritesRequirements");
             if (requirements->height() < requirements->heightForWidth(requirements->width()))
                 return QStringLiteral("%1: the requirements label is cut off (%2 < %3)")
                     .arg(when)
@@ -451,7 +477,7 @@ class TeamDialogsTest final : public QObject {
                 return QStringLiteral("%1: the card leaves the window").arg(when);
             return {};
         };
-        const auto settled = [&](ket::Dialog* dialog, const QString& when) {
+        const auto settled = [&](faifo::Dialog* dialog, const QString& when) {
             QString problem;
             // The card is placed again after a resize or a zoom; give it a moment.
             for (int attempt = 0; attempt < 20; ++attempt) {
@@ -464,7 +490,7 @@ class TeamDialogsTest final : public QObject {
         };
         QStringList problems;
         for (const qreal zoom : {1.0, 1.25, 1.5}) {
-            ket::Appearance::instance().setZoom(zoom);
+            faifo::Appearance::instance().setZoom(zoom);
             QWidget window;
             window.resize(480, 640);
             window.show();
@@ -477,14 +503,14 @@ class TeamDialogsTest final : public QObject {
             }
             dialog->reject();
         }
-        ket::Appearance::instance().setZoom(1.0);
+        faifo::Appearance::instance().setZoom(1.0);
         QWidget window;
         window.resize(480, 640);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         auto* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", bothProviders);
         for (const qreal zoom : {1.25, 1.5, 1.25, 1.0}) {
-            ket::Appearance::instance().setZoom(zoom);
+            faifo::Appearance::instance().setZoom(zoom);
             problems << settled(dialog, QStringLiteral("zoomed to %1 while open").arg(zoom));
         }
         // With room again the compound controls return side by side.
@@ -493,7 +519,7 @@ class TeamDialogsTest final : public QObject {
         QTRY_VERIFY(form->developerCount()->geometry().right() <
                     form->agentButton("developer")->geometry().left());
         // Labels stay above their controls in both columns.
-        for (const ket::FieldRow* row : form->findChildren<ket::FieldRow*>())
+        for (const faifo::FieldRow* row : form->findChildren<faifo::FieldRow*>())
             QVERIFY(row->isStacked());
         dialog->reject();
         problems.removeAll(QString{});
@@ -524,13 +550,16 @@ class TeamDialogsTest final : public QObject {
         auto* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", bothProviders);
         auto* form = dialog->findChild<NewTeamForm*>();
         form->nameField()->setText("Checkout");
-        form->goalField()->setText(language == "vi"
-                                       ? QStringLiteral("Hoàn tất trang thanh toán.")
-                                       : QStringLiteral("Complete the checkout page."));
+        form->goalField()->setText(
+            language == "vi"
+                ? QStringLiteral("Hoàn tất trang thanh toán, giữ nội dung tiếng Việt và kiểm tra "
+                                 "bố cục khi mục tiêu dài. ")
+                      .repeated(16)
+                : QStringLiteral("Complete the checkout page."));
         auto* context = form->findChild<QWidget*>("teamContextColumn");
         auto* settings = form->findChild<QWidget*>("teamSettingsColumn");
         auto* scroll = dialog->findChild<QScrollArea*>("teamDialogScroll");
-        auto* create = dialog->findChild<ket::Button*>("teamCreateButton");
+        auto* create = dialog->findChild<faifo::Button*>("teamCreateButton");
         QTRY_COMPARE(settings->x() > context->x(), twoColumns);
         QTRY_VERIFY(form->width() <= scroll->viewport()->width());
         QTRY_VERIFY(window.rect().contains(dialog->card()->geometry()));
@@ -540,7 +569,7 @@ class TeamDialogsTest final : public QObject {
         QVERIFY(insideWindow(create));
         QVERIFY(!scroll->isAncestorOf(create));
         QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
-        for (ket::FieldRow* row : form->findChildren<ket::FieldRow*>()) {
+        for (faifo::FieldRow* row : form->findChildren<faifo::FieldRow*>()) {
             QTRY_VERIFY2(row->control()->mapTo(form, row->control()->rect().bottomRight()).x() <
                              form->width(),
                          qPrintable(row->control()->objectName()));
@@ -572,12 +601,12 @@ class TeamDialogsTest final : public QObject {
         form->nameField()->setFocus();
         QTest::keyClick(form->nameField(), Qt::Key_Tab);
         QTRY_VERIFY(form->goalField()->editor()->hasFocus());
-        auto* requirements = form->findChild<ket::Checkbox*>("teamLeaderWritesRequirements");
+        auto* requirements = form->findChild<faifo::Checkbox*>("teamLeaderWritesRequirements");
         requirements->setFocus();
         QTest::keyClick(requirements, Qt::Key_Tab);
-        auto* branch = form->findChild<ket::TextField*>("teamIntegrationBranchField");
+        auto* branch = form->findChild<faifo::TextField*>("teamIntegrationBranchField");
         QTRY_VERIFY(branch->hasFocus());
-        auto* permissions = form->findChild<ket::Select*>("teamPermissions");
+        auto* permissions = form->findChild<faifo::Select*>("teamPermissions");
         for (int stop = 0; stop < 16 && !permissions->hasFocus(); ++stop)
             QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
         QTRY_VERIFY(permissions->hasFocus());
@@ -617,7 +646,7 @@ class TeamDialogsTest final : public QObject {
                                     .arg(form->width())
                                     .arg(scroll->viewport()->width())));
         for (const QString& role : {"leader", "developer", "reviewer"}) {
-            ket::Button* button = form->agentButton(role);
+            faifo::Button* button = form->agentButton(role);
             QVERIFY(button->geometry().right() < form->width());
             QVERIFY(button->toolTip().contains(QStringLiteral("recommended")));
             QVERIFY(button->sizeHint().width() <= button->width() + 1);
@@ -628,7 +657,7 @@ class TeamDialogsTest final : public QObject {
     // T-23: two reviewers go as "reviewers", both on the reviewer's agent.
     void aTeamIsCreatedWithTwoReviewers() {
         NewTeamForm form(teams_.get(), "/repo", bothProviders);
-        auto* count = form.findChild<ket::SegmentedControl*>("teamReviewerCount");
+        auto* count = form.findChild<faifo::SegmentedControl*>("teamReviewerCount");
         QVERIFY(count);
         const int members = form.memberCount();
         count->setCurrentIndex(1);
@@ -648,7 +677,7 @@ class TeamDialogsTest final : public QObject {
     void aSecondReviewerIsAddedAndAThirdIsNot() {
         AddMemberForm form(teams_.get(), team(3), bothProviders);
         QCOMPARE(form.role(), QStringLiteral("developer"));
-        auto* second = form.findChild<ket::Choice*>("addMemberReviewer");
+        auto* second = form.findChild<faifo::Choice*>("addMemberReviewer");
         QVERIFY(second && second->isEnabled());
         second->click();
         QCOMPARE(form.role(), QStringLiteral("reviewer"));
@@ -667,7 +696,7 @@ class TeamDialogsTest final : public QObject {
         // Opened on Reviewer, as the team menu and the queue banner do.
         AddMemberForm preset(teams_.get(), team(3), bothProviders, QStringLiteral("reviewer"));
         QCOMPARE(preset.role(), QStringLiteral("reviewer"));
-        QVERIFY(preset.findChild<ket::Choice*>("addMemberReviewer")->isChecked());
+        QVERIFY(preset.findChild<faifo::Choice*>("addMemberReviewer")->isChecked());
         // Two reviewers: the choice is off and a reviewer request is not sent.
         QJsonObject full = team(3);
         QJsonArray members = full.value("members").toArray();
@@ -675,7 +704,7 @@ class TeamDialogsTest final : public QObject {
         full.insert("members", members);
         AddMemberForm third(teams_.get(), full, bothProviders, QStringLiteral("reviewer"));
         QCOMPARE(third.role(), QStringLiteral("developer"));
-        QVERIFY(!third.findChild<ket::Choice*>("addMemberReviewer")->isEnabled());
+        QVERIFY(!third.findChild<faifo::Choice*>("addMemberReviewer")->isEnabled());
     }
 
     void addingADeveloperNeedsANameAndStopsAtFive() {
@@ -686,7 +715,7 @@ class TeamDialogsTest final : public QObject {
         QVERIFY(form.nameField()->isInvalid());
         form.nameField()->setText("Payments");
         form.laneField()->setText("API");
-        form.pathsField()->setText("src/api, docs/api");
+        QVERIFY(!form.findChild<QWidget*>("developerPathsField"));
         bool added = false;
         form.submit([&] { added = true; });
         QVERIFY(added);
@@ -695,7 +724,7 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(sent.value("team_id").toString(), QStringLiteral("7"));
         QCOMPARE(sent.value("name").toString(), QStringLiteral("Payments"));
         QCOMPARE(sent.value("lane").toString(), QStringLiteral("API"));
-        QCOMPARE(sent.value("paths").toArray(), (QJsonArray{"src/api", "docs/api"}));
+        QVERIFY(!sent.contains("paths"));
         QCOMPARE(sent.value("provider").toString(), QStringLiteral("codex"));
         // One developer: no queue hint yet.
         AddMemberForm small(teams_.get(), team(1), bothProviders);
@@ -708,12 +737,95 @@ class TeamDialogsTest final : public QObject {
         auto* form5 = dialog->findChild<AddMemberForm*>();
         // T-23: five developers and one reviewer open on Reviewer, which may be added.
         QCOMPARE(form5->role(), QStringLiteral("reviewer"));
-        QVERIFY(dialog->findChild<ket::Button*>("addMemberButton")->isEnabled());
-        QVERIFY(!form5->findChild<ket::Choice*>("addMemberDeveloper")->isEnabled());
+        QVERIFY(dialog->findChild<faifo::Button*>("addMemberButton")->isEnabled());
+        QVERIFY(!form5->findChild<faifo::Choice*>("addMemberDeveloper")->isEnabled());
         form5->setRole(QStringLiteral("developer"));
-        QVERIFY(!dialog->findChild<ket::Button*>("addMemberButton")->isEnabled());
+        QVERIFY(!dialog->findChild<faifo::Button*>("addMemberButton")->isEnabled());
         QVERIFY(form5->hint().contains("five"));
         dialog->reject();
+    }
+
+    // T-4: Add member adds up to the room left at once: one agent, a name and a lane each, named
+    // after the team's developers and editable; a name or lane the team has is refused here.
+    void severalDevelopersAreAddedAtOnce() {
+        QJsonObject named = team(2);
+        QJsonArray members = named.value("members").toArray();
+        for (qsizetype index = 1; index <= 2; ++index) {
+            QJsonObject member = members.at(index).toObject();
+            member.insert("name", QStringLiteral("Developer %1").arg(index));
+            member.insert("lane",
+                          index == 1 ? QStringLiteral("Web") : QStringLiteral("Developer 4"));
+            members[index] = member;
+        }
+        named.insert("members", members);
+        QCOMPARE(team_developers::nextNames(named, 2), (QStringList{"Developer 3", "Developer 5"}));
+
+        QWidget window;
+        window.resize(1024, 640);
+        window.show();
+        auto* dialog = AddMemberForm::present(&window, teams_.get(), named, bothProviders);
+        auto* form = dialog->findChild<AddMemberForm*>();
+        auto* add = dialog->findChild<faifo::Button*>("addMemberButton");
+        faifo::Select* count = form->countSelect();
+        QVERIFY(count && count->isVisibleTo(form));
+        QCOMPARE(count->count(), 3); // five developers at most, two there
+        QCOMPARE(add->text(), QStringLiteral("Add"));
+        // The first row keeps what the single fields held.
+        form->nameField()->setText("Payments");
+        count->setCurrentIndex(2);
+        QCOMPARE(form->developerCount(), 3);
+        QCOMPARE(add->text(), QStringLiteral("Add 3 developers"));
+        QVERIFY(!form->nameField()->isVisibleTo(form));
+        QVERIFY(!form->laneField()->isVisibleTo(form));
+        TeamDeveloperRows* rows = form->developerRows();
+        QVERIFY(rows->isVisibleTo(form));
+        QCOMPARE(rows->count(), 3);
+        QCOMPARE(rows->nameField(0)->text(), QStringLiteral("Payments"));
+        QCOMPARE(rows->nameField(1)->text(), QStringLiteral("Developer 3"));
+        QCOMPARE(rows->laneField(1)->text(), QStringLiteral("Developer 3"));
+        QCOMPARE(rows->nameField(2)->text(), QStringLiteral("Developer 5"));
+        QVERIFY(form->hint().contains("5 developers"));
+
+        // A lane the team has, and a name twice, are marked and nothing is sent.
+        rows->laneField(1)->setText("web");
+        form->submit({});
+        QVERIFY(daemon_.sent.isEmpty());
+        QVERIFY(rows->laneField(1)->isInvalid());
+        rows->laneField(1)->setText("Docs");
+        rows->nameField(2)->setText("payments");
+        form->submit({});
+        QVERIFY(daemon_.sent.isEmpty());
+        QVERIFY(rows->nameField(2)->isInvalid());
+        rows->nameField(2)->setText("Billing");
+        rows->laneField(2)->clear();
+
+        // Fewer rows keep the ones edited.
+        count->setCurrentIndex(1);
+        QCOMPARE(rows->count(), 2);
+        count->setCurrentIndex(2);
+        QCOMPARE(rows->nameField(1)->text(), QStringLiteral("Developer 3"));
+        QCOMPARE(rows->nameField(2)->text(), QStringLiteral("Developer 5"));
+        rows->nameField(2)->setText("Billing");
+        rows->laneField(2)->clear();
+
+        add->click();
+        QCOMPARE(daemon_.sent.size(), 1);
+        QCOMPARE(daemon_.sent.first().first, QStringLiteral("team.member.add"));
+        const QJsonObject sent = daemon_.sent.first().second;
+        QCOMPARE(sent.value("team_id").toString(), QStringLiteral("7"));
+        QCOMPARE(sent.value("provider").toString(), QStringLiteral("codex"));
+        QVERIFY(!sent.contains("name") && !sent.contains("lane") && !sent.contains("paths"));
+        QCOMPARE(sent.value("developers").toArray(),
+                 (QJsonArray{QJsonObject{{"name", "Payments"}, {"lane", "Payments"}},
+                             QJsonObject{{"name", "Developer 3"}, {"lane", "Docs"}},
+                             QJsonObject{{"name", "Billing"}, {"lane", "Billing"}}}));
+        dialog->reject();
+
+        // A reviewer is added alone; four developers leave room for one, so no count shows.
+        AddMemberForm reviewer(teams_.get(), team(3), bothProviders, QStringLiteral("reviewer"));
+        QVERIFY(!reviewer.countSelect()->isVisibleTo(&reviewer));
+        AddMemberForm last(teams_.get(), team(4), bothProviders);
+        QCOMPARE(last.countSelect()->count(), 1);
     }
 
     // T-89: the window lets one Add member dialog open at a time; closing it lets the next open.
@@ -757,7 +869,7 @@ class TeamDialogsTest final : public QObject {
         window.resize(1024, 640);
         window.show();
         auto* dialog = teamDeleteConfirmation(&window, team, members);
-        auto* option = dialog->findChild<QCheckBox*>("teamDeleteConversations");
+        auto* option = dialog->findChild<faifo::Checkbox*>("teamDeleteConversations");
         QVERIFY(option != nullptr);
         QVERIFY(option->isEnabled());
         QVERIFY(!option->isChecked());
@@ -773,7 +885,7 @@ class TeamDialogsTest final : public QObject {
         members = teamMemberConversations(team, listed);
         QCOMPARE(members.running, 1);
         dialog = teamDeleteConfirmation(&window, team, members);
-        option = dialog->findChild<QCheckBox*>("teamDeleteConversations");
+        option = dialog->findChild<faifo::Checkbox*>("teamDeleteConversations");
         option->setChecked(true);
         QVERIFY(!option->isEnabled());
         QVERIFY(!deletesTeamConversations(dialog));
@@ -781,8 +893,71 @@ class TeamDialogsTest final : public QObject {
 
         // No listed conversation: no box.
         dialog = teamDeleteConfirmation(&window, team, {});
-        QVERIFY(dialog->findChild<QCheckBox*>("teamDeleteConversations") == nullptr);
+        QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteConversations") == nullptr);
+        // T-10: and no done task with a worktree, so nothing offers to remove one.
+        QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
+        QVERIFY(!removesTeamWorktrees(dialog));
         dialog->reject();
+    }
+
+    // T-10: a done task's worktree is offered for removal, ticked; an open task's is not, and
+    // the answer is told in a line, with a dialog only for what was kept.
+    void deletingATeamCanRemoveItsDoneWorktrees() {
+        QJsonObject team{
+            {"id", "7"},
+            {"name", "Ads"},
+            {"tasks", QJsonArray{QJsonObject{
+                          {"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}}}}};
+        QWidget window;
+        window.resize(1024, 640);
+        window.show();
+        auto* dialog = teamDeleteConfirmation(&window, team, {});
+        QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
+        dialog->reject();
+
+        team.insert(
+            "tasks",
+            QJsonArray{
+                QJsonObject{{"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}},
+                QJsonObject{{"id", "T-2"}, {"state", "done"}, {"worktree", "/wt/T-2"}}});
+        dialog = teamDeleteConfirmation(&window, team, {});
+        auto* option = dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees");
+        QVERIFY(option != nullptr);
+        QVERIFY(option->isChecked());
+        QVERIFY(option->text().contains("merged tasks"));
+        QVERIFY(removesTeamWorktrees(dialog));
+        option->setChecked(false);
+        QVERIFY(!removesTeamWorktrees(dialog));
+        QVERIFY(!deletesTeamConversations(dialog));
+        dialog->reject();
+
+        const QJsonObject removed{
+            {"ok", true},
+            {"worktrees", QJsonObject{{"removed", QJsonArray{"/wt/T-2", "/wt/T-3"}},
+                                      {"kept", QJsonArray{}},
+                                      {"notes", QJsonArray{}}}}};
+        QCOMPARE(teamWorktreesSummary(removed), QStringLiteral("Removed 2 worktrees."));
+        QVERIFY(teamKeptWorktrees(&window, removed) == nullptr);
+        const QJsonObject kept{
+            {"ok", true},
+            {"worktrees",
+             QJsonObject{{"removed", QJsonArray{"/wt/T-2"}},
+                         {"kept", QJsonArray{QJsonObject{
+                                      {"path", "/wt/T-4"},
+                                      {"reason", "The worktree has uncommitted changes."}}}},
+                         {"notes", QJsonArray{}}}}};
+        QCOMPARE(teamWorktreesSummary(kept),
+                 QStringLiteral("Removed 1 worktree. Kept 1 worktree."));
+        auto* report = teamKeptWorktrees(&window, kept);
+        QVERIFY(report != nullptr);
+        auto* text = report->findChild<QLabel*>("teamKeptWorktreesText");
+        QVERIFY(text != nullptr);
+        QVERIFY(text->text().contains("/wt/T-4"));
+        QVERIFY(text->text().contains("uncommitted changes"));
+        report->reject();
+        // An older daemon answers without the worktrees: they stay, and the line says so.
+        QVERIFY(teamWorktreesSummary({{"ok", true}}).contains("stay"));
+        QVERIFY(teamKeptWorktrees(&window, {{"ok", true}}) == nullptr);
     }
 };
 

@@ -1,12 +1,12 @@
 import ComputerProtocol
 import Foundation
 
-// Thin stdio MCP front for KetPlus Computer (ADR 0030). It never captures the
+// Thin stdio MCP front for FaifoComputer (ADR 0030). It never captures the
 // screen or posts input itself; every tool call is forwarded to the agent app.
 
 let serverVersion = "0.1.0"
 let instructions = """
-    KetPlus Computer controls native macOS apps. Use it only when no MCP server, shell command \
+    FaifoComputer controls native macOS apps. Use it only when no MCP server, shell command \
     or ketplus_browser tool can do the task. Call list_apps, then request_access for the apps \
     you need; the user approves them. Screenshots show only granted apps, and every coordinate \
     is a pixel of the most recent screenshot. Terminals and IDEs accept clicks only; browsers \
@@ -14,7 +14,7 @@ let instructions = """
     stop and tell the user.
     """
 
-// `--local-client <name>` serves an MCP client outside KetPlus, such as a terminal agent.
+// `--local-client <name>` serves an MCP client outside FaifoCode, such as a terminal agent.
 let localClient = CommandLine.arguments.firstIndex(of: "--local-client").map {
     $0 + 1 < CommandLine.arguments.count ? CommandLine.arguments[$0 + 1] : ""
 }

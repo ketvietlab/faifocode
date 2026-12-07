@@ -1,7 +1,7 @@
 .pragma library
 
 // Rendering families are deliberately independent of provider tool names. Icons are Lucide
-// names the kit maps (KetTheme.iconForLucide), chosen as mockups/qt's step kinds draw them.
+// names the kit maps (FaifoTheme.iconForLucide), chosen as mockups/qt's step kinds draw them.
 const families = {
     command: { icon: "square-terminal", family: "command" },
     fileChange: { icon: "pencil", family: "files" },

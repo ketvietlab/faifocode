@@ -117,6 +117,12 @@ bool LocalJournal::initialize() {
             "singleton INTEGER PRIMARY KEY CHECK(singleton=1), "
             "revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0), "
             "policy TEXT NOT NULL CHECK(length(CAST(policy AS BLOB))<=4096))"),
+        // ADR 0139: the daemon's agent choices; one revision-fenced row, absent until saved.
+        QStringLiteral("CREATE TABLE IF NOT EXISTS agent_options ("
+                       "singleton INTEGER PRIMARY KEY CHECK(singleton=1), "
+                       "revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND "
+                       "revision>0), "
+                       "idle_compaction INTEGER NOT NULL CHECK(idle_compaction IN (0,1)))"),
         QStringLiteral("CREATE TABLE IF NOT EXISTS journal_compaction_state ("
                        "singleton INTEGER PRIMARY KEY CHECK(singleton=1), "
                        "completed_at TEXT NOT NULL, before_bytes INTEGER NOT NULL, "
@@ -162,6 +168,8 @@ bool LocalJournal::initialize() {
                        "path TEXT PRIMARY KEY, catalog_revision INTEGER NOT NULL DEFAULT 0, "
                        "lifecycle_revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, "
                        "repository_path TEXT NOT NULL DEFAULT '')"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS removed_workspace_repositories ("
+                       "path TEXT PRIMARY KEY)"),
         QStringLiteral(
             "CREATE TABLE IF NOT EXISTS events ("
             "session_id TEXT NOT NULL, generation INTEGER NOT NULL, cursor INTEGER NOT NULL, "
@@ -276,8 +284,9 @@ bool LocalJournal::initialize() {
         }
     }
     return migrateTranscriptSchema() && purgeExpiredAttachments() && backfillTurnSequences() &&
-           backfillReplayProjection() && initializeRemoteAudit() && recoverForkStaging() &&
-           pruneAcknowledgedEvents() && pruneRetention();
+           backfillReplayProjection() && initializeRecordedFileAccess() &&
+           initializeRemoteAudit() && recoverForkStaging() && pruneAcknowledgedEvents() &&
+           pruneRetention();
 }
 
 bool LocalJournal::migrateTranscriptSchema() {
@@ -329,6 +338,8 @@ bool LocalJournal::migrateTranscriptSchema() {
                       QStringLiteral("INTEGER NOT NULL DEFAULT 0")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("last_turn_started_at"),
                       QStringLiteral("TEXT NOT NULL DEFAULT ''")) ||
+        !ensureColumn(QStringLiteral("sessions"), QStringLiteral("inherited_resource_cursor"),
+                      QStringLiteral("INTEGER NOT NULL DEFAULT 0")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("archived_at"),
                       QStringLiteral("TEXT NOT NULL DEFAULT ''")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("tags"),
@@ -398,6 +409,14 @@ bool LocalJournal::migrateTranscriptSchema() {
     if (!index.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS replay_events_item_transfer ON "
                                    "replay_events(session_id, generation, item_id, "
                                    "json_extract(payload,'$.large_event.transfer_id'))"))) {
+        setError(index.lastError().text());
+        return false;
+    }
+    if (!index.exec(
+            QStringLiteral("CREATE INDEX IF NOT EXISTS events_background_wake_held ON "
+                           "events(session_id, generation, json_extract(payload, '$.event_id')) "
+                           "WHERE event_type = 'agent_message.state' "
+                           "AND json_extract(payload, '$.kind') = 'background_wake_held'"))) {
         setError(index.lastError().text());
         return false;
     }
@@ -1064,27 +1083,46 @@ std::optional<QList<StoredSession>> LocalJournal::readSessions() const {
     QList<StoredSession> result;
     QSqlQuery query(database_);
     if (!query.exec(QStringLiteral(
-            "SELECT id, worktree_path, adapter, thread_id, turn_id, state, generation, "
-            "last_cursor, current_turn_sequence, title, configuration_revision, model, effort, "
-            "execution_policy, mode, provider_threads, last_seen_cursor, last_turn_started_at, "
-            "context_revision, compact_window, archived_at, tags, awaiting_reply "
-            "FROM sessions ORDER BY id"))) {
+            "SELECT s.id, s.worktree_path, s.adapter, s.thread_id, s.turn_id, s.state, "
+            "s.generation, "
+            "s.last_cursor, s.current_turn_sequence, s.title, s.configuration_revision, s.model, "
+            "s.effort, s.execution_policy, s.mode, s.provider_threads, s.last_seen_cursor, "
+            "s.last_turn_started_at, s.context_revision, s.compact_window, s.archived_at, s.tags, "
+            "s.awaiting_reply, n.repository_path, n.path FROM sessions s "
+            "LEFT JOIN conversation_navigation n ON n.session_id=s.id AND "
+            "n.generation=s.generation "
+            "ORDER BY s.id"))) {
         setError(query.lastError().text());
         return std::nullopt;
     }
     while (query.next()) {
-        result.append({query.value(0).toString(),    query.value(1).toString(),
-                       query.value(2).toString(),    query.value(3).toString(),
-                       query.value(4).toString(),    query.value(5).toString(),
-                       query.value(6).toLongLong(),  query.value(7).toLongLong(),
-                       query.value(8).toLongLong(),  query.value(9).toString(),
-                       query.value(10).toLongLong(), query.value(11).toString(),
-                       query.value(12).toString(),   query.value(13).toString(),
-                       query.value(14).toString(),   query.value(15).toString(),
-                       query.value(16).toLongLong(), query.value(17).toString(),
-                       query.value(18).toLongLong(), query.value(19).toLongLong(),
-                       query.value(20).toString(),   storedTags(query.value(21).toString()),
-                       query.value(22).toBool()});
+        result.append(
+            {query.value(0).toString(),
+             query.value(1).toString(),
+             query.value(2).toString(),
+             query.value(3).toString(),
+             query.value(4).toString(),
+             query.value(5).toString(),
+             query.value(6).toLongLong(),
+             query.value(7).toLongLong(),
+             query.value(8).toLongLong(),
+             query.value(9).toString(),
+             query.value(10).toLongLong(),
+             query.value(11).toString(),
+             query.value(12).toString(),
+             query.value(13).toString(),
+             query.value(14).toString(),
+             query.value(15).toString(),
+             query.value(16).toLongLong(),
+             query.value(17).toString(),
+             query.value(18).toLongLong(),
+             query.value(19).toLongLong(),
+             query.value(20).toString(),
+             storedTags(query.value(21).toString()),
+             query.value(22).toBool(),
+             query.value(23).isNull() ? std::nullopt
+                                      : std::optional<QString>{query.value(23).toString()},
+             query.value(24).isNull() ? query.value(1).toString() : query.value(24).toString()});
     }
     if (query.lastError().isValid()) {
         setError(query.lastError().text());
@@ -1248,7 +1286,8 @@ qint64 LocalJournal::appendEventWithMutation(const QString& sessionId, const qin
         }
         return -1;
     }
-    if (!updateActivityGroups(sessionId, generation, cursor, turnSequence, type, payload,
+    if (!indexRecordedFileAccess(sessionId, generation, cursor, type, payload, &projectionError) ||
+        !updateActivityGroups(sessionId, generation, cursor, turnSequence, type, payload,
                               &projectionError)) {
         database_.rollback();
         if (error)
@@ -1295,6 +1334,24 @@ qint64 LocalJournal::appendEventWithMutation(const QString& sessionId, const qin
         return -1;
     }
     return cursor;
+}
+
+std::optional<bool> LocalJournal::hasBackgroundWakeHoldNotice(const QString& sessionId,
+                                                              const qint64 generation,
+                                                              const QString& eventId) const {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral(
+        "SELECT 1 FROM events WHERE session_id = ? AND generation = ? "
+        "AND event_type = 'agent_message.state' AND json_extract(payload, '$.kind') = "
+        "'background_wake_held' AND json_extract(payload, '$.event_id') = ? LIMIT 1"));
+    query.addBindValue(sessionId);
+    query.addBindValue(generation);
+    query.addBindValue(eventId);
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return std::nullopt;
+    }
+    return query.next();
 }
 
 QJsonArray LocalJournal::eventsAfter(const QString& sessionId, const qint64 generation,

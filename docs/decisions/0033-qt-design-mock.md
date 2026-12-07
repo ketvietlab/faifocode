@@ -9,13 +9,13 @@ KétPlus Pro's design reference was `ketplus.ketatlas`, a static HTML and
 JavaScript bundle with its own CSS copy of Két Design System. Native work then
 re-created each screen in Qt, and the two drifted: metrics, fonts and states had
 to be matched by hand and compared with screenshots. The Két Qt kit
-(`ketvietlab/ket-qt`) now has a Qt Widgets and a Qt Quick twin for every
-component in that mock, with KetPlus metrics in `ket::Profile`.
+(`ketvietlab/faifo-qt`) now has a Qt Widgets and a Qt Quick twin for every
+component in that mock, with KetPlus metrics in `faifo::Profile`.
 
 ## Decision
 
 - **`mockups/qt` is the design reference.** It is an interactive Qt Quick app
-  built from the kit's `Ket` QML module, with deterministic fixtures and no
+  built from the kit's `Faifo` QML module, with deterministic fixtures and no
   daemon, Git or provider access. New design work changes this mock first.
 - **`ketplus.ketatlas` is frozen.** It stays in the repository as the record of
   earlier decisions and its evidence, but it is not updated. The Atlas product
@@ -28,7 +28,7 @@ component in that mock, with KetPlus metrics in `ket::Profile`.
   in the mock is Medium (Jay, 2026-11-06).
   Monospace text defaults to 14 px (code, diffs, inline code, conversation
   numbers) while all other text keeps the KetPlus profile sizes; the mock sets
-  this through `ket::Profile::setCurrent` without kit changes (Jay, 2026-11-06).
+  this through `faifo::Profile::setCurrent` without kit changes (Jay, 2026-11-06).
 - **Evidence is repeatable.** `--screen`, `--state`, `--dark`, `--zoom` and
   `--screenshot` render any screen; `--smoke` opens every screen and fails on
   any QML warning.

@@ -1,0 +1,107 @@
+# 0139: Compact a resting conversation before its prompt cache expires
+
+Status: accepted
+Date: 2026-12-06
+
+## Context
+
+A provider's prompt cache keeps the processed prefix of a conversation for a limited time.
+When a long conversation rests past that lifetime, the next message rewrites the whole history
+into a cold cache at the full input price. Claude Code avoids this with idle compaction: shortly
+before the cache expires it summarises the conversation while the cache is still warm, and the
+next message starts from the much smaller summary.
+
+FaifoCode cannot rely on the provider runtimes to do this. The Claude sidecar closes its SDK query
+at the end of every turn, so the runtime's own idle timer never fires, and Codex has no idle
+compaction. ADR 0021 left native compaction timing to the providers and ruled out an extra
+compaction request; this ADR amends that for the one case below.
+
+Team developers and reviewers already start a fresh native context when their team wakes them
+for a task (ADR 0114 §11), so compacting them would only spend tokens.
+
+## Decision
+
+The daemon schedules the compaction (`runtime/IdleCompaction` holds the policy,
+`SessionHostIdleCompaction.cpp` the timer and the turn).
+
+### When
+
+At the end of every turn the daemon computes when the conversation compacts:
+
+| Provider | Cache lifetime | Compacts after the turn ends |
+| --- | --- | --- |
+| Claude | the lifetime its last request wrote: 1 hour (`ephemeral_1h_input_tokens`) | 54 minutes |
+| Claude | 5 minutes, or not reported | never |
+| Codex | not reported; OpenAI documents at least 30 minutes | 27 minutes (estimated) |
+| Cursor, Copilot and others | unknown | never |
+
+The time is 90% of the lifetime. Nothing is scheduled when:
+
+- the conversation belongs to a team and its role is not `leader`;
+- the turn that just ended was itself an idle compaction;
+- idle compaction is turned off.
+
+When the time comes, the daemon compacts only if all of these hold, and otherwise logs why and
+waits for the next turn to end:
+
+- The conversation is idle: no turn starting or running, state `ready`, not archived, no live
+  background task, and no pending handoff or context reset note.
+- It has a native thread.
+- Its last reported context is at least 200,000 tokens. Smaller contexts cost less to resend
+  than to summarise.
+- The timer is at most 60 seconds late. A computer that slept through the time finds the cache
+  already gone, and compacting then saves nothing.
+
+### How
+
+The compaction is an ordinary turn with `agent_origin.compaction = "idle"`. The journal records
+its `user.message` with display text "Compacting the context before the prompt cache expires"
+and `compaction: "idle"`; its `turn.completed` or `runtime.error` carries the same field.
+
+- Claude: the sidecar sends `/compact` with `compact: true`. It accepts the SDK's
+  `compact_boundary` and successful `compact_result` as the turn's result, and fails the turn on
+  a failed `compact_result`. Every `turn.completed` from the sidecar now carries `cache_ttl`
+  (`1h` or `5m`) when the turn's requests wrote a cache.
+- Codex: the daemon calls `thread/compact/start {threadId}`, which runs as a turn on the app
+  server.
+
+The compaction adds no worktree note, agent guidance or context note to the turn. A
+conversation whose transcript was read before the compaction stays read after it. The
+compaction does not set awaiting reply, does not change the work report, and raises no phone
+notification (`PushSignals` skips events whose payload has `compaction`). Steering is refused
+with `session_busy` while it runs. A failed compaction leaves the conversation `ready`.
+
+A team leader's ADR 0114 §11 `cache_cold` reset counts its idle time from the end of its last
+turn, which is now the compaction, and its context is then small, so it usually keeps the
+compacted thread.
+
+### The setting
+
+The choice belongs to the daemon and is on by default. The journal keeps it in `agent_options`
+(one row: `idle_compaction`, `revision`). Local IPC adds:
+
+- `agent.options.read` → `{ok, revision, options: {idle_compaction}}`
+- `agent.options.apply {options: {idle_compaction}, expected_revision}` → the same, with errors
+  `invalid_options`, `options_conflict` and `journal_error`.
+
+Both are listed in the local `daemon.hello` capabilities. Control v2 refuses them as
+`unknown_operation`; a phone cannot change the setting. Turning it off clears every scheduled
+compaction; turning it on schedules each conversation at the end of its next turn.
+
+Desktop shows the choice under Settings → Providers ("Context while away") and maps
+`daemon/agentOptions/<read|apply>` to these operations when the daemon advertises them.
+
+## Consequences
+
+- A long conversation that rests for most of an hour resumes from a summary in a warm cache
+  instead of resending its whole history at full price. The summary loses detail, as manual
+  `/compact` does.
+- Codex timing is an estimate. If its cache expired sooner, the compaction pays for a cold
+  read once, at most once per rest.
+- The daemon does not journal the cache lifetime, so a daemon restart forgets every scheduled
+  compaction until each conversation's next turn ends.
+- Mobile clients show the compaction's `user.message` text like a user message until they
+  recognise `compaction`; Desktop shows it as an "Idle compaction" notice.
+- Tests: `ketplus_idle_compaction_tests` (policy and the scripted fake providers on a fake
+  clock), `tests/daemon/claude-sidecar/idle-compaction.test.mjs`, and the push-signal and
+  Settings widget tests. None uses a provider account.

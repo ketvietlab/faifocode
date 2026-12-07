@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 // The mock's note above a turn's end when history retention reduced its detail: what went,
 // and the way to the setting that decides it.
@@ -10,46 +10,46 @@ Rectangle {
     required property var host
 
     objectName: "transcriptTrimmedDetail"
-    implicitHeight: noteColumn.implicitHeight + KetTheme.px(20, KetTheme.zoom)
-    radius: KetTheme.px(6, KetTheme.zoom)
-    color: KetTheme.t.panelBgSubtle
-    border.color: KetTheme.t.panelBorder
+    implicitHeight: noteColumn.implicitHeight + FaifoTheme.px(20, FaifoTheme.zoom)
+    radius: FaifoTheme.px(6, FaifoTheme.zoom)
+    color: FaifoTheme.t.panelBgSubtle
+    border.color: FaifoTheme.t.panelBorder
     Accessible.role: Accessible.StaticText
     Accessible.name: "Detail trimmed. " + message
 
     Column {
         id: noteColumn
-        x: KetTheme.px(14, KetTheme.zoom)
-        y: KetTheme.px(10, KetTheme.zoom)
+        x: FaifoTheme.px(14, FaifoTheme.zoom)
+        y: FaifoTheme.px(10, FaifoTheme.zoom)
         width: parent.width - 2 * x
-        spacing: KetTheme.px(8, KetTheme.zoom)
+        spacing: FaifoTheme.px(8, FaifoTheme.zoom)
         Row {
             width: parent.width
-            spacing: KetTheme.px(8, KetTheme.zoom)
-            Kit.KetIcon {
+            spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+            Kit.FaifoIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: "archive"
-                box: KetTheme.px(14, KetTheme.zoom)
-                color: KetTheme.t.textMuted
+                box: FaifoTheme.px(14, FaifoTheme.zoom)
+                color: FaifoTheme.t.textMuted
             }
             Text {
                 objectName: "transcriptTrimmedDetailText"
-                width: parent.width - KetTheme.px(22, KetTheme.zoom)
+                width: parent.width - FaifoTheme.px(22, FaifoTheme.zoom)
                 wrapMode: Text.Wrap
                 // The message is the desktop's own wording, but still escaped for StyledText.
                 text: "<b>Detail trimmed</b>&nbsp;&nbsp;" + note.message.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
                 textFormat: Text.StyledText
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
             }
         }
-        Kit.KetButton {
+        Kit.FaifoButton {
             objectName: "transcriptStorageSettings"
-            x: KetTheme.px(22, KetTheme.zoom)
+            x: FaifoTheme.px(22, FaifoTheme.zoom)
             text: "Storage settings"
-            variant: Kit.KetTheme.ButtonVariant.Ghost
-            controlSize: Kit.KetTheme.ControlSize.Small
+            variant: Kit.FaifoTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             onClicked: note.host.requestSettings("storage")
         }
     }

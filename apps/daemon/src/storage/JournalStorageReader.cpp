@@ -1,5 +1,6 @@
 #include "storage/JournalStorageReader.h"
 
+#include "OwnerOnlyAccess.h"
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -51,11 +52,17 @@ class Reader final {
 // Sets owner-only permissions and confirms they took, so a file system that ignores them
 // fails the export rather than leaving transcripts readable by others.
 bool ownerOnly(const QString& path, const QFileDevice::Permissions permissions) {
+#if defined(Q_OS_WIN)
+    // Mode bits are not enforced here; the access list is what keeps others out.
+    Q_UNUSED(permissions);
+    return remote::restrictToCurrentUser(path, QFileInfo(path).isDir());
+#else
     constexpr auto others = QFileDevice::ReadGroup | QFileDevice::WriteGroup |
                             QFileDevice::ExeGroup | QFileDevice::ReadOther |
                             QFileDevice::WriteOther | QFileDevice::ExeOther;
     return QFile::setPermissions(path, permissions) &&
            (QFile::permissions(path) & others) == QFileDevice::Permissions{};
+#endif
 }
 
 bool scalar(QSqlDatabase database, const QString& sql, qint64* value, QString* error) {
@@ -335,7 +342,7 @@ std::optional<QJsonObject> exportConversations(const QString& databasePath,
                          query.value(1).toLongLong()});
     }
     const QString name = QDir(directory).filePath(
-        QStringLiteral("KetPlus conversations %1")
+        QStringLiteral("FaifoCode conversations %1")
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH.mm.ss"))));
     QString folder = name;
     for (int suffix = 2; QFileInfo::exists(folder); ++suffix)
@@ -414,11 +421,15 @@ std::optional<QJsonObject> exportConversations(const QString& databasePath,
         }
         events.finish();
         file.write("]}\n");
+#if !defined(Q_OS_WIN)
+        // Mode bits before the file is moved into place. On Windows the folder's access list
+        // (applied above) is inherited by the new file, and ownerOnly() below confirms it.
         if (!file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
             file.cancelWriting();
             *error = QStringLiteral("Could not make %1 private to you.").arg(path);
             return std::nullopt;
         }
+#endif
         if (!file.commit()) {
             *error = file.errorString();
             return std::nullopt;

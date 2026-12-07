@@ -28,6 +28,7 @@
 #include "machine/MachineWorkspaceView.h"
 #include "preview/MarkdownPreviewPane.h"
 #include "remote/RemoteControlView.h"
+#include "runners/RunnersDaemonLink.h"
 #include "teams/TeamDirectory.h"
 #include "terminal/TerminalPanel.h"
 #include "ui/FindReplaceBar.h"
@@ -35,6 +36,8 @@
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
+
+#include "FaifoDialog.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -436,11 +439,11 @@ EditorWidget* MainWindow::createEditor() {
     });
     connect(editor, &EditorWidget::contextMenuRequested, this,
             [this, editor](const QPoint& position) { showEditorContextMenu(editor, position); });
-    connect(
-        editor, &EditorWidget::definitionRequested, this,
-        [this, editor](const QString& symbol, const QString& fileToken, const QString& lineText) {
-            resolveDefinition(editor, symbol, fileToken, lineText);
-        });
+    connect(editor, &EditorWidget::definitionRequested, this,
+            [this, editor](const QString& symbol, const QString& fileToken, const QString& lineText,
+                           const QPoint& position) {
+                resolveDefinition(editor, symbol, fileToken, lineText, position);
+            });
     connect(editor, &EditorWidget::dirtyStateChanged, this, [this, editor](const bool dirty) {
         updateTabTitle(editor);
         if (currentEditor() == editor) {
@@ -863,24 +866,26 @@ void MainWindow::rebuildRecentFilesMenu() {
 
 void MainWindow::showSettings() { setSettingsWorkspaceVisible(true); }
 
+// Settings opens as a large modal dialog over the window, so whatever the window showed
+// stays beneath it; the close button, Escape and a backdrop click close it.
 void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
     if (!visible) {
-        if (settingsWorkspace_ != nullptr) {
-            settingsWorkspace_->hide();
-            settingsWorkspace_->deleteLater();
+        if (settingsModal_ != nullptr) {
+            auto* modal = settingsModal_.data();
+            settingsModal_.clear();
             settingsWorkspace_ = nullptr;
             settingsDialog_ = nullptr;
+            modal->hide();
+            modal->deleteLater();
         }
         if (settingsWorkspaceMode_)
             theme_.cancelPreview();
         settingsWorkspaceMode_ = false;
         return;
     }
-
-    hideUtilityWorkspaces();
-    setRemoteWorkspaceVisible(false);
-    setAtlasWorkspaceVisible(false);
-    setAgentWorkspaceVisible(false);
+    // ⌘, while it is open keeps the one already there.
+    if (settingsModal_ != nullptr && settingsWorkspace_ != nullptr)
+        return;
 
     settingsDialog_ = new SettingsDialog(appearanceSettings_, theme_);
     QVariantList archived =
@@ -944,11 +949,18 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
             });
     };
     settingsWorkspace_ = new SettingsWorkspacePage(
-        settingsDialog_, providerRuntimes, workspaceSplit_,
+        settingsDialog_, providerRuntimes, nullptr,
         [agents](const QString& operation, const QJsonObject& payload,
                  SettingsClaudeCredentials::Reply reply) {
             if (!agents || !agents->appServer()) {
                 reply({}, SettingsProvidersPage::tr("Agents are not available."));
+                return;
+            }
+            // "agentOptions.read"/"agentOptions.apply": Settings → Providers' idle compaction.
+            if (operation.startsWith(QStringLiteral("agentOptions."))) {
+                agents->appServer()->call(QStringLiteral("daemon/agentOptions/") +
+                                              operation.section('.', 1),
+                                          payload, std::move(reply));
                 return;
             }
             agents->appServer()->call(QStringLiteral("provider/claudeCredentials/") + operation,
@@ -983,28 +995,33 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
         [window = QPointer<MainWindow>(this)](const QString& type, const QJsonObject& payload,
                                               SettingsTeamsPage::Reply reply) {
             if (!window || window->teams_ == nullptr) {
-                reply({}, SettingsTeamsPage::tr("Teams need a KetPlus Daemon that supports them."));
+                reply({},
+                      SettingsTeamsPage::tr("Teams need a FaifoCode Daemon that supports them."));
                 return;
             }
             window->teams_->request(type, payload, std::move(reply));
-        });
-    workspaceSplit_->addWidget(settingsWorkspace_);
-    workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(settingsWorkspace_), 1);
-    connect(settingsWorkspace_, &SettingsWorkspacePage::saved, this, [this] {
-        auto* previous = settingsWorkspace_;
-        settingsWorkspace_ = nullptr;
-        settingsDialog_ = nullptr;
-        if (previous != nullptr)
-            previous->deleteLater();
-        QTimer::singleShot(0, this, [this] {
-            if (!settingsWorkspaceMode_)
-                return;
-            settingsWorkspaceMode_ = false;
-            setSettingsWorkspaceVisible(true);
-        });
+        },
+        runners::daemonRequester(accountDaemon()));
+    auto* modal = new faifo::Dialog(tr("Settings"), this);
+    modal->setObjectName(QStringLiteral("settingsModal"));
+    modal->setCardWidth(1120);
+    modal->setCardHeight(780);
+    settingsWorkspace_->showInDialog();
+    modal->setBody(settingsWorkspace_);
+    settingsModal_ = modal;
+    connect(modal, &faifo::Dialog::finished, this, [this, modal] {
+        if (settingsModal_ == modal)
+            setSettingsWorkspaceVisible(false);
     });
-    connect(settingsWorkspace_, &SettingsWorkspacePage::dismissed, this,
-            [this] { setExplorerVisible(true); });
+    // The settings dialog's own Escape (focus on one of its controls) closes Settings too.
+    connect(settingsWorkspace_, &SettingsWorkspacePage::dismissed, modal, &faifo::Dialog::reject);
+    // Saving reopens Settings on the same section with what was saved.
+    connect(settingsWorkspace_, &SettingsWorkspacePage::saved, this, [this] {
+        const QString section =
+            settingsWorkspace_ != nullptr ? settingsWorkspace_->currentSection() : QString();
+        setSettingsWorkspaceVisible(false);
+        QTimer::singleShot(0, this, [this, section] { showSettingsSection(section); });
+    });
     connect(settingsWorkspace_, &SettingsWorkspacePage::accountDevicesRequested, this, [this] {
         setSettingsWorkspaceVisible(false);
         setRemoteWorkspaceVisible(true);
@@ -1012,6 +1029,7 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
     // Account & devices reads the remote.status Connections reads, through its own client;
     // signing out happens in Connections, which asks first.
     auto* accountDaemon = this->accountDaemon(); // shared with the sidebar identity
+    runners::followDaemon(accountDaemon, settingsWorkspace_->runnersPage());
     settingsWorkspace_->setAccountStatusReader(
         [accountDaemon](std::function<void(const QJsonObject&)> reply) {
             if (!accountDaemon->isReady())
@@ -1036,39 +1054,9 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
     });
     connect(settingsWorkspace_, &SettingsWorkspacePage::typeInTerminalRequested, this,
             &MainWindow::typeInTerminal);
-    connect(settingsWorkspace_, &SettingsWorkspacePage::agentModelsRequested, this, [this] {
-        setSettingsWorkspaceVisible(false);
-        setAgentWorkspaceVisible(true);
-        QTimer::singleShot(0, this, [this] {
-            if (agentWorkspace_ != nullptr)
-                agentWorkspace_->openModelPicker();
-        });
-    });
 
-    if (explorer_ != nullptr)
-        explorer_->hide();
-    if (gitChanges_ != nullptr)
-        gitChanges_->hide();
-    if (terminal_ != nullptr)
-        terminal_->hide();
-    if (agentWorkspace_ != nullptr)
-        agentWorkspace_->hide();
-    if (agentDetailPane_ != nullptr)
-        agentDetailPane_->hide();
-    editorSplit_->hide();
     settingsWorkspaceMode_ = true;
-    settingsWorkspace_->show();
-    setShellMode(ActivityBar::Mode::Settings);
-    workspaceSplit_->show();
-    mainSplit_->show();
-    mainSplit_->setMaximumHeight(QWIDGETSIZE_MAX);
-    mainSplit_->parentWidget()->layout()->activate();
-    QList<int> shellSizes(mainSplit_->count(), 0);
-    shellSizes[mainSplit_->indexOf(workspaceSplit_)] = qMax(480, mainSplit_->height());
-    mainSplit_->setSizes(shellSizes);
-    QList<int> sizes(workspaceSplit_->count(), 0);
-    sizes[workspaceSplit_->indexOf(settingsWorkspace_)] = qMax(800, workspaceSplit_->width());
-    workspaceSplit_->setSizes(sizes);
+    modal->open();
 }
 
 void MainWindow::applyThemeToEditors() {

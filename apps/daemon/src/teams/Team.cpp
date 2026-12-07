@@ -24,13 +24,25 @@ HistoryEntry historyFromJson(const QJsonObject& json) {
                     .data = json.value(QStringLiteral("data")).toObject()});
 }
 
+std::optional<ProviderSwitch> providerSwitchFromJson(const QJsonValue& value) {
+    const QJsonObject json = value.toObject();
+    const QString provider = json.value(QStringLiteral("provider")).toString();
+    if (provider.isEmpty())
+        return std::nullopt;
+    return ProviderSwitch{.provider = provider,
+                          .model = json.value(QStringLiteral("model")).toString(),
+                          .effort = json.value(QStringLiteral("effort")).toString(),
+                          .requestedAt = json.value(QStringLiteral("requested_at")).toString()};
+}
+
 Member memberFromJson(const QJsonObject& json) {
     return {.sessionId = json.value(QStringLiteral("session_id")).toString(),
             .role = json.value(QStringLiteral("role")).toString(),
             .name = json.value(QStringLiteral("name")).toString(),
             .lane = json.value(QStringLiteral("lane")).toString(),
-            .paths = stringList(json.value(QStringLiteral("paths"))),
-            .joinedAt = json.value(QStringLiteral("joined_at")).toString()};
+            .joinedAt = json.value(QStringLiteral("joined_at")).toString(),
+            .pendingSwitch = providerSwitchFromJson(json.value(QStringLiteral("pending_switch"))),
+            .pendingPolicy = json.value(QStringLiteral("pending_policy")).toString()};
 }
 
 Task taskFromJson(const QJsonObject& json) {
@@ -45,6 +57,7 @@ Task taskFromJson(const QJsonObject& json) {
                               .met = value.toObject().value(QStringLiteral("met")).toBool()});
     task.owner = json.value(QStringLiteral("owner")).toString();
     task.state = json.value(QStringLiteral("state")).toString(state::todo);
+    task.externalWaitQuestion = json.value(QStringLiteral("external_wait_question")).toString();
     task.resumeState = json.value(QStringLiteral("resume_state")).toString();
     task.question = json.value(QStringLiteral("question")).toString();
     task.reviewBlock = json.value(QStringLiteral("review_block")).toString();
@@ -73,6 +86,7 @@ Task taskFromJson(const QJsonObject& json) {
     task.reviewer = json.value(QStringLiteral("reviewer")).toString();
     task.missingVerdicts = json.value(QStringLiteral("missing_verdicts")).toInt();
     task.roundLimit = json.value(QStringLiteral("round_limit")).toInt();
+    task.passLimit = json.value(QStringLiteral("pass_limit")).toInt();
     const auto arbitration = json.value(QStringLiteral("arbitrated_round"));
     const QString arbitrationHead = json.value(QStringLiteral("arbitration_head")).toString();
     if (arbitration.isDouble() && arbitration.toInt() > 0 && arbitration.toInt() <= 1000000 &&
@@ -82,10 +96,7 @@ Task taskFromJson(const QJsonObject& json) {
     }
     task.reviewPlace = json.value(QStringLiteral("review_place")).toString();
     task.reviewComment = json.value(QStringLiteral("review_comment")).toString();
-    task.outsideLane = stringList(json.value(QStringLiteral("outside_lane")));
-    task.allowedPaths = stringList(json.value(QStringLiteral("allowed_paths")));
-    if (task.outsideLane.size() > maximumOutsidePaths)
-        task.outsideLane.resize(maximumOutsidePaths);
+    // T-10: "outside_lane" and "allowed_paths" of an older document are read and dropped.
     task.assignmentHeld = json.value(QStringLiteral("assignment_held")).toBool();
     task.leaderMayMerge = json.value(QStringLiteral("leader_may_merge")).toBool();
     task.mergeOffered = json.value(QStringLiteral("merge_offered")).toBool();
@@ -166,15 +177,7 @@ HistoryEntry bounded(HistoryEntry entry) {
     return entry;
 }
 
-QJsonObject summaryJson(const Task& task) {
-    QJsonObject json = toJson(task, false);
-    if (task.outsideLane.size() > summaryOutsidePaths) {
-        json.insert(QStringLiteral("outside_lane"),
-                    strings(task.outsideLane.first(summaryOutsidePaths)));
-        json.insert(QStringLiteral("outside_lane_total"), task.outsideLane.size());
-    }
-    return json;
-}
+QJsonObject summaryJson(const Task& task) { return toJson(task, false); }
 
 QJsonObject taskPageJson(const Task& task, const int limit, const qsizetype before) {
     QJsonObject json = toJson(task, false);
@@ -308,8 +311,16 @@ QJsonObject toJson(const Member& member) {
                      {QStringLiteral("joined_at"), member.joinedAt}};
     if (member.role == role::developer) {
         json.insert(QStringLiteral("lane"), member.lane);
-        json.insert(QStringLiteral("paths"), strings(member.paths));
     }
+    if (member.pendingSwitch)
+        json.insert(
+            QStringLiteral("pending_switch"),
+            QJsonObject{{QStringLiteral("provider"), member.pendingSwitch->provider},
+                        {QStringLiteral("model"), member.pendingSwitch->model},
+                        {QStringLiteral("effort"), member.pendingSwitch->effort},
+                        {QStringLiteral("requested_at"), member.pendingSwitch->requestedAt}});
+    if (!member.pendingPolicy.isEmpty())
+        json.insert(QStringLiteral("pending_policy"), member.pendingPolicy);
     return json;
 }
 
@@ -342,9 +353,9 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
                      {QStringLiteral("reviewer"), task.reviewer},
                      {QStringLiteral("missing_verdicts"), task.missingVerdicts},
                      {QStringLiteral("round_limit"), task.roundLimit},
+                     {QStringLiteral("pass_limit"), task.passLimit},
                      {QStringLiteral("review_place"), task.reviewPlace},
                      {QStringLiteral("review_comment"), task.reviewComment},
-                     {QStringLiteral("outside_lane"), strings(task.outsideLane)},
                      {QStringLiteral("assignment_held"), task.assignmentHeld},
                      {QStringLiteral("leader_may_merge"), task.leaderMayMerge},
                      {QStringLiteral("merge_offered"), task.mergeOffered},
@@ -357,8 +368,6 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
     }
     if (task.reviewFindings)
         json.insert(QStringLiteral("review_findings"), review_policy::toJson(*task.reviewFindings));
-    if (!task.allowedPaths.isEmpty())
-        json.insert(QStringLiteral("allowed_paths"), strings(task.allowedPaths));
     // T-90: sent only when the task does not work in the team's repository.
     if (!task.repository.isEmpty()) {
         json.insert(QStringLiteral("repository"), task.repository);
@@ -370,6 +379,8 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
         json.insert(QStringLiteral("branch_slug"), task.branchSlug);
     }
     if (withHistory) {
+        if (!task.externalWaitQuestion.isEmpty())
+            json.insert(QStringLiteral("external_wait_question"), task.externalWaitQuestion);
         QJsonArray history;
         for (const HistoryEntry& entry : task.history)
             history.append(toJson(entry));
@@ -399,6 +410,11 @@ QJsonObject toJson(const Team& team) {
     QJsonArray members;
     for (const Member& member : team.members)
         members.append(toJson(member));
+    QJsonObject contexts;
+    for (auto it = team.contexts.constBegin(); it != team.contexts.constEnd(); ++it)
+        contexts.insert(it.key(), QJsonObject{{QStringLiteral("task"), it->task},
+                                              {QStringLiteral("thread"), it->thread},
+                                              {QStringLiteral("since"), it->since}});
     QJsonArray tasks;
     int done = 0;
     for (const Task& task : team.tasks) {
@@ -424,48 +440,59 @@ QJsonObject toJson(const Team& team) {
         if (!first && !slot.reviewing.isEmpty())
             first = &slot;
     }
-    return {{QStringLiteral("id"), QString::number(team.id)},
-            {QStringLiteral("last_routing_decision"),
-             team.lastRoutingDecision ? risk::toJson(*team.lastRoutingDecision) : QJsonObject{}},
-            {QStringLiteral("repository"), team.repository},
-            {QStringLiteral("name"), team.name},
-            {QStringLiteral("goal"), team.goal},
-            {QStringLiteral("integration_branch"), team.integrationBranch},
-            {QStringLiteral("merge_policy"), team.mergePolicy},
-            {QStringLiteral("execution_policy"), team.executionPolicy},
-            {QStringLiteral("language"), team.language},
-            {QStringLiteral("leader_writes_requirements"), team.leaderWritesRequirements},
-            {QStringLiteral("paused"), team.paused},
-            {QStringLiteral("paused_reason"), team.pausedReason},
-            {QStringLiteral("shared_paths"), strings(team.sharedPaths)},
-            {QStringLiteral("max_rounds"), team.maxRounds},
-            {QStringLiteral("review_place"), team.reviewPlace},
-            {QStringLiteral("turn_budget"), team.turnBudget},
-            {QStringLiteral("automatic_turns"), team.automaticTurns},
-            {QStringLiteral("plan_approved"), team.planApproved},
-            {QStringLiteral("leader_started"), team.leaderStarted},
-            {QStringLiteral("members"), members},
-            {QStringLiteral("tasks"), tasks},
-            {QStringLiteral("tasks_done"), done},
-            {QStringLiteral("decisions"), decisions},
-            {QStringLiteral("open_decisions"), team.openDecisions()},
-            {QStringLiteral("held"), team.held},
-            {QStringLiteral("outbox"), team.outbox},
-            {QStringLiteral("reviews"), reviews},
-            {QStringLiteral("review_waiting"), strings(team.reviewQueue)},
-            // Before T-23 a team had one reviewer: these say what that one did, for a reader
-            // that knows no "reviews" — the first review in flight and every task waiting.
-            {QStringLiteral("review_queue"), strings(waiting)},
-            {QStringLiteral("reviewing"), first ? first->reviewing : QString{}},
-            {QStringLiteral("reviewing_message"), first ? first->message : QString{}},
-            {QStringLiteral("relocations"), relocations},
-            {QStringLiteral("next_task"), team.nextTask},
-            {QStringLiteral("next_decision"), team.nextDecision},
-            {QStringLiteral("revision"), team.revision},
-            {QStringLiteral("settings_revision"), team.settingsRevision},
-            {QStringLiteral("members_revision"), team.membersRevision},
-            {QStringLiteral("created_at"), team.createdAt},
-            {QStringLiteral("changed_at"), team.changedAt}};
+    QJsonObject json{
+        {QStringLiteral("id"), QString::number(team.id)},
+        {QStringLiteral("last_routing_decision"),
+         team.lastRoutingDecision ? risk::toJson(*team.lastRoutingDecision) : QJsonObject{}},
+        {QStringLiteral("repository"), team.repository},
+        {QStringLiteral("name"), team.name},
+        {QStringLiteral("goal"), team.goal},
+        {QStringLiteral("integration_branch"), team.integrationBranch},
+        {QStringLiteral("merge_policy"), team.mergePolicy},
+        {QStringLiteral("execution_policy"), team.executionPolicy},
+        {QStringLiteral("provider"), team.provider},
+        {QStringLiteral("language"), team.language},
+        {QStringLiteral("leader_writes_requirements"), team.leaderWritesRequirements},
+        {QStringLiteral("paused"), team.paused},
+        {QStringLiteral("paused_reason"), team.pausedReason},
+        {QStringLiteral("quiesced"), !team.quiescedReason.isEmpty()},
+        {QStringLiteral("quiesced_reason"), team.quiescedReason},
+        {QStringLiteral("max_rounds"), team.maxRounds},
+        {QStringLiteral("review_place"), team.reviewPlace},
+        {QStringLiteral("turn_budget"), team.turnBudget},
+        {QStringLiteral("automatic_turns"), team.automaticTurns},
+        {QStringLiteral("context_reset"), team.contextReset},
+        {QStringLiteral("context_reset_turns"), team.contextResetTurns},
+        {QStringLiteral("context_reset_tokens"), team.contextResetTokens},
+        {QStringLiteral("context_reset_idle_minutes"), team.contextResetIdleMinutes},
+        {QStringLiteral("contexts"), contexts},
+        {QStringLiteral("plan_approved"), team.planApproved},
+        {QStringLiteral("leader_started"), team.leaderStarted},
+        {QStringLiteral("members"), members},
+        {QStringLiteral("tasks"), tasks},
+        {QStringLiteral("tasks_done"), done},
+        {QStringLiteral("decisions"), decisions},
+        {QStringLiteral("open_decisions"), team.openDecisions()},
+        {QStringLiteral("held"), team.held},
+        {QStringLiteral("outbox"), team.outbox},
+        {QStringLiteral("reviews"), reviews},
+        {QStringLiteral("review_waiting"), strings(team.reviewQueue)},
+        // Before T-23 a team had one reviewer: these say what that one did, for a reader
+        // that knows no "reviews" — the first review in flight and every task waiting.
+        {QStringLiteral("review_queue"), strings(waiting)},
+        {QStringLiteral("reviewing"), first ? first->reviewing : QString{}},
+        {QStringLiteral("reviewing_message"), first ? first->message : QString{}},
+        {QStringLiteral("relocations"), relocations},
+        {QStringLiteral("next_task"), team.nextTask},
+        {QStringLiteral("next_decision"), team.nextDecision},
+        {QStringLiteral("revision"), team.revision},
+        {QStringLiteral("settings_revision"), team.settingsRevision},
+        {QStringLiteral("members_revision"), team.membersRevision},
+        {QStringLiteral("created_at"), team.createdAt},
+        {QStringLiteral("changed_at"), team.changedAt}};
+    if (team.sidebarRepository)
+        json.insert(QStringLiteral("sidebar_repository"), *team.sidebarRepository);
+    return json;
 }
 
 Team teamFromJson(const QJsonObject& json) {
@@ -475,20 +502,25 @@ Team teamFromJson(const QJsonObject& json) {
     if (team.lastRoutingDecision && team.lastRoutingDecision->teamId != team.id)
         team.lastRoutingDecision.reset();
     team.repository = json.value(QStringLiteral("repository")).toString();
+    if (json.value(QStringLiteral("sidebar_repository")).isString())
+        team.sidebarRepository = json.value(QStringLiteral("sidebar_repository")).toString();
     team.name = json.value(QStringLiteral("name")).toString();
     team.goal = json.value(QStringLiteral("goal")).toString();
     team.integrationBranch = json.value(QStringLiteral("integration_branch")).toString();
     team.mergePolicy = json.value(QStringLiteral("merge_policy")).toString(role::leader);
     team.executionPolicy =
         json.value(QStringLiteral("execution_policy")).toString(QStringLiteral("ask"));
-    // A team saved before T-56 is English.
+    team.provider = json.value(QStringLiteral("provider")).toString();
+    // Missing content preference follows the prompt, without rewriting any saved content.
     team.language = ::ketplus::remote::team_language::orEnglish(
-        json.value(QStringLiteral("language")).toString());
+        json.value(QStringLiteral("language"))
+            .toString(::ketplus::remote::team_language::automatic));
     team.leaderWritesRequirements =
         json.value(QStringLiteral("leader_writes_requirements")).toBool(true);
     team.paused = json.value(QStringLiteral("paused")).toBool();
+    team.quiescedReason = json.value(QStringLiteral("quiesced_reason")).toString();
     team.pausedReason = json.value(QStringLiteral("paused_reason")).toString();
-    team.sharedPaths = stringList(json.value(QStringLiteral("shared_paths")));
+    // T-10: "shared_paths" and each member's "paths" of an older document are dropped.
     // A saved value outside one to five is not a team's choice; it reads as the default.
     const int rounds = json.value(QStringLiteral("max_rounds")).toInt(defaultReviewRounds);
     team.maxRounds = rounds >= 1 && rounds <= maximumReviewRounds ? rounds : defaultReviewRounds;
@@ -497,6 +529,35 @@ Team teamFromJson(const QJsonObject& json) {
                            : place::board;
     team.turnBudget = json.value(QStringLiteral("turn_budget")).toInt(defaultTurnBudget);
     team.automaticTurns = json.value(QStringLiteral("automatic_turns")).toInt();
+    // A saved value outside the choices or the range is not a team's choice: the default.
+    const QString reset = json.value(QStringLiteral("context_reset")).toString();
+    team.contextReset = reset == context_reset::threshold || reset == context_reset::never
+                            ? reset
+                            : context_reset::taskAndThreshold;
+    const int resetTurns =
+        json.value(QStringLiteral("context_reset_turns")).toInt(context_reset::defaultTurns);
+    team.contextResetTurns = resetTurns == 0 || (resetTurns >= context_reset::minimumTurns &&
+                                                 resetTurns <= context_reset::maximumTurns)
+                                 ? resetTurns
+                                 : context_reset::defaultTurns;
+    const int resetTokens = json.value(QStringLiteral("context_reset_tokens"))
+                                .toInt(context_reset::defaultContextTokens);
+    if (resetTokens >= 0 && resetTokens <= context_reset::maximumContextTokens)
+        team.contextResetTokens = resetTokens;
+    const int idleMinutes = json.value(QStringLiteral("context_reset_idle_minutes"))
+                                .toInt(context_reset::defaultIdleMinutes);
+    team.contextResetIdleMinutes =
+        idleMinutes == 0 || (idleMinutes >= context_reset::minimumIdleMinutes &&
+                             idleMinutes <= context_reset::maximumIdleMinutes)
+            ? idleMinutes
+            : context_reset::defaultIdleMinutes;
+    const QJsonObject contexts = json.value(QStringLiteral("contexts")).toObject();
+    for (auto it = contexts.constBegin(); it != contexts.constEnd(); ++it) {
+        const QJsonObject mark = it.value().toObject();
+        team.contexts.insert(it.key(), {.task = mark.value(QStringLiteral("task")).toString(),
+                                        .thread = mark.value(QStringLiteral("thread")).toString(),
+                                        .since = mark.value(QStringLiteral("since")).toInteger()});
+    }
     team.planApproved = json.value(QStringLiteral("plan_approved")).toBool();
     team.leaderStarted = json.value(QStringLiteral("leader_started")).toBool();
     for (const auto& value : json.value(QStringLiteral("members")).toArray())

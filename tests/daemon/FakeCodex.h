@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ScriptFixture.h"
+
 #include <QFile>
 #include <QString>
 
@@ -27,6 +29,14 @@ approvals = {}
 names = {}
 previews = {}
 limit_used = False
+
+def safe_setup(params):
+    value=json.loads(json.dumps(params))
+    for env in value.get('config', {}).values():
+        if isinstance(env, dict):
+            for key in ('KETPLUS_AGENT_MUTATION_TOKEN','KETPLUS_AGENT_TRANSPORT_EPOCH'):
+                if key in env: env[key]='[redacted]'
+    return value
 
 def emit(value):
     with lock:
@@ -78,9 +88,11 @@ for line in sys.stdin:
         log('delete:' + message['params']['threadId'])
         emit({'id': message_id, 'result': {}})
     elif method == 'thread/start':
-        log('setup:' + json.dumps(message['params']))
+        log('setup:' + json.dumps(safe_setup(message['params'])))
         threads += 1
         thread_id = 'thread-' + str(threads)
+        if message['params'].get('config',{}).get('mcp_servers.ketplus_agents.env',{}).get('KETPLUS_AGENT_TRANSPORT_EPOCH'):
+            thread_id = 'thread-' + str(os.getpid()) + '-' + str(threads)
         emit({'id': message_id, 'result': {'thread': {'id': thread_id}}})
     elif method == 'thread/fork':
         log('fork:' + json.dumps(message['params'], sort_keys=True))
@@ -91,9 +103,12 @@ for line in sys.stdin:
         emit({'id': message_id, 'result': {'thread': {
             'id': thread_id, 'forkedFromId': message['params']['threadId']}}})
     elif method == 'thread/resume':
-        log('setup:' + json.dumps(message['params']))
+        log('setup:' + json.dumps(safe_setup(message['params'])))
         thread_id = message['params']['threadId']
         emit({'id': message_id, 'result': {'thread': {'id': thread_id}}})
+    elif method == 'mcpServerStatus/list':
+        emit({'id':message_id,'result':{'data':[{'name':'ketplus_agents','tools':{
+            name:{'name':name} for name in ('agents_whoami','background_task_list','background_task_get','background_task_output','background_task_start','background_task_stop')}}], 'nextCursor':None}})
     elif method == 'thread/read':
         thread_id = message['params']['threadId']
         emit({'id': message_id, 'result': {'thread': {
@@ -136,6 +151,8 @@ for line in sys.stdin:
             continue
         if text == 'limit-final':
             # #170: the weekly limit, as Codex reports it; the rate limits read then shows it.
+)PY"
+                                             R"PY(
             limit_used = True
             emit({'id': message_id, 'result': {'turn': {'id': turn_id}}})
             emit({'method': 'turn/started', 'params': {
@@ -159,6 +176,22 @@ for line in sys.stdin:
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id}}})
         if text == 'hang':
+            continue
+        if text == 'big-context':
+            emit({'method': 'thread/tokenUsage/updated', 'params': {
+                'threadId': thread_id, 'turnId': turn_id,
+                'tokenUsage': {'last': {'totalTokens': 250000},
+                               'modelContextWindow': 1000000}}})
+            threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
+            continue
+        if text == 'outside-file-evidence':
+            paths = json.loads(os.environ.get('KETPLUS_FAKE_CODEX_FILE_READS', '[]'))
+            for index, path in enumerate(paths):
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': turn_id, 'item': {'id': 'read-' + str(index) + '-' + turn_id,
+                    'type': 'dynamicToolCall', 'tool': 'Read', 'status': 'completed',
+                    'arguments': {'file_path': path}}}})
+            finish(thread_id, turn_id)
             continue
         if text == 'oversized':
             # Messages over the daemon's 16 MiB line limit, ids after the large payload as
@@ -238,14 +271,14 @@ for line in sys.stdin:
                              '_meta': {'codex_approval_kind': 'mcp_tool_call'},
                              'requestedSchema': {'type': 'object', 'properties': {}}}})
         elif text in ('browser-tool', 'docs-tool'):
-            # One MCP tool call on KetPlus' browser server or on another server.
+            # One MCP tool call on FaifoCode' browser server or on another server.
             server = 'ketplus_browser' if text == 'browser-tool' else 'docs'
             for phase, status in (('item/started', 'inProgress'), ('item/completed', 'completed')):
                 emit({'method': phase, 'params': {'threadId': thread_id, 'item': {
                     'id': 'tool-' + turn_id, 'type': 'mcpToolCall', 'server': server,
                     'tool': 'browser_pages', 'arguments': {}, 'status': status}}})
             finish(thread_id, turn_id)
-        elif 'KetPlus records the reviewed branch' in text:
+        elif 'FaifoCode records the reviewed branch' in text:
             # ketplus#295: a review with Full access. A test may leave a shell command in
             # `<log>.review` that the review runs in its worktree (a commit, a dirty file...),
             # and the reply in `<log>.reply`.
@@ -281,6 +314,23 @@ for line in sys.stdin:
                              }]}})
         else:
             threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
+    elif method == 'thread/compact/start':
+        # ADR 0139: the compaction runs as a turn of its own.
+        turns += 1
+        thread_id = message['params']['threadId']
+        turn_id = 'turn-' + str(turns)
+        log('compact:' + thread_id)
+        emit({'id': message_id, 'result': {}})
+        emit({'method': 'turn/started', 'params': {
+            'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
+        emit({'method': 'item/completed', 'params': {
+            'threadId': thread_id, 'turnId': turn_id,
+            'item': {'id': 'compact-' + turn_id, 'type': 'contextCompaction'}}})
+        emit({'method': 'thread/tokenUsage/updated', 'params': {
+            'threadId': thread_id, 'turnId': turn_id,
+            'tokenUsage': {'last': {'totalTokens': 20000}, 'modelContextWindow': 1000000}}})
+        emit({'method': 'turn/completed', 'params': {
+            'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'completed'}}})
     elif method == 'mcpServer/tool/call':
         log('toolcall:' + json.dumps(message['params'], sort_keys=True))
         emit({'id': message_id, 'result': {'content': []}})
@@ -308,7 +358,5 @@ for line in sys.stdin:
     if (script.write(encoded) != encoded.size()) {
         return false;
     }
-    script.close();
-    return script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                 QFileDevice::ExeOwner);
+    return finalizeScriptFixture(script);
 }

@@ -1,4 +1,5 @@
 #include "cloud/CloudControlClient.h"
+#include "SidebarRepository.h"
 #include "atlas/AtlasLiveRuntime.h"
 #include "cloud/CloudControlBatching.h"
 #include "cloud/CloudControlSupport.h"
@@ -7,6 +8,7 @@
 #include "cloud/RemoteAudit.h"
 #include "cloud/WorktreeBranches.h"
 #include "cloud/WorktreeRepositories.h"
+#include "runner/RunnerService.h"
 #include <QUrlQuery>
 
 #include "KetPlusProductVersion.h"
@@ -102,44 +104,7 @@ CloudControlClient::CloudControlClient(LocalJournal* journal, SessionHost* host,
                   answer(ready ? daemonToken_ : QString());
               });
       }) {
-    machineId_ = storedString(QStringLiteral("machine-id"));
-    workspaceId_ = storedString(QStringLiteral("workspace-id"));
-    accountName_ = storedString(QStringLiteral("account-name"));
-    accountUsername_ = storedString(QStringLiteral("account-username"));
-    machineKeyVersion_ = storedString(QStringLiteral("machine-key-version")).toInt();
-    if (machineKeyVersion_ < 1)
-        machineKeyVersion_ = 1;
-    // An enrollment belongs to the relay that issued it. A build compiled for another relay
-    // presented it there, got errors it could not explain, and uploaded nothing. The identity
-    // stays stored for a build that talks to its relay again; this one reports it signed out.
-    const QString enrolledRelay = storedString(QStringLiteral("control-url"));
-    if (!machineId_.isEmpty() && enrolledRelay.isEmpty()) {
-        // Enrolled before the relay was recorded: the relay this build reaches is the only
-        // one it can have been used with.
-        storeString(QStringLiteral("control-url"), baseUrl_.toString());
-    } else if (!machineId_.isEmpty() && enrolledRelay != baseUrl_.toString()) {
-        otherRelay_ = enrolledRelay;
-        machineId_.clear();
-        workspaceId_.clear();
-        lastError_ = QStringLiteral("This Mac is enrolled with %1, not %2.")
-                         .arg(enrolledRelay, baseUrl_.toString());
-    }
-    // An enrollment stored by a sign-in that did not finish storing it is completed here, and one
-    // from before #84 records its workspace.
-    QString keysError;
-    if (!machineId_.isEmpty() && !sessionCredentials_.adoptWorkspace(workspaceId_, &keysError)) {
-        machineId_.clear();
-        workspaceId_.clear();
-        lastError_ = keysError;
-    }
-    // Migration permission is established only while restoring an existing enrollment.
-    // A missing pin set later (including after sign-out) cannot recreate this permission.
-    QString pinError;
-    const auto storedPins = credentials_.read(QStringLiteral("device-pins"), &pinError);
-    legacyPinAdoptionPending_ = !machineId_.isEmpty() && !workspaceId_.isEmpty() &&
-                                pinError.isEmpty() && storedPins.isEmpty();
-    if (!machineId_.isEmpty())
-        registerCloudCursors();
+    restoreEnrollment();
     initializePeerTransport();
     syncTimer_.setInterval(15'000);
     commandTimer_.setInterval(2'000);
@@ -174,6 +139,10 @@ CloudControlClient::CloudControlClient(LocalJournal* journal, SessionHost* host,
     connect(host_, &SessionHost::teamEvent, this, &CloudControlClient::noteTeamChanged);
     connect(host_, &SessionHost::eventReady, this, [this](const QJsonObject& event) {
         peers_->eventsChanged(event.value("session_id").toString());
+        pushSignals_->note(event);
+        noteForwardOnlyEvent(event.value("session_id").toString(),
+                             event.value("session_generation").toInteger(),
+                             event.value("cursor").toInteger());
         QTimer::singleShot(0, this, &CloudControlClient::uploadEvents);
         // Phones read a conversation's state from the heartbeat. A turn that starts or ends
         // must not wait up to 15s for the next one, or they keep showing it as it was.
@@ -223,11 +192,16 @@ bool CloudControlClient::handles(const QString& type) const {
            type == QStringLiteral("remote.pairing.status") ||
            type == QStringLiteral("remote.pairing.approve") ||
            type == QStringLiteral("remote.pairing.revoke") ||
-           type == QStringLiteral("remote.device.revoke") || type == QStringLiteral("remote.audit");
+           type == QStringLiteral("remote.device.revoke") ||
+           type == QStringLiteral("remote.audit") || runner::RunnerService::handlesType(type);
 }
 
 void CloudControlClient::handleLocal(const QString& type, const QJsonObject& payload,
-                                     LocalCallback callback) {
+                                     LocalCallback callback, const QString& clientId) {
+    if (runner::RunnerService::handlesType(type)) {
+        runners().handle(type, payload, std::move(callback), clientId);
+        return;
+    }
     if (type == QStringLiteral("remote.status")) {
         callback(status(), {});
     } else if (type == QStringLiteral("remote.sign_in")) {
@@ -358,12 +332,17 @@ void CloudControlClient::revokeAtlasAccess(const QString& device) {
 
 CloudControlClient::AtlasAccessFence
 CloudControlClient::atlasAccessFence(const QString& device) const {
-    return {atlasMachineEpoch_, atlasDeviceEpochs_.value(device)};
+    return {atlasMachineEpoch_, atlasDeviceEpochs_.value(device), accountFence()};
 }
 
 bool CloudControlClient::atlasAccessCurrent(const QString& device,
                                             const AtlasAccessFence& fence) const {
-    return fence.machine == atlasMachineEpoch_ && fence.device == atlasDeviceEpochs_.value(device);
+    const auto account = accountFence();
+    return fence.machine == atlasMachineEpoch_ &&
+           fence.device == atlasDeviceEpochs_.value(device) &&
+           fence.account.epoch == account.epoch &&
+           fence.account.enrollmentRevision == account.enrollmentRevision &&
+           fence.account.machine == account.machine && fence.account.workspace == account.workspace;
 }
 
 void CloudControlClient::signOut(LocalCallback callback) {
@@ -383,7 +362,8 @@ void CloudControlClient::signOut(LocalCallback callback) {
         QStringLiteral("machine-id"),          QStringLiteral("workspace-id"),
         QStringLiteral("machine-key-version"), QStringLiteral("control-url"),
         QStringLiteral("device-pins"),         QStringLiteral("account-name"),
-        QStringLiteral("account-username")};
+        QStringLiteral("account-username"),    QStringLiteral("runner-pins"),
+        QStringLiteral("events-forward-only")};
     if (otherRelay_.isEmpty() && !credentials_.removeIf(
                                      [&enrollment](const QString& account) {
                                          return enrollment.contains(account) ||
@@ -394,6 +374,8 @@ void CloudControlClient::signOut(LocalCallback callback) {
         return;
     }
     wakeups_.stop();
+    runnerRelayAvailable_ = false;
+    eventsForwardOnly_.reset();
     credentialRequestInFlight_ = false;
     finishCredentialWaiters(false, QStringLiteral("Signed out."));
     machineId_.clear();
@@ -402,6 +384,7 @@ void CloudControlClient::signOut(LocalCallback callback) {
     accountUsername_.clear();
     daemonToken_.clear();
     registeredCloudCursors_.clear();
+    forwardOnlyReleased_.clear();
     knownUploadedCursors_.clear();
     eventUploadLimits_.clear();
     eventUploadBackoff_.clear();
@@ -427,6 +410,7 @@ void CloudControlClient::pruneSessionCredentials() {
         return;
     }
     QString error;
+    crypto_.forgetKeys();
     if (!sessionCredentials_.pruneDeleted(*live, &error))
         lastError_ = error;
 }
@@ -515,6 +499,28 @@ QString CloudControlClient::hostKeyFingerprint(QString* error) {
     return DevicePins::hostFingerprint(crypto_.publicKeys(error));
 }
 
+std::optional<bool> CloudControlClient::sidebarRepositoryVisible(const QString& path) {
+    const QFileInfo origin(path);
+    if (!origin.isDir() || !origin.isReadable())
+        return std::nullopt;
+    const auto canonicalOrigin = origin.canonicalFilePath();
+    if (canonicalOrigin.isEmpty())
+        return std::nullopt;
+    QDir directory(canonicalOrigin);
+    do {
+        const QFileInfo marker(directory.filePath(QStringLiteral(".git")));
+        if (marker.exists() || marker.isSymLink()) {
+            const auto git = worktreeGitDirectory(directory.absolutePath());
+            return !git.isEmpty() && QFileInfo(git).isDir() ? std::optional<bool>{true}
+                                                            : std::nullopt;
+        }
+        if (QFileInfo(directory.filePath(QStringLiteral("HEAD"))).isFile() &&
+            QFileInfo(directory.filePath(QStringLiteral("objects"))).isDir())
+            return true;
+    } while (directory.cdUp());
+    return false;
+}
+
 QJsonArray CloudControlClient::sessionSnapshots(
     const QList<StoredSession>& stored, const QString& workspaceId, const QString& machineId,
     const QByteArray& pathIdSalt, const QHash<QString, QString>& repositories,
@@ -524,6 +530,7 @@ QJsonArray CloudControlClient::sessionSnapshots(
     QJsonArray sessions;
     const QString machineName = QHostInfo::localHostName().left(128);
     QHash<QString, QString> revisions;
+    QHash<QString, QString> navigationRoots;
     QHash<QString, QList<StoredSession>> byWorktree;
     if (revisionCache != nullptr)
         for (const StoredSession& session : stored)
@@ -573,6 +580,26 @@ QJsonArray CloudControlClient::sessionSnapshots(
                  {QStringLiteral("worktreeId"), context.value(QStringLiteral("worktreeId"))},
                  {QStringLiteral("worktreeLabel"),
                   context.value(QStringLiteral("worktreeLabel"))}});
+            // Navigation placement is host-sealed metadata only. The relay's routing scope
+            // above continues to name the current execution worktree/repository.
+            if (session.sidebarRepository || !session.conversationPath.isEmpty()) {
+                const auto recorded = repositories.value(session.conversationPath);
+                const auto path = session.sidebarRepository.value_or(
+                    recorded.isEmpty() ? session.conversationPath : recorded);
+                auto root = navigationRoots.constFind(path);
+                if (root == navigationRoots.cend())
+                    root = navigationRoots.insert(path, sidebarRepositoryKey(path));
+                auto& sealed = (*metadata)[session.id];
+                sealed.insert(QStringLiteral("sidebarPlacementKnown"),
+                              session.sidebarRepository.has_value());
+                sealed.insert(QStringLiteral("sidebarRepositoryId"),
+                              cloud_control::sidebarRepositoryId(*root, pathIdSalt));
+                sealed.insert(QStringLiteral("sidebarRepositoryLabel"),
+                              QFileInfo(*root).fileName());
+            }
+            if (const auto visible = sidebarRepositoryVisible(session.worktreePath))
+                (*metadata)[session.id].insert(QStringLiteral("sidebarExecutionRepositoryVisible"),
+                                               *visible);
             // ADR 0027: the number agents and users address the conversation by, and the
             // conversation whose message started the running turn. Sealed: only the phone
             // shows them.
@@ -628,21 +655,37 @@ CloudControlClient::withSessionMetadata(const QList<QJsonArray>& batches,
         return batches;
     QList<QJsonArray> sealed;
     QSet<QString> current;
-    for (const QJsonArray& batch : batches) {
-        QJsonArray snapshots;
-        for (const QJsonValue& value : batch) {
-            QJsonObject snapshot = value.toObject();
-            const QString sessionId = snapshot.value(QStringLiteral("id")).toString();
-            current.insert(sessionId);
-            if (metadata.contains(sessionId)) {
-                const QJsonObject envelope =
-                    sealedSessionMetadata(snapshot, metadata.value(sessionId));
-                if (!envelope.isEmpty())
-                    snapshot.insert(QStringLiteral("encryptedMetadata"), envelope);
+    const auto previous = sealedMetadata_;
+    QString error;
+    const bool ready = credentials_.batch(
+        [&](CredentialStore& view, QString* failure) {
+            CloudCrypto crypto(&view);
+            for (const QJsonArray& batch : batches) {
+                QJsonArray snapshots;
+                for (const QJsonValue& value : batch) {
+                    QJsonObject snapshot = value.toObject();
+                    const QString sessionId = snapshot.value(QStringLiteral("id")).toString();
+                    current.insert(sessionId);
+                    if (metadata.contains(sessionId)) {
+                        const QJsonObject envelope =
+                            sealedSessionMetadata(snapshot, metadata.value(sessionId), crypto);
+                        if (envelope.isEmpty()) {
+                            *failure = lastError_;
+                            return false;
+                        }
+                        snapshot.insert(QStringLiteral("encryptedMetadata"), envelope);
+                    }
+                    snapshots.append(snapshot);
+                }
+                sealed.append(snapshots);
             }
-            snapshots.append(snapshot);
-        }
-        sealed.append(snapshots);
+            return true;
+        },
+        &error);
+    if (!ready) {
+        sealedMetadata_ = previous;
+        lastError_ = error;
+        return {};
     }
     for (auto it = sealedMetadata_.begin(); it != sealedMetadata_.end();) {
         if (current.contains(it.key()))
@@ -654,7 +697,8 @@ CloudControlClient::withSessionMetadata(const QList<QJsonArray>& batches,
 }
 
 QJsonObject CloudControlClient::sealedSessionMetadata(const QJsonObject& snapshot,
-                                                      const QJsonObject& metadata) {
+                                                      const QJsonObject& metadata,
+                                                      CloudCrypto& crypto) {
     const QString sessionId = snapshot.value(QStringLiteral("id")).toString();
     const qint64 generation = snapshot.value(QStringLiteral("generation")).toInteger();
     // The relay only takes metadata sealed at the snapshot's own cursor and turn.
@@ -670,8 +714,8 @@ QJsonObject CloudControlClient::sealedSessionMetadata(const QJsonObject& snapsho
         cached != sealedMetadata_.cend() && cached->first == fingerprint)
         return cached->second;
     QString cryptoError;
-    const QJsonObject content = crypto_.encrypt(plaintext, aad, sessionId, generation, 1,
-                                                machineId_, machineKeyVersion_, &cryptoError);
+    const QJsonObject content = crypto.encrypt(plaintext, aad, sessionId, generation, 1, machineId_,
+                                               machineKeyVersion_, &cryptoError);
     if (content.isEmpty()) {
         lastError_ = cryptoError;
         return {};
@@ -684,30 +728,56 @@ QJsonObject CloudControlClient::sealedSessionMetadata(const QJsonObject& snapsho
 }
 
 QStringList CloudControlClient::catalogWorktreePaths() const {
-    // The relay takes at most 100 worktrees a heartbeat; the ones with conversations come first.
     constexpr qsizetype maximumWorktrees = 100;
+    constexpr int pageSize = 128;
     QStringList paths;
-    QStringList repositories;
-    const auto add = [&paths](const QString& path) {
+    QSet<QString> included;
+    QSet<QString> expandedRepositories;
+    const auto add = [&](const QString& path) {
+        if (included.contains(path))
+            return;
         const QString canonical = QFileInfo(path).canonicalFilePath();
-        if (!canonical.isEmpty() && QFileInfo(canonical).isDir() && !paths.contains(canonical) &&
-            paths.size() < maximumWorktrees)
-            paths.append(canonical);
+        if (canonical.isEmpty() || included.contains(canonical) || !QFileInfo(canonical).isDir())
+            return;
+        included.insert(canonical);
+        paths.append(canonical);
     };
-    for (const QString& path : journal_->worktreePaths()) {
-        // A deleted worktree is no longer a place to start a conversation; the relay retires
-        // the entries a heartbeat leaves out.
-        add(path);
-        if (const QString canonical = QFileInfo(path).canonicalFilePath(); !canonical.isEmpty())
-            if (const QString repository = worktreeRepository(canonical);
-                !repositories.contains(repository))
-                repositories.append(repository);
-    }
-    // Every checkout of those repositories, as the desktop's New conversation dialog lists
-    // them, not only the ones a conversation already ran in.
-    for (const QString& repository : std::as_const(repositories))
-        for (const QString& checkout : repositoryCheckouts(repository))
-            add(checkout);
+    const auto addJournalPages = [&](bool conversationsOnly) {
+        QString after = QStringLiteral("");
+        while (paths.size() < maximumWorktrees) {
+            const auto page = journal_->worktreePathsAfter(after, pageSize, conversationsOnly);
+            for (const auto& path : page) {
+                add(path);
+                if (paths.size() == maximumWorktrees)
+                    return;
+            }
+            if (page.size() < pageSize)
+                return;
+            after = page.constLast();
+        }
+    };
+    // Take a snapshot of the seeds because appending checkouts changes paths.
+    const auto expandRepositories = [&](QStringList seeds) {
+        for (const QString& seed : seeds) {
+            if (paths.size() == maximumWorktrees)
+                return;
+            const QString repository = worktreeRepository(seed);
+            if (expandedRepositories.contains(repository))
+                continue;
+            expandedRepositories.insert(repository);
+            for (const QString& checkout : repositoryCheckouts(repository)) {
+                add(checkout);
+                if (paths.size() == maximumWorktrees)
+                    return;
+            }
+        }
+    };
+    // Give conversations the first places, followed by their repositories' other checkouts.
+    addJournalPages(true);
+    expandRepositories(paths);
+    addJournalPages(false);
+    // Enrolled roots without conversations also discover their linked checkouts if there is room.
+    expandRepositories(paths);
     return paths;
 }
 

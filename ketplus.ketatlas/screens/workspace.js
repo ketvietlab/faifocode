@@ -58,7 +58,7 @@ K.browserActivities = () =>
     K.browserGroupFixture() +
     `<div class="activity-row" data-browser-tool="browser_capture">${K.icon("image")}<span>Used browser · capture</span></div><div class="activity-gallery" aria-label="Browser screenshot evidence"><button type="button" class="activity-thumb" data-action="preview-activity-image" data-src="../assets/activity/workspace-light.svg" data-label="Browser screenshot evidence" aria-label="Open browser screenshot evidence"><img src="../assets/activity/workspace-light.svg" alt="Browser screenshot evidence"></button></div>` +
     `<div class="activity-row" data-browser-tool="visual_compare">${K.icon("image")}<span>Used browser · visual compare</span></div><div class="activity-gallery" aria-label="Visual comparison evidence"><button type="button" class="activity-thumb" data-action="preview-activity-image" data-src="../assets/activity/workspace-dark.svg" data-label="Visual comparison evidence" aria-label="Open visual comparison evidence"><img src="../assets/activity/workspace-dark.svg" alt="Visual comparison evidence"></button></div>` +
-    K.activityGroup("monitor", "Used KetPlus editor and browser", [
+    K.activityGroup("monitor", "Used FaifoCode editor and browser", [
         `<div class="activity-child"><span>Reviewed the current workspace and browser result.</span></div>`,
     ]);
 K.unknownActivity = () =>
@@ -72,6 +72,8 @@ K.unknownActivity = () =>
     );
 K.activityFeed = () => {
     const focus = K.query.get("activity") || "mixed";
+    if (focus === "outside-files")
+        return `<p>I read <button class="btn" type="button" data-action="view-recorded-text">notes.md</button> and generated <button class="btn" type="button" data-action="confirm-recorded-viewer">report.pdf</button>.</p>`;
     const running = K.state === "running";
     const fileRows = [
         K.fileActivity("Read", "modules/ai/src/agent/qml/AgentWorkspace.qml"),
@@ -226,4 +228,4 @@ K.views.worktrees = () =>
         )
         .join(
             "",
-        )}</div><div class="worktree-explainer">${K.icon("layers")}<div><h3>Keep each task in the right context.</h3><p>Switch worktrees to continue another task. Agents in other worktrees keep running, and your open files stay in place.</p></div></div></div></section>${K.query.get("dialog") === "create" ? K.modal("Create worktree", `<p class="muted">Start a new task on its own branch.</p><form id="worktree-form" class="new-worktree-form"><label for="branch">Branch name</label><input id="branch" name="branch" placeholder="feature/navigation" value="${K.state === "invalid" ? "feature navigation" : ""}" autocomplete="off" aria-describedby="branch-help branch-error"><p id="branch-help" class="help">KetPlus derives the worktree folder name from your branch.</p><p id="branch-error" class="error-text" role="alert">${K.state === "invalid" ? "Branch names cannot contain spaces." : ""}</p><div class="branch-preview">${K.icon("folder")}<span>ketplus-desktop-feature-navigation</span></div></form>`, `${K.button("Cancel", "close-dialog")}<button class="btn primary" form="worktree-form" type="submit">${K.icon("plus")} Create & open worktree</button>`) : ""}`;
+        )}</div><div class="worktree-explainer">${K.icon("layers")}<div><h3>Keep each task in the right context.</h3><p>Switch worktrees to continue another task. Agents in other worktrees keep running, and your open files stay in place.</p></div></div></div></section>${K.query.get("dialog") === "create" ? K.modal("Create worktree", `<p class="muted">Start a new task on its own branch.</p><form id="worktree-form" class="new-worktree-form"><label for="branch">Branch name</label><input id="branch" name="branch" placeholder="feature/navigation" value="${K.state === "invalid" ? "feature navigation" : ""}" autocomplete="off" aria-describedby="branch-help branch-error"><p id="branch-help" class="help">FaifoCode derives the worktree folder name from your branch.</p><p id="branch-error" class="error-text" role="alert">${K.state === "invalid" ? "Branch names cannot contain spaces." : ""}</p><div class="branch-preview">${K.icon("folder")}<span>ketplus-desktop-feature-navigation</span></div></form>`, `${K.button("Cancel", "close-dialog")}<button class="btn primary" form="worktree-form" type="submit">${K.icon("plus")} Create & open worktree</button>`) : ""}`;

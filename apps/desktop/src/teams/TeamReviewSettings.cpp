@@ -1,11 +1,11 @@
 #include "teams/TeamReviewSettings.h"
 
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetSelect.h"
-#include "KetToggle.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoSelect.h"
+#include "FaifoToggle.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
@@ -23,7 +23,7 @@ namespace {
 QString tr(const char* text) { return QCoreApplication::translate("TeamReviewSettings", text); }
 
 // Two radios side by side, as New team lays out who merges.
-QWidget* pair(ket::Radio* first, ket::Radio* second, QWidget* parent) {
+QWidget* pair(faifo::Radio* first, faifo::Radio* second, QWidget* parent) {
     auto* row = new QWidget(parent);
     auto* layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -58,9 +58,9 @@ QString team_review::place(const QJsonObject& team) {
 
 TeamReviewFields::TeamReviewFields(const int rounds, const QString& place, const QString& note,
                                    QWidget* parent)
-    : QWidget(parent), note_(note), rounds_(new ket::Select(this)),
-      board_(new ket::Radio(tr("Board"), this)),
-      pullRequest_(new ket::Radio(tr("Pull request"), this)) {
+    : QWidget(parent), note_(note), rounds_(new faifo::Select(this)),
+      board_(new faifo::Radio(tr("Board"), this)),
+      pullRequest_(new faifo::Radio(tr("Pull request"), this)) {
     setObjectName(QStringLiteral("teamReviewFields"));
     rounds_->setObjectName(QStringLiteral("teamReviewRounds"));
     for (int value = 1; value <= team_review::maximumRounds; ++value)
@@ -70,14 +70,14 @@ TeamReviewFields::TeamReviewFields(const int rounds, const QString& place, const
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(team_page::px(12));
-    roundsRow_ = new ket::FieldRow(tr("Max review passes per PR"), rounds_, {}, this);
+    roundsRow_ = new faifo::FieldRow(tr("Max review passes per PR"), rounds_, {}, this);
     roundsRow_->setObjectName(QStringLiteral("teamReviewRoundsRow"));
-    placeRow_ = new ket::FieldRow(tr("Review on"), pair(board_, pullRequest_, this), {}, this);
+    placeRow_ = new faifo::FieldRow(tr("Review on"), pair(board_, pullRequest_, this), {}, this);
     placeRow_->setObjectName(QStringLiteral("teamReviewPlaceRow"));
     layout->addWidget(roundsRow_);
     layout->addWidget(placeRow_);
     connect(rounds_, &QComboBox::currentIndexChanged, this, &TeamReviewFields::updateHelp);
-    for (ket::Radio* radio : {board_, pullRequest_})
+    for (faifo::Radio* radio : {board_, pullRequest_})
         connect(radio, &QAbstractButton::toggled, this, &TeamReviewFields::updateHelp);
     setValues(rounds, place);
 }
@@ -115,13 +115,13 @@ void TeamReviewFields::updateHelp() {
     placeRow_->setHelp(help);
 }
 
-ket::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team) {
+faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team) {
     const QString teamId = team.value(QStringLiteral("id")).toString();
-    auto* dialog = new ket::Dialog(
+    auto* dialog = new faifo::Dialog(
         tr("Review for %1").arg(team.value(QStringLiteral("name")).toString()), anchor);
     dialog->setObjectName(QStringLiteral("teamReviewDialog"));
     // The kit's dialog hides when it finishes; this one is made for one change.
-    QObject::connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new QWidget;
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -132,15 +132,15 @@ ket::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const QJs
                                            "already had more passes goes to the leader."),
                                         body);
     layout->addWidget(fields);
-    auto* refusal = new ket::Banner(ket::BannerTone::Danger, tr("Not saved"), {}, body);
+    auto* refusal = new faifo::Banner(faifo::BannerTone::Danger, tr("Not saved"), {}, body);
     refusal->setObjectName(QStringLiteral("teamReviewRefusal"));
     refusal->hide();
     layout->addWidget(refusal);
     dialog->setBody(body);
     dialog->setCardWidth(480);
-    auto* cancel = dialog->addButton(tr("Cancel"), ket::ButtonVariant::Ghost);
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* save = dialog->addButton(tr("Save"), ket::ButtonVariant::Primary);
+    auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* save = dialog->addButton(tr("Save"), faifo::ButtonVariant::Primary);
     save->setObjectName(QStringLiteral("teamReviewSave"));
     const QString key = TeamCommands::key(teamId, QStringLiteral("review"));
     teams->commands()->bind(save, key);
@@ -154,7 +154,7 @@ ket::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const QJs
                          }
                          if (teams->commands()->isPending(key))
                              return;
-                         const QPointer<ket::Dialog> alive(dialog);
+                         const QPointer<faifo::Dialog> alive(dialog);
                          teams->commands()->send(
                              key, {}, QStringLiteral("team.update"),
                              {{QStringLiteral("team_id"), teamId},

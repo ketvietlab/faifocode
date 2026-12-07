@@ -1,7 +1,9 @@
 #include "workspace/ReadOnlyWorkspaceFiles.h"
+#include "workspace/ReadOnlyWorkspaceFileAccess.h"
 #include "workspace/WorkspaceExposure.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
@@ -9,11 +11,9 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
-#include <QDateTime>
 #include <QMetaObject>
 #include <QPointer>
 #include <QProcess>
-#include <QRegularExpression>
 #include <QSet>
 #include <QStringDecoder>
 #include <QThreadPool>
@@ -29,21 +29,19 @@
 #endif
 
 namespace ketplus::daemon {
-namespace {
+namespace workspace_file_access {
 
 // APFS and NTFS are case-insensitive by default, so ".GIT/config" names the same file.
 bool isGitSegment(const QString& segment) {
     return segment.compare(QStringLiteral(".git"), Qt::CaseInsensitive) == 0;
 }
 
-enum class OpenResult { Opened, Missing, Symlink, NotRegular, Failed };
-
 // Opens a regular file beneath root without following a symlink at any component. Checking
 // paths first and opening them later let a component be swapped for a link that escapes the
 // worktree in between; descriptor-relative opens close that window. Non-blocking open keeps a
 // FIFO from stalling the daemon before fstat rejects it.
 OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, qint64* size,
-                       QByteArray* stamp = nullptr) {
+                       QByteArray* stamp) {
     const QStringList segments = clean.split(u'/', Qt::SkipEmptyParts);
     if (root.isEmpty() || segments.isEmpty())
         return OpenResult::Missing;
@@ -58,10 +56,10 @@ OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, q
         const int next = ::openat(directory, name.constData(), flags);
         if (next < 0) {
             const int openError = errno;
-            struct stat link {};
-            const bool symlink = ::fstatat(directory, name.constData(), &link,
-                                           AT_SYMLINK_NOFOLLOW) == 0 &&
-                                 S_ISLNK(link.st_mode);
+            struct stat link{};
+            const bool symlink =
+                ::fstatat(directory, name.constData(), &link, AT_SYMLINK_NOFOLLOW) == 0 &&
+                S_ISLNK(link.st_mode);
             ::close(directory);
             if (symlink)
                 return OpenResult::Symlink;
@@ -72,7 +70,7 @@ OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, q
         ::close(directory);
         directory = next;
     }
-    struct stat status {};
+    struct stat status{};
     if (::fstat(directory, &status) != 0) {
         ::close(directory);
         return OpenResult::Failed;
@@ -136,17 +134,46 @@ QJsonObject failure(const QString& code) {
     return {{QStringLiteral("ok"), false}, {QStringLiteral("error_code"), code}};
 }
 
-bool validOpaqueId(const QJsonValue& value) {
-    const QString id = value.toString();
-    return !id.isEmpty() && id.size() <= 128 && !id.contains(u'\n');
-}
-
 bool textContent(const QByteArray& data) {
     if (data.contains('\0'))
         return false;
     QStringDecoder decoder(QStringDecoder::Utf8);
     (void)decoder(data);
     return !decoder.hasError();
+}
+
+QJsonObject readTextFile(QFile& source, qint64 size, const QString& path) {
+    constexpr auto maximum = ReadOnlyWorkspaceFiles::maximumFileBytes;
+    if (size > maximum)
+        return failure(QStringLiteral("oversized"));
+    const QByteArray data = source.read(maximum + 1);
+    if (source.error() != QFileDevice::NoError)
+        return failure(QStringLiteral("unavailable"));
+    if (data.size() > maximum)
+        return failure(QStringLiteral("oversized"));
+    if (!textContent(data))
+        return failure(QStringLiteral("binary"));
+    return {
+        {QStringLiteral("path"), path},
+        {QStringLiteral("content"), QString::fromUtf8(data)},
+        {QStringLiteral("byte_count"), data.size()},
+        {QStringLiteral("digest_sha256"),
+         QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())}};
+}
+
+} // namespace workspace_file_access
+
+namespace {
+using workspace_file_access::failure;
+using workspace_file_access::isGitSegment;
+using workspace_file_access::openBeneath;
+using workspace_file_access::OpenResult;
+using workspace_file_access::readTextFile;
+using workspace_file_access::textContent;
+
+bool validOpaqueId(const QJsonValue& value) {
+    const QString id = value.toString();
+    return !id.isEmpty() && id.size() <= 128 && !id.contains(u'\n');
 }
 
 QString relativeClean(const QString& value) {
@@ -236,23 +263,42 @@ QByteArray ReadOnlyWorkspaceFiles::git(const QStringList& arguments, const int m
     process.setArguments(hardenedGitArguments(canonicalRoot_) + arguments);
     process.setProcessEnvironment(*environment);
     process.setProcessChannelMode(QProcess::SeparateChannels);
+    process.setStandardErrorFile(QProcess::nullDevice());
     process.start(QIODevice::ReadOnly);
-    if (!process.waitForStarted(2'000) || !process.waitForFinished(10'000)) {
-        process.kill();
-        process.waitForFinished();
+    if (!process.waitForStarted(2'000)) {
         if (errorCode)
             *errorCode = QStringLiteral("unavailable");
         return {};
     }
-    QByteArray output = process.readAllStandardOutput();
+    QElapsedTimer deadline;
+    deadline.start();
+    QByteArray output;
+    for (;;) {
+        output += process.read(maximumBytes + 1 - output.size());
+        if (output.size() > maximumBytes) {
+            if (process.state() != QProcess::NotRunning) {
+                process.kill();
+                process.waitForFinished();
+            }
+            if (errorCode)
+                *errorCode = QStringLiteral("oversized");
+            return {};
+        }
+        if (process.state() == QProcess::NotRunning)
+            break;
+        const qint64 remaining = 10'000 - deadline.elapsed();
+        if (remaining <= 0) {
+            process.kill();
+            process.waitForFinished();
+            if (errorCode)
+                *errorCode = QStringLiteral("unavailable");
+            return {};
+        }
+        process.waitForReadyRead(int(remaining));
+    }
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
         if (errorCode)
             *errorCode = QStringLiteral("unavailable");
-        return {};
-    }
-    if (output.size() > maximumBytes) {
-        if (errorCode)
-            *errorCode = QStringLiteral("oversized");
         return {};
     }
     return output;
@@ -542,6 +588,9 @@ QJsonObject ReadOnlyWorkspaceFiles::tree(const QJsonObject& request) const {
                 continue;
             const QByteArray state = record.first(2);
             const QString relative = QString::fromUtf8(record.sliced(3));
+            // Porcelain -z emits the original path as the next NUL record for rename/copy.
+            if ((state.contains('R') || state.contains('C')) && index + 1 < records.size())
+                ++index;
             QString pathError;
             const QString absolute = resolved(relative, &pathError);
             if (relative.isEmpty() || absolute.isEmpty())
@@ -554,9 +603,8 @@ QJsonObject ReadOnlyWorkspaceFiles::tree(const QJsonObject& request) const {
             else if (state.contains('R') || state.contains('C'))
                 kind = QStringLiteral("renamed");
             changeKinds.insert(absolute, kind);
-            // Porcelain -z emits the original path as the next NUL record for rename/copy.
-            if ((state.contains('R') || state.contains('C')) && index + 1 < records.size())
-                ++index;
+            if (changeKinds.size() > maximumTreeCandidates)
+                return failure(QStringLiteral("oversized"));
         }
         for (const QString& path : changeKinds.keys())
             entries.append(QFileInfo(path));
@@ -565,8 +613,18 @@ QJsonObject ReadOnlyWorkspaceFiles::tree(const QJsonObject& request) const {
                       return left.absoluteFilePath() < right.absoluteFilePath();
                   });
     } else {
-        entries = QDir(directory).entryInfoList(
-            QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name);
+        QDirIterator iterator(directory, QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+        while (iterator.hasNext()) {
+            if (entries.size() >= maximumTreeCandidates)
+                return failure(QStringLiteral("oversized"));
+            entries.append(iterator.nextFileInfo());
+        }
+        std::stable_sort(entries.begin(), entries.end(),
+                         [](const QFileInfo& left, const QFileInfo& right) {
+                             if (left.isDir() != right.isDir())
+                                 return left.isDir();
+                             return left.fileName() < right.fileName();
+                         });
     }
     entries.erase(
         std::remove_if(
@@ -642,19 +700,9 @@ QJsonObject ReadOnlyWorkspaceFiles::file(const QJsonObject& request) const {
     case OpenResult::Failed:
         return failure(QStringLiteral("permission_denied"));
     }
-    if (size > maximumFileBytes)
-        return failure(QStringLiteral("oversized"));
-    const QByteArray data = source.read(maximumFileBytes + 1);
-    if (data.size() > maximumFileBytes)
-        return failure(QStringLiteral("oversized"));
-    if (!textContent(data))
-        return failure(QStringLiteral("binary"));
-    QJsonObject result{
-        {QStringLiteral("path"), request.value(QStringLiteral("path"))},
-        {QStringLiteral("content"), QString::fromUtf8(data)},
-        {QStringLiteral("byte_count"), data.size()},
-        {QStringLiteral("digest_sha256"),
-         QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())}};
+    QJsonObject result = readTextFile(source, size, request.value("path").toString());
+    if (result.contains("error_code"))
+        return result;
     (void)finishRevision(expected, &result);
     return result;
 }

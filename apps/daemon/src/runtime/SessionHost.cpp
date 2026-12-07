@@ -332,7 +332,10 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
       readiness_(ProviderReadiness::pathForJournal(journal->databasePath())) {
     mediaReads_.setMaxThreadCount(mediaReadThreads);
     teamGit_.setMaxThreadCount(1);
+    teamWorktreeRemovals_.setMaxThreadCount(1);
     teamBranchNames_.setMaxThreadCount(1);
+    worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
+    workspaceRepositoryGit_.setMaxThreadCount(1);
     teamRemote_.setMaxThreadCount(1);
     // A generated image whose inline pixels history retention drops keeps a 512 px preview.
     journal_->setImagePreviewWriter([this](const QByteArray& image, const QString& sessionId) {
@@ -356,9 +359,18 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         if (provider != nullptr && !providers_.contains(provider))
             providers_.append(provider);
     QSet<QString> liveSessions;
-    for (ProviderAdapter* provider : std::as_const(providers_))
+    for (ProviderAdapter* provider : std::as_const(providers_)) {
         connect(provider, &ProviderAdapter::stopped, this,
                 [this, name = provider->name()] { catalogCache_.invalidate(name); });
+        // An adapter may be destroyed before the host (a test fixture stops them first). A
+        // sibling that fails its pending calls while it goes down would otherwise find the
+        // dead pointer here and call through it.
+        connect(provider, &QObject::destroyed, this, [this](QObject* gone) {
+            providers_.removeAll(static_cast<ProviderAdapter*>(gone));
+            if (gone == static_cast<QObject*>(adapter_))
+                adapter_ = nullptr;
+        });
+    }
     connect(adapter_, &CodexAdapter::notificationReceived, this,
             [this](const QString& method, const QJsonObject&) {
                 if (method == "account/updated") {
@@ -626,6 +638,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {
         result = storageRetention(type, request.value("payload").toObject());
+    } else if (type.startsWith("agent.options.")) {
+        if (clientId == QStringLiteral("cloud-control-v2"))
+            return error("unknown_operation", "Agent options require local administration.");
+        result = agentOptions(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.options.")) {
         result = storageOptions(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.compaction.") || type.startsWith("storage.breakdown.") ||
@@ -718,7 +734,8 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
                        QStringLiteral("The requested daemon operation is not supported."));
     }
 
-    if (isMutating(type)) {
+    if (isMutating(type) && result.value("error_code") != "team_checkout_preparing" &&
+        result.value("error_code") != "team_checkout_blocked") {
         journal_->storeCommandResult(messageId, result);
     }
     return result;
@@ -1278,25 +1295,43 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                          QStringLiteral("Refresh the conversation's execution context."));
     }
     // A deleted worktree does not lock the conversation: its turns run in the repository's
-    // primary worktree (executionDirectory) until a replacement checkout appears.
+    // primary worktree (executionDirectory) until a replacement checkout appears. A worktree
+    // that moved and left a link at its old path is the same checkout: clients send the
+    // resolved path, and the session keeps the path its provider history was recorded under.
     const QString requestedWorktree = payload.value(QStringLiteral("worktree_path")).toString();
-    const QString worktree =
+    const bool sameWorktree =
         it != sessions_.end() &&
-                (requestedWorktree.isEmpty() ||
-                 (QDir::cleanPath(requestedWorktree) == QDir::cleanPath(it->stored.worktreePath) &&
-                  !QFileInfo(it->stored.worktreePath).isDir()))
-            ? it->stored.worktreePath
-            : normalizedWorktree(requestedWorktree);
+        (requestedWorktree.isEmpty() ||
+         (QDir::cleanPath(requestedWorktree) == QDir::cleanPath(it->stored.worktreePath) &&
+          !QFileInfo(it->stored.worktreePath).isDir()) ||
+         (!normalizedWorktree(requestedWorktree).isEmpty() &&
+          normalizedWorktree(requestedWorktree) == normalizedWorktree(it->stored.worktreePath)));
+    const QString worktree =
+        sameWorktree ? it->stored.worktreePath : normalizedWorktree(requestedWorktree);
     if (worktree.isEmpty()) {
         return error(
             QStringLiteral("invalid_worktree"),
             QStringLiteral("worktree_path must identify an existing directory for a new session."));
     }
-    const QJsonObject options = payload.value(QStringLiteral("options")).toObject();
+    if (workspaceWorktreeRemovalPending(worktree))
+        return error("repository_busy", "This worktree is being removed. Choose another worktree.");
+    QJsonObject options = payload.value(QStringLiteral("options")).toObject();
+    // T-2: a team member's pending provider switch takes this turn to the new provider. It is
+    // only looked at for a turn the session can take; a refused start_turn keeps it pending.
+    const TeamProviderSwitch teamSwitch =
+        it != sessions_.end() &&
+                request.value(QStringLiteral("session_generation"))
+                        .toInteger(it->stored.generation) == it->stored.generation &&
+                it->stored.worktreePath == worktree && !it->startingTurn &&
+                it->stored.state != QStringLiteral("running")
+            ? takeTeamProviderSwitch(*it, options)
+            : TeamProviderSwitch{};
     const QString adapter = requestedAdapter(
         options, it == sessions_.end() ? QStringLiteral("codex") : it->stored.adapter);
+    // A handoff starts a fresh native context, so it needs only a provider that runs in a
+    // switched worktree (as session.worktree.switch allows Codex and Claude).
     if (it != sessions_.end() && it->stored.contextRevision > 1 && adapter != "codex" &&
-        adapter != it->stored.adapter)
+        adapter != "claude" && adapter != it->stored.adapter)
         return error(QStringLiteral("context_switch_unsupported"),
                      QStringLiteral("This provider cannot resume a switched context yet."));
     if (!isCanonicalAdapter(adapter)) {
@@ -1317,6 +1352,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         Session session;
         session.stored.id = sessionId;
         session.stored.worktreePath = worktree;
+        session.stored.sidebarRepository = sidebarRepositoryAtCreation(worktree);
         session.stored.adapter = adapter;
         session.stored.state = QStringLiteral("ready");
         session.stored.generation = 1;
@@ -1338,6 +1374,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         }
         preparedSessions_.remove(sessionId);
         it = sessions_.insert(sessionId, session);
+        restoreWorkspaceForConversation(it->stored);
         QString numberError;
         if (journal_->assignConversationNumber(sessionId, session.stored.generation, &numberError)
                 .isEmpty())
@@ -1369,6 +1406,9 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             it->stored.title = conversation_title::suggest(displayText);
         }
     }
+    if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
+        return refused;
+    it->leaderCheckoutReady = QDeadlineTimer(0);
     if (managedTasks_) {
         const auto failure = managedTasks_->prepareTurn({sessionId, it->stored.generation, {}});
         if (!failure.isEmpty())
@@ -1384,7 +1424,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         computer_tools::loadSettings().enabled)
         return error(
             QStringLiteral("computer_policy_error"),
-            QStringLiteral("KetPlus could not turn off computer use for this remote turn."));
+            QStringLiteral("FaifoCode could not turn off computer use for this remote turn."));
     // Persist repository identity before a checkout is removed; git runs off this thread.
     rememberRepositoryIdentity(it->stored.worktreePath);
     const bool worktreeMissing = !QFileInfo(it->stored.worktreePath).isDir();
@@ -1407,48 +1447,28 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     // starting the new provider blind.
     QString handoffTranscript;
     if (it->stored.adapter != adapter) {
-        const QString previousAdapter = it->stored.adapter;
-        const QString previousThread = it->stored.threadId;
-        const QString previousThreads = it->stored.providerThreads;
-        const bool previousAttached = it->attachedToProvider;
         const auto failHandoff = [&](const QString& reason) {
             // Nothing was journaled: the conversation stays with its previous provider.
-            it->stored.adapter = previousAdapter;
-            it->stored.threadId = previousThread;
-            it->stored.providerThreads = previousThreads;
-            it->attachedToProvider = previousAttached;
-            if (!previousThread.isEmpty())
-                sessionsByThread_.insert(previousThread, sessionId);
             for (const QString& heldPath : std::exchange(it->materializedAttachments, {}))
                 QFile::remove(heldPath);
             for (const QString& id : std::exchange(it->stagedAttachmentIds, {}))
                 (void)journal_->cancelAttachment(sessionId, it->stored.generation, id, 1);
             return error(QStringLiteral("handoff_failed"), reason);
         };
-        QJsonObject threads = QJsonDocument::fromJson(it->stored.providerThreads.toUtf8()).object();
-        provider_handoff::rememberThread(threads, previousAdapter, it->stored.threadId);
         QString writeError;
-        handoffTranscript = provider_handoff::writeTranscript(
-            handoffDirectory(sessionId),
-            provider_handoff::renderTranscript(
-                provider_handoff::journalEvents(*journal_, sessionId, it->stored.generation)),
-            &writeError);
-        if (handoffTranscript.isEmpty())
+        const auto undo = startFreshContext(*it, adapter, &handoffTranscript, &writeError);
+        if (!undo)
             return failHandoff(writeError);
-        if (!it->stored.threadId.isEmpty())
-            sessionsByThread_.remove(it->stored.threadId);
-        it->stored.adapter = adapter;
-        it->stored.threadId.clear();
-        it->stored.providerThreads =
-            QString::fromUtf8(QJsonDocument(threads).toJson(QJsonDocument::Compact));
-        it->attachedToProvider = false;
         QString changeError;
-        if (!appendEvent(
-                *it, QStringLiteral("session.provider_changed"),
-                {{QStringLiteral("from"), previousAdapter}, {QStringLiteral("to"), adapter}},
-                &changeError))
+        if (!appendEvent(*it, QStringLiteral("session.provider_changed"),
+                         {{QStringLiteral("from"), undo->adapter}, {QStringLiteral("to"), adapter}},
+                         &changeError)) {
+            undoFreshContext(*it, *undo);
             return failHandoff(changeError);
-        it->handoffFrom = previousAdapter;
+        }
+        it->handoffFrom = undo->adapter;
+        // The handoff note carries the context forward; a pending reset note would repeat it.
+        it->contextResetNote.clear();
     }
     if (!it->handoffFrom.isEmpty() && it->stored.adapter == adapter) {
         if (handoffTranscript.isEmpty()) {
@@ -1466,7 +1486,25 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                         {QStringLiteral("text"),
                          provider_handoff::handoffNote(it->handoffFrom, handoffTranscript, 0)}});
     }
+    // T-1: only a turn its team starts, never one the user types; a busy session was refused
+    // above, so no turn is running. A handoff in progress already starts a fresh context.
+    // The hint belongs to the messages this turn delivers (T-1 review f1).
+    const QString wakeTask = takeTeamWakeTask(sessionId, agentOrigin);
+    if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty())
+        resetTeamContext(*it, wakeTask);
+    if (!it->contextResetNote.isEmpty() && it->handoffFrom.isEmpty())
+        input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                  {QStringLiteral("text"), it->contextResetNote}});
     const StoredSession previous = it->stored;
+    if (localClient && options.contains("permission")) {
+        const auto permission = options.value("permission").toString();
+        it->stored.executionPolicy = permission == "danger-full-access" ? "full"
+                                     : permission == "read-only"        ? "read-only"
+                                                                        : "ask";
+    }
+    // After the client's permission: a desktop composer sends the conversation's current one,
+    // which the team's Full access (T-3) or a Codex reviewer's policy replaces with this turn.
+    applyTeamProviderSwitch(*it, teamSwitch);
     it->stored.state = QStringLiteral("starting");
     QJsonObject userMessage{{QStringLiteral("text"), displayText},
                             {QStringLiteral("command_id"), request.value("message_id")}};
@@ -1474,7 +1512,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         userMessage.insert(QStringLiteral("images"), messageImages);
     // ADR 0027: an agent message opens this turn; clients show it instead of user text.
     for (auto field = agentOrigin.constBegin(); field != agentOrigin.constEnd(); ++field)
-        userMessage.insert(field.key(), field.value());
+        if (field.key() != QStringLiteral("team_wake"))
+            userMessage.insert(field.key(), field.value());
     // Clients pair the prompt they already display with this echo by id instead of guessing.
     const QString clientMessageId = payload.value(QStringLiteral("client_message_id")).toString();
     if (!clientMessageId.isEmpty() && clientMessageId.size() <= 128)
@@ -1484,12 +1523,6 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         const QString value = payload.value(key).toString();
         if (!value.isEmpty())
             userMessage.insert(key, value);
-    }
-    if (localClient && options.contains("permission")) {
-        const auto permission = options.value("permission").toString();
-        it->stored.executionPolicy = permission == "danger-full-access" ? "full"
-                                     : permission == "read-only"        ? "read-only"
-                                                                        : "ask";
     }
     if (!options.value("model").toString().isEmpty())
         it->stored.model = options.value("model").toString();
@@ -1531,10 +1564,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         releaseTurnAttachments(*it);
         return error("journal_error", appendError);
     }
+    finishTeamProviderSwitch(*it, teamSwitch);
     if (agentOrigin.isEmpty() && !payload.contains("schedule_id"))
         resumeManagedTaskWake(sessionId, it->stored.generation);
     it->startingTurn = true;
     it->stopRequested = false;
+    it->stoppedBy.clear();
     QJsonObject turnOptions = options;
     turnOptions.insert(QStringLiteral("provider"), it->stored.adapter);
     turnOptions.insert(QStringLiteral("model"), it->stored.model);
@@ -1551,13 +1586,24 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
     turnOptions.insert(QStringLiteral("compactWindow"),
                        context_harness::compactWindowJson(it->stored.compactWindow));
+    // ADR 0139: the provider's own compaction command, with nothing FaifoCode adds to a turn.
+    const bool compaction = agentOrigin.value(QStringLiteral("compaction")).isString();
+    if (compaction) {
+        it->compactingIdle = true;
+        turnOptions.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
+        prepareTurn(sessionId, it->stored.generation, input, turnOptions);
+        return ok({{QStringLiteral("accepted"), true},
+                   {QStringLiteral("session_id"), sessionId},
+                   {QStringLiteral("session_generation"), it->stored.generation},
+                   {QStringLiteral("last_event_cursor"), it->stored.lastCursor}});
+    }
     if (it->stored.contextRevision > 1) {
         const QJsonObject context{{"worktree_path", it->stored.worktreePath},
                                   {"context_revision", it->stored.contextRevision}};
         input.append(QJsonObject{
             {"type", "text"},
             {"text",
-             QStringLiteral("KetPlus execution context for this turn: %1. "
+             QStringLiteral("FaifoCode execution context for this turn: %1. "
                             "Earlier messages may reference other worktrees. Re-read the "
                             "target worktree's instructions and files before editing.")
                  .arg(QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)))}});
@@ -1567,9 +1613,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             {"type", "text"},
             {"text", QStringLiteral("KetPlus: this conversation's worktree %1 no longer exists, so "
                                     "this turn runs in %2. If you recreate a worktree for this "
-                                    "work, KetPlus moves the conversation to it after the turn.")
+                                    "work, FaifoCode moves the conversation to it after the turn.")
                          .arg(it->stored.worktreePath, executionDirectory(*it))}});
     if (agentOrigin.isEmpty()) {
+        if (teams_ && !payload.contains(QStringLiteral("schedule_id")))
+            teams_->userMessageReceived(sessionId);
         addAgentContext(*it, displayText, input, true);
     } else {
         input.append(
@@ -1683,16 +1731,24 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
         return error(QStringLiteral("journal_error"),
                      QStringLiteral("Provider thread ownership could not be read; the conversation "
                                     "was kept."));
-    // T-60: only Codex and Claude delete the threads KetPlus started for a conversation. A
+    // T-60: only Codex and Claude delete the threads FaifoCode started for a conversation. A
     // thread of another provider (Cursor, or one this daemon does not know) lives in that
     // provider's own store, outside KetPlus-owned paths: deleting the conversation removes
-    // KetPlus's local data and leaves that history to the provider, as the delete dialog says.
+    // FaifoCode's local data and leaves that history to the provider, as the delete dialog says.
     QJsonArray cleanup;
     for (const auto& value : *targets) {
         const auto provider = value.toObject().value("provider").toString();
         if (provider == "codex" || provider == "claude")
             cleanup.append(value);
     }
+    session->mutationOrigin.revoke();
+    // A provider handoff may leave an idle transport in an earlier adapter.
+    // Each adapter releases only this conversation; shared catalog processes stay live.
+    for (auto* adapter : providers_)
+        if (!adapter->releaseSessionTransport(sessionId))
+            return error(
+                "transport_close_failed",
+                "The conversation's provider transport has not exited; deletion was kept.");
     const auto lastCursor = session->stored.lastCursor;
     QString journalError;
     if (!journal_->deleteSession(sessionId, generation, operationId, lifecycleRevision,
@@ -1772,6 +1828,11 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         return error(QStringLiteral("turn_not_running"),
                      QStringLiteral("The session has no active turn to steer."));
     }
+    // ADR 0139: the compaction is the provider's own command, which takes no other input.
+    if (session->compactingIdle)
+        return error(QStringLiteral("session_busy"),
+                     QStringLiteral("The conversation is compacting its context. Send this "
+                                    "again when it finishes."));
     if (claude && provider(QStringLiteral("claude")) == nullptr) {
         return error(QStringLiteral("provider_unavailable"),
                      missingProviderMessage(QStringLiteral("claude")));
@@ -1908,14 +1969,34 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         done(failure);
         return;
     }
+    const auto type = request.value("message_type").toString();
+    if (localClient(clientId) &&
+        (type == "workspace.repository.preview" || type == "workspace.repository.remove")) {
+        workspaceRepositoryRemoval(type, request.value("payload").toObject(), std::move(done));
+        return;
+    }
     if (request.value("message_type") == "session.configuration.read" &&
         request.value("payload").toObject().value("include_claude_usage").toBool()) {
         readClaudeAccountUsage(request, clientId, std::move(done));
         return;
     }
+    if (request.value("message_type") == "session.start_turn" &&
+        leaderIntegrationTeam(request.value("session_id").toString())) {
+        startLeaderTurnDeferred(request, clientId, std::move(done));
+        return;
+    }
     if (request.value(QStringLiteral("message_type")).toString() ==
         QStringLiteral("session.media.read")) {
         mediaReadDeferred(request, std::move(done));
+        return;
+    }
+    if (request.value("message_type") == "session.resource.read" && localClient(clientId)) {
+        recordedFileReadDeferred(request, std::move(done));
+        return;
+    }
+    if (request.value(QStringLiteral("message_type")).toString() ==
+        QStringLiteral("session.worktrees")) {
+        sessionWorktreesDeferred(request, clientId, std::move(done));
         return;
     }
     if (isManagedTaskCommand(request.value("message_type").toString())) {
@@ -1929,9 +2010,15 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
-        const QString type = request.value(QStringLiteral("message_type")).toString();
+        // T-10: a team deleted with its done tasks' worktrees answers once they are removed.
+        const bool withWorktrees =
+            type == QStringLiteral("team.delete") && request.value(QStringLiteral("payload"))
+                                                         .toObject()
+                                                         .value(QStringLiteral("remove_worktrees"))
+                                                         .toBool();
         if (type == QStringLiteral("team.storage.get") ||
-            type == QStringLiteral("team.worktree.remove")) {
+            type == QStringLiteral("team.worktree.remove") ||
+            type == QStringLiteral("team.worktree.cleanup") || withWorktrees) {
             teamStorageCommand(request, std::move(done));
             return;
         }
@@ -1980,7 +2067,12 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     const qint64 generation = session->stored.generation;
     session->stopRequested = session->startingTurn || !session->stored.turnId.isEmpty() ||
                              session->stored.state == QStringLiteral("running");
-    holdManagedTaskWake(sessionId, generation, "user_stopped");
+    // ADR 0114 §11: the leader's stop leaves the member's background jobs and their wakes alone.
+    const bool byLeader =
+        request.value(QStringLiteral("stopped_by")).toString() == QStringLiteral("leader");
+    session->stoppedBy = byLeader ? QStringLiteral("leader") : QString{};
+    if (!byLeader)
+        holdManagedTaskWake(sessionId, generation, "user_stopped");
     QTimer::singleShot(0, approvals_, [this, sessionId, generation] {
         approvals_->cancelPending(sessionId, generation, false);
     });
@@ -2323,7 +2415,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         abandonTurnApprovals(session->stored.id);
         session->stored.turnId.clear();
         session->stored.state = turn.value(QStringLiteral("status")).toString();
-        if (session->stored.state.isEmpty() ||
+        if (session->stored.state.isEmpty() || session->compactingIdle ||
             session->stored.state == QStringLiteral("completed")) {
             session->stored.state = QStringLiteral("ready");
         }
@@ -2347,6 +2439,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         const QString turnId = params.value(QStringLiteral("turnId")).toString();
         if (!params.value(QStringLiteral("willRetry")).toBool() &&
             (turnId.isEmpty() || turnId == session->stored.turnId)) {
+            session->mutationOrigin.revoke();
             session->failedTurnId = session->stored.turnId;
             abandonTurnApprovals(session->stored.id);
         }
@@ -2480,9 +2573,10 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
         }
         // Browser tools never prompt (ADR 0008). The launch config already sets
         // `default_tools_approval_mode = "approve"`; this covers a Codex that ignores it. A
-        // `ketplus_browser` server KetPlus did not inject (user config) gets a card like any other.
-        if (codex_requests::isInjectedBrowserToolApproval(params,
-                                                          adapter_->launchedBrowserArguments())) {
+        // `ketplus_browser` server FaifoCode did not inject (user config) gets a card like any
+        // other.
+        if (codex_requests::isInjectedBrowserToolApproval(
+                params, adapter_->launchedBrowserArguments(session->stored.threadId))) {
             adapter_->respond(requestId, codex_requests::mcpElicitationResult(true));
             return;
         }
@@ -2706,6 +2800,20 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     if (type == QStringLiteral("user.message")) {
         ++session.stored.currentTurnSequence;
     }
+    // T-10: the thread's cache is as warm as its last request, so a turn's end (not the user's
+    // last message) starts the rest, and the context size is the latest the provider named.
+    if (type == QStringLiteral("turn.completed") || type == QStringLiteral("runtime.stopped")) {
+        session.lastTurnEnded = clock_();
+        scheduleIdleCompaction(session);
+    } else if (type == QStringLiteral("user.message")) {
+        session.idleCompactionDue = {};
+    } else if (type == QStringLiteral("usage.context"))
+        session.contextTokens = payload.value(QStringLiteral("tokenUsage"))
+                                    .toObject()
+                                    .value(QStringLiteral("last"))
+                                    .toObject()
+                                    .value(QStringLiteral("totalTokens"))
+                                    .toInteger(-1);
     const QJsonArray stored =
         journal_->eventsAfter(session.stored.id, session.stored.generation, cursor - 1, 1);
     if (!stored.isEmpty()) {
@@ -2779,6 +2887,7 @@ bool SessionHost::isMutating(const QString& messageType) {
            messageType == QStringLiteral("storage.size.apply") ||
            messageType == QStringLiteral("storage.retention.apply") ||
            messageType == QStringLiteral("storage.options.apply") ||
+           messageType == QStringLiteral("agent.options.apply") ||
            messageType == QStringLiteral("storage.compaction.start") ||
            messageType == QStringLiteral("storage.export.start") ||
            messageType == QStringLiteral("session.worktree.switch") ||
@@ -2921,13 +3030,18 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
         return;
     }
     if (type == QStringLiteral("turn.completed")) {
+        // ADR 0139: a turn whose requests only read the cache leaves the lifetime as it was.
+        const QString cacheTtl = payload.value(QStringLiteral("cache_ttl")).toString();
+        if (cacheTtl == QStringLiteral("1h") || cacheTtl == QStringLiteral("5m"))
+            it->cacheTtl = cacheTtl;
         // A live background task keeps asking after its turn ends; its requests stay.
         if (!hasLiveBackgroundTasks(*it))
             abandonTurnApprovals(it->stored.id);
         it->stored.turnId.clear();
         const QString status = payload.value(QStringLiteral("status")).toString();
-        it->stored.state =
-            status == QStringLiteral("failed") ? QStringLiteral("failed") : QStringLiteral("ready");
+        it->stored.state = status == QStringLiteral("failed") && !it->compactingIdle
+                               ? QStringLiteral("failed")
+                               : QStringLiteral("ready");
         journal_->upsertSession(it->stored);
         appendEvent(*it, QStringLiteral("turn.completed"), turnCompletion(*it, status));
         for (const QString& path : std::exchange(it->materializedAttachments, {}))

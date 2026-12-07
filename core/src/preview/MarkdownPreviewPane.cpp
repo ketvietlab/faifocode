@@ -5,11 +5,11 @@
 #include "ui/theme/SchemeDocumentSyntax.h"
 #include <QCryptographicHash>
 
-#include "KetButton.h"
-#include "KetChrome.h"
-#include "KetIcons.h"
-#include "KetProfile.h"
-#include "KetRichRecipes.h"
+#include "FaifoButton.h"
+#include "FaifoChrome.h"
+#include "FaifoIcons.h"
+#include "FaifoProfile.h"
+#include "FaifoRichRecipes.h"
 #include <QAbstractTextDocumentLayout>
 #include <QDesktopServices>
 #include <QDir>
@@ -209,10 +209,10 @@ MarkdownPreviewPane::MarkdownPreviewPane(QWidget* parent)
     setProperty("kvRole", QStringLiteral("markdownPreview"));
     setMinimumWidth(280);
 
-    auto* header = new ket::PaneHeader(tr("Preview"), ket::Icons::codeForLucide(u"eye"), this);
+    auto* header = new faifo::PaneHeader(tr("Preview"), faifo::Icons::codeForLucide(u"eye"), this);
     header_ = header;
-    auto* closeButton = new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"x")),
-                                            tr("Close Markdown preview"), header);
+    auto* closeButton = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"x")),
+                                              tr("Close Markdown preview"), header);
     header->actions()->addWidget(closeButton);
 
     notice_->setObjectName(QStringLiteral("markdownPreviewNotice"));
@@ -494,9 +494,10 @@ void MarkdownPreviewPane::applyDocumentStyle() {
     bodyFont.setPixelSize(fontSizePixels_);
     browser_->document()->setDefaultFont(bodyFont);
 
-    const auto recipe = ket::markdownRecipe(palette_.dark ? ket::Theme::Dark : ket::Theme::Light);
+    const auto recipe =
+        faifo::markdownRecipe(palette_.dark ? faifo::Theme::Dark : faifo::Theme::Light);
     const qreal textScale = fontSizePixels_ / recipe.bodyPixels;
-    const QString codeFont = ket::Profile::current().monoFamily();
+    const QString codeFont = faifo::Profile::current().monoFamily();
     QString documentStyle = QStringLiteral(R"(
         body {
             color: %1;
@@ -601,9 +602,10 @@ void MarkdownPreviewPane::updateDocumentMargin() {
 }
 
 void MarkdownPreviewPane::applyBlockTypography() {
-    const auto recipe = ket::markdownRecipe(palette_.dark ? ket::Theme::Dark : ket::Theme::Light);
+    const auto recipe =
+        faifo::markdownRecipe(palette_.dark ? faifo::Theme::Dark : faifo::Theme::Light);
     const qreal textScale = fontSizePixels_ / recipe.bodyPixels;
-    QFont codeFont(ket::Profile::current().monoFamily());
+    QFont codeFont(faifo::Profile::current().monoFamily());
     codeFont.setWeight(QFont::Medium);
     QList<QTextTable*> tables;
 

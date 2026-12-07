@@ -1,5 +1,7 @@
 #include "agent/TranscriptActivityGroups.h"
+#include "agent/TranscriptFileLocation.h"
 
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
 
@@ -30,6 +32,22 @@ bool setRole(QVariantMap& row, const QString& key, const QVariant& value) {
         return false;
     row.insert(key, value);
     return true;
+}
+
+QString commandExecutable(QString command) {
+    // Codex reports the shell invocation around the script it actually ran.
+    static const QRegularExpression shellWrapper(
+        R"re(^\s*(?:[^\s]+/)?(?:sh|bash|zsh|dash|ksh|fish)\s+-(?:c|lc|cl)\s+("[\s\S]*"|'[\s\S]*')\s*$)re");
+    if (const auto wrapper = shellWrapper.match(command); wrapper.hasMatch())
+        command = wrapper.captured(1).mid(1, wrapper.capturedLength(1) - 2);
+
+    // A leading directory change sets up the next program. A standalone cd is an action.
+    static const QRegularExpression firstProgram(
+        R"re(^\s*(?:\(\s*)*(?:cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|()]+)\s*(?:&&|;)\s*)?)re"
+        R"re((?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s;|&]*)\s+)*("[^"]+"|'[^']+'|[^\s;|&<>()]+))re");
+    QString program = unquoteShellToken(firstProgram.match(command).captured(1));
+    program.replace(u'\\', u'/');
+    return program.section(u'/', -1);
 }
 
 } // namespace
@@ -99,6 +117,18 @@ void ActivityTally::addServer(const QString& server, const int steps) {
 
 QString activityGroupLatest(const QVariantMap& row) {
     QString title = row.value(QStringLiteral("title")).toString().trimmed();
+    const QString subtype = row.value(QStringLiteral("subtype")).toString();
+    if (subtype == QStringLiteral("command") && (title.startsWith(QStringLiteral("Running: ")) ||
+                                                 title.startsWith(QStringLiteral("Ran: ")))) {
+        const QString executable =
+            commandExecutable(row.value(QStringLiteral("command")).toString());
+        if (!executable.isEmpty())
+            title = QStringLiteral("Ran %1").arg(executable);
+    } else if (subtype == QStringLiteral("fileRead") &&
+               (title.startsWith(QStringLiteral("Read: ")) ||
+                title.startsWith(QStringLiteral("Reading: ")))) {
+        title.remove(title.indexOf(u':'), 1);
+    }
     if (title.isEmpty())
         title = row.value(QStringLiteral("summary")).toString().trimmed();
     if (title.isEmpty())
@@ -153,7 +183,7 @@ QString activityGroupSummary(const QList<QVariantMap>& rows, const qsizetype fir
                    subtype == QStringLiteral("ketplusBrowser") ||
                    subtype == QStringLiteral("integration")) {
             QString server = facts.value(QStringLiteral("server")).toString();
-            // KetPlus's own browser always goes by its server's name, as in the mock.
+            // FaifoCode's own browser always goes by its server's name, as in the mock.
             if (subtype == QStringLiteral("ketplusBrowser"))
                 server = QStringLiteral("ketplus_browser");
             else if (server.isEmpty() && subtype != QStringLiteral("integration"))
@@ -206,10 +236,8 @@ QString activityTallySummary(const ActivityTally& tally) {
             phrase = QStringLiteral("ran %1").arg(
                 counted(family.count, QStringLiteral("command"), QStringLiteral("commands")));
         } else if (family.id == QStringLiteral("read")) {
-            // The mock's word for reads: "Explored 3 files".
-            phrase =
-                QStringLiteral("explored %1")
-                    .arg(counted(family.count, QStringLiteral("file"), QStringLiteral("files")));
+            phrase = QStringLiteral("read %1").arg(
+                counted(family.count, QStringLiteral("file"), QStringLiteral("files")));
         } else if (family.id == QStringLiteral("list")) {
             phrase = QStringLiteral("listed %1 folder%2")
                          .arg(family.count)

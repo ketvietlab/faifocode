@@ -1,7 +1,7 @@
 #include "agent/ConversationChangesPane.h"
 
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 #include "ui/InterfaceFont.h"
 
 #include <QDir>
@@ -24,9 +24,9 @@ ConversationChangesPane::ConversationChangesPane(QWidget* parent)
     layout->addWidget(container);
     view_->setResizeMode(QQuickView::SizeRootObjectToView);
     const auto applyTheme = [this] {
-        view_->setColor(ket::Tokens::color(u"page-bg", ket::Appearance::instance().theme()));
+        view_->setColor(faifo::Tokens::color(u"page-bg", faifo::Appearance::instance().theme()));
     };
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this, applyTheme);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this, applyTheme);
     applyTheme();
     view_->rootContext()->setContextProperty(QStringLiteral("changesHost"), this);
     static_cast<void>(InterfaceUiFont::resolvedFamily());

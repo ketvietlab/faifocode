@@ -1,12 +1,12 @@
 #include "app/ExecutionWorktreeDialog.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetControlRecipes.h"
-#include "KetDialog.h"
-#include "KetIcons.h"
-#include "KetTextField.h"
-#include "KetToast.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoControlRecipes.h"
+#include "FaifoDialog.h"
+#include "FaifoIcons.h"
+#include "FaifoTextField.h"
+#include "FaifoToast.h"
+#include "FaifoTokens.h"
 #include "app/ConversationRepository.h"
 #include <QDir>
 #include <QFileInfo>
@@ -43,11 +43,11 @@ class PickerDelegate final : public QStyledItemDelegate {
     // As tall as paint() draws: the title line, and the detail line only when there is one, so
     // a repository row is one line as the mock's.
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
-        const auto& appearance = ket::Appearance::instance();
+        const auto& appearance = faifo::Appearance::instance();
         const auto px = [&](qreal value) {
-            return ket::Appearance::scale(value, appearance.zoom());
+            return faifo::Appearance::scale(value, appearance.zoom());
         };
-        const auto recipe = ket::treeItemRecipe(false, {}, appearance.theme());
+        const auto recipe = faifo::treeItemRecipe(false, {}, appearance.theme());
         QFont font = option.font;
         font.setPixelSize(qRound(px(recipe.titlePixels)));
         font.setWeight(QFont::Weight(recipe.titleWeight));
@@ -61,15 +61,15 @@ class PickerDelegate final : public QStyledItemDelegate {
     }
     void paint(QPainter* painter, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override {
-        const auto& appearance = ket::Appearance::instance();
+        const auto& appearance = faifo::Appearance::instance();
         const auto px = [&](qreal value) {
-            return ket::Appearance::scale(value, appearance.zoom());
+            return faifo::Appearance::scale(value, appearance.zoom());
         };
-        const auto recipe = ket::treeItemRecipe(option.state.testFlag(QStyle::State_Selected),
-                                                {option.state.testFlag(QStyle::State_MouseOver),
-                                                 false, bool(index.flags() & Qt::ItemIsEnabled),
-                                                 option.state.testFlag(QStyle::State_HasFocus)},
-                                                appearance.theme());
+        const auto recipe = faifo::treeItemRecipe(option.state.testFlag(QStyle::State_Selected),
+                                                  {option.state.testFlag(QStyle::State_MouseOver),
+                                                   false, bool(index.flags() & Qt::ItemIsEnabled),
+                                                   option.state.testFlag(QStyle::State_HasFocus)},
+                                                  appearance.theme());
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setOpacity(recipe.opacity);
@@ -80,9 +80,9 @@ class PickerDelegate final : public QStyledItemDelegate {
         const qreal icon = px(recipe.iconSize);
         const qreal left = area.left() + px(recipe.paddingInline);
         painter->drawPixmap(QPointF(left, area.top() + px(recipe.paddingBlock)),
-                            ket::Icons::pixmap(repository_ ? u"folder" : u"branch", icon,
-                                               painter->device()->devicePixelRatioF(),
-                                               recipe.icon));
+                            faifo::Icons::pixmap(repository_ ? u"folder" : u"branch", icon,
+                                                 painter->device()->devicePixelRatioF(),
+                                                 recipe.icon));
         const auto lines = index.data().toString().split('\n');
         const qreal textLeft = left + icon + px(recipe.spacing);
         qreal right = area.right() - px(recipe.paddingInline);
@@ -128,14 +128,14 @@ class ColumnRule final : public QWidget {
     explicit ColumnRule(QWidget* parent) : QWidget(parent) {
         setObjectName("repositoryPickerDivider");
         setFixedWidth(1);
-        connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+        connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
                 qOverload<>(&QWidget::update));
     }
 
   protected:
     void paintEvent(QPaintEvent*) override {
         QPainter(this).fillRect(
-            rect(), ket::Tokens::color(u"panel-border", ket::Appearance::instance().theme()));
+            rect(), faifo::Tokens::color(u"panel-border", faifo::Appearance::instance().theme()));
     }
 };
 } // namespace
@@ -147,12 +147,12 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
                                  std::function<void(const QString&, qint64)> createWorktree) {
     // The mock's Repository & worktree picker: choose a repository, then one of its worktrees,
     // and "Use this repository" moves the conversation's next turn there (ADR 0105).
-    // An in-window card as the mock's KetDialog (`width: px(800)`): title and close button in
+    // An in-window card as the mock's FaifoDialog (`width: px(800)`): title and close button in
     // its header, the two columns in its body, the actions in its footer.
-    auto* dialog = new ket::Dialog("Repository & worktree", parent);
+    auto* dialog = new faifo::Dialog("Repository & worktree", parent);
     dialog->setObjectName("executionWorktreeDialog");
     dialog->setCardWidth(800);
-    QObject::connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new QWidget;
     body->setMinimumHeight(320);
     auto* layout = new QVBoxLayout(body);
@@ -173,8 +173,8 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
     columns->addWidget(divider);
     columns->addLayout(treeColumn, 1);
     layout->addLayout(columns, 1);
-    auto* repoSearch = new ket::TextField(body);
-    repoSearch->setLeadingIcon(ket::Icons::codeForLucide(u"search"));
+    auto* repoSearch = new faifo::TextField(body);
+    repoSearch->setLeadingIcon(faifo::Icons::codeForLucide(u"search"));
     repoSearch->setPlaceholderText("Search repositories…");
     repoSearch->setAccessibleName("Search repositories");
     repoSearch->setObjectName("repositorySearch");
@@ -186,8 +186,8 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
     repos->setStyleSheet(QStringLiteral("QListWidget { background: transparent; }"));
     repos->setItemDelegate(new PickerDelegate(true, repos));
     repoColumn->addWidget(repos, 1);
-    auto* search = new ket::TextField(body);
-    search->setLeadingIcon(ket::Icons::codeForLucide(u"search"));
+    auto* search = new faifo::TextField(body);
+    search->setLeadingIcon(faifo::Icons::codeForLucide(u"search"));
     search->setPlaceholderText("Search branch or folder…");
     search->setAccessibleName("Search worktrees");
     search->setObjectName("worktreeSearch");
@@ -206,10 +206,10 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
     status->setWordWrap(true);
     layout->addWidget(status);
     dialog->setBody(body);
-    auto* create = dialog->addButton("Create worktree…", ket::ButtonVariant::Ghost);
+    auto* create = dialog->addButton("Create worktree…", faifo::ButtonVariant::Ghost);
     create->setObjectName("createWorktreeButton");
-    create->setIcon(ket::Icons::icon(u"plus"));
-    auto* use = dialog->addButton("Use this repository", ket::ButtonVariant::Primary);
+    create->setIcon(faifo::Icons::icon(u"plus"));
+    auto* use = dialog->addButton("Use this repository", faifo::ButtonVariant::Primary);
     use->setObjectName("useRepositoryButton");
     use->setEnabled(false);
     create->setVisible(static_cast<bool>(createWorktree));
@@ -258,7 +258,7 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
         use->setEnabled(state->available && !state->switching && !state->loading &&
                         !state->pending && !state->chosen.isEmpty());
     };
-    QPointer<ket::Dialog> guard(dialog);
+    QPointer<faifo::Dialog> guard(dialog);
     auto load = [=] {
         if (state->loading || state->switching)
             return;
@@ -294,7 +294,7 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
             if (foreign && !result.contains("repository_path")) {
                 list->clear();
                 state->chosen.clear();
-                status->setText("Restart ketPlus to list another repository's worktrees.");
+                status->setText("Restart FaifoCode to list another repository's worktrees.");
                 list->setEnabled(true);
                 updateUse();
                 return;
@@ -418,9 +418,9 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
                 state->repository = repository;
                 selected(state->current);
                 if (parent != nullptr)
-                    ket::Toast::showMessage(parent,
-                                            QStringLiteral("Next turn: %1 · %2")
-                                                .arg(QFileInfo(repository).fileName(), branch));
+                    faifo::Toast::showMessage(parent,
+                                              QStringLiteral("Next turn: %1 · %2")
+                                                  .arg(QFileInfo(repository).fileName(), branch));
                 dialog->accept();
             });
     };

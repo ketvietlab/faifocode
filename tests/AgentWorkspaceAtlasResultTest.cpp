@@ -1,5 +1,5 @@
 #include "AgentWorkspaceViewTest.h"
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/TranscriptAtlasLinks.h"
@@ -57,10 +57,10 @@ void AgentWorkspaceViewTest::atlasResultsUseExplicitCompletedLinks() {
 }
 
 void AgentWorkspaceViewTest::atlasResultCardFencesChangedWorktrees() {
-    const auto previousMode = ket::Appearance::instance().mode();
+    const auto previousMode = faifo::Appearance::instance().mode();
     const auto restoreMode =
-        qScopeGuard([previousMode] { ket::Appearance::instance().setMode(previousMode); });
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
+        qScopeGuard([previousMode] { faifo::Appearance::instance().setMode(previousMode); });
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     QTemporaryDir workspace;
     QTemporaryDir outside;
     QVERIFY(QDir(workspace.path()).mkpath("sample.ketatlas"));

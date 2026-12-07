@@ -14,6 +14,10 @@ namespace {
 QString state(const QVariantMap& task) {
     return task.value("state", task.value("status")).toString();
 }
+bool live(const QVariantMap& task) {
+    static const QSet<QString> states{"queued", "starting", "running", "stopping"};
+    return states.contains(state(task));
+}
 bool terminal(const QVariantMap& task) {
     static const QSet<QString> states{"completed", "failed",    "cancelled",
                                       "stopped",   "timed_out", "interrupted"};
@@ -34,7 +38,10 @@ QVariantList merge(const QVariantList& base, const QVariantList& incoming) {
         else if (found->toMap().value("revision").toLongLong() <=
                  task.value("revision").toLongLong()) {
             const auto previous = found->toMap().value("completion").toMap();
-            if (previous.value("status") == "delivered" || previous.value("status") == "suppressed")
+            const auto incomingStatus = task.value("completion").toMap().value("status");
+            if ((previous.value("status") == "delivered" ||
+                 previous.value("status") == "suppressed") &&
+                (incomingStatus.toString().isEmpty() || incomingStatus == "pending"))
                 task.insert("completion", previous);
             *found = task;
         }
@@ -45,6 +52,34 @@ QVariantList merge(const QVariantList& base, const QVariantList& incoming) {
     return tasks;
 }
 } // namespace
+
+QVariantMap backgroundJobSummary(const QVariantList& tasks) {
+    int count = 0, queued = 0;
+    QString title;
+    for (const auto& value : tasks) {
+        const auto task = value.toMap();
+        // A job stopping toward cancellation has its completion wake suppressed.
+        if (!live(task) ||
+            (state(task) == "stopping" && task.value("terminal_target") == "cancelled"))
+            continue;
+        ++count;
+        queued += state(task) == "queued";
+        if (title.isEmpty())
+            title = task.value("title").toString();
+    }
+    if (count == 0)
+        return {};
+    return {{"liveJobs", count}, {"queuedJobs", queued}, {"jobTitle", title}};
+}
+
+QVariantMap backgroundJobSummary(const QJsonObject& daemonSummary) {
+    const int count = daemonSummary.value("live_jobs").toInt();
+    if (count <= 0)
+        return {};
+    return {{"liveJobs", count},
+            {"queuedJobs", daemonSummary.value("queued_jobs").toInt()},
+            {"jobTitle", daemonSummary.value("job_title").toString()}};
+}
 
 QVariantMap AgentSessionManager::backgroundTaskState(const QString& worktreePath) const {
     const auto session = sessions_.value(normalizedPath(worktreePath));
@@ -79,7 +114,7 @@ void AgentSessionManager::loadBackgroundTasks(const QString& worktreePath, bool 
     emitBackgroundTasks(session);
     const auto owner = session->threadId;
     const auto generation = session->daemonGeneration;
-    server_->call(
+    serverCall(
         "task/list", {{"threadId", owner}, {"cursor", cursor}, {"limit", 100}},
         [this, guard = QPointer<AgentSessionManager>(this), session, path, owner,
          generation](const QJsonObject& reply, const QString& error) {
@@ -144,7 +179,7 @@ void AgentSessionManager::refreshBackgroundTaskMetadata(const SessionPtr& sessio
         session->backgroundTaskMetadataReads.insert(id);
         const auto owner = session->threadId;
         const auto generation = session->daemonGeneration;
-        server_->call(
+        serverCall(
             "task/get", {{"threadId", owner}, {"taskId", id}},
             [this, guard = QPointer<AgentSessionManager>(this), session, owner, generation,
              id](const QJsonObject& reply, const QString& error) {
@@ -174,10 +209,6 @@ void AgentSessionManager::refreshBackgroundTaskMetadata(const SessionPtr& sessio
 void AgentSessionManager::stopBackgroundTask(const QString& path, const QString& id) {
     callBackgroundTask(path, id, "stop");
 }
-void AgentSessionManager::resolveBackgroundTaskCleanup(const QString& path, const QString& id,
-                                                       qint64 revision) {
-    callBackgroundTask(path, id, "resolve_cleanup", {{"revision", revision}});
-}
 void AgentSessionManager::readBackgroundTaskOutput(const QString& path, const QString& id,
                                                    const QString& cursor, quint64 request) {
     callBackgroundTask(path, id, "output",
@@ -200,24 +231,24 @@ void AgentSessionManager::callBackgroundTask(const QString& worktreePath, const 
     auto params = parameters;
     params.insert("threadId", owner);
     params.insert("taskId", taskId);
-    server_->call(
-        "task/" + action, params,
-        [this, guard = QPointer<AgentSessionManager>(this), session, owner, generation, path,
-         taskId, action, parameters](const QJsonObject& reply, const QString& error) {
-            if (!guard || sessionForThread(owner) != session || session->threadId != owner ||
-                session->daemonGeneration != generation)
-                return;
-            auto result = reply.toVariantMap();
-            QString message = error;
-            if (message.isEmpty() && !reply.value("ok").toBool(true))
-                message = reply.value("error_message").toString("The task operation failed.");
-            if (!message.isEmpty())
-                result.insert("error", message);
-            result.insert("request", parameters.value("request").toVariant());
-            if (isActiveSession(session))
-                emit backgroundTaskResult(path, taskId, action, result);
-            if (action != "output" && isActiveSession(session))
-                loadBackgroundTasks(path, false);
-        });
+    serverCall("task/" + action, params,
+               [this, guard = QPointer<AgentSessionManager>(this), session, owner, generation, path,
+                taskId, action, parameters](const QJsonObject& reply, const QString& error) {
+                   if (!guard || sessionForThread(owner) != session || session->threadId != owner ||
+                       session->daemonGeneration != generation)
+                       return;
+                   auto result = reply.toVariantMap();
+                   QString message = error;
+                   if (message.isEmpty() && !reply.value("ok").toBool(true))
+                       message =
+                           reply.value("error_message").toString("The task operation failed.");
+                   if (!message.isEmpty())
+                       result.insert("error", message);
+                   result.insert("request", parameters.value("request").toVariant());
+                   if (isActiveSession(session))
+                       emit backgroundTaskResult(path, taskId, action, result);
+                   if (action != "output" && isActiveSession(session))
+                       loadBackgroundTasks(path, false);
+               });
 }
 } // namespace ketplus

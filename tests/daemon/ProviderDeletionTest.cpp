@@ -795,7 +795,7 @@ class ProviderDeletionTest final : public QObject {
     }
     void purgeIsDurableAndScopedToUnsharedProviderThreads() {
         QTemporaryDir directory;
-        const auto executable = directory.filePath("codex");
+        const auto executable = directory.filePath(fixtureName("codex"));
         const auto log = directory.filePath("codex.log");
         QVERIFY(writeFakeCodex(executable, log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
@@ -857,7 +857,7 @@ class ProviderDeletionTest final : public QObject {
     }
     void unavailableProviderCleanupRunsAfterRestart() {
         QTemporaryDir directory;
-        const auto executable = directory.filePath("codex");
+        const auto executable = directory.filePath(fixtureName("codex"));
         const auto log = directory.filePath("codex.log");
         const auto database = directory.filePath("journal.sqlite");
         {
@@ -904,7 +904,7 @@ class ProviderDeletionTest final : public QObject {
         QCOMPARE(catalog.value("deleted_sessions").toArray().size(), 1);
     }
     // T-60: a provider without thread cleanup (Cursor, or one this daemon does not know)
-    // no longer blocks deletion. The conversation's KetPlus data goes; its provider history,
+    // no longer blocks deletion. The conversation's FaifoCode data goes; its provider history,
     // outside KetPlus-owned paths, stays; a Codex thread it handed off from is still cleaned.
     void providerWithoutCleanupIsDeletedLocally_data() {
         QTest::addColumn<QString>("provider");
@@ -931,7 +931,7 @@ class ProviderDeletionTest final : public QObject {
         QVERIFY(chat.open(QIODevice::WriteOnly));
         chat.write("{}");
         chat.close();
-        // The conversation's handoff directory and media, which KetPlus owns.
+        // The conversation's handoff directory and media, which FaifoCode owns.
         const QString handoff = directory.filePath("handoff/" + session.id);
         QVERIFY(QDir().mkpath(handoff));
         QImage image(16, 16, QImage::Format_RGB32);
@@ -1037,7 +1037,7 @@ class ProviderDeletionTest final : public QObject {
         QFETCH(QString, malformed);
         QTemporaryDir dir;
         const auto path = dir.filePath("journal.sqlite");
-        const auto executable = dir.filePath("codex");
+        const auto executable = dir.filePath(fixtureName("codex"));
         const auto log = dir.filePath("codex.log");
         QVERIFY(writeFakeCodex(executable, log));
         LocalJournal journal(path);

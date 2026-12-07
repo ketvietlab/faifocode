@@ -25,6 +25,14 @@ bool validId(const QString& id) {
     static const QRegularExpression format(QStringLiteral("^[a-z0-9][a-z0-9._-]{0,127}\\z"));
     return format.match(id).hasMatch();
 }
+// Bundled schemes that were replaced keep users on their successor.
+QString currentSchemeId(const QString& id) {
+    if (id == u"builtin.vscode-dark-plus")
+        return QStringLiteral("builtin.vscode-dark-2026");
+    if (id == u"builtin.vscode-light-plus")
+        return QStringLiteral("builtin.vscode-light-2026");
+    return id;
+}
 bool validSelection(const ThemeSelection& selection) {
     return validId(selection.schemeId) && validId(selection.lightSchemeId) &&
            validId(selection.darkSchemeId);
@@ -74,9 +82,12 @@ ReadSelection readSelection(const QString& path) {
     if (revision.isString() && digits.match(revision.toString()).hasMatch())
         result.revision = revision.toString().toULongLong(&revisionOk);
     result.selection.followSystem = follow.toBool();
-    result.selection.schemeId = object.value(QStringLiteral("schemeId")).toString();
-    result.selection.lightSchemeId = object.value(QStringLiteral("lightSchemeId")).toString();
-    result.selection.darkSchemeId = object.value(QStringLiteral("darkSchemeId")).toString();
+    result.selection.schemeId =
+        currentSchemeId(object.value(QStringLiteral("schemeId")).toString());
+    result.selection.lightSchemeId =
+        currentSchemeId(object.value(QStringLiteral("lightSchemeId")).toString());
+    result.selection.darkSchemeId =
+        currentSchemeId(object.value(QStringLiteral("darkSchemeId")).toString());
     if (!version.isDouble() || version.toDouble() != 1 || !follow.isBool() || !revisionOk ||
         !validSelection(result.selection)) {
         result.recoverable = true;
