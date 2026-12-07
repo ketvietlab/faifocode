@@ -28,6 +28,7 @@ Basic.ApplicationWindow {
         // What the team sends into its members' conversations (#468, TranscriptFixtures.team*).
         "workspace/team-assignment", "workspace/team-digest", "workspace/team-review",
         "workspace/team-verdict", "workspace/team-decision",
+        "workspace/team-nudge", "workspace/team-stall",
         // A member's turn ended on a managed job it still owns (Fixtures.jobStates, ADR 0127 §7a).
         "workspace/job-running", "workspace/job-queued", "workspace/job-attention", "workspace/job-woke",
         "connections", "connections/devices", "connections/machines", "connections/no-activity", "connections/signed-out",
@@ -105,7 +106,8 @@ Basic.ApplicationWindow {
     // Which member reads which team block: the developer, the leader, the reviewer, the owner.
     readonly property var teamTranscripts: ({ "team-assignment": "8213", "team-digest": "4821",
                                               "team-review": "4583", "team-verdict": "8215",
-                                              "team-decision": "4821" })
+                                              "team-decision": "4821", "team-nudge": "8213",
+                                              "team-stall": "4821" })
     // The workspace/job-* state shown, and the job of its owner (Fixtures.jobStates).
     property string jobState: ""
     function jobFor(number) {
