@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 
 // Keep the dialog footer reachable at the mock's 1024 × 640 minimum, as Teams does.
 Flickable {
@@ -29,7 +29,7 @@ Flickable {
     }
     Column {
         id: column
-        width: body.width - (body.contentHeight > body.height ? KetTheme.px(14, KetTheme.zoom) : 0)
-        spacing: KetTheme.px(14, KetTheme.zoom)
+        width: body.width - (body.contentHeight > body.height ? FaifoTheme.px(14, FaifoTheme.zoom) : 0)
+        spacing: FaifoTheme.px(14, FaifoTheme.zoom)
     }
 }

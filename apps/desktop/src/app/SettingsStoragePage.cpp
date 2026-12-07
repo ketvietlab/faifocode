@@ -1,7 +1,7 @@
 #include "app/SettingsStoragePage.h"
-#include "KetButton.h"
-#include "KetSelect.h"
-#include "KetToggle.h"
+#include "FaifoButton.h"
+#include "FaifoSelect.h"
+#include "FaifoToggle.h"
 #include "app/SettingsRows.h"
 
 #include <QAbstractButton>
@@ -25,8 +25,8 @@ bool integer(const QJsonValue& value, qint64 maximum = 9007199254740991LL) {
     return value.isDouble() && value.toDouble() >= 0 && value.toDouble() <= maximum &&
            value.toDouble() == value.toInteger(-1);
 }
-ket::Select* select(const QString& name, const QString& accessible, QWidget* parent) {
-    auto* result = new ket::Select(parent);
+faifo::Select* select(const QString& name, const QString& accessible, QWidget* parent) {
+    auto* result = new faifo::Select(parent);
     result->setObjectName(name);
     result->setAccessibleName(accessible);
     result->setAccessibleDescription(accessible +
@@ -51,7 +51,7 @@ SettingsStoragePage::SettingsStoragePage(Requester requester, QWidget* parent)
     layout->setSpacing(0);
     layout->addWidget(label(tr("Storage"), "settingsWorkspaceSectionTitle", this));
     layout->addSpacing(7);
-    layout->addWidget(label(tr("KetPlus keeps every conversation in a local journal so "
+    layout->addWidget(label(tr("FaifoCode keeps every conversation in a local journal so "
                                "transcripts, remote devices and restarts can replay them. Choose "
                                "how long it keeps full detail and how large it may grow."),
                             "settingsWorkspaceIntro", this));
@@ -118,12 +118,12 @@ SettingsStoragePage::SettingsStoragePage(Requester requester, QWidget* parent)
         tr("Delete the history of a conversation this long after it is archived."), archived_,
         optionsGroup_));
     warn_ =
-        new ket::Checkbox(tr("Warn me when the journal passes 80% of its limit"), optionsGroup_);
+        new faifo::Checkbox(tr("Warn me when the journal passes 80% of its limit"), optionsGroup_);
     warn_->setObjectName("storageWarnNearLimit");
     optionsLayout->addWidget(warn_);
     optionsGroup_->hide();
     layout->addWidget(optionsGroup_);
-    automatic_ = new ket::Checkbox(tr("Trim older detail automatically while idle"), this);
+    automatic_ = new faifo::Checkbox(tr("Trim older detail automatically while idle"), this);
     automatic_->setObjectName("storageAutomaticDetail");
     automatic_->setAccessibleName(automatic_->text());
     layout->addWidget(automatic_);
@@ -132,7 +132,7 @@ SettingsStoragePage::SettingsStoragePage(Requester requester, QWidget* parent)
     layout->addSpacing(14);
     status_ = label({}, "storageStatus", this);
     layout->addWidget(status_);
-    refresh_ = new ket::Button(tr("Reload settings"), ket::ButtonVariant::Secondary, this);
+    refresh_ = new faifo::Button(tr("Reload settings"), faifo::ButtonVariant::Secondary, this);
     refresh_->setObjectName("storageReload");
     refresh_->setMinimumHeight(32);
     refresh_->hide();
@@ -203,7 +203,7 @@ void SettingsStoragePage::request(const QString& operation, const QJsonObject& p
     timeout_->start();
     if (!requester_) {
         receive(operation, {},
-                tr("Connect to an updated local KetPlus daemon, then reload settings."));
+                tr("Connect to an updated local FaifoCode daemon, then reload settings."));
         return;
     }
     const QPointer<SettingsStoragePage> guard(this);
@@ -327,7 +327,7 @@ void SettingsStoragePage::receiveOptions(const QJsonObject& result, bool saving)
         poll("breakdown.read", {}, [this](const QJsonObject& reply) { showBreakdown(reply); });
 }
 void SettingsStoragePage::finish() {
-    status_->setText(saved_ ? tr("Saved. Changes apply while KetPlus is idle.") : QString());
+    status_->setText(saved_ ? tr("Saved. Changes apply while FaifoCode is idle.") : QString());
     saved_ = false;
     setBusy(false);
 }

@@ -224,7 +224,7 @@ K.ensureScope = (tree = K.tree, repo = K.repo) => {
 };
 K.scope = K.ensureScope();
 K.bundleTitles = Object.assign(Object.create(null), {
-    desktop: "KétPlus Desktop",
+    desktop: "FaifoCode Desktop",
     onboarding: "Onboarding experience",
     mobile: "KetPlus Mobile",
     workspace: "Workspace",

@@ -1,15 +1,15 @@
 #include "teams/TeamTaskDialog.h"
 
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetIcon.h"
-#include "KetMarkdownView.h"
-#include "KetSelect.h"
-#include "KetTextField.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoIcon.h"
+#include "FaifoMarkdownView.h"
+#include "FaifoSelect.h"
+#include "FaifoTextField.h"
+#include "FaifoTokens.h"
 #include "teams/TeamDecisionView.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
@@ -40,7 +40,7 @@ constexpr int kCutAbove = 168;
 constexpr int kCutHeight = 150;
 
 QColor token(const QStringView name) {
-    return ket::Tokens::color(name, ket::Appearance::instance().theme());
+    return faifo::Tokens::color(name, faifo::Appearance::instance().theme());
 }
 
 QJsonObject taskOf(const QJsonObject& team, const QString& taskId) {
@@ -50,16 +50,16 @@ QJsonObject taskOf(const QJsonObject& team, const QString& taskId) {
     return {};
 }
 
-ket::BadgeTone stateTone(const QString& state) {
+faifo::BadgeTone stateTone(const QString& state) {
     if (state == QStringLiteral("in_progress"))
-        return ket::BadgeTone::Accent;
+        return faifo::BadgeTone::Accent;
     if (state == QStringLiteral("in_review"))
-        return ket::BadgeTone::Info;
+        return faifo::BadgeTone::Info;
     if (state == QStringLiteral("blocked"))
-        return ket::BadgeTone::Warning;
+        return faifo::BadgeTone::Warning;
     if (state == QStringLiteral("ready") || state == QStringLiteral("done"))
-        return ket::BadgeTone::Success;
-    return ket::BadgeTone::Neutral;
+        return faifo::BadgeTone::Success;
+    return faifo::BadgeTone::Neutral;
 }
 
 Text* heading(const QString& value, QWidget* parent, const char* name) {
@@ -88,7 +88,7 @@ class Fade final : public QWidget {
 
   protected:
     void paintEvent(QPaintEvent*) override {
-        const QColor solid = ket::dialogRecipe(ket::Appearance::instance().theme()).background;
+        const QColor solid = faifo::dialogRecipe(faifo::Appearance::instance().theme()).background;
         QColor clear = solid;
         clear.setAlpha(0);
         QLinearGradient gradient(0, 0, 0, height());
@@ -101,7 +101,7 @@ class Fade final : public QWidget {
 // The description at its cut or its whole height, with the fade over the cut.
 class Clip final : public QWidget {
   public:
-    Clip(ket::MarkdownView* view, const bool whole, QWidget* parent, std::function<void()> fitted)
+    Clip(faifo::MarkdownView* view, const bool whole, QWidget* parent, std::function<void()> fitted)
         : QWidget(parent), view_(view), fade_(new Fade(this)), whole_(whole),
           fitted_(std::move(fitted)) {
         view->setParent(this);
@@ -143,7 +143,7 @@ class Clip final : public QWidget {
     }
 
   private:
-    ket::MarkdownView* view_;
+    faifo::MarkdownView* view_;
     Fade* fade_;
     bool whole_;
     std::function<void()> fitted_;
@@ -174,8 +174,8 @@ class Body final : public QScrollArea {
 TeamTaskDialog::TeamTaskDialog(TeamDirectory* teams, const QString& teamId, const QString& taskId,
                                QWidget* parent)
     : QWidget(parent), teams_(teams), teamId_(teamId), taskId_(taskId), scroll_(new Body(this)),
-      form_(new QWidget(this)), owner_(new ket::Select(form_)), reason_(new ket::TextField(form_)),
-      error_(new Text({}, form_)) {
+      form_(new QWidget(this)), owner_(new faifo::Select(form_)),
+      reason_(new faifo::TextField(form_)), error_(new Text({}, form_)) {
     setObjectName(QStringLiteral("teamTaskDialogBody"));
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -197,25 +197,21 @@ TeamTaskDialog::TeamTaskDialog(TeamDirectory* teams, const QString& teamId, cons
     owner_->setObjectName(QStringLiteral("teamHandoverOwner"));
     reason_->setObjectName(QStringLiteral("teamHandoverReason"));
     reason_->setPlaceholderText(tr("Why it changes hands"));
-    fields->addWidget(new ket::FieldRow(
+    fields->addWidget(new faifo::FieldRow(
         tr("New owner"), owner_,
         tr("Gets the task's history, pull request, branch, worktree and the decisions made "
            "for it."),
         form_));
-    fields->addWidget(new ket::FieldRow(tr("Reason"), reason_, {}, form_));
+    fields->addWidget(new faifo::FieldRow(tr("Reason"), reason_, {}, form_));
     error_->setObjectName(QStringLiteral("teamTaskError"));
     static_cast<Text*>(error_)->setTone(QStringLiteral("danger"));
     error_->setVisible(false);
     fields->addWidget(error_);
 
-    connect(teams_, &TeamDirectory::changed, this, [this] {
-        auditDetails_ = {};
-        rebuild();
-        readHistory();
-    });
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(teams_, &TeamDirectory::changed, this, &TeamTaskDialog::follow);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &TeamTaskDialog::rebuild);
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &TeamTaskDialog::rebuild);
     rebuild();
     readHistory();
@@ -223,7 +219,39 @@ TeamTaskDialog::TeamTaskDialog(TeamDirectory* teams, const QString& teamId, cons
 
 QString TeamTaskDialog::error() const { return error_->isHidden() ? QString{} : error_->text(); }
 
+QJsonObject TeamTaskDialog::shownInput() const {
+    const auto team = teams_->team(teamId_);
+    if (!team)
+        return {};
+    QJsonArray members;
+    for (const auto& value : team->value(QStringLiteral("members")).toArray()) {
+        const QJsonObject member = value.toObject();
+        members.append(
+            QJsonObject{{QStringLiteral("session_id"), member.value(QStringLiteral("session_id"))},
+                        {QStringLiteral("name"), member.value(QStringLiteral("name"))},
+                        {QStringLiteral("role"), member.value(QStringLiteral("role"))}});
+    }
+    return {{QStringLiteral("task"), taskOf(*team, taskId_)}, {QStringLiteral("members"), members}};
+}
+
+void TeamTaskDialog::follow() {
+    // Every team's change reaches here, and most leave this task as it was.
+    const QJsonObject now = shownInput();
+    if (now == shown_)
+        return;
+    const bool taskChanged =
+        now.value(QStringLiteral("task")) != shown_.value(QStringLiteral("task"));
+    // T-14: review details read for an older task revision are not shown for this one.
+    if (taskChanged)
+        auditDetails_ = {};
+    rebuild();
+    if (taskChanged)
+        readHistory();
+}
+
 void TeamTaskDialog::rebuild() {
+    ++builds_;
+    shown_ = shownInput();
     const int position = scroll_->verticalScrollBar()->value();
     details_ = new QWidget;
     details_->setObjectName(QStringLiteral("teamTaskDetails"));
@@ -259,29 +287,15 @@ void TeamTaskDialog::rebuild() {
     const QString state = task.value(QStringLiteral("state")).toString();
     ownerSession_ = task.value(QStringLiteral("owner")).toString();
 
-    // State and lane, and the flag of an edit outside the lane.
+    // State and lane.
     auto* badges = new QWidget(details_);
     auto* flow = new team_page::Flow(badges, px(8), px(6));
-    auto* stateBadge = new ket::Badge(team_states::label(state), stateTone(state), badges);
+    auto* stateBadge = new faifo::Badge(team_states::label(state), stateTone(state), badges);
     stateBadge->setObjectName(QStringLiteral("teamTaskState"));
     flow->addWidget(stateBadge);
     const QString lane = task.value(QStringLiteral("lane")).toString();
-    flow->addWidget(
-        new ket::Badge(lane.isEmpty() ? tr("Whole epic") : lane, ket::BadgeTone::Neutral, badges));
-    if (!task.value(QStringLiteral("outside_lane")).toArray().isEmpty())
-        flow->addWidget(new ket::Badge(tr("Outside its lane"), ket::BadgeTone::Warning, badges));
-    // T-38: paths this task may change beside its lane, named by the leader.
-    QStringList allowed;
-    for (const auto& path : task.value(QStringLiteral("allowed_paths")).toArray())
-        allowed.append(path.toString());
-    if (!allowed.isEmpty()) {
-        auto* also = new ket::Badge(allowed.size() == 1 ? tr("Also %1").arg(allowed.first())
-                                                        : tr("Also %1 paths").arg(allowed.size()),
-                                    ket::BadgeTone::Neutral, badges);
-        also->setObjectName(QStringLiteral("teamTaskAllowedPaths"));
-        also->setToolTip(allowed.join(QLatin1Char('\n')));
-        flow->addWidget(also);
-    }
+    flow->addWidget(new faifo::Badge(lane.isEmpty() ? tr("Whole epic") : lane,
+                                     faifo::BadgeTone::Neutral, badges));
     column->addWidget(badges);
 
     // The facts, two to a line: a muted label over its value.
@@ -374,15 +388,15 @@ void TeamTaskDialog::rebuild() {
         !description.trimmed().isEmpty()) {
         column->addWidget(new Rule(details_));
         column->addWidget(heading(tr("Description"), details_, "teamTaskDescriptionHeading"));
-        auto* markdown = new ket::MarkdownView(description);
+        auto* markdown = new faifo::MarkdownView(description);
         markdown->setObjectName(QStringLiteral("teamTaskDescription"));
         auto* clip = new Clip(markdown, wholeDescription_, details_, [this] { fitHeight(); });
         clip->setObjectName(QStringLiteral("teamTaskDescriptionClip"));
         column->addWidget(clip);
-        auto* all = new ket::Button(wholeDescription_ ? tr("Show less") : tr("Show all"),
-                                    ket::ButtonVariant::Ghost, details_);
+        auto* all = new faifo::Button(wholeDescription_ ? tr("Show less") : tr("Show all"),
+                                      faifo::ButtonVariant::Ghost, details_);
         all->setObjectName(QStringLiteral("teamTaskDescriptionAll"));
-        all->setControlSize(ket::ControlSize::Small);
+        all->setControlSize(faifo::ControlSize::Small);
         // Only a description that is cut has more to show; the body's width decides.
         all->setProperty("clip", QVariant::fromValue<QWidget*>(clip));
         connect(all, &QAbstractButton::clicked, this, [this] {
@@ -414,8 +428,8 @@ void TeamTaskDialog::rebuild() {
         auto* line = new QHBoxLayout;
         line->setSpacing(px(10));
         // Not colour alone: the icon differs and says so to a screen reader.
-        auto* mark =
-            new ket::Icon(done ? QStringLiteral("check") : QStringLiteral("circle"), 14, details_);
+        auto* mark = new faifo::Icon(done ? QStringLiteral("check") : QStringLiteral("circle"), 14,
+                                     details_);
         mark->setColor(token(done ? u"success" : u"text-muted"));
         mark->setAccessibleName(done ? tr("Met") : tr("Not met yet"));
         line->addWidget(mark, 0, Qt::AlignTop);
@@ -426,7 +440,7 @@ void TeamTaskDialog::rebuild() {
     }
     auto* note = new QHBoxLayout;
     note->setSpacing(px(8));
-    auto* lock = new ket::Icon(QStringLiteral("lock"), 13, details_);
+    auto* lock = new faifo::Icon(QStringLiteral("lock"), 13, details_);
     lock->setColor(token(u"text-muted"));
     note->addWidget(lock, 0, Qt::AlignTop);
     auto* rule = new Text(tr("Only the leader changes these. The reviewer checks the pull "
@@ -441,10 +455,10 @@ void TeamTaskDialog::rebuild() {
     column->addWidget(heading(tr("History"), details_, "teamTaskHistoryHeading"));
     // ADR 0115: an older daemon still sends the whole history with the team.
     if (historyRead_ && historyStart_ > 0) {
-        auto* earlier = new ket::Button(tr("Show earlier (%1)").arg(historyStart_),
-                                        ket::ButtonVariant::Ghost, details_);
+        auto* earlier = new faifo::Button(tr("Show earlier (%1)").arg(historyStart_),
+                                          faifo::ButtonVariant::Ghost, details_);
         earlier->setObjectName(QStringLiteral("teamTaskHistoryEarlier"));
-        earlier->setControlSize(ket::ControlSize::Small);
+        earlier->setControlSize(faifo::ControlSize::Small);
         connect(earlier, &QAbstractButton::clicked, this, [this] { readHistory(true); });
         column->addWidget(earlier, 0, Qt::AlignLeft);
     }
@@ -505,11 +519,11 @@ void TeamTaskDialog::fitHeight() {
     scroll_->updateGeometry();
     // Show all only where the description is cut at this width.
     const int width = qMax(px(200), scroll_->viewport()->width());
-    if (auto* all = details_->findChild<ket::Button*>(QStringLiteral("teamTaskDescriptionAll")))
+    if (auto* all = details_->findChild<faifo::Button*>(QStringLiteral("teamTaskDescriptionAll")))
         if (auto* clip = static_cast<Clip*>(all->property("clip").value<QWidget*>()))
             all->setVisible(clip->cut(width - px(14)));
     for (QWidget* up = parentWidget(); up; up = up->parentWidget())
-        if (auto* dialog = qobject_cast<ket::Dialog*>(up)) {
+        if (auto* dialog = qobject_cast<faifo::Dialog*>(up)) {
             if (dialog->isVisible())
                 dialog->setCardWidth(kCardWidth);
             break;

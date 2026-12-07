@@ -219,7 +219,7 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString worktree = directory.filePath(QStringLiteral("worktree"));
         QVERIFY(QDir().mkpath(worktree));
-        const QString executable = directory.filePath(QStringLiteral("fake-codex"));
+        const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
         const QString providerLog = directory.filePath(QStringLiteral("provider.log"));
         QVERIFY(writeFakeCodex(executable, providerLog));
 
@@ -442,7 +442,7 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString worktree = directory.filePath(QStringLiteral("worktree"));
         QVERIFY(QDir().mkpath(worktree));
-        const QString executable = directory.filePath(QStringLiteral("fake-codex"));
+        const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
         QVERIFY(writeFakeCodex(executable, directory.filePath(QStringLiteral("provider.log"))));
 
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
@@ -541,7 +541,7 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString worktree = directory.filePath(QStringLiteral("worktree"));
         QVERIFY(QDir().mkpath(worktree));
-        const QString executable = directory.filePath(QStringLiteral("fake-codex"));
+        const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
         QVERIFY(writeFakeCodex(executable, directory.filePath(QStringLiteral("provider.log"))));
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
@@ -615,7 +615,7 @@ class DesktopDaemonClientTest final : public QObject {
     void negotiatesFeaturesAndReportsProviderCapabilities() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString executable = directory.filePath(QStringLiteral("fake-codex"));
+        const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
         QVERIFY(writeFakeCodex(executable, directory.filePath(QStringLiteral("provider.log"))));
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
@@ -1191,6 +1191,36 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(client.isReady());
     }
 
+    void noticesReachTheirOwnSignal() {
+        QTemporaryDir directory;
+        FakeDaemon daemon(useFakeDaemon(directory));
+        const auto restore = qScopeGuard(stopUsingFakeDaemon);
+        QVERIFY(daemon.listening);
+        remote::DaemonClient client;
+        QTRY_VERIFY(client.isReady());
+        QSignalSpy notices(&client, &remote::DaemonClient::noticeReceived);
+        QSignalSpy sessions(&client, &remote::DaemonClient::eventReceived);
+        daemon.send({{"message_type", "tags.changed"},
+                     {"payload", QJsonObject{{"catalog", QJsonArray{}}}}});
+        daemon.send({{"message_type", "runner.pairing.changed"},
+                     {"payload", QJsonObject{{"ticket_id", "t1"}, {"state", "claimed"}}}});
+        // Not a notice: other pushes and answers keep their own way.
+        daemon.send({{"message_type", "runner.other"}, {"payload", QJsonObject{}}});
+        daemon.send({{"message_type", "runner.pairing.changed"},
+                     {"correlation_id", "not-a-call"},
+                     {"payload", QJsonObject{}}});
+        QTRY_COMPARE(notices.size(), 2);
+        QCOMPARE(notices.at(0).at(0).toString(), QStringLiteral("tags.changed"));
+        QCOMPARE(notices.at(1).at(0).toString(), QStringLiteral("runner.pairing.changed"));
+        const QJsonObject pairing = notices.at(1).at(1).toJsonObject();
+        QCOMPARE(pairing.value("ticket_id").toString(), QStringLiteral("t1"));
+        QCOMPARE(pairing.value("state").toString(), QStringLiteral("claimed"));
+        QTest::qWait(50);
+        QCOMPARE(notices.size(), 2);
+        QCOMPARE(sessions.size(), 0);
+        QVERIFY(client.isReady());
+    }
+
     void sentWritesAreFailedNotReplayedAfterDisconnect() {
         QTemporaryDir directory;
         FakeDaemon daemon(useFakeDaemon(directory));
@@ -1303,7 +1333,7 @@ class DesktopDaemonClientTest final : public QObject {
 
     void storageNeverStartsDirectProvider() {
         QTemporaryDir directory;
-        const auto executable = directory.filePath("fake-codex");
+        const auto executable = directory.filePath(fixtureName("fake-codex"));
         const auto log = directory.filePath("provider.log");
         QVERIFY(writeFakeCodex(executable, log));
         CodexAppServer server(executable);
@@ -1312,7 +1342,7 @@ class DesktopDaemonClientTest final : public QObject {
                                    "daemon/storageExport/start", "daemon/storageUnknown/read"}) {
             bool rejected = false;
             server.call(method, {}, [&](const QJsonObject&, const QString& error) {
-                rejected = error.contains("local KetPlus daemon");
+                rejected = error.contains("local FaifoCode daemon");
             });
             QVERIFY(rejected);
         }
@@ -1524,7 +1554,7 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString worktree = directory.filePath(QStringLiteral("worktree"));
         QVERIFY(QDir().mkpath(worktree));
-        const QString executable = directory.filePath(QStringLiteral("fake-codex"));
+        const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
         const QString providerLog = directory.filePath(QStringLiteral("provider.log"));
         QVERIFY(writeFakeCodex(executable, providerLog));
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
@@ -1655,7 +1685,7 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString worktree = directory.filePath(QStringLiteral("worktree"));
         QVERIFY(QDir().mkpath(worktree));
-        const QString executable = directory.filePath(QStringLiteral("fake-codex"));
+        const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
         const QString providerLog = directory.filePath(QStringLiteral("provider.log"));
         QVERIFY(writeFakeCodex(executable, providerLog));
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
@@ -1745,8 +1775,8 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString worktree = directory.filePath(QStringLiteral("worktree"));
         QVERIFY(QDir().mkpath(worktree));
-        const QString codex = directory.filePath(QStringLiteral("fake-codex"));
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString codex = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString cursorLog = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCodex(codex, directory.filePath(QStringLiteral("codex.log"))));
         QVERIFY(writeFakeCursor(cursor, cursorLog));
@@ -1802,7 +1832,7 @@ class DesktopDaemonClientTest final : public QObject {
     void browserSettingsReloadThroughDaemonIsSilent() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString executable = directory.filePath(QStringLiteral("fake-codex"));
+        const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
         const QString providerLog = directory.filePath(QStringLiteral("provider.log"));
         QVERIFY(writeFakeCodex(executable, providerLog));
         // A fake source checkout, so enabled and disabled settings give different arguments.
@@ -1925,7 +1955,7 @@ class DesktopDaemonClientTest final : public QObject {
                                            "initial"}),
                  0);
         QCOMPARE(QProcess::execute("git", {"-C", a, "worktree", "add", "-b", "feature", b}), 0);
-        const auto executable = directory.filePath("fake-codex");
+        const auto executable = directory.filePath(fixtureName("fake-codex"));
         const auto log = directory.filePath("provider.log");
         QVERIFY(writeFakeCodex(executable, log));
         const auto socket = directory.filePath("daemon.sock");
@@ -1981,7 +2011,7 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString worktree = directory.filePath(QStringLiteral("worktree"));
         QVERIFY(QDir().mkpath(worktree));
-        const QString executable = directory.filePath(QStringLiteral("fake-codex"));
+        const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
         const QString providerLog = directory.filePath(QStringLiteral("provider.log"));
         QVERIFY(writeFakeCodex(executable, providerLog));
         const auto turnCount = [&providerLog] {

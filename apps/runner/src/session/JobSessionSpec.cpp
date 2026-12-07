@@ -31,7 +31,10 @@ void JobSession::onSpec(const JobSpec& spec) {
         return;
     }
     m_ports.clock.disarm(SessionTimer::PeerOpen);
-    m_ports.accepted.add(spec.jobId, spec.attempt);
+    if (!m_ports.accepted.add(spec.jobId, spec.attempt)) {
+        refuseSpec(ErrorCode::RunnerUnavailable); // not recorded: never run
+        return;
+    }
     m_job->spec = spec;
     m_phase = Phase::Starting;
     m_ports.lease.start(); // `job.accepted` only once the Relay has started the job
@@ -88,10 +91,11 @@ void JobSession::beginSnapshot() {
     if (m_link == Link::None)
         m_ports.clock.arm(SessionTimer::PeerAbsent, peerAbsentMs);
     const quint64 generation = m_generation;
-    m_ports.snapshots.begin(*m_job->spec, [this, generation](const Frame& frame) {
-        if (generation == m_generation && m_phase == Phase::Syncing)
-            send(frame);
-    });
+    m_ports.snapshots.begin(*m_job->spec, m_job->assignment.machineId,
+                            [this, generation](const Frame& frame) {
+                                if (generation == m_generation && m_phase == Phase::Syncing)
+                                    send(frame);
+                            });
 }
 
 void JobSession::snapshotReady(const QString& workspace, const QStringList& warnings) {
@@ -120,6 +124,9 @@ void JobSession::snapshotFailed(const QString& code) {
 LaunchRequest JobSession::launchRequest(const QString& workspace) const {
     const JobSpec& spec = *m_job->spec;
     LaunchRequest request;
+    request.jobId = spec.jobId;
+    request.attempt = spec.attempt;
+    request.timeoutMs = spec.timeoutMs;
     request.invocation = spec.invocation;
     request.workspace = workspace;
     request.cwd = spec.cwd;

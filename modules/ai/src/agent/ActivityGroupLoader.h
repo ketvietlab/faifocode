@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QVariantList>
+#include <chrono>
 #include <functional>
 
 namespace ketplus {
@@ -15,7 +16,8 @@ class ActivityGroupLoader final : public QObject {
   public:
     using Reply = std::function<void(const QJsonObject&, const QString&)>;
     using Reader = std::function<void(const QString&, const QJsonObject&, Reply)>;
-    explicit ActivityGroupLoader(Reader reader, QObject* parent = nullptr);
+    explicit ActivityGroupLoader(Reader reader, QObject* parent = nullptr,
+                                 std::chrono::milliseconds replyTimeout = std::chrono::seconds(15));
     // `membership` is the daemon's cursor of the last step that left the group; when it
     // advances, details already loaded are dropped and read again without that step.
     void setOpen(const QString& session, const QString& group, qint64 watermark, bool open,
@@ -32,6 +34,7 @@ class ActivityGroupLoader final : public QObject {
     struct State {
         QString session, group;
         quint64 epoch{0};
+        quint64 requestId{0};
         bool open{false}, inFlight{false};
         qint64 applied{0}, desired{0}, snapshot{-1}, revision{-1}, membership{0};
         QVariantList rows;
@@ -40,6 +43,7 @@ class ActivityGroupLoader final : public QObject {
     static QString key(const QString& session, const QString& group);
     void request(const QString& key);
     Reader reader_;
+    std::chrono::milliseconds replyTimeout_;
     QHash<QString, State> states_;
 };
 } // namespace ketplus

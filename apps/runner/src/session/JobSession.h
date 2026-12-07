@@ -63,12 +63,17 @@ class JobSession {
 
     // A new lease. False while another job is held.
     bool assign(const JobAssignment& job);
+    // Drops the job while no spec has come: closes its connection and goes idle, calling nothing
+    // on the lease. False once a spec was taken; the job then runs to its end.
+    [[nodiscard]] bool withdraw();
 
     void channelOpened(const QString& connectionId);
     void channelLost();
     void frameReceived(protocol::Channel channel, const QByteArray& message);
     // `events` takes frames again.
     void eventsWritable();
+    // A whole transfer on `bulk`: a snapshot chunk's payload, passed on while syncing.
+    void bulkReceived(const QString& transferId, const QByteArray& payload);
 
     void leaseStarted(const QString& startedAt);
     void leaseStartRefused(const QString& code);
@@ -80,6 +85,8 @@ class JobSession {
     void snapshotFailed(const QString& code);
 
     void commandOutput(const QByteArray& bytes);
+    // `bytes` of output were lost before they reached the session.
+    void commandOutputLost(qint64 bytes);
     void commandFinished(const CommandExit& exit);
 
     void timerFired(SessionTimer timer);

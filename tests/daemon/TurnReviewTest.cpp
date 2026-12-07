@@ -1,5 +1,6 @@
 // ADR 0067: automatic review of finished turns. Scripted fake providers only.
 #include "AgentTestFixture.h"
+#include "TestPaths.h"
 #include "agents/ReviewIntegrity.h"
 
 #include <QDateTime>
@@ -299,6 +300,8 @@ class TurnReviewTest final : public QObject {
     void aCodexReviewIsCheckedAroundTheTurn() {
         QFETCH(QString, action);
         QFETCH(QString, field);
+        if (action.startsWith("mv "))
+            KETPLUS_SKIP_ON_WINDOWS("Windows cannot rename the directory the reviewer runs in");
         Fixture fixture;
         QVERIFY(fixture.open());
         const QString worktree = repository(fixture);
@@ -442,7 +445,7 @@ class TurnReviewTest final : public QObject {
             if (line.startsWith("setup:") && line.contains("\"reviewGuard\": true"))
                 readOnly = line.contains("\"permission\": \"read-only\"");
         QVERIFY2(readOnly, log.constData());
-        QVERIFY(!log.contains("KetPlus records the reviewed branch"));
+        QVERIFY(!log.contains("FaifoCode records the reviewed branch"));
     }
 
     void aPendingReviewNeverJoinsTheReviewersOwnTurn() {

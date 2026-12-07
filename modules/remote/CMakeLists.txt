@@ -3,6 +3,8 @@ add_library(ketplus_remote STATIC
     src/DaemonCredentialFile.h
     src/DaemonPaths.cpp
     src/DaemonPaths.h
+    src/OwnerOnlyAccess.cpp
+    src/OwnerOnlyAccess.h
     src/DaemonClient.cpp
     src/DaemonClient.h
     src/Schedule.cpp
@@ -17,6 +19,8 @@ add_library(ketplus_remote STATIC
     src/MachineLargeEvents.h
     src/MachineRows.cpp
     src/MachineRows.h
+    src/SidebarRepository.cpp
+    src/SidebarRepository.h
     src/SessionCatalogReader.cpp
     src/SessionCatalogReader.h
     src/LargeEventReassembler.cpp
@@ -27,6 +31,9 @@ add_library(ketplus_remote STATIC
 target_compile_definitions(ketplus_remote PRIVATE
     KETPLUS_AUTO_UPGRADE_DAEMON=$<BOOL:${KETPLUS_AUTO_UPGRADE_DAEMON}>)
 target_link_libraries(ketplus_remote PUBLIC Qt6::Core Qt6::Network ketplus_product_version)
+if(WIN32)
+    target_link_libraries(ketplus_remote PRIVATE advapi32)
+endif()
 target_include_directories(ketplus_remote PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
@@ -91,6 +98,9 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.11 REQUIRED COMPONENTS DBus)
     target_sources(ketplus_control_crypto PRIVATE src/cloud/SecretServiceCredentialBackend.cpp)
     target_link_libraries(ketplus_control_crypto PRIVATE Qt6::DBus)
+elseif(WIN32)
+    target_sources(ketplus_control_crypto PRIVATE src/cloud/DpapiCredentialBackend.cpp)
+    target_link_libraries(ketplus_control_crypto PRIVATE crypt32 advapi32)
 endif()
 
 # Independent backend for a Desktop acting as a paired remote client; no UI composition yet.
@@ -104,8 +114,15 @@ add_library(ketplus_remote_control STATIC
     src/control/ControlV2Worktrees.cpp
     src/control/CommandOutbox.h src/control/CommandOutbox.cpp
     src/control/RelayMachineBackend.h src/control/RelayMachineBackend.cpp
-    src/control/RelayMachineCommands.cpp src/control/RelayMachinePreparation.cpp)
-target_link_libraries(ketplus_remote_control PUBLIC ketplus_control_crypto Qt6::Network)
+    src/control/RelayMachineCommands.cpp src/control/RelayMachinePreparation.cpp
+    src/control/RelayMachineStream.cpp
+    src/control/ControlV2Capabilities.cpp
+    src/control/RelayFrames.h src/control/RelayFrames.cpp
+    src/control/RelayEventFeed.h src/control/RelayEventFeed.cpp
+    src/control/RelayFrameLink.h src/control/RelayFrameLink.cpp
+    src/control/RelayEventStream.h src/control/RelayEventStream.cpp)
+target_link_libraries(ketplus_remote_control PUBLIC ketplus_control_crypto Qt6::Network
+    Qt6::WebSockets)
 target_include_directories(ketplus_remote_control PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
 ketplus_enable_warnings(ketplus_remote_control)
 

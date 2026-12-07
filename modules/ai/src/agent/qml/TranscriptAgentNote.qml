@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 // Shared compact card for incoming and outgoing agent/team messages, and closed questions.
 Rectangle {
@@ -10,13 +10,13 @@ Rectangle {
     required property string message
     required property string state
     property string iconName: "send"
-    property color iconColor: state === "failed" ? KetTheme.t.danger : KetTheme.t.accentText
+    property color iconColor: state === "failed" ? FaifoTheme.t.danger : FaifoTheme.t.accentText
 
     objectName: "transcriptAgentNote"
-    implicitHeight: noteRow.implicitHeight + KetTheme.px(20, KetTheme.zoom)
-    radius: KetTheme.px(6, KetTheme.zoom)
-    color: KetTheme.t.panelBgSubtle
-    border.color: KetTheme.t.panelBorder
+    implicitHeight: noteRow.implicitHeight + FaifoTheme.px(20, FaifoTheme.zoom)
+    radius: FaifoTheme.px(6, FaifoTheme.zoom)
+    color: FaifoTheme.t.panelBgSubtle
+    border.color: FaifoTheme.t.panelBorder
     Accessible.role: Accessible.StaticText
     Accessible.name: label + ". " + details + (message.length > 0 ? ". " + message : "")
 
@@ -38,27 +38,27 @@ Rectangle {
 
     Column {
         id: noteRow
-        x: KetTheme.px(14, KetTheme.zoom)
-        y: KetTheme.px(10, KetTheme.zoom)
+        x: FaifoTheme.px(14, FaifoTheme.zoom)
+        y: FaifoTheme.px(10, FaifoTheme.zoom)
         width: parent.width - 2 * x
-        spacing: KetTheme.px(6, KetTheme.zoom)
+        spacing: FaifoTheme.px(6, FaifoTheme.zoom)
         Row {
             width: parent.width
-            spacing: KetTheme.px(8, KetTheme.zoom)
-            Kit.KetIcon {
+            spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+            Kit.FaifoIcon {
                 name: note.iconName
-                box: KetTheme.px(14, KetTheme.zoom)
+                box: FaifoTheme.px(14, FaifoTheme.zoom)
                 color: note.iconColor
             }
             Text {
                 objectName: "transcriptAgentNoteText"
-                width: parent.width - KetTheme.px(22, KetTheme.zoom)
+                width: parent.width - FaifoTheme.px(22, FaifoTheme.zoom)
                 wrapMode: Text.Wrap
                 text: "<b>" + note.escaped(note.label) + "</b>" + (note.details ? "&nbsp;&nbsp;" + note.escaped(note.details) : "")
                 textFormat: Text.StyledText
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
             }
         }
         TextEdit {
@@ -80,11 +80,11 @@ Rectangle {
             readOnly: true
             selectByMouse: true
             persistentSelection: true
-            color: KetTheme.t.textSecondary
-            selectionColor: KetTheme.t.accent
-            selectedTextColor: KetTheme.t.actionPrimaryInk
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            selectionColor: FaifoTheme.t.accent
+            selectedTextColor: FaifoTheme.t.actionPrimaryInk
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
         }
         Flickable {
             width: parent.width
@@ -96,28 +96,28 @@ Rectangle {
             flickableDirection: Flickable.HorizontalFlick
             Row {
                 id: taskActions
-                spacing: KetTheme.px(6, KetTheme.zoom)
+                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
                 Repeater {
                     model: note.taskIds
-                    Kit.KetButton {
+                    Kit.FaifoButton {
                         required property string modelData
                         objectName: "transcriptTeamBlockOpenTask"
                         text: "Open " + modelData
-                        variant: Kit.KetTheme.ButtonVariant.Ghost
-                        controlSize: Kit.KetTheme.ControlSize.Small
+                        variant: Kit.FaifoTheme.ButtonVariant.Ghost
+                        controlSize: Kit.FaifoTheme.ControlSize.Small
                         onClicked: note.taskRequested(modelData)
                     }
                 }
             }
         }
-        Kit.KetButton {
+        Kit.FaifoButton {
             objectName: "transcriptAgentNoteExpand"
             visible: note.overlong
             height: visible ? implicitHeight : 0
             text: note.expanded ? "Collapse" : "Expand"
             Accessible.name: text + " " + note.label
-            variant: Kit.KetTheme.ButtonVariant.Ghost
-            controlSize: Kit.KetTheme.ControlSize.Small
+            variant: Kit.FaifoTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             onClicked: {
                 if (note.externallyManagedExpansion)
                     note.toggleRequested();
@@ -128,7 +128,7 @@ Rectangle {
     }
     FontMetrics {
         id: noteMetrics
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
     }
 }

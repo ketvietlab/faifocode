@@ -1,8 +1,12 @@
 #include "RunnerSessionTest.h"
 
 #include "protocol/FrameLimits.h"
+#include "state/AcceptedJobsFile.h"
+#include "state/StateDirectory.h"
 
+#include <QTemporaryDir>
 #include <QTest>
+#include <QTimeZone>
 
 namespace runner_session_test {
 
@@ -100,6 +104,7 @@ void RunnerSessionSpecTest::orderOfStartAcceptedAndStarted() {
     host.session->leaseStarted(startedAt);
     QCOMPARE(host.sentTypes(), QStringList{"job.accepted"});
     QCOMPARE(host.snapshots.begun, QStringList{"job-1"});
+    QCOMPARE(host.snapshots.machines, QStringList{"desktop-1"});
     // The receiver's own frames go out while it syncs.
     host.snapshots.send(SnapshotWant{spec.snapshotId, QStringLiteral("need"), 0});
     host.deliver(SnapshotOffer{7,
@@ -111,6 +116,9 @@ void RunnerSessionSpecTest::orderOfStartAcceptedAndStarted() {
                                limits::chunkBytes,
                                {}});
     QCOMPARE(host.snapshots.received.size(), 1);
+    host.session->bulkReceived(QStringLiteral("00000000000000aa"), QByteArray("pack"));
+    QCOMPARE(host.snapshots.payloads.size(), 1);
+    QCOMPARE(host.snapshots.payloads.first().first, QStringLiteral("00000000000000aa"));
     QVERIFY(host.command.launches.isEmpty()); // nothing runs before the snapshot is ready
     host.session->snapshotReady(QStringLiteral("/work/ws"), {QStringLiteral("lfs_not_synced")});
     QCOMPARE(host.command.launches.size(), 1);
@@ -118,6 +126,8 @@ void RunnerSessionSpecTest::orderOfStartAcceptedAndStarted() {
              (QStringList{"job.accepted", "snapshot.want", "snapshot.ready", "job.started"}));
     QCOMPARE(host.sentOf<JobStarted>().first().startedAt, startedAt);
     QCOMPARE(host.session->phase(), Phase::Running);
+    host.session->bulkReceived(QStringLiteral("00000000000000bb"), QByteArray("late"));
+    QCOMPARE(host.snapshots.payloads.size(), 1); // dropped outside syncing
     host.session->commandFinished({QStringLiteral("exited"), 0, std::nullopt, {}, "verified"});
     const JobResult result = host.sentOf<JobResult>().first();
     QCOMPARE(result.warnings, QStringList{"lfs_not_synced"});
@@ -222,6 +232,48 @@ void RunnerSessionSpecTest::nextJobAfterTheResult() {
     host.clearSent();
     host.deliver(makeSpec());
     QCOMPARE(host.sentOf<JobRejected>().first().code, QStringLiteral("runner_busy"));
+}
+
+void RunnerSessionSpecTest::unrecordedSpecIsRefused() {
+    Host host;
+    host.accepted.failAdd = true; // the record cannot reach the disk
+    host.connect();
+    host.clearSent();
+    host.deliver(makeSpec());
+    QCOMPARE(host.sentOf<JobRejected>().first().code, QStringLiteral("runner_unavailable"));
+    QCOMPARE(host.lease.calls, QStringList{"finish rejected runner_unavailable"});
+    QVERIFY(host.command.launches.isEmpty());
+    QCOMPARE(host.session->phase(), session::JobSession::Phase::Idle);
+}
+
+void RunnerSessionSpecTest::specAcceptedBeforeARestartIsRefused() {
+    QTemporaryDir root;
+    QString error;
+    std::optional<app::StateDirectory> directory =
+        app::StateDirectory::open(root.path() + QStringLiteral("/state"), &error);
+    QVERIFY2(directory, qPrintable(error));
+    const QDateTime now(QDate(2026, 11, 18), QTime(9, 0), QTimeZone::UTC);
+    const auto clock = [&] { return now; };
+    {
+        std::optional<app::AcceptedJobsFile> accepted =
+            app::AcceptedJobsFile::load(*directory, clock, &error);
+        QVERIFY2(accepted, qPrintable(error));
+        Host host(&*accepted);
+        host.launch(makeSpec());
+        QCOMPARE(host.command.launches.size(), 1);
+    }
+    // A new process, the same job and attempt delivered again.
+    std::optional<app::AcceptedJobsFile> accepted =
+        app::AcceptedJobsFile::load(*directory, clock, &error);
+    QVERIFY2(accepted, qPrintable(error));
+    Host host(&*accepted);
+    host.connect();
+    host.clearSent();
+    host.deliver(makeSpec());
+    QCOMPARE(host.sentTypes(), QStringList{"job.rejected"});
+    QCOMPARE(host.sentOf<JobRejected>().first().code, QStringLiteral("job_mismatch"));
+    QVERIFY(host.command.launches.isEmpty());
+    QVERIFY(host.lease.calls.isEmpty()); // never started on the Relay
 }
 
 } // namespace runner_session_test

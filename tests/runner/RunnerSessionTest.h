@@ -51,15 +51,21 @@ class FakeSnapshots final : public session::SnapshotReceiver {
     [[nodiscard]] QMap<QString, QString> heldSnapshots(const QString& machineId) const override {
         return machineId == QStringLiteral("desktop-1") ? held : QMap<QString, QString>{};
     }
-    void begin(const protocol::JobSpec& spec, Send sendFrame) override {
+    void begin(const protocol::JobSpec& spec, const QString& machineId, Send sendFrame) override {
         begun.append(spec.jobId);
+        machines.append(machineId);
         send = std::move(sendFrame);
     }
     void receive(const protocol::Frame& frame) override { received.append(frame); }
+    void receivePayload(const QString& transferId, const QByteArray& payload) override {
+        payloads.append({transferId, payload});
+    }
     void cancel() override { ++cancels; }
 
     QMap<QString, QString> held;
     QStringList begun;
+    QStringList machines;
+    QList<std::pair<QString, QByteArray>> payloads;
     Send send;
     QList<protocol::Frame> received;
     int cancels = 0;
@@ -91,8 +97,24 @@ class FakeClock final : public session::SessionClock {
     QMap<SessionTimer, QDateTime> deadlines;
 };
 
+// The in-memory record, with a disk that can fail.
+class FakeAccepted final : public session::AcceptedJobs {
+  public:
+    [[nodiscard]] bool contains(const QString& jobId, qint64 attempt) const override {
+        return memory.contains(jobId, attempt);
+    }
+    [[nodiscard]] bool add(const QString& jobId, qint64 attempt) override {
+        return !failAdd && memory.add(jobId, attempt);
+    }
+    session::MemoryAcceptedJobs memory;
+    bool failAdd = false;
+};
+
 struct Host {
-    Host();
+    // `acceptedJobs` replaces the in-memory record, such as with the one on disk; `jobLease`
+    // replaces the fake lease, such as with a JobDelivery's.
+    explicit Host(session::AcceptedJobs* acceptedJobs = nullptr,
+                  session::JobLease* jobLease = nullptr);
 
     // Moves the clock, firing every timer that comes due on the way, earliest first.
     void advance(qint64 milliseconds);
@@ -125,7 +147,7 @@ struct Host {
     FakeSnapshots snapshots;
     FakeCommand command;
     FakeClock clock;
-    session::MemoryAcceptedJobs accepted;
+    FakeAccepted accepted;
     std::unique_ptr<session::JobSession> session;
     QString connectionId;
 };
@@ -160,6 +182,8 @@ class RunnerSessionSpecTest : public QObject {
     void repeatedSpecNeverLaunchesTwice();
     void otherJobWhileBusy();
     void snapshotFailureEndsTheJob();
+    void unrecordedSpecIsRefused();
+    void specAcceptedBeforeARestartIsRefused();
     void nextJobAfterTheResult();
 };
 
@@ -176,6 +200,15 @@ class RunnerSessionOutputTest : public QObject {
     void blockedEventsReportOneGap();
     void resultWaitsForBlockedOutput();
     void outputBytesCountsEverything();
+};
+
+// A session over a JobDelivery's lease.
+class RunnerSessionDeliveryTest : public QObject {
+    Q_OBJECT
+  private slots:
+    void unrecordedSpecStopsTakingJobs();
+    void sessionPhasesReachTheHeartbeat();
+    void busySessionRefusesTheLease();
 };
 
 class RunnerSessionStopTest : public QObject {
@@ -197,6 +230,18 @@ class RunnerSessionStopTest : public QObject {
     void finishReasons();
     void unsupportedAfterStartRunsToTheEnd();
     void relayCancelWithoutChannel();
+    void withdrawOnlyBeforeTheSpec();
+};
+
+// Output lost before it reached the session, and what a launch carries.
+class RunnerSessionLostOutputTest : public QObject {
+    Q_OBJECT
+  private slots:
+    void bufferNeverHoldsALostRange();
+    void lostBytesMakeOneGapInOrder();
+    void lostBytesWhileBlockedJoinTheGap();
+    void lostBytesOutsideACommandAreIgnored();
+    void launchCarriesTheJobAndItsTimeLimit();
 };
 
 } // namespace runner_session_test

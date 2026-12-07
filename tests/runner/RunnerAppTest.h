@@ -28,6 +28,11 @@ class TestHost {
     [[nodiscard]] QString writeFile(const QString& name, const QByteArray& content) const;
     // A runner registered and paired with "desktop-1"; returns its id.
     QString registerRunner(const QStringList& extra = {});
+    // `run` through its production wiring, over a clock that follows `clock` and a Relay socket
+    // that is ready at once; every heartbeat wait is recorded in `sleeps`, and the run is asked
+    // to stop after `sleeps` waits.
+    int runLoop(int sleeps);
+    [[nodiscard]] QString workDir() const { return directory.path() + QStringLiteral("/work"); }
 
     QTemporaryDir directory;
     QDateTime clock;
@@ -105,6 +110,36 @@ class RunnerAppRunTest : public QObject {
     void statusShowsNoSecret();
     void secretsNeverLeave();
     void helpListsEveryExitCode();
+    void runCliExitsWhenTheRunnerIsRemoved();
+    void runCliStopsWhenAsked();
+};
+
+class RunnerAppDeliveryFilesTest : public QObject {
+    Q_OBJECT
+  private slots:
+    void acceptedJobsSurviveARestart();
+    void acceptedJobsExpireAfterSevenDays();
+    void corruptAcceptedJobsAreReported_data();
+    void corruptAcceptedJobsAreReported();
+    void failedAcceptedWriteKeepsNothing();
+    void journalFileHoldsTheRecordOnly();
+    void corruptJournalIsReported();
+    void activePinsAreTrusted();
+};
+
+class RunnerAppJobCallsTest : public QObject {
+    Q_OBJECT
+  private slots:
+    void acquireReturnsTheLease();
+    void acquireRefusals_data();
+    void acquireRefusals();
+    void leaseCalls();
+    void releaseBeforeStart();
+    void relayEndedTheJob();
+    void lostAnswers_data();
+    void lostAnswers();
+    void invalidAccessRenewsTheTokenOnce();
+    void deliveryCallsMapTheAnswers();
 };
 
 } // namespace runner_app_test

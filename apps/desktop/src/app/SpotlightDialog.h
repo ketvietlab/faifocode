@@ -4,7 +4,7 @@
 #include <QWidget>
 
 class QLineEdit;
-namespace ket {
+namespace faifo {
 class CommandPalette;
 }
 
@@ -26,7 +26,7 @@ class SpotlightDialog final : public QWidget {
     explicit SpotlightDialog(QWidget* parent = nullptr);
     void setEntries(const QVector<SpotlightEntry>& entries);
     void setQuery(const QString& query);
-    [[nodiscard]] ket::CommandPalette* commandPalette() const { return palette_; }
+    [[nodiscard]] faifo::CommandPalette* commandPalette() const { return palette_; }
   signals:
     void entryActivated(const QString& id);
 
@@ -40,7 +40,7 @@ class SpotlightDialog final : public QWidget {
     void reposition();
     QVector<SpotlightEntry> entries_;
     QLineEdit* query_;
-    ket::CommandPalette* palette_;
+    faifo::CommandPalette* palette_;
 };
 
 } // namespace ketplus

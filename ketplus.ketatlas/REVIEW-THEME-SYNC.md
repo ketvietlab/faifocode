@@ -23,7 +23,7 @@ workflow IDs changed.
 
 ## Browser limits
 
-KetPlus browser MCP loaded the 0.5.0 viewer and observed its Light, Dark and
+FaifoCode browser MCP loaded the 0.5.0 viewer and observed its Light, Dark and
 Sync screen theme controls. Observation reported 366 subframes for this bundle.
 Full observations were slow, and screenshot capture did not complete before
 the verification session was closed. End-to-end theme switching in both canvas

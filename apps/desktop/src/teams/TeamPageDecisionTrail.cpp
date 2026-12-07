@@ -2,7 +2,7 @@
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
 
-#include "KetButton.h"
+#include "FaifoButton.h"
 #include <QJsonArray>
 #include <QVBoxLayout>
 
@@ -58,7 +58,7 @@ void TeamPage::buildDecisionTrail(const QJsonObject& team) {
         auto* description = new team_page::Text(tr("%1 · %2").arg(id, summary), row);
         description->setObjectName(QStringLiteral("teamDecisionTaskSummary"));
         box->addWidget(description);
-        auto* open = new ket::Button(tr("Open task"), ket::ButtonVariant::Ghost, row);
+        auto* open = new faifo::Button(tr("Open task"), faifo::ButtonVariant::Ghost, row);
         open->setObjectName(QStringLiteral("teamDecisionTaskOpen"));
         open->setAccessibleName(tr("Open decision and review for %1").arg(id));
         open->setToolTip(tr("%1 · %2").arg(id, summary));

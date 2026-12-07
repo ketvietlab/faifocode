@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "KetPlus Color Scheme v1",
+  "title": "FaifoCode Color Scheme v1",
   "type": "object",
   "properties": {
     "schemaVersion": {
@@ -399,6 +399,25 @@
           },
           "additionalProperties": true
         },
+        "declaration": {
+          "type": "object",
+          "properties": {
+            "fg": {
+              "type": "string",
+              "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\\s\\S])"
+            },
+            "bold": {
+              "type": "boolean"
+            },
+            "italic": {
+              "type": "boolean"
+            },
+            "underline": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
         "string": {
           "type": "object",
           "properties": {
@@ -514,6 +533,44 @@
           "additionalProperties": true
         },
         "variable": {
+          "type": "object",
+          "properties": {
+            "fg": {
+              "type": "string",
+              "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\\s\\S])"
+            },
+            "bold": {
+              "type": "boolean"
+            },
+            "italic": {
+              "type": "boolean"
+            },
+            "underline": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "property": {
+          "type": "object",
+          "properties": {
+            "fg": {
+              "type": "string",
+              "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\\s\\S])"
+            },
+            "bold": {
+              "type": "boolean"
+            },
+            "italic": {
+              "type": "boolean"
+            },
+            "underline": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": true
+        },
+        "parameter": {
           "type": "object",
           "properties": {
             "fg": {

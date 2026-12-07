@@ -1,4 +1,5 @@
 #include "AgentTestFixture.h"
+#include "TestPaths.h"
 #include "agents/AgentTeamTools.h"
 #include "teams/TeamAgentTasks.h"
 #include "teams/TeamRoutingEvidence.h"
@@ -36,7 +37,10 @@ QString commit(const QString& directory) {
     QByteArray head;
     if (!git(directory, {"add", "-A"}) ||
         !git(directory,
-             {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-qm", "fixture"}) ||
+             {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit",
+              // The ignored-gitlink row stages only a gitlink under diff.ignoreSubmodules=all;
+              // older Git (Git for Windows 2.38) then refuses the commit as empty.
+              "--allow-empty", "-qm", "fixture"}) ||
         !git(directory, {"rev-parse", "HEAD"}, &head))
         return {};
     return QString::fromLatin1(head.trimmed());
@@ -196,9 +200,6 @@ class TeamRoutingToolsTest final : public QObject {
         scope.executionPolicy = "full";
         QVERIFY(!store.lookup(scope, work, id));
         scope.executionPolicy = "ask";
-        scope.sharedPaths.append("src");
-        QVERIFY(!store.lookup(scope, work, id));
-        scope.sharedPaths.clear();
         work.title += " changed requirements";
         QVERIFY(!store.lookup(scope, work, id));
         work = originalTask;
@@ -327,6 +328,20 @@ class TeamRoutingToolsTest final : public QObject {
         QVERIFY(!result.reason.isEmpty());
     }
 
+    // The worktree must match the revision: a file that only swaps LF for CRLF is a change.
+    // Run everywhere; `core.autocrlf=input` (Windows only) does not hide it from `git status`.
+    void aWorktreeFileThatOnlySwapsLineEndingsIsStale() {
+        QTemporaryDir directory;
+        const QString base = init(directory.path());
+        QVERIFY(write(directory.path(), "docs/prose.md", reflow));
+        const QString head = commit(directory.path());
+        QByteArray crlf = reflow;
+        crlf.replace("\n", "\r\n");
+        QVERIFY(write(directory.path(), "docs/prose.md", crlf));
+        QCOMPARE(teams::RoutingEvidence::produce(team(), task(directory.path(), base), head).reason,
+                 QString("stale_revision"));
+    }
+
     void dirtyHeadModeAndPendingApprovalCannotMintReceipt() {
         QTemporaryDir directory;
         const QString base = init(directory.path());
@@ -372,18 +387,18 @@ class TeamRoutingToolsTest final : public QObject {
         QVERIFY(write(repository, "src/auth.cpp", "bool authorize() { return false; }\n"));
         QVERIFY(!commit(repository).isEmpty());
         const auto made = fixture.host->handleCommand(
-            request("team.create",
-                    {{"repository", repository},
-                     {"name", "Prose"},
-                     {"integration_branch", "integration"},
-                     {"plan",
-                      QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
-                                  {"developers",
-                                   QJsonObject{{"count", 1},
-                                               {"provider", "codex"},
-                                               {"members", QJsonArray{QJsonObject{
-                                                               {"paths", QJsonArray{"docs"}}}}}}},
-                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}}),
+            request(
+                "team.create",
+                {{"repository", repository},
+                 {"name", "Prose"},
+                 {"integration_branch", "integration"},
+                 {"plan",
+                  QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                              {"developers",
+                               QJsonObject{{"count", 1},
+                                           {"provider", "codex"},
+                                           {"members", QJsonArray{QJsonObject{{"lane", "Docs"}}}}}},
+                              {"reviewer", QJsonObject{{"provider", "claude"}}}}}}),
             "desktop-test");
         QVERIFY2(made.value("ok").toBool(), qPrintable(text(made)));
         // Exercise the normal active team: delivery, notes and result reports

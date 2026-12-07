@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 import "../schedules/ScheduleSamples.js" as ScheduleSamples
@@ -25,27 +25,29 @@ Item {
     property var handover: null
 
     readonly property var states: ({
-        todo: { label: copy("To do"), tone: KetTheme.BadgeTone.Neutral },
-        doing: { label: copy("In progress"), tone: KetTheme.BadgeTone.Accent },
-        review: { label: copy("In review"), tone: KetTheme.BadgeTone.Info },
+        todo: { label: copy("To do"), tone: FaifoTheme.BadgeTone.Neutral },
+        doing: { label: copy("In progress"), tone: FaifoTheme.BadgeTone.Accent },
+        review: { label: copy("In review"), tone: FaifoTheme.BadgeTone.Info },
         // Passed review with every criterion met; waits for whoever merges (#463).
-        ready: { label: copy("Ready to merge"), tone: KetTheme.BadgeTone.Success },
-        blocked: { label: copy("Blocked"), tone: KetTheme.BadgeTone.Warning },
-        done: { label: copy("Done"), tone: KetTheme.BadgeTone.Success }
+        ready: { label: copy("Ready to merge"), tone: FaifoTheme.BadgeTone.Success },
+        blocked: { label: copy("Blocked"), tone: FaifoTheme.BadgeTone.Warning },
+        done: { label: copy("Done"), tone: FaifoTheme.BadgeTone.Success }
     })
     readonly property var filters: ["", "doing", "review", "ready", "blocked", "done"]
     readonly property var roles: ({
-        leader: { label: copy("Leader · Requirements"), tone: KetTheme.BadgeTone.Accent },
-        developer: { label: copy("Developer"), tone: KetTheme.BadgeTone.Neutral },
-        reviewer: { label: copy("Reviewer"), tone: KetTheme.BadgeTone.Info }
+        leader: { label: copy("Leader · Requirements"), tone: FaifoTheme.BadgeTone.Accent },
+        developer: { label: copy("Developer"), tone: FaifoTheme.BadgeTone.Neutral },
+        reviewer: { label: copy("Reviewer"), tone: FaifoTheme.BadgeTone.Info }
     })
     readonly property var memberStates: ({
-        working: { label: copy("Working"), color: KetTheme.t.accentText },
-        waiting: { label: copy("Waiting for review"), color: KetTheme.t.textSecondary },
-        blocked: { label: copy("Blocked"), color: KetTheme.t.warning },
-        idle: { label: copy("Idle"), color: KetTheme.t.textMuted }
+        working: { label: copy("Working"), color: FaifoTheme.t.accentText },
+        waiting: { label: copy("Waiting for review"), color: FaifoTheme.t.textSecondary },
+        blocked: { label: copy("Blocked"), color: FaifoTheme.t.warning },
+        idle: { label: copy("Idle"), color: FaifoTheme.t.textMuted }
     })
 
+    property bool compactBoard: false
+    readonly property bool releaseBoard: compactBoard && !!team && team.id === Fixtures.teams[0].id
     readonly property var members: team ? team.members : []
     // T-56 (ADR 0125): a team works in English or Vietnamese; a team without one is English.
     readonly property var languages: [{ code: "en", name: "English" }, { code: "vi", name: "Tiếng Việt" }]
@@ -62,9 +64,9 @@ Item {
     property bool removingAll: false
     property var removalOutcome: null
     function gb(value) { return value.toFixed(1) + " GB" }
-    readonly property var scheduledUpdates: team && window.scheduleStore.find("web")
+    readonly property var scheduledUpdates: !releaseBoard && team && window.scheduleStore.find("web")
         && window.scheduleStore.find("web").teamId === team.id
-        ? [{ icon: "clock", text: copy("Scheduled run: Daily website article → leader"), detail: copy("Schedule · @agent/4821"), when: "08:00" }] : []
+        ? [{ icon: "clock", text: copy("Scheduled run: %1 → leader").arg(Fixtures.releaseBriefName), detail: copy("Schedule · @agent/%1").arg(Fixtures.releaseLead.number), when: "08:00" }] : []
     readonly property var decisions: team ? team.decisions : []
     readonly property var shownTasks: filter === "" ? tasks : tasks.filter(t => t.state === filter)
     readonly property var leader: members.find(m => m.role === "leader") || null
@@ -101,7 +103,7 @@ Item {
         return value
     }
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     function reference(number) { return number ? "@agent/" + number : copy("Unassigned") }
     function member(number) { return members.find(m => m.number === number) || null }
     function count(n, one, many) { return n + " " + copy(n === 1 ? one : many) }
@@ -140,6 +142,14 @@ Item {
         if (state === "live")
             teams = [Fixtures.liveTeam]
         teamIndex = 0
+        compactBoard = state === "board"
+        if (releaseBoard)
+            change({
+                tasks: tasks.filter(task => ["T-1", "T-5"].includes(task.id)),
+                decisions: decisions.slice(0, 1),
+                updates: team.updates.slice(0, 1),
+                storage: { free: storage.free, worktrees: [] }
+            })
         if (vietnamese) change({ language: "vi" })
         filter = ""
         if (state === "scheduled") {
@@ -147,15 +157,16 @@ Item {
         }
         if (state === "large" || state === "two-reviewers")
             change({ members: members.concat([{ number: "9079", title: "Check this worktree", role: "developer",
-                provider: "Claude · Opus 5.5", lane: "Onboarding", paths: ["apps/desktop/src/onboarding/"],
+                provider: "Claude · Opus 5.5", lane: "Onboarding",
                 state: "idle", now: copy("No task yet") }]) })
         // `teams/two-reviewers` (T-23): the large team with a second reviewer; each reviews one
         // task of its own, so T-1 and T-6 are reviewed at the same time.
         if (state === "two-reviewers")
-            change({ members: members.map(m => m.role !== "reviewer" ? m
+            change({ tasks: tasks.map(t => t.id === "T-1" ? Object.assign({}, t, { state: "review" }) : t),
+                members: members.map(m => m.role !== "reviewer" ? m
                     : Object.assign({}, m, { reviewing: "T-1", queue: [] }))
                 .concat([{ number: "4590", title: "Reviewer 2", role: "reviewer", provider: "Claude · Opus 5.5",
-                    lane: "", reviews: [], paths: [], state: "working", now: "Reviewing T-6",
+                    lane: "", reviews: [], state: "working", now: "Reviewing T-6",
                     reviewing: "T-6", queue: [] }]) })
         if (state === "task")
             Qt.callLater(() => screen.showTask("T-3"))
@@ -530,10 +541,10 @@ Item {
                  model: planned.model, effort: planned.effort }
     }
     // A member whose conversation starts now, in `repository`.
-    function newMember(repository, role, name, agent, lane, paths) {
+    function newMember(repository, role, name, agent, lane) {
         const conversation = window.startConversation(repository, name, agent)
         return { number: conversation.number, title: name, role: role,
-                 provider: agent.label + " · " + agent.model, lane: lane || "", paths: paths || [],
+                 provider: agent.label + " · " + agent.model, lane: lane || "",
                  reviews: [], state: "idle",
                  now: role === "leader" ? copy("Waiting for the goal") : role === "reviewer" ? copy("No review yet")
                     : lane ? copy("No task yet") : copy("No lane yet") }
@@ -568,10 +579,10 @@ Item {
         return id
     }
     // One more developer for the current team, as a new conversation.
-    function addDeveloper(name, lane, paths, agent) {
+    function addDeveloper(name, lane, agent) {
         if (!team || full)
             return ""
-        const member = newMember(team.repository, "developer", name, agent, lane, paths)
+        const member = newMember(team.repository, "developer", name, agent, lane)
         change({ members: members.concat([member]) })
         window.notify(copy("Added ") + reference(member.number) + copy(" as a developer"))
         return member.number
@@ -606,7 +617,7 @@ Item {
         next[index] = Object.assign({}, target, { members: target.members.concat([{
             number: found.number, title: found.title, role: "developer",
             provider: (found.provider || "Claude") + " · " + (found.model || "Opus 5.5"),
-            lane: "", paths: [], reviews: [], state: "idle", now: copy("No lane yet") }]) })
+            lane: "", reviews: [], state: "idle", now: copy("No lane yet") }]) })
         teams = next
         window.notify(copy("Added @agent/") + number + copy(" to ") + target.name + copy(" as a developer"))
         return true
@@ -660,7 +671,7 @@ Item {
         check(team.merges === "leader", "the leader merges a new team's tasks unless the user chose to")
         change({ merges: "user" })
         check(team.merges === "user" && team.members.length === 4, "who merges is a setting of the team")
-        const added = addDeveloper("Check lane", "Check", ["check/"], agentOf(plan.developer))
+        const added = addDeveloper("Check lane", "Check", agentOf(plan.developer))
         check(removeMember(added) && loose(added), "a removed developer stays as a conversation")
         // Ids stay unique after a deletion.
         const b = createTeam(repository, "Check B", "", "develop", true, plan)
@@ -672,7 +683,7 @@ Item {
         // One to five developers.
         showTeam(c)
         for (let i = 0; i < Fixtures.mostDevelopers + 2; ++i)
-            addDeveloper("Check " + i, "Check " + i, ["check/"], agentOf(plan.developer))
+            addDeveloper("Check " + i, "Check " + i, agentOf(plan.developer))
         check(developers === Fixtures.mostDevelopers, "a team has at most five developers")
         check(!join(c, "4822"), "a full team takes no dropped conversation")
         for (const m of members.slice())
@@ -804,16 +815,16 @@ Item {
         }
     }
     component Label: Text {
-        color: KetTheme.t.textMain
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textMain
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: screen.px(13)
         elide: Text.ElideRight
     }
     component Mono: Label {
-        font.family: KetTheme.monoFontFamily
+        font.family: FaifoTheme.monoFontFamily
         font.pixelSize: screen.px(12)
         font.weight: Font.Medium
-        color: KetTheme.t.textSecondary
+        color: FaifoTheme.t.textSecondary
     }
     component SectionTitle: Item {
         property string title
@@ -825,15 +836,15 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: screen.px(10)
             Label { anchors.verticalCenter: parent.verticalCenter; text: title; font.pixelSize: screen.px(17); font.weight: Font.Medium }
-            Label { anchors.verticalCenter: parent.verticalCenter; text: count; color: KetTheme.t.textSecondary }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: count; color: FaifoTheme.t.textSecondary }
         }
         Row { id: trailingRow; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: screen.px(8) }
     }
     component Panel: Rectangle {
         width: parent.width
         radius: screen.px(7)
-        color: KetTheme.t.panelBg
-        border.color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBg
+        border.color: FaifoTheme.t.panelBorder
     }
     // A fact of a task: a muted label over its value.
     component Fact: Column {
@@ -843,16 +854,16 @@ Item {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         spacing: screen.px(4)
-        Label { width: parent.width; text: label; color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
+        Label { width: parent.width; text: label; color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
         Label {
             width: parent.width
             text: value || "–"
-            font.family: mono && value ? KetTheme.monoFontFamily : KetTheme.fontFamily
+            font.family: mono && value ? FaifoTheme.monoFontFamily : FaifoTheme.fontFamily
             font.weight: mono && value ? Font.Medium : Font.Normal
         }
     }
 
-    KetEmptyState {
+    FaifoEmptyState {
         visible: !screen.team
         anchors.centerIn: parent
         width: Math.min(parent.width - screen.px(84), screen.px(520))
@@ -881,23 +892,23 @@ Item {
         Column {
             id: content
             x: Math.max(screen.px(42), (scroll.availableWidth - width) / 2)
-            y: screen.px(38)
+            y: screen.px(screen.releaseBoard ? 16 : 38)
             width: Math.min(scroll.availableWidth - screen.px(84), screen.px(1120))
-            spacing: screen.px(18)
-            bottomPadding: screen.px(40)
+            spacing: screen.px(screen.releaseBoard ? 6 : 18)
+            bottomPadding: screen.px(screen.releaseBoard ? 8 : 40)
 
             PageHeading {
                 width: parent.width
                 eyebrow: screen.team && screen.team.paused ? screen.copy("TEAM · PAUSED") : screen.copy("TEAM")
                 title: screen.team ? screen.team.name : ""
-                KetButton {
+                FaifoButton {
                     anchors.verticalCenter: parent.verticalCenter
                     text: screen.copy("Add member")
                     iconName: "plus"
                     enabled: !screen.full
                     onClicked: addMemberDialog.open()
                 }
-                KetIconButton {
+                FaifoIconButton {
                     id: moreButton
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "more"
@@ -906,17 +917,17 @@ Item {
                 }
             }
 
-            TeamSchedules { width: parent.width; window: screen.window; team: screen.team; language: screen.teamLanguage }
+            TeamSchedules { visible: !screen.releaseBoard; width: parent.width; window: screen.window; team: screen.team; language: screen.teamLanguage }
 
             // The goal whole, folded after three lines (ADR 0114); a mention opens its
             // conversation. Everywhere else the goal keeps one line.
-            KetExpandableText {
+            FaifoExpandableText {
                 id: teamGoalText
                 toggleButton.text: expanded ? screen.copy("Show less") : screen.copy("Show more")
                 objectName: "teamPageGoal"
                 width: parent.width
                 visible: text !== ""
-                text: screen.team ? screen.team.goal : ""
+                text: screen.team ? (screen.releaseBoard ? screen.team.goal.split("\n\n")[0] : screen.team.goal) : ""
                 foldedLines: 3
                 mentionTitles: {
                     const titles = {}
@@ -933,49 +944,49 @@ Item {
                 spacing: screen.px(18)
                 Row {
                     spacing: screen.px(6)
-                    KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "folder"; box: screen.px(13); color: KetTheme.t.textMuted }
-                    Label { text: screen.team ? screen.team.repository : ""; color: KetTheme.t.textSecondary }
+                    FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "folder"; box: screen.px(13); color: FaifoTheme.t.textMuted }
+                    Label { text: screen.team ? screen.team.repository : ""; color: FaifoTheme.t.textSecondary }
                 }
                 Row {
                     spacing: screen.px(6)
-                    KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "branch"; box: screen.px(13); color: KetTheme.t.textMuted }
+                    FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "branch"; box: screen.px(13); color: FaifoTheme.t.textMuted }
                     Mono { anchors.verticalCenter: parent.verticalCenter; text: screen.team ? screen.team.branch : "" }
                 }
                 Row {
                     spacing: screen.px(6)
-                    KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "pull-request"; box: screen.px(13); color: KetTheme.t.textMuted }
-                    Label { text: screen.team && screen.team.merges === "user" ? screen.copy("You merge tasks") : screen.copy("The leader merges tasks"); color: KetTheme.t.textSecondary }
+                    FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "pull-request"; box: screen.px(13); color: FaifoTheme.t.textMuted }
+                    Label { text: screen.team && screen.team.merges === "user" ? screen.copy("You merge tasks") : screen.copy("The leader merges tasks"); color: FaifoTheme.t.textSecondary }
                 }
                 Row {
                     spacing: screen.px(6)
-                    KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "eye"; box: screen.px(13); color: KetTheme.t.textMuted }
+                    FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "eye"; box: screen.px(13); color: FaifoTheme.t.textMuted }
                     Label {
                         objectName: "teamReview"
                         text: screen.reviewText(screen.reviewRounds, screen.reviewPlace)
-                        color: KetTheme.t.textSecondary
+                        color: FaifoTheme.t.textSecondary
                     }
                 }
                 Row {
                     spacing: screen.px(6)
-                    KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "clock"; box: screen.px(13); color: KetTheme.t.textMuted }
+                    FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "clock"; box: screen.px(13); color: FaifoTheme.t.textMuted }
                     Label {
                         objectName: "teamTurns"
                         text: screen.automaticTurns + screen.copy(" of ") + screen.turnBudget + screen.copy(" automatic turns used")
-                        color: KetTheme.t.textSecondary
+                        color: FaifoTheme.t.textSecondary
                     }
                 }
                 Label {
                     visible: screen.tasks.length > 0
                     text: screen.doneTasks + screen.copy(" of ") + screen.count(screen.tasks.length, "task", "tasks") + screen.copy(" done")
-                    color: KetTheme.t.textSecondary
+                    color: FaifoTheme.t.textSecondary
                 }
             }
 
-            KetBanner {
+            FaifoBanner {
                 objectName: "teamPausedBanner"
                 width: parent.width
                 visible: !!screen.team && screen.team.paused
-                tone: KetTheme.BannerTone.Warning
+                tone: FaifoTheme.BannerTone.Warning
                 title: screen.team && screen.team.pausedReason === "budget"
                        ? screen.copy("Paused: the team used its automatic turns") : screen.copy("Paused")
                 message: screen.copy("No member starts a turn on its own. Messages to members wait and arrive in order when you resume.")
@@ -987,10 +998,10 @@ Item {
                 }
             }
 
-            KetBanner {
+            FaifoBanner {
                 width: parent.width
                 visible: screen.reviewQueue
-                tone: KetTheme.BannerTone.Info
+                tone: FaifoTheme.BannerTone.Info
                 title: screen.count(screen.developers, "developer", "developers") + screen.copy(" share one reviewer")
                 message: screen.copy("Reviews will queue. A reviewer keeps up with two or three developers; a second reviewer shortens the queue.")
                 actionText: screen.copy("Add a second reviewer")
@@ -998,11 +1009,11 @@ Item {
             }
 
             // T-37: the free space of the disk under the team's worktrees, at two levels.
-            KetBanner {
+            FaifoBanner {
                 objectName: "teamDiskBanner"
                 width: parent.width
                 visible: screen.diskLevel !== ""
-                tone: screen.diskLevel === "stop" ? KetTheme.BannerTone.Danger : KetTheme.BannerTone.Warning
+                tone: screen.diskLevel === "stop" ? FaifoTheme.BannerTone.Danger : FaifoTheme.BannerTone.Warning
                 title: screen.diskLevel === "stop"
                        ? screen.copy("Builds should stop: ") + screen.gb(screen.storage.free) + screen.copy(" free")
                        : screen.diskLevel === "low" ? screen.copy("Disk space is low: ") + screen.gb(screen.storage.free) + screen.copy(" free") : ""
@@ -1025,8 +1036,8 @@ Item {
                     x: screen.px(18)
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: screen.px(10)
-                    KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "check"; box: screen.px(14); color: KetTheme.t.success }
-                    Label { text: screen.copy("Nothing waits for you. The leader asks here when a choice changes the product."); color: KetTheme.t.textSecondary }
+                    FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "check"; box: screen.px(14); color: FaifoTheme.t.success }
+                    Label { text: screen.copy("Nothing waits for you. The leader asks here when a choice changes the product."); color: FaifoTheme.t.textSecondary }
                 }
             }
             Repeater {
@@ -1039,7 +1050,7 @@ Item {
                     readonly property bool sentences: modelData.options.some(o => o.length > 28)
                     readonly property bool writing: screen.otherDecision === modelData.id
                     height: cardBody.implicitHeight + screen.px(32)
-                    border.color: KetTheme.t.accentBorder
+                    border.color: FaifoTheme.t.accentBorder
                     Column {
                         id: cardBody
                         x: screen.px(18)
@@ -1047,7 +1058,7 @@ Item {
                         width: parent.width - 2 * x
                         spacing: screen.px(6)
                         Label { width: parent.width; text: card.modelData.question; font.pixelSize: screen.px(15); font.weight: Font.Medium; wrapMode: Text.Wrap; elide: Text.ElideNone }
-                        Label { width: parent.width; text: card.modelData.detail; color: KetTheme.t.textSecondary; wrapMode: Text.Wrap; elide: Text.ElideNone; lineHeight: 1.35 }
+                        Label { width: parent.width; text: card.modelData.detail; color: FaifoTheme.t.textSecondary; wrapMode: Text.Wrap; elide: Text.ElideNone; lineHeight: 1.35 }
                         Item { width: 1; height: screen.px(2) }
                         // A choice written as a sentence is a row of its own: the whole sentence
                         // reads, and the card keeps its width. Short choices stay buttons.
@@ -1069,11 +1080,11 @@ Item {
                                     onClicked: screen.decide(card.modelData, modelData)
                                     background: Rectangle {
                                         radius: screen.px(6)
-                                        color: choiceRow.down ? KetTheme.t.surfaceInset
-                                             : choiceRow.hovered ? KetTheme.t.surfaceHover
-                                             : choiceRow.best ? KetTheme.t.accentSubtle : "transparent"
-                                        border.color: choiceRow.visualFocus ? KetTheme.t.focusBorder
-                                                    : choiceRow.best ? KetTheme.t.accentBorder : KetTheme.t.panelBorder
+                                        color: choiceRow.down ? FaifoTheme.t.surfaceInset
+                                             : choiceRow.hovered ? FaifoTheme.t.surfaceHover
+                                             : choiceRow.best ? FaifoTheme.t.accentSubtle : "transparent"
+                                        border.color: choiceRow.visualFocus ? FaifoTheme.t.focusBorder
+                                                    : choiceRow.best ? FaifoTheme.t.accentBorder : FaifoTheme.t.panelBorder
                                         border.width: choiceRow.visualFocus ? 2 : 1
                                     }
                                     contentItem: Item {
@@ -1091,8 +1102,8 @@ Item {
                                                 lineHeight: 1.3
                                                 font.weight: choiceRow.best ? Font.Medium : Font.Normal
                                             }
-                                            KetBadge { visible: choiceRow.best; text: screen.copy("Recommended"); tone: KetTheme.BadgeTone.Accent }
-                                            KetIcon { name: "chevron-right"; box: screen.px(14); color: KetTheme.t.textMuted }
+                                            FaifoBadge { visible: choiceRow.best; text: screen.copy("Recommended"); tone: FaifoTheme.BadgeTone.Accent }
+                                            FaifoIcon { name: "chevron-right"; box: screen.px(14); color: FaifoTheme.t.textMuted }
                                         }
                                     }
                                 }
@@ -1109,9 +1120,9 @@ Item {
                                 onClicked: screen.openOther(card.modelData.id)
                                 background: Rectangle {
                                     radius: screen.px(6)
-                                    color: otherRow.down ? KetTheme.t.surfaceInset
-                                         : otherRow.hovered ? KetTheme.t.surfaceHover : "transparent"
-                                    border.color: otherRow.visualFocus ? KetTheme.t.focusBorder : KetTheme.t.panelBorder
+                                    color: otherRow.down ? FaifoTheme.t.surfaceInset
+                                         : otherRow.hovered ? FaifoTheme.t.surfaceHover : "transparent"
+                                    border.color: otherRow.visualFocus ? FaifoTheme.t.focusBorder : FaifoTheme.t.panelBorder
                                     border.width: otherRow.visualFocus ? 2 : 1
                                 }
                                 contentItem: Item {
@@ -1122,7 +1133,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         spacing: screen.px(12)
                                         Label { Layout.fillWidth: true; text: screen.copy("Other…"); lineHeight: 1.3 }
-                                        KetIcon { name: "chevron-right"; box: screen.px(14); color: KetTheme.t.textMuted }
+                                        FaifoIcon { name: "chevron-right"; box: screen.px(14); color: FaifoTheme.t.textMuted }
                                     }
                                 }
                             }
@@ -1134,20 +1145,20 @@ Item {
                             spacing: screen.px(8)
                             Repeater {
                                 model: card.sentences ? [] : card.modelData.options
-                                KetButton {
+                                FaifoButton {
                                     required property string modelData
                                     required property int index
                                     text: modelData + (index === card.modelData.recommended ? screen.copy(" (Recommended)") : "")
-                                    variant: index === card.modelData.recommended ? KetTheme.ButtonVariant.Primary : KetTheme.ButtonVariant.Secondary
+                                    variant: index === card.modelData.recommended ? FaifoTheme.ButtonVariant.Primary : FaifoTheme.ButtonVariant.Secondary
                                     onClicked: screen.decide(card.modelData, modelData)
                                 }
                             }
                             // T-55: the last choice is the user's own answer, written on the card.
-                            KetButton {
+                            FaifoButton {
                                 objectName: "decisionOther"
                                 visible: !card.sentences && !card.writing
                                 text: screen.copy("Other…")
-                                variant: KetTheme.ButtonVariant.Secondary
+                                variant: FaifoTheme.ButtonVariant.Secondary
                                 Accessible.name: screen.copy("Write another answer")
                                 onClicked: screen.openOther(card.modelData.id)
                             }
@@ -1157,7 +1168,7 @@ Item {
                                 elide: Text.ElideLeft
                                 text: card.modelData.id + " · " + (card.modelData.askedBy ? screen.reference(card.modelData.askedBy) : screen.copy("The team")) + " · " + screen.whenText(card.modelData.when)
                                       + (card.task ? " · " + (card.task.state === "blocked" ? screen.copy("Blocks ") : screen.copy("For ")) + card.task.id : "")
-                                color: KetTheme.t.textMuted
+                                color: FaifoTheme.t.textMuted
                                 font.pixelSize: screen.px(12)
                             }
                         }
@@ -1169,7 +1180,7 @@ Item {
                             width: parent.width
                             spacing: screen.px(8)
                             topPadding: screen.px(4)
-                            KetTextArea {
+                            FaifoTextArea {
                                 id: otherField
                                 objectName: "decisionOtherText"
                                 width: parent.width
@@ -1188,7 +1199,7 @@ Item {
                                 visible: card.writing && screen.otherError !== ""
                                 width: parent.width
                                 text: screen.otherError
-                                color: KetTheme.t.danger
+                                color: FaifoTheme.t.danger
                                 wrapMode: Text.Wrap
                             }
                             RowLayout {
@@ -1197,20 +1208,20 @@ Item {
                                 Label {
                                     Layout.fillWidth: true
                                     text: screen.copy("Enter sends · Shift+Enter adds a line · Esc cancels")
-                                    color: KetTheme.t.textMuted
+                                    color: FaifoTheme.t.textMuted
                                     font.pixelSize: screen.px(12)
                                     elide: Text.ElideRight
                                 }
-                                KetButton {
+                                FaifoButton {
                                     objectName: "decisionOtherCancel"
                                     text: screen.copy("Cancel")
-                                    variant: KetTheme.ButtonVariant.Ghost
+                                    variant: FaifoTheme.ButtonVariant.Ghost
                                     onClicked: screen.cancelOther()
                                 }
-                                KetButton {
+                                FaifoButton {
                                     objectName: "decisionOtherSend"
                                     text: screen.copy("Send")
-                                    variant: KetTheme.ButtonVariant.Primary
+                                    variant: FaifoTheme.ButtonVariant.Primary
                                     enabled: screen.otherText.trim() !== ""
                                     onClicked: screen.sendOther(card.modelData, screen.otherText)
                                 }
@@ -1225,7 +1236,7 @@ Item {
             SectionTitle {
                 title: screen.copy("Tasks")
                 count: screen.tasks.length > 0 ? screen.doneTasks + screen.copy(" of ") + screen.tasks.length + screen.copy(" done") : ""
-                KetSegmentedControl {
+                FaifoSegmentedControl {
                     visible: screen.tasks.length > 0
                     options: screen.filters.map(f => f === "" ? screen.copy("All ") + screen.tasks.length
                         : screen.states[f].label + " " + screen.tasks.filter(t => t.state === f).length)
@@ -1233,7 +1244,7 @@ Item {
                     onActivated: index => screen.filter = screen.filters[index]
                 }
             }
-            KetEmptyState {
+            FaifoEmptyState {
                 visible: screen.tasks.length === 0
                 width: parent.width
                 iconName: "view-list"
@@ -1253,14 +1264,14 @@ Item {
                         width: parent.width - screen.px(36)
                         height: screen.px(34)
                         spacing: screen.px(16)
-                        Label { Layout.fillWidth: true; text: screen.copy("Task"); color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
-                        Label { Layout.preferredWidth: screen.px(52); text: screen.copy("Criteria"); color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
-                        Label { Layout.preferredWidth: screen.px(104); text: screen.copy("Owner"); color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
-                        Label { visible: screen.wide; Layout.preferredWidth: screen.px(140); text: screen.copy("Lane"); color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
-                        Label { Layout.preferredWidth: screen.px(96); text: screen.copy("State"); color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
-                        Label { Layout.preferredWidth: screen.px(44); text: "PR"; color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                        Label { Layout.fillWidth: true; text: screen.copy("Task"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                        Label { Layout.preferredWidth: screen.px(52); text: screen.copy("Criteria"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                        Label { Layout.preferredWidth: screen.px(104); text: screen.copy("Owner"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                        Label { visible: screen.wide; Layout.preferredWidth: screen.px(140); text: screen.copy("Lane"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                        Label { Layout.preferredWidth: screen.px(96); text: screen.copy("State"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                        Label { Layout.preferredWidth: screen.px(44); text: "PR"; color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
                     }
-                    KetEmptyState {
+                    FaifoEmptyState {
                         visible: screen.shownTasks.length === 0
                         width: parent.width
                         iconName: "filter"
@@ -1281,14 +1292,14 @@ Item {
                                              + ", " + screen.reference(modelData.owner)
                             onClicked: screen.showTask(modelData.id)
                             background: Rectangle {
-                                color: taskRow.hovered || taskRow.visualFocus ? KetTheme.t.surfaceHover : "transparent"
-                                Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+                                color: taskRow.hovered || taskRow.visualFocus ? FaifoTheme.t.surfaceHover : "transparent"
+                                Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                                 Rectangle {
                                     visible: taskRow.visualFocus
                                     anchors.fill: parent
                                     anchors.margins: 1
                                     color: "transparent"
-                                    border.color: KetTheme.t.focusBorder
+                                    border.color: FaifoTheme.t.focusBorder
                                     border.width: 2
                                     radius: screen.px(4)
                                 }
@@ -1303,35 +1314,28 @@ Item {
                                     spacing: screen.px(10)
                                     Mono { text: taskRow.modelData.id; Layout.preferredWidth: screen.px(28) }
                                     Label { Layout.fillWidth: true; text: taskRow.modelData.title; font.pixelSize: screen.px(14) }
-                                    // Not colour alone: the icon and its label say what happened.
-                                    Row {
-                                        visible: !!taskRow.modelData.outsideLane
-                                        spacing: screen.px(5)
-                                        KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "warning"; box: screen.px(13); color: KetTheme.t.warning }
-                                        Label { text: screen.copy("Outside its lane"); color: KetTheme.t.warning; font.pixelSize: screen.px(12); font.weight: Font.Medium }
-                                    }
                                 }
                                 Label {
                                     Layout.preferredWidth: screen.px(52)
                                     text: taskRow.met + "/" + taskRow.modelData.criteria.length
-                                    color: KetTheme.t.textSecondary
+                                    color: FaifoTheme.t.textSecondary
                                 }
                                 Mono {
                                     Layout.preferredWidth: screen.px(104)
                                     text: screen.reference(taskRow.modelData.owner)
-                                    font.family: taskRow.modelData.owner ? KetTheme.monoFontFamily : KetTheme.fontFamily
-                                    color: taskRow.modelData.owner ? KetTheme.t.textSecondary : KetTheme.t.textMuted
+                                    font.family: taskRow.modelData.owner ? FaifoTheme.monoFontFamily : FaifoTheme.fontFamily
+                                    color: taskRow.modelData.owner ? FaifoTheme.t.textSecondary : FaifoTheme.t.textMuted
                                 }
                                 Label {
                                     visible: screen.wide
                                     Layout.preferredWidth: screen.px(140)
                                     text: taskRow.modelData.lane || screen.copy("Whole epic")
-                                    color: KetTheme.t.textSecondary
+                                    color: FaifoTheme.t.textSecondary
                                 }
                                 Item {
                                     Layout.preferredWidth: screen.px(96)
                                     Layout.fillHeight: true
-                                    KetBadge {
+                                    FaifoBadge {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: screen.states[taskRow.modelData.state].label
                                         tone: screen.states[taskRow.modelData.state].tone
@@ -1355,22 +1359,22 @@ Item {
                        ? screen.count(screen.doneWorktrees.length, "worktree", "worktrees") + screen.copy(" on disk")
                        : screen.copy("None left on disk")
                 // T-62: one confirmation for every listed worktree.
-                KetButton {
+                FaifoButton {
                     objectName: "teamDoneWorktreesRemoveAll"
                     visible: screen.doneWorktrees.length > 0
                     text: screen.copy("Remove all…")
                     iconName: "trash"
-                    variant: KetTheme.ButtonVariant.Ghost
+                    variant: FaifoTheme.ButtonVariant.Ghost
                     enabled: !screen.removingAll
                     onClicked: removeAllDialog.open()
                 }
             }
-            KetBanner {
+            FaifoBanner {
                 objectName: "teamDoneWorktreesSummary"
                 width: parent.width
                 visible: screen.removalOutcome !== null
                 tone: screen.removalOutcome && Object.keys(screen.removalOutcome.kept).length > 0
-                      ? KetTheme.BannerTone.Warning : KetTheme.BannerTone.Info
+                      ? FaifoTheme.BannerTone.Warning : FaifoTheme.BannerTone.Info
                 title: screen.removalSummary(screen.removalOutcome)
             }
             Panel {
@@ -1391,7 +1395,7 @@ Item {
                             Rectangle {
                                 visible: worktreeRow.index > 0
                                 width: parent.width; height: 1
-                                color: KetTheme.t.panelBorder
+                                color: FaifoTheme.t.panelBorder
                             }
                             RowLayout {
                                 anchors.fill: parent
@@ -1410,23 +1414,23 @@ Item {
                                         width: parent.width
                                         text: worktreeRow.modelData.path
                                         elide: Text.ElideMiddle
-                                        color: KetTheme.t.textMuted
+                                        color: FaifoTheme.t.textMuted
                                     }
                                     // T-62: why the last Remove all… kept it.
                                     Label {
                                         width: parent.width
                                         visible: text !== ""
                                         text: screen.removalOutcome ? (screen.removalOutcome.kept[worktreeRow.modelData.id] || "") : ""
-                                        color: KetTheme.t.danger
+                                        color: FaifoTheme.t.danger
                                         font.pixelSize: screen.px(12)
                                         elide: Text.ElideRight
                                     }
                                 }
-                                Label { text: worktreeRow.modelData.size; color: KetTheme.t.textSecondary }
-                                KetButton {
+                                Label { text: worktreeRow.modelData.size; color: FaifoTheme.t.textSecondary }
+                                FaifoButton {
                                     text: screen.copy("Remove…")
                                     iconName: "trash"
-                                    variant: KetTheme.ButtonVariant.Ghost
+                                    variant: FaifoTheme.ButtonVariant.Ghost
                                     enabled: !screen.removingAll
                                     onClicked: screen.startRemoveWorktree(worktreeRow.modelData)
                                 }
@@ -1457,8 +1461,8 @@ Item {
                             required property int index
                             readonly property var status: screen.memberStates[modelData.state] || screen.memberStates.idle
                             width: memberList.width
-                            height: screen.px(64)
-                            Rectangle { visible: memberRow.index > 0; width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+                            height: screen.px(screen.releaseBoard ? 42 : 64)
+                            Rectangle { visible: memberRow.index > 0; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: screen.px(18)
@@ -1467,7 +1471,7 @@ Item {
                                 Column {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: screen.px(150)
-                                    Layout.preferredWidth: screen.px(190)
+                                    Layout.preferredWidth: screen.px(screen.releaseBoard ? 252 : 190)
                                     spacing: screen.px(5)
                                     // A narrow page has no role column: the role sits beside the name.
                                     Row {
@@ -1479,7 +1483,7 @@ Item {
                                             font.pixelSize: screen.px(14)
                                             font.weight: Font.Medium
                                         }
-                                        KetBadge {
+                                        FaifoBadge {
                                             id: nameRole
                                             visible: !screen.wide
                                             anchors.verticalCenter: parent.verticalCenter
@@ -1494,7 +1498,7 @@ Item {
                                         Label {
                                             width: parent.width - memberNumber.width - parent.spacing
                                             text: memberRow.modelData.provider
-                                            color: KetTheme.t.textMuted
+                                            color: FaifoTheme.t.textMuted
                                             font.pixelSize: screen.px(12)
                                         }
                                     }
@@ -1503,13 +1507,13 @@ Item {
                                     visible: screen.wide
                                     Layout.preferredWidth: screen.px(158)
                                     Layout.fillHeight: true
-                                    KetBadge {
+                                    FaifoBadge {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: screen.roles[memberRow.modelData.role].label
                                         tone: screen.roles[memberRow.modelData.role].tone
                                     }
                                 }
-                                // A developer's lane and its paths; what a reviewer reviews now
+                                // A developer's lane; what a reviewer reviews now
                                 // and its queue (T-23: each of two reviewers has its own).
                                 Column {
                                     Layout.fillWidth: true
@@ -1520,23 +1524,15 @@ Item {
                                         text: memberRow.modelData.role === "developer" ? memberRow.modelData.lane || screen.copy("No lane yet")
                                             : memberRow.modelData.role === "reviewer" ? screen.reviewingText(memberRow.modelData)
                                             : screen.copy("Assigns tasks, orders the merges")
-                                        color: memberRow.modelData.role === "developer" ? KetTheme.t.textMain : KetTheme.t.textSecondary
+                                        color: memberRow.modelData.role === "developer" ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
                                     }
                                     Mono {
                                         objectName: "teamReviewerQueue"
                                         visible: memberRow.modelData.role === "reviewer"
                                         width: parent.width
                                         text: screen.queueText(memberRow.modelData)
-                                        color: KetTheme.t.textMuted
+                                        color: FaifoTheme.t.textMuted
                                         elide: Text.ElideRight
-                                    }
-                                    Mono {
-                                        visible: memberRow.modelData.paths.length > 0
-                                        width: parent.width
-                                        text: memberRow.modelData.paths[0] + (memberRow.modelData.paths.length > 1
-                                              ? "  +" + (memberRow.modelData.paths.length - 1) : "")
-                                        color: KetTheme.t.textMuted
-                                        elide: Text.ElideMiddle
                                     }
                                 }
                                 Column {
@@ -1544,15 +1540,15 @@ Item {
                                     Layout.preferredWidth: screen.px(220)
                                     spacing: screen.px(5)
                                     Label { width: parent.width; text: memberRow.status.label; color: memberRow.status.color; font.weight: Font.Medium }
-                                    Label { width: parent.width; text: memberRow.modelData.now; color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                                    Label { width: parent.width; text: memberRow.modelData.now; color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
                                 }
-                                KetButton {
+                                FaifoButton {
                                     text: screen.copy("Open")
-                                    variant: KetTheme.ButtonVariant.Ghost
+                                    variant: FaifoTheme.ButtonVariant.Ghost
                                     Accessible.name: screen.copy("Open ") + screen.reference(memberRow.modelData.number)
                                     onClicked: screen.openConversation(memberRow.modelData.number)
                                 }
-                                KetIconButton {
+                                FaifoIconButton {
                                     id: memberMore
                                     iconName: "more"
                                     text: screen.copy("Member actions")
@@ -1592,19 +1588,19 @@ Item {
                             property bool expanded: false
                             width: updateList.width
                             height: Math.max(screen.px(52), updateLine.implicitHeight + screen.px(22))
-                            Rectangle { visible: updateRow.index > 0; width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+                            Rectangle { visible: updateRow.index > 0; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                             RowLayout {
                                 id: updateLine
                                 x: screen.px(18)
                                 width: parent.width - screen.px(36)
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: screen.px(12)
-                                KetIcon {
+                                FaifoIcon {
                                     Layout.alignment: Qt.AlignTop
                                     Layout.topMargin: screen.px(2)
                                     name: updateRow.modelData.icon
                                     box: screen.px(14)
-                                    color: updateRow.modelData.warning ? KetTheme.t.warning : KetTheme.t.textSecondary
+                                    color: updateRow.modelData.warning ? FaifoTheme.t.warning : FaifoTheme.t.textSecondary
                                 }
                                 Column {
                                     Layout.fillWidth: true
@@ -1623,7 +1619,7 @@ Item {
                                         Label {
                                             width: Math.min(implicitWidth, parent.width - (updateMore.visible ? updateMore.width + parent.spacing : 0))
                                             text: updateRow.modelData.detail
-                                            color: KetTheme.t.textMuted
+                                            color: FaifoTheme.t.textMuted
                                             font.pixelSize: screen.px(12)
                                             elide: Text.ElideMiddle
                                         }
@@ -1635,7 +1631,7 @@ Item {
                                             onClicked: updateRow.expanded = !updateRow.expanded
                                             contentItem: Label {
                                                 text: updateMore.text
-                                                color: KetTheme.t.accentText
+                                                color: FaifoTheme.t.accentText
                                                 font.pixelSize: screen.px(12)
                                                 font.weight: Font.Medium
                                                 font.underline: updateMore.hovered || updateMore.visualFocus
@@ -1648,7 +1644,7 @@ Item {
                                 Label {
                                     Layout.alignment: Qt.AlignTop
                                     text: screen.whenText(updateRow.modelData.when)
-                                    color: KetTheme.t.textMuted
+                                    color: FaifoTheme.t.textMuted
                                     font.pixelSize: screen.px(12)
                                 }
                             }
@@ -1657,25 +1653,25 @@ Item {
                 }
             }
             Row {
-                visible: updatesPanel.visible
+                visible: updatesPanel.visible && !screen.releaseBoard
                 spacing: screen.px(8)
-                KetIcon { anchors.verticalCenter: parent.verticalCenter; name: "info"; box: screen.px(13); color: KetTheme.t.textMuted }
-                Label { text: screen.copy("These woke nobody. The leader gets them as one digest when its turn ends."); color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "info"; box: screen.px(13); color: FaifoTheme.t.textMuted }
+                Label { text: screen.copy("These woke nobody. The leader gets them as one digest when its turn ends."); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
             }
         }
     }
 
-    KetMenu {
+    FaifoMenu {
         id: teamMenu
-        KetMenuItem {
+        FaifoMenuItem {
             text: screen.copy("Add member…")
             description: screen.full ? screen.copy("A team has at most ") + Fixtures.mostDevelopers + screen.copy(" developers") : ""
             iconName: "plus"
             enabled: !screen.full
             onTriggered: addMemberDialog.open()
         }
-        KetMenuItem { text: screen.copy("New team…"); iconName: "bot"; onTriggered: screen.startNewTeam(screen.team.repository) }
-        KetMenuItem {
+        FaifoMenuItem { text: screen.copy("New team…"); iconName: "bot"; onTriggered: screen.startNewTeam(screen.team.repository) }
+        FaifoMenuItem {
             text: screen.team && screen.team.paused ? screen.copy("Resume automatic turns") : screen.copy("Pause automatic turns")
             description: screen.copy("Members finish their turn, then wait for you")
             iconName: screen.team && screen.team.paused ? "resume" : "pause-circle"
@@ -1685,19 +1681,19 @@ Item {
                 screen.window.notify(paused ? screen.copy("Paused ") + screen.team.name : screen.copy("Resumed ") + screen.team.name)
             }
         }
-        KetMenuItem {
+        FaifoMenuItem {
             text: screen.copy("Automatic turns…")
             description: screen.automaticTurns + screen.copy(" of ") + screen.turnBudget + screen.copy(" used")
             iconName: "clock"
             onTriggered: turnBudgetDialog.open()
         }
-        KetMenuItem {
+        FaifoMenuItem {
             text: screen.copy("Review…")
             description: screen.reviewText(screen.reviewRounds, screen.reviewPlace)
             iconName: "eye"
             onTriggered: reviewDialog.open()
         }
-        KetMenuItem {
+        FaifoMenuItem {
             readonly property bool mine: !!screen.team && screen.team.merges === "user"
             text: mine ? screen.copy("Let the leader merge tasks") : screen.copy("Merge tasks myself")
             description: mine ? screen.copy("Once the reviewer passes a task") : screen.copy("Each reviewed task waits for you")
@@ -1708,7 +1704,7 @@ Item {
             }
         }
         // T-56 (ADR 0125): the language the team page, its updates and decisions use.
-        KetMenuItem {
+        FaifoMenuItem {
             text: "English"
             description: screen.teamLanguage === "en" ? screen.copy("The team works in it") : ""
             iconName: screen.teamLanguage === "en" ? "check" : ""
@@ -1717,7 +1713,7 @@ Item {
                 screen.window.notify(screen.copy("The team now works in English"))
             }
         }
-        KetMenuItem {
+        FaifoMenuItem {
             text: "Tiếng Việt"
             description: screen.teamLanguage === "vi" ? screen.copy("The team works in it") : ""
             iconName: screen.teamLanguage === "vi" ? "check" : ""
@@ -1726,16 +1722,16 @@ Item {
                 screen.window.notify(screen.copy("The team now works in Tiếng Việt"))
             }
         }
-        KetMenuSeparator {}
-        KetMenuItem { text: screen.copy("Delete team…"); iconName: "trash"; danger: true; onTriggered: disbandDialog.open() }
+        FaifoMenuSeparator {}
+        FaifoMenuItem { text: screen.copy("Delete team…"); iconName: "trash"; danger: true; onTriggered: disbandDialog.open() }
     }
 
-    KetMenu {
+    FaifoMenu {
         id: memberMenu
         property var who: null
-        KetMenuItem { text: screen.copy("Open conversation"); iconName: "chat"; onTriggered: screen.openConversation(memberMenu.who.number) }
-        KetMenuSeparator {}
-        KetMenuItem {
+        FaifoMenuItem { text: screen.copy("Open conversation"); iconName: "chat"; onTriggered: screen.openConversation(memberMenu.who.number) }
+        FaifoMenuSeparator {}
+        FaifoMenuItem {
             text: screen.copy("Remove from team…")
             description: screen.keeps(memberMenu.who)
             iconName: "trash"
@@ -1746,12 +1742,12 @@ Item {
     }
 
     // Removing a member keeps its conversation; the tasks it owned go back to the leader to assign.
-    KetDialog {
+    FaifoDialog {
         id: removeDialog
         property var who: null
         readonly property var owned: who ? screen.tasks.filter(t => t.owner === who.number && t.state !== "done") : []
         title: screen.copy("Remove ") + (who ? screen.reference(who.number) : "") + screen.copy(" from ") + (screen.team ? screen.team.name : "") + "?"
-        // KetDialog lays its body out; a column gives the text its width.
+        // FaifoDialog lays its body out; a column gives the text its width.
         Column {
             width: removeDialog.availableWidth
             Label {
@@ -1761,17 +1757,17 @@ Item {
                          ? screen.count(removeDialog.owned.length, screen.copy("open task"), screen.copy("open tasks")) + " ("
                            + removeDialog.owned.map(t => t.id).join(", ") + screen.copy(") become unassigned for the leader to assign again.")
                          : screen.copy("It owns no open task."))
-                color: KetTheme.t.textSecondary
+                color: FaifoTheme.t.textSecondary
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
                 lineHeight: 1.4
             }
         }
         actions: [
-            KetButton { text: screen.copy("Cancel"); variant: KetTheme.ButtonVariant.Ghost; onClicked: removeDialog.reject() },
-            KetButton {
+            FaifoButton { text: screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: removeDialog.reject() },
+            FaifoButton {
                 text: screen.copy("Remove")
-                variant: KetTheme.ButtonVariant.Danger
+                variant: FaifoTheme.ButtonVariant.Danger
                 onClicked: {
                     const number = removeDialog.who.number
                     removeDialog.accept()
@@ -1783,7 +1779,7 @@ Item {
 
     // T-37: a done task's worktree goes only when the user confirms it here. The daemon refuses
     // in words what it will not remove, and a refusal changes nothing.
-    KetDialog {
+    FaifoDialog {
         id: removeWorktreeDialog
         objectName: "removeWorktreeDialog"
         property var entry: null
@@ -1799,7 +1795,7 @@ Item {
                 text: removeWorktreeDialog.entry
                       ? screen.copy("Its folder is deleted from disk, freeing ") + removeWorktreeDialog.entry.size + screen.copy(". The task's branch and its commits stay.")
                       : ""
-                color: KetTheme.t.textSecondary
+                color: FaifoTheme.t.textSecondary
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
                 lineHeight: 1.4
@@ -1812,36 +1808,36 @@ Item {
             }
             Label {
                 width: parent.width
-                text: screen.copy("ketPlus runs git worktree remove, without force, and then git worktree prune from the repository's main checkout. It refuses a worktree with uncommitted or untracked changes or with commits on no remote branch, the main checkout, and the folder of a conversation that is running or waits for you. An idle conversation in the folder moves to the main checkout.")
-                color: KetTheme.t.textMuted
+                text: screen.copy("FaifoCode runs git worktree remove, without force, and then git worktree prune from the repository's main checkout. It refuses a worktree with uncommitted or untracked changes or with commits on no remote branch, the main checkout, and the folder of a conversation that is running or waits for you. An idle conversation in the folder moves to the main checkout.")
+                color: FaifoTheme.t.textMuted
                 font.pixelSize: screen.px(12)
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
                 lineHeight: 1.4
             }
-            KetBanner {
+            FaifoBanner {
                 objectName: "removeWorktreeRefusal"
                 width: parent.width
                 visible: removeWorktreeDialog.refusal !== ""
-                tone: KetTheme.BannerTone.Danger
+                tone: FaifoTheme.BannerTone.Danger
                 title: screen.copy("Not removed")
                 message: removeWorktreeDialog.refusal
             }
-            KetBanner {
+            FaifoBanner {
                 objectName: "removeWorktreeNote"
                 width: parent.width
                 visible: removeWorktreeDialog.note !== ""
-                tone: KetTheme.BannerTone.Warning
+                tone: FaifoTheme.BannerTone.Warning
                 title: screen.copy("Removed, but a conversation stayed")
                 message: removeWorktreeDialog.note
             }
         }
         actions: [
-            KetButton { text: removeWorktreeDialog.note !== "" ? screen.copy("Close") : screen.copy("Cancel"); variant: KetTheme.ButtonVariant.Ghost; onClicked: removeWorktreeDialog.reject() },
-            KetButton {
+            FaifoButton { text: removeWorktreeDialog.note !== "" ? screen.copy("Close") : screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: removeWorktreeDialog.reject() },
+            FaifoButton {
                 text: screen.copy("Remove worktree")
                 visible: removeWorktreeDialog.note === ""
-                variant: KetTheme.ButtonVariant.Danger
+                variant: FaifoTheme.ButtonVariant.Danger
                 enabled: removeWorktreeDialog.refusal === ""
                 onClicked: {
                     const id = removeWorktreeDialog.entry.id
@@ -1854,7 +1850,7 @@ Item {
     }
 
     // T-62: Remove all… names how many worktrees and their size; nothing goes before Remove.
-    KetDialog {
+    FaifoDialog {
         id: removeAllDialog
         objectName: "removeAllWorktreesDialog"
         readonly property int total: screen.doneWorktrees.length
@@ -1866,7 +1862,7 @@ Item {
                 width: parent.width
                 text: screen.copy("The folders of ") + screen.doneWorktrees.map(w => w.id).join(", ") + screen.copy(" are deleted from disk, freeing ")
                       + screen.totalSize(screen.doneWorktrees) + screen.copy(" in total. The tasks' branches and their commits stay.")
-                color: KetTheme.t.textSecondary
+                color: FaifoTheme.t.textSecondary
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
                 lineHeight: 1.4
@@ -1874,7 +1870,7 @@ Item {
             Label {
                 width: parent.width
                 text: screen.copy("Each one goes through the same checks as Remove…, one after another: a worktree with uncommitted or untracked changes, with commits on no remote branch, or the folder of a conversation that is running or waits for you is kept with the reason, and the others are still removed.")
-                color: KetTheme.t.textMuted
+                color: FaifoTheme.t.textMuted
                 font.pixelSize: screen.px(12)
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
@@ -1882,10 +1878,10 @@ Item {
             }
         }
         actions: [
-            KetButton { text: screen.copy("Cancel"); variant: KetTheme.ButtonVariant.Ghost; onClicked: removeAllDialog.reject() },
-            KetButton {
+            FaifoButton { text: screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: removeAllDialog.reject() },
+            FaifoButton {
                 text: removeAllDialog.total === 1 ? screen.copy("Remove worktree") : screen.copy("Remove ") + removeAllDialog.total + screen.copy(" worktrees")
-                variant: KetTheme.ButtonVariant.Danger
+                variant: FaifoTheme.ButtonVariant.Danger
                 onClicked: {
                     removeAllDialog.accept()
                     const outcome = screen.removeAllWorktrees({})
@@ -1895,7 +1891,7 @@ Item {
         ]
     }
 
-    KetDialog {
+    FaifoDialog {
         id: taskDialog
         readonly property var task: screen.openTask || ({ id: "", title: "", criteria: [], history: [], state: "todo" })
         readonly property var owner: screen.member(task.owner)
@@ -1910,21 +1906,9 @@ Item {
             Flow {
                 width: parent.width
                 spacing: screen.px(8)
-                KetBadge { text: screen.states[taskDialog.task.state].label; tone: screen.states[taskDialog.task.state].tone }
-                KetBadge { text: taskDialog.task.lane || screen.copy("Whole epic") }
-                KetBadge { visible: !!taskDialog.task.decision; text: screen.copy("Waits for ") + taskDialog.task.decision; tone: KetTheme.BadgeTone.Warning }
-            }
-            KetBanner {
-                visible: !!taskDialog.task.outsideLane
-                width: parent.width
-                tone: KetTheme.BannerTone.Warning
-                title: screen.copy("Edited a file outside its lane")
-                message: taskDialog.task.outsideLane
-                    ? taskDialog.task.outsideLane.path + screen.copy(" belongs to ") + taskDialog.task.outsideLane.lane
-                      + " (" + screen.reference(taskDialog.task.outsideLane.owner) + screen.copy("). The leader decides who makes the change.")
-                    : ""
-                actionText: screen.copy("Open the leader")
-                onActionTriggered: { taskDialog.accept(); screen.openConversation(screen.leader.number) }
+                FaifoBadge { text: screen.states[taskDialog.task.state].label; tone: screen.states[taskDialog.task.state].tone }
+                FaifoBadge { text: taskDialog.task.lane || screen.copy("Whole epic") }
+                FaifoBadge { visible: !!taskDialog.task.decision; text: screen.copy("Waits for ") + taskDialog.task.decision; tone: FaifoTheme.BadgeTone.Warning }
             }
             GridLayout {
                 width: parent.width
@@ -1938,7 +1922,7 @@ Item {
                 Fact { label: screen.copy("Worktree"); value: taskDialog.task.worktree || ""; mono: true }
                 Fact { label: screen.copy("Depends on"); value: taskDialog.task.dependsOn || ""; mono: true }
             }
-            Rectangle { visible: descriptionBlock.visible; width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+            Rectangle { visible: descriptionBlock.visible; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
             // What the leader wrote for the owner, as Markdown. A long one is cut with a fade.
             Column {
                 id: descriptionBlock
@@ -1963,20 +1947,20 @@ Item {
                         width: parent.width
                         height: screen.px(48)
                         gradient: Gradient {
-                            GradientStop { position: 0; color: Qt.alpha(KetTheme.t.panelBg, 0) }
-                            GradientStop { position: 1; color: KetTheme.t.panelBg }
+                            GradientStop { position: 0; color: Qt.alpha(FaifoTheme.t.panelBg, 0) }
+                            GradientStop { position: 1; color: FaifoTheme.t.panelBg }
                         }
                     }
                 }
-                KetButton {
+                FaifoButton {
                     visible: descriptionBlock.cut
                     text: taskDialog.wholeDescription ? screen.copy("Show less") : screen.copy("Show all")
-                    variant: KetTheme.ButtonVariant.Ghost
-                    controlSize: KetTheme.ControlSize.Small
+                    variant: FaifoTheme.ButtonVariant.Ghost
+                    controlSize: FaifoTheme.ControlSize.Small
                     onClicked: taskDialog.wholeDescription = !taskDialog.wholeDescription
                 }
             }
-            Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+            Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
             Column {
                 width: parent.width
                 spacing: screen.px(10)
@@ -1986,7 +1970,7 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: taskDialog.task.criteria.filter(c => c.done).length + screen.copy(" of ") + taskDialog.task.criteria.length + screen.copy(" met")
-                        color: KetTheme.t.textSecondary
+                        color: FaifoTheme.t.textSecondary
                     }
                 }
                 Repeater {
@@ -1995,12 +1979,12 @@ Item {
                         required property var modelData
                         width: parent.width
                         spacing: screen.px(10)
-                        KetIcon {
+                        FaifoIcon {
                             Layout.alignment: Qt.AlignTop
                             Layout.topMargin: screen.px(2)
                             name: modelData.done ? "check" : "circle"
                             box: screen.px(14)
-                            color: modelData.done ? KetTheme.t.success : KetTheme.t.textMuted
+                            color: modelData.done ? FaifoTheme.t.success : FaifoTheme.t.textMuted
                             Accessible.name: modelData.done ? screen.copy("Met") : screen.copy("Not met yet")
                         }
                         Label { Layout.fillWidth: true; text: modelData.text; wrapMode: Text.Wrap; elide: Text.ElideNone; lineHeight: 1.3 }
@@ -2008,18 +1992,18 @@ Item {
                 }
                 Row {
                     spacing: screen.px(8)
-                    KetIcon { y: screen.px(2); name: "lock"; box: screen.px(13); color: KetTheme.t.textMuted }
+                    FaifoIcon { y: screen.px(2); name: "lock"; box: screen.px(13); color: FaifoTheme.t.textMuted }
                     Label {
                         width: parent.parent.width - screen.px(21)
                         text: taskDialog.task.criteriaNote || screen.copy("Only the leader changes these. The reviewer checks the pull request against them.")
-                        color: KetTheme.t.textMuted
+                        color: FaifoTheme.t.textMuted
                         font.pixelSize: screen.px(12)
                         wrapMode: Text.Wrap
                         elide: Text.ElideNone
                     }
                 }
             }
-            Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+            Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
             Column {
                 width: parent.width
                 spacing: screen.px(8)
@@ -2030,30 +2014,30 @@ Item {
                         required property var modelData
                         width: parent.width
                         spacing: screen.px(12)
-                        Label { Layout.preferredWidth: screen.px(104); Layout.alignment: Qt.AlignTop; text: screen.whenText(modelData.when); color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
-                        Label { Layout.fillWidth: true; text: modelData.text; color: KetTheme.t.textSecondary; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                        Label { Layout.preferredWidth: screen.px(104); Layout.alignment: Qt.AlignTop; text: screen.whenText(modelData.when); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                        Label { Layout.fillWidth: true; text: modelData.text; color: FaifoTheme.t.textSecondary; wrapMode: Text.Wrap; elide: Text.ElideNone }
                     }
                 }
             }
         }
         actions: [
-            KetButton {
+            FaifoButton {
                 visible: taskDialog.task.state !== "done"
                 text: taskDialog.task.owner ? screen.copy("Hand over…") : screen.copy("Assign…")
-                variant: KetTheme.ButtonVariant.Ghost
+                variant: FaifoTheme.ButtonVariant.Ghost
                 onClicked: { const task = taskDialog.task; taskDialog.accept(); screen.startHandover(task) }
             },
-            KetButton {
+            FaifoButton {
                 visible: !!taskDialog.task.owner
                 text: screen.copy("Open the owner")
                 onClicked: { const owner = taskDialog.task.owner; taskDialog.accept(); screen.openConversation(owner) }
             },
-            KetButton { text: screen.copy("Close"); variant: KetTheme.ButtonVariant.Primary; onClicked: taskDialog.accept() }
+            FaifoButton { text: screen.copy("Close"); variant: FaifoTheme.ButtonVariant.Primary; onClicked: taskDialog.accept() }
         ]
     }
 
     // A handover changes the owner; the new one receives everything the task carries.
-    KetDialog {
+    FaifoDialog {
         id: handoverDialog
         readonly property var task: screen.handover || ({ id: "", title: "", owner: "", lane: "" })
         readonly property var candidates: screen.members.filter(m => m.role !== "reviewer" && m.number !== task.owner)
@@ -2062,36 +2046,36 @@ Item {
             width: handoverDialog.availableWidth
             spacing: screen.px(14)
             Label { width: parent.width; text: handoverDialog.task.title; font.pixelSize: screen.px(14); font.weight: Font.Medium; wrapMode: Text.Wrap; elide: Text.ElideNone }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("New owner")
                 help: handoverDialog.task.owner
                     ? screen.copy("Gets the task's history, pull request, branch, worktree and the decisions made for it. ")
                       + screen.reference(handoverDialog.task.owner) + screen.copy(" can no longer write to the worktree.")
                     : screen.copy("Gets the acceptance criteria and a new worktree for the task.")
-                KetSelect {
+                FaifoSelect {
                     id: newOwner
                     width: parent.width
                     model: handoverDialog.candidates.map(m => "@agent/" + m.number + " · " + m.title
                                                               + (m.lane ? " · " + m.lane : ""))
                 }
             }
-            KetBanner {
+            FaifoBanner {
                 readonly property var chosen: handoverDialog.candidates[newOwner.currentIndex] || null
                 visible: !!chosen && chosen.role === "developer" && chosen.lane !== handoverDialog.task.lane
                          && handoverDialog.task.lane !== ""
                 width: parent.width
-                tone: KetTheme.BannerTone.Warning
+                tone: FaifoTheme.BannerTone.Warning
                 title: screen.copy("Another lane")
                 message: chosen ? screen.copy("This task is in ") + handoverDialog.task.lane + "; " + screen.reference(chosen.number)
                                   + screen.copy(" owns ") + chosen.lane + screen.copy(". Its edits here will be flagged.") : ""
             }
         }
         actions: [
-            KetButton { text: screen.copy("Cancel"); variant: KetTheme.ButtonVariant.Ghost; onClicked: handoverDialog.reject() },
-            KetButton {
+            FaifoButton { text: screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: handoverDialog.reject() },
+            FaifoButton {
                 text: handoverDialog.task.owner ? screen.copy("Hand over") : screen.copy("Assign")
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 enabled: handoverDialog.candidates.length > 0
                 onClicked: {
                     const next = handoverDialog.candidates[newOwner.currentIndex]
@@ -2108,7 +2092,7 @@ Item {
 
     // One more developer, as a new conversation. A conversation that exists joins from the
     // sidebar instead: dragged onto the team's folder, or from its own menu.
-    KetDialog {
+    FaifoDialog {
         id: addMemberDialog
         // The new conversation's agent, chosen in the app's own Model & context dialog.
         property string agentProvider: "codex"
@@ -2133,12 +2117,11 @@ Item {
         onOpened: {
             tried = false
             laneName.text = ""
-            lanePaths.text = ""
             memberName.text = ""
         }
         onClosed: chooseRole("developer")
         DialogBody {
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Role")
                 help: addMemberDialog.reviewerOpen
@@ -2147,18 +2130,18 @@ Item {
                 Row {
                     width: parent.width
                     spacing: screen.px(6)
-                    KetChoice {
+                    FaifoChoice {
                         objectName: "addMemberDeveloper"
                         width: (parent.width - parent.spacing) / 2
-                        kind: KetTheme.ToggleKind.Radio
+                        kind: FaifoTheme.ToggleKind.Radio
                         checked: !addMemberDialog.reviewer
                         text: screen.copy("Developer")
                         onToggled: if (checked) addMemberDialog.chooseRole("developer")
                     }
-                    KetChoice {
+                    FaifoChoice {
                         objectName: "addMemberReviewer"
                         width: (parent.width - parent.spacing) / 2
-                        kind: KetTheme.ToggleKind.Radio
+                        kind: FaifoTheme.ToggleKind.Radio
                         enabled: addMemberDialog.reviewerOpen
                         checked: addMemberDialog.reviewer
                         text: screen.copy("Reviewer")
@@ -2166,40 +2149,32 @@ Item {
                     }
                 }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 visible: !addMemberDialog.reviewer
                 width: parent.width
                 label: screen.copy("Lane")
-                help: screen.copy("The part of the code this developer owns.")
+                help: screen.copy("A short name for this developer's part of the work.")
                 error: addMemberDialog.tried && laneName.text.trim() === "" ? screen.copy("Name the lane.") : ""
-                KetTextField { id: laneName; width: parent.width; placeholderText: screen.copy("Onboarding"); invalid: addMemberDialog.tried && text.trim() === "" }
+                FaifoTextField { id: laneName; width: parent.width; placeholderText: screen.copy("Onboarding"); invalid: addMemberDialog.tried && text.trim() === "" }
             }
-            KetFieldRow {
-                visible: !addMemberDialog.reviewer
-                width: parent.width
-                label: screen.copy("Paths")
-                help: screen.copy("Folders separated by commas. An edit outside them is flagged on the task.")
-                error: addMemberDialog.tried && lanePaths.text.trim() === "" ? screen.copy("Give at least one folder.") : ""
-                KetTextField { id: lanePaths; width: parent.width; placeholderText: "apps/desktop/src/onboarding/"; invalid: addMemberDialog.tried && text.trim() === "" }
-            }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Agent")
                 help: addMemberDialog.reviewer ? screen.copy("A reviewer runs on Claude, which keeps a review read-only. Codex can review only with Full access.")
                                                : screen.copy("The new conversation's provider, model and effort.")
-                KetButton {
+                FaifoButton {
                     width: parent.width
                     text: addMemberDialog.agentLabel + " · " + addMemberDialog.agentModel + " · " + addMemberDialog.agentEffort + "  ▾"
                     Accessible.name: screen.copy("Choose model and reasoning effort")
                     onClicked: { memberAgentDialog.target = ""; memberAgentDialog.open() }
                 }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Name")
                 help: screen.copy("How the conversation shows in the team's folder. Its role is a tag beside it.")
                 error: addMemberDialog.tried && !addMemberDialog.reviewer && memberName.text.trim() === "" ? screen.copy("Name the conversation.") : ""
-                KetTextField {
+                FaifoTextField {
                     id: memberName
                     width: parent.width
                     placeholderText: addMemberDialog.reviewer ? screen.copy("Reviewer ") + (screen.reviewers + 1)
@@ -2207,19 +2182,19 @@ Item {
                     invalid: addMemberDialog.tried && !addMemberDialog.reviewer && text.trim() === ""
                 }
             }
-            KetBanner {
+            FaifoBanner {
                 visible: !addMemberDialog.reviewer && screen.developers >= 3 && screen.reviewers < Fixtures.mostReviewers
                 width: parent.width
-                tone: KetTheme.BannerTone.Info
+                tone: FaifoTheme.BannerTone.Info
                 title: screen.developers === 3 ? screen.copy("A fourth developer") : screen.copy("Reviews already queue")
                 message: screen.copy("The team's one reviewer keeps up with two or three developers. Past that, reviews queue; a second reviewer shortens the queue.")
             }
         }
         actions: [
-            KetButton { text: screen.copy("Cancel"); variant: KetTheme.ButtonVariant.Ghost; onClicked: addMemberDialog.reject() },
-            KetButton {
+            FaifoButton { text: screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: addMemberDialog.reject() },
+            FaifoButton {
                 text: screen.copy("Add")
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     addMemberDialog.tried = true
                     if (addMemberDialog.reviewer) {
@@ -2231,10 +2206,10 @@ Item {
                     }
                     const name = memberName.text.trim()
                     const lane = laneName.text.trim()
-                    if (name === "" || lane === "" || lanePaths.text.trim() === "")
+                    if (name === "" || lane === "")
                         return
                     addMemberDialog.accept()
-                    screen.addDeveloper(name, lane, lanePaths.text.split(",").map(p => p.trim()).filter(p => p),
+                    screen.addDeveloper(name, lane,
                                         { id: addMemberDialog.agentProvider, label: addMemberDialog.agentLabel,
                                           model: addMemberDialog.agentModel, effort: addMemberDialog.agentEffort })
                 }
@@ -2268,7 +2243,7 @@ Item {
         }
     }
 
-    KetDialog {
+    FaifoDialog {
         id: newTeamDialog
         property bool tried: false
         // The repository whose folder the team joins.
@@ -2309,14 +2284,14 @@ Item {
         onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; leaderMerges.checked = true; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board" }
         DialogBody {
             id: newTeamBody
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Name")
                 error: newTeamDialog.tried && teamName.text.trim() === "" ? screen.copy("Name the team.") : ""
-                KetTextField { id: teamName; width: parent.width; placeholderText: screen.copy("Onboarding rework"); invalid: newTeamDialog.tried && text.trim() === "" }
+                FaifoTextField { id: teamName; width: parent.width; placeholderText: screen.copy("Onboarding rework"); invalid: newTeamDialog.tried && text.trim() === "" }
             }
             TeamScheduleFields { id: teamStart; width: parent.width; goal: teamGoal.text }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Goal")
                 // The leader's main input: the card's whole width.
@@ -2325,17 +2300,17 @@ Item {
                 error: teamGoal.problem
                 TeamGoalField { id: teamGoal; width: parent.width; language: screen.teamLanguage }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Integration branch")
                 help: screen.copy("Reviewed tasks merge here. Merging this branch onward always stays with you.")
-                KetSelect { id: teamBranch; width: parent.width; model: ["develop", "integration", "release/1.4"] }
+                FaifoSelect { id: teamBranch; width: parent.width; model: ["develop", "integration", "release/1.4"] }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Language")
                 help: screen.copy("The team page, its updates and the leader's decisions use it.")
-                KetSelect {
+                FaifoSelect {
                     id: teamLanguage
                     width: parent.width
                     model: screen.languages.map(language => language.name)
@@ -2349,35 +2324,35 @@ Item {
                     }
                 }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Merges tasks")
                 Row {
                     width: parent.width
                     spacing: screen.px(6)
-                    KetChoice {
+                    FaifoChoice {
                         id: leaderMerges
                         width: (parent.width - parent.spacing) / 2
-                        kind: KetTheme.ToggleKind.Radio
+                        kind: FaifoTheme.ToggleKind.Radio
                         checked: true
                         text: screen.copy("The leader")
                         onToggled: if (checked) newTeamDialog.merges = "leader"
                     }
-                    KetChoice {
+                    FaifoChoice {
                         width: (parent.width - parent.spacing) / 2
-                        kind: KetTheme.ToggleKind.Radio
+                        kind: FaifoTheme.ToggleKind.Radio
                         text: screen.copy("Me")
                         onToggled: if (checked) newTeamDialog.merges = "user"
                     }
                 }
             }
             TeamReviewFields { id: teamReview; width: parent.width; language: screen.teamLanguage }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Automatic turns")
                 help: screen.copy("Turns members start on their own before the team asks you to continue. New teams start from Settings → Teams.")
                 error: newTeamDialog.tried ? Fixtures.turnBudgetError(teamBudget.text) : ""
-                KetTextField {
+                FaifoTextField {
                     id: teamBudget
                     width: screen.px(96)
                     Accessible.name: screen.copy("Automatic turns")
@@ -2386,12 +2361,12 @@ Item {
             }
             // What the leader and the developers may do without asking, as the composer's Mode
             // lists it. The reviewer is not in it: a review is always read-only.
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Permissions")
                 help: Fixtures.permissionModes[teamPermission.currentIndex].description
                       + screen.copy(". The leader and the developers start with this; change it for one member in its conversation. A Claude reviewer stays read-only; a Codex reviewer needs Full access.")
-                KetSelect {
+                FaifoSelect {
                     id: teamPermission
                     width: parent.width
                     model: Fixtures.permissionModes.map(mode => mode.label)
@@ -2406,7 +2381,7 @@ Item {
                 Label {
                     width: parent.width
                     text: screen.copy("A team has one leader and one or two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.")
-                    color: KetTheme.t.textSecondary
+                    color: FaifoTheme.t.textSecondary
                     font.pixelSize: screen.px(12)
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
@@ -2429,7 +2404,7 @@ Item {
                             x: screen.px(104)
                             width: screen.px(72)
                             height: parent.height
-                            KetSelect {
+                            FaifoSelect {
                                 visible: planRow.modelData.role === "developer"
                                 anchors.fill: parent
                                 Accessible.name: screen.copy("Number of developers")
@@ -2437,7 +2412,7 @@ Item {
                                 currentIndex: planRow.planned.count - 1
                                 onActivated: index => newTeamDialog.plan = newTeamDialog.withRole("developer", { count: index + 1 })
                             }
-                            KetSelect {
+                            FaifoSelect {
                                 objectName: "newTeamReviewers"
                                 visible: planRow.modelData.role === "reviewer"
                                 anchors.fill: parent
@@ -2451,10 +2426,10 @@ Item {
                                 x: screen.px(11)
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "1"
-                                color: KetTheme.t.textSecondary
+                                color: FaifoTheme.t.textSecondary
                             }
                         }
-                        KetButton {
+                        FaifoButton {
                             anchors.left: countChoice.right
                             anchors.leftMargin: screen.px(8)
                             anchors.right: parent.right
@@ -2469,13 +2444,13 @@ Item {
                     visible: text !== ""
                     width: parent.width
                     text: newTeamDialog.advice
-                    color: KetTheme.t.textSecondary
+                    color: FaifoTheme.t.textSecondary
                     font.pixelSize: screen.px(12)
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                 }
             }
-            KetChoice {
+            FaifoChoice {
                 id: leaderWrites
                 width: parent.width
                 text: screen.copy("The leader also writes the requirements")
@@ -2484,11 +2459,11 @@ Item {
             }
         }
         actions: [
-            KetButton { text: screen.copy("Cancel"); variant: KetTheme.ButtonVariant.Ghost; onClicked: newTeamDialog.reject() },
-            KetButton {
+            FaifoButton { text: screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: newTeamDialog.reject() },
+            FaifoButton {
                 id: createButton
                 text: screen.copy("Create with ") + newTeamDialog.total + screen.copy(" members")
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     newTeamDialog.tried = true
                     teamStart.tried = true
@@ -2504,7 +2479,7 @@ Item {
                         teamId: created, teamName: name, conversation: screen.team.members[0].number, rule: 0,
                         date: teamStart.date, time: teamStart.time, zone: teamStart.zone, days: [], hours: "4", busy: 0, missed: 0 })
                     if (teamStart.recurring) screen.window.scheduleStore.save(Object.assign({}, teamStart.recurringDraft, {
-                        name: screen.copy("Daily website article"), prompt: teamStart.workOrder, target: 2, teamId: created, teamName: name,
+                        name: screen.copy("Morning release brief"), prompt: teamStart.workOrder, target: 2, teamId: created, teamName: name,
                         conversation: screen.team.members[0].number, date: teamStart.date, busy: 0, missed: 0 }))
                 }
             }
@@ -2512,7 +2487,7 @@ Item {
     }
 
     // T-40: the team's review, changed while it runs; tasks in review keep theirs.
-    KetDialog {
+    FaifoDialog {
         id: reviewDialog
         title: screen.copy("Review for ") + (screen.team ? screen.team.name : "")
         onOpened: { reviewFields.rounds = screen.reviewRounds; reviewFields.place = screen.reviewPlace }
@@ -2525,11 +2500,11 @@ Item {
             }
         }
         actions: [
-            KetButton { text: screen.copy("Cancel"); variant: KetTheme.ButtonVariant.Ghost; onClicked: reviewDialog.reject() },
-            KetButton {
+            FaifoButton { text: screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: reviewDialog.reject() },
+            FaifoButton {
                 objectName: "teamReviewSave"
                 text: screen.copy("Save")
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     reviewDialog.accept()
                     screen.changeReview(reviewFields.rounds, reviewFields.place)
@@ -2539,21 +2514,21 @@ Item {
     }
 
     // The team's own budget, changed while it runs (ADR 0114, open point 2).
-    KetDialog {
+    FaifoDialog {
         id: turnBudgetDialog
         property bool tried: false
         readonly property string error: tried ? Fixtures.turnBudgetError(turnBudgetField.text) : ""
         title: screen.copy("Automatic turns for ") + (screen.team ? screen.team.name : "")
         onOpened: { tried = false; turnBudgetField.text = String(screen.turnBudget) }
         DialogBody {
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Automatic turns")
                 help: screen.copy("Applies from the next automatic turn. The ") + screen.automaticTurns + screen.copy(" turns used stay counted")
                       + (screen.team && screen.team.pausedReason === "budget"
                          ? screen.copy("; a budget that leaves turns resumes the team.") : ".")
                 error: turnBudgetDialog.error
-                KetTextField {
+                FaifoTextField {
                     id: turnBudgetField
                     width: screen.px(96)
                     Accessible.name: screen.copy("Automatic turns")
@@ -2562,10 +2537,10 @@ Item {
             }
         }
         actions: [
-            KetButton { text: screen.copy("Cancel"); variant: KetTheme.ButtonVariant.Ghost; onClicked: turnBudgetDialog.reject() },
-            KetButton {
+            FaifoButton { text: screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: turnBudgetDialog.reject() },
+            FaifoButton {
                 text: screen.copy("Save")
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     turnBudgetDialog.tried = true
                     if (Fixtures.turnBudgetError(turnBudgetField.text) !== "")
@@ -2577,26 +2552,26 @@ Item {
         ]
     }
 
-    KetDialog {
+    FaifoDialog {
         id: disbandDialog
         title: screen.copy("Delete ") + (screen.team ? screen.team.name : "") + "?"
-        // KetDialog lays its body out; a column gives the text its width.
+        // FaifoDialog lays its body out; a column gives the text its width.
         Column {
             width: disbandDialog.availableWidth
             Label {
                 width: parent.width
                 text: screen.copy("The team, its tasks and their history are removed. Every conversation, worktree, branch and pull request stays.")
-                color: KetTheme.t.textSecondary
+                color: FaifoTheme.t.textSecondary
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
                 lineHeight: 1.4
             }
         }
         actions: [
-            KetButton { text: screen.copy("Cancel"); variant: KetTheme.ButtonVariant.Ghost; onClicked: disbandDialog.reject() },
-            KetButton {
+            FaifoButton { text: screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: disbandDialog.reject() },
+            FaifoButton {
                 text: screen.copy("Delete team")
-                variant: KetTheme.ButtonVariant.Danger
+                variant: FaifoTheme.ButtonVariant.Danger
                 onClicked: {
                     disbandDialog.accept()
                     screen.deleteTeam()

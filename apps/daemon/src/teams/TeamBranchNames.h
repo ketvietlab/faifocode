@@ -44,6 +44,10 @@ inline constexpr qsizetype maximumSlug = 40;
 [[nodiscard]] QString plannedWorktreeName(const QString& repositoryName, qint64 teamId,
                                           const Task& task);
 
+// The team leader's own branch, `team/<team>/leader`: a copy of the integration branch in a
+// checkout only the leader uses (team_git::prepareLeaderCheckout).
+[[nodiscard]] QString leaderBranch(qint64 teamId);
+
 // Whether two branch names cannot both be refs: the same name, or one is a folder of the other
 // (`feat` and `feat/x-t1`), which git refuses as a directory/file conflict.
 [[nodiscard]] bool refsClash(const QString& one, const QString& other);

@@ -4,6 +4,11 @@ if(APPLE)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME ketplus_macos_signing_cli_tests
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/packaging/test_signing_cli.py")
+    add_test(NAME ketplus_macos_update_build_policy_tests
+        COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/packaging/test_macos_update_build_policy.py")
+    set_tests_properties(ketplus_macos_update_build_policy_tests PROPERTIES
+        ENVIRONMENT "KETPLUS_TEST_CMAKE=${CMAKE_COMMAND}"
+        LABELS packaging)
 endif()
 
 if(APPLE AND KETPLUS_UPDATES_ENABLED)
@@ -17,6 +22,18 @@ function(ketplus_add_gui_test target)
     set_tests_properties(${target} PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;KETPLUS_DISABLE_DAEMON_AUTOSTART=1;KETPLUS_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-browser-tools.json;KETPLUS_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer-tools.json;KETPLUS_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer")
 endfunction()
+
+ketplus_add_gui_test(ketplus_qa_settings_isolation_tests
+    QaSettingsIsolationTest.cpp
+    "${PROJECT_SOURCE_DIR}/apps/desktop/src/app/QaSettingsIsolation.cpp")
+target_link_libraries(ketplus_qa_settings_isolation_tests PRIVATE Qt6::Test ketplus_app_updater)
+if(APPLE)
+    # Interpose the CFPreferences call made inside QtCore from a test-only dylib.
+    add_library(ketplus_qa_native_settings_probe SHARED QaNativeSettingsProbe.cpp)
+    target_link_libraries(ketplus_qa_native_settings_probe PRIVATE "-framework CoreFoundation")
+    ketplus_enable_warnings(ketplus_qa_native_settings_probe)
+    target_link_libraries(ketplus_qa_settings_isolation_tests PRIVATE ketplus_qa_native_settings_probe)
+endif()
 
 ketplus_add_gui_test(ketplus_codex_browser_tools_tests CodexBrowserToolsTest.cpp)
 target_link_libraries(ketplus_codex_browser_tools_tests PRIVATE Qt6::Test ketplus_browser_tools)
@@ -48,12 +65,20 @@ target_link_libraries(ketplus_atlas_workspace_tests PRIVATE
     ketplus_desktop_shell
 )
 
+ketplus_add_gui_test(ketplus_conversation_views_tests ConversationViewsTest.cpp)
+target_link_libraries(ketplus_conversation_views_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 ketplus_add_gui_test(ketplus_desktop_zoom_tests DesktopZoomTest.cpp)
 target_link_libraries(ketplus_desktop_zoom_tests PRIVATE Qt6::Test ketplus_desktop_shell)
+ketplus_add_gui_test(ketplus_window_chrome_tests WindowChromeTest.cpp)
+target_link_libraries(ketplus_window_chrome_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 ketplus_add_gui_test(ketplus_settings_storage_page_tests SettingsStoragePageTest.cpp)
 target_link_libraries(ketplus_settings_storage_page_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 ketplus_add_gui_test(ketplus_settings_teams_page_tests SettingsTeamsPageTest.cpp)
 target_link_libraries(ketplus_settings_teams_page_tests PRIVATE Qt6::Test ketplus_desktop_shell)
+ketplus_add_gui_test(ketplus_runner_settings_model_tests RunnerSettingsModelTest.cpp)
+target_link_libraries(ketplus_runner_settings_model_tests PRIVATE Qt6::Test ketplus_desktop_shell)
+ketplus_add_gui_test(ketplus_settings_runners_page_tests SettingsRunnersPageTest.cpp)
+target_link_libraries(ketplus_settings_runners_page_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 ketplus_add_gui_test(ketplus_settings_computer_page_tests SettingsComputerPageTest.cpp)
 target_link_libraries(ketplus_settings_computer_page_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 
@@ -66,6 +91,13 @@ target_link_libraries(ketplus_interface_font_tests PRIVATE
 
 ketplus_add_gui_test(ketplus_background_task_transport_tests AgentBackgroundTaskTransportTest.cpp)
 target_link_libraries(ketplus_background_task_transport_tests PRIVATE Qt6::Test ketplus_ai)
+
+if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    ketplus_add_gui_test(ketplus_managed_background_e2e_tests ManagedBackgroundEndToEndTest.cpp)
+    target_link_libraries(ketplus_managed_background_e2e_tests PRIVATE
+        Qt6::Test ketplus_ai ketplus_daemon_core)
+    add_dependencies(ketplus_managed_background_e2e_tests ketplus_job_executor)
+endif()
 
 ketplus_add_gui_test(ketplus_agent_tests
     AgentWorkspaceHistoryTest.cpp
@@ -89,7 +121,6 @@ ketplus_add_gui_test(ketplus_agent_tests
     AgentWorkspaceSessionTest.cpp
     AgentWorkspaceMissingWorktreeTest.cpp
     AgentConversationForkMenuTest.cpp
-    AgentReviewerPickerTest.cpp
     AgentTeamHeaderTest.cpp
     AgentWorkspaceViewTest.cpp
     AgentWorkspaceViewTest.h
@@ -159,6 +190,8 @@ target_link_libraries(ketplus_sidebar_scale_tests PRIVATE Qt6::Test ketplus_desk
 
 ketplus_add_gui_test(ketplus_team_dialogs_tests TeamDialogsTest.cpp)
 target_link_libraries(ketplus_team_dialogs_tests PRIVATE Qt6::Test ketplus_desktop_shell)
+ketplus_add_gui_test(ketplus_team_provider_dialog_tests TeamProviderDialogTest.cpp)
+target_link_libraries(ketplus_team_provider_dialog_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 ketplus_add_gui_test(ketplus_team_sidebar_window_tests TeamSidebarWindowTest.cpp)
 target_link_libraries(ketplus_team_sidebar_window_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 ketplus_add_gui_test(ketplus_copilot_presentation_tests CopilotPresentationTest.cpp)
@@ -172,6 +205,9 @@ target_link_libraries(ketplus_team_goal_form_tests PRIVATE Qt6::Test ketplus_des
 ketplus_add_gui_test(ketplus_team_commands_tests TeamCommandsTest.cpp)
 target_link_libraries(ketplus_team_page_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 target_link_libraries(ketplus_team_commands_tests PRIVATE Qt6::Test ketplus_desktop_shell)
+# T-6: the team page and the task dialog build only what a team change touched.
+ketplus_add_gui_test(ketplus_team_page_refresh_tests TeamPageRefreshTest.cpp)
+target_link_libraries(ketplus_team_page_refresh_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 # T-56: the team page in its team's language, checked against the Vietnamese catalog.
 ketplus_add_gui_test(ketplus_team_page_language_tests TeamPageLanguageTest.cpp)
 target_link_libraries(ketplus_team_page_language_tests PRIVATE Qt6::Test ketplus_desktop_shell)
@@ -201,7 +237,12 @@ target_link_libraries(ketplus_settings_integration_tests PRIVATE
 
 ketplus_add_gui_test(ketplus_editor_features_tests MainWindowEditorFeaturesTest.cpp)
 ketplus_add_gui_test(ketplus_transcript_file_opening_tests TranscriptFileOpeningTest.cpp)
-target_link_libraries(ketplus_transcript_file_opening_tests PRIVATE Qt6::Test ketplus_desktop_shell)
+target_link_libraries(ketplus_transcript_file_opening_tests PRIVATE
+    Qt6::Test ketplus_desktop_shell)
+target_compile_definitions(ketplus_transcript_file_opening_tests PRIVATE
+    KETPLUS_TEST_DAEMON="$<TARGET_FILE:ketplus_fixture_daemon>"
+    "$<$<TARGET_EXISTS:ketplus_script_launcher>:KETPLUS_SCRIPT_LAUNCHER=\"$<TARGET_FILE:ketplus_script_launcher>\">")
+add_dependencies(ketplus_transcript_file_opening_tests ketplus_fixture_daemon)
 target_link_libraries(ketplus_editor_features_tests PRIVATE
     Qt6::Test
     ketplus_desktop_shell
@@ -364,3 +405,4 @@ ketplus_add_gui_test(ketplus_activity_group_loader_tests ActivityGroupLoaderTest
 target_link_libraries(ketplus_activity_group_loader_tests PRIVATE Qt6::Test ketplus_ai)
 
 ketplus_tests_offscreen()
+ketplus_label_tests(desktop)

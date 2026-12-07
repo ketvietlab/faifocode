@@ -9,7 +9,7 @@ struct AgentCallError: Error {
 /// Forwards computer.v0 calls to the agent app, starting it through
 /// LaunchServices so that it is its own responsible process for TCC. The daemon
 /// supplies the conversation and its token in the server's environment; a local
-/// client outside KetPlus mints its own from the user-only host key instead.
+/// client outside FaifoCode mints its own from the user-only host key instead.
 final class AgentClient {
     private let paths = AgentPaths.standard()
     private let conversation: String
@@ -28,7 +28,7 @@ final class AgentClient {
         }
         // Anyone who can read host.key can already mint tokens; it is 0600 and owned by this user.
         guard let key = try? Data(contentsOf: paths.hostKey), !key.isEmpty else {
-            throw AgentCallError(code: "UNAUTHORIZED", message: "No host key at \(paths.hostKey.path). Open KetPlus once to create it.")
+            throw AgentCallError(code: "UNAUTHORIZED", message: "No host key at \(paths.hostKey.path). Open FaifoCode once to create it.")
         }
         conversation = local
         token = ConversationToken.mint(key: key, conversation: local)
@@ -73,7 +73,7 @@ final class AgentClient {
             }
             usleep(100_000)
         }
-        throw AgentCallError(code: "AGENT_UNAVAILABLE", message: "KetPlus Computer did not start within 10 seconds.")
+        throw AgentCallError(code: "AGENT_UNAVAILABLE", message: "FaifoComputer did not start within 10 seconds.")
     }
 
     private func launchAgent() throws {

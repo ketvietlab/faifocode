@@ -1,6 +1,7 @@
 #include "CodexBrowserTools.h"
 #include "BrowserToolLaunch.h"
 
+#include "ToolLocations.h"
 #include "ToolPackageRegistry.h"
 
 #include <QCryptographicHash>
@@ -325,9 +326,12 @@ Probes systemProbes() {
     probes.nodeCandidates = [] {
 #if defined(Q_OS_WIN)
         QStringList candidates;
-        const QString onPath = QStandardPaths::findExecutable(QStringLiteral("node"));
-        if (!onPath.isEmpty())
-            candidates.append(onPath);
+        // PATH, then the usual tool directories a GUI app started from the Start menu lacks.
+        const QString found = ketplus::tool_locations::findTool(QStringLiteral("node"));
+        // PATHEXT can resolve "node" to node.cmd or node.bat, which would start the MCP server
+        // through cmd.exe; only a real node.exe is a runtime.
+        if (found.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive))
+            candidates.append(found);
         // The Node installer, then nvm for Windows (a symlink to the active version).
         for (const char* variable : {"ProgramFiles", "ProgramFiles(x86)", "NVM_SYMLINK"}) {
             const QString base = qEnvironmentVariable(variable);
@@ -405,7 +409,7 @@ Prerequisites detectPrerequisites(const Settings& settings, const QString& searc
     result.browserAppPath = settings.browserAppPath.isEmpty() ? detectBrowserAppPath(searchStart)
                                                               : settings.browserAppPath;
     if (result.browserAppPath.isEmpty() || !QFileInfo::exists(mcpScript(result.browserAppPath))) {
-        result.reason = QStringLiteral("Browser app not found. Browser tools need a KetPlus "
+        result.reason = QStringLiteral("Browser app not found. Browser tools need a FaifoCode "
                                        "source checkout with apps/browser.");
         return result;
     }

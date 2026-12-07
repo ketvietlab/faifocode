@@ -1,7 +1,7 @@
 #include "app/SettingsWorkspacePage.h"
 
 #include "ComputerToolLaunch.h"
-#include "KetSelect.h"
+#include "FaifoSelect.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentConversationWidth.h"
 #include "app/SettingsBrowserPage.h"
@@ -54,7 +54,8 @@ SettingsWorkspacePage::SettingsWorkspacePage(SettingsDialog* dialog,
                                              QWidget* parent,
                                              SettingsClaudeCredentials::Requester credentials,
                                              SettingsStoragePage::Requester storageRequester,
-                                             SettingsTeamsPage::Requester teamsRequester)
+                                             SettingsTeamsPage::Requester teamsRequester,
+                                             runners::Requester runnersRequester)
     : SettingsWorkspace(dialog, QStringLiteral("⌘ ,"), InterfaceUiFont::settingsLabel(), parent) {
     addConversationWidth();
     account_ = new SettingsAccountPage({}, this);
@@ -64,11 +65,15 @@ SettingsWorkspacePage::SettingsWorkspacePage(SettingsDialog* dialog,
             &SettingsWorkspacePage::accountSignOutRequested);
     // Account has no settings of its own; Restore defaults does not apply to it.
     addSection(tr("Account & devices"), QStringLiteral("account-devices"), account_, false);
-    addLink(tr("Agent models"), QStringLiteral("agent-models"));
     // The daemon keeps the value and it applies as it is left; Restore defaults does not
     // apply to it.
     addSection(tr("Teams"), QStringLiteral("teams"),
                new SettingsTeamsPage(std::move(teamsRequester), this), false);
+    // Runners live in the account; nothing here is a local setting to restore.
+    runners_ = new SettingsRunnersPage(std::move(runnersRequester), this);
+    connect(runners_, &SettingsRunnersPage::accountRequested, this,
+            [this] { showSection(QStringLiteral("account-devices")); });
+    addSection(tr("Runners"), QStringLiteral("runners"), runners_, false);
     addSection(tr("Browser"), QStringLiteral("browser"),
                new SettingsBrowserPage({}, {}, browser_tools::systemProbes(), this));
     if (computer_tools::isSupportedOnThisPlatform()) {
@@ -108,10 +113,6 @@ QComboBox#computerWorkDisplay { color:%2; font-size:{{reading}}px; }
 QLabel#computerStatus, QLabel#browserToolsStatus { color:%3; font-size:{{body}}px; }
 QLabel#teamsTurnBudgetError { font-size:{{body}}px; }
 )QSS"));
-    connect(this, &SettingsWorkspace::linkActivated, this, [this](const QString& id) {
-        if (id == QStringLiteral("agent-models"))
-            emit agentModelsRequested();
-    });
 }
 
 // A select like the mock's, "Default · 760 px", between the interface and editor rows. It
@@ -119,7 +120,7 @@ QLabel#teamsTurnBudgetError { font-size:{{body}}px; }
 void SettingsWorkspacePage::addConversationWidth() {
     auto* widthState = new ConversationWidthState;
     dialog()->addPage(widthState);
-    auto* conversationWidth = new ket::Select(this);
+    auto* conversationWidth = new faifo::Select(this);
     for (const auto& choice : AgentConversationWidth::choices())
         conversationWidth->addItem(choice.pixels > 0
                                        ? tr("%1 · %2 px").arg(choice.label).arg(choice.pixels)

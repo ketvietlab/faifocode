@@ -1,9 +1,9 @@
 #include "teams/TeamDecisionView.h"
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoStyle.h"
 #include "TeamLanguage.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
@@ -84,12 +84,12 @@ class TeamDecisionViewTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
         const QString theme = qEnvironmentVariable("KETPLUS_TEAM_DECISION_THEME");
         if (theme == "light")
-            ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+            faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
         else if (theme == "dark")
-            ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
+            faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     }
     void allRoutesAreHistoricalAndHaveNoMutationControls_data() {
         QTest::addColumn<QString>("route");
@@ -108,7 +108,7 @@ class TeamDecisionViewTest final : public QObject {
         auto t = task();
         t.insert("routing_decision", decision(route));
         TeamDecisionView view(team(), t);
-        QCOMPARE(view.findChild<ket::Badge*>("teamDecisionRoute")->text(), name);
+        QCOMPARE(view.findChild<faifo::Badge*>("teamDecisionRoute")->text(), name);
         QVERIFY(label(view, "teamDecisionActor").contains("Leader Ada"));
         QVERIFY(label(view, "teamDecisionHistorical")
                     .contains("not a reviewer verdict or user approval"));
@@ -171,7 +171,7 @@ class TeamDecisionViewTest final : public QObject {
             TeamDecisionView::actorName(team(), QJsonObject{{"role", "leader"}, {"number", "42"}}),
             QStringLiteral("Leader #42"));
         QCOMPARE(TeamDecisionView::actorName(team(), QJsonObject{{"role", "daemon"}}),
-                 QStringLiteral("ketPlus"));
+                 QStringLiteral("FaifoCode"));
     }
     void queueWaitNeedsACompleteOrderedPairForTheCurrentRound() {
         auto t = task();
@@ -278,9 +278,9 @@ class TeamDecisionViewTest final : public QObject {
         TeamPage page(&teams, "7", {});
         page.resize(850, 650);
         page.show();
-        QTRY_VERIFY(page.findChild<ket::Button*>("teamDecisionTaskOpen"));
+        QTRY_VERIFY(page.findChild<faifo::Button*>("teamDecisionTaskOpen"));
         QVERIFY(label(page, "teamDecisionTrailHistorical").contains("Historical records"));
-        QTest::mouseClick(page.findChild<ket::Button*>("teamDecisionTaskOpen"), Qt::LeftButton);
+        QTest::mouseClick(page.findChild<faifo::Button*>("teamDecisionTaskOpen"), Qt::LeftButton);
         QTRY_VERIFY(page.findChild<TeamTaskDialog*>());
         auto changedTask = task();
         auto d = decision("developer_leader");
@@ -433,7 +433,7 @@ class TeamDecisionViewTest final : public QObject {
         QVERIFY2(historical->contentsRect().height() >=
                      historical->heightForWidth(historical->contentsRect().width()),
                  "The historical-record warning is clipped by its content margins");
-        auto* open = page.findChild<ket::Button*>("teamDecisionTaskOpen");
+        auto* open = page.findChild<faifo::Button*>("teamDecisionTaskOpen");
         QTRY_VERIFY(open && open->isVisible());
         open->setFocus();
         QTRY_VERIFY(open->hasFocus());
@@ -451,7 +451,8 @@ class TeamDecisionViewTest final : public QObject {
         const QString heading = label(*body, "teamDecisionTrailHeading");
         QVERIFY(!heading.isEmpty());
         QCOMPARE(heading, QStringLiteral("Decision and review"));
-        QCOMPARE(body->findChild<ket::Badge*>("teamTaskState")->text(), QStringLiteral("Blocked"));
+        QCOMPARE(body->findChild<faifo::Badge*>("teamTaskState")->text(),
+                 QStringLiteral("Blocked"));
         QVERIFY(label(*body, "teamDecisionActor").contains(contentName));
         QCOMPARE(label(page, "teamPageName"), contentName);
         for (auto* text : trail->findChildren<QLabel*>())
@@ -463,7 +464,7 @@ class TeamDecisionViewTest final : public QObject {
             QVERIFY2(readOnlyRequest(call), qPrintable(calls.join(QStringLiteral(", "))));
     }
     void liveThemeAndZoomKeepPageAndTaskTrailAccessible() {
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         const auto oldMode = appearance.mode();
         const auto oldZoom = appearance.zoom();
         const auto restore = qScopeGuard([&] {
@@ -487,8 +488,8 @@ class TeamDecisionViewTest final : public QObject {
         page.show();
         auto* dialog = page.openTask("T-1");
         QVERIFY(dialog);
-        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark,
-                                ket::Appearance::Mode::System}) {
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
+                                faifo::Appearance::Mode::System}) {
             appearance.setMode(mode);
             for (const qreal zoom : {0.9, 1.0, 1.1, 1.25}) {
                 appearance.setZoom(zoom);
@@ -500,7 +501,7 @@ class TeamDecisionViewTest final : public QObject {
                 for (auto* text : trail->findChildren<QLabel*>())
                     QVERIFY2(text->geometry().right() < trail->width(),
                              qPrintable(text->objectName()));
-                QVERIFY(page.findChild<ket::Button*>("teamDecisionTaskOpen"));
+                QVERIFY(page.findChild<faifo::Button*>("teamDecisionTaskOpen"));
             }
         }
     }

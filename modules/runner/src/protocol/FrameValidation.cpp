@@ -72,11 +72,9 @@ bool isEnvName(const QString& name) {
     return pattern.match(name).hasMatch();
 }
 
-// `[a-z0-9_]`, at most 64 characters; `allowEmpty` for `job.result.reason`.
+// A reason code; `allowEmpty` for `job.result.reason`.
 bool isCode(const QString& code, const bool allowEmpty = false) {
-    static const QRegularExpression pattern(QStringLiteral("^[a-z0-9_]*$"));
-    return (allowEmpty || !code.isEmpty()) && code.size() <= limits::maxCodeChars &&
-           pattern.match(code).hasMatch();
+    return (allowEmpty && code.isEmpty()) || rules::isReasonCode(code);
 }
 
 // Text that survives the conversion to bytes unchanged: no NUL and no unpaired surrogate.
@@ -415,9 +413,23 @@ bool rules::isToken(const QString& text, const qsizetype maxChars) {
     return true;
 }
 
+bool rules::isReasonCode(const QString& text) {
+    static const QRegularExpression pattern(QStringLiteral("^[a-z][a-z0-9_]{0,63}$"));
+    static_assert(limits::maxCodeChars == 64);
+    return pattern.match(text).hasMatch();
+}
+
 bool rules::isJobId(const QString& text) { return isToken(text, limits::maxIdChars); }
 
 bool rules::isAttempt(const qint64 value) { return value >= 1 && value <= limits::maxAttempt; }
+
+bool rules::isKey(const QString& text) { return protocol::isKey(text); }
+
+bool rules::isObjectId(const QString& text) { return protocol::isObjectId(text); }
+
+bool rules::isLowerHex(const QString& text, const qsizetype length) {
+    return protocol::isLowerHex(text, length);
+}
 
 QLatin1StringView frameType(const Frame& frame) {
     return std::visit([](const auto& f) { return std::decay_t<decltype(f)>::type; }, frame);

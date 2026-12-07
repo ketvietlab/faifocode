@@ -317,11 +317,21 @@ void RunnerSessionStopTest::relayCancelWithoutChannel() {
     other.session->leaseLost(QStringLiteral("job_cancelled"), QStringLiteral("owner_stopped"));
     other.session->commandFinished(killed);
     QCOMPARE(other.sentOf<JobResult>().first().reason, QStringLiteral("owner_stopped"));
-    Host odd;
-    odd.launch(makeSpec());
-    odd.session->leaseLost(QStringLiteral("job_cancelled"), QStringLiteral("Not A Code"));
-    odd.session->commandFinished(killed);
-    QCOMPARE(odd.sentOf<JobResult>().first().reason, QStringLiteral("cancelled"));
+    const QString longest(64, u'o');
+    Host kept;
+    kept.launch(makeSpec());
+    kept.session->leaseLost(QStringLiteral("job_cancelled"), longest);
+    kept.session->commandFinished(killed);
+    QCOMPARE(kept.sentOf<JobResult>().first().reason, longest);
+    for (const QString& reason :
+         {QStringLiteral("Not A Code"), QStringLiteral("0owner"), QStringLiteral("_owner"),
+          QStringLiteral("owner-stopped"), QString(65, u'o')}) {
+        Host odd;
+        odd.launch(makeSpec());
+        odd.session->leaseLost(QStringLiteral("job_cancelled"), reason);
+        odd.session->commandFinished(killed);
+        QCOMPARE(odd.sentOf<JobResult>().first().reason, QStringLiteral("cancelled"));
+    }
 }
 
 void RunnerSessionStopTest::leaseLostWhileHoldingTheResult() {
@@ -361,6 +371,42 @@ void RunnerSessionStopTest::finishReasons() {
         {QStringLiteral("exited"), given(exitCode), given(signal), {}, "verified"});
     host.deliver(JobResultAck{7, QStringLiteral("job-1")});
     QCOMPARE(host.lease.calls, (QStringList{"start", finish}));
+}
+
+void RunnerSessionStopTest::withdrawOnlyBeforeTheSpec() {
+    { // Assigned and connected: the connection closes, nothing reaches the lease.
+        Host host;
+        host.connect();
+        QVERIFY(host.session->withdraw());
+        QCOMPARE(host.channel.closes, QStringList{"draining"});
+        QVERIFY(host.lease.calls.isEmpty());
+        QCOMPARE(host.session->phase(), Phase::Idle);
+        QVERIFY(host.clock.deadlines.isEmpty());
+        QVERIFY(host.session->assign(assignment(QStringLiteral("job-2")))); // ready for the next
+    }
+    { // Assigned, no connection yet.
+        Host host;
+        QVERIFY(host.session->assign(assignment()));
+        QVERIFY(host.session->withdraw());
+        QVERIFY(host.channel.closes.isEmpty());
+        QCOMPARE(host.session->phase(), Phase::Idle);
+    }
+    { // Once the spec came, the job stays.
+        Host host;
+        host.connect();
+        host.deliver(makeSpec());
+        QVERIFY(!host.session->withdraw());
+        QCOMPARE(host.session->phase(), Phase::Starting);
+        host.session->leaseStarted(startedAt);
+        host.session->snapshotReady(QStringLiteral("/work/ws"), {});
+        QVERIFY(!host.session->withdraw());
+        QCOMPARE(host.command.launches.size(), 1);
+        QCOMPARE(host.lease.calls, QStringList{"start"});
+    }
+    { // Idle: nothing to withdraw.
+        Host host;
+        QVERIFY(!host.session->withdraw());
+    }
 }
 
 } // namespace runner_session_test

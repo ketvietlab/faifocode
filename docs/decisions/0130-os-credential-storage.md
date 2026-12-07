@@ -12,16 +12,33 @@ the existing promise: long-lived credentials belong in an OS credential store.
 remote client. Each service namespace has one versioned secret record containing
 its accounts. An `update` or `removeIf` replaces that record atomically; unchanged
 transactions do not write. A per-service process lock serializes migration and
-read/modify/write operations by cooperating clients. The empty owner-only lock file
-is not a credential store; its kernel lock is released on close or process exit,
-including when migration cleanup fails. Do not unlink it while writers are running.
+read/modify/write operations by cooperating clients. The owner-only lock file holds
+only a random 16-byte commit generation and is not a credential store; its kernel
+lock is released on close or process exit, including when migration cleanup fails.
+Do not unlink it while writers are running.
 `CredentialStore::batch` provides an operation-scoped view under that same lock.
 After any required migration, it decodes one fresh record and commits staged
 changes at most once. Read-only batches do not write. The view must not escape its
 synchronous callback, dispatch events, call external callbacks or perform network
 requests. Aborting a callback discards its staged changes. Failed commits do not
 publish envelopes or retain metadata encrypted with uncommitted keys. There is no
-process-wide snapshot or TTL: each subsequent operation reads the store again.
+TTL. Each store keeps the last record it read or committed in memory, and every
+operation still takes the lock and compares the lock file's generation with the
+one cached. A commit advances the generation before it writes the OS record, so a
+write by another store or process, or a write that failed partway, makes the next
+operation read the OS record again. Decrypting the whole record for each read put a
+keychain round trip on every event a daemon uploaded. Before it uses a cached
+record, the store asks the backend whether the OS store is accessible without
+decrypting anything (the keychain's lock state, the Secret Service collection's
+`Locked` property), so a locked store still refuses a running process.
+Key material is also held above the store: a `CloudCrypto` keeps the private and session
+keys it has read or created in memory, because sealing a backlog read the whole record twice
+per event on the daemon's only thread until clients timed out. Within one enrollment and
+workspace a key never changes under its account, so this cache only skips reads. The daemon
+client clears it whenever keys can be removed or replaced: sign-in, sign-out, enrollment,
+workspace adoption, transport or device revocation, and pruning of deleted conversations.
+The keys stay in the process's memory for longer than one operation; they were already
+readable by that process.
 A cooperating writer that encounters the held lock receives a retryable error;
 a successful later operation sees its committed changes.
 
@@ -103,10 +120,10 @@ according to the user's backup policy. No automatic backup export is added.
 ## Enrollment transaction and restore errors
 
 The enrollment caller uses one `CredentialStore::update` for the empty device-pin set,
-relay and identity fields, account labels, key version and workspace content-key transition.
+hosted service and identity fields, account labels, key version and workspace content-key transition.
 The complete enrollment is one commit unit, including recovery after an interrupted or failed
 write. The workspace transition helper mutates the transaction's account map without nested
-store operations. When crossing relays, removal of upload cursors belongs to this transaction too.
+store operations. When crossing services, removal of upload cursors belongs to this transaction too.
 
 Daemon restore checks read errors before applying legacy migration, then verifies that the
 relevant accounts still match inside the migration transaction. Failure preserves the stored

@@ -36,7 +36,7 @@ K.bgTasks = () => {
     if (state === "failed") Object.assign(shell, { status: "failed", result: "Exit 2", elapsed: "52s" });
     if (state === "stopped") Object.assign(shell, { status: "stopped", result: "Stopped by you", elapsed: "3m 30s" });
     if (state === "orphaned")
-        Object.assign(shell, { status: "stopped", result: "KetPlus restarted while it ran", elapsed: "3m 12s" });
+        Object.assign(shell, { status: "stopped", result: "FaifoCode restarted while it ran", elapsed: "3m 12s" });
     if (state === "agent") return [agent];
     return [shell, agent];
 };

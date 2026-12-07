@@ -1,8 +1,10 @@
 #include "AgentWorkspaceViewTest.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 
 #include <QAccessible>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -26,10 +28,10 @@ QVariantMap leaderRole() {
 
 } // namespace
 
-// ADR 0114 (#467): a member's header shows its role, locked, and has no Reviewer choice;
-// leaving the team restores the choice with the setting it had. ADR 0117: the header draws
-// no user tag, even when a row still carries one, and offers no way to add or manage tags.
-void AgentWorkspaceViewTest::teamMemberHeaderShowsItsRoleInsteadOfReviewer() {
+// ADR 0117: the header draws no user tag, even when a row still carries one, offers no way to
+// add or manage tags, and leaves the role to the sidebar. A leader's worktree scope is locked
+// to the team's integration branch (ADR 0114).
+void AgentWorkspaceViewTest::teamMemberHeaderHasNoRole() {
     ketplus::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
@@ -40,42 +42,110 @@ void AgentWorkspaceViewTest::teamMemberHeaderShowsItsRoleInsteadOfReviewer() {
     auto* root = view.quickView()->rootObject();
     view.setConversations(
         {conversation("s-lead", {QVariantMap{{"label", "Leader"}, {"color", "#3377cc"}}})});
-    view.acceptReviewerState(
-        {{"available", true}, {"reviewer", QVariantMap{{"number", "1093"}, {"title", "Parser"}}}});
-    QQuickItem* reviewer = nullptr;
-    QTRY_VERIFY((reviewer = findVisualItem(root, "headerReviewerButton")));
-    QTRY_VERIFY(reviewer->isVisible());
-    QQuickItem* role = findVisualItem(root, "conversationRoleTag");
-    QVERIFY(role && !role->isVisible());
+    QTRY_VERIFY(findVisualItem(root, "conversationTitle"));
 
     view.setTeamRoles({{"s-lead", leaderRole()}});
-    QTRY_VERIFY(!reviewer->isVisible());
-    QTRY_VERIFY(role->isVisible());
-    QVERIFY(role->property("locked").toBool());
-    QVERIFY(!role->property("filterable").toBool());
-    QCOMPARE(role->property("text").toString(), QStringLiteral("Leader"));
-    QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(role);
-    QVERIFY(accessible);
-    QCOMPARE(accessible->text(QAccessible::Description),
-             QStringLiteral("Leader of Shop. Opens the team."));
-    // No user tag, Add tag, tag menu or Manage tags… remains.
-    for (const char* name : {"conversationTag_Leader", "headerAddTagButton"})
+    // The role shows in the sidebar only. No user tag, Add tag, tag menu or Manage tags… remains.
+    for (const char* name : {"conversationRoleTag", "conversationTag_Leader", "headerAddTagButton"})
         QVERIFY2(!findVisualItem(root, name), name);
-    for (const char* name : {"conversationTagMenu", "manageTagsDialog"})
+    for (const char* name : {"conversationTagMenu", "manageTagsDialog", "roleTagToolTip"})
         QVERIFY2(!root->findChild<QObject*>(name), name);
-    QSignalSpy opened(&view, &ketplus::AgentWorkspaceView::teamRequested);
-    auto* area = role->findChild<QQuickItem*>("conversationRoleTagArea");
-    QVERIFY(area);
-    QTest::mouseClick(view.quickView(), Qt::LeftButton, {},
-                      area->mapToScene(QPointF(area->width() / 2, area->height() / 2)).toPoint());
-    QTRY_COMPARE(opened.size(), 1);
-    QCOMPARE(opened.first().first().toString(), QStringLiteral("7"));
-    // A click opens the team and changes nothing else: the role stays as the team set it.
-    QCOMPARE(role->property("text").toString(), QStringLiteral("Leader"));
 
-    // Leaving the team: the role goes, the Reviewer choice returns with its reviewer.
     view.setTeamRoles({});
-    QTRY_VERIFY(reviewer->isVisible());
-    QVERIFY(reviewer->property("text").toString().contains("@agent/1093"));
-    QTRY_VERIFY(!role->isVisible());
+    auto* scope = findVisualItem(root, "workspaceScopeChip");
+    auto* label = findVisualItem(root, "workspaceScopeLabel");
+    QVERIFY(scope && label);
+    view.setExecutionBranch("main");
+    QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));
+    QSignalSpy choose(&view, &ketplus::AgentWorkspaceView::executionWorktreeRequested);
+    const auto clickScope = [&] {
+        QTest::mouseClick(
+            view.quickView(), Qt::LeftButton, {},
+            scope->mapToScene(QPointF(scope->width() / 2, scope->height() / 2)).toPoint());
+    };
+    auto leader = leaderRole();
+    leader.insert("integration_branch", "release/cart");
+    view.setTeamRoles({{"s-lead", leader}});
+    view.setExecutionBranch("topic");
+    QTRY_COMPARE(label->property("text").toString(), QStringLiteral("topic"));
+    auto* scopeAccess = QAccessible::queryAccessibleInterface(scope);
+    QVERIFY(scopeAccess);
+    QCOMPARE(scopeAccess->role(), QAccessible::StaticText);
+    QVERIFY(scopeAccess->text(QAccessible::Description).contains("release/cart"));
+    QVERIFY(scopeAccess->text(QAccessible::Description).contains("Current checkout: topic"));
+    clickScope();
+    QCOMPARE(choose.size(), 0);
+    view.setExecutionBranch("release/cart");
+    QTRY_COMPARE(label->property("text").toString(), QStringLiteral("release/cart"));
+    // A daemon that gives the leader its own copy of the integration branch names it.
+    leader.insert("leader_branch", "team/7/leader");
+    view.setTeamRoles({{"s-lead", leader}});
+    view.setExecutionBranch("team/7/leader");
+    QTRY_COMPARE(label->property("text").toString(), QStringLiteral("team/7/leader"));
+    QTRY_VERIFY(scopeAccess->text(QAccessible::Description)
+                    .contains("works on team/7/leader, its own copy of release/cart"));
+    QVERIFY(!scopeAccess->text(QAccessible::Description).contains("Current checkout"));
+    view.setExecutionBranch("topic");
+    QTRY_VERIFY(scopeAccess->text(QAccessible::Description).contains("Current checkout: topic"));
+    clickScope();
+    QCOMPARE(choose.size(), 0);
+    view.setTeamRoles({});
+    view.setExecutionBranch("main");
+    QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));
+    clickScope();
+    QCOMPARE(choose.size(), 1);
+}
+
+void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly_data() {
+    QTest::addColumn<qreal>("zoom");
+    QTest::newRow("medium") << qreal(1);
+    QTest::newRow("largest") << qreal(1.5);
+}
+
+// The header shows the title and the worktree's branch: the sidebar shows the @agent number,
+// and teams review instead of a per-conversation Reviewer. The branch chip is as wide as a
+// short name and at most 200 points, and the title elides before the chip narrows.
+void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly() {
+    QFETCH(qreal, zoom);
+    auto& appearance = faifo::Appearance::instance();
+    const qreal previousZoom = appearance.zoom();
+    appearance.setZoom(zoom);
+    const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });
+    ketplus::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.setActivePath(QDir::tempPath());
+    view.setProductSidebarVisible(false);
+    view.setConversations({conversation("s-1")});
+    view.setSessionState("Fix the product template page in the admin for every storefront", "Ready",
+                         false);
+    view.setExecutionBranch("main");
+    view.resize(1400, 700);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    QQuickItem* chip = nullptr;
+    QTRY_VERIFY((chip = findVisualItem(root, "workspaceScopeChip")) && chip->isVisible());
+    auto* label = findVisualItem(root, "workspaceScopeLabel");
+    auto* title = findVisualItem(root, "conversationTitle");
+    QVERIFY(label && title);
+    for (const char* name : {"conversationNumber", "headerReviewerButton"})
+        QVERIFY2(!findVisualItem(root, name), name);
+    QVERIFY(!root->findChild<QObject*>("reviewerMenu"));
+
+    const qreal cap = 200 * zoom;
+    // A short branch: the chip fits its name, nothing elides.
+    QTRY_VERIFY(qAbs(label->width() - label->implicitWidth()) < 1);
+    QVERIFY(chip->width() < cap);
+    // A long one: the chip stops at 200 points and the name elides in the middle.
+    view.setExecutionBranch("feat/customer-care-routine-workflow-for-every-storefront");
+    QTRY_VERIFY(qAbs(chip->width() - cap) <= 1);
+    QVERIFY(label->width() < label->implicitWidth());
+    QVERIFY(label->x() + label->width() <= chip->width());
+    // Narrower: the title elides and the chip keeps its width.
+    view.resize(900, 700);
+    QTRY_VERIFY(title->width() < title->implicitWidth());
+    QVERIFY(qAbs(chip->width() - cap) <= 1);
+    QVERIFY(title->mapToItem(root, QPointF(title->width(), 0)).x() <=
+            chip->mapToItem(root, QPointF()).x());
 }

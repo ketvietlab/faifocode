@@ -1,3 +1,11 @@
+# The runner's retry delay, shared by its Relay calls and its Relay socket.
+add_library(ketplus_runner_backoff STATIC src/run/Backoff.cpp src/run/Backoff.h)
+target_link_libraries(ketplus_runner_backoff PUBLIC Qt6::Core)
+target_include_directories(ketplus_runner_backoff PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
+)
+ketplus_enable_warnings(ketplus_runner_backoff)
+
 # ketplus-runner: the process on a build node. Identity, registration, pairing, access tokens
 # and heartbeat; its keys live in its own state directory, never in an OS credential store.
 add_library(ketplus_runner_app STATIC
@@ -6,7 +14,6 @@ add_library(ketplus_runner_app STATIC
     src/RunnerRules.cpp
     src/RunnerRules.h
     src/SystemEnvironment.cpp
-    src/commands/Cli.cpp
     src/commands/CommandSupport.cpp
     src/commands/CommandSupport.h
     src/commands/Commands.h
@@ -19,20 +26,24 @@ add_library(ketplus_runner_app STATIC
     src/flow/PendingPins.h
     src/relay/RelayClient.cpp
     src/relay/RelayClient.h
+    src/relay/RelayLeaseCalls.cpp
+    src/relay/RelayLeaseCalls.h
     src/run/AccessTokens.cpp
     src/run/AccessTokens.h
-    src/run/Backoff.cpp
-    src/run/Backoff.h
-    src/run/RunLoop.cpp
-    src/run/RunLoop.h
+    src/state/AcceptedJobsFile.cpp
+    src/state/AcceptedJobsFile.h
+    src/state/JobJournalFile.cpp
+    src/state/JobJournalFile.h
+    src/state/PinTrust.cpp
+    src/state/PinTrust.h
     src/state/RunnerState.cpp
     src/state/RunnerState.h
     src/state/StateDirectory.cpp
     src/state/StateDirectory.h
 )
 target_link_libraries(ketplus_runner_app
-    PUBLIC Qt6::Core Qt6::Network ketplus_runner_pairing ketplus_runner_protocol
-    ketplus_control_crypto_primitives
+    PUBLIC Qt6::Core Qt6::Network ketplus_runner_backoff ketplus_runner_pairing
+    ketplus_runner_protocol ketplus_runner_delivery ketplus_control_crypto_primitives
     PRIVATE ketplus_product_version OpenSSL::Crypto)
 target_include_directories(ketplus_runner_app PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -63,8 +74,148 @@ target_include_directories(ketplus_runner_session PUBLIC
 )
 ketplus_enable_warnings(ketplus_runner_session)
 
+# The session's SnapshotReceiver over the state directory: partial packs, mirrors and
+# workspaces, with disk and Git work on one worker thread.
+add_library(ketplus_runner_snapshot_receiver STATIC
+    src/snapshot/ReceiverChunks.cpp
+    src/snapshot/ReceiverOffer.cpp
+    src/snapshot/ReceiverStore.cpp
+    src/snapshot/ReceiverStore.h
+    src/snapshot/ReceiverWork.cpp
+    src/snapshot/ReceiverWork.h
+    src/snapshot/SnapshotStoreReceiver.h
+)
+target_link_libraries(ketplus_runner_snapshot_receiver
+    PUBLIC Qt6::Core ketplus_runner_app ketplus_runner_session ketplus_runner_snapshot
+    ketplus_runner_protocol)
+ketplus_enable_warnings(ketplus_runner_snapshot_receiver)
+
+# The runner's Relay socket and its peer connection to a desktop: pure logic over the
+# interfaces in PeerPorts.h, plus the Qt and WebRTC adapters.
+add_library(ketplus_runner_peer STATIC
+    src/peer/PeerChannels.cpp
+    src/peer/PeerChannels.h
+    src/peer/PeerConnector.cpp
+    src/peer/PeerConnector.h
+    src/peer/PeerLog.cpp
+    src/peer/PeerLog.h
+    src/peer/PeerPorts.h
+    src/peer/PeerSignals.cpp
+    src/peer/PeerSignals.h
+    src/peer/QtPeerClock.cpp
+    src/peer/QtPeerClock.h
+    src/peer/QtRelaySocket.cpp
+    src/peer/QtRelaySocket.h
+    src/peer/RelayLink.cpp
+    src/peer/RelayLink.h
+    src/peer/RelayWakeups.cpp
+    src/peer/RelayWakeups.h
+    src/peer/WebRtcTransport.cpp
+    src/peer/WebRtcTransport.h
+)
+target_link_libraries(ketplus_runner_peer
+    PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets ketplus_runner_backoff ketplus_runner_pairing
+    ketplus_runner_session ketplus_peer_link
+    PRIVATE ketplus_control_crypto_primitives)
+target_include_directories(ketplus_runner_peer PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
+)
+ketplus_enable_warnings(ketplus_runner_peer)
+
+# Job delivery: acquire, lease, renewal and journal, as a state machine over interfaces like
+# the session.
+add_library(ketplus_runner_delivery STATIC
+    src/delivery/DeliveryAcquire.cpp
+    src/delivery/DeliveryLease.cpp
+    src/delivery/DeliveryPorts.h
+    src/delivery/DeliveryRecords.cpp
+    src/delivery/DeliveryRecords.h
+    src/delivery/JobDelivery.h
+    src/delivery/GuardedAcceptedJobs.h
+    src/delivery/JobSessionLink.cpp
+    src/delivery/JobSessionLink.h
+)
+target_link_libraries(ketplus_runner_delivery
+    PUBLIC Qt6::Core ketplus_runner_backoff ketplus_runner_session)
+target_include_directories(ketplus_runner_delivery PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
+)
+ketplus_enable_warnings(ketplus_runner_delivery)
+
+# Running a job's command under the job executor: launch plan, output, end, readiness and the
+# cleanup of what a restart left, over interfaces; the executor's own client is the adapter below.
+add_library(ketplus_runner_exec STATIC
+    src/exec/ExecLog.cpp
+    src/exec/ExecLog.h
+    src/exec/ExecPorts.h
+    src/exec/ExecutionPlan.cpp
+    src/exec/ExecutionPlan.h
+    src/exec/ExecutorCommandRunner.cpp
+    src/exec/ExecutorCommandRunner.h
+    src/exec/ExecutorDirectories.cpp
+    src/exec/ExecutorDirectories.h
+    src/exec/ExecutorReadiness.cpp
+    src/exec/JobTmpDirectories.cpp
+    src/exec/JobTmpDirectories.h
+    src/exec/LinuxPolicy.cpp
+    src/exec/LinuxPolicy.h
+    src/exec/Readiness.h
+)
+target_link_libraries(ketplus_runner_exec PUBLIC Qt6::Core ketplus_runner_session)
+target_include_directories(ketplus_runner_exec PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
+)
+ketplus_enable_warnings(ketplus_runner_exec)
+
+if(TARGET ketplus_job_client)
+    add_library(ketplus_runner_exec_native STATIC
+        src/exec/NativeExecutor.cpp
+        src/exec/NativeExecutor.h
+    )
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_sources(ketplus_runner_exec_native PRIVATE
+            src/exec/LinuxSystemHost.cpp
+            src/exec/LinuxSystemHost.h
+        )
+    endif()
+    target_link_libraries(ketplus_runner_exec_native PUBLIC ketplus_runner_exec
+        PRIVATE ketplus_job_client)
+    ketplus_enable_warnings(ketplus_runner_exec_native)
+endif()
+
+# `run`: the pieces wired into one event loop, and the command line that starts it.
+add_library(ketplus_runner_run STATIC
+    src/commands/Cli.cpp
+    src/run/ClientRelayPort.cpp
+    src/run/ClientRelayPort.h
+    src/run/ExecutorCommandHost.cpp
+    src/run/ExecutorCommandHost.h
+    src/run/RelayQueue.cpp
+    src/run/RelayQueue.h
+    src/run/RunClocks.cpp
+    src/run/RunClocks.h
+    src/run/RunIdentity.cpp
+    src/run/RunIdentity.h
+    src/run/RunJobs.cpp
+    src/run/RunJobs.h
+    src/run/RunPorts.h
+    src/run/RunnerAssembly.cpp
+    src/run/RunnerAssembly.h
+    src/run/RunnerLoop.cpp
+    src/run/RunnerLoop.h
+    src/run/RunnerLoopEvents.cpp
+    src/run/WorkDirectory.cpp
+    src/run/WorkDirectory.h
+)
+target_link_libraries(ketplus_runner_run
+    PUBLIC Qt6::Core ketplus_runner_app ketplus_runner_delivery ketplus_runner_exec
+    ketplus_runner_exec_native ketplus_runner_peer ketplus_runner_session
+    ketplus_runner_snapshot_receiver
+    PRIVATE ketplus_runner_pairing)
+ketplus_enable_warnings(ketplus_runner_run)
+
 add_executable(ketplus-runner src/main.cpp)
-target_link_libraries(ketplus-runner PRIVATE ketplus_runner_app ketplus_runner_session)
+target_link_libraries(ketplus-runner PRIVATE ketplus_runner_run)
 ketplus_enable_warnings(ketplus-runner)
 
 # Runners are Linux nodes; the macOS build exists for tests only and ships no runner.

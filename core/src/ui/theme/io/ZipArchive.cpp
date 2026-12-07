@@ -6,7 +6,7 @@
 #include <QSet>
 #include <miniz.h>
 
-namespace ket::theme::io {
+namespace faifo::theme::io {
 namespace {
 bool fail(Error* error, const QString& message, const QString& source = {}) {
     if (error)
@@ -138,4 +138,4 @@ bool ZipArchive::read(const QString& path, QByteArray* data, Error* error) const
     *data = std::move(result);
     return true;
 }
-} // namespace ket::theme::io
+} // namespace faifo::theme::io

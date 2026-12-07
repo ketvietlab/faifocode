@@ -386,10 +386,11 @@ void LinuxSshMachines::remove(const QString& machineId) {
     const bool removed = machine->removeMachine(&error);
     drop(key);
     if (!removed)
-        emit notice(tr("%1 was removed, but ketPlus could not finish: %2").arg(name, error), true);
+        emit notice(tr("%1 was removed, but FaifoCode could not finish: %2").arg(name, error),
+                    true);
     else
         emit notice(
-            tr("%1 was removed. Its accepted host key was removed from ketPlus too.").arg(name),
+            tr("%1 was removed. Its accepted host key was removed from FaifoCode too.").arg(name),
             false);
 }
 
@@ -403,7 +404,7 @@ void LinuxSshMachines::forgetHostKey(const QString& machineId) {
     QString error;
     if (!machine->forgetAcceptedHostKeys(&error)) {
         emit notice(error.isEmpty()
-                        ? tr("The old key of %1 is in your own known_hosts, which ketPlus does "
+                        ? tr("The old key of %1 is in your own known_hosts, which FaifoCode does "
                              "not change. Check the new key on the machine, then remove the old "
                              "entry and connect again:\nssh-keygen -R %2")
                               .arg(machine->target().alias,

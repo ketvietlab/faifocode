@@ -56,13 +56,20 @@ class SnapshotReceiver {
     virtual ~SnapshotReceiver() = default;
     // The `snapshots` of `hello`: workspaceKey -> snapshotId held for this desktop.
     [[nodiscard]] virtual QMap<QString, QString> heldSnapshots(const QString& machineId) const = 0;
-    virtual void begin(const protocol::JobSpec& spec, Send send) = 0;
+    // `machineId` is the requesting desktop's.
+    virtual void begin(const protocol::JobSpec& spec, const QString& machineId, Send send) = 0;
     // `snapshot.offer` and `snapshot.chunk` of the current job.
     virtual void receive(const protocol::Frame& frame) = 0;
+    // A whole `bulk` transfer: the payload of the `snapshot.chunk` naming `transferId`, which
+    // may arrive before or after it.
+    virtual void receivePayload(const QString& transferId, const QByteArray& payload) = 0;
     virtual void cancel() = 0;
 };
 
 struct LaunchRequest {
+    QString jobId;
+    qint64 attempt = 0;
+    qint64 timeoutMs = 0; // the job's own; the session ends the job at it
     protocol::Invocation invocation;
     QString workspace;
     QString cwd;
@@ -74,12 +81,12 @@ struct CommandExit {
     QString state = QStringLiteral("exited"); // "exited", or "failed" when it never ran
     std::optional<qint64> exitCode;
     std::optional<qint64> signal;
-    QString reason;        // [a-z0-9_]{0,64}, for "failed"
+    QString reason;        // a reason code, for "failed"
     QString cleanupStatus; // "verified" or "unverified"
 };
 
-// Runs the job's command. Answers: JobSession::commandOutput and commandFinished (also after
-// kill(), and when launch() fails).
+// Runs the job's command. Answers: JobSession::commandOutput, commandOutputLost and
+// commandFinished (also after kill(), and when launch() fails).
 class CommandRunner {
   public:
     virtual ~CommandRunner() = default;
@@ -108,11 +115,12 @@ class SessionClock {
 };
 
 // Every (jobId, attempt) whose spec this runner took. A durable store replaces the in-memory one.
+// add() is false when the record could not be kept; the spec is then refused.
 class AcceptedJobs {
   public:
     virtual ~AcceptedJobs() = default;
     [[nodiscard]] virtual bool contains(const QString& jobId, qint64 attempt) const = 0;
-    virtual void add(const QString& jobId, qint64 attempt) = 0;
+    [[nodiscard]] virtual bool add(const QString& jobId, qint64 attempt) = 0;
 };
 
 class MemoryAcceptedJobs final : public AcceptedJobs {
@@ -120,8 +128,9 @@ class MemoryAcceptedJobs final : public AcceptedJobs {
     [[nodiscard]] bool contains(const QString& jobId, const qint64 attempt) const override {
         return m_jobs.contains({jobId, attempt});
     }
-    void add(const QString& jobId, const qint64 attempt) override {
+    [[nodiscard]] bool add(const QString& jobId, const qint64 attempt) override {
         m_jobs.insert({jobId, attempt});
+        return true;
     }
 
   private:

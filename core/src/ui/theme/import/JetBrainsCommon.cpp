@@ -68,13 +68,13 @@ void setKind(ColorScheme& scheme, bool dark) {
     scheme.extends = dark ? QStringLiteral("builtin-dark") : QStringLiteral("builtin-light");
 }
 bool Source::read(const QString& path, QByteArray& data, ImportReport& report) {
-    ket::theme::io::Error ioError;
+    faifo::theme::io::Error ioError;
     if (!resolver.read(path, &data, &ioError)) {
         error(report, path, ioError.message);
         return false;
     }
     bytesRead += quint64(data.size());
-    if (bytesRead > ket::theme::io::MaxExpandedBytes) {
+    if (bytesRead > faifo::theme::io::MaxExpandedBytes) {
         data.clear();
         error(report, path, QStringLiteral("Import exceeds 100 MiB cumulative read budget"));
         return false;

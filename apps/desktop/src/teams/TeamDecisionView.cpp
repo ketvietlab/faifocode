@@ -1,6 +1,6 @@
 #include "teams/TeamDecisionView.h"
 
-#include "KetBadge.h"
+#include "FaifoBadge.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
 
@@ -39,7 +39,7 @@ QString TeamDecisionView::actorName(const QJsonObject& team, const QJsonValue& a
                              : role == "reviewer"  ? tr("Reviewer")
                              : role == "developer" ? tr("Developer")
                              : role == "user"      ? tr("You")
-                             : role == "daemon"    ? tr("ketPlus")
+                             : role == "daemon"    ? tr("FaifoCode")
                                                    : tr("Unknown actor");
         const QString number = who.value("number").toString();
         return number.isEmpty() ? name : tr("%1 #%2").arg(name, number.left(100));
@@ -48,7 +48,7 @@ QString TeamDecisionView::actorName(const QJsonObject& team, const QJsonValue& a
     if (id == "user")
         return tr("You");
     if (id == "daemon")
-        return tr("ketPlus");
+        return tr("FaifoCode");
     const auto member = TeamDirectory::member(team, id);
     const QString name = member.value("name").toString();
     return !name.isEmpty() ? name : id.isEmpty() ? tr("Unknown actor") : id;
@@ -119,7 +119,7 @@ TeamDecisionView::TeamDecisionView(const QJsonObject& team, const QJsonObject& t
     if (knownRoute(d)) {
         if (const QString id = bounded(d.value("task_id")); !id.isEmpty())
             line(tr("Task: %1").arg(id), "teamDecisionTaskId", true);
-        auto* badge = new ket::Badge(routeLabel(d), ket::BadgeTone::Neutral, this);
+        auto* badge = new faifo::Badge(routeLabel(d), faifo::BadgeTone::Neutral, this);
         badge->setObjectName(QStringLiteral("teamDecisionRoute"));
         box->addWidget(badge, 0, Qt::AlignLeft);
         line(tr("Recorded by %1").arg(actorName(team, d.value("actor"))), "teamDecisionActor");

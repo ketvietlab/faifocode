@@ -27,8 +27,8 @@ void mapRules(const QList<Rule>& rules, ColorScheme& scheme, ImportReport& out);
 bool plistRules(const QByteArray& bytes, const QString& path, QList<Rule>& rules,
                 ImportReport& out);
 struct Session {
-    const ket::theme::io::IncludeResolver& resolver;
-    quint64 remaining = ket::theme::io::MaxExpandedBytes;
+    const faifo::theme::io::IncludeResolver& resolver;
+    quint64 remaining = faifo::theme::io::MaxExpandedBytes;
     bool read(const QString& path, QByteArray& bytes, ImportReport& out);
     bool convert(const QString& path, const QString& label, const QString& hint,
                  VsCodeImportedScheme& variant);

@@ -10,7 +10,8 @@ target_sources(ketplus_daemon_core PRIVATE
     src/teams/TeamRoutingEvidence.cpp src/teams/TeamRoutingEvidence.h
     src/runtime/SessionHostTeamRouting.cpp)
 if(APPLE)
-    target_link_libraries(ketplus_daemon_core PRIVATE "-framework Security" "-framework CoreFoundation" "-framework IOKit" proc)
+    target_sources(ketplus_daemon_core PRIVATE src/service/DaemonApplicationMac.mm)
+    target_link_libraries(ketplus_daemon_core PRIVATE "-framework Security" "-framework CoreFoundation" "-framework Foundation" "-framework IOKit" proc)
 endif()
 target_link_libraries(ketplus_daemon_core PUBLIC
     Qt6::Concurrent
@@ -23,13 +24,48 @@ target_link_libraries(ketplus_daemon_core PUBLIC
     ketplus_remote
     ketplus_team_language
     ketplus_control_crypto
+    ketplus_tool_locations
     ketplus_runner_pairing
     ketplus_browser_tools
     ketplus_computer_tools
     ketplus_product_version
     LibDataChannel::LibDataChannelStatic
     ketplus_peer_link
+    ketplus_daemon_runner_peer
 )
+add_library(ketplus_daemon_runner_peer STATIC
+    src/runner/peer/JobPeerSession.h src/runner/peer/JobPeerSessionJob.cpp
+    src/runner/peer/JobPeerSessionLink.cpp src/runner/peer/JobPeerSessionOutput.cpp
+    src/runner/peer/OutputIntake.cpp src/runner/peer/OutputIntake.h
+    src/runner/peer/PeerLog.cpp src/runner/peer/PeerLog.h src/runner/peer/PeerPorts.h
+    src/runner/peer/RemotePeerSessions.cpp src/runner/peer/RemotePeerSessions.h
+    src/runner/peer/QtJobPeerClock.cpp src/runner/peer/QtJobPeerClock.h)
+target_link_libraries(ketplus_daemon_runner_peer PUBLIC Qt6::Core ketplus_runner_protocol)
+target_include_directories(ketplus_daemon_runner_peer PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
+ketplus_enable_warnings(ketplus_daemon_runner_peer)
+# Runner snapshot sync on the desktop: keys, preparation and the sender, on abstract ports.
+add_library(ketplus_daemon_runner_sync STATIC
+    src/runner/sync/PackCache.cpp src/runner/sync/PackCache.h
+    src/runner/sync/SnapshotKeys.cpp src/runner/sync/SnapshotKeys.h
+    src/runner/sync/SnapshotPreparation.cpp src/runner/sync/SnapshotPreparation.h
+    src/runner/sync/SnapshotSender.cpp src/runner/sync/SnapshotSender.h
+    src/runner/sync/SnapshotSyncPorts.h
+    src/runner/sync/SnapshotWorker.cpp src/runner/sync/SnapshotWorker.h
+    src/runner/sync/StoreRetention.cpp src/runner/sync/StoreRetention.h)
+target_link_libraries(ketplus_daemon_runner_sync PUBLIC
+    Qt6::Core OpenSSL::Crypto ketplus_control_crypto ketplus_control_crypto_primitives
+    ketplus_runner_protocol ketplus_runner_snapshot)
+target_include_directories(ketplus_daemon_runner_sync PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
+ketplus_enable_warnings(ketplus_daemon_runner_sync)
+# The output spool of remote jobs, on the task output store of ketplus_daemon_core.
+add_library(ketplus_daemon_runner_output STATIC
+    src/runner/output/TaskOutputSpool.cpp src/runner/output/TaskOutputSpool.h)
+target_link_libraries(ketplus_daemon_runner_output
+    PUBLIC Qt6::Core Qt6::Sql ketplus_daemon_runner_peer
+    PRIVATE ketplus_daemon_core)
+ketplus_enable_warnings(ketplus_daemon_runner_output)
 target_include_directories(ketplus_daemon_core PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
     "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/modules/atlas/src>"
@@ -47,6 +83,40 @@ target_sources(ketplus_daemon_core PRIVATE
     src/teams/TeamReviewPolicy.h src/teams/TeamReviewPolicy.cpp
     src/teams/TeamCoordinatorFindingResolutions.cpp)
 ketplus_enable_warnings(ketplus_daemon_core)
+# The desktop's peer links to runners: answers runner offers and carries the three channels.
+add_library(ketplus_daemon_runner_link STATIC
+    src/runner/link/LinkAdapters.cpp src/runner/link/LinkAdapters.h
+    src/runner/link/LinkLog.cpp src/runner/link/LinkLog.h src/runner/link/LinkPorts.h
+    src/runner/link/OfferCheck.cpp src/runner/link/OfferCheck.h
+    src/runner/link/RunnerLinkState.h src/runner/link/RunnerLinks.cpp
+    src/runner/link/RunnerLinks.h src/runner/link/RunnerLinksChannels.cpp)
+target_link_libraries(ketplus_daemon_runner_link
+    PUBLIC Qt6::Core ketplus_daemon_runner_peer ketplus_peer_link ketplus_runner_pairing
+    ketplus_runner_protocol
+    PRIVATE ketplus_control_crypto_primitives)
+target_include_directories(ketplus_daemon_runner_link PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
+ketplus_enable_warnings(ketplus_daemon_runner_link)
+# Remote jobs on the running daemon: the records, peer sessions, runner links, snapshot sender
+# and output spool on the real registry, Relay socket and pin store, and the entry of tasks
+# started with runs_on.
+target_sources(ketplus_daemon_core PRIVATE
+    src/runner/remote/CoordinatorRecords.cpp src/runner/remote/CoordinatorRecords.h
+    src/runner/remote/RelayCancels.cpp src/runner/remote/RelayCancels.h
+    src/runner/remote/RelayMessages.cpp src/runner/remote/RelayMessages.h
+    src/runner/remote/RemoteJobs.cpp src/runner/remote/RemoteJobs.h
+    src/runner/remote/RemoteJobsLinks.cpp src/runner/remote/RemoteJobsRestore.cpp
+    src/runner/remote/RemoteJobsService.cpp src/runner/remote/RemoteJobsService.h
+    src/runner/remote/SnapshotPorts.cpp src/runner/remote/SnapshotPorts.h
+    src/runner/remote/SnapshotStores.cpp src/runner/remote/SnapshotStores.h
+    src/runner/remote/TaskSnapshots.cpp src/runner/remote/TaskSnapshots.h
+    src/runner/entry/RemoteJobPort.h src/runner/entry/RemoteLiveTasks.h
+    src/runner/entry/RemoteOutput.h
+    src/runner/entry/RemoteJobEntry.cpp src/runner/entry/RemoteJobEntry.h
+    src/runner/entry/RemoteSpec.cpp src/runner/entry/RemoteSpec.h
+    src/runner/entry/RunsOnRequest.cpp src/runner/entry/RunsOnRequest.h)
+target_link_libraries(ketplus_daemon_core PUBLIC
+    ketplus_daemon_runner_sync ketplus_daemon_runner_link ketplus_daemon_runner_output)
 # Supported provider CLI versions (ADR 0015).
 set_source_files_properties(src/providers/compat/provider-compatibility.json
     PROPERTIES QT_RESOURCE_ALIAS "provider-compatibility.json")
@@ -136,6 +206,7 @@ else()
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/review-guard.mjs"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/background-policy.mjs"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/process-barrier.mjs"
+            "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/compaction.mjs"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/session-delete.mjs"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/package.json"
             "${KETPLUS_CLAUDE_SIDECAR_SOURCE}/package-lock.json"

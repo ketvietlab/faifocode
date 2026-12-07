@@ -1,4 +1,5 @@
 #include "providers/CursorAdapter.h"
+#include "TestPaths.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
@@ -72,16 +73,21 @@ class CursorAdapterTest final : public QObject {
 
   private slots:
     void findsTheCliInstalledAfterStartup() {
-        // The daemon outlives a CLI install: Cursor's installer runs while KetPlus is open and
-        // the setup banner's Retry has to see it without restarting KetPlus.
+        // The daemon outlives a CLI install: Cursor's installer runs while FaifoCode is open and
+        // the setup banner's Retry has to see it without restarting FaifoCode.
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QByteArray oldPath = qgetenv("PATH");
         const QByteArray oldHome = qgetenv("HOME");
         const QByteArray oldOverride = qgetenv("KETPLUS_CURSOR_AGENT");
+        const QByteArray oldLocalAppData = qgetenv("LOCALAPPDATA");
         const auto restore = qScopeGuard([&] {
             qputenv("PATH", oldPath);
             qputenv("HOME", oldHome);
+            if (oldLocalAppData.isNull())
+                qunsetenv("LOCALAPPDATA");
+            else
+                qputenv("LOCALAPPDATA", oldLocalAppData);
             if (oldOverride.isNull())
                 qunsetenv("KETPLUS_CURSOR_AGENT");
             else
@@ -91,21 +97,32 @@ class CursorAdapterTest final : public QObject {
         QVERIFY(QDir().mkpath(bin));
         qputenv("PATH", QFile::encodeName(bin));
         qputenv("HOME", QFile::encodeName(directory.path()));
+        // On Windows the installer's well-known place is under %LOCALAPPDATA%, not ~/.local/bin.
+        qputenv("LOCALAPPDATA", QFile::encodeName(directory.path()));
         qunsetenv("KETPLUS_CURSOR_AGENT");
 
         CursorAdapter cursor;
         QVERIFY(!cursor.isAvailable());
 
-        const QString agent = QDir(bin).filePath(QStringLiteral("agent"));
+        const QString agent = QDir(bin).filePath(fixtureName(QStringLiteral("agent")));
         QVERIFY(writeFakeCursor(agent, directory.filePath(QStringLiteral("cursor.log"))));
         QTRY_VERIFY_WITH_TIMEOUT(cursor.isAvailable(), 5000);
         QCOMPARE(cursor.executable(), agent);
 
         // An updater that removes the binary it replaced is found again at its new path.
-        const QString updated = QDir(directory.filePath(QStringLiteral(".local/bin")))
-                                    .filePath(QStringLiteral("cursor-agent"));
+#if defined(Q_OS_WIN)
+        const QString updatedDirectory = directory.filePath(QStringLiteral("cursor-agent"));
+#else
+        const QString updatedDirectory = directory.filePath(QStringLiteral(".local/bin"));
+#endif
+        const QString updated =
+            QDir(updatedDirectory).filePath(fixtureName(QStringLiteral("cursor-agent")));
         QVERIFY(QDir().mkpath(QFileInfo(updated).path()));
         QVERIFY(QFile::rename(agent, updated));
+#if defined(Q_OS_WIN)
+        // The launcher runs the script that sits next to it (ScriptFixture.h).
+        QVERIFY(QFile::rename(agent + QStringLiteral(".py"), updated + QStringLiteral(".py")));
+#endif
         QTRY_COMPARE_WITH_TIMEOUT(cursor.executable(), updated, 5000);
     }
 
@@ -118,7 +135,7 @@ class CursorAdapterTest final : public QObject {
     void startsCursorTurnWithoutAcpAuthenticate() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
 
@@ -205,7 +222,7 @@ class CursorAdapterTest final : public QObject {
         const auto restore = qScopeGuard([] { qunsetenv("KETPLUS_FAKE_CURSOR_LOAD_SESSION"); });
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -322,7 +339,7 @@ class CursorAdapterTest final : public QObject {
     void listsCursorModelsFromCli() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -357,7 +374,7 @@ class CursorAdapterTest final : public QObject {
     void pinsSelectedCursorModel() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -420,7 +437,7 @@ class CursorAdapterTest final : public QObject {
     void journalsCursorAutoPlanLimitAsError() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -472,7 +489,7 @@ class CursorAdapterTest final : public QObject {
         // turn that provider refusal into a completed assistant answer.
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -513,7 +530,7 @@ class CursorAdapterTest final : public QObject {
     void assistantExplanationQuotingPlanWordingStillCompletes() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         QVERIFY(writeFakeCursor(cursor, directory.filePath(QStringLiteral("cursor.log"))));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
         QVERIFY(journal.isOpen());
@@ -567,7 +584,7 @@ class CursorAdapterTest final : public QObject {
     void reportsCursorTeamUsageLimitAsItsOwnError() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -592,7 +609,7 @@ class CursorAdapterTest final : public QObject {
     void switchingToAutoRestartsAPinnedProcess() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -638,7 +655,7 @@ class CursorAdapterTest final : public QObject {
     void pinsCursorFamilyEffort() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -683,7 +700,7 @@ class CursorAdapterTest final : public QObject {
         QFETCH(QByteArray, option);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -716,7 +733,7 @@ class CursorAdapterTest final : public QObject {
     // the same id from the next process, which numbers its requests from the start again.
     void requestsOfAnExitedProcessAreForgotten() {
         QTemporaryDir directory;
-        const auto cursor = directory.filePath("fake-cursor");
+        const auto cursor = directory.filePath(fixtureName("fake-cursor"));
         const auto logPath = directory.filePath("cursor.log");
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath("journal.sqlite3"));
@@ -755,7 +772,7 @@ class CursorAdapterTest final : public QObject {
 
     void stopWhilePermissionIsPending() {
         QTemporaryDir directory;
-        const auto cursor = directory.filePath("fake-cursor");
+        const auto cursor = directory.filePath(fixtureName("fake-cursor"));
         const auto logPath = directory.filePath("cursor.log");
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath("journal.sqlite3"));
@@ -783,7 +800,7 @@ class CursorAdapterTest final : public QObject {
 
     void planWaitsForConfirmation() {
         QTemporaryDir directory;
-        const auto cursor = directory.filePath("fake-cursor");
+        const auto cursor = directory.filePath(fixtureName("fake-cursor"));
         const auto logPath = directory.filePath("cursor.log");
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath("journal.sqlite3"));
@@ -811,7 +828,7 @@ class CursorAdapterTest final : public QObject {
     void questionBlocksUntilAnswered() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -854,7 +871,7 @@ class CursorAdapterTest final : public QObject {
     void interruptBeforePromptEndsTurn() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -881,7 +898,7 @@ class CursorAdapterTest final : public QObject {
     void interruptDuringSessionStartupEndsTurn() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -933,7 +950,7 @@ class CursorAdapterTest final : public QObject {
         QVERIFY(directory.isValid());
         const QDir loginDir(directory.filePath(QStringLiteral("needs-login")));
         QVERIFY(loginDir.mkpath(QStringLiteral(".")));
-        const QString cursor = directory.filePath(QStringLiteral("fake-cursor"));
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
         const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
         QVERIFY(writeFakeCursor(cursor, logPath));
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
@@ -958,15 +975,8 @@ class CursorAdapterTest final : public QObject {
 #if defined(Q_OS_WIN)
         QVERIFY(known.first().contains(QStringLiteral("cursor-agent")));
         QVERIFY(known.first().endsWith(QStringLiteral("agent.cmd")));
-        const auto cmd = CursorAdapter::processInvocation(
-            QStringLiteral("C:/Users/dev/AppData/Local/cursor-agent/agent.cmd"));
-        QCOMPARE(cmd.program, QStringLiteral("cmd.exe"));
-        QCOMPARE(cmd.arguments.at(0), QStringLiteral("/c"));
-        QCOMPARE(cmd.arguments.last(), QStringLiteral("acp"));
-        const auto ps1 = CursorAdapter::processInvocation(
-            QStringLiteral("C:/Users/dev/AppData/Local/cursor-agent/agent.ps1"));
-        QCOMPARE(ps1.program, QStringLiteral("powershell.exe"));
-        QVERIFY(ps1.arguments.contains(QStringLiteral("-File")));
+        // The cmd.exe / PowerShell invocations are checked by CursorInvocationTest, which is not
+        // disabled on Windows like this fixture-driven suite.
         QCOMPARE(CursorAdapter::installCommand(),
                  QStringLiteral("irm 'https://cursor.com/install?win32=true' | iex"));
         QVERIFY(
