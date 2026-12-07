@@ -11,7 +11,7 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
   // Run the real sidecar against a fake SDK; never import or call an authenticated provider.
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-claude-browser-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  for (const file of ["authentication.mjs", "index.mjs", "transcript.mjs", "input.mjs", "tasks.mjs", "resume.mjs", "session-delete.mjs", "session-usage.mjs", "review-guard.mjs", "background-policy.mjs", "process-barrier.mjs"])
+  for (const file of ["authentication.mjs", "index.mjs", "transcript.mjs", "input.mjs", "tasks.mjs", "resume.mjs", "session-delete.mjs", "session-usage.mjs", "review-guard.mjs", "background-policy.mjs", "process-barrier.mjs", "compaction.mjs"])
     await fs.copyFile(new URL(`../${file}`, import.meta.url), path.join(root, file));
   for (const [directory, name] of [
     ["", "project-build"],
@@ -94,7 +94,7 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
     send({ id, method: "turn/start", params: {
       sessionId: "session-1", prompt: "Inspect", resume: "thread-1", permission: "workspace-write",
       mcpServers, teamRole, cwd,
-      browserInstructions: enabled ? "Use ketplus_browser." : "KetPlus browser is unavailable; do not fall back.",
+      browserInstructions: enabled ? "Use ketplus_browser." : "FaifoCode browser is unavailable; do not fall back.",
     } });
     const approvals = [];
     let answer;
@@ -116,7 +116,7 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
     ]);
     assert.equal(answer.prompt, "Inspect");
     assert.deepEqual(answer.systemPrompt, { type: "preset", preset: "claude_code",
-      append: enabled ? "Use ketplus_browser." : "KetPlus browser is unavailable; do not fall back." });
+      append: enabled ? "Use ketplus_browser." : "FaifoCode browser is unavailable; do not fall back." });
     assert.deepEqual(answer.skills, teamRole ? [
       ...teamSkills,
       ...(teamRole === "leader" ? ["enterprise-grade", "ket-design-system"] : []),

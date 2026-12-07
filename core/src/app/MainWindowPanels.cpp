@@ -1,6 +1,6 @@
 #include "app/MainWindow.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include "workspace/SearchPanel.h"
 
@@ -135,7 +135,8 @@ ExplorerPanel* MainWindow::ensureExplorer() {
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(explorer_), 0);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(editorColumn_), 1);
 
-    connect(explorer_, &ExplorerPanel::fileOpenRequested, this, &MainWindow::openFile);
+    connect(explorer_, &ExplorerPanel::fileOpenRequested, this, &MainWindow::previewFile);
+    connect(explorer_, &ExplorerPanel::fileKeepRequested, this, &MainWindow::openFile);
     connect(explorer_, &ExplorerPanel::gitDiffRequested, this,
             [this](const QString& path) { requestFileDiff(path); });
     connect(explorer_, &ExplorerPanel::openFolderRequested, this, &MainWindow::chooseFolder);
@@ -223,6 +224,7 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
     connect(gitChanges_, &GitChangesPanel::refreshRequested, git_, &GitService::refresh);
     connect(gitChanges_, &GitChangesPanel::stageRequested, git_, &GitService::stageFile);
     connect(gitChanges_, &GitChangesPanel::unstageRequested, git_, &GitService::unstageFile);
+    connect(gitChanges_, &GitChangesPanel::discardRequested, git_, &GitService::discardFile);
     connect(gitChanges_, &GitChangesPanel::commitRequested, git_, &GitService::commitStaged);
     connect(git_, &GitService::mutationRunningChanged, gitChanges_,
             &GitChangesPanel::setMutationRunning);

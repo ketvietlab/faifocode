@@ -35,11 +35,17 @@ QJsonObject BackgroundTaskLedger::linkedTask(const QString& child, qint64 genera
 QJsonObject BackgroundTaskLedger::deliveryPage(bool wakes, qint64 after) const {
     QSqlQuery query(database_);
     query.prepare(
-        wakes ? "SELECT rowid,event_id,owner_session_id,owner_generation,turn_record "
-                "FROM managed_job_wakes WHERE state='accepted' AND rowid>? ORDER BY rowid LIMIT 100"
-              : "SELECT rowid,event_id,owner_session_id,owner_generation,payload "
-                "FROM managed_job_outbox WHERE status='pending' AND rowid>? ORDER BY rowid LIMIT "
-                "100");
+        wakes ? "SELECT w.rowid,w.event_id,w.owner_session_id,w.owner_generation,w.turn_record,"
+                "f.reason,o.reason FROM managed_job_wakes w "
+                "LEFT JOIN managed_job_owner_fences f ON f.owner_session_id=w.owner_session_id "
+                "AND f.owner_generation=w.owner_generation "
+                "LEFT JOIN managed_job_outbox o ON o.event_id=w.event_id "
+                "WHERE w.state='accepted' AND w.rowid>? ORDER BY w.rowid LIMIT 100"
+              : "SELECT o.rowid,o.event_id,o.owner_session_id,o.owner_generation,o.payload,"
+                "f.reason,o.reason FROM managed_job_outbox o "
+                "LEFT JOIN managed_job_owner_fences f ON f.owner_session_id=o.owner_session_id "
+                "AND f.owner_generation=o.owner_generation "
+                "WHERE o.status='pending' AND o.rowid>? ORDER BY o.rowid LIMIT 100");
     query.addBindValue(after);
     if (!query.exec())
         return failure("storage_error", query.lastError().text());
@@ -51,9 +57,27 @@ QJsonObject BackgroundTaskLedger::deliveryPage(bool wakes, qint64 after) const {
             {"event_id", query.value(1).toString()},
             {"owner_session_id", query.value(2).toString()},
             {"owner_generation", query.value(3).toLongLong()},
-            {"turn_record", QJsonDocument::fromJson(query.value(4).toByteArray()).object()}});
+            {"turn_record", QJsonDocument::fromJson(query.value(4).toByteArray()).object()},
+            {"owner_hold_reason", query.value(5).toString()},
+            {"completion_hold_reason", query.value(6).toString()}});
     }
     return {{"ok", true}, {"events", events}, {"next", events.size() == 100 ? next : 0}};
+}
+
+bool BackgroundTaskLedger::setCompletionHoldReason(const QString& eventId, const QString& reason) {
+    QSqlQuery query(database_);
+    const QVariant value = reason.isEmpty() ? QVariant{} : QVariant(reason);
+    query.prepare("UPDATE managed_job_outbox SET reason=? WHERE event_id=? "
+                  "AND status IN ('pending','delivered') AND reason IS NOT ?");
+    query.addBindValue(value);
+    query.addBindValue(eventId);
+    query.addBindValue(value);
+    if (!query.exec()) {
+        qWarning("Unable to update the background wake hold: %s",
+                 qUtf8Printable(query.lastError().text()));
+        return false;
+    }
+    return query.numRowsAffected() == 1;
 }
 
 QJsonObject BackgroundTaskLedger::suppressCompletion(const QString& eventId,

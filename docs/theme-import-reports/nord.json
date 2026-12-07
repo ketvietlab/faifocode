@@ -1,8 +1,8 @@
 {
     "counts": {
-        "approximated": 32,
+        "approximated": 18,
         "mapped": 52,
-        "skipped": 425
+        "skipped": 442
     },
     "diagnostics": [
     ],
@@ -1881,1177 +1881,1195 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/1/scope/emphasis",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/2/scope/strong",
             "targetPath": ""
         },
         {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/3",
-            "targetPath": "syntax.comment"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/4",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/5",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/6",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/7",
-            "targetPath": "syntax.number"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/8",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/9",
-            "targetPath": "syntax.type"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/10",
-            "targetPath": "syntax.function"
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/4/scope/constant.character",
+            "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/5/scope/constant.character.escape",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/6/scope/constant.language",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/8/scope/constant.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/9/scope/entity.name.class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/11/scope/entity.name.tag",
             "targetPath": ""
         },
         {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/12",
-            "targetPath": "syntax.attribute"
-        },
-        {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/13/scope/entity.other.inherited-class",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/14/scope/invalid.deprecated",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/15/scope/invalid.illegal",
             "targetPath": ""
         },
         {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/16",
-            "targetPath": "syntax.keyword"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/17",
-            "targetPath": "syntax.operator"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/18",
-            "targetPath": "syntax.keyword"
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/18/scope/keyword.other.new",
+            "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/19/scope/markup.bold",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/20/scope/markup.changed",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/21/scope/markup.deleted",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/22/scope/markup.inserted",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/23/scope/meta.preprocessor",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/24/scope/punctuation",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/25/scope/punctuation.definition.method-parameters",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/25/scope/punctuation.definition.function-parameters",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/25/scope/punctuation.definition.parameters",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/26/scope/punctuation.definition.tag",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/27/scope/punctuation.definition.comment",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/27/scope/punctuation.end.definition.comment",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/27/scope/punctuation.start.definition.comment",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/28/scope/punctuation.section",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/29/scope/punctuation.section.embedded.begin",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/29/scope/punctuation.section.embedded.end",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/30/scope/punctuation.terminator",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/31/scope/punctuation.definition.variable",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/32/scope/storage",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/34/scope/string.regexp",
             "targetPath": ""
         },
         {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/33",
-            "targetPath": "syntax.string"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/34",
-            "targetPath": "syntax.string"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/35",
-            "targetPath": "syntax.type"
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/35/scope/support.class",
+            "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/36/scope/support.constant",
             "targetPath": ""
         },
         {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/37",
-            "targetPath": "syntax.function"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/38",
-            "targetPath": "syntax.function"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/39",
-            "targetPath": "syntax.type"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/40",
-            "targetPath": "syntax.type"
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/37/scope/support.function",
+            "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/38/scope/support.function.construct",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/39/scope/support.type",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/40/scope/support.type.exception",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/41/scope/token.debug-token",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/42/scope/token.error-token",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/43/scope/token.info-token",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/44/scope/token.warn-token",
             "targetPath": ""
         },
         {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/45",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/46",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/47",
-            "targetPath": "syntax.variable"
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/46/scope/variable.language",
+            "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/47/scope/variable.parameter",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/48/scope/punctuation.separator.pointer-access.c",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/49/scope/source.c meta.preprocessor.include",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/49/scope/source.c string.quoted.other.lt-gt.include",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/50/scope/source.cpp keyword.control.directive.conditional",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/50/scope/source.cpp punctuation.definition.directive",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/50/scope/source.c keyword.control.directive.conditional",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/50/scope/source.c punctuation.definition.directive",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/51/scope/source.css constant.other.color.rgb-value",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/52/scope/source.css meta.property-value",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/53/scope/source.css keyword.control.at-rule.media",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/53/scope/source.css keyword.control.at-rule.media punctuation.definition.keyword",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/54/scope/source.css punctuation.definition.keyword",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/55/scope/source.css support.type.property-name",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/56/scope/source.diff meta.diff.range.context",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/57/scope/source.diff meta.diff.header.from-file",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/58/scope/source.diff punctuation.definition.from-file",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/59/scope/source.diff punctuation.definition.range",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/60/scope/source.diff punctuation.definition.separator",
             "targetPath": ""
         },
         {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/61",
-            "targetPath": "syntax.type"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/62",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/63",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "themes/nord-color-theme.json/tokenColors/64",
-            "targetPath": "syntax.variable"
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/61/scope/entity.name.type.module.elixir",
+            "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/62/scope/variable.other.readwrite.module.elixir",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/63/scope/constant.other.symbol.elixir",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/64/scope/variable.other.constant.elixir",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/65/scope/source.go constant.other.placeholder.go",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/66/scope/source.java comment.block.documentation.javadoc punctuation.definition.entity.html",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/67/scope/source.java constant.other",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/68/scope/source.java keyword.other.documentation",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/69/scope/source.java keyword.other.documentation.author.javadoc",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/70/scope/source.java keyword.other.documentation.directive",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/70/scope/source.java keyword.other.documentation.custom",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/71/scope/source.java keyword.other.documentation.see.javadoc",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/72/scope/source.java meta.method-call meta.method",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/73/scope/source.java meta.tag.template.link.javadoc",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/73/scope/source.java string.other.link.title.javadoc",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/74/scope/source.java meta.tag.template.value.javadoc",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/75/scope/source.java punctuation.definition.keyword.javadoc",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/76/scope/source.java punctuation.definition.tag.begin.javadoc",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/76/scope/source.java punctuation.definition.tag.end.javadoc",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/77/scope/source.java storage.modifier.import",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/78/scope/source.java storage.modifier.package",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/79/scope/source.java storage.type",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/80/scope/source.java storage.type.annotation",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/81/scope/source.java storage.type.generic",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/82/scope/source.java storage.type.primitive",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/83/scope/source.js punctuation.decorator",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/83/scope/source.js meta.decorator variable.other.readwrite",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/83/scope/source.js meta.decorator entity.name.function",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/84/scope/source.js meta.object-literal.key",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/85/scope/source.js storage.type.class.jsdoc",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/86/scope/source.js string.quoted.template punctuation.quasi.element.begin",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/86/scope/source.js string.quoted.template punctuation.quasi.element.end",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/86/scope/source.js string.template punctuation.definition.template-expression",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/87/scope/source.js string.quoted.template meta.method-call.with-arguments",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/88/scope/source.js string.template meta.template.expression support.variable.property",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/88/scope/source.js string.template meta.template.expression variable.other.object",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/89/scope/source.js support.type.primitive",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/90/scope/source.js variable.other.object",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/91/scope/source.js variable.other.readwrite.alias",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/92/scope/source.js meta.embedded.line meta.brace.square",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/92/scope/source.js meta.embedded.line meta.brace.round",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/92/scope/source.js string.quoted.template meta.brace.square",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/92/scope/source.js string.quoted.template meta.brace.round",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/93/scope/text.html.basic constant.character.entity.html",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/94/scope/text.html.basic constant.other.inline-data",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/95/scope/text.html.basic meta.tag.sgml.doctype",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/96/scope/text.html.basic punctuation.definition.entity",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/97/scope/source.properties entity.name.section.group-title.ini",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/98/scope/source.properties punctuation.separator.key-value.ini",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/99/scope/text.html.markdown markup.fenced_code.block",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/99/scope/text.html.markdown markup.fenced_code.block punctuation.definition",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/100/scope/markup.heading",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/101/scope/text.html.markdown markup.inline.raw",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/101/scope/text.html.markdown markup.inline.raw punctuation.definition.raw",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/102/scope/text.html.markdown markup.italic",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/103/scope/text.html.markdown markup.underline.link",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/104/scope/text.html.markdown beginning.punctuation.definition.list",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/105/scope/text.html.markdown beginning.punctuation.definition.quote",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/106/scope/text.html.markdown markup.quote",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/107/scope/text.html.markdown constant.character.math.tex",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/108/scope/text.html.markdown punctuation.definition.math.begin",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/108/scope/text.html.markdown punctuation.definition.math.end",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/109/scope/text.html.markdown punctuation.definition.function.math.tex",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/110/scope/text.html.markdown punctuation.math.operator.latex",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/111/scope/text.html.markdown punctuation.definition.heading",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/112/scope/text.html.markdown punctuation.definition.constant",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/112/scope/text.html.markdown punctuation.definition.string",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/113/scope/text.html.markdown constant.other.reference.link",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/113/scope/text.html.markdown string.other.link.description",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/113/scope/text.html.markdown string.other.link.title",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/114/scope/source.perl punctuation.definition.variable",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/115/scope/source.php meta.function-call",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/115/scope/source.php meta.function-call.object",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/116/scope/source.python entity.name.function.decorator",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/116/scope/source.python meta.function.decorator support.type",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/117/scope/source.python meta.function-call.generic",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/118/scope/source.python support.type",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/119/scope/source.python variable.parameter.function.language",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/120/scope/source.python meta.function.parameters variable.parameter.function.language.special.self",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/121/scope/source.rust entity.name.type",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/122/scope/source.rust meta.macro entity.name.function",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/123/scope/source.rust meta.attribute",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/123/scope/source.rust meta.attribute punctuation",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/123/scope/source.rust meta.attribute keyword.operator",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/124/scope/source.rust entity.name.type.trait",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/125/scope/source.rust punctuation.definition.interpolation",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/126/scope/source.css.scss punctuation.definition.interpolation.begin.bracket.curly",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/126/scope/source.css.scss punctuation.definition.interpolation.end.bracket.curly",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/127/scope/source.css.scss variable.interpolation",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/128/scope/source.ts punctuation.decorator",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/128/scope/source.ts meta.decorator variable.other.readwrite",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/128/scope/source.ts meta.decorator entity.name.function",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/128/scope/source.tsx punctuation.decorator",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/128/scope/source.tsx meta.decorator variable.other.readwrite",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/128/scope/source.tsx meta.decorator entity.name.function",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/129/scope/source.ts meta.object-literal.key",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/129/scope/source.tsx meta.object-literal.key",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/130/scope/source.ts meta.object-literal.key entity.name.function",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/130/scope/source.tsx meta.object-literal.key entity.name.function",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/131/scope/source.ts support.class",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/131/scope/source.ts support.type",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/131/scope/source.ts entity.name.type",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/131/scope/source.ts entity.name.class",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/131/scope/source.tsx support.class",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/131/scope/source.tsx support.type",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/131/scope/source.tsx entity.name.type",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/131/scope/source.tsx entity.name.class",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/132/scope/source.ts support.constant.math",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/132/scope/source.ts support.constant.dom",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/132/scope/source.ts support.constant.json",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/132/scope/source.tsx support.constant.math",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/132/scope/source.tsx support.constant.dom",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/132/scope/source.tsx support.constant.json",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/133/scope/source.ts support.variable",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/133/scope/source.tsx support.variable",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/134/scope/source.ts meta.embedded.line meta.brace.square",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/134/scope/source.ts meta.embedded.line meta.brace.round",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/134/scope/source.tsx meta.embedded.line meta.brace.square",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/134/scope/source.tsx meta.embedded.line meta.brace.round",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/135/scope/text.xml entity.name.tag.namespace",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/136/scope/text.xml keyword.other.doctype",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/137/scope/text.xml meta.tag.preprocessor entity.name.tag",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/138/scope/text.xml string.unquoted.cdata",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/138/scope/text.xml string.unquoted.cdata punctuation.definition.string",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "themes/nord-color-theme.json/tokenColors/139/scope/source.yaml entity.name.tag",
             "targetPath": ""
         },
         {
             "disposition": "approximated",
-            "reason": "Lexilla uses shared roles, not TextMate scope stacks; rule order is parent first then child, later explicit fields override",
+            "reason": "Most specific rule for keyword.control.flow.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/16",
+            "targetPath": "syntax.keyword"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for storage.type.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/32",
+            "targetPath": "syntax.declaration"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for string.quoted.double.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/33",
+            "targetPath": "syntax.string"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for constant.numeric.decimal.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/7",
+            "targetPath": "syntax.number"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for entity.name.type.class.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/9",
+            "targetPath": "syntax.type"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for comment.line.double-slash.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/3",
+            "targetPath": "syntax.comment"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for entity.other.attribute-name.tsx; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/12",
+            "targetPath": "syntax.attribute"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for entity.name.function.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/10",
+            "targetPath": "syntax.function"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for variable.other.readwrite.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/45",
+            "targetPath": "syntax.variable"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for variable.other.property.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/45",
+            "targetPath": "syntax.property"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for variable.other.constant.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/45",
+            "targetPath": "syntax.constant"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for keyword.operator.arithmetic.ts; later rules win ties",
+            "sourcePath": "themes/nord-color-theme.json/tokenColors/17",
+            "targetPath": "syntax.operator"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Each shared role takes the most specific rule for one representative TextMate scope; no scope stack or grammar is evaluated",
             "sourcePath": "themes/nord-color-theme.json",
             "targetPath": "syntax"
         },

@@ -29,6 +29,7 @@ namespace {
 constexpr int protocolVersion = 0;
 constexpr int supportedProtocolMinor = 1;
 constexpr qsizetype maximumFrameBytes = 1024 * 1024;
+constexpr int transcriptRequestTimeoutMs = 10'000;
 
 // Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
 // merged into one request; writes are never merged.
@@ -60,10 +61,12 @@ bool replaysAfterDisconnect(const QString& type) {
                                           QStringLiteral("session.configuration.read"),
                                           QStringLiteral("session.worktrees"),
                                           QStringLiteral("session.resource.resolve"),
+                                          QStringLiteral("session.resource.read"),
                                           QStringLiteral("session.output.read"),
                                           QStringLiteral("session.media.read"),
                                           QStringLiteral("session.task.output"),
                                           QStringLiteral("workspace.list"),
+                                          QStringLiteral("workspace.repository.preview"),
                                           QStringLiteral("provider.models"),
                                           QStringLiteral("provider.rate_limits"),
                                           QStringLiteral("provider.runtime_status"),
@@ -203,7 +206,7 @@ void DaemonClient::handleDisconnected() {
             enqueue(std::move(call));
         }
         if (wasReady) {
-            emit disconnected(QStringLiteral("KetPlus Daemon disconnected."));
+            emit disconnected(QStringLiteral("FaifoCode Daemon disconnected."));
         }
         scheduleReconnect();
     }
@@ -247,7 +250,14 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
             callback({}, identityRejectedReason());
         return;
     }
-    QueuedCall call{{}, type, payload, sessionId, generation, std::move(callback), ++nextSequence_};
+    const auto sequence = ++nextSequence_;
+    QueuedCall call{{}, type, payload, sessionId, generation, std::move(callback), sequence};
+    if (type == QStringLiteral("session.transcript_window") ||
+        type == QStringLiteral("session.transcript_large_event")) {
+        // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
+        QTimer::singleShot(transcriptRequestTimeoutMs, this,
+                           [this, sequence] { expireTranscriptCall(sequence); });
+    }
     enqueue(std::move(call));
     if (!ready_) {
         // A reconnect already scheduled keeps its backoff; connecting now restarts the loop.
@@ -257,6 +267,25 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
         return;
     }
     sendQueued();
+}
+
+void DaemonClient::expireTranscriptCall(const quint64 sequence) {
+    const auto matches = [sequence](const QueuedCall& call) { return call.sequence == sequence; };
+    ResponseCallback callback;
+    const auto inFlight = std::find_if(pending_.begin(), pending_.end(), matches);
+    if (inFlight != pending_.end()) {
+        callback = std::move(inFlight->callback);
+        pending_.erase(inFlight);
+        sendQueued();
+    } else {
+        const auto waiting = std::find_if(queued_.begin(), queued_.end(), matches);
+        if (waiting == queued_.end())
+            return;
+        callback = std::move(waiting->callback);
+        queued_.erase(waiting);
+    }
+    if (callback)
+        callback({}, QStringLiteral("History loading timed out. Please retry."));
 }
 
 void DaemonClient::enqueue(QueuedCall call) {
@@ -542,6 +571,13 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
                             envelope.value(QStringLiteral("payload")).toObject());
         return;
     }
+    if (envelope.value(QStringLiteral("message_type")).toString() ==
+            QStringLiteral("workspace.repository.changed") &&
+        !envelope.contains(QStringLiteral("correlation_id"))) {
+        emit noticeReceived(QStringLiteral("workspace.repository.changed"),
+                            envelope.value(QStringLiteral("payload")).toObject());
+        return;
+    }
     const QString correlationId = envelope.value(QStringLiteral("correlation_id")).toString();
     const QueuedCall call = pending_.take(correlationId);
     sendQueued();
@@ -552,7 +588,7 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
     if (!payload.value(QStringLiteral("ok")).toBool()) {
         call.callback(payload,
                       payload.value(QStringLiteral("error_message"))
-                          .toString(QStringLiteral("KetPlus Daemon rejected the request.")));
+                          .toString(QStringLiteral("FaifoCode Daemon rejected the request.")));
         return;
     }
     call.callback(payload, {});

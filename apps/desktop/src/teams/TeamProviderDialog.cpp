@@ -2,13 +2,13 @@
 
 #include "agent/ProviderDisplay.h"
 
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetSelect.h"
-#include "KetToggle.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoSelect.h"
+#include "FaifoToggle.h"
 #include "teams/TeamAgentDialog.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDialogs.h"
@@ -102,15 +102,16 @@ TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team
           team_agents::defaultFor(
               models, team_provider::suggested(team, team_agents::readyProviders(models))),
           AgentChoice::team, fields_)),
-      all_(new ket::Checkbox(tr("All members"), fields_)),
-      access_(new ket::Banner(ket::BannerTone::Warning, tr("A Codex reviewer needs Full access"),
-                              {}, fields_)),
-      grant_(new ket::Choice(tr("Give the team Full access so the reviewer runs on Codex"),
-                             tr("Every member skips permission prompts from its next turn; a turn "
-                                "running now keeps its permissions."),
-                             ket::ToggleKind::Checkbox, fields_)),
-      summary_(new ket::Banner(ket::BannerTone::Info, {}, {}, fields_)),
-      refusal_(new ket::Banner(ket::BannerTone::Danger, tr("Not switched"), {}, this)),
+      all_(new faifo::Checkbox(tr("All members"), fields_)),
+      access_(new faifo::Banner(faifo::BannerTone::Warning,
+                                tr("A Codex reviewer needs Full access"), {}, fields_)),
+      grant_(
+          new faifo::Choice(tr("Give the team Full access so the reviewer runs on Codex"),
+                            tr("Every member skips permission prompts from its next turn; a turn "
+                               "running now keeps its permissions."),
+                            faifo::ToggleKind::Checkbox, fields_)),
+      summary_(new faifo::Banner(faifo::BannerTone::Info, {}, {}, fields_)),
+      refusal_(new faifo::Banner(faifo::BannerTone::Danger, tr("Not switched"), {}, this)),
       results_(new QWidget(this)) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -131,8 +132,8 @@ TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team
     for (const QJsonValue& value : team.value(QStringLiteral("members")).toArray()) {
         const QJsonObject member = value.toObject();
         const QString session = member.value(QStringLiteral("session_id")).toString();
-        auto* choice = new ket::Choice(memberTitle(member), team_provider::memberLine(member),
-                                       ket::ToggleKind::Checkbox, list);
+        auto* choice = new faifo::Choice(memberTitle(member), team_provider::memberLine(member),
+                                         faifo::ToggleKind::Checkbox, list);
         choice->setObjectName(QStringLiteral("teamProviderMember_") + session);
         choice->setChecked(true);
         members_.insert(session, choice);
@@ -145,14 +146,14 @@ TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team
         });
     }
     connect(all_, &QAbstractButton::toggled, this, [this](const bool on) {
-        for (ket::Choice* choice : std::as_const(members_)) {
+        for (faifo::Choice* choice : std::as_const(members_)) {
             const QSignalBlocker block(choice);
             choice->setChecked(on);
         }
         describe();
     });
-    auto* membersRow = new ket::FieldRow(tr("Members"), list,
-                                         tr("Every member switches unless you clear it."), fields_);
+    auto* membersRow = new faifo::FieldRow(
+        tr("Members"), list, tr("Every member switches unless you clear it."), fields_);
     membersRow->setStacked(true);
     fields->addWidget(membersRow);
 
@@ -303,8 +304,8 @@ void TeamProviderForm::showResults(const QJsonArray& results) {
         if (value.toObject().value(QStringLiteral("status")).toString() ==
             QStringLiteral("pending"))
             ++moving;
-    auto* banner = new ket::Banner(
-        ket::BannerTone::Info,
+    auto* banner = new faifo::Banner(
+        faifo::BannerTone::Info,
         moving == 0 ? tr("No member moves")
         : moving == 1
             ? tr("1 member moves to %1").arg(provider_display::name(provider))
@@ -345,9 +346,9 @@ void TeamProviderForm::showResults(const QJsonArray& results) {
     emit resultsShown();
 }
 
-ket::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
-                                       const QJsonObject& team, const QVariantList& models) {
-    auto* dialog = new ket::Dialog(
+faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
+                                         const QJsonObject& team, const QVariantList& models) {
+    auto* dialog = new faifo::Dialog(
         tr("Change provider for %1").arg(team.value(QStringLiteral("name")).toString()), anchor);
     dialog->setObjectName(QStringLiteral("teamProviderDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -361,8 +362,8 @@ ket::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
         });
     };
     auto* cancel = dialog->addButton(tr("Cancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* send = dialog->addButton({}, ket::ButtonVariant::Primary);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* send = dialog->addButton({}, faifo::ButtonVariant::Primary);
     send->setObjectName(QStringLiteral("teamProviderSwitch"));
     const auto label = [send, form,
                         count = int(team.value(QStringLiteral("members")).toArray().size())] {

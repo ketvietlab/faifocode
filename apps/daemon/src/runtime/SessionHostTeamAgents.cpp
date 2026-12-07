@@ -207,7 +207,10 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
             return onlyFor(QStringLiteral("the leader and developers"), operation);
         const int minutes = payload.value(QStringLiteral("minutes")).toInt();
         const auto result = teams_->wait(
-            teamId, sessionId, minutes, payload.value(QStringLiteral("reason")).toString(), taskId);
+            teamId, sessionId, minutes, payload.value(QStringLiteral("reason")).toString(), taskId,
+            payload.value(QStringLiteral("waiting_on")).isUndefined()
+                ? QStringLiteral("external")
+                : payload.value(QStringLiteral("waiting_on")).toString());
         if (!result.ok())
             return refusal(result.error->code, result.error->message);
         return {{QStringLiteral("ok"), true}, {QStringLiteral("wakes_in_minutes"), minutes}};
@@ -331,6 +334,8 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                            payload.value(QStringLiteral("integration_branch")).toString());
         return answer(teams_->update(teamId, changes, sessionId), {});
     }
+    if (operation == QStringLiteral("team_member_interrupt"))
+        return teamMemberInterrupt(sessionId, payload);
     return teamDecisionOperation(sessionId, operation, payload);
 }
 

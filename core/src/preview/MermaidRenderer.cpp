@@ -1,5 +1,5 @@
 #include "preview/MermaidRenderer.h"
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "preview/MermaidLaunch.h"
 
 #include "ui/Theme.h"
@@ -36,7 +36,8 @@ namespace {
 // v6: Qt-readable class colours, Két theme, early stylesheets and rounded rectangles.
 // v8: Két Blue theme snapshots from design system 0.1.44 (v7: 12px diagram corners).
 // v11: the mermaid.live look (ELK layout, neo look, redux themes) with mermaid's own corners.
-constexpr auto cacheVersion = "ketplus-mermaid-v11";
+// v12: labels measured and drawn in Porto Faifo Sans.
+constexpr auto cacheVersion = "ketplus-mermaid-v12";
 
 bool isExecutableFile(const QString& path) {
     const QFileInfo file(path);
@@ -103,7 +104,7 @@ QByteArray mermaidConfiguration(const bool darkTheme) {
 
 MermaidRenderer::MermaidRenderer(QObject* parent)
     : QObject(parent), executablePath_(discoverExecutable()), process_(new QProcess(this)) {
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &MermaidRenderer::invalidateColors);
     cacheDirectory_ = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     if (cacheDirectory_.isEmpty()) {

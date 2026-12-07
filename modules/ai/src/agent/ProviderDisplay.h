@@ -5,7 +5,7 @@
 
 namespace ketplus::provider_display {
 
-// The one table of the providers KetPlus offers, in the order every picker lists them.
+// The one table of the providers FaifoCode offers, in the order every picker lists them.
 // Provider ids remain protocol values; every visible name uses the product's spelling.
 struct Provider final {
     const char* id;

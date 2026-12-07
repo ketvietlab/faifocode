@@ -248,6 +248,9 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
         }
     }
     params.insert(QStringLiteral("freshContext"), it->stored.threadId.isEmpty());
+    // ADR 0139: the prompt is Claude Code's /compact; its result has no answer to wait for.
+    if (options.contains(QStringLiteral("compaction")))
+        params.insert(QStringLiteral("compact"), true);
     // The handoff transcript lives outside the worktree; Claude may read it without asking.
     const QString handoff = handoffDirectory(sessionId);
     if (QFileInfo(handoff).isDir())
@@ -395,6 +398,21 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
     if (it == sessions_.end() || it->stored.generation != generation) {
         return;
     }
+    // ADR 0139: Codex compacts the loaded thread as a turn of its own, which its turn/started
+    // and turn/completed notifications report like any other.
+    if (options.contains(QStringLiteral("compaction"))) {
+        adapter_->call(QStringLiteral("thread/compact/start"),
+                       {{QStringLiteral("threadId"), it->stored.threadId}},
+                       [this, sessionId, generation](const QJsonObject&, const QString& failure) {
+                           auto current = sessions_.find(sessionId);
+                           if (current == sessions_.end() ||
+                               current->stored.generation != generation)
+                               return;
+                           if (!failure.isEmpty())
+                               failTurnStart(*current, failure);
+                       });
+        return;
+    }
     QJsonObject params{{QStringLiteral("threadId"), it->stored.threadId},
                        {QStringLiteral("cwd"), executionDirectory(*it)},
                        {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
@@ -450,20 +468,25 @@ void SessionHost::failTurnStart(Session& session, const QString& message) {
     // next turn as soon as it starts and keep the worktree switch unavailable until then.
     session.interruptPending = false;
     releaseTurnAttachments(session);
-    session.stored.state = QStringLiteral("failed");
+    // ADR 0139: a compaction nobody asked for leaves the conversation as it was.
+    const bool compaction = std::exchange(session.compactingIdle, false);
+    session.lastTurnCompacted = session.lastTurnCompacted || compaction;
+    session.stored.state = compaction ? QStringLiteral("ready") : QStringLiteral("failed");
     journal_->upsertSession(session.stored);
     // The turn never ran and no turn.completed follows: said on the event, with the turn,
     // so the broker ends the requests that turn carried (ADR 0114 §8).
-    appendEvent(session, QStringLiteral("runtime.error"),
-                {{QStringLiteral("message"), message},
-                 {QStringLiteral("turn_start_failed"), true},
-                 {QStringLiteral("turn_sequence"), session.stored.currentTurnSequence}});
+    QJsonObject failure{{QStringLiteral("message"), message},
+                        {QStringLiteral("turn_start_failed"), true},
+                        {QStringLiteral("turn_sequence"), session.stored.currentTurnSequence}};
+    if (compaction)
+        failure.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
+    appendEvent(session, QStringLiteral("runtime.error"), failure);
 }
 
 void SessionHost::providerStopped(const QString& adapterName, const QString& reason) {
     const auto isolated = [this](const Session& session) {
         if (session.stored.adapter == "codex")
-            return adapter_->ownsIsolatedThread(session.stored.threadId);
+            return adapter_ != nullptr && adapter_->ownsIsolatedThread(session.stored.threadId);
         const auto* acp = qobject_cast<AcpAdapter*>(provider(session.stored.adapter));
         return acp && acp->ownsIsolatedSession(session.stored.id);
     };
@@ -474,7 +497,8 @@ void SessionHost::providerStopped(const QString& adapterName, const QString& rea
         return it == sessions_.cend() || (it->stored.adapter == adapterName && !isolated(*it));
     });
     for (auto it = pendingProviderByRequest_.begin(); it != pendingProviderByRequest_.end();) {
-        if (it.value() == adapterName && !adapter_->ownsIsolatedRequest(it.key()))
+        if (it.value() == adapterName &&
+            (adapter_ == nullptr || !adapter_->ownsIsolatedRequest(it.key())))
             it = pendingProviderByRequest_.erase(it);
         else
             ++it;
@@ -533,10 +557,29 @@ void SessionHost::providerReloaded(const QString& reason) {
 
 QJsonObject SessionHost::turnCompletion(Session& session, const QString& status) {
     QJsonObject completed{{QStringLiteral("status"), status}};
+    // ADR 0139: the end of a compaction says so, so it raises no notification, and it leaves
+    // the reply the conversation waits for, and its work report, as they were.
+    if (session.compactingIdle) {
+        completed.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
+        if (std::exchange(session.stopRequested, false) &&
+            (status == QStringLiteral("interrupted") || status == QStringLiteral("stopped")))
+            completed.insert(QStringLiteral("reason"), QStringLiteral("user"));
+        session.stoppedBy.clear();
+        session.lastAnswerText.clear();
+        session.decisionRequested = false;
+        return completed;
+    }
     // Only an interrupted end is the Stop's; a turn that finished first keeps its own status.
+    const QString stoppedBy = std::exchange(session.stoppedBy, QString{});
     if (std::exchange(session.stopRequested, false) &&
-        (status == QStringLiteral("interrupted") || status == QStringLiteral("stopped")))
-        completed.insert(QStringLiteral("reason"), QStringLiteral("user"));
+        (status == QStringLiteral("interrupted") || status == QStringLiteral("stopped"))) {
+        // The leader's stop is a normal end for the team: not the user's Stop (ADR 0114 §11).
+        const bool byLeader = stoppedBy == QStringLiteral("leader");
+        completed.insert(QStringLiteral("reason"),
+                         byLeader ? QStringLiteral("leader") : QStringLiteral("user"));
+        if (byLeader)
+            completed.insert(QStringLiteral("stopped_by"), QStringLiteral("leader"));
+    }
     // Only the actual end row publishes pending data. A page containing this row is
     // self-contained, and an older turn's ledger can never become this turn's report.
     const QJsonObject report = journal_->workReport(session.stored.id, session.stored.generation);

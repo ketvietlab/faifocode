@@ -1,12 +1,12 @@
 import QtQuick
-import Ket
+import Faifo
 import QtQuick.Layouts
 
 Item {
     id: status
     required property var workspace
     objectName: "workingIndicator"
-    implicitHeight: visible ? KetTheme.px(44, KetTheme.zoom) : 0
+    implicitHeight: visible ? FaifoTheme.px(44, FaifoTheme.zoom) : 0
     Accessible.role: Accessible.StaticText
     Accessible.name: agentHost.runStatus || "Agent is working"
     readonly property bool animationAllowed: visible && agentHost.sessionRunning
@@ -18,23 +18,23 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        spacing: KetTheme.px(9, KetTheme.zoom)
+        spacing: FaifoTheme.px(9, FaifoTheme.zoom)
 
-        KetActivityIndicator {
+        FaifoActivityIndicator {
             id: workingIcon
             objectName: "workingAnimationIcon"
-            Layout.preferredWidth: KetTheme.px(16, KetTheme.zoom)
-            Layout.preferredHeight: KetTheme.px(16, KetTheme.zoom)
+            Layout.preferredWidth: FaifoTheme.px(16, FaifoTheme.zoom)
+            Layout.preferredHeight: FaifoTheme.px(16, FaifoTheme.zoom)
             running: status.animationAllowed
         }
         Text {
             objectName: "workingStatusLabel"
             Layout.fillWidth: true
             text: agentHost.runStatus || "Agent is working…"
-            color: KetTheme.t.textSecondary
+            color: FaifoTheme.t.textSecondary
             elide: Text.ElideRight
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.activityRowRecipe(KetTheme.dark, KetTheme.zoom, false, true, false).fontPixels
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.activityRowRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, true, false).fontPixels
         }
     }
 }

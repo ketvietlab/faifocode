@@ -413,7 +413,7 @@ for line in sys.stdin:
     params = lastParams();
     const auto skillInput =
         params.value("input").toArray().first().toObject().value("text").toString();
-    QVERIFY(skillInput.contains(QStringLiteral("KetPlus selected skills")));
+    QVERIFY(skillInput.contains(QStringLiteral("FaifoCode selected skills")));
     QVERIFY(skillInput.contains(QStringLiteral("Always prefer focused tests")));
     QVERIFY(skillInput.endsWith(QStringLiteral("Use managed skill")));
     const QVariantList skillMessages = manager.messages(directory.path());

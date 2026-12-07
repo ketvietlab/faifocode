@@ -7,29 +7,6 @@
 #include <QJsonDocument>
 
 namespace ketplus::daemon {
-bool ManagedTaskBridge::eligible(const BackgroundTaskOwner& owner, bool idle) const {
-    const auto current = host_->sessions_.constFind(owner.sessionId);
-    if (current == host_->sessions_.cend() || current->stored.generation != owner.generation ||
-        current->stored.awaitingReply || current->decisionRequested ||
-        !host_->approvals_->pendingPage(owner.sessionId, owner.generation)
-             .value("pending_approvals")
-             .toArray()
-             .isEmpty())
-        return false;
-    auto team = host_->teams_ ? host_->teams_->teamOf(owner.sessionId) : nullptr;
-    if (!team && host_->teams_) {
-        const auto parent =
-            ledger_.linkedTask(owner.sessionId, owner.generation).value("task").toObject();
-        team = host_->teams_->teamOf(parent.value("root_owner_session_id").toString());
-    }
-    if (team && (team->paused || team->automaticTurns >= team->turnBudget))
-        return false;
-    return !idle ||
-           (!current->startingTurn && current->stored.state != "starting" &&
-            current->stored.state != "running" && current->stored.state != "waiting_for_input" &&
-            current->stored.state != "stopping" && !SessionHost::hasLiveBackgroundTasks(*current));
-}
-
 void ManagedTaskBridge::poll() {
     const auto records = ledger_.nonterminal();
     if (!records.value("ok").toBool())
@@ -69,15 +46,7 @@ namespace {
 QString wakePrompt(const QJsonObject& turn) {
     const QString event = turn.value("event").toString();
     QString lead;
-    if (event == QLatin1String("needs_attention"))
-        lead = QStringLiteral(
-            "A managed background task needs attention: it stopped, but KetPlus could not "
-            "verify that its processes were cleaned up (cleanup unverified). It has not ended "
-            "and still counts against your background limits. Do not start it again and do not "
-            "assume its processes are gone. Only the user acknowledges cleanup, in the task UI; "
-            "you cannot do it for them. Tell the user, then go on with work that does not depend "
-            "on it.");
-    else if (event == QLatin1String("queued"))
+    if (event == QLatin1String("queued"))
         lead = QStringLiteral(
             "A managed background task is still queued and has not started. queue_reason says "
             "why: root_slot_limit means this conversation's jobs and those of its managed "
@@ -96,8 +65,6 @@ QString wakePrompt(const QJsonObject& turn) {
 QString wakeHeadline(const QJsonObject& turn) {
     const QString event = turn.value("event").toString();
     const QString id = turn.value("task_id").toString();
-    if (event == QLatin1String("needs_attention"))
-        return "Background task " + id + ": needs attention";
     if (event == QLatin1String("queued"))
         return "Background task " + id + ": still queued";
     return "Background task " + id + ": " + turn.value("state").toString();
@@ -119,7 +86,9 @@ void ManagedTaskBridge::dispatchWakes() {
             deliveryPending_ = true;
             continue;
         }
-        deliveryPending_ = deliveryPending_ || !page.value("events").toArray().isEmpty();
+        // An empty tail still has to wrap to the head, where earlier rows may be held.
+        deliveryPending_ =
+            deliveryPending_ || after != 0 || !page.value("events").toArray().isEmpty();
         after = page.value("next").toInteger();
         for (const auto value : page.value("events").toArray()) {
             const auto entry = value.toObject();
@@ -143,7 +112,58 @@ void ManagedTaskBridge::dispatchWakes() {
                 (void)ledger_.suppressCompletion(eventId, "superseded");
                 continue;
             }
-            if (!eligible(owner, wakes))
+            const auto updateHold = [&](const QString& reason) {
+                if (!turn.contains("event") &&
+                    reason != entry.value("completion_hold_reason").toString() &&
+                    ledger_.setCompletionHoldReason(eventId, reason))
+                    changed(ledger_.runtimeTask(turn.value("task_id").toString()));
+            };
+            if (const auto reason = entry.value("owner_hold_reason").toString();
+                !reason.isEmpty()) {
+                updateHold(reason);
+                continue;
+            }
+            if (current->stored.awaitingReply || current->decisionRequested) {
+                updateHold(QStringLiteral("waiting_for_user"));
+                continue;
+            }
+            if (!host_->approvals_->pendingPage(owner.sessionId, owner.generation)
+                     .value("pending_approvals")
+                     .toArray()
+                     .isEmpty()) {
+                updateHold(QStringLiteral("waiting_for_approval"));
+                continue;
+            }
+            QString teamMember = owner.sessionId;
+            auto* team = host_->teams_ ? host_->teams_->teamOf(teamMember) : nullptr;
+            if (!team && host_->teams_ && !parent.isEmpty()) {
+                teamMember = parent.value("root_owner_session_id").toString();
+                team = host_->teams_->teamOf(teamMember);
+            }
+            if (team && (team->paused || team->automaticTurns >= team->turnBudget)) {
+                const QString reason = team->paused && team->pausedReason != "budget"
+                                           ? QStringLiteral("team_paused")
+                                           : QStringLiteral("team_budget");
+                updateHold(reason);
+                // Apply the existing budget pause so the user's Resume can reset the budget.
+                if (!team->paused)
+                    (void)host_->teams_->takeMemberTurn(teamMember);
+                const auto recorded = host_->journal_->hasBackgroundWakeHoldNotice(
+                    owner.sessionId, owner.generation, eventId);
+                if (recorded && !*recorded)
+                    host_->appendAgentNotice(owner.sessionId, owner.generation,
+                                             {{"kind", "background_wake_held"},
+                                              {"event_id", eventId},
+                                              {"task_id", turn.value("task_id")},
+                                              {"reason", reason}});
+                continue;
+            }
+            updateHold({});
+            if (wakes && (current->startingTurn || current->stored.state == "starting" ||
+                          current->stored.state == "running" ||
+                          current->stored.state == "waiting_for_input" ||
+                          current->stored.state == "stopping" ||
+                          SessionHost::hasLiveBackgroundTasks(*current)))
                 continue;
             if (!wakes) {
                 const auto accepted = pass == Completions ? ledger_.acceptCompletion(eventId, owner)
@@ -188,7 +208,7 @@ void ManagedTaskBridge::dispatchWakes() {
                     owner.sessionId, owner.generation,
                     {{"kind", "background_wake_failed"}, {"task_id", id}, {"event_id", eventId}});
             } else {
-                // A team_wait the member set stays: it names something KetPlus does not
+                // A team_wait the member set stays: it names something FaifoCode does not
                 // track, such as a deployment, which this job's wake says nothing about.
                 activeWakes_.insert(owner.sessionId, {eventId, owner.generation,
                                                       accepted->stored.currentTurnSequence});

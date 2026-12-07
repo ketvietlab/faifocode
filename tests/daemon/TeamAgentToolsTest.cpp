@@ -205,6 +205,41 @@ class TeamAgentToolsTest final : public QObject {
                  QStringLiteral("not_on_team"));
     }
 
+    void developerWaitNotifiesAnIdleLeaderThroughTheAgentTool() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        QVERIFY(!team.id.isEmpty());
+        QCOMPARE(fixture
+                     .agents(team.developer, "agents.team_wait",
+                             {{"reason", "CI"}, {"minutes", 5}, {"waiting_on", 1}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(fixture
+                     .agents(team.leader, "agents.team_wait",
+                             {{"reason", "CI"}, {"minutes", 5}, {"waiting_on", "leader"}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("not_allowed"));
+        const QJsonObject args{
+            {"reason", "merge the PR"}, {"minutes", 5}, {"waiting_on", "leader"}};
+        QVERIFY(fixture.agents(team.developer, "agents.team_wait", args).value("ok").toBool());
+        QVERIFY(fixture.agents(team.developer, "agents.team_wait", args).value("ok").toBool());
+        const auto notices = [&] {
+            int count = 0;
+            for (const AgentMessageRecord& message :
+                 fixture.journal->agentMessagesOf(team.leader, 1, 20))
+                if (message.kind == QStringLiteral("waiting_for_leader") &&
+                    message.body.contains(QStringLiteral("merge the PR")))
+                    ++count;
+            return count;
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(notices(), 1, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(team.leader, "turn.completed"), 1, 5000);
+        QCOMPARE(notices(), 1);
+    }
+
     // ADR 0114 §8: a member says what it waits for; a message it sent outside the team that
     // failed comes back to it as a turn.
     void aMemberWaitsAndHearsOfAFailedOutsideMessage() {
@@ -645,6 +680,172 @@ class TeamAgentToolsTest final : public QObject {
         eagerNames.sort();
         QCOMPARE(eagerNames, (QStringList{"agents_inbox", "agents_send", "team_task_update",
                                           "team_tasks", "team_wait", "work_report"}));
+    }
+
+    // ADR 0114 §11: only the leader interrupts, and only a member of a running team.
+    void leaderInterruptIsRefusedForEveryoneElse() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        QVERIFY(!team.id.isEmpty());
+        const auto interrupt = [&](const QString& caller, const QString& member) {
+            return fixture.agents(caller, "agents.team_member_interrupt",
+                                  {{"member", member}, {"text", "Stop"}, {"reason", "wrong_way"}});
+        };
+        for (const QString& caller : {team.developer, team.reviewer})
+            QCOMPARE(interrupt(caller, fixture.number(team.second)).value("error_code").toString(),
+                     QStringLiteral("role_forbidden"));
+        QCOMPARE(interrupt(team.leader, fixture.number(team.leader)).value("error_code").toString(),
+                 QStringLiteral("not_allowed"));
+        const QString outsider = fixture.start("claude", "hello");
+        QVERIFY(!outsider.isEmpty());
+        QCOMPARE(interrupt(team.leader, fixture.number(outsider)).value("error_code").toString(),
+                 QStringLiteral("not_member"));
+        QCOMPARE(interrupt(team.leader, "nobody").value("error_code").toString(),
+                 QStringLiteral("not_member"));
+        QVERIFY(command(fixture, "team.update", {{"team_id", team.id}, {"paused", true}})
+                    .value("ok")
+                    .toBool());
+        QCOMPARE(interrupt(team.leader, fixture.number(team.second)).value("error_code").toString(),
+                 QStringLiteral("team_paused"));
+        QVERIFY(
+            fixture.journal->agentMessagesTo(team.second, 1, {QStringLiteral("queued")}).isEmpty());
+    }
+
+    void leaderInterruptStopsARunningTurnAndGoesFirst() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture, {}, "Shop", "claude", "claude");
+        QVERIFY(!team.id.isEmpty());
+        QCOMPARE(
+            fixture.start("claude", "hang", team.developer, fixture.directory.filePath("shop")),
+            team.developer);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.started") >= 1, 5000);
+        const int completed = fixture.count(team.developer, "turn.completed");
+        // A normal message waits for the end of the running turn.
+        QVERIFY(fixture
+                    .agents(team.leader, "agents.send",
+                            {{"to", fixture.number(team.developer)}, {"text", "queued earlier"}})
+                    .value("ok")
+                    .toBool());
+        const QJsonObject receipt = fixture.agents(team.leader, "agents.team_member_interrupt",
+                                                   {{"member", fixture.number(team.developer)},
+                                                    {"text", "Use the new API instead"},
+                                                    {"reason", "wrong_way"}});
+        QVERIFY2(receipt.value("ok").toBool(), qPrintable(text(receipt)));
+        QVERIFY(receipt.value("interrupted").toBool());
+        QVERIFY(!receipt.value("message_id").toString().isEmpty());
+        QCOMPARE(receipt.value("delivery").toString(), QStringLiteral("starting"));
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.completed") > completed, 5000);
+        // The leader's stop is not the user's Stop.
+        const QJsonObject ended = fixture.payloads(team.developer, "turn.completed").at(completed);
+        QCOMPARE(ended.value("status").toString(), QStringLiteral("interrupted"));
+        QCOMPARE(ended.value("stopped_by").toString(), QStringLiteral("leader"));
+        QVERIFY(ended.value("reason").toString() != QStringLiteral("user"));
+        // The next turn carries both messages, the priority one first.
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "user.message") >= 2, 5000);
+        QFile log(fixture.claudeLog);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        const QString logged = QString::fromUtf8(log.readAll());
+        const qsizetype urgent = logged.indexOf("Use the new API instead");
+        const qsizetype queued = logged.indexOf("queued earlier");
+        QVERIFY(urgent >= 0 && queued >= 0);
+        QVERIFY(urgent < queued);
+        QVERIFY(logged.contains("stopped your previous turn"));
+        QVERIFY(!logged.contains("task-stop:"));
+    }
+
+    void leaderInterruptOfAnIdleMemberStillDeliversAndIsLimited() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        QVERIFY(!team.id.isEmpty());
+        const QJsonObject args{{"member", fixture.number(team.second)},
+                               {"text", "Look at the cart"},
+                               {"reason", "priority"}};
+        for (int index = 0; index < 3; ++index) {
+            const QJsonObject receipt =
+                fixture.agents(team.leader, "agents.team_member_interrupt", args);
+            QVERIFY2(receipt.value("ok").toBool(), qPrintable(text(receipt)));
+            QVERIFY(!receipt.value("interrupted").toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(team.second, "turn.completed"), index + 1,
+                                      5000);
+        }
+        // The fourth is refused; a normal message is still possible.
+        const QJsonObject fourth =
+            fixture.agents(team.leader, "agents.team_member_interrupt", args);
+        QCOMPARE(fourth.value("error_code").toString(), QStringLiteral("interrupt_limit"));
+        QVERIFY(fixture
+                    .agents(team.leader, "agents.send",
+                            {{"to", fixture.number(team.second)}, {"text", "Normal message"}})
+                    .value("ok")
+                    .toBool());
+        // Another member has its own count.
+        QVERIFY(fixture
+                    .agents(team.leader, "agents.team_member_interrupt",
+                            {{"member", fixture.number(team.developer)},
+                             {"text", "Hello"},
+                             {"reason", "priority"}})
+                    .value("ok")
+                    .toBool());
+    }
+
+    void onlyTheLeaderMaySteerOnATeam() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture, {}, "Shop", "claude", "claude");
+        QVERIFY(!team.id.isEmpty());
+        QCOMPARE(
+            fixture.start("claude", "hang", team.developer, fixture.directory.filePath("shop")),
+            team.developer);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.started") >= 1, 5000);
+        const auto send = [&](const QString& caller, const QString& to, const QString& body,
+                              const bool urgent) {
+            QJsonObject payload{{"to", fixture.number(to)}, {"text", body}};
+            if (urgent)
+                payload.insert("urgent", true);
+            return fixture.agents(caller, "agents.send", payload);
+        };
+        // The role decides, not the prompt: a developer and a reviewer are refused.
+        for (const QString& caller : {team.second, team.reviewer}) {
+            const QJsonObject refused = send(caller, team.developer, "now", true);
+            QCOMPARE(refused.value("error_code").toString(), QStringLiteral("urgent_leader_only"));
+            QVERIFY(refused.value("error_message").toString().contains("leader"));
+        }
+        QVERIFY(fixture.journal->agentMessagesTo(team.developer, 1, {QStringLiteral("queued")})
+                    .isEmpty());
+        // A normal message between members is unchanged: queued for the end of the turn.
+        const QJsonObject plain = send(team.second, team.developer, "when you can", false);
+        QVERIFY2(plain.value("ok").toBool(), qPrintable(text(plain)));
+        QCOMPARE(plain.value("delivery").toString(), QStringLiteral("queued"));
+        QCOMPARE(fixture.count(team.developer, "turn.steered"), 0);
+        // The leader steers the running turn.
+        const QJsonObject steered = send(team.leader, team.developer, "look now", true);
+        QVERIFY2(steered.value("ok").toBool(), qPrintable(text(steered)));
+        QCOMPARE(steered.value("delivery").toString(), QStringLiteral("steering"));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(team.developer, "turn.steered"), 1, 5000);
+        QCOMPARE(fixture.journal->agentMessage(steered.value("message_id").toString())->delivery,
+                 QStringLiteral("steer"));
+        // The plain message was not steered with it.
+        QCOMPARE(fixture.journal->agentMessage(plain.value("message_id").toString())->state,
+                 QStringLiteral("queued"));
+    }
+
+    void aLeadersUrgentMessageToATurnInAToolCallSaysWhenItIsRead() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture, {}, "Shop", "claude", "claude");
+        QVERIFY(!team.id.isEmpty());
+        QCOMPARE(fixture.start("claude", "tool-hang", team.developer,
+                               fixture.directory.filePath("shop")),
+                 team.developer);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "item.started") >= 1, 5000);
+        const QJsonObject sent = fixture.agents(
+            team.leader, "agents.send",
+            {{"to", fixture.number(team.developer)}, {"text", "look now"}, {"urgent", true}});
+        QCOMPARE(sent.value("delivery").toString(), QStringLiteral("steering"));
+        QCOMPARE(sent.value("waiting_on").toString(), QStringLiteral("a command (Bash)"));
+        QVERIFY(sent.value("note").toString().contains("reads the message when that call ends"));
     }
 
     void toolsAreListedOnlyForAMember() {

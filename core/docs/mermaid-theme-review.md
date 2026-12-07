@@ -2,13 +2,13 @@
 
 Diagrams look as they do on mermaid.live. `resources/mermaid/light.json` and
 `dark.json` select what Mermaid itself ships, so the same diagram reads the same in
-KétPlus and in the browser:
+FaifoCode and in the browser:
 
 - `layout: elk`: orthogonal edges and grouped subgraphs. mermaid-cli registers the
   ELK layout package it installs with Mermaid; no extra install is needed.
 - `look: neo` with the `redux` (light) or `redux-dark` theme: square white- or
   dark-bordered nodes, boxed edge labels and outlined subgraphs.
-- KÉT Sans (then Inter), so the widths Mermaid measures in its browser match the font
+- Porto Faifo Sans (then Inter), so the widths Mermaid measures in its browser match the font
   Qt draws with.
 
 The configuration keeps the security settings: strict security level, SVG text labels

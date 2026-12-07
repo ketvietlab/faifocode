@@ -229,7 +229,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | --- | --- | --- |
 | Desktop search and routing | `ketplus_spotlight_tests` | Spotlight file/Atlas search and repository routing |
 | Live conversation discovery | `ketplus_desktop_session_discovery_tests` | Another client creates a session through a real local daemon/fake provider; catalog races, event coalescing, cross-workspace visibility and stable selection with a scripted daemon; archive, restore and worktree archive reach the daemon, earlier local archive state is pushed once, a newly seen conversation keeps the daemon's archive time, a second desktop's refresh adopts the first one's archive or restore, and a rejected restore stays archived with an error (ADR 0100) |
-| Transcript file activation | `ketplus_transcript_file_opening_tests` | Text/source-line editor routing, MIME/content classification, external media/PDF/app handoff, encoded paths, symlinks and missing files; platform opens intercepted without launching apps |
+| Transcript file activation | `ketplus_transcript_file_opening_tests` | In-worktree routing, path encoding and outside-file verification through local IPC, read-only text preview, and confirmed media copy handoff; platform opens intercepted without launching apps |
 | Repository navigation cache | `ketplus_repository_metadata_tests` | SQLite persistence, invalidation, unavailable cache |
 | Conversation-owned worktrees | `ketplus_conversation_worktree_tests` | SQLite path map, hide/remove, turn-delta capture |
 | Runner worktree snapshots | `ketplus_runner_snapshot_tests` | Temporary real Git repositories and the system git: snapshot content (edits, staged and unstaged, deletions, renames, executable bit, symlinks, ignores, linked worktrees), the user's repository unchanged byte for byte, delta packs, applying into a workspace, rejected packs leaving it unchanged, hostile hooks, filters and configuration not running, forged trees and symlinks not writing outside it, the user's excludes and attributes files compared with `git ls-files`, submodules, LFS and other filtered paths reported but their worktree content not sent; builds in the `daemon-dev` preset too; on Windows `ketplus_runner_snapshot_windows_tests` runs the sealing checks that need no symlinks, mode bits or sh fixtures (NUL replaces `/dev/null`, hostile hooks, filters and global configuration never run, raw bytes with CRLF, a read-only file dropped by a newer snapshot is removed, a git that refuses `attr:` pathspecs reported as too old) and needs Git 2.47 or newer |
@@ -249,10 +249,13 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Desktop remote job registry | `ketplus_remote_job_store_tests`, `ketplus_remote_job_adapters_tests`, `ketplus_remote_job_specs_tests`, `ketplus_remote_job_ledger_tests`, `ketplus_remote_job_steps_tests`, `ketplus_remote_jobs_wiring_tests`, `ketplus_remote_jobs_restore_tests`, `ketplus_remote_jobs_submit_tests`, `ketplus_remote_jobs_relay_socket_tests`, `ketplus_remote_jobs_service_tests`, `ketplus_remote_jobs_end_to_end_tests`, `ketplus_remote_jobs_stop_tests`, `ketplus_remote_jobs_snapshot_tests` | One record store contract run on the in-memory store and on the store kept in the background task registry (SQLite in a temporary directory): revisions, the first record needing an approved queued reservation with the same `runs_on` and timeout, the stored form reading back and malformed forms listed as unreadable; the event-loop job clock and pin-backed runner trust; job specs held in memory only and never written to disk; a remote task reserved at creation, never claimed, parked, given an executor or child, and refused by the registry's own change once started; every allowed record step from queued to an ended state through the coordinator, with its outbox event in the local shape, and steps outside the table, a write failing midway, the acknowledgement held for leaving `needs_attention`, prune, upgrade of an existing database and restart for each kind of record; a local task still refused the steps it was refused before; the service on a real Control client: runner messages taken from the hosted service socket and given back when it stops, Git run on the thread pool and the hourly sweep |
 | Remote job entry | `ketplus_remote_job_entry_tests`, `ketplus_managed_task_remote_host_tests`, `ketplus_managed_task_remote_jobs_tests` | `runs_on` labels read and stored in one form, the remote spec rules, each refusal before a task exists (no task, reservation or approval left), submit once after approval, a failed submit ending the reserved task without running it, Stop while waiting for approval or before the first record, stop, cleanup, `get` and `list` of a recorded job through the remote jobs port, a restart ending a reserved task, the runtime letting go of a cleared, replaced or outlived port, and the runner guidance in `needs_attention`; the session host runs with a fake port, and again joined to the real entry and remote jobs with a hosted service and a runner the test plays: the runner's output and one completion, `needs_attention` and its acknowledgement with the task revision, the hosted service's refusals and 24-hour expiry, the deadline with and without the runner, the remote jobs restarting under a running host, a daemon restart before the hosted service answered, a repeated start, the owner, generation, origin and session checks, the registry capacity, a stop crossing the result, a local start left unchanged and the remote jobs refusing while not open or not registered |
 | Desktop job peer sessions | `ketplus_peer_output_tests`, `ketplus_peer_session_link_tests`, `ketplus_peer_session_job_tests`, `ketplus_peer_session_output_tests`, `ketplus_peer_session_runner_tests`, `ketplus_job_peer_clock_tests`, `ketplus_remote_output_spool_tests`, `ketplus_background_output_gap_tests` | The desktop's peer session of a remote job on fake ports with time driven by the test: offers, the 10-second `hello`, label and capability checks, connection replacement and epochs, spec, spec again before `job.accepted` and `job.resume`, the runner's answers, the snapshot port and desktop snapshot failures, output into the spool with acks, resumes, gaps and spool failures, durable results, cancel, untrusted frames and log contents; and the same session against the runner's real job session over in-memory channels |
+| Editor hover | `ketplus_hover_content_tests`, `ketplus_declaration_index_tests`, `ketplus_editor_hover_tests` (Lite) | Module resolution in a fixture workspace (`core/tests/fixtures/declaration-index`: `.js` specifiers for `.ts` sources, index files, tsconfig `extends`/`baseUrl`/`paths` with comments, workspace packages with `exports`, an installed package with `types`, a built package whose `.d.ts` files name `.ts` specifiers), lookups through `export *`, renamed, default and imported-then-exported names, the store keeping one module per content and a new one after an edit, Git blob ids; doc comments and JSDoc as Markdown, hover text from locals as written, long code trimmed; in an offscreen editor, parameter, function and variable hovers from the live buffer, no card for names neither the file nor an import defines, imported names and namespace members from the other file with its path, no card for an import that cannot be followed, unsaved edits, the parameter style, other languages without a tree, the card, and a lookup time guard on a large buffer. |
 | Scheme consumer adapters | `ketplus_scheme_consumer_tests` (Lite) | Lexilla role/font style mapping, editor state parity and buffer/selection/undo preservation, terminal ANSI replacement and screen/selection preservation |
 | Theme selection store | `ketplus_theme_selection_tests` (Lite) | One-time migration, revisioned atomic commits, cross-process directory watcher updates, lock and config failure recovery |
 | Color scheme contract | `ketplus_color_scheme_tests` (Lite) | RGBA parsing, sparse/unknown-data round trips, structured diagnostics, embedded palette parity, deterministic resolution and locked atomic catalog lifecycle/fallback |
 | Editor features | `ketplus_editor_features_tests` | CM 0.2.0 commands in the Pro shell: recent and closed tabs, Save All, command palette, Spotlight files and back navigation, split view, search and replace in files, file format controls |
+| Lite editing commands | `ketplus_editor_editing_tests`, `ketplus_lite_window_tests`, `ketplus_search_view_tests`, `ketplus_git_tests` (Lite) | Block comment toggle per language with the line-comment fallback, indent/outdent snapping to whole levels, copy line up/down, insert line above/below, save-time trim and final newline (Markdown keeps its line-break spaces), indentation detection and an explicit choice winning over it; the window reopens the last session's folder, tabs, active tab and carets, and Auto Save writes a changed file after a pause without the save-time trim; search globs with a leading `!` leave files out; Discard restores a tracked file from the index (the new-file Trash path is not exercised, to keep the user's Trash untouched) |
+| Lite editor, second round | `ketplus_editor_editing_tests`, `ketplus_lite_window_tests`, `ketplus_workspace_tests`, `ketplus_git_tests` (Lite) | Line comparison for the gutter's change bars (added, modified, deleted, CRLF, the edit limit) and the markers following typing; the staged copy as base, empty for a new file and none when ignored or outside; hot exit keeping a file's and an untitled tab's changes without a dialog; preview tabs replaced until edited or kept, and off when the option is; Explorer copy names, folder copies, refused moves, keyboard Copy/Cut/Paste through the system clipboard and drops; every keymap preset naming existing commands with no key on two commands (macOS keys on macOS) |
 | CM document modes | `ketplus_desktop_document_modes_tests` | Markdown defaults to Preview, floating mode control/menu synchronization, CM terminal search/clear/restart controls |
 | Claude API key | `ketplus_claude_credentials_tests`, `ketplus_claude_credentials_settings_tests`, `ketplus_claude_sidecar_tests`, `ketplus_desktop_daemon_client_tests` | local IPC authentication, memory-backed secret store, Remove clears an unreadable or invalid API or Admin entry but not a locked one, fixed endpoint and network failures, SDK credential scope, background rotation, disconnect without credential replay, native form states; no live API or real Keychain |
 | Storage preferences | `ketplus_settings_storage_page_tests`, `ketplus_desktop_daemon_client_tests` | Immediate detail saves and explicit size-target saves, independent revisions, old-daemon capability fallback, read-only loading, conflict/error reload, malformed policy, advisory usage failure, late replies, keyboard/accessibility, narrow/wide native layout; capability negotiation and no reconnect replay; real local-daemon bridge read/apply |
@@ -266,15 +269,17 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Copilot desktop presentation | `ketplus_copilot_presentation_tests` | platform setup guides, daemon discovery/provider identity, transcript names, Teams availability, model permissions and missing/older-daemon states; native QML offscreen at wide and narrow zoomed layouts; `KETPLUS_COPILOT_CAPTURE` saves the wide picker screenshot; no provider invocation |
 | Sidebar attention | `ketplus_conversation_attention_tests` | background blocking/async questions and confirmations, answer/expiry transitions and spinner lifecycle; fake provider only |
 | Background attention metadata | `ketplus_conversation_attention_daemon_tests` | real local daemon and fake provider: async question updates the inactive row without hydrating its transcript |
-| Desktop zoom | `ketplus_desktop_zoom_tests` | repeated 90/100/110/125% zoom transitions, QWidget and QML geometry, dynamic rows, elision, multi-window appearance, monospace changes and merging with another window's newer settings |
-| Interface font stack | `ketplus_interface_font_tests` | embedded KÉT Sans weights, Vietnamese glyphs, tabular digits, shared QWidget/QML resolver and editor mono |
+| Conversation views | `ketplus_conversation_views_tests` | the 1600-point column widths (`ConversationViewLayout`) and dragged widths surviving opened files, conversation switches and resizes (`KETPLUS_CONVERSATION_VIEWS_CAPTURE` saves the Editor view of a 1728 x 1117 window before and after a drag and an opened file); the header's Git \| Editor \| Chat switch at a fixed place, the header bar across the window, the Editor view's explorer and first changed file, the Git view's changes and diff, View > Git/Editor/Chat View, each conversation's own view, the compact window's Chat and Git > Source Control |
+| Window chrome | `ketplus_window_chrome_tests` | the sidebar toggle's place in the sidebar band, the band over other screens and the conversation header; View > Hide Sidebar (⌃⌘S), its saved state, and the compact window without a toggle |
+| Desktop zoom | `ketplus_desktop_zoom_tests` | repeated 90/100/110/125% zoom transitions, QWidget and QML geometry (the sidebar switch clears the toggle at every step), dynamic rows, elision, multi-window appearance, monospace changes and merging with another window's newer settings |
+| Interface font stack | `ketplus_interface_font_tests` | embedded Porto Faifo Sans weights, Vietnamese glyphs, tabular digits, shared QWidget/QML resolver and editor mono |
 | Streaming presentation | `ketplus_agent_streaming_tests` | delta coalescing, final/stop flush, scope and prepend fencing, scroll/Latest, skill refresh isolation |
 | Transcript viewport | `ketplus_agent_viewport_tests` | offscreen formatting deferral, partial source, source pin while reading, prefix anchors |
 | Daemon activity groups | `ketplus_daemon_activity_groups_tests` | summary privacy, output watermark, evidence barriers, bounded snapshot pages, compaction, restart, fork/delete isolation |
-| Open activity group loader | `ketplus_activity_group_loader_tests` | single in-flight request, coalescing, upserts, close/reopen fencing, snapshot restart, explicit retry |
+| Open activity group loader | `ketplus_activity_group_loader_tests` | single in-flight request, bounded first page, coalescing, upserts, close/reopen fencing, snapshot restart, timeout and explicit retry |
 | Desktop activity group IPC/UI | `ketplus_desktop_activity_groups_tests` | authenticated summary transport, native Qt expansion, live append while open, collapse, full export and explicit raw read |
 | Local transcript storage window | `ketplus_daemon_transcript_window_tests` | indexed bounded seeks, giant turns, snapshot/compaction fencing, current approvals |
-| Desktop transcript windows | `ketplus_desktop_transcript_window_tests` | selected-only hydration, older pages/export, cache eviction, pure event projection, provider notices and unknown item rows; large-event reassembly refuses a transfer split into more than 4,096 fragments while exact retries, conflicts and gaps keep their results |
+| Desktop transcript windows | `ketplus_desktop_transcript_window_tests` | selected-only hydration, older pages/export, retry after an unanswered snapshot head read, cache eviction, pure event projection, provider notices and unknown item rows; large-event reassembly refuses a transfer split into more than 4,096 fragments while exact retries, conflicts and gaps keep their results |
 | Conversation navigation | `ketplus_desktop_transcript_navigation_tests` | bounded initial read-ahead and cancellation before idle publication |
 | Transcript catch-up | `ketplus_desktop_transcript_catchup_tests` | retained reader on return, revision refresh, cancellation, live buffering, overflow and retries |
 | Transcript row window | `ketplus_transcript_window_model_tests` | delegate retention and reentrant range changes during history reset |
@@ -285,6 +290,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Long-lived provider stderr | `ketplus_provider_stderr_flood_tests` | Codex/Claude/Cursor fake processes each emit two 32-MiB floods with eight mandatory stdout round trips per flood; drain and 1-MiB newest-tail bounds are observed directly, then a normal call succeeds on the same process |
 | Workspace boundary | `ketplus_workspace_tests` | Pro shell with CM explorer behavior; the Lite `ExplorerPanelTest` and `GitChangesPanelTest` paint the rows and check, at zoom 1, 1.25 and 1.5, that a file and a folder share the icon and name columns and that a changed file's icon sits under its group's title; `ketplus_lite_window_tests` checks that Explorer and Source Control open at one width and keep the width either was dragged to |
 | Team worktree cleanup (T-23, ADR 0114 §10) | `ketplus_team_storage_tests`, `ketplus_team_storage_page_tests` | daemon: `team.worktree.cleanup` answers at once and removes one after another through the single removal's checks (kept with a reason, refused as a whole, queued once, replaced by the next run, none after a restart); a 20,000-file ignored build tree is removed on its own thread while a timer on the main thread keeps firing, with git's refusal of dirty worktrees and no `--force`. Desktop: the dialog closes when the daemon took the request, rows lock ("Queued", "Removing…") and Remove all… cannot run twice, the summary names removed, freed and kept with reasons until dismissed, and a page opened again reads the same. Real git in a temporary repository with a bare remote; no provider |
+| Team deletion with worktrees (T-10, ADR 0114) | `ketplus_team_storage_tests`, `ketplus_team_dialogs_tests` | daemon: `team.delete` with `remove_worktrees` removes done tasks' worktrees through the single removal's checks before the team, keeps a worktree with a running conversation, one an open task shares, or one git refuses, with the reason, deletes the team either way, and is answered on the desktop's deferred path. Desktop: the option appears only for a done task with a worktree, is ticked by default, and the kept worktrees are listed with their reasons. Fake runtime over real folders; no provider |
 | Async question lifetime | `ketplus_async_question_lifetime_tests` | turn expiry, session/generation isolation, late items and stale answers |
 | Local turn acceptance | `ketplus_turn_acceptance_tests` | Raw/projection/state/configuration abort and ignored writes, deferred-FK commit failure, no rejected prompt publication, independent-reader visibility, repair/retry/reopen, duplicate result replay, counter/revision exhaustion, bounded oversized-payload refusal (ADR 0076); Stop pressed while a turn is starting does not reach the next turn after that start fails; a late or repeated Codex `turn/completed` or a late `turn/started` does not end or restart the active turn; a delta after its item completed is dropped until the item restarts or the provider stops; two clients on one session (Desktop and the hosted service's `cloud-control-v2`): one prompt accepted and the other `session_busy`, one approval answer and the other `already_resolved`, read markers only move forward; a prompt rejected after a provider switch, by the journal or by the provider, keeps the handoff note for the retry, and a switch that cannot be journaled stays with the previous provider and thread; approvals pending when a Codex or Claude turn ends expire before the completion is published and a late answer is refused, except while a Claude background task runs; a final Codex `error` for the running turn expires them too, before the error is published, and declines later requests for that turn, while a retried error or one naming an earlier turn does not and the next turn is not fenced; a Codex request naming an ended turn is declined as `stale_turn` while the running turn's own request is offered |
 | Session/provider deletion | `ketplus_provider_deletion_tests` | Failed commit releases the transaction; ignored tombstone/work/history mutations roll back; retry/reopen preserves history, conversation number, cleanup work and unrelated sessions; shared provider threads and unsupported providers remain protected; query/mid-fetch ownership failures prevent fake-provider deletion, preserve pending work/history and recover after repair/restart; malformed/unknown ownership JSON blocks queued and local deletion for both source and retained sessions |
@@ -319,6 +325,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Daemon Claude adapter | `ketplus_daemon_claude_adapter_tests` | sidecar turns, approvals, handoff |
 | Provider handoff history | `ketplus_provider_handoff_tests` | history after delivery acknowledgment, compacted cursor gaps, event/byte-limited paging, session/generation isolation |
 | Team context reset (ADR 0114 §11) | `ketplus_team_context_reset_tests` | coordinator with a fake runtime: task boundary for developers and reviewers, threshold for every role, `cache_cold` for every role (the idle and the 50,000-token size both needed, unknown size or turn end, `never`, an idle of 0, the older reasons first), `threshold` and `never`, a threshold of 0, a new thread adopted, `context_size` at and below the limit, custom and disabled limits, settings validated and kept, briefing within 4 KiB with multibyte truncation, deduplicated task file hints and criteria excerpts, and the leader's 20 open tasks; then the scripted fake providers: the leader's team turns start fresh past the threshold with the transcript note and briefing, user turns never do, a woken leader starts fresh with `cache_cold` on a fake clock timed from the end of a long turn, and a transcript that cannot be written keeps the thread |
+| Idle compaction (ADR 0139) | `ketplus_idle_compaction_tests`, `ketplus_daemon_push_signal_tests`, `ketplus_claude_credentials_settings_tests` | policy: 90% of a Claude 1-hour or assumed Codex 30-minute cache, never a 5-minute cache, other providers, developers or reviewers, after a compaction or when turned off; refusals when lapsed, small, busy or without a thread; then the scripted fake providers on a fake clock: Claude at 54 minutes (not 53) with `/compact` and `compact: true`, a read conversation stays read, a short cache, a small context and a late timer left alone, Codex through `thread/compact/start` at 27 minutes, `agent.options.*` with revision conflicts, invalid input and the control v2 refusal, and a team compacting its leader only; no push signal for a compaction; the Settings checkbox applies with the daemon revision and shows a conflict |
 | Held-message Desktop release (#130) | `ketplus_agent_messaging_tests`, `ketplus_provider_transcript_tests`; Agent Workspace `heldMessageRequiresExplicitClickAndFencesDuplicates` | scoped authorization, all three guards, whole-batch validation, busy receiver, agent/remote refusal, expiry/deletion/generation fences, command replay, recovery before/after the durable input, explicit click/retry and typed notice projection; fake providers only |
 | Agent messaging (ADR 0027) | `ketplus_agent_messaging_tests` | number allocation, uniqueness, restart stability and legacy-journal backfill; idle delivery and automatic reply from the final answer; busy receivers batched at turn end; `urgent` steering of a running turn; hop, chain and hourly holds released with the next user turn, the per-sender backlog and the per-turn delivery budget measured on the serialized message (escapes and sender title), with oversize messages refused at send, and the 24-hour request expiry; `#NNNN` references; token, number, size and reply validation; deletion quarantine and token revocation; per-provider `ketplus_agents` injection (Claude `mcpServers`, Codex dotted per-thread config, Cursor ACP); agent-token IPC scope without broadcasts; MCP tool mapping; `sent` and `replied` notices and the running automatic turn's sender in `session.list`; the number and that sender sealed into the phone's session metadata (`ketplus_daemon_cloud_privacy_tests`); Desktop notice text (`ketplus_provider_transcript_tests`) and the sidebar "from #N" label (`ketplus_workspace_tests`). Fake providers only; the one authorized live run is recorded in ADR 0027 |
 | Conversation fork | `ketplus_daemon_session_fork_tests` | `threadFork` gating, Codex/Claude native fork, transcript copy at the same cursors, idempotent retry, active source isolation and unknown refusal, next turn resumes the forked thread; a fork of an archived conversation is unarchived and outlives its source's expiry (ADR 0100) |
@@ -328,9 +335,9 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Provider readiness | `ketplus_provider_readiness_tests` | version check before probes, Claude `runtime_missing`, probe `since` kept per state, reported failures outrank an account until a working turn, limits until reset, owner-only persistence across restarts, Codex `account/read` and Cursor `cli-config.json` probes, per-platform commands, `runtime.error` codes (structured first, the #170 messages), Check again keeps an unexpired limit; in `ketplus_provider_compatibility_tests`, a limited Codex turn is coded and keeps its reset, and a working turn clears a persisted failure |
 | Provider setup guide | `ketplus_provider_setup_guide_tests`, `ketplus_settings_integration_tests`, `ketplus_agent_tests` (`providerSetup*`, `claudeSignOutGuidesWithoutHoldingTheMessage`, `aHeldMessageGoesWithItsDraft`, `modelPickerOpensTheProviderSetupGuide`) | in the Agent Workspace, the guide above the composer holds the message until a fresh read lists the same provider without a guide (not a stopped daemon, not a guide that stops blocking), and lets it go when the draft is edited or another conversation opens; Hide and the model button, Type in Terminal, Check again with `still`; a coded failed turn shows the guide with the provider's words and Retry, and turns back into a notice once the user writes again; Claude's sign-out never holds a send; Model & context keeps a guided provider's tab without models, shows its banner, keeps Apply off there, and Show setup steps opens the guide dialog, which closes once the provider works; `KETPLUS_SETUP_CAPTURE_DIR` saves the composer, transcript, model picker and dialog captures; `everySetupStateRendersInBothThemesAndZooms` renders all ten #169 states in light and dark at zoom 1 and 1.25, and `KETPLUS_SETUP_MATRIX_DIR` saves them as `<state>-<theme>-<zoom>.png` to set beside the mock's `--screen=workspace --state=setup-<state> --zoom=… --screenshot=…`; `anAccountChangeClearsAReportedFailure` (provider compatibility tests) checks that Codex `account/updated` drops a reported failure; guide ids follow the mock for every state and error code, the daemon's commands and the provider's own words, empty rows left out, the limit reset text, a turn error over readiness; in Settings → Providers, the guided badge and card, Copy and Type in Terminal (never run), Check again sends `recheck` and shows `still`, a fixed provider loses its guide; `KETPLUS_SETTINGS_CAPTURE_DIR` saves `providers-setup-{light,dark}.png` |
 | App-wide toasts and update notice | `ketplus_settings_integration_tests` | status messages outside the editor show as the kit toast near the bottom, never the idle `Ready`; the sidebar reminder reads Review and install, then Restart to install; `KETPLUS_OVERLAYS_CAPTURE=<dir>` saves `toast.png` and `update-pill.png` to set beside `KetPlusMock --open=toast` and `--screen=workspace`. The app toast keeps the neutral icon on purpose: a status message may be a failure, while every mock toast is a confirmation |
-| Waiting for you (#125) | `ketplus_awaiting_reply_tests`, `ketplus_conversation_attention_tests` | the fake Claude `ask-approval` and `needs-approval` prompts set `awaiting_reply`; a plain summary does not; it survives a daemon restart and clears on a new message and `session.mark_done`; the desktop row reads AwaitingReply after `turn/completed` and clears on the next turn; the Dock badge counts a worktree once across windows; `waitingOnJob` turns a finished row into WaitingOnTask while a projected job is queued or running (detail names the job, not unread, not waiting for the user), into TaskNeedsAttention for `needs_attention`, and back to Completed when the job ends, republishing the list only on a change; `ketplus_agent_tests` (`managedTaskWaitIsShown`) checks the header badge and the opened job's facts, and `KETPLUS_JOB_WAIT_CAPTURE_DIR` saves `job-waiting.png` and `job-attention.png` to set beside `KetPlusMock --screen=workspace --state=job-running --open=job` and `--state=job-attention` |
+| Waiting for you (#125) | `ketplus_awaiting_reply_tests`, `ketplus_conversation_attention_tests` | the fake Claude `ask-approval` and `needs-approval` prompts set `awaiting_reply`; a plain summary does not; it survives a daemon restart and clears on a new message and `session.mark_done`; the desktop row reads AwaitingReply after `turn/completed` and clears on the next turn; the Dock badge counts a worktree once across windows; `waitingOnJob` turns a finished row into WaitingOnTask while a projected job is queued or running (detail names the job, not unread, not waiting for the user), into TaskNeedsAttention for `needs_attention`, and back to Completed when the job ends, republishing the list only on a change; `ketplus_agent_tests` (`managedTaskWaitIsShown`) checks the conversation row and the opened job's facts, and `KETPLUS_JOB_WAIT_CAPTURE_DIR` saves `job-waiting.png` |
 | Tag catalog (#429, ADR 0117) | `ketplus_tag_catalog_tests`, `ketplus_desktop_session_discovery_tests`, `ketplus_agent_tests`, `ketplus_workspace_tests`, `ketplus_daemon_cloud_privacy_tests` | daemon: defaults until saved, restart persistence, invalid catalogs refused, renames kept and removals dropped on every conversation; sealed phone metadata carries tags and awaitingReply. Desktop: lists no tags, takes another client's `tags.changed` without an error or a warning, and the header and sidebar draw no user tag, Add tag, Manage tags… or tag filter |
-| Header openers and composer suggestions | `ketplus_agent_tests` (`changesPaneListsTheWorktreeChanges`, `composerPlaceholderTracksCaret`, reviewer picker), `ketplus_agent_shell_tests` (`headerChangesOpensTheDetailsPaneChangesTab`) | the header's Changes opens the details pane's Changes tab (the worktree's uncommitted files, each opening its diff, and Open Source Control); Changes, Terminal and Report stay in the header with the pane open, beside its Open content menu; Open tabs lists the tabs and Hide content pane keeps them; the Reviewer menu names each provider's default model and lists Codex as unable to review (ADR 0067); `KETPLUS_CHANGES_PANE_CAPTURE` and `KETPLUS_MENTION_CAPTURE` save the Changes tab and the file mention popover, to set beside `KetPlusMock --screen=workspace --open=mention|agent-mention|skill|slash` |
+| Header openers and composer suggestions | `ketplus_agent_tests` (`changesPaneListsTheWorktreeChanges`, `composerPlaceholderTracksCaret`, `headerKeepsTitleAndBranchOnly`), `ketplus_agent_shell_tests` (`headerChangesOpensTheDetailsPaneChangesTab`) | the header's Changes opens the details pane's Changes tab (the worktree's uncommitted files, each opening its diff, and Open Source Control); Changes, Terminal and Report stay in the header with the pane open, beside its Open content menu; Open tabs lists the tabs and Hide content pane keeps them; the header has no @agent number or Reviewer choice, and its branch chip fits a short name and stops at 200 points while the title elides first; `KETPLUS_CHANGES_PANE_CAPTURE` and `KETPLUS_MENTION_CAPTURE` save the Changes tab and the file mention popover, to set beside `KetPlusMock --screen=workspace --open=mention|agent-mention|skill|slash` |
 | Cursor catalog output | `ketplus_cursor_catalog_bounds_tests` | stdout/stderr draining before exit, shared 1-MiB boundary/excess, unsuccessful exit, coalesced callers/cache, timeout after output and failed launch; self-hosted CLI fixture only |
 | Codex protocol contract | `ketplus_codex_contract_tests` (Node) | declared Codex usage exists in every tested schema snapshot; daemon code names only declared methods |
 | Hosted service browser sign-in | `ketplus_daemon_browser_sign_in_tests` | hosted service paths appended to a base path, loopback redirect, PKCE S256 challenge, wrong state/path refused, one-time callback |
@@ -508,6 +515,28 @@ already read changes nothing. Run it with `ketplus_team_page_tests` after changi
 
 ## Minimum verification
 
+Team leader checkout changes run `ketplus_team_leader_checkout_tests`,
+`ketplus_team_protocol_tests`, `ketplus_team_repository_tests`,
+`ketplus_team_reply_tests`, and the Agent Workspace View suite. The reply
+fixture checks that slow Git does not block team outbox delivery. The checkout
+fixture uses local Git repositories and fake providers. It checks branch and
+repository changes, a local IPC leader turn waiting for slow checkout preparation
+while other commands get replies, checkout refusal privacy, preservation of
+local work, retry of queued messages, and cleanup of daemon-created checkouts.
+Its bare-origin fixtures verify creation and polling fast-forwards, refusal with
+uncommitted changes, unpublished commits, divergence and an actual merge conflict,
+plus the review file list when the local integration branch lags origin.
+Run `ketplus_team_task_git_tests` for the assignment and review Git paths.
+The Agent Workspace View suite checks the locked control with both the configured
+branch and a different actual checkout. Shared daemon and Desktop changes use
+the full Pro build and suite.
+
+Team wait changes run `ketplus_team_wait_tests`, `ketplus_team_agent_tools_tests`,
+and `ketplus_team_protocol_tests`.
+The coordinator fixture uses a local journal and fake host to check validation,
+timed reminders, leader notification and deduplication, paused delivery, and
+automatic-turn accounting. Shared daemon headers retain the full Pro checks.
+
 Linux Pro packaging changes run `tests/packaging/test_linux_desktop_packages.py`,
 the offscreen bundled-browser/Claude-adapter tests and production build-info
 checks through `packaging/linux/build-desktop.sh`. Verify both actual package
@@ -630,6 +659,13 @@ attaches to the user's running daemon or hosted service. Do not install/restart 
 enable live-provider flags when running this lane. UI changes require updating
 the corresponding Atlas mock first.
 
+Changes to recorded outside-file access also run
+`ketplus_daemon_workspace_files_tests`, `ketplus_transcript_file_opening_tests`,
+and `ketplus_daemon_session_fork_tests`. Verify a completed tool read/edit
+in a plain directory and through macOS temporary-directory aliases, denial of
+forged paths or sibling access, cross-conversation and fork isolation, symlink
+and traversal refusal, and rejection of an authenticated relay write attempt.
+
 - Documentation-only: `git diff --check`; validate any edited YAML/JSON.
 - Multirow journal append changes: the daemon protocol fault fixture verifies
   complete/partial ignored writes, rollback, repair and reopen; activity tests
@@ -748,6 +784,10 @@ the corresponding Atlas mock first.
   observes unread bytes with dispatch paused before/after hello, then verifies
   exact-limit pipelined frames and subsequent delivery without reconnect.
 - `core/` change: the Lite suite (`ctest --preset lite-dev`), then the full Pro suite.
+- C/C++ definition navigation: run `ketplus_lite_window_tests` with `clangd` on
+  `PATH`. Its disposable compilation database and source files exercise exact
+  overload selection, unsaved edits before and between requests, UTF-16 position
+  conversion and navigation without opening Search.
 - Git/workspace symlink fixtures use native filesystem symbolic links, including
   directory and dangling links. `QFile::link()` creates Windows shortcuts and
   must not substitute for these fixtures. Git fixtures set repository-local
@@ -763,7 +803,7 @@ the corresponding Atlas mock first.
   `ketplus_interface_font_tests::agentThemeUsesKitAndEditorMono` changes the
   shared theme and zoom without a host update and checks the rendered header,
   page colour, profile typography and configured mono font. It runs first in its
-  process so earlier font tests cannot preload KÉT Sans and hide a startup bug.
+  process so earlier font tests cannot preload Porto Faifo Sans and hide a startup bug.
   It also checks code-frame/caret alignment, table header baselines and the brand
   image bounds after zoom changes. `markdownTableAfterCodeKeepsHeaderCells` covers
   Qt Markdown's leading empty cell paragraph and preserves intentionally empty
@@ -838,7 +878,7 @@ stopped transcript measurement, expected activity-clock ownership and stable
 window state are required. Working QML sidebar rows hold the animation clock
 beside the running transcript, so a running sample reports three
 `sidebarClockHolders`. The desktop shell draws its sidebar with Widgets
-`ket::ConversationRow`, which this fixture does not measure.
+`faifo::ConversationRow`, which this fixture does not measure.
 
 The #126 targets are ≤7% running in front or behind another app, and
 approximately zero with no running work or when hidden or minimized. They were
@@ -897,7 +937,7 @@ readiness checks. CI installs pinned Playwright Chromium for this lane.
 The economic context harness also runs fake-SDK tests with no provider quota:
 
 ```sh
-node --test tests/daemon/claude-sidecar/compact-window.test.mjs tests/daemon/claude-sidecar/usage.test.mjs tests/daemon/claude-sidecar/background-tasks.test.mjs tests/providers/codex/contract.test.mjs
+node --test tests/daemon/claude-sidecar/compact-window.test.mjs tests/daemon/claude-sidecar/idle-compaction.test.mjs tests/daemon/claude-sidecar/usage.test.mjs tests/daemon/claude-sidecar/background-tasks.test.mjs tests/providers/codex/contract.test.mjs
 ```
 
 They check Claude's per-launch flag on new/resumed queries, inherited environment,
@@ -913,6 +953,15 @@ removed. No `turn/start` or model request was sent. This does not verify the
 provider's unreported resolved threshold or actual compaction behavior.
 
 ## Opt-in tests
+
+For activity and transcript loading performance, run the local IPC and Qt Quick
+fixture with
+`KETPLUS_RUN_LARGE_ACTIVITY_TEST=1 ctest --preset dev -R '^ketplus_desktop_activity_groups_tests$' -V`.
+It expands an activity group during a synthetic running turn and switches to a
+completed member. The first rendered details and the first rendered answer must
+each appear within 500 ms of their respective actions. The temporary journal
+contains 12 conversations, 96 earlier turns each, and two 1,600-step groups. It
+starts zero provider sessions.
 
 Authenticated and native tests are excluded from routine automation:
 
@@ -1048,7 +1097,7 @@ node --test tests/daemon/claude-sidecar/managed-background.test.mjs
 ```
 
 It checks owner-free schemas, exact request-key/spec/cursor forwarding,
-permission errors and refusal to expose local cleanup acknowledgement. The
+permission errors and the absence of any cleanup operation. The
 sidecar fixture checks native Agent/Task/Workflow and explicit background denial
 before permissive approvals, settings composition and review-hook preservation.
 All providers use the existing injected conversation-bound MCP server. Its read
@@ -1363,14 +1412,16 @@ The daemon build adds `ketplus_managed_task_host_tests` and
 `ketplus_managed_task_ipc_tests` on macOS and Linux. Both use the scripted FakeCodex provider
 and temporary journals; they consume no account quota. They cover independent
 child sessions/output/approval, foreground Stop fencing without cancelling process
-jobs, busy-owner durable enqueue without steering, duplicate completion/start
-requests, actual IPC token authentication, owner forgery, retired-generation
+jobs, busy-owner durable enqueue without steering, and delivery of failed and
+completed jobs in a burst even while frequent team events are arriving. The host
+tests check the visible hold reason and its removal after Resume, and the QML
+test checks hold text and timing for new and older receipts. Other checks include
+duplicate completion/start requests, actual IPC token authentication, owner forgery, retired-generation
 local administration, complete registry pagination beyond 16 rows, an owner job
 summary in `tasks.changed` and the session catalog that counts all 17 live jobs and
 returns to `{live_jobs: 0}` once they end, and that a job
 queued behind its root's full slots wakes its idle owner once with a notice before its
-timeout (ADR 0127 §7a). The attention recovery suite checks that entering
-`needs_attention` wakes the owner exactly once, also across restarts. The ledger and
+timeout (ADR 0127 §7a). The ledger and
 runtime suites cover each notice's idempotence, reason and suppression once the job
 moves on, and `ketplus_team_wait_tests` that a member owning a live job is not nudged,
 that its `team_wait` for unrelated work still fires, and that the watchdog nudges it once
@@ -1501,143 +1552,45 @@ decisions remain part of the review.
 | 3. Wake/auth fences, complete registry and platform assurance | Ledger atomic-outbox/dedup/generation/quota/pagination cases; IPC owner/grant checks; `ManagedTaskOriginHostTest` review/delayed-origin cases; Linux real-helper boundary tests; native birth/audit-token checks | Native bootstrap original remains unclassified under its separate integration-only residual decision; seven-suite integration-only residual retains the intermediate SDK-helper attribution limits; no absolute macOS containment claim |
 | 4. Build/matrix, honest limits, no quota or app replacement | Fresh Pro build and 251-suite run; offline SDK/contract/public-tree checks; Linux acceptance and CMake-installed daemon/helper staging; source/binary/hash records | Full Mac remains 242 pass / 1 skip / 8 failed suites; whole-tree Runtime install stopped at an unbuilt runner; no full packaging, release or installed-app validation |
 | 5. Reviewed PR into integration and cross-lane resolution | PR #763 contains the minimal deferred IPC routing fix and socket regressions; provider/UI dependencies are merged | Formal PR approval and integration acceptance remain outstanding; evidence-only residual reviews do not substitute for that approval |
-| 6. Native faults, attention, slots, durable owner fences and user-only resolution | Original native detached-descendant, supervisor-death, reconnect and lease-loss cases; ledger/IPC/UI attention, slot and user-only CAS/audit cases; the targeted real-native attention follow-up below carries one incident through file-backed reopen and each distinct owner-close/generation-change path | Reviewer confirmed this criterion has sufficient evidence in the agreed scope at runtime `0eba074c` / review `ce4d31d0`. The unrelated SDK-helper sample remains unattributed; no absolute native containment or full packaging claim |
+| 6. Native faults, slots and durable owner fences | Original native detached-descendant, supervisor-death, reconnect and lease-loss cases; ledger/IPC/UI attention, slot and user-only CAS/audit cases; the targeted real-native attention follow-up below carries one incident through file-backed reopen and each distinct owner-close/generation-change path | Reviewer confirmed this criterion has sufficient evidence in the agreed scope at runtime `0eba074c` / review `ce4d31d0`. The unrelated SDK-helper sample remains unattributed; no absolute native containment or full packaging claim |
 
 Portable follow-up work uses the verified SSH/Mutagen workflow above. Mac-only
 identity and renderer checks stay on macOS. This mapping authorizes no additional
 control, provider invocation, toolchain change or production fix.
 
-#### Attention incident lifecycle follow-up (targeted runtime reviewed)
+#### Daemon-owned cleanup
 
-`ketplus_managed_attention_recovery_tests` adds the `owner-close` and
-`generation-change` rows of `attentionSurvivesOwnerLifecycle`. It uses a file-backed
-`LocalJournal`, real `SessionHost`/runtime and scripted FakeCodex. On macOS only,
-the row launches a harmless marker/output/sleep process through the managed API,
-captures its supervisor/root identities, faults the supervisor with the production
-identity-bound signal, and requires `needs_attention`/`unverified` with the known
-executor stopped. On Linux, it injects an executor result without an execution
-identity: that branch checks portable persistence, Host lifecycle and CAS/audit
-plumbing and makes no claim about native faults, birth identity or containment.
+The daemon settles every job's cleanup itself (ADR 0127 §4a), so the former attention
+incident suite (`ketplus_managed_attention_recovery_tests`, with its opt-in real-native
+flag) is retired. Its guarantees are covered by:
 
-Each row closes and reopens both journal and Host/runtime, retains the incident,
-output and root result, checks slot release without terminalizing the incident,
-and tests two distinct invalidation paths. The owner-close row deletes through
-the Host. The generation-change row closes the Host, verifies no tombstone or owner
-fence exists, then replaces the generation directly through the journal and reopens
-the Host without deleting first. A fresh owner-invalid fence must be observed;
-close/recreate must not mask generation mismatch. Local administration must retain
-access to the old owner's incident. Pruning, automatic
-wake/relaunch/reassignment/resolution, agent acknowledgement and stale revision
-acknowledgement are fenced. A current-revision local user acknowledgement must
-create exactly one durable audit row and retain `unverified`/suppressed completion
-after the final reopen. Before the native fault, the output API must already
-return the exact bytes with a captured cursor and size; later reads check
-preservation of this sample. Reconciliation waits for publication of this task and
-generation, with a newer native revision; the portable no-identity path instead
-requires publication of its unchanged incident. Native scope cleanup retains access
-to the live Host/journal and validates the task's own receipt, including failures
-before `running` or local identity capture. Stop/reconcile and birth-bound signals
-must reach bounded closure before fixture deletion. Signal/Stop errors or unproven
-closure fail the test and retain the private directory. Diagnostics whitelist
-bounded fields, never lease values, protocol bodies or command arguments.
-
-The Linux-only `acceptedIntentWithoutCallerIdIsRecoverable` regression persists an
-intent in a file-backed journal, closes it without retaining a caller task ID, and
-recovers the ID through the same read-only tuple lookup used by native fixture
-cleanup. It distinguishes an absent generation from a database lookup error and
-launches no executor. Cleanup never searches the API projection for request keys.
-The macOS target still executes only the two native lifecycle rows.
-
-Before executing this follow-up, submit the exact source/configuration and commands
-for offline review. On the verified Linux source mirror, use a separate build tree
-and a Qt prefix with the headless daemon dependencies; Desktop/WebView is not part
-of this target:
-
-```sh
-cmake -S "$TASK_SOURCE" -B "$TASK_BUILD" -G Ninja \
-  -DKETPLUS_EDITION=pro -DKETPLUS_BUILD_DESKTOP=OFF \
-  -DKETPLUS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug \
-  -DCMAKE_PREFIX_PATH="$QT_ROOT" -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
-  -DFETCHCONTENT_SOURCE_DIR_KETPLUS_LIBDATACHANNEL="$TASK_DATACHANNEL_SOURCE"
-cmake --build "$TASK_BUILD" --target ketplus_managed_attention_recovery_tests -j8
-ctest --test-dir "$TASK_BUILD" -R '^ketplus_managed_attention_recovery_tests$' -j1 -V
-```
-
-`TASK_DATACHANNEL_SOURCE` must be a separately hashed/synced source-only export of
-the libdatachannel commit and its dependency pins recorded in `cmake/WebRtc.cmake`,
-including the patched libjuice pin. Prepare it on the Mac, without Git metadata,
-build output, cache or credentials. The source override and disconnected mode
-prevent CMake's normal Git clone/update/patch path from writing Git state on Linux.
-Do not run configure until this dependency export is verified too.
-
-Only the real macOS fault/recovery chain may use the existing Mac build, after
-source/binary/config identity and test-owned process inventories are recorded:
-
-```sh
-cmake --preset dev
-cmake --build --preset dev --target ketplus_managed_attention_recovery_tests -j1
-ctest --test-dir build/dev -R '^ketplus_managed_attention_recovery_tests$' -j1 -V
-```
-
-The targeted verification ran once on source `0eba074c`: Linux matched exactly
-three cases (the lookup regression and two injected lifecycle rows), all passed
-without skips in 3.625 seconds. Only after Linux finished, the Mac target and its
-required helper were built; exactly two real-native lifecycle rows passed without
-skips in 41.637 seconds. These elapsed times include the run harness; the raw QtTest
-logs separately record row timings. No old controls or full matrix were repeated.
-The Linux build had already completed with `-j1` when the instruction to use `-j8`
-arrived; it was not rebuilt. The command above records the new concurrency for
-future necessary Linux builds; test concurrency remains serial.
-
-Both native rows captured persisted API output (17 bytes and its cursor/size)
-before supervisor fault, retained the recorded identities and root-result field
-through reopen, observed fresh recovery/owner fences and retained attention without
-pruning or slot ownership. User-only current-revision acknowledgement created one
-durable audit, with final `interrupted`/`unverified` and suppressed completion;
-the no-wake assertions passed. The native recorded exit-code field was `-1`, not
-an observed successful root exit, and executor-event timestamps remain unavailable.
-Both native cleanup guards reported closure, no signal/Stop errors and no retained
-fixture; the scoped post-run process inventory was empty. These checks cover known
-identities and preserve the native best-effort limit.
-
-Append-only runtime evidence v11 retains source/binary/helper/config hashes,
-platform/resource snapshots, exact selector listings, raw logs and JUnit outside
-generated cleanup. Read-only review verified 43/43 manifest files, five exact source
-snapshots and all 13 prior v10 artifacts, and found no remaining issue in this
-runtime packet. Criterion 6 has sufficient evidence in the agreed scope; formal
-whole-T-5 review remains outstanding. The original Mac 242/1/8 and Linux
-5/2 failures remain unclassified under their integration-only residual decisions.
-This follow-up does not complete formal T-5 acceptance, packaging or release.
-
-Do not run unrelated suites, repeat passed controls, change deadlines or provision
-shared toolchains. A source-only
-Linux mirror has no Git metadata; retain the independently verified Mac source
-manifest as provenance rather than claiming the generated `unknown` revision is a
-commit identity. This disposition authorizes no additional verification run.
-
-The opt-in `ketplus_linux_job_executor_tests` runs the real packaged helper and
-registry. It covers missing-manager admission, durable retry/output, double-fork/
-setsid descendants and migration attempts, timeout during forks, supervisor
-SIGKILL and a separate daemon-runtime process killed before lease recovery and
-registry reopen. Run it together with the fake-provider Host and socket IPC tests
-only in an exclusively owned reference guest:
-
-```sh
-cmake --build build/daemon-dev --target ketplus_linux_job_executor_tests ketplus_managed_task_host_tests ketplus_managed_task_ipc_tests
-bash tests/daemon/linux-containment/executor-acceptance.sh build/daemon-dev
-```
-
-The script does not install dependencies or modify sysctls, mount permissions or
-AppArmor policy. A skipped opt-in suite is not Linux executor acceptance.
-
-Review regressions cover a successful descendant waking its parked managed child
-both with free slots and with its root's four slots occupied. The macOS executor
-test captures an audit-token signal target, makes the process exec a new image
-while retaining PID/birth, and verifies that sending the old target does not
-signal the new incarnation. Linux's stalled-manager fixture uses an independent
-POSIX Unix-socket listener that accepts DBus connections without answering auth:
-admission times out after six seconds while a timer keeps advancing and another
-real job remains running under its unchanged five-second executor lease.
+- `ManagedTaskRuntimeTest::lostSupervisorOutcomeFollowsTheJobGroup` (macOS, real
+  processes): the supervisor and root of a running job are SIGKILLed and the runtime is
+  restarted, so recovery runs again after the restart. `group-empty` ends `interrupted`,
+  `verified`, `process_group_empty`, never `executor_result_commit_failed`.
+  `known-member-stopped-by-retry` leaves a member the supervisor recorded by identity;
+  the retry signals it and the job ends verified, with the member gone.
+  `unidentified-member` leaves a live member absent from the receipt: after the bounded
+  window the job ends `interrupted` with `best_effort_complete`, one diagnostics row and a
+  released slot, and the member is still alive, because the daemon signals only verified
+  identities. A `setsid` survivor is deliberately not used: it leaves the job group, so an
+  empty group is the correct result. A process of another user is covered at the unit level
+  by the probe and `originalMayBeAlive` cases in `ketplus_native_job_executor_tests`
+  (unreadable or foreign PIDs never count as proof of exit and are never signalled). Not
+  covered: a member that appears after recovery's last listing; that race cannot be built
+  deterministically.
+- `ManagedTaskRuntimeTest::aRetiredAttentionJobEndsWhenTheRegistryOpensAndReleasesItsSlot` and
+  `BackgroundTaskLedgerTest::aRecordRetiredAsNeedsAttentionEndsAsInterruptedWhenTheRegistryOpens`:
+  the startup migration (state, reason, slot, suppressed completion, idempotence).
+- `BackgroundTaskLedgerTest::exhaustedCleanupEndsTheJobWithDiagnosticsAndReleasesItsSlot`: the
+  ledger refuses `needs_attention` as a transition and accepts the diagnostic end.
+- The remote job suites (`ketplus_remote_job_*`, `ketplus_remote_jobs_*`,
+  `ketplus_managed_task_remote_jobs_tests`) check that a runner that stays away, is removed
+  or reports no cleanup confirmation ends the job without a user, and that the retired
+  command answers as unsupported.
+- `AgentWorkspaceViewTest::managedTaskNeverShowsCleanupToTheUser`: no warning, banner,
+  dialog, button or assurance line in the task bar, and a legacy record reads as an ended task.
+- `tests/daemon/background-task-contract.test.mjs` and its fixture carry the new contract.
 
 #### Background job runtime verification record
 
@@ -1816,11 +1769,21 @@ Native signed upgrades and platform packaging remain separate acceptance checks.
 
 ## Conversation deletion and next-turn defaults
 
+Repository removal also runs `ketplus_headless_daemon_tests` (preview versus
+apply, clean/dirty/ignored/unpushed worktrees, active team/turn/job, partial
+failure and retry, restart and restore by opening or creating a conversation,
+and responsiveness while Git is blocked), `ketplus_team_storage_tests` (the
+existing worktree cleanup path), and
+`ketplus_team_sidebar_window_tests` (menu, confirmation details, destructive
+button, Cancel focus, immediate removal and reopening). The repository fixtures
+use a temporary Git remote and a fake provider. The desktop-shell wiring runs
+the full Pro suite.
+
 `ketplus_provider_deletion_tests` uses fake providers and temporary journals to
 check historical-provider cleanup, shared references, restart retry and unsupported
 provider rejection. `ketplus_desktop_daemon_client_tests` covers deletion reaching
 another attached Desktop client. The standalone Release cloud-privacy lane checks
-heartbeat deletion receipts and retry; the KetPlus deployment owns hosted service tombstone,
+heartbeat deletion receipts and retry; the FaifoCode deployment owns hosted service tombstone,
 workspace/generation isolation and encrypted-history redaction tests.
 
 The standalone `tests/daemon/cloud-privacy` and `tests/daemon/characterization`
@@ -2213,7 +2176,7 @@ busy stop refusal, downgrade refusal, upgrade rollback and data retention.
 `daemon.stop_if_idle` gates, including an active provider fixture.
 
 The Connections target is part of normal desktop test builds/ctest and reuses
-`KetQt::Widgets` from the desktop. Its consent/decline routing tests always run;
+`FaifoQt::Widgets` from the desktop. Its consent/decline routing tests always run;
 the full host proof additionally needs the explicit QA inputs below.
 For the Linux Connections proof without the full editor's WebView/compat SDK,
 configure `KETPLUS_BUILD_DESKTOP=OFF`, `KETPLUS_BUILD_SSH_INSTALL_UI_TESTS=ON` and
@@ -2396,7 +2359,7 @@ counts require real provider usage records.
 ### Offline reset briefing measurement
 
 The offline baseline comes from 17 existing local Claude JSONL transcripts.
-Each user record containing the KetPlus reset marker starts a segment that
+Each user record containing the FaifoCode reset marker starts a segment that
 ends at the next marker or end of file. Of 21 segments, 20 had a recorded
 assistant response with usage. Count one request per distinct Claude
 message ID in transcript order, retaining its last usage record.
@@ -2426,6 +2389,78 @@ briefing at 4,096 bytes, and the context reset suite covers multibyte
 truncation. Live request counts and context measurements require a separate
 provider usage sample.
 
+### Post-reset measurement after the richer briefing
+
+Measured on 2026-11-25 with the method above, on local Claude JSONL
+transcripts written after the richer briefing merged (2026-11-23 20:21 UTC).
+The measurement reads existing transcripts only and consumes no provider quota.
+
+**Main result: the Team Improve v2 sample.** At measurement time only one
+reset segment existed among its members; the others had not reset yet. The
+sample is therefore too small to support a conclusion.
+
+| Metric | Segments | Value |
+| --- | ---: | ---: |
+| Requests observed | 1 | 13 |
+| Discovery requests among the first 20 | 1 | 1 |
+| Input context tokens at request #10 | 1 | 55,770 |
+| Input context tokens at request #20 | 0 | not reached |
+
+Remeasure once the team has accumulated at least five reset segments that
+reached request #20, and replace this table.
+
+**Reference only: all other post-merge resets on the same machine.** These
+187 segments come from many teams and projects and are not Team Improve's
+sample. Whether each ran a build that included the richer briefing could not
+be verified, so do not read them as an effect of the briefing.
+
+| Metric | Segments | Median | Range |
+| --- | ---: | ---: | ---: |
+| Discovery requests among the first 20 | 187 | 1 | 0–7 |
+| Input context tokens at request #10 | 159 | 65,972 | 35,398–133,667 |
+| Input context tokens at request #20 | 126 | 81,337 | 55,935–164,230 |
+
+The reference set recorded 231 qualifying discovery requests. Discovery
+medians match the offline baseline (1); the baseline's extreme context
+values above 300,000 tokens do not appear. Without a matched before and after
+sample this is not evidence of improvement.
+
+## Team turn and token measurement
+
+`benchmarks/team-usage-report.py` reads a daemon journal and prints what the
+team turns in it cost. It opens the journal read-only, calls no provider, and
+prints counts, token sums and estimated cost only: no message text, team name
+or conversation id. Run it on the journal of the machine whose teams are being
+judged, with one `--split` per change to compare (UTC, the time the daemon with
+the change started):
+
+```sh
+python3 -I benchmarks/team-usage-report.py <daemon data directory>/journal.sqlite3 \
+  --split 2026-11-23T09:31 --split 2026-11-26T03:07
+```
+
+Each split starts a period (A, B, C, ...). Per period it reports:
+
+- turns per provider and role, the automatic share, context size at the end of
+  a turn, and per turn cost (Claude: estimated cost, cache read and write;
+  Codex: input, uncached input and requests);
+- what started the leader's automatic turns (`digest`, `reply`, `wait`, ...),
+  leader turns per developer turn and automatic turns per day;
+- digest turns that started within 10 seconds of another automatic leader turn
+  (the double wake a turn that reads its due digest avoids);
+- Claude turns that wrote at least half of a context of 50,000 tokens or more
+  (a cold cache);
+- automatic turns under 400 output tokens, by what started them: turns that
+  cost a full context read and did little;
+- context resets by reason, and review passes per reviewed task against the
+  team's Max review passes, over the whole journal.
+
+Periods are only comparable when the teams did similar work: read ratios (per
+turn, per developer turn, shares) before totals, and state the number of turns
+behind each figure. Usage counters in the journal are cumulative per provider
+process; the script takes the difference per turn and treats a falling counter
+as a restart.
+
 ## English chrome and multilingual team content (T30)
 
 See [the inventory](team-content-language.md). Run `ketplus_team_page_language_tests`,
@@ -2442,3 +2477,9 @@ surfaces; retain original logs and render measurements. These tests exercise fak
 and generated instructions, not model language compliance or an installed application.
 Shared desktop/header changes still require a full build and full Pro suite. Record first
 failures, bounded failed-only reruns and platform skips without changing thresholds.
+
+For the desktop decision card, run `ketplus_team_page_tests` and `ketplus_team_commands_tests`.
+They cover radio selection, keyboard access, the written answer, skipping a draft, submission
+and refusal. The page fixture changes Light, Dark and System modes across every interface
+zoom step. Set `KETPLUS_TEAM_PAGE_GRABS` to save Qt captures from
+`longContentStaysInsideThePage` with synthetic Vietnamese content.

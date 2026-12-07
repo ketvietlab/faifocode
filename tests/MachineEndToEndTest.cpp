@@ -1,5 +1,5 @@
+#include "FaifoSidebarTree.h"
 #include "FakeCodex.h"
-#include "KetSidebarTree.h"
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
@@ -49,7 +49,7 @@ namespace {
 
 QStringList sidebarTitles(const MainWindow& window) {
     QStringList titles;
-    for (const auto* row : window.findChildren<ket::SidebarRow*>())
+    for (const auto* row : window.findChildren<faifo::SidebarRow*>())
         if (row->isVisibleTo(&window))
             titles.append(row->text());
     return titles;

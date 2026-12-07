@@ -10,12 +10,12 @@
 
 #include <functional>
 
-namespace ket {
+namespace faifo {
 class Banner;
 class Checkbox;
 class Choice;
 class Dialog;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -40,12 +40,12 @@ class TeamProviderForm final : public QWidget {
                      QWidget* parent = nullptr);
 
     [[nodiscard]] TeamAgentChooser* chooser() const { return chooser_; }
-    [[nodiscard]] ket::Checkbox* allMembers() const { return all_; }
-    [[nodiscard]] ket::Choice* member(const QString& sessionId) const {
+    [[nodiscard]] faifo::Checkbox* allMembers() const { return all_; }
+    [[nodiscard]] faifo::Choice* member(const QString& sessionId) const {
         return members_.value(sessionId);
     }
     // Shown while a reviewer needs Full access: checking it gives the team Full access.
-    [[nodiscard]] ket::Choice* grantAccess() const { return grant_; }
+    [[nodiscard]] faifo::Choice* grantAccess() const { return grant_; }
     // The members left checked, in the team's order.
     [[nodiscard]] QStringList chosen() const;
     // What Switch sends: the chosen members, without a reviewer that could not run on Codex.
@@ -60,8 +60,8 @@ class TeamProviderForm final : public QWidget {
     [[nodiscard]] bool showsResults() const { return showsResults_; }
     [[nodiscard]] QString error() const { return error_; }
 
-    static ket::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team,
-                                const QVariantList& models);
+    static faifo::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team,
+                                  const QVariantList& models);
 
   signals:
     void changed();
@@ -76,13 +76,13 @@ class TeamProviderForm final : public QWidget {
     QVariantList models_;
     QWidget* fields_;
     TeamAgentChooser* chooser_;
-    ket::Checkbox* all_;
-    QHash<QString, ket::Choice*> members_;
+    faifo::Checkbox* all_;
+    QHash<QString, faifo::Choice*> members_;
     QStringList order_;
-    ket::Banner* access_;
-    ket::Choice* grant_;
-    ket::Banner* summary_;
-    ket::Banner* refusal_;
+    faifo::Banner* access_;
+    faifo::Choice* grant_;
+    faifo::Banner* summary_;
+    faifo::Banner* refusal_;
     QWidget* results_;
     bool showsResults_{false};
     QString sentProvider_;

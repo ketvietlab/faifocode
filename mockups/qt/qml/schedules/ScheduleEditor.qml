@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import "ScheduleRules.js" as Rules
 
-KetDialog {
+FaifoDialog {
     id: editor
     required property var window
     required property var store
@@ -33,7 +33,7 @@ KetDialog {
         kind: teamStart ? "team-start" : ""
     })
     signal saved(string id)
-    function px(v) { return KetTheme.px(v, KetTheme.zoom) }
+    function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
     function load(entry, requestedTarget, number, once) {
         if (!entry) return
         body.followEnd = false; body.contentY = 0
@@ -72,90 +72,90 @@ KetDialog {
     width: parent ? Math.min(px(720), parent.width - px(32)) : px(720)
     ScheduleBody {
         id: body
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width; label: "Name"
             error: editor.tried && !nameField.text.trim() ? "Name is required" : ""
-            KetTextField { id: nameField; width: parent.width; placeholderText: Fixtures.releaseBriefName; invalid: editor.tried && !text.trim(); Accessible.name: "Schedule name" }
+            FaifoTextField { id: nameField; width: parent.width; placeholderText: Fixtures.releaseBriefName; invalid: editor.tried && !text.trim(); Accessible.name: "Schedule name" }
         }
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width; label: "Send to"; stacked: true
             Column {
                 width: parent.width; spacing: editor.px(6)
-                KetRadio { text: "This conversation · #" + editor.conversation; checked: editor.target === 0; enabled: !editor.teamStart; onClicked: editor.target = 0 }
-                KetRadio { text: "New conversation each run"; checked: editor.target === 1; enabled: !editor.teamStart; onClicked: editor.target = 1 }
-                KetRadio { text: "Team"; checked: editor.target === 2; onClicked: editor.target = 2 }
+                FaifoRadio { text: "This conversation · #" + editor.conversation; checked: editor.target === 0; enabled: !editor.teamStart; onClicked: editor.target = 0 }
+                FaifoRadio { text: "New conversation each run"; checked: editor.target === 1; enabled: !editor.teamStart; onClicked: editor.target = 1 }
+                FaifoRadio { text: "Team"; checked: editor.target === 2; onClicked: editor.target = 2 }
             }
         }
         Column {
             width: parent.width; visible: editor.target === 1; spacing: editor.px(10)
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width; label: "Repo"
-                KetSelect { id: repoPicker; width: parent.width; model: ["ketplus", "website"]; Accessible.name: "Repository for new conversations" }
+                FaifoSelect { id: repoPicker; width: parent.width; model: ["ketplus", "website"]; Accessible.name: "Repository for new conversations" }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width; label: "Model & context"
-                KetButton { width: parent.width; text: (editor.provider === "codex" ? "Codex" : editor.provider === "claude" ? "Claude" : "Cursor") + " · " + editor.model + " · " + editor.effort + "  ▾"; onClicked: modelPicker.open() }
+                FaifoButton { width: parent.width; text: (editor.provider === "codex" ? "Codex" : editor.provider === "claude" ? "Claude" : "Cursor") + " · " + editor.model + " · " + editor.effort + "  ▾"; onClicked: modelPicker.open() }
             }
-            KetCheckbox { id: worktree; text: "Separate worktree"; checked: true }
+            FaifoCheckbox { id: worktree; text: "Separate worktree"; checked: true }
         }
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width; visible: editor.target === 2; label: "Team"; help: "→ The leader receives this task"
-            KetSelect { id: teamPicker; width: parent.width; model: editor.teams.map(t => t.name); Accessible.name: "Target team" }
+            FaifoSelect { id: teamPicker; width: parent.width; model: editor.teams.map(t => t.name); Accessible.name: "Target team" }
         }
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width; label: "Prompt"; stacked: true
             error: editor.tried && !promptField.text.trim() ? "Prompt is required" : ""
-            KetTextArea { id: promptField; width: parent.width; minimumLines: 3; maximumLines: 6; placeholderText: "What should the agent do when it is time?"; invalid: editor.tried && !text.trim(); Accessible.name: "Prompt" }
+            FaifoTextArea { id: promptField; width: parent.width; minimumLines: 3; maximumLines: 6; placeholderText: "What should the agent do when it is time?"; invalid: editor.tried && !text.trim(); Accessible.name: "Prompt" }
         }
         Column {
             width: parent.width; spacing: editor.px(8)
             ScheduleText { text: "Repeat"; font.weight: Font.Medium }
-            KetSegmentedControl { id: rule; width: parent.width; options: Rules.rules; expanding: true; enabled: !editor.teamStart; Accessible.name: "Repeat rule" }
+            FaifoSegmentedControl { id: rule; width: parent.width; options: Rules.rules; expanding: true; enabled: !editor.teamStart; Accessible.name: "Repeat rule" }
             Flow {
                 visible: rule.currentIndex === 3
                 width: parent.width; spacing: editor.px(4)
                 Repeater {
                     model: [1,2,3,4,5,6,0]
-                    KetButton {
+                    FaifoButton {
                         required property int modelData
                         text: Rules.days[modelData]
-                        variant: editor.days.includes(modelData) ? KetTheme.ButtonVariant.Primary : KetTheme.ButtonVariant.Secondary
+                        variant: editor.days.includes(modelData) ? FaifoTheme.ButtonVariant.Primary : FaifoTheme.ButtonVariant.Secondary
                         Accessible.name: text + (editor.days.includes(modelData) ? ", selected" : ", not selected")
                         onClicked: editor.days = editor.days.includes(modelData) ? editor.days.filter(d => d !== modelData) : editor.days.concat([modelData])
                     }
                 }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width; visible: rule.currentIndex === 0; label: "Date"
-                KetTextField { id: dateField; width: parent.width; Accessible.name: "Run date (YYYY-MM-DD)" }
+                FaifoTextField { id: dateField; width: parent.width; Accessible.name: "Run date (YYYY-MM-DD)" }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width; visible: rule.currentIndex !== 4; label: "Time"
-                KetTextField { id: timeField; width: parent.width; Accessible.name: "Run time (HH:mm)" }
+                FaifoTextField { id: timeField; width: parent.width; Accessible.name: "Run time (HH:mm)" }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width; visible: rule.currentIndex === 4; label: "Every N hours"
-                KetTextField { id: hoursField; width: parent.width; Accessible.name: "Hours between runs" }
+                FaifoTextField { id: hoursField; width: parent.width; Accessible.name: "Hours between runs" }
             }
-            KetFieldRow {
+            FaifoFieldRow {
                 width: parent.width; label: "Time zone"
-                KetSelect { id: zonePicker; width: parent.width; model: Rules.zones; Accessible.name: "Time zone" }
+                FaifoSelect { id: zonePicker; width: parent.width; model: Rules.zones; Accessible.name: "Time zone" }
             }
-            ScheduleText { width: parent.width; text: Rules.liveSummary(editor.draft); color: KetTheme.t.accentText; font.pixelSize: editor.px(12) }
+            ScheduleText { width: parent.width; text: Rules.liveSummary(editor.draft); color: FaifoTheme.t.accentText; font.pixelSize: editor.px(12) }
         }
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width; label: "When busy"
-            KetSelect { id: busyPicker; width: parent.width; model: ["Queue until finished", "Skip this run"]; Accessible.name: "When busy" }
+            FaifoSelect { id: busyPicker; width: parent.width; model: ["Queue until finished", "Skip this run"]; Accessible.name: "When busy" }
         }
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width; label: "When missed"
-            KetSelect { id: missedPicker; width: parent.width; model: ["Catch up once when the computer wakes", "Skip"]; Accessible.name: "When missed" }
+            FaifoSelect { id: missedPicker; width: parent.width; model: ["Catch up once when the computer wakes", "Skip"]; Accessible.name: "When missed" }
         }
-        ScheduleText { width: parent.width; visible: editor.tried && text !== ""; text: Rules.error(editor.draft); color: KetTheme.t.danger; Accessible.role: Accessible.AlertMessage }
+        ScheduleText { width: parent.width; visible: editor.tried && text !== ""; text: Rules.error(editor.draft); color: FaifoTheme.t.danger; Accessible.role: Accessible.AlertMessage }
     }
     actions: [
-        KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: editor.reject() },
-        KetButton { text: "Save schedule"; variant: KetTheme.ButtonVariant.Primary; onClicked: editor.attemptSave() }
+        FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: editor.reject() },
+        FaifoButton { text: "Save schedule"; variant: FaifoTheme.ButtonVariant.Primary; onClicked: editor.attemptSave() }
     ]
     ModelContextDialog {
         id: modelPicker

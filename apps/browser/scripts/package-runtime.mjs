@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stages the self-contained KetPlus browser runtime:
+// Stages the self-contained FaifoCode browser runtime:
 //
 //   <out>/
 //     bin/node                     pinned Node.js (sha256 verified against runtime/node-runtime.json)
@@ -151,12 +151,12 @@ function writeNotices(stage, nodeLicense) {
   const licensesDir = path.join(stage, "licenses");
   fs.mkdirSync(licensesDir, { recursive: true });
   const sections = [
-    "# KetPlus browser runtime third-party notices",
+    "# FaifoCode browser runtime third-party notices",
     "",
     "This directory is distributed inside KetPlus.app. The browser.v0 server source",
-    "(`src/`, `.claude/skills/ketplus-browser/`) is proprietary KetPlus code. The",
+    "(`src/`, `.claude/skills/ketplus-browser/`) is proprietary FaifoCode code. The",
     "components below are redistributed under their own licenses; full texts are in",
-    "`licenses/`. No browser binary is included: KetPlus uses the installed Google",
+    "`licenses/`. No browser binary is included: FaifoCode uses the installed Google",
     "Chrome or Microsoft Edge, or downloads Chrome for Testing into the user's data",
     "directory on first need.",
     "",

@@ -280,7 +280,7 @@ class BundledBrowserRuntimeTest final : public QObject {
         writeFile(skills + QStringLiteral("/ket-atlas/SKILL.md"), "---\n");
         // A stale directory from an older bundle must not restore the old invocation name.
         writeFile(skills + QStringLiteral("/ketatlas/SKILL.md"), "---\n");
-        // Not shipped by KetPlus, and a link out of the bundle is not a shipped skill.
+        // Not shipped by FaifoCode, and a link out of the bundle is not a shipped skill.
         writeFile(skills + QStringLiteral("/other/SKILL.md"), "---\n");
         QTemporaryDir outside;
         writeFile(outside.filePath(QStringLiteral("SKILL.md")), "---\n");

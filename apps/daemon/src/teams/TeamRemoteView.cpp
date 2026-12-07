@@ -270,10 +270,15 @@ QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids) {
         {QStringLiteral("tasks_done"), team.value(QStringLiteral("tasks_done")).toInt()},
         {QStringLiteral("members"), members},
         {QStringLiteral("working"), working}};
-    if (team.value(QStringLiteral("sidebar_repository")).isString()) {
-        const auto placement = team.value(QStringLiteral("sidebar_repository")).toString();
+    const auto placement = team.value(QStringLiteral("sidebar_repository"));
+    if (ids.sidebarRepository) {
+        const auto id = ids.sidebarRepository(placement.toString(repository));
+        if (placement.isString() || id != json.value(QStringLiteral("repository_id")).toString())
+            json.insert(QStringLiteral("sidebar_repository_id"), id);
+    } else if (placement.isString()) {
+        const auto path = placement.toString();
         json.insert(QStringLiteral("sidebar_repository_id"),
-                    !placement.isEmpty() && ids.repository ? ids.repository(placement) : QString{});
+                    !path.isEmpty() && ids.repository ? ids.repository(path) : QString{});
     }
     return json;
 }

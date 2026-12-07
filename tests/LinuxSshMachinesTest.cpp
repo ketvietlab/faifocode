@@ -218,14 +218,14 @@ class LinuxSshMachinesTest final : public QObject {
         QVERIFY(model.machine(id)->canForgetHostKey);
         QVERIFY(LinuxMachineModel::errorMessage(*model.machine(id)).contains("Forget old key"));
 
-        // Forgetting removes the key ketPlus accepted and asks the card to connect again.
+        // Forgetting removes the key FaifoCode accepted and asks the card to connect again.
         QSignalSpy prompted(&model, &LinuxMachineModel::sshConnectPrompted);
         model.requestForgetHostKey(id);
         QCOMPARE(prompted.size(), 1);
         QCOMPARE(prompted.first().first().toString(), QString::fromLatin1(host));
         QVERIFY(!remote::ssh::hasKnownHost(fixture.knownHosts(), devboxKey.knownHostsName));
         QVERIFY(!model.machine(id)->canForgetHostKey);
-        // A second time the key is the user's own: ketPlus explains instead.
+        // A second time the key is the user's own: FaifoCode explains instead.
         QSignalSpy notices(&machines, &LinuxSshMachines::notice);
         model.requestForgetHostKey(id);
         QCOMPARE(notices.size(), 1);

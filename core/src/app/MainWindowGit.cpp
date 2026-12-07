@@ -1,7 +1,7 @@
 #include "app/MainWindow.h"
 
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
 #include "app/SettingsDialog.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
@@ -109,8 +109,24 @@ void MainWindow::showDiff(const QString& filePath, const GitDiffMode mode, const
     statusBar()->showMessage(QStringLiteral("Opened Git diff"), 2000);
 }
 
+void MainWindow::requestChangeBase(EditorWidget* editor) {
+    // A hibernated tab asks again when it wakes; a large file is never compared.
+    if (editor == nullptr || editor->document().isUntitled() || editor->isHibernated() ||
+        editor->isLargeFileMode()) {
+        return;
+    }
+    git_->requestBaseContent(editor->document().filePath());
+}
+
+void MainWindow::refreshChangeBases() {
+    for (int index = 0; index < tabs_->count(); ++index)
+        requestChangeBase(qobject_cast<EditorWidget*>(tabs_->widget(index)));
+}
+
 void MainWindow::updateGitSnapshot(const GitSnapshot& snapshot) {
     gitSnapshot_ = snapshot;
+    // Staging, committing or a checkout changes what the bars compare with.
+    refreshChangeBases();
     if (explorer_) {
         QHash<QString, QString> statuses;
         for (const auto& file : snapshot.files)
@@ -239,10 +255,10 @@ void MainWindow::rememberActiveFileForWorktree() {
 }
 
 void MainWindow::addViewDiffButton(EditorWidget* editor) {
-    auto* button = new ket::Button(tr("View diff"), ket::ButtonVariant::Ghost, editor);
-    button->setControlSize(ket::ControlSize::Small);
+    auto* button = new faifo::Button(tr("View diff"), faifo::ButtonVariant::Ghost, editor);
+    button->setControlSize(faifo::ControlSize::Small);
     button->setObjectName(QStringLiteral("viewDiffButton"));
-    button->setIcon(ket::Icons::icon(ket::Icons::codeForLucide(u"git-compare-arrows")));
+    button->setIcon(faifo::Icons::icon(faifo::Icons::codeForLucide(u"git-compare-arrows")));
     button->hide();
     connect(button, &QAbstractButton::clicked, viewDiffAction_, &QAction::trigger);
     editor->addBreadcrumbAction(button);

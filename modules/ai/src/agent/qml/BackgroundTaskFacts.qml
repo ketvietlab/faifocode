@@ -1,9 +1,9 @@
 import QtQuick
-import Ket
+import Faifo
 import QtQuick.Layouts
 
 // The opened managed job's facts, one a line: when it was queued or created, its timeout,
-// a verified cleanup, and what happens when it ends. A turn that ends on a live job waits
+// and what happens when it ends. A turn that ends on a live job waits
 // on it, so the reader learns here that the agent continues with its result, or, for a
 // job stopping toward cancellation, that it does not (ADR 0127).
 // Legacy tasks have none of these fields and show nothing.
@@ -34,13 +34,7 @@ GridLayout {
         const timeout = Number(task.timeout_ms || 0);
         if (live && timeout > 0)
             result.push(["Timeout", duration(timeout)]);
-        // The strip states best-effort cleanup and the row's note unverified cleanup; only a
-        // verified cleanup is said here.
-        if (task.cleanup_status === "verified")
-            result.push(["Cleanup", "Verified"]);
-        if (taskBar.attention(task))
-            result.push(["Next", "Only you can acknowledge its cleanup; the agent will not start it again"]);
-        else if (state === "stopping" && task.terminal_target === "cancelled")
+        if (state === "stopping" && task.terminal_target === "cancelled")
             // A cancelled job's completion wake is suppressed (ADR 0127).
             result.push(["When it ends", "It ends as cancelled; the agent is not woken"]);
         else if (live)
@@ -51,8 +45,8 @@ GridLayout {
     objectName: "backgroundTaskFacts"
     visible: rows.length > 0
     columns: 2
-    columnSpacing: KetTheme.px(8, KetTheme.zoom)
-    rowSpacing: KetTheme.px(2, KetTheme.zoom)
+    columnSpacing: FaifoTheme.px(8, FaifoTheme.zoom)
+    rowSpacing: FaifoTheme.px(2, FaifoTheme.zoom)
     Accessible.role: Accessible.List
     Accessible.name: "Task details"
 
@@ -63,13 +57,13 @@ GridLayout {
             readonly property bool name: index % 2 === 0
             Layout.alignment: Qt.AlignTop
             Layout.fillWidth: !name
-            Layout.preferredWidth: name ? KetTheme.px(84, KetTheme.zoom) : -1
+            Layout.preferredWidth: name ? FaifoTheme.px(84, FaifoTheme.zoom) : -1
             text: facts.rows[Math.floor(index / 2)][name ? 0 : 1]
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: name ? KetTheme.t.textMuted : KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+            color: name ? FaifoTheme.t.textMuted : FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
         }
     }
 }

@@ -1,8 +1,8 @@
-// A conversation of the sidebar tree is one line (ket::SidebarRow): the state's own mark and
+// A conversation of the sidebar tree is one line (faifo::SidebarRow): the state's own mark and
 // colour, the title and #number; a finished, unread one is a dot and a semibold title. The role,
 // the state in words, what started the turn and the worktree are in the hint and the accessible
 // description. Conversations carry no user tags (ADR 0117).
-#include "KetSidebarTree.h"
+#include "FaifoSidebarTree.h"
 #include "workspace/SidebarRepositoryList.h"
 #include "workspace/SidebarRepositoryListDetail.h"
 
@@ -11,8 +11,8 @@
 namespace ketplus {
 namespace sidebar_list {
 
-ket::ConversationStatus conversationStatus(const QVariantMap& conversation) {
-    using Status = ket::ConversationStatus;
+faifo::ConversationStatus conversationStatus(const QVariantMap& conversation) {
+    using Status = faifo::ConversationStatus;
     const auto status = conversation.value(QStringLiteral("status")).toString().toLower();
     if (conversation.value(QStringLiteral("needsInput")).toBool() || status.contains("input") ||
         status.contains("question") || status == QStringLiteral("waiting for your answer…"))
@@ -21,10 +21,8 @@ ket::ConversationStatus conversationStatus(const QVariantMap& conversation) {
         return Status::AwaitingReply;
     if (conversation.value(QStringLiteral("running")).toBool())
         return Status::Working;
-    // The turn ended but a job it started is live: the job needs the user, else it wakes the
-    // conversation when it ends, so the row is neither done nor the user's to answer.
-    if (conversation.value(QStringLiteral("attentionJobs")).toInt() > 0)
-        return Status::TaskNeedsAttention;
+    // The turn ended but a job it started is live: it wakes the conversation when it ends,
+    // so the row is neither done nor the user's to answer.
     const bool waitsOnJob = conversation.value(QStringLiteral("liveJobs")).toInt() > 0;
     if (status.contains("fail") || status.contains("error") || status.contains("disconnect") ||
         status.contains("missing") || status.contains("not found"))
@@ -44,11 +42,10 @@ QString runningAgentSender(const QVariantMap& conversation) {
 }
 
 bool waitsForUser(const QVariantMap& conversation, const bool seen) {
-    using Status = ket::ConversationStatus;
+    using Status = faifo::ConversationStatus;
     const Status status = conversationStatus(conversation);
     return status == Status::NeedsInput || status == Status::AwaitingReply ||
-           status == Status::Error || status == Status::TaskNeedsAttention ||
-           (status == Status::Completed && !seen);
+           status == Status::Error || (status == Status::Completed && !seen);
 }
 
 } // namespace sidebar_list
@@ -96,15 +93,16 @@ QString originOf(const QVariantMap& conversation) {
 
 } // namespace
 
-ket::SidebarRow* SidebarRepositoryList::createRow(QWidget* parent, const QVariantMap& conversation,
-                                                  const int level) {
+faifo::SidebarRow* SidebarRepositoryList::createRow(QWidget* parent,
+                                                    const QVariantMap& conversation,
+                                                    const int level) {
     const QString id = conversation.value(QStringLiteral("id")).toString();
     const QString worktreePath = conversation.value(QStringLiteral("path")).toString();
     QString title = conversation.value(QStringLiteral("title")).toString();
     if (title.isEmpty())
         title = tr("New conversation");
 
-    auto* row = new ket::SidebarRow(title, parent);
+    auto* row = new faifo::SidebarRow(title, parent);
     row->setObjectName(QStringLiteral("productConversationButton"));
     row->setProperty("kvRole", QStringLiteral("productConversation"));
     row->setProperty("worktreePath", worktreePath);
@@ -132,7 +130,8 @@ ket::SidebarRow* SidebarRepositoryList::createRow(QWidget* parent, const QVarian
     return row;
 }
 
-void SidebarRepositoryList::updateRow(ket::SidebarRow* row, const QVariantMap& conversation) const {
+void SidebarRepositoryList::updateRow(faifo::SidebarRow* row,
+                                      const QVariantMap& conversation) const {
     const QString id = conversation.value(QStringLiteral("id")).toString();
     const bool selected = conversation.value(QStringLiteral("selected")).toBool();
     const bool seen =
@@ -141,7 +140,7 @@ void SidebarRepositoryList::updateRow(ket::SidebarRow* row, const QVariantMap& c
     row->setProperty("selectedConversation", selected);
     row->setChecked(selected);
     row->setStatus(status);
-    row->setUnread(status == ket::ConversationStatus::Completed && !seen);
+    row->setUnread(status == faifo::ConversationStatus::Completed && !seen);
     row->setProperty("unread", row->isUnread());
     const QString role = roleOf(conversation);
     row->setRole(role);

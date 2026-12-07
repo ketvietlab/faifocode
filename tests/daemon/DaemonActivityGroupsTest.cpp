@@ -280,7 +280,7 @@ class DaemonActivityGroupsTest : public QObject {
         }
         const auto summary =
             journal.activitySummaryEvent(last(journal, first)).value("payload").toObject();
-        // KetPlus's own agents tools are not steps of the transcript (T-78): never counted.
+        // FaifoCode's own agents tools are not steps of the transcript (T-78): never counted.
         QCOMPARE(summary.value("count").toInt(), 5);
         QStringList families;
         for (const auto& value : summary.value("families").toArray())
@@ -346,7 +346,7 @@ class DaemonActivityGroupsTest : public QObject {
         QCOMPARE(journal.activitySummaryEvent(last(journal, skill)).value("event_type").toString(),
                  "item.completed");
     }
-    // T-78: KetPlus's own agents tools, in Codex's and Claude's naming, neither open, join nor
+    // T-78: FaifoCode's own agents tools, in Codex's and Claude's naming, neither open, join nor
     // end a group, so a turn of only such calls has no group and a read around them stays one.
     void internalAgentToolsAreNotSteps() {
         QTemporaryDir dir;
@@ -455,6 +455,11 @@ class DaemonActivityGroupsTest : public QObject {
         // History reads it on its own too, and the group's page no longer lists it.
         QCOMPARE(journal.activitySummaryEvent(last(journal, started)).value("event_type"),
                  "item.started");
+        const auto history = journal.eventsAfter("session", 1, 0, 100);
+        QJsonArray individuallyProjected;
+        for (const auto& event : history)
+            individuallyProjected.append(journal.activitySummaryEvent(event.toObject()));
+        QCOMPARE(journal.activitySummaryEvents(history), individuallyProjected);
         const auto page = journal.activityGroupPage("session", 1, {{"group_id", group}});
         QVERIFY(page.value("ok").toBool());
         QStringList members;

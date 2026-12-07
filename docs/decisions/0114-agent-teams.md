@@ -5,6 +5,9 @@ free-form manual acceptance, automatic retry after source-integrity failure and
 execution beyond two content rounds. Historical settings remain readable; further
 review requires explicit leader arbitration. The original decisions below describe
 the earlier contract where the amendment does not say otherwise.
+[The 2026-11-30 decision](2026-11-30-owner-review-pass-limit.md) makes Max review passes
+the owner's limit: the leader grants a further pass only below it, the user allows one
+beyond it, and the last allowed pass keeps minor findings on the task.
 
 Status: accepted (Jay, 2026-11-10 for the rules marked *decided*; the open points
 below were fixed in this ADR with the recommendation of epic #450). Implements
@@ -37,6 +40,39 @@ and a digest instead of status messages — and leaves messaging as it is.
   `team.create`, `team.member.add`), off its event loop before the command runs, and
   keeps git's answer. A path it was not asked about beforehand is still asked on the event
   loop, the first time.
+  In a Git repository with a named integration branch, the leader's conversation uses
+  that branch. The daemon selects its existing checkout or creates a linked worktree
+  beside the repository at team creation and before each leader turn, including turns
+  started by the team. Git preparation runs on the daemon's team Git worker. The
+  primary checkout keeps its branch and may contain local work.
+  A repository or integration branch change reselects the checkout when the leader is
+  idle, or before its next turn if one is active. Local changes, unpublished commits
+  relative to existing remote refs, and unreferenced detached commits protect the
+  linked checkout the leader would leave. A local branch can keep its commits in a
+  repository without remote refs. The conversation journal shows the refusal with
+  folder names. Absolute paths are available only in local checkout error replies.
+  A user turn from Desktop or remote control waits for the checkout result.
+  The broker keeps its messages queued while the checkout is blocked, retrying
+  after 2 seconds and doubling the delay up to 60 seconds without charging the
+  team's turn budget. A checkout-ready event wakes delivery immediately.
+  The daemon advertises the lock to Desktop. The read-only Repository & worktree
+  control displays the actual checkout and explains the required branch in its
+  tooltip. Other conversations can still choose their worktrees. The daemon marks
+  linked checkouts it creates and can remove one after selecting a different checkout
+  if no conversation uses it and Git permits removal without force.
+  On creation, before leader turns (including merge wakes), before an assignment or
+  handover makes a task's worktree, and every minute for idle leaders, the daemon fetches the named
+  integration branch from `origin` on the Git worker. It creates a missing local
+  branch from that ref or fast-forwards a clean checkout. Dirty checkouts, unfinished
+  Git operations, unpublished or diverging commits, and an active checkout that needs
+  to move pause synchronization and surface a reason. Without an origin the existing
+  local checkout rules apply. Assignment checks the task's own repository and
+  integration branch when it has them. Existing task branches keep their commits, and a
+  task that already has its branch is assigned or handed over without asking git.
+  Review patches and Changed files use the merge base between the reviewed commit
+  and the latest fetched `origin/<integration>`, including while the local branch
+  needs attention. When no remote-tracking ref is available the review uses the local
+  integration ref, or the recorded task base if no integration branch was configured.
   *Rejected*: more than one leader, since two leaders split the plan, and more than two
   reviewers. A second reviewer was rejected here at first, because "it only hides a
   queue that a second team removes". The user reversed that on 2026-11-12: a second
@@ -90,6 +126,12 @@ goes to exactly one of them:
 2. otherwise the idle one;
 3. otherwise the one with the shorter queue (the first to join on a tie).
 
+A reviewer with no review in flight or queue takes the oldest eligible queued
+task from the other reviewer. This applies when an empty slot opens, including
+when a reviewer joins, and when the daemon reloads a team. The other reviewer
+keeps its review in flight or its next task, and a later round or retry stays
+with the reviewer that already reviewed the task.
+
 When a reviewer leaves (removed or deleted), the other one takes its queue. The review
 it had not finished goes first, as the same round: it is not counted again. A team
 without a reviewer keeps its tasks waiting, and the next reviewer takes them. The
@@ -131,7 +173,10 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   before the leader decides."). A stored team with a value outside 1 to 5 reads as
   two. A change is logged in Updates as "Max review passes: N". With N passes, a task
   whose pass N ends with findings is `blocked` for the leader with the `round_limit`
-  update.
+  update. Since 2026-11-30 that holds for findings that block at the last pass only:
+  minor ones are kept on the task and it becomes Ready, and a pass beyond N needs the
+  user's answer to a `review_pass` decision
+  ([decision](2026-11-30-owner-review-pass-limit.md)).
 - A lowered limit applies from the **next review request**, never retroactively: a
   review in flight keeps its limit, and a task that already had as many passes as the
   team now allows is `blocked` with an actionable `round_limit` update when it next
@@ -202,6 +247,27 @@ goes to Updates as "D-N answered: <text>", as a choice does. The card no longer 
 "Answer in the conversation"; a decision is answered on its card. The phone sends choices only
 for now; the phone app tracks a written answer as a follow-up.
 
+**Decision batches.** The team page stages radio selections and free-text answers locally.
+The card shows the question and highlights the task it blocks. Other opens a field where
+Enter adds a line. Skip for now clears that draft and leaves the question open and its
+task blocked. Submit all sends
+`team.decisions.answer_batch {team_id, answers: [{decision_id, answer}]}` once.
+The user is the only caller. Each valid open answer is applied in the same journal
+transaction as its Updates entry. The response includes accepted decision IDs and
+rejected entries with their IDs and error reasons. An empty or all-rejected submit
+does not wake anyone. The leader receives one decision digest with every accepted
+answer and the questions still open. Each affected owner receives one message about
+its own answered questions. If an answer releases a blocked task, the task transition
+is recorded in the same transaction and described in the decision wake. Those batch
+Updates are recorded as `actionable=false` and do not schedule an additional digest. The batch rejects a trimmed answer
+longer than 4,000 characters, while the legacy operation truncates it. User
+submission reopens quiescence, while staging or
+skipping answers leaves the lock in place. The older `team.decision.answer`
+operation remains available to existing clients. Paired devices continue to answer
+individually with `team.decision.answer`. Batch submission for paired devices is a
+separate follow-up. If several budget or stall answers are submitted together, a
+pause answer takes precedence over a resume answer regardless of their order.
+
 ### 4. A lane is a name; the leader renames it (decided, amended by T-10)
 
 A developer's lane is a name for its part of the work, such as "Web" or "Payments". The
@@ -271,19 +337,48 @@ logged. Merging the integration branch onward always stays with the user.
 | assignment or handover | the new owner (`assignment` message) |
 | task enters `in_review` | the reviewer (`review`) |
 | review with findings | the owner (`review` reply) |
-| any review verdict | the leader, in its next `digest` (T-75) |
+| a verdict without findings, or at the round limit | the leader, in its next `digest` (T-75) |
 | decision answered | the leader and the blocked owner (`decision`) |
 | actionable updates | the leader, once, as a `digest` |
 | a member's work left open, or the whole team idle with work left (§8) | that member (`nudge`), then the leader (`stall`) |
 | anything else | nobody |
 
-Actionable updates: a task became `ready`, `blocked` or `done`, a review verdict, a
-review hit its round limit, a developer has no task
-left, a developer's question. When the leader's turn ends with actionable updates waiting, or after a quiet
+Actionable updates: a task became `ready`, `blocked` or `done`, a review verdict that
+does not go back to an owner, a review hit its round limit, a developer has no task
+left while one can be handed out, a merge another task waited for or that leaves no open
+task, a developer's question. When the leader's turn ends with actionable updates waiting, or after a quiet
 period of **20 s** while it is idle, the daemon sends one digest of every update since
 the last one, grouped by task. Other updates ride along in the next digest.
 
-**Every verdict reaches the leader (T-75, decided 2026-11-13).** A findings verdict sends
+**A leader turn that starts takes the due digest with it (decided 2026-11-30).** When a
+teammate's message, a wait or an answered decision starts the leader's turn while actionable
+updates wait, the daemon adds the digest to that turn's batch instead of sending it when
+the turn ends. Before, every such turn was followed by a second one for the digest: about
+one in ten automatic leader turns in the local journals. The
+digest is added only after the team's budget has accepted the turn, it counts no turn of
+its own, and it is not a leader wake that ends a developer's wait. Its updates are marked
+read only after the digest is stored: one that could not be stored stays due for the timer
+or the end of the turn, and a daemon that stops between the two sends it once more rather
+than lose it. A paused or quiesced team adds nothing. A user's own turn is unchanged: its end sends the digest as before.
+
+**Wakes that brought the leader nothing to do (decided 2026-11-30).** The local journals
+show which digests the leader answered with almost no output. Three kinds stood out, and
+each is now a line that rides along with the next digest instead of a reason for one:
+
+- a findings verdict below the round limit on a task with an owner. The owner is sent the
+  findings and starts a turn for them; the leader reads the line with its next digest. A
+  verdict without findings, a verdict at the limit and findings on a task without an
+  owner stay actionable;
+- a merge observation, unless a task that is not done depends on the merged task or the
+  merge leaves no open task. The freed developer is still covered by `idle_developer`;
+- `idle_developer`, unless a `todo` task nobody owns has all its dependencies done. A
+  blocked task of another member no longer counts: its own question already reached the
+  leader.
+
+The stall watchdog (§8) stays the backstop for a team that stops with work left.
+
+**Every verdict reaches the leader (T-75, decided 2026-11-13; narrowed 2026-11-30 as
+above).** A findings verdict sends
 the task back to its developer, so before T-75 it moved no task to an actionable state, and
 the leader heard of it only with a later actionable update or its own wait. Now each
 verdict adds one actionable `verdict` update. That makes the leader's next digest due
@@ -373,6 +468,48 @@ reason is also noted on the task. A command that names a member standing in a ta
 worktree finds that worktree's repository from the team, without git, so a handover is
 answered before any git runs.
 
+**Repeated blocks and quiescence.** A task owner's block question is keyed by its
+task, destination state, and the SHA-256 digest of its whitespace-normalized NFC
+text. Once included in a digest, an identical question stays in history without
+requesting a new digest until the leader or user changes the task's assignment,
+criteria, decision, or state. A different question can request a digest.
+
+A team is quiesced when it has tasks and every task is done or explicitly parked
+on an external event. To park a blocked task, the leader records a task-specific
+`team_wait` after the current question has appeared in a digest. An open decision
+keeps the team active. The routine updates are `idle_developer`, `goal_reached`,
+and state transitions to done with `completion: merged`. They remain in the log
+and ride along with the next actionable digest. Merge observations have a
+separate update, actionable when a task waited for the merge or none is left open. A non-merge completion retains its actionability.
+Quiescence suppresses digest and stall wakes. A direct user message to the team
+leader, new work, an actionable change such as a new block or review outcome, or
+the leader's wait ending reopens the team. Scheduled turns and direct messages
+to developers or reviewers leave the lock in place. Pause, turn budget, and role
+checks still apply. Team summaries expose `quiesced` and
+`quiesced_reason` (`tasks_done` or `waiting_for_external_event`).
+
+**Wakes the leader cannot use (T-12).** `idle_developer` is always recorded, but it
+is actionable only while a task exists that the leader can hand out: a `todo` task
+nobody owns whose dependencies are done (until 2026-11-30 also a blocked task of another
+member). Otherwise it rides along with the
+next actionable digest like the other routine updates. A leader's own `team_wait`
+ends without a turn when any other turn (a digest, a developer's wait notice, a
+failed-message notice) was delivered to the leader after the wait was set. Only a
+turn actually sent counts: one that is held while the team is paused, or still
+queued, does not. A wait dropped this way is not re-armed; a leader that still waits
+for something external calls `team_wait` again, and the stall watchdog is the only
+backstop. The existing digest test for an idle developer gains an unowned todo task
+because an idle developer with nothing to hand out no longer needs the leader. When the team did
+not change since the wait was set and is not quiesced, the first expiry only moves
+the wait by its own length; the next expiry wakes the leader as before. Waits of
+developers and the stall watchdog are unchanged.
+
+A merge conflict reaches the leader when the developer reports it as a blocked
+task with a reason. A new report reopens the team and an already digested reason
+does not request another wake. Pull request conflict detection belongs to the
+pull request task tracking work (T-12) and must reopen the team when it signals
+a new conflict.
+
 ### 8. A team that stops is moved on (decided 2026-11-11)
 
 The table above is event-driven: a turn that ends with work left and no event to follow
@@ -403,7 +540,7 @@ leader the user stopped is not woken, so step 3 follows at once. A member's next
 that ends by itself lifts that, and "Wake the leader again" lifts it for the leader only.
 A worker that exits without a new turn changes nothing.
 
-**Waiting for something outside the team.** A build or test runs as a managed
+**Waiting for a dependency.** A build or test runs as a managed
 background job and its completion or notice wakes the member (ADR 0127 §7a): the member
 ends its turn on the job, and the watchdog counts it as at work while it owns a job that
 has not ended and looks again a stall period later, since a job the user stops ends as
@@ -421,14 +558,35 @@ a held `wait`, `message_failed`, `nudge` or `stall` is not delivered to a member
 is stopped at that moment. Waits are kept in memory: a
 daemon restart loses them and the watchdog takes over. The reviewer does not wait.
 
-**An urgent message to a member that cannot be steered (decided 2026-11-12).** A
-member's turn may be over while a command it started in the background still runs. A
-message sent to it with `urgent` cannot steer that turn. The sender's receipt then says
-`urgent_waiting` instead of `queued`, with `waiting_on` (for example "a background task")
-and a note that it could not steer yet. The message steers the receiver's turn at the
-first point its provider allows, or starts a turn once the receiver is idle. ADR 0027
-lists every receipt state: `starting`, `queued`, `steering`, `urgent_waiting` and
-`recorded`.
+`team_wait` accepts `waiting_on`: `external` (the default) for an untracked
+deployment or another conversation, `user` for a user response, and `leader` for a developer
+waiting on the leader to merge or decide. All three keep the timed reminder.
+Only `leader` sends an immediate team message to the leader with the developer's
+name, reason and task ID when available. If the developer omits the task ID, the
+daemon uses their in-progress task when one exists. The notification starts a
+turn when the leader is idle, uses one automatic turn and is held while the
+team is paused. For developers `user` and `external` behave identically: both
+only keep the timed reminder. Repeating the same leader, task, task state and
+reason does not send a second notification, even after the developer's reminder
+fires. The record ends when the developer's turn ends without a new wait, when
+the wait is cancelled (the user's Stop), and when the member leaves the team, so a
+later wait for the same thing notifies the leader again.
+
+**Team messages never steer, except the leader's `urgent` (decided 2026-11-25, replaces the
+2026-11-12 rule on urgent messages; amended 2026-11-26: a leader's `urgent` to a member of
+its team steers the running turn, `steering` or `urgent_waiting`, and a developer or reviewer
+sending `urgent` is refused with `urgent_leader_only`; the leader steers first and uses
+`team_member_interrupt` only as the last resort, see
+`docs/decisions/2026-11-26-leader-steers-first-interrupt-last.md`).** A message to a busy member waits for the end of its turn, also with `urgent`,
+which only moves it to the front of the member's queue. The receipt says `queued`; `steering`
+and `urgent_waiting` no longer exist. Everything queued for a member is delivered in one turn
+when it goes idle, and the team's turn budget counts the turns that start, not the messages
+queued: a batch is one automatic turn. For a member other than the leader, the coordinator's
+messages wait one quiet period when the member is idle and another message for it is already
+in the outbox, then are posted together with the member's delivery held, so one turn serves
+the burst. The quiet period's timer is itself the release: it does not compare the clock with
+a stored time, because a coarse timer may fire a little before it and nothing would send the
+burst afterwards.
 
 **A message outside the team that failed.** When a member's message to a conversation
 that is not on its team fails, expires or gets no answer, the broker's note in the
@@ -464,7 +622,7 @@ The goal is the leader's main input, so it is written like a brief, not a title.
     may ask them through agent messaging (`agents_send`).
   - A mention starts at the start of the goal, after a space, or after an opening
     bracket or quote, so an e-mail address is not one.
-- **The field.** New team uses the kit's multi-line field (`ket::TextArea`). It shows
+- **The field.** New team uses the kit's multi-line field (`faifo::TextArea`). It shows
   six lines, grows to fourteen, then scrolls. Return starts a new line, and
   Cmd/Ctrl+Return creates the team. Typing `@` opens the composer's conversation picker
   and inserts the mention as one token. A number no conversation has is marked, and the
@@ -589,9 +747,12 @@ conversation never reaches that point.
   `context_reset_idle_minutes` or more, counted from the end of its last turn (not from the
   last message, so a long turn that has just ended is not rested) to the start of this one;
   and the context size the daemon last recorded for it (`usage.context`) is at least
-  50,000 tokens (`context_reset::minimumColdContextTokens`). A thread whose size or turn end
-  this daemon has not seen, such as after a restart or from a provider that reports no usage,
-  is never judged cold. Rewriting a cold cache of that size costs more than the briefing
+  50,000 tokens (`context_reset::minimumColdContextTokens`). After a restart the daemon
+  reads both from the journal, once for each conversation before the first turn its team
+  starts: the newest turn end and the newest reported size after the thread began (its last
+  context reset or provider change). A restart therefore no longer makes a large rested
+  thread look warm (amended 2026-11-30). A thread whose size or turn end is in neither
+  place, such as one from a provider that reports no usage, is never judged cold. Rewriting a cold cache of that size costs more than the briefing
   that replaces it: in three days of local transcripts, 184 of 243 Claude requests after more
   than an hour of rest rewrote about 190 thousand tokens each (35.4 million in all, about
   29% of the cache written), and Codex's cached share of input fell from 99.3% (under five
@@ -625,6 +786,27 @@ conversation never reaches that point.
   transcript boundaries approximate team wakes, the recorded trace already
   includes provider behavior, and a real reset can change later requests and
   cache costs.
+- **Amended 2026-11-25 (T-9): the leader is never reset.** `context_reset::decide` returns
+  no reason for a member whose role is `leader`, under every policy and idle, including
+  `cache_cold` and `context_size`; the daemon writes no mark for the leader, and a stored
+  leader mark is read and ignored. The fresh-context briefing is produced for developers and
+  reviewers only. The leader's context stays bounded by sending it less: its digest holds at
+  most 40 update lines and 8 KiB, the updates that need the leader first, and a longer
+  backlog is summarised as "N older updates on tasks …, read them with `team_tasks`". Settings
+  and wire (`context_reset*`) are unchanged and still govern the other roles. See
+  [the batched delivery decision](2026-11-25-team-batched-delivery-and-leader-interrupt.md).
+- The leader interrupts a member with `team_member_interrupt {member, text, reason}` (T-11,
+  decision 3 of that document). The daemon refuses every other role, the leader itself, a
+  non-member and a paused team. A running turn of the member is stopped as the user's Stop
+  does, but recorded as `turn.completed` with `reason: "leader"` and `stopped_by: "leader"`:
+  the stall watcher and `cancelWait` treat it as a normal end, so the member's `team_wait`
+  stays, and its managed background jobs and their wakes are untouched. The message is
+  stored urgent, first in the member's next batch, and starts that turn at once (one
+  automatic turn). Task history of the member's open tasks and Updates get `leader
+  interrupted <member>: <reason>` (`member_interrupted`); worktree and task state do not
+  change. Receipt: `interrupted`, `message_id`, `delivery: "starting"`. At most 3 interrupts
+  per member per hour (kept in memory, so a daemon restart resets the count); the fourth
+  fails with `interrupt_limit`.
 - The team keeps each member's context mark (`contexts`: its task, its native thread, and
   the conversation's turn count when it began) in the team document. Clients and `team_get`
   do not need it; `team_get` leaves it out. A thread the team has not seen, such as one a
@@ -752,8 +934,17 @@ conversation never reaches that point.
    atomic. Deleting a team deletes its three kinds of rows and no conversation. Delete
    team… offers "Also delete its conversations", off by default and unavailable while a
    member runs a turn; with it the desktop deletes each member's conversation after
-   `team.delete` succeeds, the same way as the conversation's own Delete, and keeps their
-   worktrees.
+   `team.delete` succeeds, the same way as the conversation's own Delete. When a done task
+   records a worktree, the dialog also offers "Also remove the worktrees of its merged
+   tasks", on by default (T-10). The desktop then sends `remove_worktrees: true`, and the
+   daemon removes each done task's worktree before it deletes the team. It goes through the
+   single removal of §10, one after another, so `git worktree remove` runs without force and
+   then `git worktree prune`, and an idle conversation in the folder moves to the main
+   checkout. A worktree is kept, with its reason, when it has uncommitted or untracked
+   changes, has commits on no remote branch, has a conversation running in it, or an open
+   task also works in it. The team is deleted after the last one either way. The answer
+   lists `worktrees: {removed, kept: [{path, reason}], notes}`, and the desktop shows the
+   kept ones with their reasons. The phone's `team.delete` removes no worktree.
    - A **deleted** conversation leaves its team: a developer as if removed (its open
      tasks become unassigned); for the leader or the last reviewer the team is paused and
      a decision names the empty role; one of two reviewers leaves as if removed.
@@ -919,7 +1110,7 @@ Agent tools in the ketplus_agents server, served only to members: `team_get`,
 developers), `team_task_create`,
 `team_task_assign`, `team_task_handover`, `team_task_criteria`, `team_task_close`
 (ADR 0118), `team_lane_set`, `team_repository_set` (ADR 0123),
-`team_decision_raise` and `team_decision_withdraw` (leader). `team_task_create` takes an
+`team_decision_raise`, `team_decision_withdraw` and `team_member_interrupt` (leader). `team_task_create` takes an
 optional `repository` and `integration_branch` for a task that works in another repository
 than the team's (ADR 0123). A call by the wrong role names
 the role that may.

@@ -97,7 +97,7 @@ QString skillInvocationName(const QVariantMap& skill) {
     return validName.match(name).hasMatch() ? name : QString{};
 }
 
-// A project skill shadows a user skill, and both shadow a skill KetPlus ships.
+// A project skill shadows a user skill, and both shadow a skill FaifoCode ships.
 int skillSourcePriority(const QVariantMap& skill) {
     const QString source = skill.value(QStringLiteral("source")).toString();
     return source == QStringLiteral("Project") ? 0 : source == QStringLiteral("User") ? 1 : 2;

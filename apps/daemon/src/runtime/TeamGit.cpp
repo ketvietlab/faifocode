@@ -79,23 +79,16 @@ QString remoteIntegration(const teams::Team& team) {
     return QStringLiteral("refs/remotes/origin/%1").arg(team.integrationBranch);
 }
 
-// ADR 0118: the integration branch as the remote has it, for a merge made there. Updates only
-// the remote-tracking branch: the checkout, its branch and its files stay as they are. At most
-// once a minute for a repository; offline it fails quietly and the last fetch counts.
-void fetchIntegration(const teams::Team& team) {
-    static QMutex mutex;
-    static QHash<QString, QDateTime> fetched;
-    const QString key = team.repository + u'\n' + team.integrationBranch;
-    {
-        const QMutexLocker lock(&mutex);
-        const auto last = fetched.constFind(key);
-        if (last != fetched.cend() && last->secsTo(QDateTime::currentDateTimeUtc()) < 60)
-            return;
-        fetched.insert(key, QDateTime::currentDateTimeUtc());
-    }
-    if (!output(team.repository,
-                {QStringLiteral("remote"), QStringLiteral("get-url"), QStringLiteral("origin")}))
-        return;
+} // namespace
+
+IntegrationFetch fetchIntegration(const teams::Team& team) {
+    if (team.integrationBranch.isEmpty())
+        return IntegrationFetch::noOrigin;
+    const auto remotes = output(team.repository, {"remote"});
+    if (!remotes)
+        return IntegrationFetch::failed;
+    if (!remotes->split(u'\n').contains(QStringLiteral("origin")))
+        return IntegrationFetch::noOrigin;
     QProcess process;
     process.setWorkingDirectory(team.repository);
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
@@ -113,7 +106,28 @@ void fetchIntegration(const teams::Team& team) {
     if (!process.waitForFinished(20000)) {
         process.kill();
         process.waitForFinished(1000);
+        return IntegrationFetch::failed;
     }
+    return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0
+               ? IntegrationFetch::fetched
+               : IntegrationFetch::failed;
+}
+
+namespace {
+
+// The merge observer uses the last fetched ref when offline.
+void refreshMergeObservation(const teams::Team& team) {
+    static QMutex mutex;
+    static QHash<QString, QDateTime> fetched;
+    const QString key = team.repository + u'\n' + team.integrationBranch;
+    {
+        const QMutexLocker lock(&mutex);
+        const auto last = fetched.constFind(key);
+        if (last != fetched.cend() && last->secsTo(QDateTime::currentDateTimeUtc()) < 60)
+            return;
+        fetched.insert(key, QDateTime::currentDateTimeUtc());
+    }
+    (void)fetchIntegration(team);
 }
 
 } // namespace
@@ -168,11 +182,23 @@ std::optional<teams::TaskDiff> taskDiff(const teams::Team& whole, const teams::T
         (!tip.isEmpty() && tip == task.baseCommit) ||
         (tip.isEmpty() && branchExists(team, task) == std::optional<bool>(false)))
         return teams::TaskDiff{.diff = {}, .files = {}, .outsideBranch = true};
-    // The branch against the integration branch it was cut from (ADR 0114 §2), up to the
-    // commit handed to review (T-38), not whatever the branch points at since.
-    const QString range = QStringLiteral("%1...%2").arg(
-        team.integrationBranch.isEmpty() ? task.baseCommit : team.integrationBranch,
-        task.headCommit.isEmpty() ? task.branch : task.headCommit);
+    // Freeze both sides so the patch and file list use the same merge base, even if a
+    // fetch or another Git client moves a ref while we are reading them.
+    QString base = task.baseCommit;
+    if (!team.integrationBranch.isEmpty()) {
+        const auto remote = output(
+            directory, {"rev-parse", "--verify", "--quiet", remoteIntegration(team) + "^{commit}"});
+        base = remote ? remote->trimmed() : QStringLiteral("refs/heads/") + team.integrationBranch;
+    }
+    const QString reviewed =
+        task.headCommit.isEmpty() ? QStringLiteral("refs/heads/") + task.branch : task.headCommit;
+    const auto head = output(directory, {"rev-parse", "--verify", "--end-of-options", reviewed});
+    if (!head)
+        return std::nullopt;
+    const auto mergeBase = output(directory, {"merge-base", "--", base, head->trimmed()});
+    if (!mergeBase)
+        return std::nullopt;
+    const QString range = QStringLiteral("%1..%2").arg(mergeBase->trimmed(), head->trimmed());
     const auto diff = output(directory, {QStringLiteral("diff"), QStringLiteral("--no-color"),
                                          QStringLiteral("--no-ext-diff"),
                                          QStringLiteral("--end-of-options"), range});
@@ -356,7 +382,7 @@ QHash<QString, teams::TaskFacts> facts(const teams::Team& team, const QList<team
             const QString key = scope.repository + u'\n' + scope.integrationBranch;
             if (!fetched.contains(key)) {
                 fetched.insert(key);
-                fetchIntegration(scope);
+                refreshMergeObservation(scope);
             }
         }
         answers.insert(task.id, teams::TaskFacts{.head = taskCommit(scope, task),

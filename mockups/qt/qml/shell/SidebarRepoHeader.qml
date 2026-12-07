@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import Ket
+import Faifo
 
 // A repository in the sidebar tree (concept): the root of its teams and conversations. A
 // chevron that folds it, a folder, the name in small capitals, and how many conversations it
@@ -30,7 +30,7 @@ Item {
     // The user folds or unfolds it; the owner keeps the state.
     signal toggled(bool expanded)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     implicitWidth: px(240)
     implicitHeight: lead + px(30)
@@ -51,26 +51,26 @@ Item {
 
         background: Rectangle {
             radius: header.px(6)
-            color: fold.hovered ? KetTheme.t.surfaceHover : "transparent"
+            color: fold.hovered ? FaifoTheme.t.surfaceHover : "transparent"
             border.width: fold.visualFocus ? 2 : 0
-            border.color: KetTheme.t.focusBorder
+            border.color: FaifoTheme.t.focusBorder
         }
 
         contentItem: Item {
-            KetIcon {
+            FaifoIcon {
                 x: header.px(8)
                 anchors.verticalCenter: parent.verticalCenter
                 name: "chevron-down"
                 box: header.px(10)
                 rotation: header.expanded ? 0 : -90
-                color: KetTheme.t.textMuted
+                color: FaifoTheme.t.textMuted
             }
-            KetIcon {
+            FaifoIcon {
                 x: header.iconLeft
                 anchors.verticalCenter: parent.verticalCenter
                 name: header.expanded ? "folder-open" : "folder"
                 box: header.px(14)
-                color: KetTheme.t.textSecondary
+                color: FaifoTheme.t.textSecondary
             }
             Text {
                 x: header.textLeft
@@ -79,8 +79,8 @@ Item {
                 text: header.name
                 elide: Text.ElideMiddle
                 // A label over the tree, quieter than the titles it holds.
-                color: header.selected ? KetTheme.t.textMain : KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: header.selected ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: header.px(12)
                 font.weight: Font.DemiBold
                 font.capitalization: Font.AllUppercase
@@ -101,9 +101,9 @@ Item {
                     width: header.px(6)
                     height: width
                     radius: width / 2
-                    color: KetTheme.t.accentText
+                    color: FaifoTheme.t.accentText
                 }
-                KetBadge {
+                FaifoBadge {
                     anchors.verticalCenter: parent.verticalCenter
                     text: header.count
                 }
@@ -111,12 +111,12 @@ Item {
         }
     }
 
-    KetIconButton {
+    FaifoIconButton {
         id: action
         x: trailing.x - width - header.px(2)
         y: header.lead + (header.px(30) - height) / 2
         visible: header.hot
-        controlSize: KetTheme.ControlSize.Small
+        controlSize: FaifoTheme.ControlSize.Small
         iconName: "plus"
         text: header.actionText
         onClicked: header.actionTriggered()

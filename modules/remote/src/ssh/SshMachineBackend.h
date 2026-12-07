@@ -127,16 +127,16 @@ class SshMachineBackend final : public MachineBackend {
     // Records that a conversation was opened on this machine.
     bool bindConversation(const QString& conversationId, QString* error = nullptr);
     // Closes the route and forgets the machine, its id, its conversation bindings and the SSH
-    // host keys accepted in ketPlus for it (from the KetPlus known_hosts file).
+    // host keys accepted in FaifoCode for it (from the FaifoCode known_hosts file).
     bool removeMachine(QString* error = nullptr);
     // Asked for a first-use SSH host key. A key the user accepts is remembered with the machine,
     // so removeMachine() and forgetAcceptedHostKeys() can remove it again.
     void setHostKeyPrompt(SshTunnel::HostKeyPrompt prompt);
-    // The re-trust path after a host key mismatch: removes the keys accepted in ketPlus for this
-    // target from the KetPlus known_hosts file, so the next connectToHost() asks for the new key.
-    // Returns false when ketPlus holds none: the stale key is in the user's own known_hosts.
+    // The re-trust path after a host key mismatch: removes the keys accepted in FaifoCode for this
+    // target from the FaifoCode known_hosts file, so the next connectToHost() asks for the new key.
+    // Returns false when FaifoCode holds none: the stale key is in the user's own known_hosts.
     bool forgetAcceptedHostKeys(QString* error = nullptr);
-    // True when the KetPlus known_hosts file holds a key accepted in ketPlus for this target.
+    // True when the FaifoCode known_hosts file holds a key accepted in FaifoCode for this target.
     [[nodiscard]] bool holdsAcceptedHostKey() const;
 
     void listRepositories(Callback callback) override;

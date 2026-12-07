@@ -6,6 +6,7 @@
 #include "teams/TeamRules.h"
 #include "teams/TeamStorage.h"
 
+#include <QDateTime>
 #include <QHash>
 #include <QObject>
 #include <QPointer>
@@ -14,6 +15,7 @@
 class QTimer;
 
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace ketplus::daemon {
@@ -127,6 +129,9 @@ struct PullRequestFact final {
     QString error;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;
+// T-3: the pull request the remote has for a task's branch, by task id: an unknown task has
+// none (or the remote could not tell, which is asked again at the next check).
+using PullRequestLinksDone = std::function<void(const QHash<QString, QString>&)>;
 // T-40: the comment a review on the pull request left there: its link, or the error in
 // words when it could not be posted.
 struct ReviewComment final {
@@ -136,6 +141,8 @@ struct ReviewComment final {
 using ReviewCommentDone = std::function<void(const ReviewComment&)>;
 // The error of pointing a conversation at a worktree; empty when it worked.
 using PointDone = std::function<void(const QString&)>;
+
+class TeamCoordinator;
 
 class TeamHostPort {
   public:
@@ -169,7 +176,8 @@ class TeamHostPort {
     // event loop.
     virtual void askWorktree(const Team& team, const Task& task, WorktreeDone done) {
         WorktreeAnswer answer;
-        answer.worktree = createTaskWorktree(team, task, &answer.error);
+        if (task.branch.isEmpty())
+            answer.worktree = createTaskWorktree(team, task, &answer.error);
         done(answer);
     }
     virtual void askHandoff(const Team& team, const Task& task, HandoffDone done) {
@@ -191,6 +199,15 @@ class TeamHostPort {
                                .mergeCommit = {},
                                .error = QStringLiteral("Pull requests cannot be checked here.")});
         done(facts);
+    }
+    // T-3: looks for the pull request opened from each task's branch (by a workflow or by hand)
+    // and answers `done` on the caller's thread with its URL by task id. Without a way to
+    // ask, no task has one.
+    virtual void askPullRequestLinks(const Team& team, const QList<Task>& tasks,
+                                     PullRequestLinksDone done) {
+        (void)team;
+        (void)tasks;
+        done({});
     }
     // T-40: posts `body` as a comment on the task's pull request and answers its link on the
     // caller's thread. The reviewer stays read-only (ADR 0067): the daemon posts its words.
@@ -219,6 +236,11 @@ class TeamHostPort {
     sidebarRepositoryAtCreation(const QString& path) const {
         (void)path;
         return std::nullopt;
+    }
+    // The integration checkout lock is decided by the daemon that owns the repository.
+    [[nodiscard]] virtual QString leaderIntegrationBranch(const Team& team) const {
+        (void)team;
+        return {};
     }
     // T-90 (ADR 0123): whether a team or task may work in `path`: the main checkout of a Git
     // repository whose origin has `integrationBranch` (any repository when it is empty).
@@ -300,6 +322,15 @@ class TeamHostPort {
     [[nodiscard]] virtual bool teamMessagePosted(const QString& id) const {
         (void)id;
         return false;
+    }
+    // The coordinator that reads this host, once it exists. A host that runs no broker of its
+    // own may count the turns its posted messages start (takeMemberTurn).
+    virtual void coordinatorCreated(TeamCoordinator* coordinator) { (void)coordinator; }
+    // Holds (or releases) the delivery of posted messages to a member, so that a burst the
+    // coordinator posts in one go starts a single turn.
+    virtual void holdTeamDelivery(const QString& sessionId, bool hold) {
+        (void)sessionId;
+        (void)hold;
     }
     // ADR 0114 §2: the team continued; the messages its members' agents sent each other and
     // that waited for it are delivered.
@@ -395,6 +426,11 @@ class TeamCoordinator : public QObject {
     // "team_paused" or "team_budget" (the budget is used up: the team pauses and asks) when
     // the message waits for the team to continue.
     QString takeMemberTurn(const QString& sessionId);
+    // A leader's turn is about to start for another reason (a teammate's message, a wait, an
+    // answered decision): the digest that is due is posted now and read in the same turn, so
+    // the turn's end has nothing left to start a second turn for. The posted message's id;
+    // empty when no digest is due or the conversation is not a leader's.
+    QString postDigestForTurn(const QString& sessionId);
     // T-1 (TeamCoordinatorContextReset.cpp): a turn the team starts for `sessionId` on native
     // thread `thread` (empty: none yet), after `turnSequence` turns of the conversation, and
     // the task its message named, if any. A plan says the turn starts a fresh context, why,
@@ -449,6 +485,13 @@ class TeamCoordinator : public QObject {
     // T-10: renames a developer's lane; a lane holds no paths.
     TeamResult updateMember(qint64 teamId, const QString& sessionId, const QString& lane,
                             const QString& actor, const QString& reason = {});
+    // T-11 (TeamCoordinatorInterrupt.cpp, ADR 0114 §11): the leader interrupts a member. Checks
+    // the member, the pause and the hourly limit, then records `leader interrupted <member>:
+    // <reason>` in the history of the member's open tasks and in Updates. Errors: not_member,
+    // not_allowed, team_paused, invalid_payload, interrupt_limit.
+    TeamResult noteLeaderInterrupt(qint64 teamId, const QString& sessionId, const QString& reason,
+                                   const QString& actor);
+    static constexpr int maximumInterruptsPerHour = 3;
     TeamResult removeMember(qint64 teamId, const QString& sessionId, const QString& actor);
     // T-2 (TeamCoordinatorProviders.cpp): team.provider.set. The members of `chosen` forget an
     // earlier pending switch; those of `switching` move to `target` when their next turn starts.
@@ -513,6 +556,8 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] QString actorRole(const Team& team, const QString& actor) const;
     [[nodiscard]] QString actorName(const Team& team, const QString& actor) const;
 
+    void userMessageReceived(const QString& sessionId);
+
     // A member's turn ended (ADR 0114 §7): after the leader's turn the waiting digest is sent,
     // and the team is watched for a stall (§8). `stoppedByUser` is the user's Stop; nothing
     // keeps what the member's last turn said (its worker exited, no turn ended).
@@ -524,15 +569,16 @@ class TeamCoordinator : public QObject {
     static constexpr int maxStallWakes = 2;
     void setStallPeriod(int milliseconds) { stallPeriod_ = milliseconds; }
     void checkStall(qint64 teamId);
-    // ADR 0114 §8 (TeamCoordinatorWaits.cpp). A leader or developer that waits for something
-    // outside the team says so and is woken after `minutes` to check again. Until then the
+    // ADR 0114 §8 (TeamCoordinatorWaits.cpp). A leader or developer can ask to check again after
+    // `minutes`. A developer waiting on the leader can also notify them immediately. Until then the
     // watchdog leaves it, and the team it keeps waiting, alone. Kept in memory: after a
     // restart the watchdog takes over.
     static constexpr int maxWaitMinutes = 60;
     TeamResult wait(qint64 teamId, const QString& sessionId, int minutes, const QString& reason,
-                    const QString& taskId = {});
+                    const QString& taskId = {},
+                    const QString& waitingOn = QStringLiteral("external"));
     [[nodiscard]] bool isWaiting(const QString& sessionId) const {
-        return waits_.contains(sessionId);
+        return waits_.value(sessionId).timer != nullptr;
     }
     void setWaitMinuteForTesting(int milliseconds) { waitMinuteMs_ = milliseconds; }
     // A message the member sent to `peer`, a conversation outside its team, failed or was
@@ -544,6 +590,8 @@ class TeamCoordinator : public QObject {
                              QString* decisionId = nullptr);
     TeamResult answerDecision(qint64 teamId, const QString& decisionId, const QString& answer,
                               const QString& actor);
+    TeamResult answerDecisions(qint64 teamId, const QJsonArray& answers, const QString& actor,
+                               QJsonArray* rejected, QJsonArray* accepted, bool batch = true);
     TeamResult withdrawDecision(qint64 teamId, const QString& decisionId, const QString& reason,
                                 const QString& actor);
 
@@ -580,8 +628,8 @@ class TeamCoordinator : public QObject {
     // Whether a merge check, a review's diff or a prepared command is still with git.
     [[nodiscard]] bool checksOpen() const {
         return !mergeChecks_.isEmpty() || !pullRequestChecks_.isEmpty() ||
-               !reviewDiffs_.isEmpty() || !reviewComments_.isEmpty() || !worktreeWaits_.isEmpty() ||
-               handoffsAsked_ > 0;
+               !pullRequestLinks_.isEmpty() || !reviewDiffs_.isEmpty() ||
+               !reviewComments_.isEmpty() || !worktreeWaits_.isEmpty() || handoffsAsked_ > 0;
     }
 
     // ADR 0114 §2: the team's reviewer answered the review it was sent, or its turn failed
@@ -642,6 +690,15 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] QJsonObject cleanupJson(qint64 teamId) const;
     // The done tasks whose worktree is a folder on disk other than the main checkout.
     [[nodiscard]] static QList<const Task*> doneWorktrees(const Team& team);
+    // T-10 (TeamCoordinatorDelete.cpp): team.delete with its done tasks' worktrees, the user's
+    // only, from the desktop. Each worktree goes through removeWorktree and its checks, one after
+    // another, while the team still says whose it is; then the team is deleted as remove() does.
+    // `worktrees` is {removed: [path], kept: [{path, reason}], notes: [text]}, also with an
+    // error: a worktree with changes, with commits on no remote branch, or that an open task
+    // also uses is kept.
+    using DeleteAnswer =
+        std::function<void(const std::optional<TeamError>&, const QJsonObject& worktrees)>;
+    void removeWithWorktrees(qint64 teamId, DeleteAnswer done);
 
     // A deleted conversation leaves its team (ADR 0114, open point 4).
     void conversationDeleted(const QString& sessionId);
@@ -650,11 +707,17 @@ class TeamCoordinator : public QObject {
 
   signals:
     void teamChanged(const QJsonObject& team);
+    void leaderIntegrationChanged(const QString& sessionId);
     // T-23: the team's cleanup of worktrees moved on; storage is read again.
     void storageChanged(qint64 teamId);
     void teamRemoved(const QString& teamId, const QString& repository);
 
   protected:
+    [[nodiscard]] static QString questionKey(const QString& question);
+    [[nodiscard]] static QString quiescenceReason(const Team& team);
+
+    void unquiesce(qint64 teamId);
+
     // One Updates entry to store with the next commit.
     struct Update final {
         QString kind;
@@ -676,7 +739,7 @@ class TeamCoordinator : public QObject {
     // Stores `team` with revision + 1 and the updates, then emits teamChanged. On a journal
     // failure the in-memory team is restored from `before`.
     std::optional<TeamError> commit(Team& team, const Team& before, const QString& actor,
-                                    const QList<Update>& updates);
+                                    const QList<Update>& updates, bool atomicUpdates = false);
     // A team's own budget, from team.update; a team paused by its budget runs again when the
     // new one leaves turns. The turns used stay counted.
     std::optional<TeamError> changeTurnBudget(Team& team, const QJsonValue& value,
@@ -702,6 +765,15 @@ class TeamCoordinator : public QObject {
     // Leaves the developer's open tasks unassigned, with an entry in their history.
     void unassignTasksOf(Team& team, const QString& sessionId, const QString& actor,
                          const QString& reason, QList<Update>& updates);
+    // A counted review pass beyond the team's Max review passes is the user's to allow: raises
+    // one "review_pass" decision on the task (or names the open one) and refuses the leader's
+    // request with `user_decision_required`. The task stays blocked until the answer.
+    TeamResult askUserForReviewPass(Team& team, const QString& taskId, const QString& head,
+                                    const QString& reason, const QString& actor);
+    // The user's answer: the first choice sends the task to review for one pass; any other
+    // leaves it blocked for the leader to close or hand over.
+    void reviewPassAnswered(Team& team, Task& task, const QString& decisionId, bool allowed,
+                            QList<Update>& updates);
     Decision& raiseDecision(Team& team, const QString& kind, const QString& question,
                             const QString& context, const QStringList& choices,
                             const QString& recommended, const QString& taskId,
@@ -733,6 +805,8 @@ class TeamCoordinator : public QObject {
     // The rest of one outbox entry once its conversation stands where it should: posts it
     // when `deliver`, then forgets it.
     void finishOutboxEntry(qint64 teamId, const QJsonObject& entry, bool deliver);
+    // ADR 0114 §2: holds the entry of an idle member that has more waiting for one quiet period.
+    [[nodiscard]] bool holdForQuiet(const Team& team, const QJsonObject& entry);
     // Whether an outbox entry is still for a member that has not received it.
     [[nodiscard]] bool stillDelivers(qint64 teamId, const TeamMessage& message) const;
     void forgetRelocations(qint64 teamId, const QString& sessionId);
@@ -740,6 +814,8 @@ class TeamCoordinator : public QObject {
     void applyMergeFacts(qint64 teamId, const QList<Task>& asked,
                          const QHash<QString, TaskFacts>& facts);
     void applyPullRequestFacts(qint64 teamId, const QHash<QString, PullRequestFact>& facts);
+    // T-3: records the pull request found for a task's branch on the task, once.
+    void applyPullRequestLinks(qint64 teamId, const QHash<QString, QString>& links);
     // Moves a task that is not done to done (ADR 0118): withdraws its merge decisions and its
     // place with the reviewer, and records `kind` with `data` in its history.
     void finishTask(Team& team, Task& task, const QString& actor, const QString& reason,
@@ -766,6 +842,7 @@ class TeamCoordinator : public QObject {
     static void dropReview(Team& team, const QString& taskId);
     static void reviewerJoined(Team& team, const QString& sessionId);
     static void reviewerLeft(Team& team, const QString& sessionId);
+    static bool rebalanceReviewQueues(Team& team);
     // The questions of a task the review blocked.
     [[nodiscard]] static QString noVerdictQuestion(const QString& language, int round, int replies);
     [[nodiscard]] static QString roundLimitQuestion(const QString& language, int round,
@@ -784,6 +861,11 @@ class TeamCoordinator : public QObject {
     void scheduleDigest(qint64 teamId);
     // One digest of every update since the last one, when one of them is actionable.
     void sendDigest(qint64 teamId);
+    // The digest the leader is due and the last update it covers, reading nothing; nothing
+    // when no update since the last digest needs the leader, or the team is paused or at rest.
+    std::optional<TeamMessage> dueDigest(qint64 teamId, qint64* lastUpdate);
+    // The digest up to `lastUpdate` reached its leader: its updates are read, its timer stops.
+    void digestRead(qint64 teamId, qint64 lastUpdate);
     // ADR 0114, open point 5: holds an assignment the leader makes before the first plan is
     // approved, behind one "Start these N tasks?" decision. True when it was held.
     bool holdForFirstPlan(qint64 teamId, const QString& taskId, const QString& actor);
@@ -835,6 +917,7 @@ class TeamCoordinator : public QObject {
     QSet<qint64> mergeChecks_;
     QSet<qint64> mergeChecksAgain_;
     QSet<qint64> pullRequestChecks_;
+    QSet<qint64> pullRequestLinks_;
     QHash<qint64, qint64> pullRequestCheckedAt_;
     // Per team, the pull request the next check starts at: the one after the last asked, so
     // one that never answers cannot keep the others from being asked.
@@ -867,6 +950,8 @@ class TeamCoordinator : public QObject {
     qint64 cleanupRuns_{0};
     void pumpCleanup(qint64 teamId);
     void finishCleanup(qint64 teamId);
+    struct DeleteRun;
+    void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,
                          RemovalAnswer done);
     // ADR 0114 §10: the size of each done worktree, measured once when it is first listed, so
@@ -885,6 +970,10 @@ class TeamCoordinator : public QObject {
     QHash<QString, QList<std::function<void()>>> conversationJobs_;
     QHash<qint64, QTimer*> digestTimers_;
     int quietPeriod_{defaultQuietPeriodMs};
+    // Members whose burst of messages waits in the outbox until the time: session → release.
+    QHash<QString, QDateTime> outboxQuiet_;
+    // The times of the leader's interrupts of each member in the last hour. Not stored.
+    QHash<QString, QList<QDateTime>> interrupts_;
 
     // What the watchdog did since the team's work last changed. Not stored: a restart
     // starts the count again, which only costs one more wake.
@@ -904,8 +993,21 @@ class TeamCoordinator : public QObject {
         QTimer* timer{nullptr};
         QString reason;
         QString taskId;
+        QString notifiedLeader;
+        // The task's state when the leader was notified: a task that moved on is a new wait.
+        QString taskState;
+        // T-12: a leader's wait is dropped when another wake reached the leader after it was
+        // set, and postponed once when the team did not change since.
+        quint64 leaderWakes{0};
+        qint64 revision{0};
+        bool postponed{false};
+        int minutes{0};
     };
+    // Turns started for each team's leader other than its own waits (T-12).
+    QHash<qint64, quint64> leaderWakes_;
+    void noteDelivered(qint64 teamId, const TeamMessage& message);
     void cancelWait(const QString& sessionId);
+    void forgetEndedWait(const QString& sessionId);
     void waitEnded(const QString& sessionId);
     // By member session.
     QHash<QString, Wait> waits_;

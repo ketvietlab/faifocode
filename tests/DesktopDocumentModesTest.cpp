@@ -1,4 +1,5 @@
-#include "KetSegmentedControl.h"
+#include "FaifoSegmentedControl.h"
+#include "SidebarDestinations.h"
 #include "app/MainWindow.h"
 #include "editor/EditorWidget.h"
 #include "terminal/TerminalPanel.h"
@@ -33,7 +34,7 @@ class DesktopDocumentModesTest final : public QObject {
         window.resize(1200, 800);
         window.openFolder(directory.path());
         window.show();
-        window.findChild<QAbstractButton*>("explorerActivityButton")->click();
+        QVERIFY(sidebar_destinations::openExplorer(window));
         window.openFile(path);
         ketplus::EditorWidget* editor = nullptr;
         for (auto* candidate : window.findChildren<ketplus::EditorWidget*>())
@@ -51,7 +52,7 @@ class DesktopDocumentModesTest final : public QObject {
                 preview = action;
         QVERIFY(preview);
         QVERIFY(preview->isChecked());
-        auto* modes = editor->findChild<ket::SegmentedControl*>();
+        auto* modes = editor->findChild<faifo::SegmentedControl*>();
         QVERIFY(modes && modes->isVisible());
         QTest::mouseClick(modes, Qt::LeftButton, Qt::NoModifier,
                           QPoint(3 * modes->width() / 4, modes->height() / 2));

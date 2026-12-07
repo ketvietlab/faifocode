@@ -24,7 +24,10 @@ class ManagedTaskBridge final : public QObject {
     void resume(const BackgroundTaskOwner& owner);
     QJsonObject prepareTurn(const BackgroundTaskOwner& owner);
     [[nodiscard]] bool hasExecutions() const;
-    // Whether `owner` has a job that is not ended and will wake it (needs_attention excluded).
+    [[nodiscard]] QString
+    removalBlocker(const QSet<QString>& sessions,
+                   const std::function<bool(const QString&)>& inRepository) const;
+    // Whether `owner` has a job that is not ended and will wake it.
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner);
     }
@@ -38,11 +41,11 @@ class ManagedTaskBridge final : public QObject {
     void changed(const QJsonObject& task);
     void createChild(const QJsonObject& task, const QJsonObject& execution);
     void stopChild(const QJsonObject& task);
+    void ensurePolling();
     void poll();
     void pollChildren();
     void recordChildEvent(const QJsonObject& event);
     void dispatchWakes();
-    [[nodiscard]] bool eligible(const BackgroundTaskOwner& owner, bool idle) const;
     SessionHost* host_;
     BackgroundTaskLedger ledger_;
     std::unique_ptr<ManagedTaskRuntime> runtime_;

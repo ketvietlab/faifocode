@@ -9,7 +9,7 @@ not legal advice.
 | Repository or product | Visibility | License |
 | --- | --- | --- |
 | `ketplus` / KetPlus CM | Public | MPL 2.0 |
-| `ketplus-desktop` / KetPlus | Private | Proprietary |
+| `ketplus-desktop` / FaifoCode | Private | Proprietary |
 | the private mobile app | Private | Proprietary |
 | Ketsuite cloud services and daemon | Private | Proprietary |
 
@@ -20,7 +20,7 @@ daemon do not belong in this repository.
 
 MPL 2.0 applies at file level. A proprietary larger work may combine MPL files
 with separate proprietary files. Modifications distributed to an MPL-covered
-file must remain available under MPL 2.0. KetPlus Desktop should therefore
+file must remain available under MPL 2.0. FaifoCode Desktop should therefore
 extend CM through separate modules and consume a pinned CM revision instead of
 placing proprietary implementation in CM files.
 
@@ -33,13 +33,13 @@ placing proprietary implementation in CM files.
 | Lexilla | `3e6f317eed854bc312b4c4453206189d381c7ae7` (`rel-5-5-2`) | Compiled statically | Scintilla permissive license |
 | libvterm | `9d6d2112335080312ef8c36667fa717ded4f7daf` (`v0.3.3`) | Compiled statically | MIT |
 | miniz | `77d0dce8627735138c51770d1799a1ef48f2117d` (3.1.2) | Compiled statically into theme input; upstream sources unmodified | MIT; ship `third_party/licenses/miniz-MIT.txt` |
-| KÉT Sans | 1.1 official ZIP pinned by SHA-256 | Four faces embedded in Qt resources | SIL OFL 1.1, Reserved Font Names "KÉT" and "KET" |
-| KÉT Sans Mono | 0.10.4 Medium, `assets/fonts` | Embedded in Qt resources | SIL OFL 1.1, Reserved Font Names "KÉT" and "KET" |
-| KetQt | `d47638214f80695524cd2724996674da7afdbb6a` | Compiled statically (ADR 0035) | MPL 2.0 |
-| Két Design System tokens | 0.1.44, inside KetQt | Compiled into KetQt | MIT |
-| Két Symbol | 0.12.0 SVGs, inside KetQt; `assets/brand/ketplus-terminal.svg` | Embedded in KetQt Qt resources; rendered into the KétPlus Terminal app icon | CC BY 4.0; credit "Két Symbol © 2026 Két Việt, CC BY 4.0" |
+| Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five Sans and two Mono faces embedded in Qt resources | SIL OFL 1.1 |
+| FaifoQt | `052579e013d67f0419091385c7365a3eb9fa1e00` | Compiled statically (ADR 0035) | MPL 2.0 |
+| Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT |
+| Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1; ship `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
+| FaifoTerm app icon | `assets/brand/ketplus-terminal.svg`, Copyright 2026 Két Việt | Rendered into the FaifoTerm app icon | SIL OFL 1.1; keep the SVG's SPDX lines |
 
-The Mermaid configuration in `resources/mermaid` is KétPlus's own: it selects
+The Mermaid configuration in `resources/mermaid` is FaifoCode's own: it selects
 themes, look and layout built into Mermaid and copies no third-party data.
 
 Git and Mermaid CLI are discovered as separately installed executables. They
@@ -74,7 +74,7 @@ audit; KetPlus CM currently does not depend on Qt WebEngine.
 ## Bundled color-scheme data
 
 Eight third-party palette conversions are embedded as data alongside the two
-existing Két Design System bases. Licenses were verified at the exact official
+existing Faifo Design bases. Licenses were verified at the exact official
 repository revisions below; complete unmodified notices ship with Lite and Pro.
 No upstream extension/plugin implementation is distributed or executed. Generated
 files preserve authors, source URLs, commit IDs, SHA-256 hashes, import reports

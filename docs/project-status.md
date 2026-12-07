@@ -8,7 +8,7 @@ This is implementation evidence, not native acceptance or release completion.
 
 The Lite model layer adds recipe-based Explorer/Git rows, Git decorations, inline file/folder creation, stage/unstage and commit-staged actions, and independent embedded terminal tabs. Markdown headings/code use the kit recipe and bundled mono preference; new preview defaults are 15/26 px while saved overrides remain intact. Git action failures stay visible and preserve the commit message. These changes are part of the unreviewed UI stack, not a released acceptance claim.
 
-The UI stack now composes shared pane headers, find controls, Quick Open, Markdown mode switching, Settings controls and core confirmation dialogs from ket-qt. Quick Open retains fuzzy ranking and keyboard paging; Settings applies every change as it is made, with Restore defaults and extension pages (ADR 0103). Core synchronous document commands use a kit Dialog adapter that returns the existing explicit choices; dismissing it returns Cancel. The broader UI migration and later native acceptance remain open.
+The UI stack now composes shared pane headers, find controls, Quick Open, Markdown mode switching, Settings controls and core confirmation dialogs from faifo-qt. Quick Open retains fuzzy ranking and keyboard paging; Settings applies every change as it is made, with Restore defaults and extension pages (ADR 0103). Core synchronous document commands use a kit Dialog adapter that returns the existing explicit choices; dismissing it returns Cancel. The broader UI migration and later native acceptance remain open.
 
 This file distinguishes current code from target architecture. Update it when a
 milestone changes state.
@@ -33,6 +33,32 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 ## Implemented
 
+- Lite editing basics: Toggle Block Comment, Indent/Outdent Line, Copy Line Up/Down
+  and Insert Line Above/Below; Auto Save, and trim trailing whitespace and insert a
+  final newline on a manual save (all off by default); indentation detected from the
+  file, shown in the status bar; the last session's folder, tabs and carets reopen at
+  launch; Close Tabs to the Right, Close Saved Tabs, Copy Path, Copy Relative Path and
+  Reveal in Explorer on a tab; Copy Relative Path in the Explorer; `!` exclusion globs in
+  Search; Discard Changes in Source Control (a new file goes to the Trash). The Pro
+  window's menus do not have these commands yet.
+
+- Lite editor, second round: Git change bars in the gutter (against the staged copy,
+  updated as you type); hot exit, on by default, keeps unsaved and untitled tabs across
+  quit; preview tabs from Explorer single clicks; Explorer drag and drop, Copy, Cut and
+  Paste of files and folders; Edit › Keymap with FaifoCode, VS Code, Sublime Text and
+  JetBrains presets. The Explorer changes reach Pro as well; the rest is Lite only for
+  now.
+
+- The applications show the product as FaifoCode (Lite) and FaifoCode Pro: window and
+  About titles, the application display name, the macOS bundle name, the Linux desktop
+  entries, the `BrandLockup` wordmark ("Faifo" in the text colour, "Code" in the accent),
+  the README and DMG lockups, the messages that name the app or its daemon, the Relay
+  (FaifoCode Relay) and the Pro plan. The standalone terminal shows as FaifoTerm and the
+  computer-use helper as FaifoComputer. The mark, bundle identifiers, executables and
+  bundle file names (`KetPlus.app`, `KetPlus Terminal.app`, `KetPlus Computer.app`),
+  `ketplus-daemon`/`ketplusctl`, settings, data paths, package and DMG volume names,
+  credential-store labels, agent message markers, the KetPlus CM and KetPlus Syntax
+  libraries and the mobile app keep the ketplus names.
 - Linux Pro build-only AppImage/deb assembly uses native Ubuntu 24.04 Docker
   recipes, Qt/QML/WebEngine deployment, bundled browser/sidecar runtimes, fixed
   production build identity, checksums and an SDK-free offline smoke. Both amd64
@@ -78,6 +104,38 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   diagnostics, unknown-data preservation, complete built-in inheritance, embedded
   light/dark palette snapshots and an atomic local catalog (ADR 0121). Importers,
   selection UI and consumer adapters are tracked separately.
+- JavaScript/TypeScript highlighting tells declaration words (`const`, `function`,
+  `interface`, `async`) from control keywords and colours built-in types such as
+  `string` and `Record` as types. The `declaration` syntax role falls back to the
+  scheme's own keyword style, and the VS Code importer maps `storage.type` and
+  `storage.modifier` to it. ADR 0136 proposes tree-sitter highlighting with Lexilla
+  as the fallback.
+- Editor hover (ADR 0137) works for TypeScript and JavaScript without a language
+  server. Resting the pointer on a name shows, from the live buffer, the declaration
+  as written, its doc comment (JSDoc tags as Markdown) and its type annotation; a
+  parameter shows `(parameter) name: type` and its `@param` text. Parameters and their
+  uses are coloured with the new `parameter` role. An imported name (or `ns.member` of a
+  namespace import) shows the declaration and doc comment its module exports, with the
+  module's path (ADR 0138): the import is resolved as the compiler does (tsconfig
+  `paths`, workspace and installed packages) and the module's exports come from a
+  per-user SQLite store keyed by file content, filled as hovers need it. A lookup takes
+  0.03 ms at the median and 1 ms at the 95th percentile when it parses the module first;
+  every file of a 7,600-file worktree takes 6.3 MiB of store, a second worktree on
+  another commit 2.2 MiB more. Inferred types, `node:` built-ins and packages that are
+  not installed get no card; project indexes (SCIP) and `tsserver` were measured and set
+  aside (ADR 0137). Not yet: other
+  languages, and the imported built-in schemes' own parameter colours (they fall back
+  to `variable`). Measured on the macOS build machine, Release, for a 1 MiB file of
+  8,685 functions: parse 120-133 ms, one-byte reparse 5-16 ms, hover lookup 0.3-0.5 ms,
+  first module-level lookup 0.3 ms, colouring a 4 KB window 1.1 ms. A file whose parse
+  runs over 250 ms keeps no tree. A tree takes about 45 bytes per source byte: 0.7 MiB
+  for a 10 KiB file, 4.5 MiB for 100 KiB; 20 buffers of 100 KiB add 124 MiB and 0.5 s
+  to open and style, against 34 MiB without a tree.
+- In C-family syntaxes the syntax library places identifiers by their neighbours
+  (calls and definitions as `function`, members as the new `property` role, PascalCase
+  as `type`, ALL_CAPS as `constant`); parameters and other locals stay `variable`.
+  The VS Code importer ranks token rules as TextMate does for one representative scope
+  per role, and VS Code Dark 2026 / Light 2026 replace the bundled Dark+ / Light+.
 
 - GitHub Copilot daemon foundation (ADR 0120): the user-installed CLI runs as
   `copilot --acp --stdio` through the shared ACP engine. Executable overrides,
@@ -131,10 +189,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Settings → Teams, which a team created without its own takes (an older phone included);
   New team and the team's Automatic turns dialog set a team's own, a whole number from 5
   to 200, and a larger budget withdraws the budget decision and resumes the team, its used
-  turns still counted. The team page shows the turns used of it.
+  turns still counted. The team page shows the turns used of it. The budget counts the turns
+  that start: a batch of messages for one member is one turn, and an idle developer with several
+  messages in the outbox receives them after one quiet period as a single turn.
   Context reset (ADR 0114 §11, T-1): a turn the team starts begins a fresh native thread of
   the same provider at a task boundary (developers and reviewers) or past the team's
-  threshold (every role; `context_reset_turns`, 12 by default), never for a user's turn;
+  threshold (developers and reviewers; `context_reset_turns`, 12 by default), never for a
+  user's turn and never for the leader (T-9: exempt under every policy, no context mark;
+  its digest is bounded to 40 update lines and 8 KiB);
   its first prompt points at the transcript and carries a team briefing of at most 4 KiB.
   `context_reset` (`task_and_threshold`, `threshold`, `never`) changes through
   `team.update`; the desktop and the phone have no control for it yet.
@@ -147,7 +209,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   team and be woken to check; a build runs as a managed background job instead, whose
   wake ends that wait and keeps the watchdog off the member (ADR 0127 §7a). A member's message to a conversation outside the team
   that failed or was never answered wakes that member (message kinds `wait` and
-  `message_failed`). Waits are in memory only; neither has run on a live team yet.
+  `message_failed`). A leader's wait ends without a turn when another turn was delivered to
+  the leader after it was set (it is not re-armed: the leader calls `team_wait` again if it
+  still waits), and moves once when the team did not change; `idle_developer` wakes the
+  leader only while a task is left to hand out (ADR 0114 §7, T-12). Waits are in memory
+  only; neither has run on a live team yet.
   Disk and done worktrees (ADR 0114 §10, `teams.storage/1`): the team page warns below
   20 GB free and says builds should stop below 12 GB, naming the free space; nothing is
   paused or removed on its own. It lists each done task's worktree still on disk with its
@@ -182,10 +248,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   `team_lane_set` (logged with its reason). Lane paths, shared and allowed paths, the
   outside-lane check and `team_paths_allow` were removed (ADR 0114 §4); a team stored with
   them still loads, and paths an older client sends are ignored.
+  Leader interrupt (T-11): `team_member_interrupt` stops a member's running turn with
+  `stopped_by: leader` (its waits and background jobs stay), puts the leader's message first
+  in the next batch, and is limited to 3 per member per hour (ADR 0114 §11).
   Decisions (#462): the leader raises a question with two to four choices
   (`team_decision_raise`, `team_decision_withdraw`); only the user answers through
-  `team.decision.answer`, which reaches the leader and the blocked owner once and
-  unblocks the task. The leader's first plan waits as "Start these N tasks?", and the
+  `team.decisions.answer_batch` or the legacy `team.decision.answer`. A submit
+  reaches the leader once and unblocks the affected tasks. The leader's first plan waits as "Start these N tasks?", and the
   budget's decision continues or stops the team.
   Merging (#463): a Ready task whose dependencies are done is offered once — to the
   leader's digest under `mergePolicy` `leader`, as a "Merge T-n?" decision under
@@ -233,10 +302,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   (T-4) adds up to the room left at once on one agent: a row each names a developer and
   its lane, prefilled with the next free "Developer N" and editable; names and lanes the
   team has are refused before anything is sent, and all of them join in one change or none.
-  Member header (#467): a member's Agent Workspace header shows its role as a locked
-  label that opens the team and cannot be edited, and has no Reviewer choice (the team's
-  reviewer reviews its tasks). Leaving the team brings the Reviewer choice back with its
-  setting.
+  Member header (#467): a member's Agent Workspace header has no Reviewer choice (the
+  team's reviewer reviews its tasks); its role is only in its sidebar row's hint and
+  accessible description. Leaving the team brings the Reviewer choice back with its setting.
   Team page (#466): Open team shows the team in the workspace area: what waits for the
   user (decisions with the recommended choice first, answered in place through
   `team.decision.answer`), the tasks with a state filter, the
@@ -282,14 +350,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   actionable error (host key changed, SSH key refused, daemon not installed),
   Details with the verified fingerprint, and Connect / Disconnect. "Connect a
   Linux machine" has an SSH (free) mode (host alias or user@host[:port], a
-  first-use host key to accept or reject, no password field) and a ketPlus
+  first-use host key to accept or reject, no password field) and a FaifoCode
   Hosted service (Pro) mode (the existing pairing link). The SSH route is wired to
   `SshMachineBackend` through `LinuxSshMachines` (docs/ssh-transport.md
   "Connections"): live state, the verified host key, a mismatched key shown as
   such, Connect / Disconnect / Remove, Forget old key after a mismatch of a
-  key ketPlus accepted, and Trust new identity after an ADR 0119 rotation.
+  key FaifoCode accepted, and Trust new identity after an ADR 0119 rotation.
   Removing a machine deletes its identity and its accepted key from the
-  KetPlus known_hosts file. The hosted service route is wired to the hosted-service machine backend
+  FaifoCode known_hosts file. The hosted service route is wired to the hosted-service machine backend
   through the hosted-service machine list: live state, the pinned host identity, host
   presence ("Host offline, last seen …"), requests that wait for an absent
   host, and pending outcomes. The hosted service is
@@ -310,9 +378,22 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
-  window geometry. The repository/worktree picker follows the mock: it lists
+  window geometry. The macOS window has no title bar: the window buttons sit in the
+  sidebar's top band, followed by the sidebar toggle (View > Hide Sidebar, ⌃⌘S), as in
+  the Qt mock, and the band ends with the Agent Workspace | Connections switch. Files and
+  changes left the sidebar for the View and Git menus; below a 1600-point window width the
+  sidebar is 15% narrower. The repository/worktree picker follows the mock: it lists
   another repository before switching (ADR 0105). Native acceptance and release
   remain deferred.
+
+- Each conversation opens as Chat, Editor or Git, as in the Qt mock: a Git | Editor | Chat
+  switch leads the header (View > Git View, Editor View, Chat View). Editor shows the
+  explorer, the content tabs and the conversation on the right; Git the worktree's changes,
+  the selected change's diff and the conversation; both put the header across the window.
+  Each conversation keeps its view for the session, the compact window shows Chat, and Git >
+  Source Control opens the Git view. Column widths follow the mock's 1600-point breakpoint on
+  the conversation side. The views reuse the explorer and the change list unchanged; their
+  move onto kit widgets (#402) is separate.
 
 - Pro header/composer now compose kit buttons, model-search field, usage ring,
   meters and composer/attachment recipes. The header stays 44 px, with number,
@@ -321,7 +402,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   behavior and a caret-aligned placeholder. This is implementation work in the
   unreviewed UI stack; automatic reviewer assignment is not provided by this layer.
 
-- Pro sidebar uses kit navigation, the mock's tree (#537) built from the ket-qt sidebar
+- Pro sidebar uses kit navigation, the mock's tree (#537) built from the faifo-qt sidebar
   tree parts: a repository is the root, its teams branch directly under it, "Conversations
   (n)" labels the rest where the repository has teams, every conversation is one line
   (the state's mark, title and #number; role, state, origin and worktree in the hint),
@@ -356,9 +437,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   both open at for the rest of the session; it is not saved across launches. The row columns
   come from the kit's recipes (`core/src/workspace/TreeRowColumns.h`).
 
-- Két UI stack: Lite and Pro use KÉT Sans as the primary interface face, with
-  Inter/platform fallback; fresh editor settings use KÉT Sans Mono Medium at
-  14 px without rewriting saved choices. Interface zoom (90–125%) is a setting
+- Két UI stack: Lite and Pro use Porto Faifo Sans as the primary interface face, with
+  Inter/platform fallback; fresh editor settings use Porto Faifo Mono at
+  14 px, and a saved KÉT Sans Mono choice moves to it. Interface zoom (90–125%) is a setting
   apart from the interface font size (13–16 px) and is published to the
   kit's Appearance (ADR 0104), terminal initial colours resolve tokens, and Mermaid theme
   resources resolve token placeholders at rendering time. Overall UI acceptance
@@ -624,7 +705,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Claude, Codex and Cursor turns receive their own `ketplus_agents` MCP server
   (the daemon executable's `--mcp-agents` mode, a per-conversation token and an
   agents-only IPC scope). Messages to idle conversations start a turn; busy ones
-  receive them when the turn ends, or by steering when `urgent`; a final answer
+  receive them, together and in order, when the turn ends (`urgent` puts a message first; on a team only the leader may send it, and it steers the member's running turn, `steering` or `urgent_waiting`; `team_member_interrupt` is the leader's last resort, ADR 2026-11-26); a final answer
   returns as the reply. Hop, chain and hourly limits hold runaway exchanges for
   the user's next turn, and requests expire after 24 hours. Delivered messages
   show as labelled agent bubbles, the sender and receiver get "Sent to @agent/N" and
@@ -645,10 +726,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   process-wide browser MCP server approves itself. A reply with findings starts
   the working agent's fix turn until `max_rounds` (default 2); "no findings",
   auto-fix off or the last round only records the reply. Verified with the
-  scripted fake providers and sidecar tests. The chat header's Reviewer button
-  (#159, as in the mock's ConversationHeader) offers No reviewer, a new Claude
-  review agent or another Claude conversation. It is hidden in compact windows
-  and until the conversation's first turn. The transcript shows review requests,
+  scripted fake providers and sidecar tests. Desktop no longer offers a reviewer
+  choice for a single conversation: agent teams review instead (ADR 0114), and the
+  chat header's Reviewer button is gone. The transcript shows review requests,
   skipped reviews and recorded reviews attributed to the reviewer. Verified
   offscreen and against a real daemon with the fake provider. No live provider
   run or native capture was made.
@@ -683,13 +763,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Claude transcript instead of reusing an older project-folder copy. Cursor remains
   gated. Installed-device acceptance requires the updated daemon.
 
-- Private desktop chrome and Agent Workspace UI use embedded KÉT Sans 1.1
-  hinted TTF faces (Light/Regular/Medium/Bold), with the existing platform fallback
-  stack and unchanged editor/code monospace settings; KÉT Sans Mono 0.10.4 Medium
-  is embedded and registered beside it. Both are SIL OFL 1.1. Core's
-  `ketplus_cm_add_ket_fonts()` (`core/cmake/KetFonts.cmake`) pins the official
-  KÉT Sans archive by SHA-256; font files stay in compiled resources and their
-  licenses ship with application notices. CM's defaults are unchanged.
+- Private desktop chrome and Agent Workspace UI use embedded Porto Faifo Sans 1.1.1
+  TTF faces (Light/Regular/Medium/SemiBold/Bold), with the existing platform fallback
+  stack; Porto Faifo Mono 1.1.1 (Regular/Medium) is embedded and registered beside it
+  for code and the terminal. Both are SIL OFL 1.1. Core's
+  `ketplus_cm_add_bundled_fonts()` (`core/cmake/BundledFonts.cmake`) pins the official
+  release archives by SHA-256; font files stay in compiled resources and their
+  licence ships with application notices.
 
 - Desktop compaction status reconciles daemon live events with retained transcript windows.
   Returning after an inactive completion clears the compacting overlay; restoring an
@@ -794,8 +874,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   sidecar and real-SDK control checks are implementation evidence, not live-model
   or shared desktop UI acceptance. Registry completion uses the durable owner-wake
   path instead of a retained Claude query or a watchdog. The same path carries one owner
-  notice when a job enters `needs_attention` or stays queued past half its timeout
-  (at most two minutes), naming why (ADR 0127 §7a). Start/stop require an
+  notice when a job stays queued past half its timeout
+  (at most two minutes), naming why (ADR 0127 §7a). The daemon owns native cleanup (§4a):
+  it retries for a bounded window, then always ends the job and keeps any unconfirmed
+  cleanup in internal diagnostics; there is no cleanup warning, dialog, acknowledgement
+  command or `needs_attention` state, and daemon 0.1.59 ends such records from earlier
+  daemons when it starts. Start/stop require an
   immutable per-turn mutation capability; review origins receive no grant and
   accepted jobs retain their effective-policy snapshot. Claude waits for actual
   SDK process exit; Codex/ACP use dedicated per-conversation processes before
@@ -837,7 +921,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   JSON while keeping concise errors and local export. MCP captures expose their
   original local PNG paths for agent asset/evidence reuse; copies must be made
   before browser-session cleanup (ADR 0023).
-  Host instructions automatically route browser work through KetPlus on new and
+  Host instructions automatically route browser work through FaifoCode on new and
   resumed sessions; disabled/unavailable tools produce explicit no-fallback guidance.
   Codex screenshots render in the transcript gallery; Claude/Cursor gallery
   parity remains separate from MCP tool availability.
@@ -859,7 +943,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   at conversation create and turn completion, used by conversation-delete
   cleanup.
 - AI Workspace and Codex app-server transport under `modules/ai`.
-- KetPlus Daemon core under `apps/daemon`, with authenticated framed IPC, Codex,
+- FaifoCode Daemon core under `apps/daemon`, with authenticated framed IPC, Codex,
   Claude, and Cursor process ownership, approval brokering, SQLite cursor replay, outbound Control
   API v2 synchronization, encrypted command/event envelopes, and provider-neutral
   transcript paging by turn. The daemon remains the full-history authority while
@@ -930,7 +1014,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   appearance with the viewer.
 - AI-assisted Atlas creation with a compact builder conversation, automatic
   KetAtlas output instructions, and in-tab preview activation.
-- One public MPL 2.0 repository builds KétPlus (Lite, `core/`) and KétPlus Pro
+- One public MPL 2.0 repository builds FaifoCode (Lite, `core/`) and FaifoCode Pro
   (ADR 0029).
 - Desktop product zoom scales fonts, spacing, control heights and icons together;
   appearance saves synchronize open windows and refresh chat monospace fonts.
@@ -1025,7 +1109,7 @@ future directory without first defining and testing its contract.
   through the daemon. Its transports are separate translation units, but about 20
   `usesDaemon()` branches in the `AgentSession*` sources still serve only that test
   path. Retiring it means moving those tests onto a daemon fixture first.
-- KétPlus (`core/src/app`) and KétPlus Pro (`apps/desktop/src/app`) each have their own
+- FaifoCode (`core/src/app`) and FaifoCode Pro (`apps/desktop/src/app`) each have their own
   `ketplus::MainWindow`, carried over from the two-repository era (ADR 0029). Shared
   behavior moves into `core` libraries one slice at a time; the Language, Line Endings
   and Encoding controls are `DocumentFormatControls` (`core/src/editor`). Search
@@ -1094,13 +1178,13 @@ from the Két Qt kit. It covers every screen and workflow of the frozen
 `ketplus.ketatlas` with deterministic fixtures, and `--smoke` fails on any QML
 warning. It is a standalone CMake project, not part of the Lite or Pro build.
 
-KetPlus Terminal has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
+FaifoTerm has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
 It compiles the shipped terminal from `core/src`, runs a real shell, and draws
-the window, colours and KÉT Sans Mono type from the Két Qt kit.
+the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
-Core links the Két Qt kit (`KetQt::Tokens`, `Icons`, `Widgets`) into `ketplus_ui`
-and requires Qt 6.8 (ADR 0035). KetPlus Terminal's window is the first shipped UI
-drawn by it (#146): `ket::Style`, the KétPlus profile and `ket::Appearance` replace
+Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `ketplus_ui`
+and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI
+drawn by it (#146): `faifo::Style`, the FaifoCode profile and `faifo::Appearance` replace
 `ThemeManager` in that app only; Lite and Pro keep `ThemeManager` until #142. The rest
 of the shipped UI moves to it area by area (#141–#167).
 
@@ -1165,7 +1249,10 @@ there is no automatic cleanup capability.
 
 [ADR 0132](decisions/0132-bounded-review-arbitration.md) defines structured findings,
 leader arbitration after at most two automatic content rounds and separate source
-interruption handling. The implementation adds exact-revision consumer guards and separate host recipes
+interruption handling. Max review passes is the owner's limit
+([decision 2026-11-30](decisions/2026-11-30-owner-review-pass-limit.md)): the leader grants
+a further pass only below it, the user answers a `review_pass` decision for one beyond it,
+and the last allowed pass keeps minor findings on the task instead of blocking it. The implementation adds exact-revision consumer guards and separate host recipes
 for nonmandatory prose line-width fixes and unchanged outside-task preference
 deferrals over base/reviewed/current immutable Git objects. Unsupported, mandatory
 or material changes still require reviewer. Native validation follows

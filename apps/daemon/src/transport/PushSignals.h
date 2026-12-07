@@ -27,7 +27,8 @@ class PushSignals final : public QObject {
     void setClock(Clock clock) { clock_ = std::move(clock); }
     // The kinds of event that raise a notification; nothing else is ever signalled.
     static bool signalKind(const QString& eventType);
-    // The notice for an appended journal event, or an empty object when it raises none.
+    // The notice for an appended journal event, or an empty object when it raises none. The
+    // end or failure of an idle compaction (payload "compaction") raises none.
     static QJsonObject message(const QJsonObject& event);
     void note(const QJsonObject& event);
     // The socket opened or may take messages again.

@@ -3,16 +3,16 @@
 #include "schedules/ScheduleClient.h"
 #include "schedules/ScheduleRules.h"
 
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetEmptyState.h"
-#include "KetIcon.h"
-#include "KetSelect.h"
-#include "KetTextArea.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoEmptyState.h"
+#include "FaifoIcon.h"
+#include "FaifoSelect.h"
+#include "FaifoTextArea.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
+#include "FaifoTokens.h"
 
 #include <algorithm>
 
@@ -27,11 +27,11 @@
 namespace ketplus {
 namespace {
 
-int scaled(const qreal logical) { return qRound(ket::Appearance::instance().scaled(logical)); }
+int scaled(const qreal logical) { return qRound(faifo::Appearance::instance().scaled(logical)); }
 
 class ScheduleRow final : public QWidget {
   public:
-    ket::Checkbox* enabled{nullptr};
+    faifo::Checkbox* enabled{nullptr};
 
     ScheduleRow(const QJsonObject& schedule, const QJsonObject& latest, const bool selected,
                 QWidget* parent)
@@ -54,7 +54,7 @@ class ScheduleRow final : public QWidget {
         name->setWordWrap(true);
         auto* targetLine = new QHBoxLayout;
         targetLine->setSpacing(scaled(6));
-        targetLine->addWidget(new ket::Icon(iconName, 14, this));
+        targetLine->addWidget(new faifo::Icon(iconName, 14, this));
         auto* targetLabel = new QLabel(
             scheduleTargetLabel(target, schedule.value(QStringLiteral("created_by")).toString()),
             this);
@@ -81,7 +81,7 @@ class ScheduleRow final : public QWidget {
         text->addLayout(targetLine);
         text->addWidget(rule);
         text->addWidget(times);
-        enabled = new ket::Checkbox({}, this);
+        enabled = new faifo::Checkbox({}, this);
         enabled->setFixedSize(scaled(18), scaled(18));
         enabled->setChecked(on);
         row->addLayout(text, 1);
@@ -91,10 +91,10 @@ class ScheduleRow final : public QWidget {
   protected:
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
-        const auto theme = ket::Appearance::instance().theme();
+        const auto theme = faifo::Appearance::instance().theme();
         if (selected_)
-            painter.fillRect(rect(), ket::Tokens::color(u"nav-selected", theme));
-        painter.setPen(ket::Tokens::color(u"panel-border", theme));
+            painter.fillRect(rect(), faifo::Tokens::color(u"nav-selected", theme));
+        painter.setPen(faifo::Tokens::color(u"panel-border", theme));
         painter.drawLine(0, height() - 1, width() - 1, height() - 1);
     }
 
@@ -145,7 +145,7 @@ void ScheduleWindow::reload() {
         const QString listError = client_->listError();
         if (!client_->isAvailable()) {
             empty_->setTitle(tr("Schedules"));
-            empty_->setMessage(tr("Schedules need a KetPlus Daemon that supports them."));
+            empty_->setMessage(tr("Schedules need a FaifoCode Daemon that supports them."));
             empty_->action()->hide();
         } else if (all.isEmpty()) {
             empty_->setTitle(listError.isEmpty() ? tr("No schedules yet")
@@ -255,7 +255,7 @@ void ScheduleWindow::reloadDetail() {
     prompt_->setText(schedule.value(QStringLiteral("prompt")).toString());
     prompt_->setVisible(has);
     pause_->setText(enabled ? tr("Pause") : tr("Resume"));
-    for (ket::Button* button : {runNowButton_, pause_, edit_, remove_})
+    for (faifo::Button* button : {runNowButton_, pause_, edit_, remove_})
         button->setEnabled(has);
     clearLayout(history_->layout());
     if (has) {
@@ -274,8 +274,8 @@ void ScheduleWindow::reloadDetail() {
                 row->addWidget(label, 1);
                 const QString session = run.value(QStringLiteral("session_id")).toString();
                 if (!session.isEmpty()) {
-                    auto* open = new ket::Button(tr("Conversation #%1 →").arg(session),
-                                                 ket::ButtonVariant::Ghost, line);
+                    auto* open = new faifo::Button(tr("Conversation #%1 →").arg(session),
+                                                   faifo::ButtonVariant::Ghost, line);
                     connect(open, &QAbstractButton::clicked, this,
                             [this, session] { emit conversationRequested(session); });
                     row->addWidget(open);

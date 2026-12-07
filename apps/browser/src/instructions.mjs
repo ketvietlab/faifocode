@@ -35,6 +35,6 @@ export const SERVER_INSTRUCTIONS = [
   "including after errors or blocked or abandoned work. Close unused pages promptly; closing",
   "a page alone does not close its session. Copy needed PNGs first: closing deletes captures.",
   "Verify each close succeeds; if cleanup fails or tools become unavailable, report the unclosed",
-  "sessionIds instead of claiming cleanup. KetPlus closes sessions still open when a turn ends; none carries into the next turn.",
+  "sessionIds instead of claiming cleanup. FaifoCode closes sessions still open when a turn ends; none carries into the next turn.",
   "Do not close user-owned or other agents' sessions or kill shared browser processes.",
 ].join("\n");

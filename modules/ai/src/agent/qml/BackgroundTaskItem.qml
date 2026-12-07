@@ -1,5 +1,5 @@
 import QtQuick
-import Ket
+import Faifo
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -8,16 +8,14 @@ ColumnLayout {
     required property var taskBar
     readonly property var action: (agentHost.backgroundTaskActions || {})[modelData.task_id] || ({})
     readonly property bool confirming: taskBar.confirmingStop === modelData.task_id
-    // Notes under a card line up with its content; under the attention banner, which
-    // replaces the card, they line up with the banner and its actions.
-    readonly property real noteInset: taskBar.attention(modelData) ? 0 : taskRow.recipe.paddingStart
+    // Notes under a card line up with its content.
+    readonly property real noteInset: taskRow.recipe.paddingStart
     readonly property real notePixels: taskRow.recipe.metaPixels
     Layout.fillWidth: true
-    spacing: KetTheme.px(4, KetTheme.zoom)
+    spacing: FaifoTheme.px(4, FaifoTheme.zoom)
     objectName: "backgroundTask_" + modelData.task_id
-    KetTaskRow {
+    FaifoTaskRow {
         id: taskRow
-        visible: !taskBar.attention(row.modelData)
         objectName: "backgroundTaskCard_" + row.modelData.task_id
         Layout.fillWidth: true
         // A row opens its output or the subagent's progress, as the mock's
@@ -50,7 +48,7 @@ ColumnLayout {
             radius: taskRow.radius + 2
             color: "transparent"
             border.width: 2
-            border.color: KetTheme.t.focusBorder
+            border.color: FaifoTheme.t.focusBorder
         }
         MouseArea {
             objectName: "backgroundTaskOpen"
@@ -59,7 +57,7 @@ ColumnLayout {
             cursorShape: Qt.PointingHandCursor
             onClicked: taskBar.openTask(row.modelData)
         }
-        enabled: !taskBar.live(row.modelData) || taskBar.attention(row.modelData) || (!taskBar.offline && taskBar.canControl && !row.action.pending)
+        enabled: !taskBar.live(row.modelData) || (!taskBar.offline && taskBar.canControl && !row.action.pending)
         title: row.modelData.title
         meta: row.action.pending ? "Requesting stop…" : taskBar.meta(row.modelData)
         kindIcon: row.modelData.kind === "agent" ? "bot" : "terminal"
@@ -77,40 +75,15 @@ ColumnLayout {
             taskBar.dismissedTasks = taskBar.dismissedTasks.concat([key]);
         }
     }
-    KetBanner {
-        objectName: "backgroundTaskAttention_" + row.modelData.task_id
-        visible: taskBar.attention(row.modelData)
-        Layout.fillWidth: true
-        tone: KetTheme.BannerTone.Warning
-        title: "Cleanup unverified"
-        message: row.modelData.title
-    }
     Flow {
-        visible: taskBar.attention(row.modelData) || (!taskBar.canControl && taskBar.canRead)
+        visible: !taskBar.canControl && taskBar.canRead
         Layout.fillWidth: true
-        spacing: KetTheme.px(4, KetTheme.zoom)
-        KetButton {
-            visible: taskBar.attention(row.modelData) || (!taskBar.canControl && taskBar.canRead)
+        spacing: FaifoTheme.px(4, FaifoTheme.zoom)
+        FaifoButton {
             text: taskBar.pane.taskId === row.modelData.task_id ? "Hide output" : "Show output"
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             enabled: !taskBar.offline
             onClicked: taskBar.openTask(row.modelData)
-        }
-        KetButton {
-            visible: taskBar.attention(row.modelData)
-            objectName: "retryTaskCleanup_" + row.modelData.task_id
-            text: row.action.pending ? "Requesting…" : "Retry cleanup"
-            controlSize: KetTheme.ControlSize.Small
-            enabled: !taskBar.offline && taskBar.canControl && !row.action.pending
-            onClicked: agentHost.stopBackgroundTask(row.modelData.task_id)
-        }
-        KetButton {
-            visible: taskBar.attention(row.modelData)
-            objectName: "resolveTaskCleanup_" + row.modelData.task_id
-            text: "I've handled cleanup…"
-            controlSize: KetTheme.ControlSize.Small
-            enabled: !taskBar.offline && taskBar.canResolve && !row.action.pending
-            onClicked: taskBar.confirmCleanup(row.modelData)
         }
     }
     Text {
@@ -120,13 +93,13 @@ ColumnLayout {
         leftPadding: row.noteInset
         text: row.action.error || ""
         textFormat: Text.PlainText
-        color: KetTheme.t.danger
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.danger
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: row.notePixels
         wrapMode: Text.Wrap
     }
-    // A note on this task at the card's meta size. Only a cleanup warning takes a status
-    // colour: a failed card's red meta line is not the colour of its follow-up notes.
+    // A note on this task at the card's meta size, in the muted note colour: a failed card's
+    // red meta line is not the colour of its follow-up notes.
     Text {
         objectName: "backgroundTaskDetails_" + row.modelData.task_id
         Layout.fillWidth: true
@@ -135,8 +108,8 @@ ColumnLayout {
         rightPadding: taskRow.recipe.paddingEnd
         text: taskBar.details(row.modelData)
         textFormat: Text.PlainText
-        color: taskBar.attention(row.modelData) ? KetTheme.t.warning : KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: row.notePixels
         wrapMode: Text.Wrap
     }
@@ -145,25 +118,25 @@ ColumnLayout {
         Layout.fillWidth: true
         leftPadding: row.noteInset
         text: "Stop “" + row.modelData.title + "”? " + (row.modelData.kind === "agent" ? "The subagent stops after its current step." : "The command is terminated. Output so far stays readable.")
-        color: KetTheme.t.textSecondary
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textSecondary
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: row.notePixels
         wrapMode: Text.Wrap
     }
     RowLayout {
         Layout.leftMargin: row.noteInset
         visible: row.confirming
-        KetButton {
+        FaifoButton {
             text: "Keep running"
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             onClicked: taskBar.confirmingStop = ""
         }
-        KetButton {
+        FaifoButton {
             objectName: "confirmStopBackgroundTask"
             text: "Stop task"
             enabled: !taskBar.offline && taskBar.canControl && !row.action.pending
-            controlSize: KetTheme.ControlSize.Small
-            variant: KetTheme.ButtonVariant.Danger
+            controlSize: FaifoTheme.ControlSize.Small
+            variant: FaifoTheme.ButtonVariant.Danger
             onClicked: {
                 taskBar.confirmingStop = "";
                 agentHost.stopBackgroundTask(row.modelData.task_id);

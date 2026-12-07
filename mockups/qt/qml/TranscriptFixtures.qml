@@ -77,7 +77,7 @@ QtObject {
           facts: ["Lane Offline QA", releaseTask("T-3").branch, "Assigned by @agent/" + Fixtures.releaseLead.number],
           criteria: releaseTask("T-3").criteria.map(criterion => ({ text: criterion.text, done: false })) },
         { type: "commentary", text: "Starting T-3 by checking the fixture generator and picker tests." },
-        { type: "activity", summary: "Explored 3 files", expanded: false, steps: [
+        { type: "activity", summary: "Read 3 files", expanded: false, steps: [
               { kind: "read", title: "Read", detail: "src/trails/TrailList.qml" },
               { kind: "read", title: "Read", detail: "tests/offline-tests.cpp" },
               { kind: "read", title: "Read", detail: "docs/release-checklist.md" }] },
@@ -167,7 +167,7 @@ QtObject {
         { type: "user", text: "The sidebar spinner still looks choppy. Check it against this capture and fix it.",
           images: [shot("sidebar")] },
         { type: "commentary", text: "I'll read how the sidebar draws its working rows, then measure the idle CPU." },
-        { type: "activity", summary: "Explored 3 files, searched code, ran 2 commands", steps: [
+        { type: "activity", summary: "Read 3 files, searched code, ran 2 commands", steps: [
             { kind: "read", title: "Read", detail: "src/trails/AgentSidebar.qml:540-600" },
             { kind: "search", title: "Searched", detail: "“Animation.Infinite” in modules/ai", command: "rg -n \"Animation.Infinite\" modules/ai",
               output: "src/trails/AgentRunStatus.qml:33\nsrc/trails/AgentSidebar.qml:579\nsrc/trails/BackgroundTaskBar.qml:149" },
@@ -213,7 +213,7 @@ QtObject {
               command: "ctest --test-dir build -R sidebar", output: "100% tests passed, 0 tests failed out of 2" },
             { kind: "tool", title: "Stopped a background task", detail: "dev server · port 5173" }
         ] },
-        { type: "answer", markdown: "The sidebar now steps every working row on **one shared clock**: 20 steps a second in front, 4 behind another app.\n\n| Build | Idle CPU |\n|---|---|\n| Before | 41–47% |\n| After | 0–2% |\n\n```qml\nrotation: 360 * (KetTheme.animationClock % spinMs) / spinMs\n```\n\nEvery indicator holds the same clock:\n\n```mermaid\n" + Fixtures.mermaid.sharedClock + "\n```" },
+        { type: "answer", markdown: "The sidebar now steps every working row on **one shared clock**: 20 steps a second in front, 4 behind another app.\n\n| Build | Idle CPU |\n|---|---|\n| Before | 41–47% |\n| After | 0–2% |\n\n```qml\nrotation: 360 * (FaifoTheme.animationClock % spinMs) / spinMs\n```\n\nEvery indicator holds the same clock:\n\n```mermaid\n" + Fixtures.mermaid.sharedClock + "\n```" },
         { type: "changes", files: [
             { name: "AgentSidebar.qml", path: "src/trails", added: 3, removed: 1 },
             { name: "SpinClock.qml", path: "src/trails", added: 48, removed: 0 }] },
@@ -223,7 +223,7 @@ QtObject {
     readonly property var codex: [
         { type: "event", text: "Switched from Claude to Codex", detail: "GPT-5.6 Luna · High · the conversation history comes along" },
         { type: "user", text: "Add a journal size warning to the daemon status and the sidebar." },
-        { type: "activity", summary: "Explored 4 files, listed 1 folder", steps: [
+        { type: "activity", summary: "Read 4 files, listed 1 folder", steps: [
             { kind: "thinking", title: "Thought", detail: "14 s" },
             { kind: "read", title: "Read", detail: "apps/daemon/src/storage/LocalJournal.cpp" },
             { kind: "read", title: "Read", detail: "apps/daemon/src/storage/LocalJournal.h" },

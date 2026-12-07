@@ -670,12 +670,17 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         flushAgentDeltas(session);
         if (turnStatus != QStringLiteral("failed"))
             publishDeferredFinal(session);
+        // ADR 0139: an idle compaction is not news. It keeps the reply the conversation waits
+        // for and leaves it read or unread as it was.
+        const bool compaction = !turn.value(QStringLiteral("compaction")).toString().isEmpty();
         session->completed = turnStatus == QStringLiteral("completed");
-        session->awaitingReply =
-            session->completed && turn.value(QStringLiteral("awaitingReply")).toBool();
+        if (!compaction)
+            session->awaitingReply =
+                session->completed && turn.value(QStringLiteral("awaitingReply")).toBool();
         session->turnId.clear();
         session->cancelRequested = false;
-        if (session->completed && session->lastEventCursor <= session->lastSeenCursor)
+        if (session->completed && !compaction &&
+            session->lastEventCursor <= session->lastSeenCursor)
             session->lastEventCursor = session->lastSeenCursor + 1;
         // Viewing the completed turn keeps it read; background completions stay unread.
         if (session->completed && sessions_.value(session->path) == session)

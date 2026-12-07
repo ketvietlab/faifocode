@@ -30,8 +30,9 @@ Authenticated local Desktop IPC reads and writes the assignment
 (`session.reviewer.get`, `session.reviewer.set`), advertised in `daemon.hello`
 capabilities. Agent-token and cloud-control connections cannot call it.
 
-The Desktop picker offers **No reviewer**, **New review agent** and **an existing
-Claude conversation**. A new review agent (`new_provider`: `claude`) is created
+Desktop no longer offers this choice: agent teams (ADR 0114) review instead, and the
+header picker was removed. While it existed, the Desktop picker offered **No reviewer**,
+**New review agent** and **an existing Claude conversation**. A new review agent (`new_provider`: `claude`) is created
 when the user chooses it: a read-only conversation in the same worktree, titled
 "Reviewer for #N", whose first turn only states the role and replies "Ready.".
 

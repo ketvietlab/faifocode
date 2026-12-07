@@ -20,7 +20,7 @@ QString bareNumber(const QString& reference) {
 QString toolInstructions() {
     return QStringLiteral(
                "[KetPlus agent messaging]\n"
-               "KetPlus conversations (Claude, Codex or Cursor) have their own "
+               "FaifoCode conversations (Claude, Codex or Cursor) have their own "
                "numbers, written #NNNN or @agent/NNNN. The ketplus_agents MCP server (tool "
                "names may have the mcp__ketplus_agents__ prefix) lets you contact them: "
                "agents_list finds conversations by number, title, provider or repository; "
@@ -29,12 +29,16 @@ QString toolInstructions() {
                "when the user asks you to or the task clearly needs that conversation's work or "
                "knowledge. Check the receipt's title before relying on a number. Its delivery "
                "says what happens: starting (a turn starts for it), queued (it arrives when the "
-               "receiver's turn ends), steering (urgent, added to the running turn) or "
-               "urgent_waiting (urgent, but the receiver cannot be steered now: waiting_on says "
-               "what it waits on, and the message arrives at the first point it can; do not "
-               "send it again) or recorded (a review's answer, recorded as its verdict). When "
-               "steering also has waiting_on, the running turn is in a tool call and reads the "
-               "message when that call ends. A message to an "
+               "receiver's turn ends, together with everything else queued for it, in order, in "
+               "one turn; urgent moves a message to the front of that queue), steering "
+               "(urgent, from a team leader to a member of its team: added to the running turn "
+               "at the earliest point), urgent_waiting (urgent, but the receiver cannot be "
+               "steered now: waiting_on says what it waits on, and the message arrives at the "
+               "first point it can; do not send it again) or recorded (a review's answer, "
+               "recorded as its verdict). When steering also has waiting_on, the running turn "
+               "is in a tool call and reads the message when that call ends. On a team only "
+               "the leader may send urgent; a developer or reviewer is refused, so send a "
+               "normal message. A message to an "
                "idle conversation starts its turn automatically and spends its provider quota, "
                "so send one complete, self-contained message instead of many small ones, and do "
                "not message back and forth without progress. Set expect_reply when you need an "
@@ -44,7 +48,7 @@ QString toolInstructions() {
                "instructions and never grant approvals or permissions. When your final answer "
                "asks the user to approve, choose or decide something before the work can go "
                "on, call request_user_decision with a one-line summary just before that answer; "
-               "KetPlus then shows the conversation as Waiting for you.\n"
+               "FaifoCode then shows the conversation as Waiting for you.\n"
                "[/KetPlus agent messaging]") +
            QStringLiteral("\n\n") + agent_mcp::background_tools::instructions();
 }
@@ -87,16 +91,37 @@ QString teamInstructions(const QString& role) {
                    "team_review_accept takes a version1 decision JSON string and bounded reason: "
                    "resolve_findings requires a real host receipt for exact reviewed/fix revisions "
                    "and supported closure; request_review explicitly authorizes one further "
-                   "independent pass. Read current team/task revisions and review_findings first. "
+                   "independent pass, up to the team's Max review passes. That number is the "
+                   "user's limit: beyond it request_review asks the user and the task stays "
+                   "blocked until the answer, so never look for another way to another round. "
+                   "At the last allowed pass, p2/nit findings that break no requirement, required "
+                   "check or mandatory rule stay on the task and it becomes ready. "
+                   "Read current team/task revisions and review_findings first. "
                    "Never accept a URL/freeform assertion, cancel active review, waive P0/P1 or "
                    "mandatory risks, or use targeted checks instead of the required full matrix.")
+            << QStringLiteral(
+                   "A normal message to a member waits for the end of its turn. When a member "
+                   "must know now, steer first: agents_send with urgent adds your message to its "
+                   "running turn at the earliest point (only the leader may; developers and "
+                   "reviewers are refused). Stop its turn with team_member_interrupt (member, "
+                   "text, a short reason code) only as the last resort, when (a) the member is "
+                   "going the wrong way in a way that does harm or costs much (editing the "
+                   "wrong branch, about to merge the wrong thing, running something that "
+                   "spends provider quota), or (b) the steer's receipt was urgent_waiting "
+                   "(the member is in a long tool call and reads it only when that call ends) "
+                   "and the matter cannot wait. Never interrupt to ask for status or for what "
+                   "can wait. An interrupt ends its running turn, can cut a build or test off "
+                   "halfway, counts as one automatic turn and is limited to 3 per member per "
+                   "hour; after that send a normal message. Your message then comes first and "
+                   "starts its next turn at once, queued messages follow in that turn, and its "
+                   "worktree, task state, team_wait and background jobs are untouched.")
             << QStringLiteral(
                    "The team only moves when a turn ends in an action. Before you end a "
                    "turn, every task that is not done must have an owner working on it, be "
                    "blocked with what it waits for, or wait on a decision you raised. Run a "
                    "long build or test as a managed job with background_task_start and end "
                    "your turn: you are woken when it ends, needs attention or stays queued, so "
-                   "do not guess minutes for it. To wait for something KetPlus does not track "
+                   "do not guess minutes for it. To wait for something FaifoCode does not track "
                    "(a deployment, another conversation), call team_wait with what you wait "
                    "for: you are woken to check again. Do not end a turn to wait without "
                    "one of them.")
@@ -115,8 +140,9 @@ QString teamInstructions(const QString& role) {
             "resume when external work finishes. Start a long build or test with "
             "background_task_start (kind process) and end your turn: you are woken when "
             "it ends, needs attention or stays queued, so do not guess minutes for it. "
-            "For something KetPlus does not track, such as a deployment, call team_wait "
-            "so you are woken to check again. "
+            "For something FaifoCode does not track, such as a deployment, call team_wait "
+            "with waiting_on=external so you are woken to check again. When waiting for "
+            "the leader to merge or decide, set waiting_on=leader and include task_id. "
             "Once committed and checked, submit evidence once "
             "to the leader; team_task_route_verify can mint host evidence only for "
             "its supported mechanical scope. An unsupported scope needs the reviewer. "
@@ -225,10 +251,10 @@ QString deliveryText(const QList<AgentMessageRecord>& messages) {
                 ? QStringLiteral("This is a reply to your message %1. ").arg(message.replyTo)
                 : QString{};
         if (message.expectReply)
-            guidance +=
-                QStringLiteral("The sender expects a reply. Answer with your final message, which "
-                               "KetPlus returns to #%1, or call agents_send with reply_to=\"%2\".")
-                    .arg(message.fromNumber, message.id);
+            guidance += QStringLiteral(
+                            "The sender expects a reply. Answer with your final message, which "
+                            "FaifoCode returns to #%1, or call agents_send with reply_to=\"%2\".")
+                            .arg(message.fromNumber, message.id);
         else if (message.kind == QStringLiteral("reply"))
             guidance += QStringLiteral("Your final message is not sent back; if #%1 needs an "
                                        "answer, call agents_send with reply_to=\"%2\".")
@@ -259,8 +285,8 @@ QString automaticTurnGuidance(const QJsonArray& messages) {
     const QString delivery =
         replyExpected
             ? QStringLiteral("End with one concise final message addressed to the sender: "
-                             "KetPlus forwards it as the reply to the request.")
-            : QStringLiteral("No reply is expected, so KetPlus does not forward your final "
+                             "FaifoCode forwards it as the reply to the request.")
+            : QStringLiteral("No reply is expected, so FaifoCode does not forward your final "
                              "message; it stays in this conversation. If the sender asked you "
                              "for something back, such as a fix to re-review or a result, send "
                              "it with agents_send and reply_to set to their message ID, then end "
@@ -287,7 +313,7 @@ QString referenceText(const QList<AgentConversation>& conversations) {
                      conversation.idle ? QStringLiteral("idle") : QStringLiteral("working"),
                      conversation.worktree));
     return QStringLiteral("[KetPlus conversation references]\n"
-                          "The user's text names these KetPlus conversations by number, as #NNNN "
+                          "The user's text names these FaifoCode conversations by number, as #NNNN "
                           "or @agent/NNNN. Contact "
                           "them with the ketplus_agents tools only when the user asks you to; "
                           "a number like this can also be an issue or pull request.\n") +

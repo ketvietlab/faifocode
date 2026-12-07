@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import "ScheduleRules.js" as Rules
 
@@ -36,7 +36,7 @@ Basic.ApplicationWindow {
     onShownChanged: {
         if (!shown.some(e => e.id === selectedId)) selectedId = shown.length ? shown[0].id : ""
     }
-    function px(v) { return KetTheme.px(v, KetTheme.zoom) }
+    function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
     function showSchedule(id, team) {
         teamFilter = team || ""
         filter.currentIndex = 0; search.text = ""
@@ -107,8 +107,8 @@ Basic.ApplicationWindow {
     width: px(1160); height: px(800)
     minimumWidth: px(900); minimumHeight: px(600)
     visible: false
-    color: KetTheme.t.pageBg
-    font.family: KetTheme.fontFamily
+    color: FaifoTheme.t.pageBg
+    font.family: FaifoTheme.fontFamily
     onClosing: { editor.close(); deleteDialog.close() }
 
     ColumnLayout {
@@ -119,13 +119,13 @@ Basic.ApplicationWindow {
             Layout.margins: schedules.px(16)
             spacing: schedules.px(10)
             ScheduleText { text: "Schedules"; font.pixelSize: schedules.px(20); font.weight: Font.DemiBold }
-            KetBadge { text: schedules.teamFilter ? "Team " + (window.teamList.find(t => t.id === schedules.teamFilter) || { name: schedules.teamFilter }).name : store.entries.length + " schedules" }
+            FaifoBadge { text: schedules.teamFilter ? "Team " + (window.teamList.find(t => t.id === schedules.teamFilter) || { name: schedules.teamFilter }).name : store.entries.length + " schedules" }
             Item { Layout.fillWidth: true }
-            KetSelect { id: filter; Layout.preferredWidth: schedules.px(150); model: ["All schedules", "Enabled", "Paused", "Agent-created"]; Accessible.name: "Filter schedules" }
-            KetTextField { id: search; Layout.preferredWidth: schedules.px(220); placeholderText: "Search schedules…"; Accessible.name: "Search schedules" }
+            FaifoSelect { id: filter; Layout.preferredWidth: schedules.px(150); model: ["All schedules", "Enabled", "Paused", "Agent-created"]; Accessible.name: "Filter schedules" }
+            FaifoTextField { id: search; Layout.preferredWidth: schedules.px(220); placeholderText: "Search schedules…"; Accessible.name: "Search schedules" }
         }
-        Rectangle { Layout.fillWidth: true; height: 1; color: KetTheme.t.panelBorder }
-        KetEmptyState {
+        Rectangle { Layout.fillWidth: true; height: 1; color: FaifoTheme.t.panelBorder }
+        FaifoEmptyState {
             visible: schedules.shown.length === 0
             Layout.fillWidth: true; Layout.fillHeight: true
             iconName: "clock"
@@ -153,37 +153,37 @@ Basic.ApplicationWindow {
                             required property var modelData
                             width: parent.width
                             height: content.implicitHeight + schedules.px(24)
-                            color: schedules.selectedId === modelData.id ? KetTheme.t.navSelected : KetTheme.t.panelBg
+                            color: schedules.selectedId === modelData.id ? FaifoTheme.t.navSelected : FaifoTheme.t.panelBg
                             RowLayout {
                                 id: content
                                 anchors.fill: parent; anchors.margins: schedules.px(12)
                                 spacing: schedules.px(8)
-                                KetButton {
+                                FaifoButton {
                                     Layout.fillWidth: true; Layout.preferredHeight: contentItem.implicitHeight
-                                    variant: KetTheme.ButtonVariant.Ghost
+                                    variant: FaifoTheme.ButtonVariant.Ghost
                                     Accessible.name: row.modelData.name + ", " + store.target(row.modelData)
                                     onClicked: { schedules.selectedId = row.modelData.id; schedules.expandedHistory = false }
                                     contentItem: Column {
                                         spacing: schedules.px(5)
                                         ScheduleText { width: parent.width; text: row.modelData.name; font.weight: Font.DemiBold }
-                                        ScheduleText { width: parent.width; text: (row.modelData.target === 2 ? "👥 " : "💬 ") + store.target(row.modelData); color: KetTheme.t.textSecondary; font.pixelSize: schedules.px(12) }
-                                        ScheduleText { width: parent.width; text: Rules.summary(row.modelData) + " · " + row.modelData.zone; color: KetTheme.t.textSecondary; font.pixelSize: schedules.px(12) }
-                                        ScheduleText { width: parent.width; text: (row.modelData.enabled ? "Next: " + Rules.nextLabel(row.modelData) : "Paused") + " · Last: " + row.modelData.last; font.pixelSize: schedules.px(12); color: KetTheme.t.textMuted }
+                                        ScheduleText { width: parent.width; text: (row.modelData.target === 2 ? "👥 " : "💬 ") + store.target(row.modelData); color: FaifoTheme.t.textSecondary; font.pixelSize: schedules.px(12) }
+                                        ScheduleText { width: parent.width; text: Rules.summary(row.modelData) + " · " + row.modelData.zone; color: FaifoTheme.t.textSecondary; font.pixelSize: schedules.px(12) }
+                                        ScheduleText { width: parent.width; text: (row.modelData.enabled ? "Next: " + Rules.nextLabel(row.modelData) : "Paused") + " · Last: " + row.modelData.last; font.pixelSize: schedules.px(12); color: FaifoTheme.t.textMuted }
                                     }
                                 }
-                                KetCheckbox {
+                                FaifoCheckbox {
                                     Layout.alignment: Qt.AlignTop
                                     checked: row.modelData.enabled
                                     Accessible.name: (checked ? "Pause " : "Enable ") + row.modelData.name
                                     onToggled: store.patch(row.modelData.id, { enabled: checked })
                                 }
                             }
-                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                         }
                     }
                 }
             }
-            Rectangle { Layout.fillHeight: true; width: 1; color: KetTheme.t.panelBorder }
+            Rectangle { Layout.fillHeight: true; width: 1; color: FaifoTheme.t.panelBorder }
             ColumnLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 spacing: 0
@@ -197,46 +197,46 @@ Basic.ApplicationWindow {
                         RowLayout {
                             width: parent.width
                             ScheduleText { Layout.fillWidth: true; text: schedules.selected ? schedules.selected.name : "Select a schedule"; font.pixelSize: schedules.px(20); font.weight: Font.DemiBold }
-                            KetCheckbox { visible: !!schedules.selected; text: checked ? "Enabled" : "Paused"; checked: schedules.selected ? schedules.selected.enabled : false; onToggled: if (schedules.selected) store.patch(schedules.selectedId, { enabled: checked }) }
+                            FaifoCheckbox { visible: !!schedules.selected; text: checked ? "Enabled" : "Paused"; checked: schedules.selected ? schedules.selected.enabled : false; onToggled: if (schedules.selected) store.patch(schedules.selectedId, { enabled: checked }) }
                         }
                         Column {
                             width: parent.width; spacing: schedules.px(10)
                             ScheduleText { width: parent.width; text: "Target: " + (schedules.selected ? store.target(schedules.selected) : ""); font.weight: Font.Medium }
                             ScheduleText { width: parent.width; text: "Repeat: " + (schedules.selected ? Rules.summary(schedules.selected) + " · " + schedules.selected.zone : "") }
-                            ScheduleText { width: parent.width; text: schedules.selected ? "When busy: " + (schedules.selected.busy === 0 ? "Queue" : "Skip") + " · When missed: " + (schedules.selected.missed === 0 ? "Catch up once" : "Skip") : ""; color: KetTheme.t.textSecondary }
-                            ScheduleText { width: parent.width; text: "Created by: " + (schedules.selected ? schedules.selected.creator : ""); color: KetTheme.t.textSecondary }
-                            ScheduleText { width: parent.width; text: "Next run: " + (schedules.selected ? (schedules.selected.enabled ? Rules.nextLabel(schedules.selected) : "Paused — enable to resume") : ""); color: KetTheme.t.accentText }
+                            ScheduleText { width: parent.width; text: schedules.selected ? "When busy: " + (schedules.selected.busy === 0 ? "Queue" : "Skip") + " · When missed: " + (schedules.selected.missed === 0 ? "Catch up once" : "Skip") : ""; color: FaifoTheme.t.textSecondary }
+                            ScheduleText { width: parent.width; text: "Created by: " + (schedules.selected ? schedules.selected.creator : ""); color: FaifoTheme.t.textSecondary }
+                            ScheduleText { width: parent.width; text: "Next run: " + (schedules.selected ? (schedules.selected.enabled ? Rules.nextLabel(schedules.selected) : "Paused — enable to resume") : ""); color: FaifoTheme.t.accentText }
                         }
-                        KetFieldRow {
+                        FaifoFieldRow {
                             width: parent.width; label: "Prompt"; stacked: true
                             // The kit's field supports selection/copy; changes are committed only in Edit.
-                            KetTextArea { width: parent.width; text: schedules.selected ? schedules.selected.prompt : ""; minimumLines: 3; maximumLines: 4; input.readOnly: true; Accessible.name: "Schedule prompt" }
+                            FaifoTextArea { width: parent.width; text: schedules.selected ? schedules.selected.prompt : ""; minimumLines: 3; maximumLines: 4; input.readOnly: true; Accessible.name: "Schedule prompt" }
                         }
                         ScheduleText { text: "Run history"; font.pixelSize: schedules.px(14); font.weight: Font.DemiBold }
-                        ScheduleText { visible: schedules.history.length === 0; width: parent.width; text: "No runs yet. The leader will start planning at the scheduled time."; color: KetTheme.t.textSecondary }
+                        ScheduleText { visible: schedules.history.length === 0; width: parent.width; text: "No runs yet. The leader will start planning at the scheduled time."; color: FaifoTheme.t.textSecondary }
                         Repeater {
                             model: schedules.expandedHistory ? schedules.history : schedules.history.slice(0, 4)
                             Column {
                                 required property var modelData
                                 width: parent.width; spacing: schedules.px(5)
                                 ScheduleText { width: parent.width; text: modelData.at + "  ·  " + modelData.status; font.weight: Font.Medium }
-                                ScheduleText { width: parent.width; text: modelData.detail; color: KetTheme.t.textSecondary; font.pixelSize: schedules.px(12) }
-                                KetButton { visible: modelData.conversation !== ""; text: "Conversation #" + modelData.conversation + " →"; variant: KetTheme.ButtonVariant.Ghost; onClicked: schedules.window.openScheduledConversation(modelData.conversation, schedules.selectedId) }
-                                Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+                                ScheduleText { width: parent.width; text: modelData.detail; color: FaifoTheme.t.textSecondary; font.pixelSize: schedules.px(12) }
+                                FaifoButton { visible: modelData.conversation !== ""; text: "Conversation #" + modelData.conversation + " →"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: schedules.window.openScheduledConversation(modelData.conversation, schedules.selectedId) }
+                                Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                             }
                         }
-                        KetButton { visible: schedules.history.length > 4; text: schedules.expandedHistory ? "Show less" : "Show more"; variant: KetTheme.ButtonVariant.Ghost; onClicked: schedules.expandedHistory = !schedules.expandedHistory }
+                        FaifoButton { visible: schedules.history.length > 4; text: schedules.expandedHistory ? "Show less" : "Show more"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: schedules.expandedHistory = !schedules.expandedHistory }
                         Item { width: 1; height: schedules.px(16) }
                     }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: KetTheme.t.panelBorder }
+                Rectangle { Layout.fillWidth: true; height: 1; color: FaifoTheme.t.panelBorder }
                 Flow {
                     Layout.fillWidth: true; Layout.margins: schedules.px(12)
                     spacing: schedules.px(8)
-                    KetButton { text: "Run now"; iconName: "resume"; enabled: !!schedules.selected; onClicked: schedules.runNow() }
-                    KetButton { text: schedules.selected && schedules.selected.enabled ? "Pause" : "Resume"; iconName: "pause-circle"; enabled: !!schedules.selected; onClicked: store.patch(schedules.selectedId, { enabled: !schedules.selected.enabled }) }
-                    KetButton { text: "Edit"; iconName: "edit"; enabled: !!schedules.selected; onClicked: editor.load(schedules.selected, 0, "", false) }
-                    KetButton { text: "Delete"; iconName: "trash"; enabled: !!schedules.selected; onClicked: deleteDialog.open() }
+                    FaifoButton { text: "Run now"; iconName: "resume"; enabled: !!schedules.selected; onClicked: schedules.runNow() }
+                    FaifoButton { text: schedules.selected && schedules.selected.enabled ? "Pause" : "Resume"; iconName: "pause-circle"; enabled: !!schedules.selected; onClicked: store.patch(schedules.selectedId, { enabled: !schedules.selected.enabled }) }
+                    FaifoButton { text: "Edit"; iconName: "edit"; enabled: !!schedules.selected; onClicked: editor.load(schedules.selected, 0, "", false) }
+                    FaifoButton { text: "Delete"; iconName: "trash"; enabled: !!schedules.selected; onClicked: deleteDialog.open() }
                 }
             }
         }
@@ -246,13 +246,13 @@ Basic.ApplicationWindow {
         onSaved: id => { schedules.selectedId = id; schedules.saved() }
         onRejected: schedules.editorClosed()
     }
-    KetDialog {
+    FaifoDialog {
         id: deleteDialog
         title: "Delete schedule?"
         ScheduleText { Layout.fillWidth: true; text: "Delete “" + (schedules.selected ? schedules.selected.name : "") + "”? Existing conversations will be kept. This schedule will not run again." }
         actions: [
-            KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: deleteDialog.reject() },
-            KetButton { id: confirmDelete; text: "Delete schedule"; variant: KetTheme.ButtonVariant.Danger; onClicked: { store.remove(schedules.selectedId); schedules.selectedId = schedules.shown.length ? schedules.shown[0].id : ""; deleteDialog.accept() } }
+            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: deleteDialog.reject() },
+            FaifoButton { id: confirmDelete; text: "Delete schedule"; variant: FaifoTheme.ButtonVariant.Danger; onClicked: { store.remove(schedules.selectedId); schedules.selectedId = schedules.shown.length ? schedules.shown[0].id : ""; deleteDialog.accept() } }
         ]
     }
 }

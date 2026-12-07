@@ -8,7 +8,7 @@ QString browserAgentInstructions(const bool available) {
     const QString status =
         available
             ? QStringLiteral(
-                  "KetPlus has supplied the ketplus_browser MCP server for this session. "
+                  "FaifoCode has supplied the ketplus_browser MCP server for this session. "
                   "For tasks requiring a real browser (opening web pages, interacting with web UI, "
                   "checking rendered layouts, screenshots or visual comparisons), use its "
                   "browser_* "
@@ -47,11 +47,12 @@ QString browserAgentInstructions(const bool available) {
                   "close its session. Preserve needed evidence before closing: session closure "
                   "deletes captures. Verify each close succeeds; if cleanup fails or tools become "
                   "unavailable, report the unclosed sessionIds instead of claiming cleanup. "
-                  "KetPlus closes sessions still open when a turn ends; none carries into the next "
+                  "FaifoCode closes sessions still open when a turn ends; none carries into the "
+                  "next "
                   "turn. Do not close "
                   "user-owned or other agents' sessions or kill shared browser processes.")
             : QStringLiteral(
-                  "KetPlus browser MCP tools are disabled or unavailable for this session. "
+                  "FaifoCode browser MCP tools are disabled or unavailable for this session. "
                   "If the task needs a real browser, report that limitation and the need to enable "
                   "or repair Settings > Browser, unless it is a Safari task allowed below. "
                   "Continue "
@@ -62,7 +63,7 @@ QString browserAgentInstructions(const bool available) {
                "\nApart from the Safari case below, do not discover or switch to a "
                "provider-native browser, another browser MCP, raw Playwright/Puppeteer, browser "
                "automation through shell commands, an ad-hoc browser script or computer use. If "
-               "KetPlus tools are missing, fail, or cannot support the operation, report the "
+               "FaifoCode tools are missing, fail, or cannot support the operation, report the "
                "limitation instead of falling back. Respect the host's allowed origins: on "
                "NAVIGATION_DENIED, REQUEST_DENIED or ORIGIN_NOT_PERMITTED, report the required "
                "origin; do not widen access or bypass the policy through any other browser."
@@ -73,7 +74,7 @@ QString browserAgentInstructions(const bool available) {
                "(2) Native desktop applications that are not web browsers. "
                "Never use computer use to drive Chrome, Edge, Firefox or another browser in place "
                "of ketplus_browser. "
-               "This policy supersedes earlier KetPlus browser availability guidance."
+               "This policy supersedes earlier FaifoCode browser availability guidance."
                "\n[/KetPlus browser policy]");
 }
 

@@ -1,6 +1,7 @@
 #include "runtime/executor/NativeJobSupervisor.h"
 #include "runtime/executor/LinuxJobContainment.h"
 #include "runtime/executor/NativeJobControlAddress.h"
+#include "runtime/executor/NativeJobLease.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -10,17 +11,43 @@
 #include <QSaveFile>
 #include <QSqlError>
 #include <QUuid>
+#include <atomic>
 #include <cerrno>
 #include <csignal>
 #include <unistd.h>
 
 namespace ketplus::daemon::executor {
 namespace {
-volatile sig_atomic_t stopRequested = 0;
-void stopSignal(int) { stopRequested = 1; }
+// The handler only stores integers; the main loop inspects and logs the sender. A signal
+// handler's sa_mask is per thread, so another thread may run a second handler concurrently.
+// The first signal wins by compare-exchange on stopState (0 idle, 1 recording, 2 published);
+// readers accept only 2, so they never see a half record. Lock-free atomics keep the unsigned
+// uid whole and are async-signal-safe.
+static_assert(std::atomic<unsigned>::is_always_lock_free);
+std::atomic<unsigned> stopRequested{0};
+std::atomic<unsigned> stopSignalNumber{0};
+std::atomic<unsigned> stopSenderPid{0};
+std::atomic<unsigned> stopSenderUid{0};
+void stopSignal(int number, siginfo_t* info, void*) {
+    unsigned expected = 0;
+    if (!stopRequested.compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
+        return;
+    stopSignalNumber.store(unsigned(number), std::memory_order_relaxed);
+    stopSenderPid.store(info ? unsigned(info->si_pid) : 0, std::memory_order_relaxed);
+    stopSenderUid.store(info ? unsigned(info->si_uid) : 0, std::memory_order_relaxed);
+    stopRequested.store(2, std::memory_order_release);
+}
 } // namespace
 
-bool supervisorStopRequested() { return stopRequested != 0; }
+bool supervisorStopRequested() { return stopRequested.load(std::memory_order_acquire) == 2; }
+
+SupervisorStopSignal supervisorStopSignal() {
+    if (!supervisorStopRequested())
+        return {};
+    return {int(stopSignalNumber.load(std::memory_order_relaxed)),
+            qint64(stopSenderPid.load(std::memory_order_relaxed)),
+            qint64(stopSenderUid.load(std::memory_order_relaxed))};
+}
 
 NativeJobSupervisor::NativeJobSupervisor(QString directory, QString taskId, QString lease,
                                          QObject* parent)
@@ -143,8 +170,14 @@ bool NativeJobSupervisor::initialize(QString* error) {
     timer_.setInterval(100);
     connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
     timer_.start();
-    signal(SIGTERM, stopSignal);
-    signal(SIGINT, stopSignal);
+    struct sigaction action{};
+    action.sa_sigaction = stopSignal;
+    action.sa_flags = SA_SIGINFO;
+    sigemptyset(&action.sa_mask);
+    sigaddset(&action.sa_mask, SIGTERM);
+    sigaddset(&action.sa_mask, SIGINT);
+    sigaction(SIGTERM, &action, nullptr);
+    sigaction(SIGINT, &action, nullptr);
     signal(SIGPIPE, SIG_IGN); // A pre-exec gate peer may die before the release write.
     return true;
 }
@@ -163,6 +196,10 @@ void NativeJobSupervisor::acceptConnection() {
         connect(client_, &QLocalSocket::readyRead, this, [this] { receive(); });
         connect(client_, &QLocalSocket::disconnected, this, [this, socket] {
             if (client_ == socket) {
+                // EOF/HUP is seen at once; the lease is only the fallback for a
+                // hung peer. The job keeps running so a restarted daemon can re-adopt it.
+                if (authenticated_ && !finalized_ && channelLostAt_ < 0)
+                    channelLostAt_ = clock_.elapsed();
                 client_ = nullptr;
                 authenticated_ = false;
                 input_.clear();
@@ -195,10 +232,11 @@ void NativeJobSupervisor::command(const QJsonObject& message) {
             return;
         }
         authenticated_ = true;
-        lastPulse_ = clock_.elapsed();
+        channelLostAt_ = -1;
+        renewLease();
         send("ready", metadata_);
     } else if (operation == "ping") {
-        lastPulse_ = clock_.elapsed();
+        renewLease();
         send("pong");
     } else if (operation == "start" && !finalized_ && !stopping_) {
         launch(message);
@@ -229,7 +267,27 @@ void NativeJobSupervisor::send(const QString& event, const QJsonObject& data) {
     }
 }
 
+void NativeJobSupervisor::renewLease() {
+    const auto now = clock_.elapsed();
+    // The first renewal is the authentication; the time since start is startup latency, not a gap.
+    if (pulsed_)
+        maxPingGap_ = qMax(maxPingGap_, now - lastPulse_);
+    pulsed_ = true;
+    lastPulse_ = now;
+}
+
+// Returns true once the lease has lapsed; records the gap in maxPingGap_ as a side effect.
+bool NativeJobSupervisor::checkLease() {
+    const auto gap = clock_.elapsed() - lastPulse_;
+    if (gap < NativeJobLeaseMs)
+        return false;
+    maxPingGap_ = qMax(maxPingGap_, gap);
+    return true;
+}
+
 bool NativeJobSupervisor::persist() {
+    if (maxPingGap_ > 2000)
+        metadata_.insert("max_ping_gap_ms", maxPingGap_);
     QJsonArray identities;
     for (const auto& identity : known_)
         identities.append(identity.json());

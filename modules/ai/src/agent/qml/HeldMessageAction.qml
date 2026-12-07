@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 Column {
     id: root
@@ -9,7 +9,7 @@ Column {
     required property string messageId
     readonly property var state: agentHost.heldMessageStates[messageId] || ({})
     readonly property bool pending: !!state.pending
-    spacing: Kit.KetTheme.px(4, KetTheme.zoom)
+    spacing: Kit.FaifoTheme.px(4, FaifoTheme.zoom)
     Component.onCompleted: if (messageId) agentHost.requestHeldMessageState(messageId)
     onMessageIdChanged: if (messageId) agentHost.requestHeldMessageState(messageId)
 
@@ -25,18 +25,18 @@ Column {
             : root.pending ? "Checking message status…" : "")
         visible: text.length > 0
         height: visible ? implicitHeight : 0
-        color: root.state.error ? KetTheme.t.danger : KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+        color: root.state.error ? FaifoTheme.t.danger : FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
         wrapMode: Text.Wrap
     }
-    Kit.KetButton {
+    Kit.FaifoButton {
         objectName: "receiveHeldMessageButton"
         visible: !!root.state.can_release || !!root.state.error
         enabled: !root.pending
         text: root.pending ? "Receiving…" : root.state.error ? "Refresh status"
             : root.state.state === "failed" ? "Retry receiving" : "Receive and continue"
-        controlSize: Kit.KetTheme.ControlSize.Small
+        controlSize: Kit.FaifoTheme.ControlSize.Small
         onClicked: root.state.error ? agentHost.requestHeldMessageState(root.messageId)
                                    : agentHost.releaseHeldMessage(root.messageId)
     }

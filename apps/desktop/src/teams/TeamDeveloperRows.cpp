@@ -1,6 +1,6 @@
 #include "teams/TeamDeveloperRows.h"
 
-#include "KetTextField.h"
+#include "FaifoTextField.h"
 
 #include <QCoreApplication>
 #include <QHBoxLayout>
@@ -72,17 +72,17 @@ void TeamDeveloperRows::setCount(const int count) {
         auto* row = new QHBoxLayout(widget);
         row->setContentsMargins(0, 0, 0, 0);
         row->setSpacing(6);
-        auto* nameField = new ket::TextField(widget);
+        auto* nameField = new faifo::TextField(widget);
         nameField->setObjectName(QStringLiteral("developerRowName%1").arg(index));
         nameField->setPlaceholderText(tr("Name"));
         nameField->setAccessibleName(tr("Name of developer %1").arg(index));
         nameField->setText(name);
-        auto* laneField = new ket::TextField(widget);
+        auto* laneField = new faifo::TextField(widget);
         laneField->setObjectName(QStringLiteral("developerRowLane%1").arg(index));
         laneField->setPlaceholderText(tr("Lane"));
         laneField->setAccessibleName(tr("Lane of developer %1").arg(index));
         laneField->setText(name);
-        for (ket::TextField* field : {nameField, laneField})
+        for (faifo::TextField* field : {nameField, laneField})
             connect(field, &QLineEdit::textEdited, field, [field] { field->setInvalid(false); });
         row->addWidget(nameField, 1);
         row->addWidget(laneField, 1);
@@ -107,7 +107,7 @@ QString TeamDeveloperRows::validate() {
     QSet<QString> lanes;
     taken(team_, &names, &lanes);
     QString problem;
-    const auto refuse = [&problem](ket::TextField* field, const QString& message) {
+    const auto refuse = [&problem](faifo::TextField* field, const QString& message) {
         field->setInvalid(true);
         if (problem.isEmpty()) {
             problem = message;

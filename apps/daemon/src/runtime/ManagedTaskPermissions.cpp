@@ -83,7 +83,7 @@ void ManagedTaskBridge::hold(const BackgroundTaskOwner& owner, const QString& re
 }
 
 void ManagedTaskBridge::resume(const BackgroundTaskOwner& owner) {
-    timer_.start();
+    ensurePolling();
     QString error;
     if (!ledger_.holdOwner(owner, {}, &error))
         qWarning("Unable to resume managed task wakes: %s", qUtf8Printable(error));
@@ -93,12 +93,24 @@ bool ManagedTaskBridge::hasExecutions() const {
     const auto page = ledger_.nonterminal();
     if (!page.value("ok").toBool())
         return true;
+    return !page.value("tasks").toArray().isEmpty();
+}
+
+QString
+ManagedTaskBridge::removalBlocker(const QSet<QString>& sessions,
+                                  const std::function<bool(const QString&)>& inRepository) const {
+    const auto page = ledger_.nonterminal(/*includeRemoteExecutions=*/true);
+    if (!page.value("ok").toBool())
+        return QStringLiteral("Managed jobs could not be checked. Try again.");
     for (const auto value : page.value("tasks").toArray()) {
         const auto task = value.toObject();
-        if (task.value("state") != "needs_attention" || !task.value("executor_stopped").toBool())
-            return true;
+        if (sessions.contains(task.value("owner_session_id").toString()) ||
+            sessions.contains(task.value("root_owner_session_id").toString()) ||
+            inRepository(task.value("execution").toObject().value("cwd").toString()))
+            return QStringLiteral("Stop managed job “%1” (%2) before removing this repository.")
+                .arg(task.value("title").toString(), task.value("task_id").toString());
     }
-    return false;
+    return {};
 }
 
 QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
@@ -150,7 +162,7 @@ QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
 }
 
 void ManagedTaskBridge::changed(const QJsonObject& task) {
-    timer_.start();
+    ensurePolling();
     const auto id = task.value("task_id").toString();
     if (task.value("ended_at").isDouble())
         streamedItems_.remove(id);
@@ -175,10 +187,5 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
                         {"summary", page.value("summary")},
                         {"revision", page.value("revision")},
                         {"active_count", page.value("active_count")}});
-    if (task.value("state") == "needs_attention")
-        host_->appendAgentNotice(owner, generation,
-                                 {{"kind", "background_task_attention"},
-                                  {"task_id", id},
-                                  {"reason", task.value("reason")}});
 }
 } // namespace ketplus::daemon

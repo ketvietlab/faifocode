@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
+#include <QVariantMap>
 #include <QWidget>
 
 #include <array>
@@ -18,10 +20,11 @@ class QScrollArea;
 class QTableWidget;
 class QVBoxLayout;
 
-namespace ket {
+namespace faifo {
 class Button;
+class Choice;
 class Dialog;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -46,6 +49,8 @@ class TeamPage final : public QWidget {
     TeamPage(TeamDirectory* teams, const QString& teamId, const QString& repository,
              QWidget* parent = nullptr);
 
+    ~TeamPage() override;
+
     [[nodiscard]] QString teamId() const { return teamId_; }
     [[nodiscard]] QScrollArea* scrollArea() const { return scroll_; }
     [[nodiscard]] QTableWidget* tasksTable() const { return tasks_; }
@@ -54,7 +59,7 @@ class TeamPage final : public QWidget {
     // Names the goal's mentions and marks the numbers not on this computer.
     void setConversationDirectory(team_goal::ConversationDirectory directory);
     // Opens the task dialog (description, criteria, dependencies, history, Hand over…).
-    ket::Dialog* openTask(const QString& taskId);
+    faifo::Dialog* openTask(const QString& taskId);
 
     // T-6: the page's sections, in their order. Each is built in a box of its own, and a change
     // of the team builds again only the sections whose data changed (TeamPageRefresh.cpp).
@@ -111,9 +116,15 @@ class TeamPage final : public QWidget {
     void buildHeading(const QJsonObject& team);
     void buildBanners(const QJsonObject& team);
     void buildDecisions(const QJsonObject& team);
-    // T-55 (TeamDecisionOther.cpp): a decision's last choice, "Other…", and the field it opens.
-    [[nodiscard]] QWidget* decisionOther(QWidget* card, const QString& id, const QString& what,
-                                         bool sentences);
+    void stageDecisionAnswer(const QString& id, const QString& answer, bool debounce = false);
+    void flushDecisionAnswers();
+    [[nodiscard]] QVariantMap decisionAnswers() const;
+    void refreshDecisionSubmit();
+    [[nodiscard]] QString decisionSettingsKey() const;
+    [[nodiscard]] QJsonArray stagedDecisionAnswers() const;
+    // A decision's last choice, "Other…", and the field it opens.
+    [[nodiscard]] faifo::Choice* decisionOther(QWidget* card, const QString& id,
+                                               const QString& what);
     [[nodiscard]] QWidget* decisionDraft(QWidget* card, const QString& id, const QString& what);
     void buildTasks(const QJsonObject& team);
     void buildMembers(const QJsonObject& team);
@@ -129,7 +140,7 @@ class TeamPage final : public QWidget {
     [[nodiscard]] bool cleanupRuns() const;
     [[nodiscard]] bool hasCleanupSummary() const;
     void buildCleanupSummary();
-    void lockRemoval(ket::Button* remove, const QString& taskId, const QString& removal);
+    void lockRemoval(faifo::Button* remove, const QString& taskId, const QString& removal);
     void buildRemovalSummary();
     void forgetStaleRemoval();
     void buildUpdates();
@@ -188,6 +199,11 @@ class TeamPage final : public QWidget {
         int position{-1};
     };
     QHash<QString, DecisionDraft> decisionDrafts_;
+    QStringList openDecisionIds_;
+    QVariantMap pendingDecisionAnswers_;
+    QTimer* decisionSaveTimer_;
+    QString decisionRejections_;
+    QPointer<faifo::Button> decisionSubmit_;
     // A rebuild waits while a written answer is mid-composition in an input method.
     bool rebuildDeferred_{false};
     [[nodiscard]] bool composingDraft() const;

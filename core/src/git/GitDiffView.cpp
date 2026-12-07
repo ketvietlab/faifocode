@@ -10,29 +10,35 @@
 #include <ScintillaMessages.h>
 #include <ScintillaStructures.h>
 
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetSurfaceRecipes.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoSurfaceRecipes.h"
 #include <QAbstractTableModel>
 #include <QApplication>
 #include <QClipboard>
 #include <QColor>
+#include <QEvent>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMetaObject>
 #include <QPainter>
 #include <QRegularExpression>
+#include <QScrollBar>
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include <QTableView>
 #include <QTextCharFormat>
 #include <QTextLayout>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 namespace ketplus {
 namespace {
@@ -55,6 +61,33 @@ struct DiffLine final {
 };
 
 constexpr int syntaxColorsRole = Qt::UserRole + 1;
+
+// Past this many characters a row lays out and draws only the part of its text in view: a
+// minified bundle can put hundreds of thousands of characters on one line.
+constexpr qsizetype longLineCharacters = 2000;
+// As in VS Code (editor.maxTokenizationLineLength), a longer row is not syntax coloured: it
+// stays out of the lexer, which would otherwise take most of a second on a minified bundle.
+constexpr qsizetype syntaxLineCharacters = 20000;
+// The table property the code column's sideways scroll is kept in, for the delegate.
+constexpr const char* codeOffsetProperty = "codeOffset";
+// A tooltip shows at most this much of a row.
+constexpr qsizetype tooltipCharacters = 1000;
+
+// The number of UTF-8 bytes Scintilla holds for `unitCount` UTF-16 units starting with `unit`.
+int utf8Bytes(const QChar unit, const int unitCount) {
+    if (unitCount == 2)
+        return 4;
+    const char16_t value = unit.unicode();
+    return value < 0x80 ? 1 : value < 0x800 ? 2 : 3;
+}
+
+// The columns a row's text takes when tabs stop every eight columns.
+qsizetype textColumns(const QString& text) {
+    qsizetype columns = 0;
+    for (const QChar character : text)
+        columns = character == QLatin1Char('\t') ? (columns / 8 + 1) * 8 : columns + 1;
+    return columns;
+}
 
 constexpr unsigned int message(const Scintilla::Message value) {
     return static_cast<unsigned int>(value);
@@ -159,7 +192,9 @@ class GitDiffModel final : public QAbstractTableModel {
         }
 
         if (role == Qt::ToolTipRole && index.column() >= 2) {
-            return line.text;
+            return line.text.size() > tooltipCharacters
+                       ? line.text.left(tooltipCharacters) + QStringLiteral("…")
+                       : line.text;
         }
         if (role == syntaxColorsRole && index.column() == 3) {
             QVariantList colors;
@@ -231,6 +266,18 @@ class GitDiffModel final : public QAbstractTableModel {
             }
         }
         lines_ = hideUnchangedRows_ ? compactContext(parsedLines) : parsedLines;
+        longestRow_ = -1;
+        longestColumns_ = 0;
+        for (qsizetype row = 0; row < lines_.size(); ++row) {
+            const auto kind = lines_.at(row).kind;
+            if (kind == DiffLineKind::Hunk || kind == DiffLineKind::Meta)
+                continue;
+            const qsizetype columns = textColumns(lines_.at(row).text);
+            if (columns > longestColumns_) {
+                longestColumns_ = columns;
+                longestRow_ = static_cast<int>(row);
+            }
+        }
         endResetModel();
     }
 
@@ -254,6 +301,8 @@ class GitDiffModel final : public QAbstractTableModel {
         for (qsizetype row = 0; row < lines_.size(); ++row) {
             auto& line = lines_[row];
             line.syntaxFormats.clear();
+            if (line.text.size() > syntaxLineCharacters)
+                continue;
             const QByteArray content = line.text.toUtf8();
             if (line.kind == DiffLineKind::Context || line.kind == DiffLineKind::Deletion) {
                 locations[row].byteOffset = oldText.size();
@@ -292,48 +341,46 @@ class GitDiffModel final : public QAbstractTableModel {
 
                 int utf16Start = 0;
                 qsizetype bytePosition = location.byteOffset;
+                int runStyle = -1;
                 while (utf16Start < line.text.size()) {
-                    const int unitCount = line.text.at(utf16Start).isHighSurrogate() &&
+                    const QChar unit = line.text.at(utf16Start);
+                    const int unitCount = unit.isHighSurrogate() &&
                                                   utf16Start + 1 < line.text.size() &&
                                                   line.text.at(utf16Start + 1).isLowSurrogate()
                                               ? 2
                                               : 1;
                     const int style =
                         static_cast<unsigned char>(styledBytes.at(bytePosition * 2 + 1));
-                    const QByteArray encoded = line.text.mid(utf16Start, unitCount).toUtf8();
-
-                    auto cachedFormat = formatsByStyle.constFind(style);
-                    if (cachedFormat == formatsByStyle.cend()) {
-                        QTextCharFormat format;
-                        format.setForeground(
-                            qtColor(syntaxEngine.send(message(Scintilla::Message::StyleGetFore),
-                                                      static_cast<uptr_t>(style))));
-                        format.setFontWeight(
-                            syntaxEngine.send(message(Scintilla::Message::StyleGetBold),
-                                              static_cast<uptr_t>(style))
-                                ? QFont::Bold
-                                : QFont::Normal);
-                        format.setFontItalic(
-                            syntaxEngine.send(message(Scintilla::Message::StyleGetItalic),
-                                              static_cast<uptr_t>(style)) != 0);
-                        format.setFontUnderline(
-                            syntaxEngine.send(message(Scintilla::Message::StyleGetUnderline),
-                                              static_cast<uptr_t>(style)) != 0);
-                        cachedFormat = formatsByStyle.insert(style, format);
-                    }
-                    const QTextCharFormat& format = cachedFormat.value();
-
-                    if (!line.syntaxFormats.isEmpty() &&
-                        line.syntaxFormats.last().start + line.syntaxFormats.last().length ==
-                            utf16Start &&
-                        line.syntaxFormats.last().format == format) {
+                    if (style == runStyle) {
+                        // Most characters continue the run before them: no format to compare.
                         line.syntaxFormats.last().length += unitCount;
                     } else {
-                        line.syntaxFormats.append(
-                            {.start = utf16Start, .length = unitCount, .format = format});
+                        auto cachedFormat = formatsByStyle.constFind(style);
+                        if (cachedFormat == formatsByStyle.cend()) {
+                            QTextCharFormat format;
+                            format.setForeground(
+                                qtColor(syntaxEngine.send(message(Scintilla::Message::StyleGetFore),
+                                                          static_cast<uptr_t>(style))));
+                            format.setFontWeight(
+                                syntaxEngine.send(message(Scintilla::Message::StyleGetBold),
+                                                  static_cast<uptr_t>(style))
+                                    ? QFont::Bold
+                                    : QFont::Normal);
+                            format.setFontItalic(
+                                syntaxEngine.send(message(Scintilla::Message::StyleGetItalic),
+                                                  static_cast<uptr_t>(style)) != 0);
+                            format.setFontUnderline(
+                                syntaxEngine.send(message(Scintilla::Message::StyleGetUnderline),
+                                                  static_cast<uptr_t>(style)) != 0);
+                            cachedFormat = formatsByStyle.insert(style, format);
+                        }
+                        line.syntaxFormats.append({.start = utf16Start,
+                                                   .length = unitCount,
+                                                   .format = cachedFormat.value()});
+                        runStyle = style;
                     }
                     utf16Start += unitCount;
-                    bytePosition += encoded.size();
+                    bytePosition += utf8Bytes(unit, unitCount);
                 }
             }
         };
@@ -348,7 +395,7 @@ class GitDiffModel final : public QAbstractTableModel {
 
     void applyTheme(const ThemePalette& palette, const ColorScheme* scheme = nullptr) {
         palette_ = palette;
-        recipe_ = ket::diffRecipe(palette.dark ? ket::Theme::Dark : ket::Theme::Light);
+        recipe_ = faifo::diffRecipe(palette.dark ? faifo::Theme::Dark : faifo::Theme::Light);
         // A supplied theme may override semantic text/panel roles (installable themes).
         recipe_.text = QColor(palette.textMain);
         recipe_.number = QColor(palette.textMuted);
@@ -403,6 +450,13 @@ class GitDiffModel final : public QAbstractTableModel {
         return largest;
     }
     [[nodiscard]] int deletions() const noexcept { return deletions_; }
+    // The row with the most text columns, or -1, and its columns with tabs expanded.
+    [[nodiscard]] int longestRow() const noexcept { return longestRow_; }
+    [[nodiscard]] qsizetype longestColumns() const noexcept { return longestColumns_; }
+    [[nodiscard]] QFont codeFont() const { return codeFont_; }
+    [[nodiscard]] QString rowText(const int row) const {
+        return row >= 0 && row < lines_.size() ? lines_.at(row).text : QString();
+    }
 
     [[nodiscard]] const QVector<QTextLayout::FormatRange>& syntaxFormats(const int row) const {
         static const QVector<QTextLayout::FormatRange> empty;
@@ -447,10 +501,12 @@ class GitDiffModel final : public QAbstractTableModel {
     QVector<DiffLine> lines_;
     QString rawDiff_;
     ThemePalette palette_;
-    ket::DiffRecipe recipe_{ket::diffRecipe(ket::Theme::Light)};
+    faifo::DiffRecipe recipe_{faifo::diffRecipe(faifo::Theme::Light)};
     QFont codeFont_;
     int additions_{0};
     int deletions_{0};
+    int longestRow_{-1};
+    qsizetype longestColumns_{0};
     bool hideUnchangedRows_{true};
 };
 
@@ -480,15 +536,54 @@ class DiffTextDelegate final : public QStyledItemDelegate {
         const QRect textRect = option.rect.adjusted(6, 0, -6, 0);
         painter->setClipRect(textRect);
         const auto& syntaxFormats = model->syntaxFormats(index.row());
-        if (index.column() == 3 && !syntaxFormats.isEmpty()) {
-            QTextLayout layout(text, codeFont);
-            layout.setFormats(syntaxFormats);
+        if (index.column() == 3) {
+            // A long row is cut to the characters in view, a margin either side.
+            // The code scrolls sideways on its own; the line numbers stay in place.
+            const int offset =
+                option.widget ? option.widget->property(codeOffsetProperty).toInt() : 0;
+            const int origin = textRect.left() - offset;
+            QString visible = text;
+            qsizetype first = 0;
+            qreal x = origin;
+            if (text.size() > longLineCharacters && !text.contains(QLatin1Char('\t'))) {
+                const qreal advance = QFontMetricsF(codeFont).horizontalAdvance(QLatin1Char('M'));
+                constexpr qsizetype margin = 16;
+                first = std::clamp<qsizetype>(
+                    static_cast<qsizetype>((textRect.left() - origin) / advance) - margin, 0,
+                    text.size());
+                const qsizetype last = std::clamp<qsizetype>(
+                    static_cast<qsizetype>((textRect.right() - origin) / advance) + margin, first,
+                    text.size());
+                if (first > 0 && first < text.size() && text.at(first).isLowSurrogate())
+                    --first;
+                visible = text.mid(first, last - first);
+                x = origin + first * advance;
+            }
+            QTextLayout layout(visible, codeFont);
+            if (!syntaxFormats.isEmpty()) {
+                QVector<QTextLayout::FormatRange> formats;
+                const qsizetype end = first + visible.size();
+                for (const auto& range : syntaxFormats) {
+                    const qsizetype start = std::max<qsizetype>(range.start, first);
+                    const qsizetype stop = std::min<qsizetype>(range.start + range.length, end);
+                    if (start < stop)
+                        formats.append({.start = static_cast<int>(start - first),
+                                        .length = static_cast<int>(stop - start),
+                                        .format = range.format});
+                }
+                layout.setFormats(formats);
+            }
+            QTextOption textOption;
+            textOption.setWrapMode(QTextOption::NoWrap);
+            layout.setTextOption(textOption);
             layout.beginLayout();
             QTextLine line = layout.createLine();
             line.setLineWidth(1.0e7);
             layout.endLayout();
             const qreal top = textRect.top() + (textRect.height() - line.height()) / 2.0;
-            layout.draw(painter, QPointF(textRect.left(), top));
+            if (syntaxFormats.isEmpty())
+                painter->setPen(index.data(Qt::ForegroundRole).value<QColor>());
+            layout.draw(painter, QPointF(x, top));
         } else {
             painter->setFont(codeFont);
             painter->setPen(index.data(Qt::ForegroundRole).value<QColor>());
@@ -507,8 +602,9 @@ GitDiffView::GitDiffView(QWidget* parent)
     : QWidget(parent), model_(new GitDiffModel(this)), table_(new QTableView(this)),
       syntaxEngine_(new EditorWidget(this)), fileLabel_(new QLabel(this)),
       pathLabel_(new QLabel(this)), scopeLabel_(new QLabel(this)), statsLabel_(new QLabel(this)),
-      openButton_(new ket::Button({}, ket::ButtonVariant::Ghost, this)),
-      contextButton_(new ket::Button({}, ket::ButtonVariant::Ghost, this)) {
+      openButton_(new faifo::Button({}, faifo::ButtonVariant::Ghost, this)),
+      contextButton_(new faifo::Button({}, faifo::ButtonVariant::Ghost, this)),
+      codeScroll_(new QScrollBar(Qt::Horizontal, this)) {
     revisionContent_ = new GitRevisionContent(this);
     markdownModes_ = new MarkdownModeController(table_, [this] { return revisionText_; }, true);
     connect(markdownModes_, &MarkdownModeController::fileOpenRequested, this,
@@ -545,12 +641,12 @@ GitDiffView::GitDiffView(QWidget* parent)
     contextButton_->setToolTip(QStringLiteral("Toggle unchanged context rows"));
     updateContextButton();
 
-    auto* copyButton = new ket::Button({}, ket::ButtonVariant::Ghost, this);
+    auto* copyButton = new faifo::Button({}, faifo::ButtonVariant::Ghost, this);
     copyButton->setText(QStringLiteral("Copy Diff"));
     copyButton->setProperty("kvRole", QStringLiteral("diffAction"));
 
-    auto* refreshButton = new ket::Button({}, ket::ButtonVariant::Ghost, this);
-    refreshButton->setIcon(ket::Icons::icon(ket::Icons::codeForLucide(u"refresh-cw")));
+    auto* refreshButton = new faifo::Button({}, faifo::ButtonVariant::Ghost, this);
+    refreshButton->setIcon(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")));
     refreshButton->setProperty("kvRole", QStringLiteral("sidebarAction"));
     refreshButton->setToolTip(QStringLiteral("Refresh this diff"));
     refreshButton->setAccessibleName(QStringLiteral("Refresh this diff"));
@@ -592,7 +688,16 @@ GitDiffView::GitDiffView(QWidget* parent)
     table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
     table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
     table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
+    // The code column fills the view and its text scrolls sideways under codeScroll_, with no
+    // limit on a row's width (a header section stops near a million pixels).
     table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    table_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    table_->viewport()->installEventFilter(this);
+    codeScroll_->setObjectName(QStringLiteral("diffCodeScroll"));
+    connect(codeScroll_, &QScrollBar::valueChanged, this, [this](const int value) {
+        table_->setProperty(codeOffsetProperty, value);
+        table_->viewport()->update();
+    });
     table_->setColumnWidth(2, 20);
     applyEditorSettings(EditorSettings::defaults());
     syntaxEngine_->hide();
@@ -602,6 +707,7 @@ GitDiffView::GitDiffView(QWidget* parent)
     layout->setSpacing(0);
     layout->addWidget(header);
     layout->addWidget(table_, 1);
+    layout->addWidget(codeScroll_);
 
     connect(openButton_, &QAbstractButton::clicked, this,
             [this] { emit openFileRequested(filePath_); });
@@ -644,6 +750,7 @@ void GitDiffView::setDiff(const QString& filePath, const GitDiffMode mode, const
     updateHeader();
     updateSpans();
     table_->scrollToTop();
+    codeScroll_->setValue(0);
 }
 
 void GitDiffView::applyEditorSettings(const EditorSettings& settings) {
@@ -703,6 +810,45 @@ void GitDiffView::updateLineNumberColumns() {
     const int width = std::max(24, metrics.horizontalAdvance(QString(digits, u'9')) + 12);
     table_->setColumnWidth(0, width);
     table_->setColumnWidth(1, width);
+    updateCodeColumnWidth();
+}
+
+bool GitDiffView::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == table_->viewport() && event->type() == QEvent::Resize)
+        QMetaObject::invokeMethod(this, &GitDiffView::updateCodeColumnWidth, Qt::QueuedConnection);
+    if (watched == table_->viewport() && event->type() == QEvent::Wheel) {
+        // A sideways swipe, or Shift with the wheel, moves the code; the rest scrolls the rows.
+        auto* wheel = static_cast<QWheelEvent*>(event);
+        QPoint delta = wheel->pixelDelta().isNull() ? wheel->angleDelta() / 4 : wheel->pixelDelta();
+        if (wheel->modifiers().testFlag(Qt::ShiftModifier) && delta.x() == 0)
+            delta = {delta.y(), 0};
+        if (std::abs(delta.x()) > std::abs(delta.y())) {
+            codeScroll_->setValue(codeScroll_->value() - delta.x());
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void GitDiffView::updateCodeColumnWidth() {
+    const int numbers = table_->columnWidth(0) + table_->columnWidth(1) + table_->columnWidth(2);
+    const int fill = std::max(0, table_->viewport()->width() - numbers);
+    // The font the rows draw with: a style sheet may set the table's own font.
+    const QFontMetricsF metrics(model_->codeFont());
+    // The longest row measured exactly when that is cheap; a very long one by its columns.
+    const QString longest = model_->rowText(model_->longestRow());
+    const qreal textWidth =
+        longest.size() <= longLineCharacters && !longest.contains(QLatin1Char('\t'))
+            ? metrics.horizontalAdvance(longest)
+            : model_->longestColumns() * metrics.horizontalAdvance(QLatin1Char('M'));
+    constexpr qreal padding = 24; // the delegate's inset either side, and room after the text
+    const qreal wanted = std::min<qreal>(textWidth + padding, std::numeric_limits<int>::max() / 2);
+    const int overflow = std::max(0, static_cast<int>(std::ceil(wanted)) - fill);
+    codeScroll_->setRange(0, overflow);
+    codeScroll_->setPageStep(std::max(1, fill));
+    codeScroll_->setSingleStep(
+        std::max(1, qRound(metrics.horizontalAdvance(QLatin1Char('M')) * 3)));
+    codeScroll_->setVisible(overflow > 0);
 }
 
 void GitDiffView::updateSpans() {

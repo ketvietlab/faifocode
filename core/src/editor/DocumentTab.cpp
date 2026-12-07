@@ -1,6 +1,6 @@
 #include "editor/DocumentTab.h"
 
-#include "KetIcons.h"
+#include "FaifoIcons.h"
 #include "editor/EditorWidget.h"
 
 #include <QFileInfo>
@@ -16,11 +16,11 @@ QString documentTabTitle(const EditorWidget* editor) {
 
 QIcon documentTabIcon(const EditorWidget* editor) {
     if (editor->document().isUntitled())
-        return ket::Icons::icon(ket::Icons::codeForLucide(u"file"));
+        return faifo::Icons::icon(faifo::Icons::codeForLucide(u"file"));
     const auto suffix = QFileInfo(editor->document().filePath()).suffix().toLower();
     const bool text = suffix == QLatin1String("md") || suffix == QLatin1String("markdown") ||
                       suffix == QLatin1String("txt");
-    return ket::Icons::icon(ket::Icons::codeForLucide(text ? u"file-text" : u"file-code"));
+    return faifo::Icons::icon(faifo::Icons::codeForLucide(text ? u"file-text" : u"file-code"));
 }
 
 } // namespace ketplus

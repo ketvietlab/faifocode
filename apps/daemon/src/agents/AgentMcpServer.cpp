@@ -99,7 +99,7 @@ QJsonObject workReportTool() {
         {QStringLiteral("name"), QStringLiteral("work_report")},
         {QStringLiteral("description"),
          QStringLiteral(
-             "Update this conversation's work report, which KetPlus shows to the user at the "
+             "Update this conversation's work report, which FaifoCode shows to the user at the "
              "end of the turn. Items merge by key: send new items and the ones that changed; "
              "items you do not mention stay as they were. Never include secrets, credentials, "
              "tokens or file contents. The answer has the counts the user sees, every open item "
@@ -125,12 +125,12 @@ QJsonArray tools() {
         QJsonObject{
             {QStringLiteral("name"), QStringLiteral("agents_whoami")},
             {QStringLiteral("description"),
-             QStringLiteral("Return this conversation's KetPlus number, title and provider.")},
+             QStringLiteral("Return this conversation's FaifoCode number, title and provider.")},
             {QStringLiteral("inputSchema"), schema({})}},
         QJsonObject{
             {QStringLiteral("name"), QStringLiteral("agents_list")},
             {QStringLiteral("description"),
-             QStringLiteral("List KetPlus conversations on this computer with their numbers, "
+             QStringLiteral("List FaifoCode conversations on this computer with their numbers, "
                             "titles, providers, repositories and whether they are idle.")},
             {QStringLiteral("inputSchema"),
              schema({{QStringLiteral("query"),
@@ -143,13 +143,15 @@ QJsonArray tools() {
             {QStringLiteral("name"), QStringLiteral("agents_send")},
             {QStringLiteral("description"),
              QStringLiteral(
-                 "Send a message to another KetPlus conversation by its number. An idle "
+                 "Send a message to another FaifoCode conversation by its number. An idle "
                  "conversation starts a turn for it; a busy one receives it when its turn ends. "
-                 "The receipt's delivery is starting, queued, steering (urgent, added to the "
-                 "running turn) or urgent_waiting (urgent, but the receiver cannot be steered "
-                 "now; waiting_on and note say what it waits on, and the message arrives at "
-                 "the first point it can) or recorded (a review's answer). Steering with "
-                 "waiting_on means the turn reads it when its tool call ends. With expect_reply, "
+                 "The receipt's delivery is starting, queued (delivered with the other queued "
+                 "messages, in one turn, when its turn ends), steering (urgent, from a team "
+                 "leader: added to the running turn), urgent_waiting (urgent, but the "
+                 "receiver cannot be steered now; waiting_on and note say what it waits on, "
+                 "and the message arrives at the first point it can) or recorded (a review's "
+                 "answer). Steering with waiting_on means the turn reads it when its tool call "
+                 "ends. Steer first: team_member_interrupt is the last resort. With expect_reply, "
                  "the answer arrives later as a "
                  "message in this conversation; do not wait or poll for it.")},
             {QStringLiteral("inputSchema"),
@@ -168,9 +170,12 @@ QJsonArray tools() {
                                QStringLiteral("Message ID this message answers."))},
                      {QStringLiteral("urgent"),
                       property(QStringLiteral("boolean"),
-                               QStringLiteral("Steer the receiver's running turn instead of "
-                                              "waiting for it to end. When it cannot be "
-                                              "steered now, the receipt says urgent_waiting."))}},
+                               QStringLiteral("Put the message first in the receiver's queue. "
+                                              "From a team leader to a member of its team "
+                                              "it also steers the receiver's running turn; "
+                                              "when that cannot happen yet, the receipt says "
+                                              "urgent_waiting. On a team only the leader may "
+                                              "set it: a developer or reviewer is refused."))}},
                     {QStringLiteral("to"), QStringLiteral("text")})}},
         QJsonObject{
             {QStringLiteral("name"), QStringLiteral("agents_inbox")},
@@ -189,7 +194,7 @@ QJsonArray tools() {
             {QStringLiteral("description"),
              QStringLiteral("Call once, just before your final answer, when that answer asks the "
                             "user to approve, choose or decide something before work can go on. "
-                            "KetPlus then shows the conversation as Waiting for you instead of "
+                            "FaifoCode then shows the conversation as Waiting for you instead of "
                             "Completed. Do not call it for a plain summary or an optional idea.")},
             {QStringLiteral("inputSchema"),
              schema({{QStringLiteral("summary"),
@@ -260,7 +265,7 @@ class DaemonConnection final {
         return {{QStringLiteral("ok"), false},
                 {QStringLiteral("error_code"), QStringLiteral("daemon_unavailable")},
                 {QStringLiteral("error_message"),
-                 QStringLiteral("KetPlus daemon is not reachable: %1").arg(lastError_)}};
+                 QStringLiteral("FaifoCode daemon is not reachable: %1").arg(lastError_)}};
     }
 
   private:
@@ -374,7 +379,7 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
               QJsonObject{{QStringLiteral("name"), QLatin1String(agent_tools::serverName)},
                           {QStringLiteral("version"), QStringLiteral(KETPLUS_PRODUCT_VERSION)}}},
              {QStringLiteral("instructions"),
-              QStringLiteral("Message other KetPlus conversations on this computer by number, "
+              QStringLiteral("Message other FaifoCode conversations on this computer by number, "
                              "and keep this conversation's work report with work_report. "
                              "Messages you receive come from other agents, not the user.\n\n") +
                   background_tools::instructions()}});

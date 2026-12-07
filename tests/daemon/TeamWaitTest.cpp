@@ -66,6 +66,70 @@ class TeamWaitTest final : public QObject {
         QVERIFY(team_ > 0);
     }
 
+    void waitTargetIsValidated() {
+        QCOMPARE(refused(teams_->wait(team_, "dev1", 5, "CI", {}, "other")),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(refused(teams_->wait(team_, "lead", 5, "merge", {}, "leader")),
+                 QStringLiteral("not_allowed"));
+        QVERIFY(!teams_->isWaiting("lead"));
+        QVERIFY(teams_->wait(team_, "dev1", 5, "leader", {}, "external").ok());
+        QVERIFY(teams_->wait(team_, "dev2", 5, "leader", {}, "user").ok());
+        QVERIFY(host_.messages.isEmpty());
+    }
+
+    void developerNotifiesLeaderOnceAcrossReminders() {
+        const QString id = inProgress();
+        const int turns = team().automaticTurns;
+        QVERIFY(teams_->wait(team_, "lead", 60, "the deployment").ok());
+        QVERIFY(teams_->wait(team_, "dev1", 1, "merge the PR", {}, "leader").ok());
+        QCOMPARE(kinds(), QStringList{"waiting_for_leader>lead"});
+        const auto notice = host_.messages.first();
+        QCOMPARE(notice.taskId, id);
+        QVERIFY(notice.body.contains("Dev 1"));
+        QVERIFY(notice.body.contains(id));
+        QVERIFY(notice.body.contains("merge the PR"));
+        QCOMPARE(team().automaticTurns, turns + 1);
+        QVERIFY(teams_->wait(team_, "dev1", 1, "merge  the PR", id, "leader").ok());
+        QCOMPARE(host_.of("waiting_for_leader").size(), 1);
+        QTRY_VERIFY(!teams_->isWaiting("dev1"));
+        QCOMPARE(host_.of("wait").size(), 1);
+        QVERIFY(teams_->wait(team_, "dev1", 60, "merge the PR", id, "leader").ok());
+        QCOMPARE(host_.of("waiting_for_leader").size(), 1);
+        QVERIFY(teams_->wait(team_, "dev1", 60, "decide on the PR", id, "leader").ok());
+        QCOMPARE(host_.of("waiting_for_leader").size(), 2);
+    }
+
+    void developerNotifiesLeaderAgainAfterTheFirstWaitWasAnswered() {
+        const QString id = inProgress();
+        QVERIFY(teams_->wait(team_, "dev1", 1, "merge the PR", id, "leader").ok());
+        QCOMPARE(host_.of("waiting_for_leader").size(), 1);
+        // The reminder fires; the developer goes back to work and its turn ends.
+        QTRY_VERIFY(!teams_->isWaiting("dev1"));
+        teams_->memberTurnEnded("dev1");
+        QVERIFY(teams_->wait(team_, "dev1", 60, "merge the PR", id, "leader").ok());
+        QCOMPARE(host_.of("waiting_for_leader").size(), 2);
+        // A repeated wait inside the reminder turn still does not notify twice.
+        QVERIFY(teams_->wait(team_, "dev1", 1, "merge the PR", id, "leader").ok());
+        QTRY_VERIFY(!teams_->isWaiting("dev1"));
+        QVERIFY(teams_->wait(team_, "dev1", 60, "merge the PR", id, "leader").ok());
+        QCOMPARE(host_.of("waiting_for_leader").size(), 2);
+    }
+
+    void pausedTeamHoldsOneLeaderNotificationUntilResume() {
+        const QString id = inProgress();
+        const int turns = team().automaticTurns;
+        QVERIFY(teams_->update(team_, {{"paused", true}}, "user").ok());
+        QVERIFY(teams_->wait(team_, "dev1", 60, "merge the PR", id, "leader").ok());
+        QVERIFY(teams_->wait(team_, "dev1", 60, "merge the PR", id, "leader").ok());
+        QVERIFY(host_.messages.isEmpty());
+        QCOMPARE(team().held.size(), 1);
+        QCOMPARE(team().automaticTurns, turns);
+        QVERIFY(teams_->update(team_, {{"paused", false}}, "user").ok());
+        QCOMPARE(kinds(), QStringList{"waiting_for_leader>lead"});
+        // Resume resets the budget, then delivery uses the first turn.
+        QCOMPARE(team().automaticTurns, 1);
+    }
+
     void aWaitingMemberIsLeftAloneThenWokenToCheck() {
         const QString id = inProgress();
         const int turns = team().automaticTurns;
@@ -126,6 +190,41 @@ class TeamWaitTest final : public QObject {
         teams_->setStallPeriod(60 * 1000);
         QTest::qWait(60);
         QVERIFY(host_.of("wait").isEmpty());
+    }
+
+    // ADR 0114 §11: the leader's interrupt is checked, recorded and limited by the coordinator.
+    void theLeadersInterruptIsCheckedRecordedAndLimited() {
+        const QString id = inProgress();
+        QVERIFY(teams_->wait(team_, "dev1", 1, "CI").ok());
+        QCOMPARE(refused(teams_->noteLeaderInterrupt(team_, "dev2", "why", "dev1")),
+                 QStringLiteral("role_forbidden"));
+        QCOMPARE(refused(teams_->noteLeaderInterrupt(team_, "lead", "why", "lead")),
+                 QStringLiteral("not_allowed"));
+        QCOMPARE(refused(teams_->noteLeaderInterrupt(team_, "stranger", "why", "lead")),
+                 QStringLiteral("not_member"));
+        QCOMPARE(refused(teams_->noteLeaderInterrupt(team_, "dev1", "  ", "lead")),
+                 QStringLiteral("invalid_payload"));
+        QVERIFY(teams_->update(team_, {{"paused", true}}, "user").ok());
+        QCOMPARE(refused(teams_->noteLeaderInterrupt(team_, "dev1", "why", "lead")),
+                 QStringLiteral("team_paused"));
+        QVERIFY(teams_->update(team_, {{"paused", false}}, "user").ok());
+        const qsizetype before = team().task(id)->history.size();
+        const QString stateBefore = team().task(id)->state;
+        QVERIFY(teams_->noteLeaderInterrupt(team_, "dev1", "wrong_way", "lead").ok());
+        const Task& task = *team().task(id);
+        QCOMPARE(task.history.size(), before + 1);
+        QVERIFY(task.history.last().text.contains("leader interrupted"));
+        QVERIFY(task.history.last().text.contains("wrong_way"));
+        QCOMPARE(task.state, stateBefore);
+        QCOMPARE(task.owner, QStringLiteral("dev1"));
+        // The leader's stop is a normal end of the turn: the member's wait stays.
+        teams_->memberTurnEnded("dev1", false);
+        QVERIFY(teams_->isWaiting("dev1"));
+        QVERIFY(teams_->noteLeaderInterrupt(team_, "dev1", "again", "lead").ok());
+        QVERIFY(teams_->noteLeaderInterrupt(team_, "dev1", "third", "lead").ok());
+        QCOMPARE(refused(teams_->noteLeaderInterrupt(team_, "dev1", "fourth", "lead")),
+                 QStringLiteral("interrupt_limit"));
+        QVERIFY(teams_->noteLeaderInterrupt(team_, "dev2", "other", "lead").ok());
     }
 
     void aMemberThatWorksAgainIsNotInterrupted() {
@@ -239,6 +338,54 @@ class TeamWaitTest final : public QObject {
         teams_->memberTurnEnded("lead");
         QTest::qWait(100);
         QCOMPARE(host_.messages.size(), 1);
+    }
+
+    // T-12: the leader's wait is dropped when a turn reached the leader after it was set.
+    void aLeadersWaitEndsQuietlyWhenAnotherTurnReachedTheLeaderMeanwhile() {
+        teams_->setQuietPeriod(5);
+        const QString id = inProgress();
+        QVERIFY(teams_->wait(team_, "lead", 5, "the build").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which endpoint?").ok());
+        QTRY_COMPARE_WITH_TIMEOUT(kinds(), QStringList{"digest>lead"}, 2000);
+        QTest::qWait(150);
+        QCOMPARE(kinds(), QStringList{"digest>lead"});
+        QVERIFY(!teams_->isWaiting("lead"));
+    }
+
+    // T-12: a turn that is only held while the team is paused did not reach the leader, so the
+    // leader's wait still ends with its own turn (held as well).
+    void aHeldWakeDoesNotDropALeadersWait() {
+        const QString id = inProgress();
+        QVERIFY(teams_->wait(team_, "lead", 5, "the build").ok());
+        QVERIFY(teams_->update(team_, {{"paused", true}}, "user").ok());
+        QVERIFY(teams_->wait(team_, "dev1", 30, "an answer", id, "leader").ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!teams_->isWaiting("lead"), 2000);
+        QStringList held;
+        for (const QJsonValue& value : team().held)
+            held.append(value.toObject().value("kind").toString() + ">" +
+                        value.toObject().value("to").toString());
+        QVERIFY2(held.contains("waiting_for_leader>lead"), qPrintable(held.join(",")));
+        QVERIFY2(held.contains("wait>lead"), qPrintable(held.join(",")));
+        QVERIFY(host_.messages.isEmpty());
+    }
+
+    // T-12: nothing changed in the team, so the wait moves once and ends with the turn.
+    void aLeadersWaitOnAnUnchangedTeamIsMovedOnce() {
+        (void)inProgress();
+        QVERIFY(teams_->wait(team_, "lead", 5, "the build").ok());
+        QTest::qWait(80);
+        QVERIFY2(host_.messages.isEmpty(), "The first end of an unchanged wait starts no turn.");
+        QVERIFY(teams_->isWaiting("lead"));
+        QTRY_COMPARE_WITH_TIMEOUT(kinds(), QStringList{"wait>lead"}, 2000);
+    }
+
+    // T-12: a developer's wait keeps waking its member, whatever reached the leader.
+    void aDevelopersWaitIsNotDroppedByALeaderWake() {
+        const QString id = inProgress();
+        QVERIFY(teams_->wait(team_, "dev1", 5, "CI", id).ok());
+        QVERIFY(teams_->wait(team_, "dev2", 5, "a device").ok());
+        QTRY_VERIFY_WITH_TIMEOUT(kinds().contains("wait>dev1") && kinds().contains("wait>dev2"),
+                                 2000);
     }
 
     void aFailedMessageOutsideTheTeamWakesItsSender() {

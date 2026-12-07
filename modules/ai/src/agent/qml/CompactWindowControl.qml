@@ -1,4 +1,4 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -26,7 +26,7 @@ ColumnLayout {
         (Number.isInteger(requested) && requested >= 100000 && requested <= maximum)
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("Auto-compact")
-    spacing: KetTheme.px(6, KetTheme.zoom)
+    spacing: FaifoTheme.px(6, FaifoTheme.zoom)
 
     function moveChoice(index, direction) {
         for (let step = 1; step <= choiceRepeater.count; ++step) {
@@ -46,9 +46,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Text {
             text: qsTr("Auto-compact")
-            color: KetTheme.t.textMain
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(15, KetTheme.zoom)
+            color: FaifoTheme.t.textMain
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(15, FaifoTheme.zoom)
             font.weight: Font.DemiBold
         }
         Text {
@@ -58,25 +58,25 @@ ColumnLayout {
                 : qsTr("Model capacity not reported")
             horizontalAlignment: Text.AlignRight
             wrapMode: Text.Wrap
-            color: KetTheme.t.textMuted
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+            color: FaifoTheme.t.textMuted
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
         }
     }
     Text {
         Layout.fillWidth: true
         text: qsTr("Summarize earlier messages near this threshold. The model keeps its full context capacity.")
         wrapMode: Text.Wrap
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
     }
     GridLayout {
-        Layout.topMargin: KetTheme.px(4, KetTheme.zoom)
+        Layout.topMargin: FaifoTheme.px(4, FaifoTheme.zoom)
         Layout.fillWidth: true
-        columns: width >= KetTheme.px(400, KetTheme.zoom) ? 5 : 3
-        columnSpacing: KetTheme.px(8, KetTheme.zoom)
-        rowSpacing: KetTheme.px(8, KetTheme.zoom)
+        columns: width >= FaifoTheme.px(400, FaifoTheme.zoom) ? 5 : 3
+        columnSpacing: FaifoTheme.px(8, FaifoTheme.zoom)
+        rowSpacing: FaifoTheme.px(8, FaifoTheme.zoom)
         visible: control.supported
         Repeater {
             id: choiceRepeater
@@ -92,27 +92,27 @@ ColumnLayout {
                 objectName: "compactWindow_" + modelData.value
                 onActiveFocusChanged: if (activeFocus) control.focusRequested(choice)
                 Layout.fillWidth: true
-                Layout.preferredHeight: KetTheme.px(34, KetTheme.zoom)
+                Layout.preferredHeight: FaifoTheme.px(34, FaifoTheme.zoom)
                 readonly property bool selected: modelData.value === -1 ? control.custom
                     : !control.custom && control.preset === modelData.value
                 enabled: !control.blocked && (modelData.value < 0 || modelData.value <= control.maximum)
-                padding: KetTheme.px(6, KetTheme.zoom)
+                padding: FaifoTheme.px(6, FaifoTheme.zoom)
                 contentItem: Text {
                     text: choice.modelData.label
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-                    color: choice.enabled ? KetTheme.t.textMain : KetTheme.t.textDisabled
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    color: choice.enabled ? FaifoTheme.t.textMain : FaifoTheme.t.textDisabled
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                     font.weight: Font.Normal
                 }
                 background: Rectangle {
-                    radius: KetTheme.px(5, KetTheme.zoom)
-                    color: choice.selected ? KetTheme.t.accentSubtle
-                        : choice.hovered ? KetTheme.t.surfaceHover : KetTheme.t.surfaceRaised
-                    border.color: choice.visualFocus ? KetTheme.t.colorFocus
-                        : choice.selected ? KetTheme.t.accent : KetTheme.t.panelBorder
+                    radius: FaifoTheme.px(5, FaifoTheme.zoom)
+                    color: choice.selected ? FaifoTheme.t.accentSubtle
+                        : choice.hovered ? FaifoTheme.t.surfaceHover : FaifoTheme.t.surfaceRaised
+                    border.color: choice.visualFocus ? FaifoTheme.t.colorFocus
+                        : choice.selected ? FaifoTheme.t.accent : FaifoTheme.t.panelBorder
                     border.width: 1
                 }
                 Keys.onRightPressed: control.moveChoice(index, 1)
@@ -126,17 +126,17 @@ ColumnLayout {
                     if (modelData.value === -1) { control.custom = true; customInput.forceActiveFocus() }
                     else { control.preset = modelData.value; control.custom = false }
                 }
-                KetToolTip { objectName: "ketToolTip"; visible: choice.hovered; text: choice.modelData.label }
+                FaifoToolTip { objectName: "ketToolTip"; visible: choice.hovered; text: choice.modelData.label }
             }
         }
     }
     Basic.TextField {
-        Layout.topMargin: KetTheme.px(6, KetTheme.zoom)
+        Layout.topMargin: FaifoTheme.px(6, FaifoTheme.zoom)
         id: customInput
         objectName: "compactWindowInput"
         onActiveFocusChanged: if (activeFocus) control.focusRequested(customInput)
         Layout.fillWidth: true
-        Layout.preferredHeight: KetTheme.px(36, KetTheme.zoom)
+        Layout.preferredHeight: FaifoTheme.px(36, FaifoTheme.zoom)
         visible: control.supported && control.custom
         enabled: !control.blocked
         text: control.customText
@@ -144,48 +144,48 @@ ColumnLayout {
         placeholderText: qsTr("100000–1000000 tokens")
         inputMethodHints: Qt.ImhDigitsOnly
         selectByMouse: true
-        color: KetTheme.t.textMain
-        placeholderTextColor: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
-        padding: KetTheme.px(8, KetTheme.zoom)
+        color: FaifoTheme.t.textMain
+        placeholderTextColor: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
+        padding: FaifoTheme.px(8, FaifoTheme.zoom)
         Accessible.name: qsTr("Compact window in tokens")
         background: Rectangle {
-            radius: KetTheme.px(5, KetTheme.zoom)
-            color: KetTheme.t.surfaceRaised
+            radius: FaifoTheme.px(5, FaifoTheme.zoom)
+            color: FaifoTheme.t.surfaceRaised
             border.width: 1
-            border.color: customInput.activeFocus ? KetTheme.t.colorFocus : KetTheme.t.panelBorder
+            border.color: customInput.activeFocus ? FaifoTheme.t.colorFocus : FaifoTheme.t.panelBorder
         }
     }
     Text {
-        Layout.topMargin: KetTheme.px(6, KetTheme.zoom)
+        Layout.topMargin: FaifoTheme.px(6, FaifoTheme.zoom)
         objectName: "compactWindowValidation"
         Layout.fillWidth: true
         visible: control.supported && !control.valid
         text: qsTr("Enter a whole token count from 100,000 to 1,000,000, within the reported model capacity.")
         wrapMode: Text.Wrap
-        color: KetTheme.t.danger
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+        color: FaifoTheme.t.danger
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
         Accessible.role: Accessible.AlertMessage
     }
     Text {
-        Layout.topMargin: KetTheme.px(6, KetTheme.zoom)
+        Layout.topMargin: FaifoTheme.px(6, FaifoTheme.zoom)
         Layout.fillWidth: true
         visible: !control.supported
         text: qsTr("Provider default. This runtime does not support a custom compact window.")
         wrapMode: Text.Wrap
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
     }
     Text {
-        Layout.topMargin: KetTheme.px(6, KetTheme.zoom)
+        Layout.topMargin: FaifoTheme.px(6, FaifoTheme.zoom)
         Layout.fillWidth: true
         text: control.blockedReason || qsTr("This conversation · applies from the next turn")
         wrapMode: Text.Wrap
-        color: KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+        color: FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
     }
 }

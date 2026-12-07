@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock
 
 // The toolbar opens the plan. Chat keeps the final report, not a second activity feed.
@@ -8,7 +8,7 @@ Column {
     id: transcript
     required property var window
     required property var run
-    function px(n) { return KetTheme.px(n, KetTheme.zoom) }
+    function px(n) { return FaifoTheme.px(n, FaifoTheme.zoom) }
     function reportMarkdown(report) {
         if (!report) return ""
         const evidence = ["✓ Commit 9f31c2a", "✓ 48/48 passed", "✓ No open findings", "✓ Package built"]
@@ -35,7 +35,7 @@ Column {
         x: transcript.px(24)
         width: parent.width - 2 * x
         spacing: transcript.px(20)
-        KetUserMessage { width: parent.width; text: run.prompt }
+        FaifoUserMessage { width: parent.width; text: run.prompt }
         MarkdownView {
             width: parent.width
             window: transcript.window

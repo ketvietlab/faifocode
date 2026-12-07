@@ -320,6 +320,33 @@ void GitService::requestDiff(const QString& filePath, const GitDiffMode mode) {
         20000);
 }
 
+void GitService::requestBaseContent(const QString& filePath) {
+    const QString absolutePath = entryPath(filePath);
+    if (repositoryRoot_.isEmpty() || absolutePath.isEmpty() ||
+        !isInside(absolutePath, repositoryRoot_)) {
+        emit baseContentReady(filePath, false, {});
+        return;
+    }
+    const QString relativePath = QDir(repositoryRoot_).relativeFilePath(absolutePath);
+    if (isUntracked(relativePath)) {
+        emit baseContentReady(filePath, true, {});
+        return;
+    }
+    QStringList arguments = repositoryArguments();
+    // `:path` names the index entry; a path the index lacks (ignored, or outside any commit)
+    // fails, and then nothing is compared.
+    arguments.append({QStringLiteral("show"), QStringLiteral(":%1").arg(relativePath)});
+    const quint64 generation = workspaceGeneration_;
+    runGit(arguments, repositoryRoot_,
+           [this, filePath, generation](const int exitCode, const QByteArray& output,
+                                        const QByteArray&, const bool completedNormally) {
+               if (generation != workspaceGeneration_)
+                   return;
+               const bool found = completedNormally && exitCode == 0;
+               emit baseContentReady(filePath, found, found ? output : QByteArray());
+           });
+}
+
 void GitService::runGit(const QStringList& arguments, const QString& workingDirectory,
                         CommandCallback callback, const int timeoutMilliseconds) {
     if (!isAvailable()) {

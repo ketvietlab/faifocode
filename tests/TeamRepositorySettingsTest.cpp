@@ -2,12 +2,12 @@
 // and the reason, keep the daemon's refusal in its words, and the team page names the whole
 // path. Against a fake daemon; run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamRepositorySettings.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetProfile.h"
-#include "KetStyle.h"
-#include "KetTextField.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoProfile.h"
+#include "FaifoStyle.h"
+#include "FaifoTextField.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 
@@ -40,8 +40,8 @@ QJsonObject team() {
             {"revision", 1}};
 }
 
-ket::TextField* field(QWidget* root, const char* name) {
-    return root->findChild<ket::TextField*>(QLatin1String(name));
+faifo::TextField* field(QWidget* root, const char* name) {
+    return root->findChild<faifo::TextField*>(QLatin1String(name));
 }
 
 } // namespace
@@ -64,8 +64,8 @@ class TeamRepositorySettingsTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
-        ket::Profile::setCurrent(ket::Profile::ketPlus());
+        faifo::Style::install(*qApp);
+        faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     }
 
     void init() {
@@ -98,11 +98,11 @@ class TeamRepositorySettingsTest final : public QObject {
     void theSettingsSendTheRepositoryAndKeepARefusal() {
         TeamPage page(teams_.get(), "7", "/work/legacy-shop");
         page.show();
-        QPointer<ket::Dialog> dialog = teamRepositorySettings(&page, teams_.get(), team());
+        QPointer<faifo::Dialog> dialog = teamRepositorySettings(&page, teams_.get(), team());
         QCOMPARE(field(dialog, "teamRepositoryPath")->text(), QStringLiteral("/work/legacy-shop"));
         QCOMPARE(field(dialog, "teamRepositoryBranch")->text(), QStringLiteral("integration"));
         // Nothing changed: Save closes without a request.
-        dialog->findChild<ket::Button*>("teamRepositorySave")->click();
+        dialog->findChild<faifo::Button*>("teamRepositorySave")->click();
         QTRY_VERIFY(!dialog);
         QVERIFY(lastOf("team.update").isEmpty());
 
@@ -117,14 +117,14 @@ class TeamRepositorySettingsTest final : public QObject {
         field(dialog, "teamRepositoryPath")->setText(" /work/shop ");
         field(dialog, "teamRepositoryBranch")->setText("main");
         field(dialog, "teamRepositoryReason")->setText("The legacy repository is archived.");
-        dialog->findChild<ket::Button*>("teamRepositorySave")->click();
+        dialog->findChild<faifo::Button*>("teamRepositorySave")->click();
         const QJsonObject update = lastOf("team.update");
         QCOMPARE(update.value("team_id").toString(), QStringLiteral("7"));
         QCOMPARE(update.value("repository").toString(), QStringLiteral("/work/shop"));
         QCOMPARE(update.value("integration_branch").toString(), QStringLiteral("main"));
         QCOMPARE(update.value("reason").toString(),
                  QStringLiteral("The legacy repository is archived."));
-        auto* refusal = dialog->findChild<ket::Banner*>("teamRepositoryRefusal");
+        auto* refusal = dialog->findChild<faifo::Banner*>("teamRepositoryRefusal");
         QTRY_VERIFY(!refusal->isHidden());
         QVERIFY(refusal->message().contains("origin has no branch main"));
         QVERIFY(dialog->isVisible());
@@ -132,7 +132,7 @@ class TeamRepositorySettingsTest final : public QObject {
         // Taken, the dialog closes. Without a reason none is sent.
         answers_.remove("team.update");
         field(dialog, "teamRepositoryReason")->setText(" ");
-        dialog->findChild<ket::Button*>("teamRepositorySave")->click();
+        dialog->findChild<faifo::Button*>("teamRepositorySave")->click();
         QVERIFY(!lastOf("team.update").contains("reason"));
         QTRY_VERIFY(!dialog);
     }

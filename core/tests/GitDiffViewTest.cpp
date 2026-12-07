@@ -2,8 +2,10 @@
 #include "ui/Theme.h"
 #include "ui/theme/ColorScheme.h"
 #include <QScrollBar>
+#include <QWheelEvent>
 
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QHeaderView>
 #include <QImage>
@@ -18,6 +20,7 @@ class GitDiffViewTest final : public QObject {
     void rendersStructuredInlineDiff();
     void schemeUpdatePreservesModelAndSelection();
     void treatsHeaderLikeHunkLinesAsContent();
+    void aLongLineScrollsSidewaysAndOpensQuickly();
 };
 
 void GitDiffViewTest::rendersStructuredInlineDiff() {
@@ -54,10 +57,10 @@ void GitDiffViewTest::rendersStructuredInlineDiff() {
 
     auto* table = view.findChild<QTableView*>();
     QVERIFY(table != nullptr);
-    QCOMPARE(table->font().family(), QStringLiteral("KET Sans Mono"));
+    QCOMPARE(table->font().family(), QStringLiteral("Porto Faifo Mono"));
     QCOMPARE(table->font().pixelSize(), 14);
     const QFont renderedCodeFont = table->model()->index(1, 3).data(Qt::FontRole).value<QFont>();
-    QCOMPARE(renderedCodeFont.family(), QStringLiteral("KET Sans Mono"));
+    QCOMPARE(renderedCodeFont.family(), QStringLiteral("Porto Faifo Mono"));
     QCOMPARE(renderedCodeFont.pixelSize(), 14);
     QVERIFY(renderedCodeFont.family() != QStringLiteral("Helvetica"));
     QCOMPARE(table->verticalHeader()->defaultSectionSize(), 24);
@@ -187,6 +190,75 @@ void GitDiffViewTest::treatsHeaderLikeHunkLinesAsContent() {
     QCOMPARE(model->index(3, 1).data().toString(), QStringLiteral("6"));
     QCOMPARE(model->index(5, 3).data().toString(), QStringLiteral("-- second before"));
     QCOMPARE(model->index(6, 3).data().toString(), QStringLiteral("++ second after"));
+}
+
+// A minified bundle puts its whole program on one line. The diff opens without a pause, the code
+// column grows to the line so it scrolls sideways, and its end draws when scrolled into view.
+void GitDiffViewTest::aLongLineScrollsSidewaysAndOpensQuickly() {
+    QString line;
+    while (line.size() < 266'000)
+        line += QStringLiteral("import{Fragment as gt}from\"/_ket/view.js\";async function "
+                               "hn(e){return!await e.mayDiscard()||e.readCurrent(\"é\")}");
+    const QString changed = QString(line).replace(QStringLiteral("gt"), QStringLiteral("bt"));
+    const QString patch = QStringLiteral("diff --git a/turn-record.mjs b/turn-record.mjs\n"
+                                         "--- a/turn-record.mjs\n"
+                                         "+++ b/turn-record.mjs\n"
+                                         "@@ -1 +1 @@\n-") +
+                          line + QStringLiteral("\n+") + changed + QStringLiteral("\n");
+
+    ketplus::GitDiffView view;
+    view.resize(900, 400);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QElapsedTimer timer;
+    timer.start();
+    view.setDiff(QStringLiteral("/repo/turn-record.mjs"), ketplus::GitDiffMode::Unstaged, patch,
+                 ketplus::currentThemePalette());
+    view.grab();
+    const qint64 opened = timer.elapsed();
+    qInfo("A %lld-character line opened and painted in %lld ms", qint64(line.size()), opened);
+    QVERIFY2(opened < 300, qPrintable(QString::number(opened)));
+
+    auto* table = view.findChild<QTableView*>();
+    QVERIFY(table);
+    auto* scrollBar = view.findChild<QScrollBar*>(QStringLiteral("diffCodeScroll"));
+    QVERIFY(scrollBar);
+    QTRY_VERIFY(scrollBar->isVisible());
+    QVERIFY(scrollBar->maximum() > table->viewport()->width() * 100);
+    const int numbersRight = table->columnWidth(0) + table->columnWidth(1) + table->columnWidth(2);
+
+    // Scrolled to the end, the last characters of the added row draw at the right place.
+    timer.restart();
+    scrollBar->setValue(scrollBar->maximum());
+    const QImage image = table->viewport()->grab().toImage();
+    QVERIFY2(timer.elapsed() < 500, qPrintable(QString::number(timer.elapsed())));
+    const QRect row = table->visualRect(table->model()->index(2, 3));
+    QVERIFY(row.isValid());
+    const QColor background = image.pixelColor(image.width() - 2, row.center().y());
+    int ink = 0;
+    for (int y = row.top(); y <= row.bottom(); ++y)
+        for (int x = numbersRight; x < image.width(); ++x)
+            ink += image.pixelColor(x, y) != background;
+    QVERIFY2(ink > 50, qPrintable(QString::number(ink)));
+    // The line numbers stay where they are.
+    QCOMPARE(table->visualRect(table->model()->index(2, 1)).left(), table->columnWidth(0));
+
+    // A sideways swipe moves the code back.
+    const int before = scrollBar->value();
+    QWheelEvent swipe(QPointF(400, 40), table->viewport()->mapToGlobal(QPointF(400, 40)),
+                      QPoint(120, 0), QPoint(0, 0), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase,
+                      false);
+    QApplication::sendEvent(table->viewport(), &swipe);
+    QCOMPARE(scrollBar->value(), before - 120);
+
+    const auto capture = qEnvironmentVariable("KETPLUS_DIFF_CAPTURE");
+    if (!capture.isEmpty()) {
+        scrollBar->setValue(scrollBar->maximum() / 2 + 37);
+        QVERIFY(view.grab().save(capture));
+    }
+
+    // A tooltip does not carry the whole line.
+    QVERIFY(table->model()->index(2, 3).data(Qt::ToolTipRole).toString().size() < 1100);
 }
 
 QTEST_MAIN(GitDiffViewTest)

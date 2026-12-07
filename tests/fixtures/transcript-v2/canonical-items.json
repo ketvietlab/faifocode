@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": "Sanitized shape corpus derived from the local KetPlus daemon journal on 2026-09-13; user content and raw payload values are excluded.",
+  "source": "Sanitized shape corpus derived from the local FaifoCode daemon journal on 2026-09-13; user content and raw payload values are excluded.",
   "cases": [
     {
       "name": "user-message",

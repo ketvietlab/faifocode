@@ -5,7 +5,7 @@
 Requirements are CMake 3.24+, Ninja, a C++20 compiler, and Qt 6.11+ with
 Core5Compat, Svg, SvgWidgets, Concurrent, Qml, Quick, QuickControls2, WebView,
 Widgets, and Test. Python 3 runs deterministic signing/provider fixture tests.
-`dev` builds KétPlus Pro; `lite-dev` builds KétPlus, the editor in `core/`
+`dev` builds FaifoCode Pro; `lite-dev` builds FaifoCode, the editor in `core/`
 alone (ADR 0029):
 
 ```sh
@@ -23,6 +23,13 @@ export QT_ROOT="$(brew --prefix qt)"
 
 Use `CMakeUserPresets.json` for machine-specific settings. It is ignored and
 must not be committed.
+
+For C/C++ Go to Definition, FaifoCode can use an installed `clangd` available on
+the app's `PATH`. Configure the desired CMake preset to generate
+`compile_commands.json`. The editor looks beside the source and up to the
+workspace root, then under `build/` and its immediate subdirectories. To choose a
+specific preset when several exist, put a copy or link to its database at the
+workspace root. Each linked Git worktree uses its own database.
 
 ## Windows
 
@@ -134,7 +141,7 @@ For the independent Linux server target, see
 [`linux-headless-daemon.md`](linux-headless-daemon.md). `daemon-dev` and
 `daemon-release` configure `KETPLUS_BUILD_DESKTOP=OFF`; their Qt dependency set
 excludes Widgets, QML and WebView; Linux additionally uses Qt DBus for Secret Service. Set the release Control URL explicitly before
-staging a complete install tree. The product and bundled daemon version is 0.1.50;
+staging a complete install tree. The product and bundled daemon version is 0.3.0;
 replacement bundles advance it so an older installed daemon can upgrade when its turns are idle.
 
 - `dev`: Debug Pro build with integration tests in `build/dev`.
@@ -226,14 +233,14 @@ side with `KetPlusMock --screen=connections`.
 
 ## Developer packages
 
-KétPlus, KétPlus Terminal and KétPlus Pro embed KÉT Sans 1.1 from the official
-`KETSans-1.100.zip` release, verified by SHA-256 in `core/cmake/KetFonts.cmake`, and
-KÉT Sans Mono 0.10.4 Medium from `core/assets/fonts` (no public release yet). Both are
-SIL OFL 1.1. Configure downloads the archive once; offline builds can set
-`-DKETPLUS_KET_SANS_ARCHIVE=/path/to/KETSans-1.100.zip` (the same hash is required).
-The fonts are compiled into Qt resources and registered at startup; their licences
-ship with the application notices. KÉT Sans is the interface default and KÉT Sans
-Mono Medium the code default in every edition.
+FaifoCode, FaifoTerm and FaifoCode Pro embed Porto Faifo Sans and Porto Faifo Mono
+1.1.1 from the official `PFSans-1.1.1.zip` and `PFMono-1.1.1.zip` releases, verified by
+SHA-256 in `core/cmake/BundledFonts.cmake`. Both are SIL OFL 1.1. Configure downloads the
+archives once; offline builds can set `-DKETPLUS_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.1.zip`
+and `-DKETPLUS_PORTO_FAIFO_MONO_ARCHIVE=/path/to/PFMono-1.1.1.zip` (the same hashes are
+required). The fonts are compiled into Qt resources and registered at startup; their licence
+ships with the application notices. Porto Faifo Sans is the interface default and Porto
+Faifo Mono the code default in every edition.
 
 The macOS package contains one `KetPlus.app`; its per-user daemon is embedded at
 `Contents/Helpers/ketplus_daemon`. Codex CLI and Cursor CLI remain external
@@ -469,7 +476,7 @@ npm test
 
 Run `npm start` for its raw newline-delimited JSON-RPC surface or
 `npm run start:mcp` for an Agent-facing MCP server. Neither command starts or
-changes KetPlus. The host origin ceiling is set with
+changes FaifoCode. The host origin ceiling is set with
 `KETPLUS_BROWSER_ALLOWED_ORIGINS` and defaults to loopback.
 
 ## Keep a compatible running daemon

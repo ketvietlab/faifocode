@@ -58,6 +58,8 @@ class GitParserTest final : public QObject {
     void stagesEditedRenameWithoutStagingRecreatedSource();
     void separatesStagedDeletionFromUntrackedReplacement();
     void fencesMutationsToTheSelectedRepository();
+    void discardsWorkingTreeChangesOfATrackedFile();
+    void readsTheStagedCopyForChangeMarkers();
     void rejectsMutationWhenNestedRepositoryDisappears();
     void rejectsConfiguredWorktreeOutsideWorkspace();
     void clearsPreviousWorktreesBeforeDiscoveringNewRoot();
@@ -166,7 +168,7 @@ void GitParserTest::discoversWorktreesAndProducesDiffs() {
     tracked.close();
     QVERIFY(runGit(git, root, {QStringLiteral("add"), QStringLiteral("tracked.txt")}));
     QVERIFY(runGit(git, root,
-                   {QStringLiteral("-c"), QStringLiteral("user.name=KetPlus Test"),
+                   {QStringLiteral("-c"), QStringLiteral("user.name=FaifoCode Test"),
                     QStringLiteral("-c"), QStringLiteral("user.email=test@ketplus.invalid"),
                     QStringLiteral("commit"), QStringLiteral("-m"), QStringLiteral("Initial")}));
     QVERIFY(runGit(git, root, {QStringLiteral("branch"), QStringLiteral("feature/worktree")}));
@@ -308,7 +310,7 @@ void GitParserTest::diffsSymlinksAsLinks() {
         {QStringLiteral("config"), QStringLiteral("core.symlinks"), QStringLiteral("true")}));
     QVERIFY(runGit(git, root, {QStringLiteral("add"), QStringLiteral(".")}));
     QVERIFY(runGit(git, root,
-                   {QStringLiteral("-c"), QStringLiteral("user.name=KetPlus Test"),
+                   {QStringLiteral("-c"), QStringLiteral("user.name=FaifoCode Test"),
                     QStringLiteral("-c"), QStringLiteral("user.email=test@ketplus.invalid"),
                     QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"),
                     QStringLiteral("Initial")}));
@@ -545,14 +547,14 @@ void GitParserTest::refreshesWhenGitRunsOutsideKetPlus() {
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 1, 5000);
     QVERIFY(service.snapshot().files.at(0).untracked);
 
-    // Like a terminal or an agent: Git runs without KetPlus asking for a refresh.
+    // Like a terminal or an agent: Git runs without FaifoCode asking for a refresh.
     QVERIFY(runGit(git, root, {QStringLiteral("add"), QStringLiteral("notes.txt")}));
     QTRY_VERIFY_WITH_TIMEOUT(!service.snapshot().files.isEmpty() &&
                                  service.snapshot().files.at(0).hasStagedChange(),
                              5000);
 
     QVERIFY(runGit(git, root,
-                   {QStringLiteral("-c"), QStringLiteral("user.name=KetPlus Test"),
+                   {QStringLiteral("-c"), QStringLiteral("user.name=FaifoCode Test"),
                     QStringLiteral("-c"), QStringLiteral("user.email=test@ketplus.invalid"),
                     QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"),
                     QStringLiteral("Initial")}));
@@ -575,7 +577,7 @@ void GitParserTest::stagesLiteralPathsAndCommitsOnlyTheIndex() {
     QTemporaryDir repo;
     QVERIFY(repo.isValid());
     QVERIFY(runGit(git, repo.path(), {"init", "-q"}));
-    QVERIFY(runGit(git, repo.path(), {"config", "user.name", "KetPlus Test"}));
+    QVERIFY(runGit(git, repo.path(), {"config", "user.name", "FaifoCode Test"}));
     QVERIFY(runGit(git, repo.path(), {"config", "user.email", "test@ketplus.invalid"}));
     QVERIFY(runGit(git, repo.path(), {"config", "commit.gpgsign", "false"}));
     QVERIFY(QDir().mkpath(repo.filePath("empty-hooks")));
@@ -625,11 +627,89 @@ bool writeGitFixture(const QString& path, const QByteArray& content) {
 
 bool commitGitFixture(const QString& git, const QDir& root) {
     return runGit(git, root.path(),
-                  {"-c", "user.name=KetPlus Test", "-c", "user.email=test@ketplus.invalid", "-c",
+                  {"-c", "user.name=FaifoCode Test", "-c", "user.email=test@ketplus.invalid", "-c",
                    "commit.gpgsign=false", "commit", "-qm", "Initial"});
 }
 
 } // namespace
+
+// Discard returns a tracked file to its staged text and leaves other files alone. New files
+// go to the Trash, which this test does not exercise so it leaves the user's Trash untouched.
+void GitParserTest::discardsWorkingTreeChangesOfATrackedFile() {
+    const QString git = QStandardPaths::findExecutable("git");
+    if (git.isEmpty())
+        QSKIP("Git is not installed.");
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QDir root(QFileInfo(temp.path()).canonicalFilePath());
+    QVERIFY(runGit(git, root.path(), {"init", "-q"}));
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "committed\n"));
+    QVERIFY(runGit(git, root.path(), {"add", "tracked.txt"}));
+    QVERIFY(commitGitFixture(git, root));
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "edited\n"));
+    QVERIFY(writeGitFixture(root.filePath("other.txt"), "new\n"));
+
+    ketplus::GitService service;
+    QSignalSpy finished(&service, &ketplus::GitService::mutationFinished);
+    service.setWorkspacePath(root.path());
+    QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 2, 5000);
+    service.discardFile(root.filePath("../outside.txt"));
+    QCOMPARE(finished.size(), 1);
+    QVERIFY(!finished.takeFirst().at(1).toBool());
+
+    service.discardFile(root.filePath("tracked.txt"));
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 5000);
+    QCOMPARE(finished.first().at(0).toString(), QStringLiteral("discard"));
+    QVERIFY2(finished.first().at(1).toBool(), qPrintable(finished.first().at(2).toString()));
+    QFile file(root.filePath("tracked.txt"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArray("committed\n"));
+    QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 1, 5000);
+    QCOMPARE(service.snapshot().files.first().path, QStringLiteral("other.txt"));
+}
+
+void GitParserTest::readsTheStagedCopyForChangeMarkers() {
+    const QString git = QStandardPaths::findExecutable("git");
+    if (git.isEmpty())
+        QSKIP("Git is not installed.");
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QDir root(QFileInfo(temp.path()).canonicalFilePath());
+    QVERIFY(runGit(git, root.path(), {"init", "-q"}));
+    QVERIFY(writeGitFixture(root.filePath(".gitignore"), "ignored.txt\n"));
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "committed\n"));
+    QVERIFY(runGit(git, root.path(), {"add", ".gitignore", "tracked.txt"}));
+    QVERIFY(commitGitFixture(git, root));
+    // The staged copy, not the commit, is the base: what is left to stage shows.
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "staged\n"));
+    QVERIFY(runGit(git, root.path(), {"add", "tracked.txt"}));
+    QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "edited\n"));
+    QVERIFY(writeGitFixture(root.filePath("new.txt"), "new\n"));
+    QVERIFY(writeGitFixture(root.filePath("ignored.txt"), "ignored\n"));
+
+    ketplus::GitService service;
+    QSignalSpy ready(&service, &ketplus::GitService::baseContentReady);
+    service.setWorkspacePath(root.path());
+    QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 2, 5000);
+
+    const auto request = [&](const QString& name) {
+        ready.clear();
+        service.requestBaseContent(root.filePath(name));
+        if (ready.isEmpty() && !ready.wait(5000))
+            return QList<QVariant>{};
+        return ready.takeFirst();
+    };
+    auto reply = request(QStringLiteral("tracked.txt"));
+    QCOMPARE(reply.value(1).toBool(), true);
+    QCOMPARE(reply.value(2).toByteArray(), QByteArray("staged\n"));
+    reply = request(QStringLiteral("new.txt"));
+    QCOMPARE(reply.value(1).toBool(), true);
+    QCOMPARE(reply.value(2).toByteArray(), QByteArray());
+    reply = request(QStringLiteral("ignored.txt"));
+    QCOMPARE(reply.value(1).toBool(), false);
+    reply = request(QStringLiteral("../outside.txt"));
+    QCOMPARE(reply.value(1).toBool(), false);
+}
 
 void GitParserTest::stagesEditedRenameWithoutStagingRecreatedSource() {
     const QString git = QStandardPaths::findExecutable("git");

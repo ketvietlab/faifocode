@@ -1,4 +1,5 @@
 #include "workspace/ReadOnlyWorkspaceFiles.h"
+#include "workspace/ReadOnlyWorkspaceFileAccess.h"
 #include "workspace/WorkspaceExposure.h"
 
 #include <QCryptographicHash>
@@ -13,7 +14,6 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QProcess>
-#include <QRegularExpression>
 #include <QSet>
 #include <QStringDecoder>
 #include <QThreadPool>
@@ -29,21 +29,19 @@
 #endif
 
 namespace ketplus::daemon {
-namespace {
+namespace workspace_file_access {
 
 // APFS and NTFS are case-insensitive by default, so ".GIT/config" names the same file.
 bool isGitSegment(const QString& segment) {
     return segment.compare(QStringLiteral(".git"), Qt::CaseInsensitive) == 0;
 }
 
-enum class OpenResult { Opened, Missing, Symlink, NotRegular, Failed };
-
 // Opens a regular file beneath root without following a symlink at any component. Checking
 // paths first and opening them later let a component be swapped for a link that escapes the
 // worktree in between; descriptor-relative opens close that window. Non-blocking open keeps a
 // FIFO from stalling the daemon before fstat rejects it.
 OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, qint64* size,
-                       QByteArray* stamp = nullptr) {
+                       QByteArray* stamp) {
     const QStringList segments = clean.split(u'/', Qt::SkipEmptyParts);
     if (root.isEmpty() || segments.isEmpty())
         return OpenResult::Missing;
@@ -136,17 +134,46 @@ QJsonObject failure(const QString& code) {
     return {{QStringLiteral("ok"), false}, {QStringLiteral("error_code"), code}};
 }
 
-bool validOpaqueId(const QJsonValue& value) {
-    const QString id = value.toString();
-    return !id.isEmpty() && id.size() <= 128 && !id.contains(u'\n');
-}
-
 bool textContent(const QByteArray& data) {
     if (data.contains('\0'))
         return false;
     QStringDecoder decoder(QStringDecoder::Utf8);
     (void)decoder(data);
     return !decoder.hasError();
+}
+
+QJsonObject readTextFile(QFile& source, qint64 size, const QString& path) {
+    constexpr auto maximum = ReadOnlyWorkspaceFiles::maximumFileBytes;
+    if (size > maximum)
+        return failure(QStringLiteral("oversized"));
+    const QByteArray data = source.read(maximum + 1);
+    if (source.error() != QFileDevice::NoError)
+        return failure(QStringLiteral("unavailable"));
+    if (data.size() > maximum)
+        return failure(QStringLiteral("oversized"));
+    if (!textContent(data))
+        return failure(QStringLiteral("binary"));
+    return {
+        {QStringLiteral("path"), path},
+        {QStringLiteral("content"), QString::fromUtf8(data)},
+        {QStringLiteral("byte_count"), data.size()},
+        {QStringLiteral("digest_sha256"),
+         QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())}};
+}
+
+} // namespace workspace_file_access
+
+namespace {
+using workspace_file_access::failure;
+using workspace_file_access::isGitSegment;
+using workspace_file_access::openBeneath;
+using workspace_file_access::OpenResult;
+using workspace_file_access::readTextFile;
+using workspace_file_access::textContent;
+
+bool validOpaqueId(const QJsonValue& value) {
+    const QString id = value.toString();
+    return !id.isEmpty() && id.size() <= 128 && !id.contains(u'\n');
 }
 
 QString relativeClean(const QString& value) {
@@ -673,19 +700,9 @@ QJsonObject ReadOnlyWorkspaceFiles::file(const QJsonObject& request) const {
     case OpenResult::Failed:
         return failure(QStringLiteral("permission_denied"));
     }
-    if (size > maximumFileBytes)
-        return failure(QStringLiteral("oversized"));
-    const QByteArray data = source.read(maximumFileBytes + 1);
-    if (data.size() > maximumFileBytes)
-        return failure(QStringLiteral("oversized"));
-    if (!textContent(data))
-        return failure(QStringLiteral("binary"));
-    QJsonObject result{
-        {QStringLiteral("path"), request.value(QStringLiteral("path"))},
-        {QStringLiteral("content"), QString::fromUtf8(data)},
-        {QStringLiteral("byte_count"), data.size()},
-        {QStringLiteral("digest_sha256"),
-         QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())}};
+    QJsonObject result = readTextFile(source, size, request.value("path").toString());
+    if (result.contains("error_code"))
+        return result;
     (void)finishRevision(expected, &result);
     return result;
 }

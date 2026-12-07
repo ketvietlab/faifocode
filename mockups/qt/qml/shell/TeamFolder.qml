@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import Ket
+import Faifo
 import KetPlusMock
 
 // A team in the sidebar tree (concept): a branch of its repository, beside the conversations
@@ -9,7 +9,7 @@ import KetPlusMock
 // its members, and a warning mark says that a decision waits for the user. Inside, the
 // members' conversations: leader, developers, reviewers, along a guide line under the chevron.
 // The kit has no tree row yet (a chevron that folds beside a name that activates): it comes
-// first in ket-qt when the app builds this.
+// first in faifo-qt when the app builds this.
 Column {
     id: folder
     objectName: "team-" + team.id
@@ -25,8 +25,8 @@ Column {
     readonly property bool full: team.members.filter(m => m.role === "developer").length >= Fixtures.mostDevelopers
     readonly property bool selected: window.screen === "teams" && window.currentTeam === team.id
     readonly property bool hot: hover.hovered || fold.visualFocus || name.visualFocus
-    readonly property var recipe: KetTheme.groupHeaderRecipe(
-        KetTheme.dark, KetTheme.zoom, selected, hot, name.down, true, name.visualFocus)
+    readonly property var recipe: FaifoTheme.groupHeaderRecipe(
+        FaifoTheme.dark, FaifoTheme.zoom, selected, hot, name.down, true, name.visualFocus)
     // The tree's columns, one level in from the repository's: the chevron stands under the
     // repository's folder, then the team's icon and its name. The highlight starts right of
     // the chevron, and the members' rows start there too, so their marks stand under the
@@ -47,7 +47,7 @@ Column {
     // The folder's own menu, at `anchor` or at the pointer when it is null.
     signal menuRequested(var anchor)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     // A member's conversation; one Add a member started is not among the repository's yet.
     function conversation(number) {
         const who = team.members.find(m => m.number === number)
@@ -55,7 +55,7 @@ Column {
         if (found)
             return found
         return { number: number, title: who ? who.title : "", worktree: team.branch,
-                 status: KetTheme.ConversationStatus.NotStarted }
+                 status: FaifoTheme.ConversationStatus.NotStarted }
     }
 
     Item {
@@ -82,10 +82,10 @@ Column {
             width: parent.width - x
             height: parent.height
             radius: folder.px(6)
-            color: folder.selected || folder.dropping ? KetTheme.t.navSelected
-                   : name.hovered ? KetTheme.t.surfaceHover : "transparent"
+            color: folder.selected || folder.dropping ? FaifoTheme.t.navSelected
+                   : name.hovered ? FaifoTheme.t.surfaceHover : "transparent"
             border.width: folder.dropping ? 1 : 0
-            border.color: KetTheme.t.focusBorder
+            border.color: FaifoTheme.t.focusBorder
         }
 
         Basic.AbstractButton {
@@ -98,19 +98,19 @@ Column {
             onToggled: folder.expanded = checked
             Accessible.name: (folder.expanded ? "Fold " : "Unfold ") + folder.team.name
             contentItem: Item {
-                KetIcon {
+                FaifoIcon {
                     anchors.centerIn: parent
                     name: "chevron-down"
                     box: folder.px(10)
                     rotation: folder.expanded ? 0 : -90
-                    color: KetTheme.t.textMuted
+                    color: FaifoTheme.t.textMuted
                 }
             }
             background: Rectangle {
-                radius: folder.px(KetTheme.t.radiusSm)
-                color: fold.hovered ? KetTheme.t.surfaceHover : "transparent"
+                radius: folder.px(FaifoTheme.t.radiusSm)
+                color: fold.hovered ? FaifoTheme.t.surfaceHover : "transparent"
                 border.width: fold.visualFocus ? 2 : 0
-                border.color: KetTheme.t.focusBorder
+                border.color: FaifoTheme.t.focusBorder
             }
         }
 
@@ -129,12 +129,12 @@ Column {
                                                       + " decisions wait for you" : "")
             onClicked: folder.window.openTeam(folder.team.id)
             contentItem: Item {
-                KetIcon {
+                FaifoIcon {
                     x: folder.px(4)
                     anchors.verticalCenter: parent.verticalCenter
                     name: "users"
                     box: folder.px(14)
-                    color: folder.selected ? KetTheme.t.accentText : KetTheme.t.textSecondary
+                    color: folder.selected ? FaifoTheme.t.accentText : FaifoTheme.t.textSecondary
                 }
                 Text {
                     x: folder.textLeft - folder.rowLeft
@@ -144,9 +144,9 @@ Column {
                     elide: Text.ElideRight
                     // A branch, not a conversation: the secondary colour and medium, until a
                     // decision waits for the user.
-                    color: folder.selected ? KetTheme.t.accentText
-                           : folder.waits ? KetTheme.t.textMain : KetTheme.t.textSecondary
-                    font.family: KetTheme.fontFamily
+                    color: folder.selected ? FaifoTheme.t.accentText
+                           : folder.waits ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: folder.px(13)
                     font.weight: folder.waits ? Font.DemiBold : Font.Medium
                 }
@@ -157,7 +157,7 @@ Column {
                 border.width: folder.recipe.focusRing.a > 0 ? 2 : 0
                 border.color: folder.recipe.focusRing
             }
-            KetToolTip {
+            FaifoToolTip {
                 visible: name.hovered && !name.pressed
                 delay: 1200
                 // Outside the team page the goal keeps one line, cut at the end (ADR 0114).
@@ -178,41 +178,41 @@ Column {
             spacing: folder.px(4)
             readonly property bool shown: folder.hot || addButton.visualFocus || menuButton.visualFocus
 
-            KetIconButton {
+            FaifoIconButton {
                 id: addButton
                 visible: actions.shown
                 anchors.verticalCenter: parent.verticalCenter
                 width: folder.recipe.actionSize
                 height: folder.recipe.actionSize
-                controlSize: KetTheme.ControlSize.Small
+                controlSize: FaifoTheme.ControlSize.Small
                 iconName: "plus"
                 enabled: !folder.full
                 text: folder.full ? "A team has at most " + Fixtures.mostDevelopers + " developers" : "Add member"
                 onClicked: folder.window.addTeamMember(folder.team.id, "")
             }
-            KetIconButton {
+            FaifoIconButton {
                 id: menuButton
                 visible: actions.shown
                 anchors.verticalCenter: parent.verticalCenter
                 width: folder.recipe.actionSize
                 height: folder.recipe.actionSize
-                controlSize: KetTheme.ControlSize.Small
+                controlSize: FaifoTheme.ControlSize.Small
                 iconName: "more"
                 text: "Team actions"
                 onClicked: folder.menuRequested(menuButton)
             }
-            KetIcon {
+            FaifoIcon {
                 id: waitsMark
                 objectName: "team-waits"
                 visible: folder.waits
                 anchors.verticalCenter: parent.verticalCenter
-                readonly property var mark: KetTheme.conversationStatusRecipe(
-                    KetTheme.dark, KetTheme.ConversationStatus.NeedsInput)
+                readonly property var mark: FaifoTheme.conversationStatusRecipe(
+                    FaifoTheme.dark, FaifoTheme.ConversationStatus.NeedsInput)
                 name: mark.icon
                 box: folder.px(14)
                 color: mark.iconColor
             }
-            KetBadge {
+            FaifoBadge {
                 anchors.verticalCenter: parent.verticalCenter
                 text: folder.team.members.length
             }
@@ -229,7 +229,7 @@ Column {
             x: folder.guideLeft
             width: 1
             height: parent.height
-            color: KetTheme.t.sidebarBorder
+            color: FaifoTheme.t.sidebarBorder
         }
         Column {
             id: members
@@ -270,8 +270,8 @@ Column {
                 height: folder.px(24)
                 verticalAlignment: Text.AlignVCenter
                 text: "No member yet"
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: folder.px(12)
             }
         }

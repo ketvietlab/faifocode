@@ -7,8 +7,9 @@
 #include <QTimer>
 
 namespace ketplus {
-ActivityGroupLoader::ActivityGroupLoader(Reader reader, QObject* parent)
-    : QObject(parent), reader_(std::move(reader)) {}
+ActivityGroupLoader::ActivityGroupLoader(Reader reader, QObject* parent,
+                                         std::chrono::milliseconds replyTimeout)
+    : QObject(parent), reader_(std::move(reader)), replyTimeout_(replyTimeout) {}
 
 QString ActivityGroupLoader::key(const QString& session, const QString& group) {
     return QString::fromUtf8(
@@ -84,75 +85,82 @@ void ActivityGroupLoader::request(const QString& id) {
         return;
     auto& state = *found;
     QJsonObject params{{"group_id", state.group}, {"after_cursor", state.applied}};
+    // Publish a small batch first so expanding a large group need not lay out 128 steps at once.
+    if (state.rows.isEmpty())
+        params.insert("event_limit", 16);
     if (state.snapshot >= 0) {
         params.insert("snapshot_cursor", state.snapshot);
         params.insert("projection_revision", state.revision);
     }
     const auto epoch = state.epoch;
+    const auto requestId = ++state.requestId;
     const auto session = state.session, group = state.group;
     state.inFlight = true;
     emit changed(session, group);
     const QPointer<ActivityGroupLoader> guard(this);
-    reader_(
-        session, params,
-        [guard, id, epoch](const QJsonObject& page, const QString& transportError) {
-            if (!guard)
-                return;
-            auto found = guard->states_.find(id);
-            if (found == guard->states_.end())
-                return;
-            auto& state = *found;
-            state.inFlight = false;
-            if (state.epoch != epoch || !state.open) {
-                // Reopened while the old request was in flight: start a fresh snapshot now.
-                if (state.open)
-                    QTimer::singleShot(0, guard, [guard, id] {
-                        if (guard)
-                            guard->request(id);
-                    });
-                return;
-            }
-            QString error = transportError;
-            if (page.value("error_code") == "snapshot_changed") {
-                state.applied = 0;
-                state.snapshot = -1;
-                state.revision = -1;
-                state.rows.clear();
-            } else {
-                if (error.isEmpty() && !page.value("ok").toBool())
-                    error = page.value("error_message").toString("Could not load group details.");
-                const auto next = page.value("next_cursor").toInteger(-1);
-                const auto snapshot = page.value("snapshot_cursor").toInteger(-1);
-                if (error.isEmpty() &&
-                    (page.value("group_id").toString() != state.group ||
-                     page.value("session_id").toString() != state.session ||
-                     !page.value("events").isArray() || next < state.applied || snapshot < next ||
-                     (page.value("has_more").toBool() && next <= state.applied)))
-                    error = "Invalid activity group page.";
-                if (error.isEmpty()) {
-                    state.rows = agent_message::mergeDaemonHistory(
-                        state.rows, agent_message::daemonWindowMessages(page));
-                    if (page.contains("group_running") && !page.value("group_running").toBool())
-                        for (auto& value : state.rows) {
-                            auto row = value.toMap();
-                            if (row.value("running").toBool()) {
-                                row.insert("running", false);
-                                row.insert("status", "ended");
-                            }
-                            value = row;
-                        }
-                    state.applied = next;
-                    state.snapshot = page.value("has_more").toBool() ? snapshot : -1;
-                    state.revision = page.value("projection_revision").toInteger(-1);
-                }
-                state.error = error;
-            }
-            guard->changed(state.session, state.group);
-            if (state.error.isEmpty())
+    const auto finish = [guard, id, epoch, requestId](const QJsonObject& page,
+                                                      const QString& transportError) {
+        if (!guard)
+            return;
+        auto found = guard->states_.find(id);
+        if (found == guard->states_.end() || !found->inFlight || found->requestId != requestId)
+            return;
+        auto& state = *found;
+        state.inFlight = false;
+        if (state.epoch != epoch || !state.open) {
+            // Reopened while the old request was in flight: start a fresh snapshot now.
+            if (state.open)
                 QTimer::singleShot(0, guard, [guard, id] {
                     if (guard)
                         guard->request(id);
                 });
-        });
+            return;
+        }
+        QString error = transportError;
+        if (page.value("error_code") == "snapshot_changed") {
+            state.applied = 0;
+            state.snapshot = -1;
+            state.revision = -1;
+            state.rows.clear();
+        } else {
+            if (error.isEmpty() && !page.value("ok").toBool())
+                error = page.value("error_message").toString("Could not load group details.");
+            const auto next = page.value("next_cursor").toInteger(-1);
+            const auto snapshot = page.value("snapshot_cursor").toInteger(-1);
+            if (error.isEmpty() &&
+                (page.value("group_id").toString() != state.group ||
+                 page.value("session_id").toString() != state.session ||
+                 !page.value("events").isArray() || next < state.applied || snapshot < next ||
+                 (page.value("has_more").toBool() && next <= state.applied)))
+                error = "Invalid activity group page.";
+            if (error.isEmpty()) {
+                state.rows = agent_message::mergeDaemonHistory(
+                    state.rows, agent_message::daemonWindowMessages(page));
+                if (page.contains("group_running") && !page.value("group_running").toBool())
+                    for (auto& value : state.rows) {
+                        auto row = value.toMap();
+                        if (row.value("running").toBool()) {
+                            row.insert("running", false);
+                            row.insert("status", "ended");
+                        }
+                        value = row;
+                    }
+                state.applied = next;
+                state.snapshot = page.value("has_more").toBool() ? snapshot : -1;
+                state.revision = page.value("projection_revision").toInteger(-1);
+            }
+            state.error = error;
+        }
+        guard->changed(state.session, state.group);
+        if (state.error.isEmpty())
+            QTimer::singleShot(0, guard, [guard, id] {
+                if (guard)
+                    guard->request(id);
+            });
+    };
+    QTimer::singleShot(replyTimeout_, this, [finish] {
+        finish({}, QStringLiteral("Loading activity details timed out."));
+    });
+    reader_(session, params, finish);
 }
 } // namespace ketplus

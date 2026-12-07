@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 
 // One step inside an activity group, as the journal records it: a command, a file read,
@@ -31,12 +31,12 @@ Column {
         subagent: "bot", task: "terminal", plan: "map"
     })
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     width: parent ? parent.width : 0
     spacing: px(6)
 
-    KetActivityRow {
+    FaifoActivityRow {
         id: row
         width: parent.width
         text: item.step.title
@@ -49,7 +49,7 @@ Column {
         // space left after the label, icon and disclosure control.
         contentItem: RowLayout {
             spacing: row.recipe.spacing
-            KetIcon {
+            FaifoIcon {
                 visible: row.iconName !== ""
                 name: row.iconName
                 box: row.recipe.iconSize
@@ -62,7 +62,7 @@ Column {
                 text: row.text
                 elide: Text.ElideRight
                 color: row.recipe.text
-                font.family: KetTheme.fontFamily
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: row.recipe.fontPixels
             }
             Text {
@@ -73,10 +73,10 @@ Column {
                 text: row.detail
                 elide: Text.ElideRight
                 color: row.recipe.detail
-                font.family: KetTheme.fontFamily
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: row.recipe.detailPixels
             }
-            KetIcon {
+            FaifoIcon {
                 visible: row.expandable
                 name: row.checked ? "chevron-up" : "chevron-down"
                 box: row.recipe.chevronSize
@@ -93,8 +93,8 @@ Column {
                             + (item.step.duration ? " · " + item.step.duration : "")
             : item.running ? "Running" + (item.step.duration ? " · " + item.step.duration : "")
             : "Interrupted"
-        color: item.failed ? KetTheme.t.danger : KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
+        color: item.failed ? FaifoTheme.t.danger : FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: item.px(12)
     }
 
@@ -109,8 +109,8 @@ Column {
             width: parent.width
             wrapMode: Text.Wrap
             text: item.step.description || ""
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: item.px(13)
         }
 
@@ -120,8 +120,8 @@ Column {
             width: parent.width
             implicitHeight: terminal.implicitHeight + item.px(20)
             radius: item.px(8)
-            color: KetTheme.t.panelBgSubtle
-            border.color: KetTheme.t.panelBorder
+            color: FaifoTheme.t.panelBgSubtle
+            border.color: FaifoTheme.t.panelBorder
 
             Column {
                 id: terminal
@@ -133,8 +133,8 @@ Column {
                 Text {
                     visible: !!item.step.cwd
                     text: item.step.cwd || ""
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.monoFontFamily
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.monoFontFamily
                     font.pixelSize: item.px(14)
                 }
                 Text {
@@ -142,34 +142,34 @@ Column {
                     width: parent.width
                     wrapMode: Text.WrapAnywhere
                     text: "$ " + (item.step.command || "")
-                    color: KetTheme.t.textMain
-                    font.family: KetTheme.monoFontFamily
+                    color: FaifoTheme.t.textMain
+                    font.family: FaifoTheme.monoFontFamily
                     font.pixelSize: item.px(14)
                 }
                 Rectangle {
                     visible: !!item.step.command && !!item.step.output
                     width: parent.width
                     height: 1
-                    color: KetTheme.t.panelBorder
+                    color: FaifoTheme.t.panelBorder
                 }
                 Text {
                     visible: !!item.step.output
                     width: parent.width
                     wrapMode: Text.WrapAnywhere
                     text: item.step.output || ""
-                    color: item.failed ? KetTheme.t.danger : KetTheme.t.textSecondary
-                    font.family: KetTheme.monoFontFamily
+                    color: item.failed ? FaifoTheme.t.danger : FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.monoFontFamily
                     font.pixelSize: item.px(14)
                     lineHeight: 1.45
                 }
                 Row {
                     spacing: item.px(10)
                     visible: !!item.step.outputLines || item.running
-                    KetActivityIndicator { visible: item.running; anchors.verticalCenter: parent.verticalCenter }
+                    FaifoActivityIndicator { visible: item.running; anchors.verticalCenter: parent.verticalCenter }
                     Text {
                         text: item.running ? "Streaming output" : "Show all " + item.step.outputLines + " lines"
-                        color: item.running ? KetTheme.t.textMuted : KetTheme.t.accentText
-                        font.family: KetTheme.fontFamily
+                        color: item.running ? FaifoTheme.t.textMuted : FaifoTheme.t.accentText
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: item.px(12)
                         TapHandler { enabled: !item.running; onTapped: item.window.notify("Opened the full output") }
                     }
@@ -177,7 +177,7 @@ Column {
             }
         }
 
-        KetDiffView {
+        FaifoDiffView {
             id: diff
             visible: !!item.step.diff
             clip: true
@@ -192,8 +192,8 @@ Column {
             height: width * 0.625
             radius: item.px(10)
             clip: true
-            color: KetTheme.t.panelBgSubtle
-            border.color: KetTheme.t.panelBorder
+            color: FaifoTheme.t.panelBgSubtle
+            border.color: FaifoTheme.t.panelBorder
             Image {
                 anchors.fill: parent
                 anchors.margins: 1
@@ -204,7 +204,7 @@ Column {
             TapHandler { onTapped: item.window.openImages(item.step.images, 0) }
         }
 
-        KetGallery {
+        FaifoGallery {
             visible: item.step.kind !== "generate" && !!(item.step.images && item.step.images.length)
             images: item.step.images || []
             onActivated: index => item.window.openImages(item.step.images, index)
@@ -217,8 +217,8 @@ Column {
             wrapMode: Text.Wrap
             text: "<b>Prompt</b>&nbsp;&nbsp;" + (item.step.prompt || "")
             textFormat: Text.StyledText
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: item.px(13)
         }
 
@@ -234,10 +234,10 @@ Column {
                     width: parent.width
                     elide: Text.ElideRight
                     text: "<a href=\"" + modelData.url + "\">" + modelData.title + "</a>&nbsp;&nbsp;<font color=\""
-                          + KetTheme.t.textMuted + "\">" + modelData.url.replace(/^https?:\/\//, "") + "</font>"
+                          + FaifoTheme.t.textMuted + "\">" + modelData.url.replace(/^https?:\/\//, "") + "</font>"
                     textFormat: Text.StyledText
-                    linkColor: KetTheme.t.accentText
-                    font.family: KetTheme.fontFamily
+                    linkColor: FaifoTheme.t.accentText
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: item.px(13)
                     onLinkActivated: link => item.window.notify("Opened " + link)
                 }
@@ -249,8 +249,8 @@ Column {
             width: parent.width
             wrapMode: Text.Wrap
             text: item.step.error || ""
-            color: KetTheme.t.danger
-            font.family: KetTheme.monoFontFamily
+            color: FaifoTheme.t.danger
+            font.family: FaifoTheme.monoFontFamily
             font.pixelSize: item.px(14)
         }
     }

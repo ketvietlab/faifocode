@@ -2,7 +2,7 @@
 #include <QKeySequence>
 #include <QWidget>
 class QLabel;
-namespace ket {
+namespace faifo {
 class TextField;
 }
 namespace ketplus {
@@ -24,7 +24,7 @@ class SidebarFilterField final : public QWidget {
 
   private:
     void refresh();
-    ket::TextField* field_{nullptr};
+    faifo::TextField* field_{nullptr};
     QLabel* hint_{nullptr};
 };
 } // namespace ketplus

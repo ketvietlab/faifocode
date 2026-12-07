@@ -4,6 +4,7 @@ import { deleteSessionCopies } from "./session-delete.mjs";
 import { authenticationOptions, authenticationChangedWhileBusy, redact } from "./authentication.mjs";
 import { ClaudeTranscript } from "./transcript.mjs";
 import { TurnInput, userMessage } from "./input.mjs";
+import { cacheTtlOf, compactionOutcome } from "./compaction.mjs";
 import { ProcessBarrier, refreshWithin } from "./process-barrier.mjs";
 import { BackgroundTasks } from "./tasks.mjs";
 import { ensureResumable } from "./resume.mjs";
@@ -92,7 +93,7 @@ function streamDelta(event) {
   return "";
 }
 
-// Thinking budget per KetPlus effort level; low answers without extended thinking.
+// Thinking budget per FaifoCode effort level; low answers without extended thinking.
 const thinkingTokens = { low: 0, medium: 8000, high: 32000, xhigh: 64000, max: 100000 };
 
 function fallbackCatalog() {
@@ -474,13 +475,17 @@ function denyPendingPermissions(sessionId, message, interrupt = false) {
 
 // Starts a daemon turn on `run`. A turn the agent starts itself (it answers a
 // finished background task) has no request to reply to.
-function beginTurn(run, messageId, epoch = "") {
+function beginTurn(run, messageId, epoch = "", compact = false) {
   clearTimeout(run.idleTimer);
   const turnId = `claude-turn-${Date.now()}`;
   run.current = {
     turnId,
     interrupted: false,
     result: null,
+    // ADR 0139: the daemon's /compact; its result answers nothing, and how it ended counts.
+    compact,
+    compaction: "",
+    cacheTtl: "",
     transcript: new ClaudeTranscript(turnId, (type, payload) => emitEvent(run.sessionId, type, payload), run.cwd),
   };
   // Only an id the SDK issued is a thread; an empty one is filled in once it reports it.
@@ -496,6 +501,8 @@ function completeTurn(run, failed = false) {
   const current = run.current;
   if (!current) return;
   run.current = null;
+  if (current.compact && !current.result && current.compaction === "success") current.result = {};
+  if (current.compact && current.compaction === "failed") failed = true;
   if (!current.interrupted && !failed && !current.result) {
     failed = true;
     emitEvent(run.sessionId, "runtime.error", {
@@ -507,6 +514,7 @@ function completeTurn(run, failed = false) {
   emitEvent(run.sessionId, "turn.completed", {
     status: current.interrupted ? "interrupted" : failed || current.result?.is_error ? "failed" : "completed",
     thread_id: run.sdkSessionId,
+    ...(current.cacheTtl ? { cache_ttl: current.cacheTtl } : {}),
   });
 }
 
@@ -610,7 +618,7 @@ async function continueRun(run, messageId, params, prompt, images) {
     return;
   }
   run.tasks.forgetEnded();
-  beginTurn(run, messageId);
+  beginTurn(run, messageId, "", params.compact === true);
   run.input.send(message);
 }
 
@@ -646,7 +654,7 @@ async function startRun(messageId, params, prompt, images) {
     tasks: new BackgroundTasks((payload) => emitEvent(sessionId, "tasks.changed", payload)),
   };
   activeTurns.set(sessionId, run);
-  let current = epoch ? null : beginTurn(run, messageId);
+  let current = epoch ? null : beginTurn(run, messageId, "", params.compact === true);
   let acknowledged = !epoch;
   let grace = null;
 
@@ -655,7 +663,7 @@ async function startRun(messageId, params, prompt, images) {
   const browserInjected = Object.hasOwn(mcpServers, "ketplus_browser");
   // ADR 0027: the daemon injects this conversation's agent messaging server.
   const agentsInjected = Object.hasOwn(mcpServers, "ketplus_agents");
-  // KetPlus Computer enforces per-app grants itself, so its tools need no prompt.
+  // FaifoComputer enforces per-app grants itself, so its tools need no prompt.
   const computerInjected = Object.hasOwn(mcpServers, "ketplus_computer");
   const reviewContext = { scratch: params.scratchDirectory || "", cwd: run.cwd, agentsInjected, browserInjected };
   const review = profile ? reviewOptions(profile, reviewContext) : null;
@@ -761,7 +769,7 @@ async function startRun(messageId, params, prompt, images) {
       if (!statuses.some(server => server.name === "ketplus_agents" && server.status === "connected"))
         throw new Error("mutation_refresh_unavailable: Claude agent MCP is not connected.");
       run.booting = false;
-      current = beginTurn(run, messageId, epoch);
+      current = beginTurn(run, messageId, epoch, params.compact === true);
       acknowledged = true;
       run.input.send(firstPrompt);
     }
@@ -792,6 +800,11 @@ async function startRun(messageId, params, prompt, images) {
         emitEvent(sessionId, "thread.started", { thread_id: run.sdkSessionId });
       }
       if (run.tasks.accept(message) && run.lingering) settleIdle(run);
+      if (run.current) {
+        const ttl = cacheTtlOf(message);
+        if (ttl) run.current.cacheTtl = ttl;
+        if (run.current.compact) run.current.compaction = compactionOutcome(message) || run.current.compaction;
+      }
       if (message.type === "assistant" && message.message?.model === "<synthetic>" &&
           !message.isApiErrorMessage) continue;
       // Probe while the query is alive, then check the pending prompt again:
@@ -803,7 +816,7 @@ async function startRun(messageId, params, prompt, images) {
         }
         await emitUsage(sessionId, q);
       }
-      if (message.type === "result" && run.input.resultPending(message)) {
+      if (message.type === "result" && !run.current?.compact && run.input.resultPending(message)) {
         // Keep the initial prompt (or steer) alive across unrelated resume
         // results. Never publish their text as the answer to this user turn.
         if (!grace) grace = setTimeout(() => {

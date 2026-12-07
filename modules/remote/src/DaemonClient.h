@@ -114,6 +114,7 @@ class DaemonClient final : public QObject {
     // Queues a call, merged into an identical read already waiting to be sent.
     void enqueue(QueuedCall call);
     void sendQueued();
+    void expireTranscriptCall(quint64 sequence);
     void replaceIdleDaemon(const QString& daemonVersion);
     void sendCall(QueuedCall call);
     void sendEnvelope(const QJsonObject& envelope);

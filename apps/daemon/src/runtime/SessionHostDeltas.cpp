@@ -49,6 +49,7 @@ SessionHost::~SessionHost() {
     teamBranchNames_.clear();
     teamRemote_.clear();
     worktreeListingReads_.clear();
+    workspaceRepositoryGit_.clear();
     teamRemoteStopping_->store(true);
     // The journal outlives this host and its media store.
     journal_->setImagePreviewWriter({});

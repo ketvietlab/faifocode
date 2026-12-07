@@ -1,7 +1,7 @@
 // ADR 0114 (#464): teams in the sidebar. The daemon owns each team; the window shows its
 // folder, offers its menus and sends what the user chose back as team requests.
 #include "DaemonClient.h"
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
@@ -144,7 +144,12 @@ void MainWindow::updateTeamRoles() {
         return;
     QVariantMap roles;
     if (teams_ != nullptr && teams_->isAvailable())
-        for (const QJsonObject& team : teams_->teams())
+        for (const QJsonObject& team : teams_->teams()) {
+            const QString integration =
+                team.value(QStringLiteral("leader_integration_branch"))
+                    .toString(team.value(QStringLiteral("sidebar_repository")).toString().isEmpty()
+                                  ? QString{}
+                                  : team.value(QStringLiteral("integration_branch")).toString());
             for (const auto& value : team.value(QStringLiteral("members")).toArray()) {
                 const QJsonObject member = value.toObject();
                 const QString role = member.value(QStringLiteral("role")).toString();
@@ -155,9 +160,12 @@ void MainWindow::updateTeamRoles() {
                         {QStringLiteral("team_name"),
                          team.value(QStringLiteral("name")).toString()},
                         {QStringLiteral("role"), role},
+                        {QStringLiteral("integration_branch"),
+                         role == QStringLiteral("leader") ? integration : QString{}},
                         {QStringLiteral("label"), team_roles::label(role)},
                         {QStringLiteral("color"), team_roles::color(role).name()}});
             }
+        }
     agentWorkspace_->setTeamRoles(roles);
 }
 
@@ -290,7 +298,7 @@ void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
     const QString name =
         TeamDirectory::member(*team, sessionId).value(QStringLiteral("name")).toString();
     auto* dialog = teamLeaveConfirmation(this, *team, name);
-    connect(dialog, &ket::Dialog::accepted, this, [this, teamId, sessionId] {
+    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, sessionId] {
         // The page's Remove… for this member waits for the answer (TeamCommands).
         teams_->commands()->send(
             TeamCommands::key(teamId, QStringLiteral("member/%1/remove").arg(sessionId)), {},
@@ -314,14 +322,29 @@ void MainWindow::deleteTeam(const QString& teamId) {
             listed.insert(path, agentManager_->conversations(path));
     const TeamMemberConversations members = teamMemberConversations(*team, listed);
     auto* dialog = teamDeleteConfirmation(this, *team, members);
-    connect(dialog, &ket::Dialog::accepted, this, [this, teamId, dialog, members] {
+    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, dialog, members] {
         const bool withConversations = deletesTeamConversations(dialog);
+        const bool withWorktrees = removesTeamWorktrees(dialog);
+        QJsonObject payload{{QStringLiteral("team_id"), teamId}};
+        if (withWorktrees)
+            payload.insert(QStringLiteral("remove_worktrees"), true);
         teams_->commands()->send(
             TeamCommands::key(teamId, QStringLiteral("delete")), {}, QStringLiteral("team.delete"),
-            {{QStringLiteral("team_id"), teamId}},
-            [this, withConversations, members](const QJsonObject&, const QString& error) {
+            payload,
+            [this, withConversations, withWorktrees, members](const QJsonObject& result,
+                                                              const QString& error) {
+                // T-10: the worktrees were removed or kept before the team was deleted, so
+                // they are reported also when the deletion failed.
+                if (withWorktrees) {
+                    const QString summary = teamWorktreesSummary(result);
+                    statusBar()->showMessage(
+                        error.isEmpty() ? summary : error + QLatin1Char(' ') + summary, 10000);
+                    if (auto* kept = teamKeptWorktrees(this, result))
+                        kept->open();
+                }
                 if (!error.isEmpty()) {
-                    statusBar()->showMessage(error, 7000);
+                    if (!withWorktrees)
+                        statusBar()->showMessage(error, 7000);
                     return;
                 }
                 // After the team is gone, so a deleted leader or reviewer does not pause it
