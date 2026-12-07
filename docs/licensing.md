@@ -88,6 +88,10 @@ Linux Pro engineering packages dynamically deploy the Qt 6.11.1 SDK, including
 WebView/WebEngine, and add the pinned AppImage type2 runtime. The runtime's full
 upstream license inventory is in `AppImage-runtime.txt`; its MIT license does not
 replace the licenses of statically linked musl, libfuse, squashfuse, zstd and zlib.
+The pinned runtime's build recipe also declares mimalloc and links fuse3; its
+installed notice does not name mimalloc. Recover the exact build's package
+identities and complete notices rather than treating that list as a closed SBOM;
+see the [AppImage evidence](security-audit/artifacts/t10-appimage-arm64-0.1.52/README.md).
 Before public binary distribution, provide the exact Qt/Chromium third-party
 notices and source offer and satisfy the runtime's static dependency source and
 relink requirements. The preliminary SPDX inventory deliberately records these
@@ -218,6 +222,17 @@ dependencies, so it adds no third-party notices.
 
 ### Bundled Claude Agent SDK sidecar
 
+The actual ARM64 engineering artifact reconciliation records both SDK packages'
+`SEE LICENSE IN ...` declarations and restrictive upstream legal-agreement notices.
+Matching lock-pinned package bytes does not establish redistribution permission;
+the release owner must supply the applicable terms determination and native
+embedded-dependency/notice inventory before release. See the
+[component-specific evidence and material requests](security-audit/artifacts/t10-deb-arm64-0.1.52/README.md).
+Its `standardwebhooks@1.1.1` transitive npm tarball omits LICENSE. Linux assembly
+now supplements the exact MIT library notice from that version's upstream source,
+with package/notice digests pinned in `packaging/linux/npm-notice-supplements.json`.
+An older artifact remains incomplete until rebuilt and audited.
+
 Every macOS build copies
 `apps/daemon/providers/claude-sidecar` production dependencies into
 `KetPlus.app/Contents/Resources/claude-sidecar`. That tree includes the
@@ -247,15 +262,22 @@ The following gaps exist in the current tree and packaging configuration:
   by operating system, plugins, and the Qt build used for packaging.
 - Pro Windows CI is deferred until the required Qt 6.11 WebView development
   packages are available from Qt's public Windows repository.
-- License files are installed by CMake but there is no About dialog entry that
-  makes them directly accessible from the running application.
+- CMake installs license files and shared About exposes build source revision,
+  its public source and installed notices/licenses. Missing source identity or
+  installed files are explicit unavailable states. Verify access in each final
+  platform package; a source build does not establish installed-artifact acceptance.
 - The referenced libvterm repository is archived. This does not change its MIT
   license, but upgrades and security maintenance need an explicit upstream or
   maintained fork. FaifoCode compiles a copy of its `src/screen.c` with a
   one-character fix to the reflow cursor check, the same one Neovim's copy
   carries, so that a reflowing resize cannot abort the process
   (`core/cmake/Dependencies.cmake`).
-- No release SBOM or automated license-policy check is currently generated.
+- Linux engineering packages include a preliminary three-package SPDX inventory.
+  The staged collector now adds file/component inventories and digest-bound review
+  inputs, with a fail-closed completeness/integrity check. It does not establish
+  legal sufficiency, static component completeness or publication approval; see
+  [artifact inventory](artifact-inventory.md). Exact per-platform release audits,
+  corresponding-source availability and final artifact acceptance remain open.
 
 ## Required distribution files
 

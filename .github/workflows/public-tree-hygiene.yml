@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: python3 tests/hygiene/test_public_tree.py
+      - run: python3 -m unittest discover -s tests/hygiene -p 'test_*.py'
       # The build workflow's test sharding; needs no build tree.
       - run: python3 tests/ci/test_shard_tests.py
       - run: python3 tests/ci/test_prune_caches.py

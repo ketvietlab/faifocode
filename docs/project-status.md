@@ -33,6 +33,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 ## Implemented
 
+- Shared About now exposes build-time source revision/public source and installed
+  license/notice access, with explicit missing-file and dirty/unknown-source states.
+  Offline Qt tests cover edition/platform layouts, keyboard actions and live theme/
+  zoom geometry. Final per-platform artifact and licensing acceptance remain open;
+  see `artifact-inventory.md`.
+
 - Lite editing basics: Toggle Block Comment, Indent/Outdent Line, Copy Line Up/Down
   and Insert Line Above/Below; Auto Save, and trim trailing whitespace and insert a
   final newline on a manual save (all off by default); indentation detected from the
