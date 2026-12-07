@@ -112,6 +112,7 @@ void MainWindow::ensureAgentWorkspace() {
     }
 
     agentWorkspace_ = new AgentWorkspaceView(workspaceSplit_);
+    attachComposerSchedule();
     connectAtlasResults(agentWorkspace_);
     connectConversationViews();
     auto* atlasViewers = ManagedAtlasViewers::instance();

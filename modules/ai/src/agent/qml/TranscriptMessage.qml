@@ -325,6 +325,48 @@ Item {
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignRight
     }
+    Row {
+        id: scheduleRunRow
+        readonly property string scheduleId: scheduleRunMarker.scheduleId
+        visible: scheduleRunMarker.text.length > 0
+        spacing: FaifoTheme.px(4, FaifoTheme.zoom)
+        x: messageDelegate.contentColumnX + messageDelegate.contentColumnWidth - implicitWidth - shell.transcriptRowInset
+        y: messageDelegate.surfaceInset + messageDelegate.dayLead + userLead.height + userLead.gap
+        height: visible ? implicitHeight + FaifoTheme.px(6, FaifoTheme.zoom) : 0
+        FaifoIcon {
+            anchors.verticalCenter: parent.verticalCenter
+            name: "clock"
+            box: FaifoTheme.px(12, FaifoTheme.zoom)
+            color: FaifoTheme.t.accentText
+        }
+        Text {
+            id: scheduleRunMarker
+            objectName: "scheduledRunMarker"
+            readonly property string scheduleId: {
+                const bridge = agentHost.scheduleBridge
+                return kind === "user" && bridge ? bridge.markerScheduleId(payloadData) : ""
+            }
+            text: {
+                const bridge = agentHost.scheduleBridge
+                return kind === "user" && bridge ? bridge.markerText(payloadData) : ""
+            }
+            color: FaifoTheme.t.accentText
+            font.underline: scheduleRunHover.containsMouse
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
+            MouseArea {
+                id: scheduleRunHover
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    const bridge = agentHost.scheduleBridge
+                    if (bridge)
+                        bridge.openSchedule(scheduleRunMarker.scheduleId)
+                }
+            }
+        }
+    }
     Rectangle {
         id: messageSurface
         objectName: "messageSurface"
@@ -335,7 +377,7 @@ Item {
         readonly property bool agentMessage: kind === "user" && subtype === "agentMessage"
         readonly property real userMaximumWidth: Math.max(FaifoTheme.px(160, FaifoTheme.zoom), Math.min(messageDelegate.contentColumnWidth * userRecipe.maxWidth, messageDelegate.contentColumnWidth - FaifoTheme.px(63, FaifoTheme.zoom)))
         x: messageDelegate.userBubble ? messageDelegate.contentColumnX + messageDelegate.contentColumnWidth - width - shell.transcriptRowInset : messageDelegate.contentColumnX + shell.transcriptRowInset
-        y: messageDelegate.surfaceInset + messageDelegate.dayLead + userLead.height + (imagesOnly ? 0 : userLead.gap) - messageDelegate.firstRowLift
+        y: messageDelegate.surfaceInset + messageDelegate.dayLead + userLead.height + (imagesOnly ? 0 : userLead.gap) + scheduleRunRow.height - messageDelegate.firstRowLift
         width: messageDelegate.userBubble ? Math.min(userMaximumWidth, Math.ceil(bodyMetrics.advanceWidth) + FaifoTheme.px(10, FaifoTheme.zoom) + horizontalPadding * 2) : messageDelegate.contentColumnWidth - 2 * shell.transcriptRowInset
         // An images-only prompt keeps no empty bubble under its thumbnails.
         readonly property bool imagesOnly: userMessage && userLead.visible && messageDelegate.displayBody.trim().length === 0
