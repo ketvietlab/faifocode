@@ -635,6 +635,9 @@ The goal is the leader's main input, so it is written like a brief, not a title.
 
 ### 10. Disk space and the worktrees of done tasks (decided 2026-11-12)
 
+> Amended by ADR 0140: a task's worktree stays through its review, and the daemon removes it
+> on its own once the task's work is merged, through the checks below.
+
 Every task has its own worktree, and a done task's worktree stays on disk until someone
 removes it. A team of a few developers fills a disk quickly, so the team page says how much
 space is left and offers the worktrees of done tasks for removal. It only offers: nothing

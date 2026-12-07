@@ -6,8 +6,10 @@
 #include "teams/TeamCoordinator.h"
 
 #include <QDateTime>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
+#include <QTimer>
 
 #include <algorithm>
 
@@ -49,7 +51,9 @@ void TeamCoordinator::cleanupWorktrees(const qint64 teamId, const QStringList& t
              {});
         return;
     }
-    if (actor != QStringLiteral("user")) {
+    // ADR 0140: the daemon queues the worktrees of merged work itself.
+    const bool automatic = actor == QStringLiteral("daemon");
+    if (actor != QStringLiteral("user") && !automatic) {
         done(TeamError{QStringLiteral("role_forbidden"),
                        QStringLiteral("Only you remove a worktree, from the team page.")},
              {});
@@ -82,6 +86,8 @@ void TeamCoordinator::cleanupWorktrees(const qint64 teamId, const QStringList& t
             continue;
         }
         cleanup.waiting.append(id);
+        if (automatic)
+            cleanup.automatic.insert(id);
     }
     if (cleanup.waiting.isEmpty() && cleanup.removing.isEmpty()) {
         // Every one was refused: there is nothing to wait for.
@@ -106,8 +112,10 @@ void TeamCoordinator::pumpCleanup(const qint64 teamId) {
     }
     while (!it->waiting.isEmpty()) {
         const QString taskId = it->waiting.takeFirst();
+        const QString actor =
+            it->automatic.remove(taskId) ? QStringLiteral("daemon") : QStringLiteral("user");
         // At its turn: a conversation may have started in the folder since it was asked for.
-        if (const auto refused = removalRefusal(teamId, taskId, QStringLiteral("user"))) {
+        if (const auto refused = removalRefusal(teamId, taskId, actor)) {
             it->kept.append({.taskId = taskId, .text = refused->message});
             continue;
         }
@@ -115,7 +123,7 @@ void TeamCoordinator::pumpCleanup(const qint64 teamId) {
         const qint64 bytes = worktreeSizes_.value(task->worktree, -1);
         it->removing = taskId;
         emit storageChanged(teamId);
-        removeWorktree(teamId, taskId, QStringLiteral("user"),
+        removeWorktree(teamId, taskId, actor,
                        [guard = QPointer<TeamCoordinator>(this), teamId, taskId,
                         bytes](const TeamResult& result, const QString& note) {
                            if (!guard)
@@ -169,6 +177,58 @@ void TeamCoordinator::finishCleanup(const qint64 teamId) {
     it->removed.clear();
     it->kept.clear();
     emit storageChanged(teamId);
+}
+
+// ADR 0140: a task's worktree outlives its pull request's review and goes once the work is
+// merged. The removal waits while a conversation runs a turn in the folder or a move out of it
+// is pending, and is asked again at the team's next pull request check; then it goes through
+// the cleanup run and every check a removal the user asks for has. A daemon that restarts
+// forgets what waits: the team page still offers those worktrees.
+void TeamCoordinator::queueMergedRemoval(const qint64 teamId, const QString& taskId) {
+    QStringList& waiting = mergedRemovals_[teamId];
+    if (!waiting.contains(taskId))
+        waiting.append(taskId);
+    // After the change that made the task done is stored.
+    QTimer::singleShot(0, this, [guard = QPointer<TeamCoordinator>(this), teamId] {
+        if (guard)
+            guard->removeMergedWorktrees(teamId);
+    });
+}
+
+void TeamCoordinator::removeMergedWorktrees(const qint64 teamId) {
+    const auto it = mergedRemovals_.find(teamId);
+    if (it == mergedRemovals_.end())
+        return;
+    const Team* team = this->team(teamId);
+    if (!team) {
+        mergedRemovals_.erase(it);
+        return;
+    }
+    QStringList ready;
+    QStringList still;
+    for (const QString& taskId : std::as_const(*it)) {
+        const Task* task = team->task(taskId);
+        // A task that is not done (its change was not stored) or has no folder: nothing to do.
+        if (!task || task->state != state::done || task->worktree.isEmpty() ||
+            !QFileInfo(task->worktree).isDir())
+            continue;
+        const QString path = task->worktree;
+        const bool moving = std::ranges::any_of(
+            team->relocations, [&path](const Relocation& move) { return move.from == path; });
+        if (moving || worktreeRemovals_.contains(path) ||
+            !host_->conversationRunningIn(path).isEmpty()) {
+            still.append(taskId);
+            continue;
+        }
+        ready.append(taskId);
+    }
+    if (still.isEmpty())
+        mergedRemovals_.erase(it);
+    else
+        *it = still;
+    if (!ready.isEmpty())
+        cleanupWorktrees(teamId, ready, QStringLiteral("daemon"),
+                         [](const std::optional<TeamError>&, const QJsonObject&) {});
 }
 
 } // namespace ketplus::daemon::teams

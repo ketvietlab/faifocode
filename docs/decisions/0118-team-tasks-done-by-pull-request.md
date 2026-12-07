@@ -90,6 +90,12 @@ The leader had no way to close a task either.
    `pull_request` history entry and an actionable `pull_request_changed` update. Merged and
    closed already wake the leader (points 1 and 2).
 
+## Amendment (ADR 0140): the worktree after the merge
+
+10. **Worktree.** A task done by a merged pull request has its worktree removed by the daemon,
+    through the checks of ADR 0114 §10; a pull request closed without merging keeps the task and
+    its worktree. ADR 0140 has the rule.
+
 ## Alternatives considered
 
 - *Git against the remote only*: fetch the pull request's base and test ancestry. It sees

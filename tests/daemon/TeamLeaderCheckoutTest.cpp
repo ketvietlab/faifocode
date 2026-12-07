@@ -9,6 +9,7 @@
 #include <QLocalSocket>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QtEndian>
 #include <QtTest>
@@ -593,6 +594,48 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(branch(nextRepo), QStringLiteral("main"));
         QCOMPARE(branch(checkout), QStringLiteral("release/team"));
         QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
+    }
+
+    void fetchingKeepsTheRepositorysSshCommand() {
+#if defined(Q_OS_WIN)
+        QSKIP("The fake ssh command is a shell script.");
+#else
+        // A remote reached over ssh, through the command the repository configures. The fake
+        // ssh serves the request locally and records the options it was given.
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString repository = root.filePath("repo");
+        seedRepository(repository);
+        const QString log = root.filePath("ssh.log");
+        const QString fakeSsh = root.filePath("fake-ssh");
+        {
+            QFile script(fakeSsh);
+            QVERIFY(script.open(QIODevice::WriteOnly));
+            script.write("#!/bin/sh\n"
+                         "printf '%s\\n' \"$*\" >> \"$(dirname \"$0\")/ssh.log\"\n"
+                         "for last; do :; done\n"
+                         "exec sh -c \"$last\"\n");
+            script.close();
+            QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                          QFileDevice::ExeOwner));
+        }
+        git(repository,
+            {"remote", "set-url", "origin", "ssh://git@example.invalid" + repository + ".git"});
+        git(repository, {"config", "core.sshCommand", fakeSsh + " -o IdentitiesOnly=yes"});
+
+        ketplus::daemon::teams::Team team;
+        team.repository = repository;
+        team.integrationBranch = "release/team";
+        QCOMPARE(ketplus::daemon::team_git::fetchIntegration(team),
+                 ketplus::daemon::team_git::IntegrationFetch::fetched);
+        QCOMPARE(ref(repository, "refs/remotes/origin/release/team"), ref(repository, "HEAD"));
+
+        QFile recorded(log);
+        QVERIFY(recorded.open(QIODevice::ReadOnly));
+        const QString options = QString::fromUtf8(recorded.readAll());
+        QVERIFY2(options.contains("-o IdentitiesOnly=yes"), qPrintable(options));
+        QVERIFY2(options.contains("-o BatchMode=yes"), qPrintable(options));
+#endif
     }
 };
 

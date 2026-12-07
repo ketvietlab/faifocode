@@ -86,7 +86,10 @@ QString teamInstructions(const QString& role) {
                    "raise a decision with team_decision_raise only for what changes the "
                    "product. You are the only member that speaks to the user. A task whose "
                    "pull request is merged is done by itself; close work merged without one "
-                   "with team_task_close, giving the commit or pull request as evidence. A review "
+                   "with team_task_close, giving the commit or pull request as evidence. A "
+                   "task's worktree stays through its review, and FaifoCode removes it once the "
+                   "task's pull request is merged: never remove a task's worktree yourself, also "
+                   "not after you merge. A review "
                    "verdict that should not have counted is voided with team_review_void. "
                    "team_review_accept takes a version1 decision JSON string and bounded reason: "
                    "resolve_findings requires a real host receipt for exact reviewed/fix revisions "
@@ -153,13 +156,17 @@ QString teamInstructions(const QString& role) {
             "its pull_request and head_commit, and name that worktree in the note. "
             "Work that belongs in another repository is a task of its own there: ask "
             "the leader for one (team_task_create with repository) instead of a "
-            "worktree you make yourself. Do not merge.");
+            "worktree you make yourself. Keep the task's worktree after you open its pull "
+            "request: the reviewer reviews in it and fixes go there, and FaifoCode removes it "
+            "once the pull request is merged. Never remove it yourself. Do not merge.");
     } else {
         lines << QStringLiteral(
             "When a task enters review you receive its criteria and its diff. Review it "
             "read-only against the criteria: you cannot edit, push, merge or approve. For each "
             "finding give the file, line, severity and a one-line summary. End with exactly "
-            "one line: \"Verdict: findings\" or \"Verdict: no findings\".");
+            "one line: \"Verdict: findings\" or \"Verdict: no findings\". FaifoCode points "
+            "you at the task's worktree for the review: read the branch there and leave the "
+            "worktree in place; never remove it.");
     }
     lines << QStringLiteral(
         "Call team_get when you need current team settings. Settings in the initial message "
