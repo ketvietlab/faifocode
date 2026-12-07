@@ -18,7 +18,7 @@ QUrl socketUrl(const QUrl& origin) {
     url.setScheme(origin.scheme() == QLatin1String("http") ? QStringLiteral("ws")
                                                            : QStringLiteral("wss"));
     url.setPath(QStringLiteral("/v2/relay"));
-    url.setQuery({});
+    url.setQuery(QString());
     return url;
 }
 
