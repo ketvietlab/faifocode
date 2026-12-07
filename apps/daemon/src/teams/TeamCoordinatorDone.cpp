@@ -67,6 +67,8 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
         });
         pullRequestTimer_->start();
     }
+    // ADR 0140: a merged task's worktree that waited for its conversation is asked again.
+    removeMergedWorktrees(teamId);
     const Team* team = this->team(teamId);
     if (!team || pullRequestChecks_.contains(teamId))
         return;
@@ -323,6 +325,9 @@ void TeamCoordinator::finishTask(Team& team, Task& task, const QString& actor,
                         .taskId = task.id,
                         .actionable = waitedFor || !openLeft,
                         .actor = actor});
+        // ADR 0140: the worktree stayed through the review; the merged work no longer needs it.
+        if (!task.worktree.isEmpty())
+            queueMergedRemoval(team.id, task.id);
     }
     addHistory(task, actor, kind, reason, data);
     // T-90: the owner does not stay in the worktree of work that is in. It moves to its task

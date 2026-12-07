@@ -1518,6 +1518,10 @@ Lane nào cũng được: %2</translation>
             <translation>Provider, model và effort của conversation mới.</translation>
         </message>
         <message>
+            <source>The reviewer's conversation was not moved to %1: %2</source>
+            <translation>Conversation của reviewer chưa được chuyển sang %1: %2</translation>
+        </message>
+        <message>
             <source>The owner's conversation was not moved to %1: %2</source>
             <translation>Conversation của người nhận chưa được chuyển sang %1: %2</translation>
         </message>
@@ -1716,6 +1720,10 @@ Lane nào cũng được: %2</translation>
         <message>
             <source>You paused it. Messages wait until you resume.</source>
             <translation>Bạn đã tạm dừng. Tin nhắn chờ cho đến khi bạn cho chạy tiếp.</translation>
+        </message>
+        <message>
+            <source>FaifoCode removed the worktree %1: the task's work is merged.</source>
+            <translation>FaifoCode đã xoá worktree %1: phần việc của task đã được merge.</translation>
         </message>
         <message>
             <source>You removed the worktree %1.</source>

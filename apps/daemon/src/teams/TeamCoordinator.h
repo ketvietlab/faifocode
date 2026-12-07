@@ -945,15 +945,22 @@ class TeamCoordinator : public QObject {
         QList<CleanupItem> removed;
         QList<CleanupItem> kept;
         QJsonObject last;
+        // ADR 0140: the waiting tasks the daemon queued because their work was merged.
+        QSet<QString> automatic;
     };
     QHash<qint64, Cleanup> cleanups_;
     qint64 cleanupRuns_{0};
     void pumpCleanup(qint64 teamId);
     void finishCleanup(qint64 teamId);
+    // ADR 0140: done tasks whose work was merged, waiting until no conversation works in their
+    // worktree and no move out of it is pending; then they join the team's cleanup run.
+    QHash<qint64, QStringList> mergedRemovals_;
+    void queueMergedRemoval(qint64 teamId, const QString& taskId);
+    void removeMergedWorktrees(qint64 teamId);
     struct DeleteRun;
     void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,
-                         RemovalAnswer done);
+                         const QString& actor, RemovalAnswer done);
     // ADR 0114 §10: the size of each done worktree, measured once when it is first listed, so
     // reading the free space again walks no folder.
     QHash<QString, qint64> worktreeSizes_;

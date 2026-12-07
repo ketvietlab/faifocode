@@ -766,6 +766,102 @@ class TeamStorageTest final : public QObject {
         QVERIFY(reply.value("worktrees").isObject());
     }
 
+    // ADR 0140: a task's worktree stays while its pull request is open and under review, the
+    // reviewer is pointed at that same worktree, and the daemon removes it once the pull
+    // request is merged, through the cleanup run and its checks.
+    void theWorktreeStaysThroughReviewAndGoesOnMerge() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/7");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        QCOMPARE(host_.pointed.value("rev"), path);
+        teams_->checkPullRequests(team_);
+        QCoreApplication::processEvents();
+        QCOMPARE(get(id).state, state::inReview);
+        QVERIFY(host_.removals.isEmpty());
+        QVERIFY(QFileInfo(path).isDir());
+
+        host_.pullRequests.insert(
+            url, {.state = QStringLiteral("merged"), .mergeCommit = evidence, .error = {}});
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).state, state::done);
+        QTRY_VERIFY(get(id).worktree.isEmpty());
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(host_.removals.first(), std::pair(team().repository, path));
+        QVERIFY(!QFileInfo(path).exists());
+        const HistoryEntry* removed = nullptr;
+        for (const HistoryEntry& entry : get(id).history)
+            if (entry.kind == "worktree_removed")
+                removed = &entry;
+        QVERIFY(removed);
+        QCOMPARE(removed->actor, QStringLiteral("daemon"));
+        QVERIFY2(removed->text.startsWith("FaifoCode removed the worktree"),
+                 qPrintable(removed->text));
+        QTRY_COMPARE(
+            teams_->cleanupJson(team_).value("last").toObject().value("removed").toArray().size(),
+            1);
+    }
+
+    // ADR 0140: a merged task whose worktree still has a turn running in it waits; the next
+    // pull request check removes it once the conversation is idle.
+    void aMergedWorktreeWaitsForItsTurnToEnd() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/8");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        host_.runningIn.insert(path, QStringLiteral("“rev” is running a turn"));
+        host_.pullRequests.insert(
+            url, {.state = QStringLiteral("merged"), .mergeCommit = evidence, .error = {}});
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).state, state::done);
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents();
+        QVERIFY(host_.removals.isEmpty());
+        QCOMPARE(get(id).worktree, path);
+
+        host_.runningIn.clear();
+        teams_->checkPullRequests(team_);
+        QTRY_VERIFY(get(id).worktree.isEmpty());
+        QCOMPARE(host_.removals.size(), 1);
+    }
+
+    // ADR 0140: a pull request closed without merging keeps the task and its worktree; a task
+    // the leader closes by hand keeps it too, offered on the team page for the user to remove.
+    void aClosedPullRequestKeepsTheWorktree() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/9");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        host_.pullRequests.insert(
+            url, {.state = QStringLiteral("closed"), .mergeCommit = {}, .error = {}});
+        teams_->checkPullRequests(team_);
+        QCoreApplication::processEvents();
+        QVERIFY(get(id).state != state::done);
+        QVERIFY(teams_->closeTask(team_, id, evidence, "Abandoned.", "lead").ok());
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents();
+        QVERIFY(host_.removals.isEmpty());
+        QCOMPARE(get(id).worktree, path);
+        QVERIFY(QFileInfo(path).isDir());
+        QCOMPARE(tasksOf(storage().value("worktrees").toArray()), QStringList{id});
+    }
+
+    // ADR 0140: a done task's worktree that an open task also works in is never removed.
+    void aWorktreeAnOpenTaskSharesIsKept() {
+        KETPLUS_SKIP_ON_WINDOWS("the fixture links two worktrees with QFile::link, which makes "
+                                "a .lnk shortcut on Windows, not a symbolic link");
+        const QString done = taskWithWorktree("Cart");
+        const QString open = taskWithWorktree("Docs", false);
+        QVERIFY(QDir(get(open).worktree).removeRecursively());
+        QVERIFY(QFile::link(get(done).worktree, get(open).worktree));
+        const TeamResult refused = remove(done);
+        QCOMPARE(refused.error->code, QStringLiteral("worktree_not_removed"));
+        QVERIFY2(refused.error->message.contains(open + " also works in"),
+                 qPrintable(refused.error->message));
+        QVERIFY(host_.removals.isEmpty());
+    }
+
     // T-23: a desktop learns the background cleanup from the daemon's features.
     void theDaemonAdvertisesTheCleanup() {
         QVERIFY(protocol::features(1).contains("teams.cleanup/1"));
