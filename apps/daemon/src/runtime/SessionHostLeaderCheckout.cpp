@@ -157,6 +157,9 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                 const auto waiters = guard->leaderCheckoutWaiters_.take(sessionId);
                 for (const auto& done : waiters)
                     done(result);
+                // Messages that waited for the checkout go now, while it counts as ready.
+                if (result.isEmpty() && guard->agents_)
+                    guard->agents_->checkoutReady(sessionId);
                 if (scopeChanged)
                     guard->refreshLeaderIntegrationCheckout(sessionId);
                 guard->cleanUnusedLeaderCheckouts();
