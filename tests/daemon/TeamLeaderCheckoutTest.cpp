@@ -168,7 +168,9 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(ref(repo, "refs/heads/feat/already-assigned"), original);
         QCOMPARE(ref(repo, "HEAD"), original);
         QCOMPARE(executionOf(fixture, leader).contextRevision, 2);
-        QVERIFY(QFileInfo::exists(QDir(checkout).filePath("remote-second")));
+        // The same job then fast-forwards the leader's own branch.
+        QTRY_VERIFY(QFileInfo::exists(QDir(checkout).filePath("remote-second")));
+        QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
     }
 
     // A task starts from origin's integration branch. Neither the leader's checkout nor the
