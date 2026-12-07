@@ -118,18 +118,11 @@ bool CloudControlClient::registerCloudCursors() {
 }
 
 bool CloudControlClient::registerCloudCursor(const StoredSession& session) {
-    const qint64 cursor = uploadedCursor(session.id, session.generation);
-    if (cursor < 0)
+    // uploadedCursor() already takes the higher of the journal's progress and the stored
+    // forward-only head; copying the journal's value into the credential store would only
+    // rewrite the Keychain item for every session at each start.
+    if (uploadedCursor(session.id, session.generation) < 0)
         return false;
-    const QString account =
-        QStringLiteral("uploaded-cursor-%1-%2").arg(session.id).arg(session.generation);
-    if (cursor > storedString(account).toLongLong()) {
-        QString error;
-        if (!storeString(account, QString::number(cursor), &error)) {
-            lastError_ = error;
-            return false;
-        }
-    }
     // Retention follows what the relay acknowledged, which the journal recorded with the upload.
     // The cursor above also counts the head forward-only was withdrawn at; acknowledging that
     // would delete events the host still serves as pages, so only the next acknowledged upload

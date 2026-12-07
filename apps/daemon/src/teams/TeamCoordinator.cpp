@@ -1,6 +1,8 @@
 // ADR 0114: the team store and the membership rules.
 #include "teams/TeamCoordinator.h"
 
+#include "teams/TeamBranchNames.h"
+
 #include <QTimer>
 
 #include "storage/LocalJournal.h"
@@ -178,7 +180,11 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
         members.append(entry);
     }
     json.insert(QStringLiteral("members"), members);
-    json.insert(QStringLiteral("leader_integration_branch"), host_->leaderIntegrationBranch(team));
+    const QString leaderIntegration = host_->leaderIntegrationBranch(team);
+    json.insert(QStringLiteral("leader_integration_branch"), leaderIntegration);
+    // The leader works on its own copy of that branch.
+    if (!leaderIntegration.isEmpty())
+        json.insert(QStringLiteral("leader_branch"), branch_names::leaderBranch(team.id));
     json.remove(QStringLiteral("next_task"));
     json.remove(QStringLiteral("next_decision"));
     // ADR 0115: a summary. History, held messages and old decisions grow with time; clients

@@ -64,9 +64,12 @@ QJsonObject SessionHost::addTeamMembers(const qint64 teamId, const QJsonObject& 
     if (!team)
         return failure(QStringLiteral("team_not_found"),
                        QStringLiteral("The team no longer exists."));
-    // T-23: "role" adds a developer (the default) or a team's second reviewer.
-    const QString role = payload.value(QStringLiteral("role")).toString(teams::role::developer);
-    if (role != teams::role::developer && role != teams::role::reviewer)
+    // T-23: "role" adds a developer (the default) or a team's second reviewer. Only omission
+    // selects the default; a value that is not a string is not a role.
+    const QJsonValue requestedRole = payload.value(QStringLiteral("role"));
+    const QString role = requestedRole.toString(teams::role::developer);
+    if ((!requestedRole.isUndefined() && !requestedRole.isString()) ||
+        (role != teams::role::developer && role != teams::role::reviewer))
         return failure(QStringLiteral("invalid_payload"),
                        QStringLiteral("A member added to a team is a developer or a "
                                       "reviewer."));

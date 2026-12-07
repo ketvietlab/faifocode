@@ -40,11 +40,17 @@ and a digest instead of status messages — and leaves messaging as it is.
   `team.create`, `team.member.add`), off its event loop before the command runs, and
   keeps git's answer. A path it was not asked about beforehand is still asked on the event
   loop, the first time.
-  In a Git repository with a named integration branch, the leader's conversation uses
-  that branch. The daemon selects its existing checkout or creates a linked worktree
-  beside the repository at team creation and before each leader turn, including turns
-  started by the team. Git preparation runs on the daemon's team Git worker. The
-  primary checkout keeps its branch and may contain local work.
+  In a Git repository with a named integration branch, the leader's conversation works
+  on its own copy of that branch: `team/<id>/leader`, tracking `origin/<integration>`
+  (or the local integration branch without an origin), in a linked worktree
+  `<repository>-team-<id>-leader` beside the repository. Git allows a branch in one
+  worktree only, so sharing the integration branch made the leader wait whenever the
+  user's own conversations ran a turn or kept uncommitted work in its checkout. The
+  daemon creates or reuses that worktree at team creation and before each leader turn,
+  including turns started by the team, and fast-forwards the leader's branch to the
+  fetched integration branch; a leader branch with no commits of its own follows it with
+  `reset --keep`. Git preparation runs on the daemon's team Git worker. The primary
+  checkout and any checkout of the integration branch keep their branch and local work.
   A repository or integration branch change reselects the checkout when the leader is
   idle, or before its next turn if one is active. Local changes, unpublished commits
   relative to existing remote refs, and unreferenced detached commits protect the
@@ -63,10 +69,12 @@ and a digest instead of status messages — and leaves messaging as it is.
   On creation, before leader turns (including merge wakes), before an assignment or
   handover makes a task's worktree, and every minute for idle leaders, the daemon fetches the named
   integration branch from `origin` on the Git worker. It creates a missing local
-  branch from that ref or fast-forwards a clean checkout. Dirty checkouts, unfinished
-  Git operations, unpublished or diverging commits, and an active checkout that needs
-  to move pause synchronization and surface a reason. Without an origin the existing
-  local checkout rules apply. Assignment checks the task's own repository and
+  branch from that ref or fast-forwards a clean checkout of it; that local sync is best
+  effort and never holds up the leader or an assignment. In the leader's own checkout,
+  uncommitted changes, unfinished Git operations, unpublished or diverging commits, and
+  an active checkout that needs to move pause synchronization and surface a reason.
+  Task worktrees start from `origin/<integration>`; only a failed fetch stops an
+  assignment. Without an origin the existing local checkout rules apply. Assignment checks the task's own repository and
   integration branch when it has them. Existing task branches keep their commits, and a
   task that already has its branch is assigned or handed over without asking git.
   Review patches and Changed files use the merge base between the reviewed commit

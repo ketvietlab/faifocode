@@ -59,6 +59,21 @@ QString branch(const QString& path) {
     return output(path, {"branch", "--show-current"}).value_or(QString{}).trimmed();
 }
 
+QString teamIdOf(const QJsonObject& created) {
+    return created.value("team").toObject().value("id").toString();
+}
+
+// The leader's own copy of the integration branch.
+QString leaderBranchOf(const QJsonObject& created) {
+    return "team/" + teamIdOf(created) + "/leader";
+}
+
+QString upstreamOf(const QString& path, const QString& branch) {
+    return output(path, {"rev-parse", "--abbrev-ref", branch + "@{upstream}"})
+        .value_or(QString{})
+        .trimmed();
+}
+
 QJsonObject create(Fixture& fixture, const QString& path, const QString& goal = {}) {
     return fixture.host->handleCommand(
         request("team.create",
@@ -138,6 +153,10 @@ class TeamLeaderCheckoutTest final : public QObject {
         QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
         const QString checkout = executionOf(fixture, leader).worktreePath;
         QVERIFY(QFileInfo::exists(QDir(checkout).filePath("remote-first")));
+        QCOMPARE(branch(checkout), leaderBranchOf(created));
+        QCOMPARE(upstreamOf(checkout, leaderBranchOf(created)),
+                 QStringLiteral("origin/release/team"));
+        QCOMPARE(QFileInfo(checkout).fileName(), "project-team-" + teamIdOf(created) + "-leader");
 
         commitFile(publisher, "remote-second", "two");
         git(publisher, {"push", "-q", "origin", "release/team"});
@@ -149,10 +168,14 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(ref(repo, "refs/heads/feat/already-assigned"), original);
         QCOMPARE(ref(repo, "HEAD"), original);
         QCOMPARE(executionOf(fixture, leader).contextRevision, 2);
-        QVERIFY(QFileInfo::exists(QDir(checkout).filePath("remote-second")));
+        // The same job then fast-forwards the leader's own branch.
+        QTRY_VERIFY(QFileInfo::exists(QDir(checkout).filePath("remote-second")));
+        QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
     }
 
-    void assignmentRefreshesItsBaseAndStopsWhenIntegrationIsDirty() {
+    // A task starts from origin's integration branch. Neither the leader's checkout nor the
+    // user's own checkout of the local integration branch holds an assignment up.
+    void assignmentStartsFromOriginWhateverTheLocalCheckoutsHold() {
         Fixture fixture;
         QVERIFY(fixture.open());
         const QString repo = fixture.directory.filePath("project");
@@ -164,6 +187,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         const QString leader = leaderOf(created);
         QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
         const QString checkout = executionOf(fixture, leader).worktreePath;
+        const QString leaderHead = ref(checkout, "HEAD");
         const QJsonObject team = created.value("team").toObject();
         const QString teamId = team.value("id").toString();
         const QString developer =
@@ -190,27 +214,33 @@ class TeamLeaderCheckoutTest final : public QObject {
         git(publisher, {"push", "-q", "origin", "release/team"});
         const auto assigned = assign("T-1");
         QVERIFY2(assigned.value("ok").toBool(), qPrintable(text(assigned)));
-        const auto task = assigned.value("task").toObject();
-        QCOMPARE(task.value("base_commit").toString(), ref(publisher, "HEAD"));
-        QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
+        QCOMPARE(assigned.value("task").toObject().value("base_commit").toString(),
+                 ref(publisher, "HEAD"));
+        // An assignment does not move the leader's checkout; its next turn does.
+        QCOMPARE(ref(checkout, "HEAD"), leaderHead);
 
-        QFile local(QDir(checkout).filePath("local"));
+        // The user works on the local integration branch in a checkout of their own.
+        const QString mine = fixture.directory.filePath("mine");
+        git(repo, {"worktree", "add", "--", mine, "release/team"});
+        const QString userHead = ref(mine, "HEAD");
+        QFile local(QDir(mine).filePath("local"));
         QVERIFY(local.open(QIODevice::WriteOnly));
         QCOMPARE(local.write("pending"), 7);
         local.close();
+        QFile leaderEdit(QDir(checkout).filePath("draft"));
+        QVERIFY(leaderEdit.open(QIODevice::WriteOnly));
+        leaderEdit.close();
         commitFile(publisher, "after-assignment", "two");
         git(publisher, {"push", "-q", "origin", "release/team"});
-        const auto refused = assign("T-2");
-        QCOMPARE(refused.value("error_code").toString(), QStringLiteral("worktree_unavailable"));
-        QVERIFY(refused.value("error_message").toString().contains("uncommitted"));
-        const auto pending = fixture.host->handleCommand(
-            request("team.task.get", {{"team_id", teamId}, {"task_id", "T-2"}}), "desktop-test");
-        QVERIFY(pending.value("ok").toBool());
-        QVERIFY(pending.value("task").toObject().value("owner").toString().isEmpty());
-        QCOMPARE(ref(checkout, "HEAD"), task.value("base_commit").toString());
+        const auto second = assign("T-2");
+        QVERIFY2(second.value("ok").toBool(), qPrintable(text(second)));
+        const auto task = second.value("task").toObject();
+        QCOMPARE(task.value("base_commit").toString(), ref(publisher, "HEAD"));
         QCOMPARE(ref(repo, "refs/heads/" + task.value("branch").toString()),
-                 task.value("base_commit").toString());
+                 ref(publisher, "HEAD"));
+        QCOMPARE(ref(mine, "HEAD"), userHead);
         QVERIFY(local.exists());
+        QVERIFY(leaderEdit.exists());
     }
 
     void unsafeIntegrationUpdatesAreRefused_data() {
@@ -313,7 +343,8 @@ class TeamLeaderCheckoutTest final : public QObject {
         QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
         const auto initial = executionOf(fixture, leader);
         QCOMPARE(initial.contextRevision, 2);
-        QCOMPARE(branch(initial.worktreePath), QStringLiteral("release/team"));
+        QCOMPARE(branch(initial.worktreePath), leaderBranchOf(created));
+        QCOMPARE(ref(initial.worktreePath, "HEAD"), ref(repo, "refs/remotes/origin/release/team"));
         QCOMPARE(branch(repo), QStringLiteral("main"));
         QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
 
@@ -322,7 +353,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(next.value("ok").toBool(), qPrintable(text(next)));
         const auto selected = executionOf(fixture, leader);
         QVERIFY(selected.worktreePath != initial.worktreePath);
-        QCOMPARE(branch(selected.worktreePath), QStringLiteral("release/team"));
+        QCOMPARE(branch(selected.worktreePath), leaderBranchOf(created));
         QCOMPARE(branch(repo), QStringLiteral("main"));
         QTRY_VERIFY(!QFileInfo::exists(initial.worktreePath));
         QTRY_COMPARE(fixture.count(leader, "turn.completed"), 2);
@@ -427,7 +458,9 @@ class TeamLeaderCheckoutTest final : public QObject {
         QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
         QCOMPARE(fixture.count(leader, "user.message"), 1);
         QCOMPARE(fixture.journal->agentMessagesTo(leader, 1, {"delivered"}).size(), 1);
-        QCOMPARE(branch(executionOf(fixture, leader).worktreePath), QStringLiteral("release/team"));
+        QCOMPARE(branch(executionOf(fixture, leader).worktreePath), leaderBranchOf(created));
+        QCOMPARE(ref(executionOf(fixture, leader).worktreePath, "HEAD"),
+                 ref(repo, "refs/heads/release/team"));
         QCOMPARE(branch(repo), QStringLiteral("main"));
         QCOMPARE(output(repo, {"rev-parse", "HEAD"}), primaryHead);
         QVERIFY(edits.exists());
@@ -549,7 +582,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(replies.value(turnId).value("ok").toBool(),
                  qPrintable(text(replies.value(turnId))));
         QCOMPARE(executionOf(fixture, leader).contextRevision, 2);
-        QCOMPARE(branch(executionOf(fixture, leader).worktreePath), QStringLiteral("release/team"));
+        QCOMPARE(branch(executionOf(fixture, leader).worktreePath), leaderBranchOf(created));
         QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
 #endif
     }
@@ -563,37 +596,88 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const QString leader = leaderOf(created);
         QVERIFY(!leader.isEmpty());
-        const QString teamId = created.value("team").toObject().value("id").toString();
+        const QString teamId = teamIdOf(created);
         QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        const QString first = executionOf(fixture, leader).worktreePath;
 
+        // The leader's branch keeps its name and follows the new integration branch.
+        commitFile(repo, "next-only", "next");
         git(repo, {"branch", "release/next"});
         git(repo, {"push", "-q", "origin", "release/next"});
         const auto updated = fixture.host->handleCommand(
             request("team.update", {{"team_id", teamId}, {"integration_branch", "release/next"}}),
             "desktop-test");
         QVERIFY2(updated.value("ok").toBool(), qPrintable(text(updated)));
-        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 3);
-        QCOMPARE(branch(executionOf(fixture, leader).worktreePath), QStringLiteral("release/next"));
+        QTRY_VERIFY(QFileInfo::exists(QDir(first).filePath("next-only")));
+        QCOMPARE(executionOf(fixture, leader).worktreePath, first);
+        QCOMPARE(branch(first), leaderBranchOf(created));
+        QTRY_COMPARE(upstreamOf(first, leaderBranchOf(created)),
+                     QStringLiteral("origin/release/next"));
         QCOMPARE(branch(repo), QStringLiteral("main"));
 
+        // In another repository the leader gets a checkout of its own there, even beside the
+        // user's checkout of the integration branch.
         const QString nextRepo = fixture.directory.filePath("new-project");
         seedRepository(nextRepo);
         const QString checkout = fixture.directory.filePath("integration checkout");
         git(nextRepo, {"worktree", "add", "-b", "release/team", "--", checkout, "HEAD"});
+        const int revision = executionOf(fixture, leader).contextRevision;
         const auto moved = fixture.agents(leader, "agents.team_repository_set",
                                           {{"repository", nextRepo},
                                            {"integration_branch", "release/team"},
                                            {"reason", "The cart moved here."}});
         QVERIFY2(moved.value("ok").toBool(), qPrintable(text(moved)));
-        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 4);
+        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, revision + 1);
         const auto selected = executionOf(fixture, leader);
-        QCOMPARE(selected.worktreePath, QFileInfo(checkout).canonicalFilePath());
-        QCOMPARE(selected.contextRevision, 4);
+        QVERIFY(selected.worktreePath != QFileInfo(checkout).canonicalFilePath());
+        QCOMPARE(QFileInfo(selected.worktreePath).fileName(),
+                 "new-project-team-" + teamId + "-leader");
+        QCOMPARE(branch(selected.worktreePath), leaderBranchOf(created));
         const auto next = turn(fixture, leader, selected.contextRevision);
         QVERIFY2(next.value("ok").toBool(), qPrintable(text(next)));
         QCOMPARE(branch(nextRepo), QStringLiteral("main"));
         QCOMPARE(branch(checkout), QStringLiteral("release/team"));
         QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
+    }
+
+    // The leader never shares the checkout that holds the integration branch: there the user's
+    // own conversations run turns and keep uncommitted work, which used to hold the leader up.
+    void theUsersIntegrationCheckoutDoesNotHoldTheLeaderUp() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        const QString publisher = fixture.directory.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        git(repo, {"switch", "-q", "release/team"});
+        const QString userHead = ref(repo, "HEAD");
+        QFile mine(QDir(repo).filePath("mine"));
+        QVERIFY(mine.open(QIODevice::WriteOnly));
+        QCOMPARE(mine.write("work in progress"), 16);
+        mine.close();
+
+        const auto created = create(fixture, repo, "Ship the cart");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        const auto initial = executionOf(fixture, leader);
+        QVERIFY(initial.worktreePath != QFileInfo(repo).canonicalFilePath());
+        QCOMPARE(branch(initial.worktreePath), leaderBranchOf(created));
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
+
+        commitFile(publisher, "merged-pull-request", "merged");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        const auto next = turn(fixture, leader, initial.contextRevision);
+        QVERIFY2(next.value("ok").toBool(), qPrintable(text(next)));
+        QCOMPARE(executionOf(fixture, leader).worktreePath, initial.worktreePath);
+        QCOMPARE(ref(initial.worktreePath, "HEAD"), ref(publisher, "HEAD"));
+        QVERIFY(QFileInfo::exists(QDir(initial.worktreePath).filePath("merged-pull-request")));
+        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 0);
+        // The user's checkout, its branch and its work stay as they were.
+        QCOMPARE(branch(repo), QStringLiteral("release/team"));
+        QCOMPARE(ref(repo, "HEAD"), userHead);
+        QVERIFY(mine.exists());
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), 2);
     }
 
     void fetchingKeepsTheRepositorysSshCommand() {

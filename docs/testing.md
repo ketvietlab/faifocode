@@ -330,7 +330,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Control v2 primitives | `ketplus_control_crypto_primitives_tests`, `ketplus_control_crypto_parity_tests` | `ketplus_control_crypto_primitives` alone (QtCore and OpenSSL): RFC 8032 Ed25519 signing and verification, refusal of changed messages, signatures and keys and of wrong lengths, generated key pairs, base64url, canonical arrays and key fingerprints; the parity suite compares those with `CloudCrypto`'s static API on Unicode, numbers, null and nested arrays, and `CloudCrypto::sign` with a stored key against the passed-key primitive |
 | Journal usage retention (#128) | `ketplus_daemon_usage_retention_tests` | final usage samples, unchanged content/order, replay/page agreement, revision fencing, latest 20 actual turns including sequence gaps, raw-event acknowledgment, active/open/recent/question/approval/generation guards, bounded scan progress, transactional rollback and nonblocking writer contention with timeout restoration; legacy inline generated-image pixels removed one large payload per pass with prompt and path kept, only after acknowledgement and outside the latest 20 turns (ADR 0098), and with a session host, a 512 px JPEG preview of a real PNG kept as a media reference (ADR 0101); inline tool-result images replaced by `history_retention` placeholders in place, including rows trimmed by an earlier text pass and chunked payloads that contain an image, while text-only oversize payloads stay and probing a backlog of them is charged to the per-pass budget (ADR 0099) |
 | Acknowledged delivery cleanup (ADR 0049) | `ketplus_daemon_ack_retention_tests` | Qt backlog ACK, row/byte budgets and actual prepared plans; slowest/new client and generation fences; queue fairness/reopen; NUL/oversized/binary values; capability deferral; atomic ACK/queue writes and rollback/retry |
-| Cloud cache retention (ADR 0053) | `ketplus_daemon_cloud_cache_retention_tests`, `ketplus_daemon_cloud_privacy_tests` | ACK row/byte/reopen bounds; exact ciphertext receipts, pending resets, stale cursor/account callbacks and legacy migration; isolated invalidation; unsupported rows; actual prepared plans; ignored/aborted/commit rollback and busy restoration; atomic scoped recovery cursor, receipt failure through retry/reopen and credential failure through restart; transport fails closed on failed policy/turn invalidation |
+| Cloud cache retention (ADR 0053) | `ketplus_daemon_cloud_cache_retention_tests`, `ketplus_daemon_cloud_privacy_tests` | ACK row/byte/reopen bounds; exact ciphertext receipts, pending resets, stale cursor/account callbacks and legacy migration; isolated invalidation; unsupported rows; actual prepared plans; ignored/aborted/commit rollback and busy restoration; atomic scoped recovery cursor, receipt failure through retry/reopen; accepted uploads and restart never rewrite the credential store; transport fails closed on failed policy/turn invalidation |
 | Event-forwarding events | `ketplus_daemon_forward_only_upload_tests` | `events.forward_only/1` in a heartbeat answer stops event uploads while heartbeats go on; the heartbeat lists exactly the five capabilities the daemon serves, this one included; withdrawing moves every session's upload cursor to the journal head in one credential commit (none on failure), keeps the journal and uploads only later events; a restart after withdrawing keeps the events journaled meanwhile until the next acknowledged upload; an upload chunk does not read the cursor from the credential store; repeated toggles upload each event once; a restart stays event-forwarding until the next answer; an upload in flight across the change never moves the cursor back; a long run of events while event-forwarding keeps the journal within the last 2,000 events plus one release step and one cleanup pass and sends nothing; a client that has not acknowledged keeps every event after its cursor, a lower second client holds the fence lower, and both letting go frees them; withdrawing after a long run still resumes after the head and uploads only later events, and repeated on/off keeps the journal bounded |
 | Desktop event feed | `ketplus_remote_event_feed_tests` | Scripted frames and an in-memory cursor store, no socket: subscribe/unsubscribe under 4 KiB; oversize, unknown, malformed, non-increasing, over-100-event and mixed-generation frames refused with no content in the error and no cursor change; subscribing after each stored cursor on every connection; each event delivered once and in order, late and repeated events dropped, cursor never lowered; `gap` and `frames.dropped` subscribe again after the cursor; `session.reset` ignores events until the window is adopted, then subscribes after its snapshot; generation changes; restart persistence, saves per page and per 50 live events, a failed save keeping the cursor dirty; numbers beyond 2^53 or not finite refused; redelivery after a lost save deduplicated by cursor; a failed or damaged read never overwritten and never subscribing from 0, retried on reconnect; credential cursors in one record, read once and written once per save for 1 or 40 conversations, without conversation ids |
 | Desktop event-forwarding socket | `ketplus_remote_event_stream_tests`, `ketplus_remote_relay_backend_tests` | Scripted peer, no network: socket URL and bearer token, doubling reconnect wait starting over after a healthy connection, no-token retries, a revoked device stopping the link, sends wrapped per machine within 4 KiB, routing by machine, notices ignored; the stream subscribing after the stored cursor on every open, delivering once across reconnects, ignoring other machines, waiting longer while drops repeat, reporting an offline host until its frames return, reload on reset or an unopenable event, following after a window cursor. Backend: a forwarding host read from frames only (no stored-event reads), decrypted and deduplicated, a forged event or one without its key reloading the window and not shown, capabilities listed once without the peer-transport capability and retried after a failure, listing sent at pairing, the offline notice and a reloaded window in the conversation view (`ketplus_machine_conversation_tests`), no socket without the flag, offline reporting and reconnect, a withdrawn flag returning to polling |
@@ -533,11 +533,22 @@ already read changes nothing. Run it with `ketplus_team_page_tests` after changi
 
 ## Minimum verification
 
+Paired member-role contract: run `ketplus_team_remote_tests`,
+`ketplus_team_remote_cloud_tests`, `ketplus_team_protocol_tests`,
+`ketplus_team_store_tests`, `ketplus_team_reviewers_tests` and
+`ketplus_team_review_policy_tests`. Cover Developer/Reviewer/omitted role,
+strict type/enum rejection without new sessions, actor/policy injection, cached replay,
+member limits and stale member revision. The cloud fixture applies capability/owner/
+key/session/pairing refusals to settings and both assignment roles. No live provider
+is needed. See [paired-team-member-roles.md](paired-team-member-roles.md).
+
 Team leader checkout changes run `ketplus_team_leader_checkout_tests`,
 `ketplus_team_protocol_tests`, `ketplus_team_repository_tests`,
 `ketplus_team_reply_tests`, and the Agent Workspace View suite. The reply
 fixture checks that slow Git does not block team outbox delivery. The checkout
-fixture uses local Git repositories and fake providers. It checks branch and
+fixture uses local Git repositories and fake providers. It checks the leader's
+own `team/<id>/leader` branch and worktree, that a dirty or busy user checkout of the
+integration branch holds neither the leader nor an assignment up, branch and
 repository changes, a local IPC leader turn waiting for slow checkout preparation
 while other commands get replies, checkout refusal privacy, preservation of
 local work, retry of queued messages, and cleanup of daemon-created checkouts.
@@ -1459,6 +1470,13 @@ its last job ends without a wake, as after the user's Stop. The ledger
 suite also injects prune failure and reopens tombstones to verify expired requests
 cannot execute again after defaults change.
 
+A successful descendant wakes its parked managed child both with free slots and with its
+root's four slots occupied. One row gates the fake provider's first start reply, because
+the provider logs a turn before the host has its ID: the test waits for the ID the host
+observed before it injects the completion, with the original time limits. On failure it
+prints the parent, leaf and child-session state; the native executor reconnect case prints
+its completion and persisted receipts.
+
 ```sh
 cmake --build build/daemon-dev --target ketplus_managed_task_host_tests ketplus_managed_task_ipc_tests
 ctest --test-dir build/daemon-dev -R 'ketplus_managed_task_(host|ipc)_tests' --output-on-failure
@@ -1499,6 +1517,27 @@ and permission to create isolated user/mount/PID/cgroup namespaces. Missing
 capabilities reject start with `containment_unavailable`; do not lower host
 policy to make the suite pass. A read-only cgroup mount alone, PGID cleanup or
 same-UID delegation is not migration-containment evidence.
+
+Namespace setup errors keep `containment_unavailable` and exit status 125, and add
+bounded `stage`/`op` fields: non-root admission, user-namespace unshare, setgroups/UID/GID
+map open or write, the combined mount/PID/cgroup unshare, mount propagation, the job
+mounts (`job_mounts` validate, open and mount), the locking namespace (`lock_namespace`,
+`lock_*_map`, `lock_cwd`) and the namespace-init and cgroup steps. Mapping failures keep the
+failing operation's errno across descriptor cleanup; a short write reports EIO and root
+refusal EPERM. These labels name the failed operation, not the host policy behind it. On
+Ubuntu 24.04 the user-namespace step fails with EACCES until
+`kernel.apparmor_restrict_unprivileged_userns` is 0, which the Linux CI job sets.
+
+`ketplus_linux_isolation_diagnostics_tests` is a Linux-only fault-injection unit suite. Its
+test subprocesses link the actual isolation source with test-only syscall wrappers: no
+namespace, mount or workload descendant is created, and setup stops at an injected fork
+failure. It checks each initial failure stage, errno preservation when close overwrites
+errno, and the unchanged refusal status. It needs no privileged guest and is not a
+production-executor acceptance test:
+
+```sh
+ctest --test-dir build/daemon-dev -R '^ketplus_linux_isolation_diagnostics_tests$' --output-on-failure
+```
 
 The owner-Stop and concurrent-fork timeout cases retain bounded state/timing
 diagnostics on failure. Set `KETPLUS_MANAGED_TASK_DIAGNOSTICS=1` to include those

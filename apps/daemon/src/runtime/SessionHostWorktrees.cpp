@@ -551,7 +551,8 @@ QJsonObject SessionHost::switchRefusal(const QJsonObject& request, Session** fou
     *found = session;
     if (const auto* team = leaderIntegrationTeam(session->stored.id))
         return failure("team_integration_locked",
-                       QStringLiteral("The team leader uses the integration branch %1.")
+                       QStringLiteral("The team leader works on its own copy of the "
+                                      "integration branch %1.")
                            .arg(team->integrationBranch));
     const auto payload = request.value("payload").toObject();
     if (payload.value("expected_context_revision").toInteger(-1) != session->stored.contextRevision)

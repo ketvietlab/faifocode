@@ -309,15 +309,21 @@ teams::WorktreeAnswer createWorktree(const teams::Team& whole, const teams::Task
     if (!source.isAbsolute() || !source.isDir() || root.isEmpty() || repositoryOf(root) != root)
         return {.worktree = std::nullopt,
                 .error = QStringLiteral("An existing main repository checkout is required.")};
-    const QString base =
-        team.integrationBranch.isEmpty() ? QStringLiteral("HEAD") : team.integrationBranch;
+    // The fetched origin branch is the team's integration line: the local branch may lag
+    // behind it while its checkout holds the user's own work.
+    const QString base = team.integrationBranch.isEmpty() ? QStringLiteral("HEAD")
+                         : output(root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
+                                         QStringLiteral("--quiet"), remoteIntegration(team)})
+                             ? remoteIntegration(team)
+                             : team.integrationBranch;
     const auto commit =
         output(root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
                       QStringLiteral("--end-of-options"), base + QStringLiteral("^{commit}")});
     if (!commit)
         return {.worktree = std::nullopt,
                 .error = QStringLiteral("The integration branch %1 does not exist in %2.")
-                             .arg(base, team.repository)};
+                             .arg(team.integrationBranch.isEmpty() ? base : team.integrationBranch,
+                                  team.repository)};
     const QString branch = teams::branch_names::plannedBranch(team.id, task);
     const QFileInfo repository(root);
     const QString name =

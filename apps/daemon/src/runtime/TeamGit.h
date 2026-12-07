@@ -17,14 +17,29 @@ struct LeaderCheckout {
     bool created{false};
 };
 
-// Resolve or select the integration checkout using local refs. The caller owns turn admission.
-[[nodiscard]] LeaderCheckout prepareLeaderCheckout(const QString& repository, const QString& branch,
-                                                   const QString& current);
+// The branch the team leader works on: its own copy of the integration branch, so the leader
+// never shares a checkout (and its turns) with the user's other conversations. Git checks a
+// branch out in one worktree only, and the integration branch is often in the main checkout.
+[[nodiscard]] QString leaderBranch(qint64 teamId);
+
+// Fetches the integration branch, then selects the leader's own linked checkout on
+// leaderBranch(team.id) and fast-forwards it to origin/<integration> (to the local integration
+// branch without an origin). The checkout is `<repository>-team-<id>-leader`, created from the
+// integration branch and tracking origin's. `current` is the leader's checkout so far: kept when
+// it already holds the leader branch, left only when nothing in it would be lost. The local
+// integration branch is fast-forwarded too when that is safe, without holding the leader up.
+// The caller owns turn admission.
+[[nodiscard]] LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& current,
+                                                   const QSet<QString>& busyCheckouts = {});
 void removeUnusedLeaderCheckout(const QString& worktree);
 
 // Fetch and, when safe, fast-forward the integration branch. An empty reason means ready.
 [[nodiscard]] QString syncIntegration(const teams::Team& team,
                                       const QSet<QString>& busyCheckouts = {});
+// syncIntegration after a fetch: fast-forward the local integration branch to the fetched
+// origin ref when that is safe. An empty reason means it is current (or there is no origin).
+[[nodiscard]] QString syncLocalIntegration(const teams::Team& team,
+                                           const QSet<QString>& busyCheckouts = {});
 enum class IntegrationFetch { noOrigin, fetched, failed };
 [[nodiscard]] IntegrationFetch fetchIntegration(const teams::Team& team);
 

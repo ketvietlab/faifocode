@@ -88,7 +88,15 @@ void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
     teamGit_.start([guard = QPointer<SessionHost>(this), team, task,
                     busy = busyIntegrationCheckouts(), done = std::move(done)]() mutable {
         teams::WorktreeAnswer answer;
-        answer.error = team_git::syncIntegration(teams::taskScope(team, task), busy);
+        // Only a failed fetch holds the assignment: a task starts from origin's integration
+        // branch, whatever the user's own checkout of the local branch holds.
+        const teams::Team scope = teams::taskScope(team, task);
+        if (team_git::fetchIntegration(scope) == team_git::IntegrationFetch::failed)
+            answer.error =
+                QStringLiteral("Could not fetch origin/%1. Check the remote and try again.")
+                    .arg(scope.integrationBranch);
+        else
+            (void)team_git::syncLocalIntegration(scope, busy);
         const QString syncError = answer.error;
         if (answer.error.isEmpty() && task.branch.isEmpty())
             answer = team_git::createWorktree(team, task);
