@@ -1,5 +1,5 @@
 #include "atlas/AtlasThumbnailCache.h"
-#include "KetTokens.h"
+#include "FaifoTokens.h"
 
 #include <QCryptographicHash>
 #include <QFileInfo>
@@ -83,7 +83,7 @@ QImage AtlasThumbnailCache::render(const AtlasDescriptor& atlas) {
     const QColor accent = QColor::fromHsl(hue, 120, 128);
     // A cached placeholder illustration uses the stable light token palette.
     const auto color = [](QStringView token) {
-        return ket::Tokens::color(token, ket::Theme::Light);
+        return faifo::Tokens::color(token, faifo::Theme::Light);
     };
     QImage image(width, height, QImage::Format_ARGB32_Premultiplied);
     image.fill(color(u"page-bg"));

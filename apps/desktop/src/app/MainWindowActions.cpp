@@ -27,6 +27,7 @@
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
 
+#include "FaifoIcons.h"
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -418,9 +419,18 @@ void MainWindow::createActions() {
 
     gitMenu_ = menuBar()->addMenu(QStringLiteral("&Git"));
     sourceControlAction_ = gitMenu_->addAction(QStringLiteral("Source Control"));
+    sourceControlAction_->setObjectName(QStringLiteral("sourceControlAction"));
     sourceControlAction_->setCheckable(true);
     sourceControlAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+G")));
-    connect(sourceControlAction_, &QAction::toggled, this, &MainWindow::setSourceControlVisible);
+    connect(sourceControlAction_, &QAction::toggled, this, [this](const bool checked) {
+        // The conversation's Git view shows Source Control; it is not the Source Control screen.
+        if (checked && showConversationSourceControl()) {
+            const QSignalBlocker blocker(sourceControlAction_);
+            sourceControlAction_->setChecked(false);
+            return;
+        }
+        setSourceControlVisible(checked);
+    });
 
     gitMenu_->addSeparator();
     viewDiffAction_ = gitMenu_->addAction(QStringLiteral("View Current File Diff"));
@@ -438,7 +448,14 @@ void MainWindow::createActions() {
     });
 
     auto* viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
+    // ⌃⌘S on macOS, as in the system's sidebar apps (Qt's Meta is the Control key there).
+    sidebarAction_ = viewMenu->addAction(faifo::Icons::icon(u"panel-left"), tr("Hide Sidebar"));
+    sidebarAction_->setObjectName(QStringLiteral("toggleSidebarAction"));
+    sidebarAction_->setShortcut(QKeySequence(Qt::MetaModifier | Qt::ControlModifier | Qt::Key_S));
+    connect(sidebarAction_, &QAction::triggered, this, [this] { setSidebarOpen(!sidebarOpen_); });
+    viewMenu->addSeparator();
     explorerAction_ = viewMenu->addAction(QStringLiteral("Explorer"));
+    explorerAction_->setObjectName(QStringLiteral("explorerAction"));
     explorerAction_->setCheckable(true);
     explorerAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+B")));
     connect(explorerAction_, &QAction::toggled, this, &MainWindow::setExplorerVisible);
@@ -463,7 +480,10 @@ void MainWindow::createActions() {
         }
     });
 
+    installConversationViewActions(viewMenu);
+
     remoteControlAction_ = viewMenu->addAction(QStringLiteral("Connections"));
+    remoteControlAction_->setObjectName(QStringLiteral("connectionsAction"));
     remoteControlAction_->setCheckable(true);
     remoteControlAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+R")));
     connect(remoteControlAction_, &QAction::toggled, this, [this](const bool checked) {
@@ -475,6 +495,7 @@ void MainWindow::createActions() {
     });
 
     auto* focusExplorerAction = viewMenu->addAction(QStringLiteral("Focus Explorer"));
+    focusExplorerAction->setObjectName(QStringLiteral("focusExplorerAction"));
     focusExplorerAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
     connect(focusExplorerAction, &QAction::triggered, this, &MainWindow::focusExplorer);
 
@@ -672,7 +693,7 @@ void MainWindow::createActions() {
 #else
     QMenu* aboutMenu = menuBar()->addMenu(QStringLiteral("&Help"));
 #endif
-    auto* aboutAction = aboutMenu->addAction(QStringLiteral("About ketPlus Pro"));
+    auto* aboutAction = aboutMenu->addAction(QStringLiteral("About FaifoCode Pro"));
     aboutAction->setObjectName(QStringLiteral("aboutAction"));
     aboutAction->setMenuRole(QAction::AboutRole);
     connect(aboutAction, &QAction::triggered, this,

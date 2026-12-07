@@ -1,0 +1,3569 @@
+{
+    "counts": {
+        "approximated": 15,
+        "mapped": 39,
+        "skipped": 539
+    },
+    "diagnostics": [
+    ],
+    "items": [
+        {
+            "disposition": "skipped",
+            "reason": "Preserved as inert metadata only; semantic highlighting is not applied",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/semanticTokenColors",
+            "targetPath": "metadata.vscodeSemanticTokenColors"
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Declaration preserved without enabling semantic highlighting",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/semanticHighlighting",
+            "targetPath": "metadata"
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Theme metadata/property has no supported KetPlus behavior",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/$schema",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Preserved as inert metadata only; semantic highlighting is not applied",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/semanticTokenColors",
+            "targetPath": "metadata.vscodeSemanticTokenColors"
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Theme metadata/property has no supported KetPlus behavior",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/$schema",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Theme metadata/property has no supported KetPlus behavior",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/$schema",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Declaration preserved without enabling semantic highlighting",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/semanticHighlighting",
+            "targetPath": "metadata"
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Theme metadata/property has no supported KetPlus behavior",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/$schema",
+            "targetPath": ""
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.background",
+            "targetPath": "editor.bg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.foreground",
+            "targetPath": "editor.fg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.selectionBackground",
+            "targetPath": "editor.selection"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorCursor.foreground",
+            "targetPath": "editor.caret"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.lineHighlightBackground",
+            "targetPath": "editor.lineHighlight"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorGutter.background",
+            "targetPath": "editor.gutterBg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorLineNumber.foreground",
+            "targetPath": "editor.gutterFg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/titleBar.activeBackground",
+            "targetPath": "ui.chrome.appBackground"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.background",
+            "targetPath": "ui.chrome.pageBackground"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/panel.background",
+            "targetPath": "ui.chrome.panelBackground"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/sideBarSectionHeader.background",
+            "targetPath": "ui.chrome.panelSubtle"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/foreground",
+            "targetPath": "ui.chrome.textMain"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/descriptionForeground",
+            "targetPath": "ui.chrome.textSecondary"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/disabledForeground",
+            "targetPath": "ui.chrome.textDisabled"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "First available fallback color used for nearest KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/panel.border",
+            "targetPath": "ui.chrome.border"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/focusBorder",
+            "targetPath": "ui.chrome.accent"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/errorForeground",
+            "targetPath": "ui.chrome.danger"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/sideBar.background",
+            "targetPath": "ui.sidebar.bg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/sideBar.foreground",
+            "targetPath": "ui.sidebar.fg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/sideBar.border",
+            "targetPath": "ui.sidebar.border"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/input.background",
+            "targetPath": "ui.input.bg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/input.foreground",
+            "targetPath": "ui.input.fg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/input.border",
+            "targetPath": "ui.input.border"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.hoverBackground",
+            "targetPath": "ui.list.hover"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.activeSelectionBackground",
+            "targetPath": "ui.list.selection"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.activeSelectionForeground",
+            "targetPath": "ui.list.selectionFg"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "First available fallback color used for nearest KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/foreground",
+            "targetPath": "ui.list.fg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.activeBackground",
+            "targetPath": "ui.tab.activeBg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.activeForeground",
+            "targetPath": "ui.tab.activeFg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.inactiveBackground",
+            "targetPath": "ui.tab.inactiveBg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.inactiveForeground",
+            "targetPath": "ui.tab.inactiveFg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/focusBorder",
+            "targetPath": "ui.focus.border"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/button.background",
+            "targetPath": "ui.button.bg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/button.foreground",
+            "targetPath": "ui.button.fg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/button.hoverBackground",
+            "targetPath": "ui.button.hover"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/terminal.background",
+            "targetPath": "terminal.bg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/terminal.foreground",
+            "targetPath": "terminal.fg"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/terminalCursor.foreground",
+            "targetPath": "terminal.cursor"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/terminal.selectionBackground",
+            "targetPath": "terminal.selection"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/diffEditor.insertedTextBackground",
+            "targetPath": "diff.added"
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Explicit workbench token mapping",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/diffEditor.removedTextBackground",
+            "targetPath": "diff.removed"
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/colors/actionBar.toggledBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBar.activeBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBar.activeBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBar.activeFocusBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBar.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBar.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBar.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBar.inactiveForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBarBadge.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBarBadge.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityBarTop.activeBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityErrorBadge.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityErrorBadge.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityWarningBadge.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/activityWarningBadge.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agents.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsBadge.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsBadge.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsChatInput.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsChatInput.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsChatInput.focusBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsChatInput.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsChatInput.placeholderForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsGradient.tintColor",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsNewSessionButton.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsNewSessionButton.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsNewSessionButton.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsNewSessionButton.hoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsPanel.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsPanel.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsPanel.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsUnreadBadge.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/agentsUnreadBadge.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/badge.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/badge.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/breadcrumb.activeSelectionForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/breadcrumb.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/breadcrumb.focusForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/breadcrumb.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/breadcrumbPicker.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/colors/browser.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/button.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/button.secondaryBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/button.secondaryBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/button.secondaryForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/button.secondaryHoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/charts.blue",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/charts.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/charts.green",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/charts.lines",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/charts.orange",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/charts.purple",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/charts.red",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/charts.yellow",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/chat.editedFileForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/chat.inputWorkingBorderColor1",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/chat.requestBubbleBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/chat.requestBubbleHoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/chat.slashCommandBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/chat.slashCommandForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/checkbox.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/checkbox.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/checkbox.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/commandCenter.activeBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/commandCenter.activeBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/commandCenter.activeForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/commandCenter.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/commandCenter.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/commandCenter.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/confetti.color1",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/confetti.color2",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/confetti.color3",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/confetti.color4",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/confetti.color5",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/confetti.color6",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/debugToolBar.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Higher-priority fallback supplied the target",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/diffEditor.insertedLineBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Higher-priority fallback supplied the target",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/diffEditor.removedLineBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/dropdown.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/dropdown.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/dropdown.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/dropdown.listBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.findMatchBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.findMatchBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.findMatchHighlightBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.findRangeHighlightBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.hoverHighlightBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.inactiveSelectionBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.placeholder.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.rangeHighlightBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.selectionHighlightBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.wordHighlightBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editor.wordHighlightStrongBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorBracketMatch.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorBracketMatch.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorCodeLens.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorCommentsWidget.rangeActiveBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorCommentsWidget.rangeBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/editorGroup.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorGroupHeader.connectedTabsBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Higher-priority fallback supplied the target",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorGroupHeader.tabsBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorGroupHeader.tabsBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorGutter.addedBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorGutter.deletedBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/editorGutter.modifiedBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorHoverWidget.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorHoverWidget.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorIndentGuide.activeBackground1",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorIndentGuide.background1",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorLineNumber.activeForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorLink.activeForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorOverviewRuler.addedForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorOverviewRuler.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorOverviewRuler.deletedForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorOverviewRuler.errorForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorOverviewRuler.findMatchForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorOverviewRuler.modifiedForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorOverviewRuler.warningForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorRuler.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorStickyScroll.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorStickyScroll.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorStickyScrollHover.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorSuggestWidget.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorSuggestWidget.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorSuggestWidget.focusOutline",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorSuggestWidget.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorSuggestWidget.highlightForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorSuggestWidget.selectedBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorWhitespace.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorWidget.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorWidget.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/editorWidget.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/extensionButton.prominentBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/extensionButton.prominentForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/extensionButton.prominentHoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/gitDecoration.addedResourceForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/gitDecoration.conflictingResourceForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/gitDecoration.deletedResourceForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/gitDecoration.ignoredResourceForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/gitDecoration.modifiedResourceForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/gitDecoration.stageDeletedResourceForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/gitDecoration.stageModifiedResourceForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/gitDecoration.untrackedResourceForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/icon.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inlineChat.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/input.placeholderForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputOption.activeBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputOption.activeBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputOption.activeForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputValidation.errorBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputValidation.errorBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputValidation.errorForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputValidation.infoBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputValidation.infoBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputValidation.infoForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputValidation.warningBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputValidation.warningBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/inputValidation.warningForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/keybindingLabel.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/colors/list.activeSelectionIconForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.dropBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.errorForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.focusBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.focusForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.focusOutline",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.highlightForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.hoverForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Higher-priority fallback supplied the target",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.inactiveSelectionBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Higher-priority fallback supplied the target",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.inactiveSelectionForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.invalidItemForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/list.warningForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/menu.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/menu.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/menu.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/menu.selectionBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/menu.selectionBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/menu.selectionForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/menu.separatorBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/menubar.selectionBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/menubar.selectionForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/minimapSlider.activeBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/minimapSlider.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/minimapSlider.hoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/modernActivityBar.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/modernActivityBarItem.activeBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/modernActivityBarItem.hoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notificationCenter.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notificationCenterHeader.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notificationCenterHeader.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notificationLink.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notificationToast.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notifications.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notifications.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notifications.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notificationsErrorIcon.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notificationsInfoIcon.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/notificationsWarningIcon.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/panelInput.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/panelSection.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/panelSectionHeader.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/panelTitle.activeBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/panelTitle.activeForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/panelTitle.inactiveForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekView.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewEditor.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewEditor.matchHighlightBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewResult.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewResult.fileForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewResult.lineForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewResult.matchHighlightBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewResult.selectionBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewResult.selectionForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewTitle.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewTitleDescription.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/peekViewTitleLabel.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/pickerGroup.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/pickerGroup.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/colors/ports.iconRunningProcessForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/progressBar.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/quickInput.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/quickInput.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/quickInputList.focusBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/quickInputList.focusForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/quickInputList.focusHighlightForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/quickInputList.focusIconForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/quickInputTitle.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/scrollbar.shadow",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/scrollbarSlider.activeBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/scrollbarSlider.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/scrollbarSlider.hoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/settings.dropdownBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/settings.dropdownBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/settings.headerForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/settings.modifiedItemIndicator",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/sideBarSectionHeader.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/sideBarSectionHeader.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/sideBarTitle.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBar.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBar.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBar.debuggingBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBar.debuggingForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBar.focusBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBar.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBar.inactiveBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBar.noFolderBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBar.noFolderForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBarItem.activeBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBarItem.errorHoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBarItem.focusBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBarItem.hoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/statusBarItem.hoverForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBarItem.prominentBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBarItem.prominentForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBarItem.prominentHoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBarItem.remoteBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/statusBarItem.remoteForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/statusBarItem.remoteHoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/surface.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/surface.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/surface.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.activeBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.activeBorderTop",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.hoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.hoverForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.lastPinnedBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/colors/tab.selectedBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/tab.selectedBorderTop",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/colors/tab.selectedForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.unfocusedActiveBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/tab.unfocusedActiveBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/tab.unfocusedActiveBorderTop",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.unfocusedActiveForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/tab.unfocusedHoverBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.unfocusedInactiveBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/tab.unfocusedInactiveForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/terminal.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/colors/terminal.inactiveSelectionBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/terminal.tab.activeBorder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/terminalCursor.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/textBlockQuote.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/textBlockQuote.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/textCodeBlock.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/textLink.activeForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/textLink.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/textPreformat.background",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/textPreformat.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/textSeparator.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/titleBar.activeForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/titleBar.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/titleBar.inactiveBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/titleBar.inactiveForeground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/toolbar.activeBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/welcomePage.progress.foreground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/dark_modern.json/colors/welcomePage.tileBackground",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/colors/widget.border",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/0/scope/meta.embedded",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/0/scope/source.groovy.embedded",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/0/scope/string meta.image.inline.markdown",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/0/scope/variable.legacy.builtin.python",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/1/scope/emphasis",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/2/scope/strong",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/3/scope/header",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/5/scope/constant.language",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/6/scope/variable.other.enummember",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/6/scope/keyword.operator.plus.exponent",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/6/scope/keyword.operator.minus.exponent",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/7/scope/constant.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/8/scope/entity.name.tag",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/9/scope/entity.name.tag.css",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/9/scope/entity.name.tag.less",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/11/scope/entity.other.attribute-name.class.css",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/11/scope/source.css entity.other.attribute-name.class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/11/scope/entity.other.attribute-name.id.css",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/11/scope/entity.other.attribute-name.parent-selector.css",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/11/scope/entity.other.attribute-name.parent.less",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/11/scope/source.css entity.other.attribute-name.pseudo-class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/11/scope/entity.other.attribute-name.pseudo-element.css",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/11/scope/source.css.less entity.other.attribute-name.id",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/11/scope/entity.other.attribute-name.scss",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/12/scope/invalid",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/13/scope/markup.underline",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/14/scope/markup.bold",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/15/scope/markup.heading",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/16/scope/markup.italic",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/17/scope/markup.strikethrough",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/18/scope/markup.inserted",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/19/scope/markup.deleted",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/20/scope/markup.changed",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/21/scope/punctuation.definition.quote.begin.markdown",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/22/scope/punctuation.definition.list.begin.markdown",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/23/scope/markup.inline.raw",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/24/scope/punctuation.definition.tag",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/25/scope/meta.preprocessor",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/25/scope/entity.name.function.preprocessor",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/26/scope/meta.preprocessor.string",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/27/scope/meta.preprocessor.numeric",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/28/scope/meta.structure.dictionary.key.python",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/29/scope/meta.diff.header",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/32/scope/storage.modifier",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/32/scope/keyword.operator.noexcept",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/33/scope/meta.embedded.assembly",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/34/scope/string.tag",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/35/scope/string.value",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/36/scope/string.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/37/scope/punctuation.definition.template-expression.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/37/scope/punctuation.definition.template-expression.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/37/scope/punctuation.section.embedded",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/38/scope/meta.template.expression",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/39/scope/support.type.vendored.property-name",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/39/scope/support.type.property-name",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/39/scope/source.css variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/39/scope/source.coffee.embedded",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.new",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.expression",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.cast",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.sizeof",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.alignof",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.typeid",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.alignas",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.instanceof",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.logical.python",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/43/scope/keyword.operator.wordlike",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/44/scope/keyword.other.unit",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/45/scope/punctuation.section.embedded.begin.php",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/45/scope/punctuation.section.embedded.end.php",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/46/scope/support.function.git-rebase",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/47/scope/constant.sha.git-rebase",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/48/scope/storage.modifier.import.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/48/scope/variable.language.wildcard.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/48/scope/storage.modifier.package.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/49/scope/variable.language",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/0/scope/support.function",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/0/scope/support.constant.handlebars",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/0/scope/source.powershell variable.other.member",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/0/scope/entity.name.operator.custom-literal",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/support.class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/support.type",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/entity.name.namespace",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/entity.other.attribute",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/entity.name.scope-resolution",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/entity.name.class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.numeric.go",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.byte.go",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.boolean.go",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.string.go",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.uintptr.go",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.error.go",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.rune.go",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.cs",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.generic.cs",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.modifier.cs",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.variable.cs",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.annotation.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.generic.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.object.array.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.primitive.array.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.primitive.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.token.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.annotation.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.parameters.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.generic.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.object.array.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.primitive.array.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1/scope/storage.type.primitive.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/2/scope/meta.type.cast.expr",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/2/scope/meta.type.new.expr",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/2/scope/support.constant.math",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/2/scope/support.constant.dom",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/2/scope/support.constant.json",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/2/scope/entity.other.inherited-class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/2/scope/punctuation.separator.namespace.ruby",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/3/scope/source.cpp keyword.operator.new",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/3/scope/keyword.operator.delete",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/3/scope/keyword.other.using",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/3/scope/keyword.other.directive.using",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/3/scope/keyword.other.operator",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/3/scope/entity.name.operator",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/4/scope/meta.definition.variable.name",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/4/scope/support.variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/4/scope/entity.name.variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/4/scope/constant.other.placeholder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/5/scope/variable.other.enummember",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/6/scope/meta.object-literal.key",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/7/scope/support.constant.property-value",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/7/scope/support.constant.font-name",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/7/scope/support.constant.media-type",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/7/scope/support.constant.media",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/7/scope/constant.other.color.rgb-value",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/7/scope/constant.other.rgb-value",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/7/scope/support.constant.color",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/8/scope/punctuation.definition.group.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/8/scope/punctuation.definition.group.assertion.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/8/scope/punctuation.definition.character-class.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/8/scope/punctuation.character.set.begin.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/8/scope/punctuation.character.set.end.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/8/scope/keyword.operator.negation.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/8/scope/support.other.parenthesis.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/9/scope/constant.character.character-class.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/9/scope/constant.other.character-class.set.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/9/scope/constant.other.character-class.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/9/scope/constant.character.set.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/10/scope/keyword.operator.or.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/10/scope/keyword.control.anchor.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/11/scope/keyword.operator.quantifier.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/12/scope/constant.character",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/12/scope/constant.other.option",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/13/scope/constant.character.escape",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/14/scope/entity.name.label",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/0/scope/punctuation.definition.comment",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/0/scope/string.comment",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/1/scope/constant.other.placeholder",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/1/scope/constant.character",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/2/scope/entity.name.constant",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/2/scope/variable.other.enummember",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/2/scope/variable.language",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/3/scope/meta.export.default",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/3/scope/meta.definition.variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/4/scope/variable.parameter.function",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/4/scope/meta.jsx.children",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/4/scope/meta.block",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/4/scope/meta.tag.attributes",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/4/scope/entity.name.constant",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/4/scope/meta.object.member",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/4/scope/meta.embedded.expression",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/6/scope/entity.name.tag",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/6/scope/support.class.component",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/9/scope/storage.modifier.package",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/9/scope/storage.modifier.import",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/9/scope/storage.type.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/10/scope/string punctuation.section.embedded source",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/11/scope/support",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/12/scope/meta.property-name",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/15/scope/invalid.broken",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/16/scope/invalid.deprecated",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/17/scope/invalid.illegal",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/18/scope/invalid.unimplemented",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/19/scope/carriage-return",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/20/scope/message.error",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/21/scope/string variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/22/scope/source.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/22/scope/string.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/23/scope/string.regexp.character-class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/23/scope/string.regexp constant.character.escape",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/23/scope/string.regexp source.ruby.embedded",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/23/scope/string.regexp string.regexp.arbitrary-repitition",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/24/scope/string.regexp constant.character.escape",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/25/scope/support.constant",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/26/scope/support.variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/27/scope/support.type.property-name.json",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/28/scope/meta.module-reference",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/29/scope/punctuation.definition.list.begin.markdown",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/30/scope/markup.heading",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/30/scope/markup.heading entity.name",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/31/scope/markup.quote",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/32/scope/markup.italic",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/33/scope/markup.bold",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/34/scope/markup.underline",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/35/scope/markup.strikethrough",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/36/scope/markup.inline.raw",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/37/scope/markup.deleted",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/37/scope/meta.diff.header.from-file",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/37/scope/punctuation.definition.deleted",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/38/scope/punctuation.section.embedded",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/39/scope/markup.inserted",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/39/scope/meta.diff.header.to-file",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/39/scope/punctuation.definition.inserted",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/40/scope/markup.changed",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/40/scope/punctuation.definition.changed",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/41/scope/markup.ignored",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/41/scope/markup.untracked",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/42/scope/meta.diff.range",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/43/scope/meta.diff.header",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/44/scope/meta.separator",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/45/scope/meta.output",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/46/scope/brackethighlighter.tag",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/46/scope/brackethighlighter.curly",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/46/scope/brackethighlighter.round",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/46/scope/brackethighlighter.square",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/46/scope/brackethighlighter.angle",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/46/scope/brackethighlighter.quote",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/47/scope/brackethighlighter.unmatched",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/48/scope/constant.other.reference.link",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/48/scope/string.other.link",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/49/scope/token.info-token",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/50/scope/token.warn-token",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/51/scope/token.error-token",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/52/scope/token.debug-token",
+            "targetPath": ""
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for keyword.control.flow.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/3",
+            "targetPath": "syntax.keyword"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for storage.type.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/8",
+            "targetPath": "syntax.declaration"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for string.quoted.double.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/10",
+            "targetPath": "syntax.string"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for constant.numeric.decimal.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/6",
+            "targetPath": "syntax.number"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for entity.name.type.class.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/dark_plus.json/tokenColors/1",
+            "targetPath": "syntax.type"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for comment.line.double-slash.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/0",
+            "targetPath": "syntax.comment"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for entity.other.attribute-name.tsx; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/10",
+            "targetPath": "syntax.attribute"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for entity.name.function.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/5",
+            "targetPath": "syntax.function"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for variable.other.readwrite.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/14",
+            "targetPath": "syntax.variable"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for variable.other.property.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/14",
+            "targetPath": "syntax.property"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for variable.other.constant.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json/tokenColors/2",
+            "targetPath": "syntax.constant"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for keyword.operator.arithmetic.ts; later rules win ties",
+            "sourcePath": "extensions/theme-defaults/themes/dark_vs.json/tokenColors/42",
+            "targetPath": "syntax.operator"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Each shared role takes the most specific rule for one representative TextMate scope; no scope stack or grammar is evaluated",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json",
+            "targetPath": "syntax"
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Extension JavaScript, grammars, semantic token providers and UI contributions are never executed",
+            "sourcePath": "extensions/theme-defaults/themes/2026-dark.json",
+            "targetPath": ""
+        }
+    ]
+}

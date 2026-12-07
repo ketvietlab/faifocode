@@ -1,6 +1,6 @@
 #include "AgentWorkspaceViewTest.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentMessageModel.h"
@@ -136,7 +136,7 @@ void AgentWorkspaceViewTest::activityGroupRolesUpdateIncrementally() {
     QCOMPARE(model.count(), 2);
     QCOMPARE(model.renderedCount(), 3);
     QCOMPARE(roles(&model, 1).value("groupRole").toString(), QStringLiteral("leader"));
-    QCOMPARE(roles(&model, 1).value("groupSummary").toString(), QStringLiteral("Explored 2 files"));
+    QCOMPARE(roles(&model, 1).value("groupSummary").toString(), QStringLiteral("Read 2 files"));
     QCOMPARE(rendered(&model, 2).value("groupRole").toString(), QStringLiteral("member"));
 
     QSignalSpy resets(&model, &QAbstractItemModel::modelReset);
@@ -437,11 +437,11 @@ void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows_data() {
 }
 
 // T-88: the dots of "Working…" start where the transcript's rows start: the group summary
-// above it ("Explored 3 files · Running") and the composer's box below it.
+// above it ("Read 3 files · Running") and the composer's box below it.
 void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows() {
     QFETCH(qreal, zoom);
     QFETCH(int, width);
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const qreal previousZoom = appearance.zoom();
     appearance.setZoom(zoom);
     const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });
@@ -474,19 +474,20 @@ void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows() {
     const qreal composerX = composer->mapToScene(QPointF{}).x();
     // The rows themselves stay where they were: the reading column plus its inset.
     const qreal pane = transcript->width();
-    const qreal inset = ket::Appearance::scale(20, zoom);
+    const qreal inset = faifo::Appearance::scale(20, zoom);
     const qreal column = qMin<qreal>(
-        pane, ket::Appearance::scale(ketplus::AgentWorkspaceView::defaultConversationWidth, zoom) +
-                  2 * inset);
+        pane,
+        faifo::Appearance::scale(ketplus::AgentWorkspaceView::defaultConversationWidth, zoom) +
+            2 * inset);
     QCOMPARE(summaryX - transcript->mapToScene(QPointF{}).x(), (pane - column) / 2 + inset);
     // The composer's box keeps its own ring outside the column.
     QVERIFY(composerX >= summaryX);
     // Opt-in capture for the pull request, dark and at the default zoom.
     const QString capture = qEnvironmentVariable("KETPLUS_RUN_STATUS_CAPTURE");
     if (!capture.isEmpty() && zoom == 1.0 && width == 900) {
-        auto& mode = ket::Appearance::instance();
+        auto& mode = faifo::Appearance::instance();
         const auto previousMode = mode.mode();
-        mode.setMode(ket::Appearance::Mode::Dark);
+        mode.setMode(faifo::Appearance::Mode::Dark);
         const auto restoreMode = qScopeGuard([&] { mode.setMode(previousMode); });
         view.applyTheme(ketplus::currentThemePalette());
         QTest::qWait(200);
@@ -513,7 +514,7 @@ void AgentWorkspaceViewTest::expandedGroupHangsUnderRail() {
     // Collapsed: one summary line whose chevron follows the text, and no rail.
     QQuickItem* summary = nullptr;
     QTRY_VERIFY((summary = findVisualItem(root, "transcriptGroupSummary")) != nullptr);
-    QCOMPARE(summary->property("text").toString(), QStringLiteral("Explored 3 files"));
+    QCOMPARE(summary->property("text").toString(), QStringLiteral("Read 3 files"));
     auto* chevron = findVisualItem(root, "transcriptGroupChevron");
     QVERIFY(chevron);
     QVERIFY(chevron->x() > summary->x() + summary->width() - 0.5);
@@ -661,6 +662,44 @@ void AgentWorkspaceViewTest::streamingCodeWaitsForCopyChromeBehindASteer() {
     view.updateMessage(1, answer);
     view.setSessionState(QStringLiteral("Ready"), QString(), false);
     QTRY_VERIFY(childNamed(delegateAt(transcript, 1), "copyCodeBlockButton"));
+}
+
+void AgentWorkspaceViewTest::backgroundTaskWakesSeparateAnswers() {
+    ketplus::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.resize(900, 640);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    QVERIFY(root);
+    auto* transcript = root->findChild<QQuickItem*>("agentTranscript");
+    QVERIFY(transcript);
+
+    const auto wake = [](const QString& task) {
+        return ketplus::agent_message::backgroundTaskWakeNotice(
+            {{"kind", "background_task_completion"},
+             {"background_task_id", task},
+             {"text", "Background task " + task + ": completed"}},
+            task);
+    };
+    view.resetMessages({textRow("u", "user", "Run two jobs"),
+                        textRow("a", "assistant", "Both jobs started."), wake("job-1"),
+                        textRow("a1", "assistant", "The first job finished."), wake("job-2"),
+                        textRow("a2", "assistant", "The second job finished."),
+                        textRow("a3", "assistant", "Both results are ready.")},
+                       "workspace:task-wake-answers");
+    const auto copyButton = [&](int index) {
+        return childNamed(delegateAt(transcript, index), "copyMessageButton");
+    };
+    QTRY_COMPARE(transcript->opacity(), 1.0);
+    QTRY_VERIFY(copyButton(3));
+    QTRY_VERIFY(copyButton(6));
+    QVERIFY(!copyButton(5));
+    QVERIFY(clickButton(copyButton(3)));
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("The first job finished."));
+    QVERIFY(clickButton(copyButton(6)));
+    QCOMPARE(QGuiApplication::clipboard()->text(),
+             QStringLiteral("The second job finished.\n\nBoth results are ready."));
 }
 
 // A steer joins the running turn, so the text above it is not the turn's answer; and an
@@ -1210,7 +1249,7 @@ void AgentWorkspaceViewTest::messagesExposeAccessibleSemantics() {
     QCOMPARE(accessible(0, "role").toInt(), int(QAccessible::ListItem));
     QCOMPARE(accessible(0, "name").toString(), QStringLiteral("You: Please fix the build"));
     QCOMPARE(accessible(1, "name").toString(), QStringLiteral("Codex: Fixed it."));
-    QCOMPARE(accessible(2, "name").toString(), QStringLiteral("Explored 2 files (1 failed)"));
+    QCOMPARE(accessible(2, "name").toString(), QStringLiteral("Read 2 files (1 failed)"));
     QCOMPARE(accessible(2, "description").toString(),
              QStringLiteral("collapsed, completed, 1 failed"));
     QCOMPARE(accessible(-1, "role").toInt(), int(QAccessible::List));
@@ -1752,9 +1791,9 @@ void AgentWorkspaceViewTest::runningGroupHeadingFollowsItsLatestStep() {
     const auto grab = [&](const QString& state) {
         if (capture.isEmpty())
             return;
-        auto& mode = ket::Appearance::instance();
+        auto& mode = faifo::Appearance::instance();
         const auto previous = mode.mode();
-        mode.setMode(ket::Appearance::Mode::Dark);
+        mode.setMode(faifo::Appearance::Mode::Dark);
         view.applyTheme(ketplus::currentThemePalette());
         QTest::qWait(200);
         QVERIFY(view.quickView()->grabWindow().save(capture + "-" + state + ".png"));
@@ -1784,7 +1823,7 @@ void AgentWorkspaceViewTest::runningGroupHeadingFollowsItsLatestStep() {
     // The agent writes: the group has ended, and the heading counts all of it.
     view.appendMessage(textRow("a", "assistant", "The tree is clean."));
     QTRY_COMPARE(heading->property("text").toString(),
-                 QStringLiteral("Ran 3 commands, explored 2 files"));
+                 QStringLiteral("Ran 3 commands, read 2 files"));
     grab("ended");
 }
 

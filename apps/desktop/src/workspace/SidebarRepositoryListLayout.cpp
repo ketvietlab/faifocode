@@ -2,8 +2,8 @@
 // conversations of no team start at their repository's name, a team's members at the team's name
 // with their marks under the team's mark,
 // and every conversation is one line of the kit's height that fits the sidebar.
-#include "KetAppearance.h"
-#include "KetSidebarTree.h"
+#include "FaifoAppearance.h"
+#include "FaifoSidebarTree.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <cmath>
@@ -32,12 +32,12 @@ QStringList SidebarRepositoryList::layoutProblems() const {
     for (QWidget* group : groups_) {
         if (!group->isVisible())
             continue;
-        auto* header = group->findChild<ket::SidebarRepositoryHeader*>(
+        auto* header = group->findChild<faifo::SidebarRepositoryHeader*>(
             QStringLiteral("productRepositoryGroupButton"), Qt::FindDirectChildrenOnly);
         if (header == nullptr)
             continue;
         const int heading = leftIn(this, header, header->nameRect());
-        for (auto* section : group->findChildren<ket::SidebarSectionLabel*>()) {
+        for (auto* section : group->findChildren<faifo::SidebarSectionLabel*>()) {
             if (!section->isVisible())
                 continue;
             const int edge = leftIn(this, section, section->textRect());
@@ -47,13 +47,13 @@ QStringList SidebarRepositoryList::layoutProblems() const {
                       .arg(edge)
                       .arg(heading));
         }
-        for (auto* branch : group->findChildren<ket::SidebarTeamBranch*>()) {
+        for (auto* branch : group->findChildren<faifo::SidebarTeamBranch*>()) {
             if (!branch->isVisible())
                 continue;
             // A team heads its members: their titles start at its name.
             const int name = leftIn(this, branch, branch->nameRect());
             const int mark = leftIn(this, branch, branch->markRect());
-            for (auto* member : branch->parentWidget()->findChildren<ket::SidebarRow*>()) {
+            for (auto* member : branch->parentWidget()->findChildren<faifo::SidebarRow*>()) {
                 if (!member->isVisible())
                     continue;
                 const int title = leftIn(this, member, member->titleRect());
@@ -70,7 +70,7 @@ QStringList SidebarRepositoryList::layoutProblems() const {
                           .arg(mark));
             }
         }
-        for (auto* row : group->findChildren<ket::SidebarRow*>()) {
+        for (auto* row : group->findChildren<faifo::SidebarRow*>()) {
             if (!row->isVisible())
                 continue;
             ++rows;
@@ -83,8 +83,8 @@ QStringList SidebarRepositoryList::layoutProblems() const {
                           .arg(heading));
             }
             // The recipe is in design pixels; the row scales it by the zoom.
-            const int height = qRound(
-                ket::Appearance::scale(row->recipe().height, ket::Appearance::instance().zoom()));
+            const int height = qRound(faifo::Appearance::scale(
+                row->recipe().height, faifo::Appearance::instance().zoom()));
             check(row->height() == height, QStringLiteral("%1: %2 px high, one line is %3")
                                                .arg(where(row))
                                                .arg(row->height())

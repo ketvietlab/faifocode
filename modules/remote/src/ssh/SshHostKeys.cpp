@@ -166,11 +166,11 @@ bool recordHostKey(const QString& file, const HostKey& key, QString* error) {
     if (!QDir().mkpath(info.absolutePath()) ||
         !QFile::setPermissions(info.absolutePath(),
                                QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
-        return fail("Unable to create the KetPlus known_hosts directory.");
+        return fail("Unable to create the FaifoCode known_hosts directory.");
     QByteArray contents;
     if (QFile existing(file); existing.exists()) {
         if (!existing.open(QIODevice::ReadOnly))
-            return fail("Unable to read the KetPlus known_hosts file.");
+            return fail("Unable to read the FaifoCode known_hosts file.");
         contents = existing.readAll();
         if (!contents.isEmpty() && !contents.endsWith('\n'))
             contents.append('\n');
@@ -181,7 +181,7 @@ bool recordHostKey(const QString& file, const HostKey& key, QString* error) {
     if (!out.open(QIODevice::WriteOnly) ||
         !out.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
         out.write(contents) != contents.size() || !out.commit())
-        return fail("Unable to write the KetPlus known_hosts file.");
+        return fail("Unable to write the FaifoCode known_hosts file.");
     return true;
 }
 

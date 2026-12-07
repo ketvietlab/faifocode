@@ -8,9 +8,9 @@
 #include <QTabBar>
 #include <QTabWidget>
 
-#include "KetTokens.h"
+#include "FaifoTokens.h"
 
-#include "KetProfile.h"
+#include "FaifoProfile.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QCoreApplication>
@@ -144,6 +144,8 @@ class PtyProcessTest final : public QObject {
     void selectsAndCopiesTextWithMouse();
     void findsTextInTerminalBuffer();
     void boundsCoreScrollback();
+    void shrinkKeepsCursorOnAWrappedLineThatNoLongerFits_data();
+    void shrinkKeepsCursorOnAWrappedLineThatNoLongerFits();
     void emitsMouseProtocolFromCore();
 };
 
@@ -335,7 +337,7 @@ void PtyProcessTest::drawsAnsiColoursFromKetTokens() {
             session.feedOutput(output);
         }
         QCOMPARE(session.lineText(0), QStringLiteral("XXXXXXXXXXXXXXXX"));
-        const ket::Theme kit = theme.palette().dark ? ket::Theme::Dark : ket::Theme::Light;
+        const faifo::Theme kit = theme.palette().dark ? faifo::Theme::Dark : faifo::Theme::Light;
         const qreal background = luminance(QColor(theme.palette().panelSubtle));
         for (int index = 0; index < 16; ++index) {
             VTermColor colour = session.cellAt(0, index).fg;
@@ -343,7 +345,7 @@ void PtyProcessTest::drawsAnsiColoursFromKetTokens() {
             session.convertColorToRgb(colour);
             const QColor drawn(colour.rgb.red, colour.rgb.green, colour.rgb.blue);
             const QString name = QStringLiteral("terminal-ansi-%1").arg(index);
-            QCOMPARE(drawn, ket::Tokens::color(name, kit));
+            QCOMPARE(drawn, faifo::Tokens::color(name, kit));
             if (index == (theme.palette().dark ? 0 : 15)) {
                 continue;
             }
@@ -361,7 +363,7 @@ void PtyProcessTest::usesProfileFixedFont() {
     TerminalView terminal(session);
     terminal.ensurePolished();
     QCOMPARE(QFontInfo(terminal.font()).family(),
-             QFontInfo(QFont(ket::Profile::current().monoFamily())).family());
+             QFontInfo(QFont(faifo::Profile::current().monoFamily())).family());
 }
 
 void PtyProcessTest::appliesTerminalTypography() {
@@ -688,6 +690,41 @@ void PtyProcessTest::boundsCoreScrollback() {
     session.feedOutput(output);
 
     QCOMPARE(session.historyLineCount(), 5000);
+}
+
+void PtyProcessTest::shrinkKeepsCursorOnAWrappedLineThatNoLongerFits_data() {
+    QTest::addColumn<int>("rows");
+    QTest::addColumn<int>("columns");
+    QTest::addColumn<QByteArray>("line");
+    QTest::addColumn<int>("nextRows");
+    QTest::addColumn<int>("nextColumns");
+    // A prompt drawn into a two-row view that is then narrowed, as a tab created hidden is.
+    QTest::newRow("narrower") << 2 << 10 << QByteArray("ABCDEFGHIJKLMNO") << 2 << 7;
+    // A long command line in a panel dragged down to its minimum height.
+    QTest::newRow("shorter") << 3 << 10 << QByteArray("ABCDEFGHIJKLMNOPQRSTUVWXY") << 2 << 10;
+}
+
+void PtyProcessTest::shrinkKeepsCursorOnAWrappedLineThatNoLongerFits() {
+    QFETCH(int, rows);
+    QFETCH(int, columns);
+    QFETCH(QByteArray, line);
+    QFETCH(int, nextRows);
+    QFETCH(int, nextColumns);
+    TerminalSession session;
+    session.resizeTerminal(rows, columns);
+    // The line wraps, and the cursor ends on its last row.
+    session.feedOutput(line);
+    QCOMPARE(session.cursorPosition().row, rows - 1);
+
+    // Reflowed, the line no longer fits on screen. libvterm used to abort the process here.
+    session.resizeTerminal(nextRows, nextColumns);
+
+    const VTermPos cursor = session.cursorPosition();
+    QVERIFY(cursor.row >= 0 && cursor.row < nextRows);
+    QVERIFY(cursor.col >= 0 && cursor.col < nextColumns);
+    session.feedOutput(QByteArray("\r\nnext"));
+    session.resizeTerminal(rows, columns);
+    QCOMPARE(session.rows(), rows);
 }
 
 void PtyProcessTest::emitsMouseProtocolFromCore() {

@@ -1,0 +1,5 @@
+{
+                // comments and trailing commas, as tsconfig allows
+                "extends": "./tsconfig.base.json",
+                "compilerOptions": { "baseUrl": ".", },
+            }

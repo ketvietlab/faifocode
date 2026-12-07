@@ -177,6 +177,22 @@ for line in sys.stdin:
             'threadId': thread_id, 'turn': {'id': turn_id}}})
         if text == 'hang':
             continue
+        if text == 'big-context':
+            emit({'method': 'thread/tokenUsage/updated', 'params': {
+                'threadId': thread_id, 'turnId': turn_id,
+                'tokenUsage': {'last': {'totalTokens': 250000},
+                               'modelContextWindow': 1000000}}})
+            threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
+            continue
+        if text == 'outside-file-evidence':
+            paths = json.loads(os.environ.get('KETPLUS_FAKE_CODEX_FILE_READS', '[]'))
+            for index, path in enumerate(paths):
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': turn_id, 'item': {'id': 'read-' + str(index) + '-' + turn_id,
+                    'type': 'dynamicToolCall', 'tool': 'Read', 'status': 'completed',
+                    'arguments': {'file_path': path}}}})
+            finish(thread_id, turn_id)
+            continue
         if text == 'oversized':
             # Messages over the daemon's 16 MiB line limit, ids after the large payload as
             # Codex serializes them; the process keeps serving other threads afterwards.
@@ -255,14 +271,14 @@ for line in sys.stdin:
                              '_meta': {'codex_approval_kind': 'mcp_tool_call'},
                              'requestedSchema': {'type': 'object', 'properties': {}}}})
         elif text in ('browser-tool', 'docs-tool'):
-            # One MCP tool call on KetPlus' browser server or on another server.
+            # One MCP tool call on FaifoCode' browser server or on another server.
             server = 'ketplus_browser' if text == 'browser-tool' else 'docs'
             for phase, status in (('item/started', 'inProgress'), ('item/completed', 'completed')):
                 emit({'method': phase, 'params': {'threadId': thread_id, 'item': {
                     'id': 'tool-' + turn_id, 'type': 'mcpToolCall', 'server': server,
                     'tool': 'browser_pages', 'arguments': {}, 'status': status}}})
             finish(thread_id, turn_id)
-        elif 'KetPlus records the reviewed branch' in text:
+        elif 'FaifoCode records the reviewed branch' in text:
             # ketplus#295: a review with Full access. A test may leave a shell command in
             # `<log>.review` that the review runs in its worktree (a commit, a dirty file...),
             # and the reply in `<log>.reply`.
@@ -298,6 +314,23 @@ for line in sys.stdin:
                              }]}})
         else:
             threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
+    elif method == 'thread/compact/start':
+        # ADR 0139: the compaction runs as a turn of its own.
+        turns += 1
+        thread_id = message['params']['threadId']
+        turn_id = 'turn-' + str(turns)
+        log('compact:' + thread_id)
+        emit({'id': message_id, 'result': {}})
+        emit({'method': 'turn/started', 'params': {
+            'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
+        emit({'method': 'item/completed', 'params': {
+            'threadId': thread_id, 'turnId': turn_id,
+            'item': {'id': 'compact-' + turn_id, 'type': 'contextCompaction'}}})
+        emit({'method': 'thread/tokenUsage/updated', 'params': {
+            'threadId': thread_id, 'turnId': turn_id,
+            'tokenUsage': {'last': {'totalTokens': 20000}, 'modelContextWindow': 1000000}}})
+        emit({'method': 'turn/completed', 'params': {
+            'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'completed'}}})
     elif method == 'mcpServer/tool/call':
         log('toolcall:' + json.dumps(message['params'], sort_keys=True))
         emit({'id': message_id, 'result': {'content': []}})

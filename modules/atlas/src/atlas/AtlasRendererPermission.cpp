@@ -1,7 +1,7 @@
 #include "atlas/AtlasRendererPermission.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 
 #include <QDir>
 #include <QFile>
@@ -151,8 +151,9 @@ AtlasRendererPermission AtlasRendererPermission::read(const AtlasDescriptor& atl
     return result;
 }
 
-ket::Dialog* rendererPermissionDialog(QWidget* anchor, const AtlasRendererPermission& permission) {
-    auto* dialog = new ket::Dialog(QObject::tr("Run Atlas renderer?"), anchor);
+faifo::Dialog* rendererPermissionDialog(QWidget* anchor,
+                                        const AtlasRendererPermission& permission) {
+    auto* dialog = new faifo::Dialog(QObject::tr("Run Atlas renderer?"), anchor);
     dialog->setObjectName(QStringLiteral("atlasRendererPermission"));
     dialog->setCardWidth(640);
     auto* body = new QWidget(dialog);
@@ -182,12 +183,12 @@ ket::Dialog* rendererPermissionDialog(QWidget* anchor, const AtlasRendererPermis
     scroll->setWidget(text);
     layout->addWidget(scroll);
     dialog->setBody(body);
-    auto* view = dialog->addButton(QObject::tr("View static"), ket::ButtonVariant::Secondary);
+    auto* view = dialog->addButton(QObject::tr("View static"), faifo::ButtonVariant::Secondary);
     view->setObjectName(QStringLiteral("atlasRendererStatic"));
-    QObject::connect(view, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* run = dialog->addButton(QObject::tr("Run once"), ket::ButtonVariant::Primary);
+    QObject::connect(view, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* run = dialog->addButton(QObject::tr("Run once"), faifo::ButtonVariant::Primary);
     run->setObjectName(QStringLiteral("atlasRendererRun"));
-    QObject::connect(run, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
+    QObject::connect(run, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
     for (const auto key : {Qt::Key_Return, Qt::Key_Enter}) {
         auto* enter = new QShortcut(QKeySequence(key), dialog);
         enter->setContext(Qt::WidgetWithChildrenShortcut);

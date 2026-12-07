@@ -12,7 +12,7 @@
 
 namespace ketplus::computer_tools {
 
-// ADR 0030. The KetPlus Computer agent app enforces access; this module decides whether a
+// ADR 0030. The FaifoComputer agent app enforces access; this module decides whether a
 // conversation gets the stdio front at all and mints the token the agent checks.
 inline constexpr auto serverName = "ketplus_computer";
 inline constexpr auto agentAppName = "KetPlus Computer.app";
@@ -43,9 +43,9 @@ struct Launch final {
     QHash<QString, QString> env;
 };
 
-// <KetPlus data>/computer-tools.json, or KETPLUS_COMPUTER_TOOLS_CONFIG.
+// <FaifoCode data>/computer-tools.json, or KETPLUS_COMPUTER_TOOLS_CONFIG.
 [[nodiscard]] QString settingsFilePath();
-// <KetPlus data>/computer (0700), or KETPLUS_COMPUTER_DIR. Shared with the agent app.
+// <FaifoCode data>/computer (0700), or KETPLUS_COMPUTER_DIR. Shared with the agent app.
 [[nodiscard]] QString agentDirectory();
 // Missing or unreadable files yield the defaults (disabled).
 [[nodiscard]] Settings loadSettings(const QString& path = settingsFilePath());

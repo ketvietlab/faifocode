@@ -208,6 +208,8 @@ int taskNumber(const QString& taskId) {
     return match.hasMatch() ? match.captured(1).toInt() : 0;
 }
 
+QString leaderBranch(const qint64 teamId) { return QStringLiteral("team/%1/leader").arg(teamId); }
+
 QString plannedBranch(const qint64 teamId, const Task& task) {
     if (task.branchSlug.isEmpty())
         return QStringLiteral("team/%1/%2").arg(teamId).arg(task.id.toLower());

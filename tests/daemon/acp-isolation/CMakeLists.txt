@@ -43,7 +43,7 @@ if(WIN32)
     endif()
 endif()
 
-# Area label inside the KetPlus build (cmake/TestLabels.cmake); a standalone build has none.
+# Area label inside the FaifoCode build (cmake/TestLabels.cmake); a standalone build has none.
 if(COMMAND ketplus_label_tests)
     ketplus_label_tests(daemon)
 endif()

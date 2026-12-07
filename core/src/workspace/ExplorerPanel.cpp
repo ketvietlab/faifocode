@@ -1,10 +1,10 @@
 #include "workspace/ExplorerPanel.h"
 
-#include "KetButton.h"
-#include "KetChrome.h"
-#include "KetEmptyState.h"
-#include "KetFileRow.h"
-#include "KetIcons.h"
+#include "FaifoButton.h"
+#include "FaifoChrome.h"
+#include "FaifoEmptyState.h"
+#include "FaifoFileRow.h"
+#include "FaifoIcons.h"
 #include "ui/MessageDialog.h"
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
@@ -46,9 +46,9 @@ QDir::Filters explorerFilters(const bool showHiddenFiles) {
 } // namespace
 
 ExplorerPanel::ExplorerPanel(QWidget* parent)
-    : QWidget(parent), model_(new QFileSystemModel(this)), tree_(new QTreeView(this)),
+    : QWidget(parent), model_(createModel()), tree_(new QTreeView(this)),
       pages_(new QStackedWidget(this)), emptyPage_(new QWidget(this)),
-      rootRow_(new ket::FileRow({}, ket::FileRow::Kind::Folder, 0, this)) {
+      rootRow_(new faifo::FileRow({}, faifo::FileRow::Kind::Folder, 0, this)) {
     setProperty("kvRole", QStringLiteral("explorer"));
     setAttribute(Qt::WA_StyledBackground, true);
     setMinimumWidth(190);
@@ -78,24 +78,33 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
     tree_->setSelectionMode(QAbstractItemView::SingleSelection);
     tree_->setEditTriggers(QAbstractItemView::EditKeyPressed);
     tree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    // Dragging an entry onto a folder moves it there; holding Option (Ctrl elsewhere) copies.
+    // Files dropped from Finder are copied in.
+    tree_->setDragDropMode(QAbstractItemView::DragDrop);
+    tree_->setDefaultDropAction(Qt::MoveAction);
+    tree_->setDropIndicatorShown(true);
+    tree_->installEventFilter(this);
     for (int column = 1; column < model_->columnCount(); ++column) {
         tree_->hideColumn(column);
     }
 
     // As the mock's EXPLORER pane: refresh in the header; New File, New Folder and Collapse
     // Folders are in the context menu, and the activity bar hides the pane.
-    auto* header = new ket::PaneHeader(tr("EXPLORER"), {}, this);
-    auto* refreshButton = new ket::IconButton(
-        ket::Icons::icon(ket::Icons::codeForLucide(u"refresh-cw")), tr("Refresh Explorer"), header);
+    auto* header = new faifo::PaneHeader(tr("EXPLORER"), {}, this);
+    auto* refreshButton =
+        new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")),
+                              tr("Refresh Explorer"), header);
     header->actions()->addWidget(refreshButton);
-    // The open folder is the tree's expanded root row; unchecking it folds the tree away.
+    // The open folder's name above the tree, with no chevron or icon so the narrow pane keeps
+    // its width for the entries; clicking it still folds the tree away.
     rootRow_->setObjectName(QStringLiteral("explorerRoot"));
+    rootRow_->setIconsVisible(false);
     rootRow_->setChecked(true);
     rootRow_->setContextMenuPolicy(Qt::CustomContextMenu);
     rootRow_->hide();
     auto* emptyState =
-        new ket::EmptyState(ket::Icons::codeForLucide(u"folder"), tr("No folder open"),
-                            tr("Open a folder to browse files."), emptyPage_);
+        new faifo::EmptyState(faifo::Icons::codeForLucide(u"folder"), tr("No folder open"),
+                              tr("Open a folder to browse files."), emptyPage_);
     auto* openButton = emptyState->setAction(tr("Open Folder"));
     auto* emptyLayout = new QVBoxLayout(emptyPage_);
     emptyLayout->setContentsMargins(0, 0, 0, 0);
@@ -113,6 +122,11 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
     layout->addWidget(pages_, 1);
 
     connect(tree_, &QTreeView::clicked, this, &ExplorerPanel::activateIndex);
+    connect(tree_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {
+        const QFileInfo entry(model_->filePath(index));
+        if (entry.isFile())
+            emit fileKeepRequested(entry.absoluteFilePath());
+    });
     connect(tree_, &QTreeView::customContextMenuRequested, this, &ExplorerPanel::showContextMenu);
     connect(openButton, &QAbstractButton::clicked, this, &ExplorerPanel::openFolderRequested);
     connect(refreshButton, &QAbstractButton::clicked, this, &ExplorerPanel::refresh);
@@ -141,18 +155,44 @@ void ExplorerPanel::setRootPath(const QString& path) {
         entryRow_->hide();
     rootPath_ = root.absoluteFilePath();
     pendingReveal_.clear();
-    rootRow_->setText((root.fileName().isEmpty() ? rootPath_ : root.fileName()).toUpper());
+    rootRow_->setText(root.fileName().isEmpty() ? rootPath_ : root.fileName());
     rootRow_->setAccessibleName(root.fileName().isEmpty() ? rootPath_ : root.fileName());
     rootRow_->setToolTip(rootPath_);
     rootRow_->setChecked(true);
     rootRow_->show();
-    tree_->setRootIndex(model_->setRootPath(rootPath_));
     pages_->setCurrentWidget(tree_);
+    // Only a panel someone hid waits; one that was never shown (a window still being built)
+    // loads at once, so it is ready when its window appears.
+    rootPending_ = true;
+    if (!(isHidden() && testAttribute(Qt::WA_WState_ExplicitShowHide)))
+        applyPendingRoot();
+}
+
+void ExplorerPanel::applyPendingRoot() {
+    if (!rootPending_)
+        return;
+    rootPending_ = false;
+    tree_->setRootIndex(model_->setRootPath(rootPath_));
+}
+
+void ExplorerPanel::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    if (!rootPending_)
+        return;
+    applyPendingRoot();
+    // revealPath clears pendingReveal_ first, so pass a copy rather than the member.
+    if (!pendingReveal_.isEmpty())
+        revealPath(std::exchange(pendingReveal_, {}));
 }
 
 void ExplorerPanel::revealPath(const QString& path) {
     pendingReveal_.clear();
     if (path.isEmpty() || rootPath_.isEmpty()) {
+        return;
+    }
+    if (rootPending_) {
+        // The tree still shows the previous folder; reveal once the panel loads this one.
+        pendingReveal_ = QFileInfo(path).absoluteFilePath();
         return;
     }
     const QString target = QFileInfo(path).absoluteFilePath();
@@ -194,6 +234,7 @@ bool ExplorerPanel::tryRevealPath(const QString& path) {
 }
 
 void ExplorerPanel::focusTree() {
+    applyPendingRoot();
     tree_->setFocus();
     if (!tree_->currentIndex().isValid() && tree_->model()->rowCount(tree_->rootIndex()) > 0) {
         tree_->setCurrentIndex(tree_->model()->index(0, 0, tree_->rootIndex()));
@@ -232,6 +273,20 @@ void ExplorerPanel::showContextMenu(const QPoint& position) {
     auto* newFolderAction = menu.addAction(QStringLiteral("New Folder…"));
     connect(newFolderAction, &QAction::triggered, this, [this] { createEntry(true); });
 
+    menu.addSeparator();
+    if (index.isValid() && path != rootPath_) {
+        auto* cutAction = menu.addAction(QStringLiteral("Cut"));
+        cutAction->setShortcut(QKeySequence::Cut);
+        connect(cutAction, &QAction::triggered, this, [this] { copySelectedToClipboard(true); });
+        auto* copyAction = menu.addAction(QStringLiteral("Copy"));
+        copyAction->setShortcut(QKeySequence::Copy);
+        connect(copyAction, &QAction::triggered, this, [this] { copySelectedToClipboard(false); });
+    }
+    auto* pasteAction = menu.addAction(QStringLiteral("Paste"));
+    pasteAction->setShortcut(QKeySequence::Paste);
+    pasteAction->setEnabled(canPaste());
+    connect(pasteAction, &QAction::triggered, this, &ExplorerPanel::pasteFromClipboard);
+
     if (index.isValid() && path != rootPath_) {
         menu.addSeparator();
         auto* renameAction = menu.addAction(QStringLiteral("Rename"));
@@ -246,6 +301,9 @@ void ExplorerPanel::showContextMenu(const QPoint& position) {
             &ExplorerPanel::openContainingFolder);
     auto* copyPathAction = menu.addAction(QStringLiteral("Copy Path"));
     connect(copyPathAction, &QAction::triggered, this, &ExplorerPanel::copySelectedPath);
+    auto* copyRelativePathAction = menu.addAction(QStringLiteral("Copy Relative Path"));
+    connect(copyRelativePathAction, &QAction::triggered, this,
+            &ExplorerPanel::copySelectedRelativePath);
 
     menu.addSeparator();
     auto* hiddenAction = menu.addAction(QStringLiteral("Show Hidden Files"));
@@ -314,6 +372,15 @@ void ExplorerPanel::copySelectedPath() {
     }
 }
 
+// The path from the open folder, with `/` separators, as VS Code copies it.
+void ExplorerPanel::copySelectedRelativePath() {
+    const QString path = selectedPath();
+    if (path.isEmpty() || rootPath_.isEmpty())
+        return;
+    const QString relative = QDir(rootPath_).relativeFilePath(path);
+    QApplication::clipboard()->setText(QDir::fromNativeSeparators(relative));
+}
+
 void ExplorerPanel::setShowHiddenFiles(const bool show) {
     showHiddenFiles_ = show;
     model_->setFilter(explorerFilters(showHiddenFiles_));
@@ -321,6 +388,7 @@ void ExplorerPanel::setShowHiddenFiles(const bool show) {
 
 void ExplorerPanel::refresh() {
     if (!rootPath_.isEmpty()) {
+        rootPending_ = false;
         tree_->setRootIndex(model_->setRootPath(rootPath_));
         tree_->viewport()->update();
     }

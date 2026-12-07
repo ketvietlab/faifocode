@@ -182,7 +182,10 @@ class TeamFindingResolutionTest final : public QObject {
         QCOMPARE(decide(request()), "stale_revision");
         QCOMPARE(task().state, state::inProgress);
     }
+    // Up to the team's Max review passes the leader grants one pass at a time; the automatic
+    // limit stays at two rounds.
     void twoRoundsRequireExplicitSinglePassArbitrationAndCannotReplay() {
+        QVERIFY(teams_->update(team_, {{"max_rounds", 4}}, "user").ok());
         QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
         finishReview(*teams_, "rev", findings("p1"), false);
         QCOMPARE(task().state, state::blocked);
@@ -205,6 +208,215 @@ class TeamFindingResolutionTest final : public QObject {
         QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
         QCOMPARE(task().state, state::blocked);
         QCOMPARE(task().round, 3);
+        QVERIFY(teams_->team(team_)->decisions.isEmpty());
+    }
+
+  private:
+    // The task of init() at the team's limit of two passes, blocked by a p1 finding.
+    void blockAtTheLimit() {
+        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", findings("p1"), false);
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(task().reviewBlock, QStringLiteral("round_limit"));
+        QCOMPARE(task().round, 2);
+    }
+    [[nodiscard]] QList<Decision> passDecisions() const {
+        QList<Decision> result;
+        for (const Decision& decision : teams_->team(team_)->decisions)
+            if (decision.kind == decision_kind::reviewPass)
+                result.append(decision);
+        return result;
+    }
+
+  private slots:
+    // Max review passes is the owner's limit: past it the leader's request does not start a
+    // pass. The user is asked once, and the first choice sends the task to review.
+    void aPassBeyondTheTeamsLimitIsTheUsersToAllow() {
+        blockAtTheLimit();
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(task().round, 2);
+        QCOMPARE(passDecisions().size(), 1);
+        const Decision asked = passDecisions().first();
+        QCOMPARE(asked.state, QStringLiteral("open"));
+        QCOMPARE(asked.taskId, id_);
+        QCOMPARE(asked.choices.size(), 2);
+        QVERIFY(asked.question.contains(id_));
+        // Asking again raises nothing new, and nobody else can ask at all.
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+        QCOMPARE(decide(request("request_review"), "dev1"), QStringLiteral("role_forbidden"));
+        QCOMPARE(passDecisions().size(), 1);
+        // The developer cannot walk around the limit while the user decides.
+        QVERIFY(!teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+
+        host_.messages.clear();
+        QVERIFY(teams_->answerDecision(team_, asked.id, asked.choices.first(), "user").ok());
+        QCOMPARE(task().state, state::inReview);
+        QCOMPARE(task().round, 3);
+        QCOMPARE(task().headCommit, fix_);
+        int granted = 0;
+        for (const auto& entry : task().history)
+            granted +=
+                entry.kind == "review_arbitrated" && entry.data.value("actor").toString() == "user"
+                    ? 1
+                    : 0;
+        QCOMPARE(granted, 1);
+        // The owner is not woken for an answer that sends its task to the reviewer.
+        for (const TeamMessage& message : host_.of("decision"))
+            QCOMPARE(message.toSession, QStringLiteral("lead"));
+        // The allowed pass is one pass: findings that block ask the user again.
+        finishReview(*teams_, "rev", findings("p1"), false);
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+        QCOMPARE(passDecisions().size(), 2);
+    }
+
+    void aDeclinedPassLeavesTheTaskBlockedForTheLeader() {
+        blockAtTheLimit();
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+        const Decision asked = passDecisions().first();
+        host_.messages.clear();
+        QVERIFY(teams_->answerDecision(team_, asked.id, asked.choices.last(), "user").ok());
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(task().reviewBlock, QStringLiteral("round_limit"));
+        QCOMPARE(task().round, 2);
+        QVERIFY2(task().question.contains(asked.id), qPrintable(task().question));
+        QCOMPARE(host_.of("decision").size(), 1);
+        QCOMPARE(host_.of("decision").first().toSession, QStringLiteral("lead"));
+        QVERIFY(!host_.of("decision").first().body.contains("can go on"));
+        // A written answer is no permission either.
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+        QVERIFY(teams_->answerDecision(team_, passDecisions().last().id, "Ship it as it is", "user")
+                    .ok());
+        QCOMPARE(task().state, state::blocked);
+    }
+
+    // The last pass the owner allows keeps minor findings on the task instead of sending it
+    // around again; what breaks a requirement, a check or a rule, or is p0/p1, still blocks.
+    void theLastAllowedPassKeepsMinorFindingsOnTheTask() {
+        QFETCH(QString, severity);
+        QFETCH(QString, impact);
+        QFETCH(bool, ready);
+        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+        QVERIFY(host_.of("review").last().body.contains("last review pass"));
+        finishReview(*teams_, "rev", findings(severity, impact), false);
+        QCOMPARE(task().round, 2);
+        QCOMPARE(task().state, ready ? state::ready : state::blocked);
+        QVERIFY(task().reviewFindings);
+        QCOMPARE(review_policy::blocks(*task().reviewFindings), !ready);
+        QCOMPARE(task().reviewFindings->findings.first().status,
+                 ready ? QStringLiteral("accepted_at_limit") : QStringLiteral("open"));
+        // Stored and read back as it is.
+        const auto stored = review_policy::fromJson(review_policy::toJson(*task().reviewFindings));
+        QVERIFY(stored);
+        QCOMPARE(review_policy::blocks(*stored), !ready);
+        bool told = false;
+        for (const auto& update : journal_->teamUpdates(team_, false, 100))
+            told = told || (update.kind == (ready ? "verdict" : "round_limit") &&
+                            update.text.contains(ready ? "None of them blocks" : "you decide"));
+        QVERIFY(told);
+    }
+    void theLastAllowedPassKeepsMinorFindingsOnTheTask_data() {
+        QTest::addColumn<QString>("severity");
+        QTest::addColumn<QString>("impact");
+        QTest::addColumn<bool>("ready");
+        QTest::newRow("p2 behavior") << "p2" << "behavior" << true;
+        QTest::newRow("nit behavior") << "nit" << "behavior" << true;
+        QTest::newRow("p1") << "p1" << "behavior" << false;
+        QTest::newRow("p0") << "p0" << "behavior" << false;
+        QTest::newRow("unknown severity") << "unknown" << "behavior" << false;
+        QTest::newRow("p2 requirement") << "p2" << "requirement" << false;
+        QTest::newRow("p2 required check") << "p2" << "required_check" << false;
+        QTest::newRow("p2 unknown impact") << "p2" << "unknown" << false;
+    }
+
+    // Before the last pass the same finding goes back to its developer, as it always did.
+    void anEarlierPassStillSendsMinorFindingsBack() {
+        QCOMPARE(task().round, 1);
+        QCOMPARE(task().state, state::inProgress);
+        QCOMPARE(task().reviewFindings->findings.first().status, QStringLiteral("open"));
+        QVERIFY(!host_.of("review").first().body.contains("last review pass"));
+    }
+
+    // With one pass, the first review is the last: a minor finding does not start a second.
+    void aTeamWithOnePassIsReadyAfterItWhenOnlyMinorFindingsRemain() {
+        QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        QString other;
+        secondTaskInReview(&other);
+        QVERIFY(!other.isEmpty());
+        QVERIFY(host_.of("review").last().body.contains("last review pass"));
+        finishReview(*teams_, "rev", findings(), false);
+        QCOMPARE(teams_->team(team_)->task(other)->round, 1);
+        QCOMPARE(teams_->team(team_)->task(other)->state, state::ready);
+    }
+
+    // The reviewer graded against the limit its pass started with: lowering the setting while
+    // it reads does not turn its findings into ones kept on the task.
+    void aLimitLoweredDuringAPassDoesNotAcceptItsFindings() {
+        QString other;
+        secondTaskInReview(&other);
+        QVERIFY(!other.isEmpty());
+        QVERIFY(!host_.of("review").last().body.contains("last review pass"));
+        QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        finishReview(*teams_, "rev", findings(), false);
+        const Task* quick = teams_->team(team_)->task(other);
+        QCOMPARE(quick->state, state::inProgress);
+        QCOMPARE(quick->reviewFindings->findings.first().status, QStringLiteral("open"));
+    }
+
+    // And raising it does not take back what the reviewer was told about its last pass.
+    void aLimitRaisedDuringTheLastPassStillKeepsMinorFindings() {
+        QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        QString other;
+        secondTaskInReview(&other);
+        QVERIFY(!other.isEmpty());
+        QVERIFY(teams_->update(team_, {{"max_rounds", 3}}, "user").ok());
+        finishReview(*teams_, "rev", findings(), false);
+        QCOMPARE(teams_->team(team_)->task(other)->state, state::ready);
+    }
+
+    // The user's answer belongs to the block it was asked at. A task that left it and is
+    // blocked again, with other work, needs a new question.
+    void anApprovalAskedAtAnEarlierBlockGrantsNothing() {
+        blockAtTheLimit();
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+        const Decision asked = passDecisions().first();
+        const TeamResult back = teams_->moveTask(team_, id_, state::inProgress, "dev1");
+        QVERIFY2(back.ok(), qPrintable(back.error ? back.error->message : QString()));
+        QCOMPARE(passDecisions().first().state, QStringLiteral("withdrawn"));
+        (void)teams_->moveTask(team_, id_, state::inReview, "dev1");
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(task().reviewBlock, QStringLiteral("round_limit"));
+        QCOMPARE(task().round, 2);
+        const TeamResult late =
+            teams_->answerDecision(team_, asked.id, asked.choices.first(), "user");
+        QCOMPARE(late.error.value_or(TeamError{}).code, QStringLiteral("decision_closed"));
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(task().round, 2);
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+        QCOMPARE(passDecisions().size(), 2);
+        QCOMPARE(passDecisions().last().state, QStringLiteral("open"));
+    }
+
+  private:
+    // A second task of the team, handed to its first review; `id` stays empty when it fails.
+    void secondTaskInReview(QString* id) {
+        QString other;
+        QVERIFY(teams_
+                    ->createTask(team_, {.title = "Quick", .lane = "Web", .criteria = {"Works"}},
+                                 "lead", &other)
+                    .ok());
+        QVERIFY(teams_->assignTask(team_, other, "dev2", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, other, state::inProgress, "dev2").ok());
+        host_.heads[teams_->team(team_)->task(other)->branch] = QString(40, QLatin1Char('d'));
+        QVERIFY(teams_
+                    ->updateTask(team_, other,
+                                 {{"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}}},
+                                 "dev2")
+                    .ok());
+        const TeamResult moved = teams_->moveTask(team_, other, state::inReview, "dev2");
+        QVERIFY2(moved.ok(), qPrintable(moved.error ? moved.error->message : QString()));
+        *id = other;
     }
 };
 QTEST_GUILESS_MAIN(TeamFindingResolutionTest)

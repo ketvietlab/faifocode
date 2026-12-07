@@ -26,6 +26,9 @@
         "thread/name/set": {
             "params": ["name", "threadId"]
         },
+        "thread/compact/start": {
+            "params": ["threadId"]
+        },
         "turn/start": {
             "params": ["approvalPolicy", "cwd", "effort", "input", "model", "sandboxPolicy", "threadId"],
             "response": ["turn.id"]

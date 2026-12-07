@@ -4,7 +4,7 @@
 #include <QObject>
 #include <QPointer>
 class QWidget;
-namespace ket {
+namespace faifo {
 class CommandPalette;
 }
 namespace ketplus {
@@ -15,7 +15,7 @@ class SchemeQuickPicker final : public QObject {
     SchemeQuickPicker(ThemeManager& theme, QWidget* anchor, QString directory = {});
     ~SchemeQuickPicker() override;
     void open();
-    [[nodiscard]] ket::CommandPalette* palette() const;
+    [[nodiscard]] faifo::CommandPalette* palette() const;
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -25,7 +25,9 @@ class SchemeQuickPicker final : public QObject {
     void previewHighlighted();
     void activate(const QString& id);
     QPointer<ThemeManager> theme_;
-    QPointer<ket::CommandPalette> palette_;
+    // A frameless popup window over the anchor's window that holds the palette (see the .cpp).
+    QPointer<QWidget> host_;
+    QPointer<faifo::CommandPalette> palette_;
     QList<ColorScheme> schemes_;
     QStringList filteredIds_;
     ThemeSelection initial_;

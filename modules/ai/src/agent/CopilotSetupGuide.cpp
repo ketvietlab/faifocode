@@ -40,18 +40,18 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
         readiness.value("install_command").toString(copilotInstallCommand(platform));
     QVariantList steps;
     if (missing) {
-        steps << step(tr("Install GitHub Copilot CLI on the machine running the KetPlus daemon."),
+        steps << step(tr("Install GitHub Copilot CLI on the machine running the FaifoCode daemon."),
                       install);
         if (install.startsWith("npm "))
             steps << step(tr("The npm installation requires Node.js 22 or later."));
         steps << step(tr("For another install location, set the daemon's --copilot absolute "
                          "path or KETPLUS_COPILOT environment variable."));
     }
-    steps << step(tr("Sign in on the machine running the KetPlus daemon with your GitHub "
+    steps << step(tr("Sign in on the machine running the FaifoCode daemon with your GitHub "
                      "Copilot account."),
                   login)
           << step(tr("For headless use, configure COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN "
-                     "in the daemon's environment. KetPlus does not store these credentials."))
+                     "in the daemon's environment. FaifoCode does not store these credentials."))
           << step(tr("Check again, then retry. Your message stays in the composer."));
     QVariantList details;
     if (missing) {
@@ -65,30 +65,31 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
     } else {
         details.append(QVariant(QVariantList{tr("Signed in"), tr("No")}));
     }
-    return {{"id", id},
-            {"provider", "copilot"},
-            {"name", name},
-            {"tone", "danger"},
-            {"blocking", missing},
-            {"composer", !fromTurn},
-            {"title", missing ? tr("GitHub Copilot CLI isn't installed")
-                              : tr("GitHub Copilot CLI needs sign-in")},
-            {"badge", missing ? tr("Not installed") : tr("Not signed in")},
-            {"reason",
-             missing
-                 ? tr("KetPlus couldn't find GitHub Copilot CLI on the machine running the daemon.")
-                 : tr("Run copilot login in a terminal on the machine running the KetPlus daemon, "
-                      "then retry. Authentication belongs to Copilot CLI.")},
-            {"error", message.section('\n', 0, 0)},
-            {"source", "ketPlus"},
-            {"primary", tr("Check again")},
-            {"primaryAction", ""},
-            {"secondary", tr("Use Codex instead")},
-            {"secondaryAction", "switch:codex"},
-            {"steps", steps},
-            {"rows", details},
-            {"still", tr("Run copilot --version on the daemon's machine. If it works there, "
-                         "check --copilot or restart the daemon to refresh its environment.")},
-            {"ready", tr("GitHub Copilot is ready")}};
+    return {
+        {"id", id},
+        {"provider", "copilot"},
+        {"name", name},
+        {"tone", "danger"},
+        {"blocking", missing},
+        {"composer", !fromTurn},
+        {"title", missing ? tr("GitHub Copilot CLI isn't installed")
+                          : tr("GitHub Copilot CLI needs sign-in")},
+        {"badge", missing ? tr("Not installed") : tr("Not signed in")},
+        {"reason",
+         missing
+             ? tr("FaifoCode couldn't find GitHub Copilot CLI on the machine running the daemon.")
+             : tr("Run copilot login in a terminal on the machine running the FaifoCode daemon, "
+                  "then retry. Authentication belongs to Copilot CLI.")},
+        {"error", message.section('\n', 0, 0)},
+        {"source", "FaifoCode"},
+        {"primary", tr("Check again")},
+        {"primaryAction", ""},
+        {"secondary", tr("Use Codex instead")},
+        {"secondaryAction", "switch:codex"},
+        {"steps", steps},
+        {"rows", details},
+        {"still", tr("Run copilot --version on the daemon's machine. If it works there, "
+                     "check --copilot or restart the daemon to refresh its environment.")},
+        {"ready", tr("GitHub Copilot is ready")}};
 }
 } // namespace ketplus::provider_setup

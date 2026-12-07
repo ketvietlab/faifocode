@@ -86,7 +86,7 @@ QJsonObject ProviderReadiness::compose(const compat::Runtime& runtime, const Pro
     const QString provider = runtime.provider;
     Entry state;
     if (runtime.status == compat::SupportStatus::Missing) {
-        // Claude ships inside KetPlus, so a missing sidecar is a damaged install, not a CLI to
+        // Claude ships inside FaifoCode, so a missing sidecar is a damaged install, not a CLI to
         // install.
         state.state = provider == QLatin1String(claude) ? QStringLiteral("runtime_missing")
                                                         : QStringLiteral("missing");
@@ -199,7 +199,7 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         insert("update_command", runtime.updateCommand);
     } else if (runtime.provider == QLatin1String(claude)) {
         // A subscription signs in through Claude Code (`claude`, then /login); the Agent SDK
-        // itself updates with KetPlus.
+        // itself updates with FaifoCode.
 #if defined(Q_OS_WIN)
         insert("install_command", QStringLiteral("irm https://claude.ai/install.ps1 | iex"));
 #else

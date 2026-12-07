@@ -15,7 +15,7 @@
 @import url("./context-menu.css");
 @import url("./updates.css");
 
-/* KétPlus has no KetSuite application switcher; collapse its shell column. */
+/* FaifoCode has no KetSuite application switcher; collapse its shell column. */
 [data-ui="app-shell"] {
     --kv-app-switcher-width: 0px;
 }
@@ -973,7 +973,7 @@ code {
     }
 }
 
-/* Supplied KétPlus v1 assets: preserve original pixels and transparency. */
+/* Supplied FaifoCode v1 assets: preserve original pixels and transparency. */
 .ket-mark {
     background: transparent;
     border-radius: 0;

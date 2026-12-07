@@ -111,7 +111,7 @@ int removeKnownHost(const QString& file, const QString& knownHostsName, QString*
         QByteArrayList lines;
         bool exists = false;
         if (!readLines(file, &lines, &exists))
-            return fail(QStringLiteral("Unable to read the KetPlus known_hosts file."));
+            return fail(QStringLiteral("Unable to read the FaifoCode known_hosts file."));
         if (!exists)
             return 0;
         QByteArrayList next;
@@ -140,7 +140,7 @@ int removeKnownHost(const QString& file, const QString& knownHostsName, QString*
         if (!out.open(QIODevice::WriteOnly) ||
             !out.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
             out.write(contents) != contents.size())
-            return fail(QStringLiteral("Unable to write the KetPlus known_hosts file."));
+            return fail(QStringLiteral("Unable to write the FaifoCode known_hosts file."));
         if (beforeCommit)
             beforeCommit();
         const QFileInfo after(file);
@@ -149,10 +149,10 @@ int removeKnownHost(const QString& file, const QString& knownHostsName, QString*
             continue;
         }
         if (!out.commit())
-            return fail(QStringLiteral("Unable to write the KetPlus known_hosts file."));
+            return fail(QStringLiteral("Unable to write the FaifoCode known_hosts file."));
         return changed;
     }
-    return fail(QStringLiteral("The KetPlus known_hosts file kept changing; try again."));
+    return fail(QStringLiteral("The FaifoCode known_hosts file kept changing; try again."));
 }
 
 } // namespace ketplus::remote::ssh

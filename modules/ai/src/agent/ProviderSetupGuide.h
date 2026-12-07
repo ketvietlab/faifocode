@@ -15,7 +15,7 @@ namespace ketplus {
 //   reason, summary, error, source, steps [{text, command, turn}], primary, primaryAction,
 //   secondary, secondaryAction, still, ready, rows [[label, value]].
 // Actions: "" checks again, "retry", "settings/<page>", "limits", "model", "switch:<provider>",
-// "new:<provider>". Commands are shown, copied or typed into a terminal; KetPlus never runs them.
+// "new:<provider>". Commands are shown, copied or typed into a terminal; FaifoCode never runs them.
 // An empty map means the provider is ready, or its state needs no guide.
 namespace provider_setup {
 
