@@ -1,7 +1,7 @@
 {
   "version": 1,
   "observedAt": "2026-09-13",
-  "source": "Local KetPlus daemon raw journal and replay projection; only aggregate type counts are retained. No user content or payload values are included.",
+  "source": "Local FaifoCode daemon raw journal and replay projection; only aggregate type counts are retained. No user content or payload values are included.",
   "protocolEvents": [
     {"type": "approval.expired", "rawCount": 7, "replayCount": 7},
     {"type": "approval.requested", "rawCount": 50, "replayCount": 50},

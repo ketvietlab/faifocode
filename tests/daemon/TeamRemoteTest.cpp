@@ -119,13 +119,13 @@ class TeamRemoteTest final : public QObject {
                 {"goal", "Ship the shop"},
                 {"integration_branch", "integration"},
                 {"merge_policy", "leader"},
-                {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
-                                     {"developers",
-                                      QJsonObject{{"count", 1},
-                                                  {"provider", "codex"},
-                                                  {"members", QJsonArray{QJsonObject{
-                                                                  {"paths", QJsonArray{"web"}}}}}}},
-                                     {"reviewer", QJsonObject{{"provider", "claude"}}}}}};
+                {"plan",
+                 QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                             {"developers",
+                              QJsonObject{{"count", 1},
+                                          {"provider", "codex"},
+                                          {"members", QJsonArray{QJsonObject{{"lane", "Web"}}}}}},
+                             {"reviewer", QJsonObject{{"provider", "claude"}}}}}};
     }
 
     Team create(Fixture& fixture) {
@@ -153,7 +153,109 @@ class TeamRemoteTest final : public QObject {
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
+    void pairedLanguageRejectsWholeMutationAndActorSpoofing() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture); // missing preference: Follow prompt
+        const auto read = [&] {
+            return phone(fixture, "team.get", {{"team_id", team.id}}).value("team").toObject();
+        };
+        const auto before = read();
+        QCOMPARE(before.value("language").toString(), QString("auto"));
+        const auto unchanged = [&] {
+            const auto after = read();
+            for (const QString& key :
+                 {QString("language"), QString("paused"), QString("goal"), QString("revision")})
+                QCOMPARE(after.value(key), before.value(key));
+        };
+        for (const QJsonValue& invalid : {QJsonValue("fr"), QJsonValue(""), QJsonValue(3)}) {
+            const auto refused = phone(fixture, "team.update",
+                                       {{"team_id", team.id},
+                                        {"language", invalid},
+                                        {"paused", true},
+                                        {"expected_revision", revision(fixture, team.id)}});
+            QCOMPARE(refused.value("error_code").toString(), QString("invalid_payload"));
+            unchanged();
+        }
+        const auto spoofed = phone(fixture, "team.update",
+                                   {{"team_id", team.id},
+                                    {"language", "vi"},
+                                    {"actor", "leader"},
+                                    {"paused", true},
+                                    {"expected_revision", revision(fixture, team.id)}});
+        QCOMPARE(spoofed.value("error_code").toString(), QString("invalid_payload"));
+        unchanged();
+        for (const QJsonValue& invalid : {QJsonValue("fr"), QJsonValue(""), QJsonValue(3)}) {
+            auto payload = createPayload(fixture);
+            payload.insert("name", "Refused content preference");
+            payload.insert("language", invalid);
+            const auto refused = phone(fixture, "team.create", payload);
+            QCOMPARE(refused.value("error_code").toString(), QString("invalid_payload"));
+            QCOMPARE(phone(fixture, "team.list", {}).value("teams_total").toInt(), 1);
+            unchanged();
+        }
+        auto payload = createPayload(fixture);
+        payload.insert("name", "Automatic content");
+        payload.insert("language", "auto");
+        const auto created = phone(fixture, "team.create", payload);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        QCOMPARE(created.value("team").toObject().value("language").toString(), QString("auto"));
+    }
+
     // §6: each read answers with the fields of the contract's fixture, and no local path.
+    void contentLanguageSurvivesPairedProjectionWithoutTranslatingContent() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        QJsonObject payload = createPayload(fixture);
+        payload.insert("language", "vi");
+        payload.insert("goal", "Giữ nguyên mục tiêu tiếng Việt");
+        const QJsonObject made = phone(fixture, "team.create", payload);
+        QVERIFY2(made.value("ok").toBool(), qPrintable(text(made)));
+        const QJsonValue id = made.value("team").toObject().value("id");
+        const qint64 originalRevision = revision(fixture, id.toString());
+        for (const QString& language : {QString("vi"), QString("en"), QString("auto")}) {
+            const QJsonObject changed =
+                phone(fixture, "team.update",
+                      {{"team_id", id},
+                       {"language", language},
+                       {"expected_revision", revision(fixture, id.toString())}});
+            QVERIFY2(changed.value("ok").toBool(), qPrintable(text(changed)));
+            const QJsonObject read = phone(fixture, "team.get", {{"team_id", id}});
+            QCOMPARE(read.value("team").toObject().value("language").toString(), language);
+            QCOMPARE(read.value("team").toObject().value("goal").toString(),
+                     QString("Giữ nguyên mục tiêu tiếng Việt"));
+        }
+        QCOMPARE(
+            phone(fixture, "team.update",
+                  {{"team_id", id}, {"language", "vi"}, {"expected_revision", originalRevision}})
+                .value("error_code")
+                .toString(),
+            QString("stale_team"));
+        for (const QJsonValue& invalid : {QJsonValue("fr"), QJsonValue(""), QJsonValue(3)}) {
+            const auto refused = phone(fixture, "team.update",
+                                       {{"team_id", id},
+                                        {"language", invalid},
+                                        {"expected_revision", revision(fixture, id.toString())}});
+            QCOMPARE(refused.value("error_code").toString(), QString("invalid_payload"));
+        }
+    }
+
+    void sidebarPlacementIsAdditiveAndDoesNotReplaceExecutionIdentity() {
+        QJsonObject team{{"id", "3"}, {"repository", "/synthetic/execution"}};
+        auto row = remote::directoryEntry(team, ids);
+        QCOMPARE(row.value("repository_id").toString(), QStringLiteral("repo:execution"));
+        QVERIFY(!row.contains("sidebar_repository_id")); // legacy unknown
+        team.insert("sidebar_repository", "");
+        row = remote::directoryEntry(team, ids);
+        QVERIFY(row.value("sidebar_repository_id").isString());
+        QVERIFY(row.value("sidebar_repository_id").toString().isEmpty());
+        QCOMPARE(row.value("repository_id").toString(), QStringLiteral("repo:execution"));
+        team.insert("sidebar_repository", "/synthetic/origin");
+        row = remote::directoryEntry(team, ids);
+        QCOMPARE(row.value("sidebar_repository_id").toString(), QStringLiteral("repo:origin"));
+        QCOMPARE(row.value("repository_id").toString(), QStringLiteral("repo:execution"));
+    }
+
     void theReadModelHasTheContractsShape() {
         const QJsonObject fixtureJson = contract();
         QVERIFY(!fixtureJson.isEmpty());
@@ -175,6 +277,8 @@ class TeamRemoteTest final : public QObject {
         const QJsonObject list = phone(fixture, "team.list", {});
         sameShape(list, fixtureJson.value("directory").toObject().value("result"), "directory");
         QCOMPARE(list.value("teams").toArray().first().toObject().value("repository_id"),
+                 QJsonValue("repo:shop"));
+        QCOMPARE(list.value("teams").toArray().first().toObject().value("sidebar_repository_id"),
                  QJsonValue("repo:shop"));
 
         const QJsonObject snapshot = phone(fixture, "team.get", {{"team_id", team.id}});
@@ -278,6 +382,8 @@ class TeamRemoteTest final : public QObject {
                                              {"reason", " "},
                                              {"expected_revision", seen}}),
                  QStringLiteral("invalid_payload"));
+        QCOMPARE(code("team.decisions.answer_batch", {{"team_id", team.id}}),
+                 QStringLiteral("unknown_operation"));
         QCOMPARE(code("team.task.create", {{"team_id", team.id}, {"title", "x"}}),
                  QStringLiteral("unknown_operation"));
         QCOMPARE(code("team.get", {{"team_id", "999"}}), QStringLiteral("team_not_found"));
@@ -473,6 +579,13 @@ class TeamRemoteTest final : public QObject {
                                          {"provider", "codex"},
                                          {"expected_revision", revision(fixture, team.id)}});
         QVERIFY2(added.value("ok").toBool(), qPrintable(text(added)));
+        // T-10: a phone that still sends lane paths is answered; the paths are ignored.
+        for (const auto& member : phone(fixture, "team.get", {{"team_id", team.id}})
+                                      .value("team")
+                                      .toObject()
+                                      .value("members")
+                                      .toArray())
+            QVERIFY(!member.toObject().contains("paths"));
         metadata = fixture.host->teamMetadata();
         QCOMPARE(metadata.size(), 4);
         QVERIFY(metadata.value(team.leader).value("revision").toInteger() > before);
@@ -491,6 +604,130 @@ class TeamRemoteTest final : public QObject {
         QVERIFY(fixture.host->teamMetadata().isEmpty());
         QVERIFY(!changes.isEmpty());
         QCOMPARE(phone(fixture, "team.list", {}).value("teams").toArray().size(), 0);
+    }
+
+    // T-18: a phone adds several developers in one change, as a local client does (T-4).
+    void aPhoneAddsSeveralDevelopersAtOnce() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        const auto developers = [&] {
+            QStringList names;
+            for (const QJsonValue& value : local(fixture, "team.get", {{"team_id", team.id}})
+                                               .value("team")
+                                               .toObject()
+                                               .value("members")
+                                               .toArray())
+                if (value.toObject().value("role").toString() == "developer")
+                    names.append(value.toObject().value("name").toString() + "/" +
+                                 value.toObject().value("lane").toString());
+            return names;
+        };
+        const QStringList before = developers();
+        const qsizetype sessions = fixture.journal->sessions().size();
+        const auto add = [&](const QJsonObject& extra) {
+            QJsonObject payload{{"team_id", team.id},
+                                {"provider", "codex"},
+                                {"expected_revision", revision(fixture, team.id)}};
+            for (auto it = extra.constBegin(); it != extra.constEnd(); ++it)
+                payload.insert(it.key(), it.value());
+            return phone(fixture, "team.member.add", payload);
+        };
+        const auto refused = [&](const QJsonObject& extra, const QString& code) {
+            const QJsonObject reply = add(extra);
+            QCOMPARE(reply.value("error_code").toString(), code);
+            QCOMPARE(developers(), before);
+            QCOMPARE(fixture.journal->sessions().size(), sessions);
+        };
+        const QJsonObject two{{"name", "Developer 2"}};
+        // Shapes the contract does not allow are refused before the local path runs.
+        refused({{"developers", QJsonArray{}}}, "invalid_payload");
+        refused(
+            {{"developers", QJsonArray{two, QJsonObject{{"name", "a"}}, QJsonObject{{"name", "b"}},
+                                       QJsonObject{{"name", "c"}}, QJsonObject{{"name", "d"}},
+                                       QJsonObject{{"name", "e"}}}}},
+            "invalid_payload");
+        refused({{"developers", two}}, "invalid_payload");
+        refused({{"developers", QJsonArray{"Developer 2"}}}, "invalid_payload");
+        refused({{"developers", QJsonArray{QJsonObject{{"lane", "Docs"}}}}}, "invalid_payload");
+        refused({{"developers", QJsonArray{QJsonObject{{"name", 2}}}}}, "invalid_payload");
+        refused({{"developers", QJsonArray{QJsonObject{{"name", "Developer 2"}, {"lane", 3}}}}},
+                "invalid_payload");
+        refused({{"developers", QJsonArray{QJsonObject{{"name", "Developer 2"}, {"role", "x"}}}}},
+                "invalid_payload");
+        refused({{"developers",
+                  QJsonArray{QJsonObject{{"name", "Developer 2"}, {"lane", QString(121, 'x')}}}}},
+                "invalid_payload");
+        refused({{"developers", QJsonArray{two}}, {"name", "Developer 3"}}, "invalid_payload");
+        refused({{"developers", QJsonArray{two}}, {"lane", "Docs"}}, "invalid_payload");
+        refused({{"developers", QJsonArray{two}}, {"paths", QJsonArray{"docs"}}},
+                "invalid_payload");
+        refused({{"developers", QJsonArray{QJsonObject{{"name", QString(121, 'x')}}}}},
+                "invalid_payload");
+        // The checks of the local path: a name given twice, a lane the team has, no room.
+        refused({{"developers", QJsonArray{two, two}}}, "invalid_payload");
+        refused({{"developers", QJsonArray{QJsonObject{{"name", "Developer 2"}, {"lane", "Web"}}}}},
+                "invalid_payload");
+        refused({{"developers", QJsonArray{two, QJsonObject{{"name", "Developer 3"}},
+                                           QJsonObject{{"name", "Developer 4"}},
+                                           QJsonObject{{"name", "Developer 5"}},
+                                           QJsonObject{{"name", "Developer 6"}}}}},
+                "team_full");
+
+        const qint64 seen = revision(fixture, team.id);
+        const QJsonObject added =
+            add({{"developers",
+                  QJsonArray{two, QJsonObject{{"name", "Developer 3"}, {"lane", "Docs"}}}}});
+        QVERIFY2(added.value("ok").toBool(), qPrintable(text(added)));
+        QVERIFY(added.value("team").isObject());
+        const QStringList joined =
+            before + QStringList{"Developer 2/Developer 2", "Developer 3/Docs"};
+        QCOMPARE(developers(), joined);
+        QCOMPARE(fixture.journal->sessions().size(), sessions + 2);
+        // One change: the members moved by one revision.
+        QCOMPARE(revision(fixture, team.id), seen + 1);
+        // A single `name` still adds one.
+        const QJsonObject single = add({{"name", "Developer 4"}});
+        QVERIFY2(single.value("ok").toBool(), qPrintable(text(single)));
+        QCOMPARE(developers().size(), before.size() + 3);
+    }
+
+    // T-18: a developer whose conversation cannot start leaves none of the others on the team.
+    void aPhoneAddingDevelopersThatCannotStartLeavesNothing() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        const qsizetype members = local(fixture, "team.get", {{"team_id", team.id}})
+                                      .value("team")
+                                      .toObject()
+                                      .value("members")
+                                      .toArray()
+                                      .size();
+        const qsizetype sessions = fixture.journal->sessions().size();
+        const qint64 seen = revision(fixture, team.id);
+        QVERIFY(QDir(repository(fixture)).removeRecursively());
+        const QJsonObject reply =
+            phone(fixture, "team.member.add",
+                  {{"team_id", team.id},
+                   {"provider", "codex"},
+                   {"developers", QJsonArray{QJsonObject{{"name", "Developer 2"}},
+                                             QJsonObject{{"name", "Developer 3"}}}},
+                   {"expected_revision", seen}});
+        QCOMPARE(reply.value("error_code").toString(), QStringLiteral("member_unavailable"));
+        QVERIFY2(reply.value("error_message")
+                     .toString()
+                     .startsWith(QStringLiteral("No developer was added: Developer 2 could not "
+                                                "start.")),
+                 qPrintable(text(reply)));
+        QCOMPARE(fixture.journal->sessions().size(), sessions);
+        QCOMPARE(revision(fixture, team.id), seen);
+        QCOMPARE(local(fixture, "team.get", {{"team_id", team.id}})
+                     .value("team")
+                     .toObject()
+                     .value("members")
+                     .toArray()
+                     .size(),
+                 members);
     }
 
     // T-69: a full team (its leader, five developers and two reviewers) reaches the phone whole.
@@ -569,6 +806,93 @@ class TeamRemoteTest final : public QObject {
         QVERIFY(!remote::bounded(result));
         QVERIFY(remote::pullRequestNumber("https://example.invalid/pull/71") == 71);
         QVERIFY(!remote::pullRequestNumber("draft"));
+    }
+
+    // T-8: the directory says what each member does now and how many work, so Home shows a
+    // working team without its page. The fields are additive; an older phone ignores them.
+    void theDirectoryShowsWhatEachMemberDoes() {
+        const QJsonObject team{
+            {"id", "3"},
+            {"repository", "/synthetic/execution"},
+            {"members",
+             QJsonArray{QJsonObject{{"session_id", "lead"},
+                                    {"number", "1"},
+                                    {"role", "leader"},
+                                    {"idle", false},
+                                    {"current_task", ""}},
+                        QJsonObject{{"session_id", "dev1"},
+                                    {"number", "2"},
+                                    {"role", "developer"},
+                                    {"idle", true},
+                                    {"current_task", "T-1"}},
+                        QJsonObject{{"session_id", "dev2"},
+                                    {"number", "3"},
+                                    {"role", "developer"},
+                                    {"idle", false},
+                                    {"current_task", "T-2"}},
+                        QJsonObject{{"session_id", "dev3"},
+                                    {"number", "4"},
+                                    {"role", "developer"},
+                                    {"idle", true},
+                                    {"current_task", ""}},
+                        // A member the host no longer knows has no idle flag: it is not working.
+                        QJsonObject{{"session_id", "rev"}, {"number", "5"}, {"role", "reviewer"}}}},
+            {"tasks",
+             QJsonArray{QJsonObject{{"id", "T-1"}, {"owner", "dev1"}, {"state", "in_progress"}},
+                        QJsonObject{{"id", "T-3"}, {"owner", "dev1"}, {"state", "blocked"}},
+                        QJsonObject{{"id", "T-2"}, {"owner", "dev2"}, {"state", "in_progress"}},
+                        QJsonObject{{"id", "T-4"}, {"owner", "dev3"}, {"state", "in_review"}}}}};
+        const QJsonObject row = remote::directoryEntry(team, ids);
+        const QJsonArray members = row.value("members").toArray();
+        QCOMPARE(members.size(), 5);
+        const auto at = [&](const int index, const char* key) {
+            return members.at(index).toObject().value(key).toString();
+        };
+        QCOMPARE(at(0, "state"), QStringLiteral("working"));
+        QCOMPARE(at(0, "task"), QString());
+        QCOMPARE(at(1, "state"), QStringLiteral("blocked"));
+        QCOMPARE(at(1, "task"), QStringLiteral("T-1"));
+        QCOMPARE(at(2, "state"), QStringLiteral("working"));
+        QCOMPARE(at(2, "task"), QStringLiteral("T-2"));
+        QCOMPARE(at(3, "state"), QStringLiteral("waiting_for_review"));
+        QCOMPARE(at(4, "state"), QStringLiteral("idle"));
+        QCOMPARE(row.value("working").toInt(), 2);
+        // The summary's members carry their own state; it has no count of its own.
+        QVERIFY(!remote::summary(team, ids).contains("working"));
+    }
+
+    // T-8: a member's turn that starts or ends changes the team's activity in the sealed
+    // metadata, which the heartbeat after a turn's start and end already carries; the
+    // revision a phone's command is fenced on does not move for it.
+    void aMembersTurnChangesTheTeamsActivity() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        QVERIFY(!team.id.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.leader, "turn.completed") >= 1, 8000);
+        const auto activity = [&] {
+            return fixture.host->teamMetadata().value(team.developer).value("activity").toInteger();
+        };
+        const qint64 before = activity();
+        QVERIFY(before >= 2); // the leader's first turn started and ended
+        QCOMPARE(fixture.host->teamMetadata().value(team.leader).value("activity").toInteger(),
+                 before);
+        const int turns = fixture.count(team.developer, "turn.completed");
+        QVERIFY(fixture
+                    .agents(team.leader, "agents.send",
+                            {{"to", fixture.number(team.developer)}, {"text", "Status?"}})
+                    .value("ok")
+                    .toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.completed") > turns, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(activity() >= before + 2, 5000);
+        // The directory reads each member's state from the team's tasks.
+        const QJsonObject list = phone(fixture, "team.list", {});
+        const QJsonObject entry = list.value("teams").toArray().first().toObject();
+        QVERIFY(entry.value("working").isDouble());
+        for (const QJsonValue& value : entry.value("members").toArray()) {
+            QVERIFY(value.toObject().value("state").isString());
+            QVERIFY(value.toObject().value("task").isString());
+        }
     }
 };
 

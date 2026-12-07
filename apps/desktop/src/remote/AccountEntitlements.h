@@ -9,7 +9,7 @@
 // routes on what the relay names for the session and nothing on KETPLUS_EDITION.
 namespace ketplus {
 
-// The entitlement that lets an account pair and use Linux machines through the ketPlus Relay.
+// The entitlement that lets an account pair and use Linux machines through the FaifoCode Relay.
 inline constexpr auto relayEntitlementName = "ketplus.relay";
 
 // What a session that names no entitlements means. Production always uses Deny (D-4, ADR 0119

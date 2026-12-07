@@ -1,6 +1,6 @@
 #include "atlas/ManagedAtlasViewers.h"
-#include "KetButton.h"
-#include "KetDialog.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "atlas/AtlasRendererPermission.h"
 #include "ui/Theme.h"
 
@@ -52,8 +52,8 @@ class ManagedAtlasViewersTest final : public QObject {
         write(root_->filePath("sample.ketatlas/atlas.renderer.json"), contract());
         return ketplus::AtlasIndex::readManifest(path, root_->path());
     }
-    static ket::Dialog* pending(QWidget& window) {
-        for (auto* dialog : window.findChildren<ket::Dialog*>("atlasRendererPermission"))
+    static faifo::Dialog* pending(QWidget& window) {
+        for (auto* dialog : window.findChildren<faifo::Dialog*>("atlasRendererPermission"))
             if (dialog->isOpen())
                 return dialog;
         return nullptr;
@@ -130,7 +130,7 @@ class ManagedAtlasViewersTest final : public QObject {
             QVERIFY(label->text().contains(atlas.directory));
             QVERIFY(!label->text().contains("{port}"));
             viewers.open(atlas, &window);
-            QCOMPARE(window.findChildren<ket::Dialog*>("atlasRendererPermission").size(), 1);
+            QCOMPARE(window.findChildren<faifo::Dialog*>("atlasRendererPermission").size(), 1);
             if (action == "contract-change")
                 QVERIFY(write(sidecar, contract() + "\n"));
             if (action == "manifest-change")
@@ -164,7 +164,7 @@ class ManagedAtlasViewersTest final : public QObject {
             if (action == "escape")
                 QTest::keyClick(dialog, Qt::Key_Escape);
             else if (action.startsWith("return-")) {
-                auto* button = dialog->findChild<ket::Button*>(
+                auto* button = dialog->findChild<faifo::Button*>(
                     action == "return-run" ? "atlasRendererRun" : "atlasRendererStatic");
                 window.activateWindow();
                 QCoreApplication::processEvents();
@@ -175,8 +175,8 @@ class ManagedAtlasViewersTest final : public QObject {
                 dialog->reject();
             else
                 dialog
-                    ->findChild<ket::Button*>(action == "refuse" ? "atlasRendererStatic"
-                                                                 : "atlasRendererRun")
+                    ->findChild<faifo::Button*>(action == "refuse" ? "atlasRendererStatic"
+                                                                   : "atlasRendererRun")
                     ->click();
         }
         if (action == "bundle-link") {
@@ -212,7 +212,7 @@ class ManagedAtlasViewersTest final : public QObject {
                 viewers.open(atlas, &window);
                 auto* dialog = pending(window);
                 QVERIFY(dialog);
-                dialog->findChild<ket::Button*>("atlasRendererRun")->click();
+                dialog->findChild<faifo::Button*>("atlasRendererRun")->click();
                 QTRY_COMPARE(viewers.runningCount(), 1);
                 viewers.stop(atlas.path);
                 QTRY_VERIFY(viewers.viewers().isEmpty());
@@ -297,7 +297,7 @@ class ManagedAtlasViewersTest final : public QObject {
         QVERIFY(permission.present);
         QVERIFY(!permission.error.isEmpty());
         if (afterConsent)
-            pending(window)->findChild<ket::Button*>("atlasRendererRun")->click();
+            pending(window)->findChild<faifo::Button*>("atlasRendererRun")->click();
         else
             viewers.open(atlas, &window);
         QVERIFY(!pending(window));
@@ -318,7 +318,8 @@ class ManagedAtlasViewersTest final : public QObject {
         const auto atlas = fixture();
         auto object = QJsonDocument::fromJson(contract()).object();
         object.insert("command", QJsonArray{QCoreApplication::applicationFilePath(),
-                                            QStringLiteral("one\ntwo") + QChar(0x202e) + "<tag>"});
+                                            QStringLiteral("one\ntwo") + QChar(0x202e) +
+                                                QChar(0x2028) + QChar(0x2029) + "<tag>"});
         QVERIFY(write(atlas.directory + "/atlas.renderer.json", QJsonDocument(object).toJson()));
         const auto permission = ketplus::AtlasRendererPermission::read(
             atlas, QProcessEnvironment::systemEnvironment(), 43121);
@@ -328,11 +329,64 @@ class ManagedAtlasViewersTest final : public QObject {
         auto* dialog = ketplus::rendererPermissionDialog(&window, permission);
         const auto text = dialog->findChild<QLabel*>("atlasRendererCommand")->text();
         QVERIFY(!text.contains(QChar(0x202e)));
+        QVERIFY(!text.contains(QChar(0x2028)));
+        QVERIFY(!text.contains(QChar(0x2029)));
         QVERIFY(!text.contains(QStringLiteral("one\ntwo")));
         QVERIFY(text.contains("u000a"));
         QVERIFY(text.contains("u202e"));
+        QVERIFY(text.contains("u2028"));
+        QVERIFY(text.contains("u2029"));
         QVERIFY(text.contains("<tag>"));
         delete dialog;
+    }
+    void cwdSymlinkParentMatchesCli_data() {
+        QTest::addColumn<QString>("cwd");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("symlink-target") << "work" << "other/nested";
+        QTest::newRow("lexical-parent") << "work/.." << ".";
+        QTest::newRow("lexical-parent-child") << "work/../nested" << "nested";
+    }
+    void sidecarSymlinkUsesCanonicalTargetDirectory() {
+#ifndef Q_OS_UNIX
+        QSKIP("This contract fixture uses Unix symbolic links.");
+#else
+        const auto atlas = fixture();
+        const auto target = root_->filePath("shared/atlas.renderer.json");
+        QVERIFY(write(target, contract()));
+        const auto sidecar = atlas.directory + "/atlas.renderer.json";
+        QVERIFY(QFile::remove(sidecar));
+        QCOMPARE(::symlink(QFile::encodeName(target), QFile::encodeName(sidecar)), 0);
+        const auto permission = ketplus::AtlasRendererPermission::read(
+            atlas, QProcessEnvironment::systemEnvironment(), 43121);
+        QVERIFY(permission.error.isEmpty());
+        // The CLI canonicalizes the contract itself before deriving its directory.
+        const auto canonicalTarget = QFileInfo(target).canonicalFilePath();
+        const auto directory = QFileInfo(canonicalTarget).absolutePath();
+        QCOMPARE(permission.contractPath, canonicalTarget);
+        QCOMPARE(permission.workingDirectory, directory);
+        QCOMPARE(permission.command.last(), directory);
+#endif
+    }
+    void cwdSymlinkParentMatchesCli() {
+#ifndef Q_OS_UNIX
+        QSKIP("This contract fixture uses Unix symbolic links.");
+#else
+        QFETCH(QString, cwd);
+        QFETCH(QString, expected);
+        const auto atlas = fixture();
+        QVERIFY(QDir().mkpath(atlas.directory + "/other/nested"));
+        QVERIFY(QDir().mkpath(atlas.directory + "/nested"));
+        QCOMPARE(::symlink("other/nested", QFile::encodeName(atlas.directory + "/work")), 0);
+        QVERIFY(write(atlas.directory + "/atlas.renderer.json", contract(cwd)));
+        const auto permission = ketplus::AtlasRendererPermission::read(
+            atlas, QProcessEnvironment::systemEnvironment(), 43121);
+        QVERIFY(permission.error.isEmpty());
+        // KetAtlas 0.6.1 uses fs.realpath(path.resolve(contractDirectory, cwd)).
+        // path.resolve removes '..' lexically before resolving symlink targets.
+        const auto cliCwd = QFileInfo(QDir::cleanPath(QDir(atlas.directory).filePath(expected)))
+                                .canonicalFilePath();
+        QCOMPARE(permission.workingDirectory, cliCwd);
+#endif
     }
     void liveThemeZoomAndLayout() {
         ketplus::ThemeManager theme(*qApp);
@@ -349,10 +403,17 @@ class ManagedAtlasViewersTest final : public QObject {
         window.resize(1000, 720);
         window.show();
         const auto atlas = fixture();
+        auto object = QJsonDocument::fromJson(contract()).object();
+        object.insert("command", QJsonArray{QCoreApplication::applicationFilePath(),
+                                            QStringLiteral("one") + QChar(0x2028) + "two" +
+                                                QChar(0x2029) + "<plain argument>"});
+        QVERIFY(write(atlas.directory + "/atlas.renderer.json", QJsonDocument(object).toJson()));
         const auto permission = ketplus::AtlasRendererPermission::read(
             atlas, QProcessEnvironment::systemEnvironment(), 43121);
         QVERIFY(permission.error.isEmpty());
         auto* dialog = ketplus::rendererPermissionDialog(&window, permission);
+        const auto details = dialog->findChild<QLabel*>("atlasRendererCommand")->text();
+        QVERIFY(details.contains("u2028") && details.contains("u2029"));
         for (const auto mode :
              {ketplus::ThemeManager::Mode::Light, ketplus::ThemeManager::Mode::Dark,
               ketplus::ThemeManager::Mode::System}) {
@@ -363,7 +424,7 @@ class ManagedAtlasViewersTest final : public QObject {
                     window.resize(size);
                     QCoreApplication::processEvents();
                     QVERIFY(window.rect().contains(dialog->card()->geometry()));
-                    for (auto* button : dialog->findChildren<ket::Button*>()) {
+                    for (auto* button : dialog->findChildren<faifo::Button*>()) {
                         const auto position = button->mapTo(dialog->card(), QPoint{});
                         QVERIFY(dialog->card()->rect().contains(QRect(position, button->size())));
                         QVERIFY(button->isVisible());

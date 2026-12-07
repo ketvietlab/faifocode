@@ -1,4 +1,5 @@
 #include "storage/BackgroundTaskLedger.h"
+#include "storage/RemoteJobRows.h"
 
 #include <QDateTime>
 #include <QJsonDocument>
@@ -24,27 +25,22 @@ QJsonObject BackgroundTaskLedger::claimNext() {
         database_.rollback();
         return failure(code, message);
     };
+    // Only the per-root-owner limit bounds execution; there is no machine-wide slot limit.
     QSqlQuery query(database_);
-    if (!query.exec("SELECT count(*) FROM managed_jobs WHERE holds_slot=1") || !query.next())
-        return fail("storage_error", query.lastError().text());
-    const bool full = query.value(0).toLongLong() >= 16;
-    query.finish();
-    if (full) {
-        database_.rollback();
-        return {{"ok", true}, {"task", QJsonValue::Null}};
-    }
     query.prepare(
         "SELECT j.task_id,j.record,j.parked FROM managed_jobs j "
         "JOIN sessions s ON s.id=j.owner_session_id AND s.generation=j.owner_generation "
         "JOIN sessions r ON r.id=j.root_session_id AND r.generation=j.root_generation "
-        "WHERE ((j.state='queued' AND json_extract(j.record,'$.permission_approved')=1) "
+        "WHERE NOT EXISTS(SELECT 1 FROM remote_jobs x WHERE x.task_id=j.task_id) AND "
+        "((j.state='queued' AND json_extract(j.record,'$.permission_approved')=1) "
         "OR (j.parked=1 AND j.resume_ready=1 AND j.state='running')) AND "
         "json_extract(j.record,'$.created_at')+json_extract(j.record,'$.timeout_ms')>? AND "
         "(SELECT count(*) FROM managed_jobs active WHERE active.holds_slot=1 "
         "AND active.root_session_id=j.root_session_id AND "
-        "active.root_generation=j.root_generation)<4 "
+        "active.root_generation=j.root_generation)<? "
         "ORDER BY j.sequence LIMIT 1");
     query.addBindValue(QDateTime::currentMSecsSinceEpoch());
+    query.addBindValue(rootSlotLimit);
     if (!query.exec())
         return fail("storage_error", query.lastError().text());
     if (!query.next()) {
@@ -88,6 +84,9 @@ QJsonObject BackgroundTaskLedger::park(const QString& id, qint64 expectedRevisio
         database_.rollback();
         return failure(code, message);
     };
+    if (const auto refused = remote_job_rows::localExecutionRefusal(database_, id);
+        !refused.isEmpty())
+        return fail(refused, "A remote job never runs locally.");
     auto record = task(id);
     if (record.value("revision").toInteger() != expectedRevision)
         return fail("revision_conflict", "The task revision changed.");
@@ -118,6 +117,9 @@ QJsonObject BackgroundTaskLedger::readyToResume(const QString& id, qint64 expect
         database_.rollback();
         return failure(code, message);
     };
+    if (const auto refused = remote_job_rows::localExecutionRefusal(database_, id);
+        !refused.isEmpty())
+        return fail(refused, "A remote job never runs locally.");
     auto record = task(id);
     if (record.value("revision").toInteger() != expectedRevision)
         return fail("revision_conflict", "The task revision changed.");

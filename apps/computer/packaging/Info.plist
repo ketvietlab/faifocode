@@ -5,9 +5,9 @@
 	<key>CFBundleIdentifier</key>
 	<string>dev.ketplus.computer</string>
 	<key>CFBundleName</key>
-	<string>KetPlus Computer</string>
+	<string>FaifoComputer</string>
 	<key>CFBundleDisplayName</key>
-	<string>KetPlus Computer</string>
+	<string>FaifoComputer</string>
 	<key>CFBundleExecutable</key>
 	<string>KetPlusComputer</string>
 	<key>CFBundlePackageType</key>

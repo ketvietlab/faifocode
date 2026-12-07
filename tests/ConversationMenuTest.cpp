@@ -1,6 +1,6 @@
 #include "app/ConversationMenu.h"
 
-#include "KetStyle.h"
+#include "FaifoStyle.h"
 
 #include <QAction>
 #include <QApplication>
@@ -12,7 +12,7 @@ class ConversationMenuTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    void initTestCase() { ket::Style::install(*qApp); }
+    void initTestCase() { faifo::Style::install(*qApp); }
 
     // The sidebar's conversation menu, item for item as the mock's (Sidebar.qml rowMenu).
     void readsAsTheMockMenu() {
@@ -26,7 +26,7 @@ class ConversationMenuTest final : public QObject {
         for (const auto* action : menu.actions())
             QVERIFY(action->isSeparator() || !action->icon().isNull());
         QVERIFY(actions.copyReference->isVisible());
-        QVERIFY(actions.remove->property(ket::Style::kDangerProperty).toBool());
+        QVERIFY(actions.remove->property(faifo::Style::kDangerProperty).toBool());
         QVERIFY(actions.remove->isEnabled());
         if (const auto capture = qEnvironmentVariable("KETPLUS_CONVERSATION_MENU_CAPTURE");
             !capture.isEmpty()) {
@@ -44,7 +44,7 @@ class ConversationMenuTest final : public QObject {
         const auto actions = ketplus::addConversationMenuActions(menu, false, true, {});
         QVERIFY(!actions.fork->isEnabled());
         QVERIFY(!actions.remove->isEnabled());
-        QCOMPARE(actions.remove->property(ket::Style::kDescriptionProperty).toString(),
+        QCOMPARE(actions.remove->property(faifo::Style::kDescriptionProperty).toString(),
                  QStringLiteral("Stop the conversation before deleting it."));
         QVERIFY(!actions.copyReference->isVisible());
     }

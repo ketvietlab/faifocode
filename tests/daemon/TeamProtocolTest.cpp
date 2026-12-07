@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace agent_test;
@@ -18,13 +19,12 @@ namespace {
 
 QJsonObject plan(const QString& reviewerProvider = QStringLiteral("claude"), int developers = 2) {
     return {{"leader", QJsonObject{{"provider", "claude"}, {"model", "opus"}, {"effort", "high"}}},
-            {"developers",
-             QJsonObject{{"count", developers},
-                         {"provider", "codex"},
-                         {"model", "gpt-5"},
-                         {"effort", "medium"},
-                         {"members", QJsonArray{QJsonObject{{"paths", QJsonArray{"apps/web"}}},
-                                                QJsonObject{{"paths", QJsonArray{"apps/api"}}}}}}},
+            {"developers", QJsonObject{{"count", developers},
+                                       {"provider", "codex"},
+                                       {"model", "gpt-5"},
+                                       {"effort", "medium"},
+                                       {"members", QJsonArray{QJsonObject{{"lane", "Web"}},
+                                                              QJsonObject{{"lane", "Api"}}}}}},
             {"reviewer", QJsonObject{{"provider", reviewerProvider}, {"model", "sonnet"}}}};
 }
 
@@ -130,13 +130,13 @@ class TeamProtocolTest final : public QObject {
     }
 
     // T-56 (ADR 0120): the team's language comes with team.create; another one is refused
-    // before any member starts, and a client that sends none gets English.
+    // before any member starts; omitted preferences follow the prompt.
     void theLanguageComesWithTheTeam() {
         Fixture fixture;
         QVERIFY(fixture.open());
         const auto createIn = [&](const QJsonValue& language) {
             QJsonObject payload{{"repository", fixture.directory.path()},
-                                {"name", "Checkout"},
+                                {"name", "Checkout " + QString::number(sessions(fixture))},
                                 {"merge_policy", "leader"},
                                 {"plan", plan()}};
             if (!language.isUndefined())
@@ -148,6 +148,13 @@ class TeamProtocolTest final : public QObject {
             QCOMPARE(createIn(bad).value("error_code").toString(),
                      QStringLiteral("invalid_payload"));
         QCOMPARE(sessions(fixture), 0);
+        const QJsonObject automatic = createIn(QJsonValue(QJsonValue::Undefined));
+        QVERIFY(automatic.value("ok").toBool());
+        QCOMPARE(automatic.value("team").toObject().value("language").toString(), QString("auto"));
+        const QJsonObject explicitAuto = createIn("auto");
+        QVERIFY(explicitAuto.value("ok").toBool());
+        QCOMPARE(explicitAuto.value("team").toObject().value("language").toString(),
+                 QString("auto"));
         const QJsonObject made = createIn("vi");
         QVERIFY2(made.value("ok").toBool(), qPrintable(made.value("error_message").toString()));
         QCOMPARE(made.value("team").toObject().value("language").toString(), QStringLiteral("vi"));
@@ -313,6 +320,96 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(listed(), 1);
     }
 
+    void createdMembersPersistTheHostResolvedSidebarOrigin_data() {
+        QTest::addColumn<bool>("gitRepository");
+        QTest::newRow("known-no-repository") << false;
+        QTest::newRow("real-repository") << true;
+    }
+    void createdMembersPersistTheHostResolvedSidebarOrigin() {
+        QFETCH(bool, gitRepository);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        if (gitRepository) {
+            QProcess git;
+            git.setWorkingDirectory(fixture.directory.path());
+            git.start("git", {"init", "--quiet"});
+            QVERIFY(git.waitForFinished(15000));
+            QCOMPARE(git.exitCode(), 0);
+        }
+        const auto expected = gitRepository
+                                  ? QFileInfo(fixture.directory.path()).canonicalFilePath()
+                                  : QStringLiteral("");
+        const auto made = create(fixture);
+        QVERIFY2(made.value("ok").toBool(), qPrintable(text(made)));
+        QCOMPARE(made.value("team").toObject().value("sidebar_repository").toString(), expected);
+        const auto memberId = made.value("team")
+                                  .toObject()
+                                  .value("members")
+                                  .toArray()
+                                  .at(1)
+                                  .toObject()
+                                  .value("session_id")
+                                  .toString();
+        QVERIFY(!memberId.isEmpty());
+        QString executionPath = QFileInfo(fixture.directory.path()).canonicalFilePath();
+        const auto check = [&] {
+            const auto stored = fixture.journal->readSessions();
+            QVERIFY(stored);
+            QCOMPARE(stored->size(), 4);
+            for (const auto& session : *stored) {
+                QVERIFY2(session.sidebarRepository.has_value(), qPrintable(session.id));
+                QCOMPARE(*session.sidebarRepository, expected);
+                if (session.id == memberId)
+                    QCOMPARE(session.worktreePath, executionPath);
+            }
+            const auto team = command(fixture, "team.get",
+                                      {{"team_id", made.value("team").toObject().value("id")}})
+                                  .value("team")
+                                  .toObject();
+            QCOMPARE(team.value("members").toArray().size(), 4);
+            QCOMPARE(team.value("sidebar_repository").toString(), expected);
+            bool stillMember = false;
+            for (const auto& item : team.value("members").toArray())
+                stillMember |= item.toObject().value("session_id").toString() == memberId;
+            QVERIFY(stillMember);
+            const auto listed = command(fixture, "session.list", {}).value("sessions").toArray();
+            QCOMPARE(listed.size(), 4);
+            for (const auto& item : listed) {
+                const auto row = item.toObject();
+                QVERIFY(row.value("sidebar_repository_path").isString());
+                QCOMPARE(row.value("sidebar_repository_path").toString(), expected);
+            }
+        };
+        check();
+        QTemporaryDir execution;
+        QVERIFY(execution.isValid());
+        QProcess git;
+        git.setWorkingDirectory(execution.path());
+        git.start("git", {"init", "--quiet", "-b", "main"});
+        QVERIFY(git.waitForFinished(15000));
+        QCOMPARE(git.exitCode(), 0);
+        git.start("git",
+                  {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+                   "commit.gpgsign=false", "commit", "--allow-empty", "-m", "fixture"});
+        QVERIFY(git.waitForFinished(15000));
+        QCOMPARE(git.exitCode(), 0);
+        const auto moved = fixture.host->handleCommand(
+            request("session.worktree.switch",
+                    {{"worktree_path", execution.path()}, {"expected_context_revision", 1}},
+                    memberId, 1),
+            "desktop-test");
+        QVERIFY2(moved.value("ok").toBool(), qPrintable(text(moved)));
+        executionPath = QFileInfo(execution.path()).canonicalFilePath();
+        check();
+        fixture.host.reset();
+        fixture.journal.reset();
+        fixture.journal =
+            std::make_unique<LocalJournal>(fixture.directory.filePath("journal.sqlite3"));
+        QVERIFY(fixture.journal->isOpen());
+        fixture.restart();
+        check();
+    }
+
     void createStartsFourNamedMembersAndSurvivesRestart() {
         Fixture fixture;
         QVERIFY(fixture.open());
@@ -329,8 +426,8 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(members.at(0).toObject().value("effort").toString(), QStringLiteral("high"));
         QCOMPARE(members.at(1).toObject().value("name").toString(), QStringLiteral("Developer 1"));
         QCOMPARE(members.at(1).toObject().value("provider").toString(), QStringLiteral("codex"));
-        QCOMPARE(members.at(1).toObject().value("paths").toArray().first().toString(),
-                 QStringLiteral("apps/web"));
+        QCOMPARE(members.at(1).toObject().value("lane").toString(), QStringLiteral("Web"));
+        QVERIFY(!members.at(1).toObject().contains("paths"));
         QCOMPARE(members.at(2).toObject().value("name").toString(), QStringLiteral("Developer 2"));
         QCOMPARE(members.at(3).toObject().value("name").toString(), QStringLiteral("Reviewer"));
         QCOMPARE(members.at(3).toObject().value("role").toString(), QStringLiteral("reviewer"));
@@ -431,13 +528,6 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(sessions(fixture), 0);
         result = create(fixture, plan(QStringLiteral("claude"), 6));
         QCOMPARE(result.value("error_code").toString(), QStringLiteral("team_full"));
-        QJsonObject overlapping = plan();
-        QJsonObject developers = overlapping.value("developers").toObject();
-        developers.insert("members", QJsonArray{QJsonObject{{"paths", QJsonArray{"apps"}}},
-                                                QJsonObject{{"paths", QJsonArray{"apps/api"}}}});
-        overlapping.insert("developers", developers);
-        result = create(fixture, overlapping);
-        QCOMPARE(result.value("error_code").toString(), QStringLiteral("lane_overlap"));
         QCOMPARE(sessions(fixture), 0);
         QVERIFY(command(fixture, "team.list", {}).value("teams").toArray().isEmpty());
     }
@@ -466,6 +556,117 @@ class TeamProtocolTest final : public QObject {
                 names.append(member.toObject().value("name").toString());
         QCOMPARE(names, (QStringList{"Reviewer 1", "Reviewer 2"}));
         QCOMPARE(team.value("reviews").toArray().size(), 2);
+    }
+
+    // T-4: several developers on one agent join in one change, or none does.
+    void severalDevelopersJoinInOneChange() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject team = create(fixture).value("team").toObject();
+        const QString id = team.value("id").toString();
+        const qint64 revision = team.value("revision").toInteger();
+        const int before = sessions(fixture);
+        const auto add = [&](const QJsonArray& developers, const QJsonObject& extra = {}) {
+            QJsonObject payload{{"team_id", id},
+                                {"provider", "codex"},
+                                {"model", "gpt-5"},
+                                {"effort", "high"},
+                                {"developers", developers}};
+            for (auto it = extra.constBegin(); it != extra.constEnd(); ++it)
+                payload.insert(it.key(), it.value());
+            return command(fixture, "team.member.add", payload);
+        };
+        const auto row = [](const QString& name, const QString& lane = {}) {
+            return QJsonObject{{"name", name}, {"lane", lane}};
+        };
+        // Refused before any conversation starts: a name or a lane the team has, twice the same
+        // name, more than the room left, a reviewer, or no developer at all.
+        const QList<std::pair<QJsonObject, QString>> refused{
+            {add({row("Developer 1")}), "invalid_payload"},
+            {add({row("Docs", "web")}), "invalid_payload"},
+            {add({row("Docs"), row("docs")}), "invalid_payload"},
+            {add({row("A"), row("B"), row("C"), row("D")}), "team_full"},
+            {add({row("Docs")}, {{"role", "reviewer"}}), "invalid_payload"},
+            {add({}), "invalid_payload"},
+        };
+        for (const auto& [reply, code] : refused)
+            QCOMPARE(reply.value("error_code").toString(), code);
+        QCOMPARE(refused.first().first.value("error_message").toString(),
+                 QStringLiteral("The team already has a member named Developer 1."));
+        QCOMPARE(refused.first().first.value("role").toString(), QStringLiteral("developer"));
+        QCOMPARE(add({row("A"), row("B"), row("C"), row("D")}).value("error_message").toString(),
+                 QStringLiteral("The team has room for 3 more developers."));
+        QCOMPARE(sessions(fixture), before);
+        const QJsonObject teamNow =
+            command(fixture, "team.get", {{"team_id", id}}).value("team").toObject();
+        QCOMPARE(teamNow.value("revision").toInteger(), revision);
+
+        const QJsonObject added = add({row("Developer 3", "Docs"), row("Developer 4")});
+        QVERIFY2(added.value("ok").toBool(), qPrintable(text(added)));
+        const QJsonObject changed = added.value("team").toObject();
+        QCOMPARE(changed.value("revision").toInteger(), revision + 1);
+        QCOMPARE(sessions(fixture), before + 2);
+        QHash<QString, QString> lanes;
+        for (const auto& value : changed.value("members").toArray())
+            if (value.toObject().value("role").toString() == "developer")
+                lanes.insert(value.toObject().value("name").toString(),
+                             value.toObject().value("lane").toString());
+        QCOMPARE(lanes.size(), 4);
+        QCOMPARE(lanes.value("Developer 3"), QStringLiteral("Docs"));
+        QCOMPARE(lanes.value("Developer 4"), QStringLiteral("Developer 4"));
+        for (const StoredSession& stored : fixture.journal->sessions())
+            if (stored.title == "Developer 3" || stored.title == "Developer 4") {
+                QCOMPARE(stored.adapter, QStringLiteral("codex"));
+                QCOMPARE(stored.model, QStringLiteral("gpt-5"));
+                QCOMPARE(stored.effort, QStringLiteral("high"));
+            }
+        // One update for each, in the one change.
+        const QJsonArray updates =
+            command(fixture, "team.get", {{"team_id", id}}).value("updates").toArray();
+        int joined = 0;
+        for (const auto& value : updates)
+            joined += value.toObject().value("kind").toString() == "member_added" ? 1 : 0;
+        QCOMPARE(joined, 2);
+    }
+
+    // T-4: a developer whose conversation cannot start leaves none of the others behind.
+    void developersThatCannotStartLeaveNothing() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        // The team's repository, apart from the fixture's directory that holds the journal.
+        QTemporaryDir repository;
+        QVERIFY(repository.isValid());
+        const QJsonObject created = command(fixture, "team.create",
+                                            {{"repository", repository.path()},
+                                             {"name", "Checkout"},
+                                             {"goal", "Ship the checkout"},
+                                             {"integration_branch", "integration"},
+                                             {"merge_policy", "leader"},
+                                             {"plan", plan()}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString id = created.value("team").toObject().value("id").toString();
+        const qsizetype before = fixture.journal->sessions().size();
+        QVERIFY(repository.remove());
+        const QJsonObject reply =
+            command(fixture, "team.member.add",
+                    {{"team_id", id},
+                     {"provider", "codex"},
+                     {"developers", QJsonArray{QJsonObject{{"name", "Developer 3"}},
+                                               QJsonObject{{"name", "Developer 4"}}}}});
+        QCOMPARE(reply.value("error_code").toString(), QStringLiteral("member_unavailable"));
+        QVERIFY2(reply.value("error_message")
+                     .toString()
+                     .startsWith(QStringLiteral("No developer was added: Developer 3 could not "
+                                                "start.")),
+                 qPrintable(text(reply)));
+        QCOMPARE(fixture.journal->sessions().size(), before);
+        QCOMPARE(command(fixture, "team.get", {{"team_id", id}})
+                     .value("team")
+                     .toObject()
+                     .value("members")
+                     .toArray()
+                     .size(),
+                 4);
     }
 
     void membersAreAddedJoinedChangedAndRemoved() {
@@ -523,10 +724,19 @@ class TeamProtocolTest final : public QObject {
                 .value("error_code")
                 .toString(),
             QStringLiteral("team_member"));
+        const auto laneOf = [](const QJsonObject& value, const QString& session) {
+            for (const auto& member : value.value("team").toObject().value("members").toArray())
+                if (member.toObject().value("session_id").toString() == session)
+                    return member.toObject().value("lane").toString();
+            return QString{};
+        };
+        // T-10: an older client still sends paths; they are ignored, never refused.
+        const QString laneBefore = laneOf(joined, loner);
         QJsonObject changed =
             command(fixture, "team.member.update",
                     {{"team_id", id}, {"session_id", loner}, {"paths", QJsonArray{"apps/web/x"}}});
-        QCOMPARE(changed.value("error_code").toString(), QStringLiteral("lane_overlap"));
+        QVERIFY2(changed.value("ok").toBool(), qPrintable(text(changed)));
+        QCOMPARE(laneOf(command(fixture, "team.get", {{"team_id", id}}), loner), laneBefore);
         changed = command(fixture, "team.member.update",
                           {{"team_id", id},
                            {"session_id", loner},
@@ -534,6 +744,13 @@ class TeamProtocolTest final : public QObject {
                            {"paths", QJsonArray{"web/footer", "web/header"}},
                            {"reason", "header too"}});
         QVERIFY2(changed.value("ok").toBool(), qPrintable(text(changed)));
+        QCOMPARE(laneOf(command(fixture, "team.get", {{"team_id", id}}), loner),
+                 QStringLiteral("Footer"));
+        QCOMPARE(command(fixture, "team.member.update",
+                         {{"team_id", id}, {"session_id", loner}, {"lane", " "}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
         const QString leader =
             team.value("members").toArray().first().toObject().value("session_id").toString();
         QCOMPARE(command(fixture, "team.member.remove", {{"team_id", id}, {"session_id", leader}})

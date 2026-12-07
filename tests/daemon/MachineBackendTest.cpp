@@ -328,6 +328,7 @@ class MachineBackendTest final : public QObject {
                         {QStringLiteral("label"), QStringLiteral("app")},
                         {QStringLiteral("path"), QStringLiteral("/Users/me/dev/app")},
                         {QStringLiteral("available"), true},
+                        {QStringLiteral("sidebarVisible"), true},
                         {QStringLiteral("worktrees"),
                          QJsonArray{checkout(QStringLiteral("/Users/me/dev/app"),
                                              QStringLiteral("app"), true),
@@ -337,6 +338,7 @@ class MachineBackendTest final : public QObject {
                         {QStringLiteral("label"), QStringLiteral("site")},
                         {QStringLiteral("path"), QStringLiteral("/Volumes/old/site")},
                         {QStringLiteral("available"), false},
+                        {QStringLiteral("sidebarVisible"), true},
                         {QStringLiteral("worktrees"),
                          QJsonArray{checkout(QStringLiteral("/Volumes/old/site"),
                                              QStringLiteral("site"), false)}}}};
@@ -423,9 +425,9 @@ class MachineBackendTest final : public QObject {
 
         // DaemonClient drops readiness first, then reports why; it reconnects on its own.
         emit client->readyChanged(false);
-        emit client->disconnected(QStringLiteral("KetPlus Daemon disconnected."));
+        emit client->disconnected(QStringLiteral("FaifoCode Daemon disconnected."));
         QCOMPARE(backend.connectionState(), State::Reconnecting);
-        QCOMPARE(backend.connectionReason(), QStringLiteral("KetPlus Daemon disconnected."));
+        QCOMPARE(backend.connectionReason(), QStringLiteral("FaifoCode Daemon disconnected."));
 
         emit client->readyChanged(true);
         QCOMPARE(backend.connectionState(), State::Connected);

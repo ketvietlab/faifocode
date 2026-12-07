@@ -7,10 +7,10 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetTextField.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoTextField.h"
 
 #include <QClipboard>
 #include <QCursor>
@@ -37,23 +37,24 @@ void MainWindow::renameAgentConversation(const QString& worktreePath,
         if (conversation.value(QStringLiteral("id")).toString() != conversationId)
             continue;
         // The mock's Rename conversation dialog: a Name field, then Cancel and Rename.
-        auto* dialog = new ket::Dialog(tr("Rename conversation"), this);
+        auto* dialog = new faifo::Dialog(tr("Rename conversation"), this);
         dialog->setObjectName(QStringLiteral("renameConversationDialog"));
-        connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
-        auto* field = new ket::TextField;
+        connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
+        auto* field = new faifo::TextField;
         field->setObjectName(QStringLiteral("renameConversationField"));
         field->setAccessibleName(tr("Name"));
         field->setText(conversation.value(QStringLiteral("title")).toString());
-        dialog->setBody(new ket::FieldRow(tr("Name"), field));
-        auto* cancel = dialog->addButton(tr("Cancel"), ket::ButtonVariant::Ghost);
-        auto* rename = dialog->addButton(tr("Rename"), ket::ButtonVariant::Primary);
-        connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-        connect(rename, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
-        connect(field, &QLineEdit::returnPressed, dialog, &ket::Dialog::accept);
-        connect(dialog, &ket::Dialog::accepted, this, [this, worktreePath, conversationId, field] {
-            if (agentManager_ != nullptr)
-                agentManager_->renameConversation(worktreePath, conversationId, field->text());
-        });
+        dialog->setBody(new faifo::FieldRow(tr("Name"), field));
+        auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
+        auto* rename = dialog->addButton(tr("Rename"), faifo::ButtonVariant::Primary);
+        connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+        connect(rename, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
+        connect(field, &QLineEdit::returnPressed, dialog, &faifo::Dialog::accept);
+        connect(
+            dialog, &faifo::Dialog::accepted, this, [this, worktreePath, conversationId, field] {
+                if (agentManager_ != nullptr)
+                    agentManager_->renameConversation(worktreePath, conversationId, field->text());
+            });
         dialog->open();
         field->selectAll();
         field->setFocus(Qt::OtherFocusReason);
@@ -170,7 +171,7 @@ void MainWindow::deleteAgentConversation(const QString& worktreePath,
         new AgentConversationDeleteDialog(hasLinkedWorktree ? owned : QStringList{}, reference);
     connect(form, &AgentConversationDeleteDialog::archiveRequested, this,
             [this, path, id] { archiveAgentConversation(path, id); });
-    connect(form->present(this), &ket::Dialog::accepted, this,
+    connect(form->present(this), &faifo::Dialog::accepted, this,
             [this, form, path, id, owned, hasLinkedWorktree] {
                 if (agentManager_ == nullptr)
                     return;

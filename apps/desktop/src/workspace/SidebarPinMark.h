@@ -2,14 +2,14 @@
 
 #include <QWidget>
 
-namespace ket {
+namespace faifo {
 class SidebarRepositoryHeader;
 }
 
 namespace ketplus {
 
-// T-92: the small pin a pinned repository shows at the end of its name row. Két Symbol has no
-// pin glyph yet, so it is drawn here, in the muted text colour of the theme; it follows the
+// T-92: the small pin a pinned repository shows at the end of its name row. Porto Faifo Symbols has
+// no pin glyph yet, so it is drawn here, in the muted text colour of the theme; it follows the
 // header's size, zoom and hover, and lets clicks through to the header.
 //
 // The pin sits right after the drawn name, inside the header's name area, so it never meets the
@@ -20,7 +20,7 @@ class SidebarPinMark final : public QWidget {
     Q_OBJECT
 
   public:
-    explicit SidebarPinMark(ket::SidebarRepositoryHeader* header);
+    explicit SidebarPinMark(faifo::SidebarRepositoryHeader* header);
 
     // Puts the mark just after the drawn name, shortening the name when both do not fit.
     void place();
@@ -34,7 +34,7 @@ class SidebarPinMark final : public QWidget {
   private:
     void placeLater();
 
-    ket::SidebarRepositoryHeader* header_;
+    faifo::SidebarRepositoryHeader* header_;
     QString fullName_;
     bool placing_ = false;
 };

@@ -382,7 +382,8 @@ bool LocalJournal::finishFork(ForkCopy& copy, StoredSession& fork, QString* erro
     // A fork is listed first, as a conversation that has just started a turn would be.
     fork.lastTurnStartedAt = protocol::timestamp();
     QSqlQuery started(database_);
-    started.prepare(QStringLiteral("UPDATE sessions SET last_turn_started_at = ? "
+    started.prepare(QStringLiteral("UPDATE sessions SET last_turn_started_at = ?, "
+                                   "inherited_resource_cursor = last_cursor "
                                    "WHERE id = ? AND generation = ?"));
     started.addBindValue(fork.lastTurnStartedAt);
     started.addBindValue(fork.id);

@@ -49,6 +49,8 @@ void TeamCoordinator::prepare(const TaskRequest& request, std::function<void()> 
         request.kind == TaskRequest::Kind::Assign
             ? assignRefusal(*team, *task, request.owner, request.actor)
             : handoverRefusal(*team, *task, request.owner, request.reason, request.actor);
+    // A task that has its branch keeps its base: bringing the integration branch up to date
+    // would change nothing for it, and a handover answers before any git (T-32).
     if (refused || !task->branch.isEmpty()) {
         then();
         return;
@@ -118,7 +120,8 @@ WorktreeAnswer TeamCoordinator::worktreeFor(const Team& team, const Task& task) 
         prepared != worktrees_.cend())
         return prepared.value();
     WorktreeAnswer answer;
-    answer.worktree = host_->createTaskWorktree(team, task, &answer.error);
+    if (task.branch.isEmpty())
+        answer.worktree = host_->createTaskWorktree(team, task, &answer.error);
     return answer;
 }
 

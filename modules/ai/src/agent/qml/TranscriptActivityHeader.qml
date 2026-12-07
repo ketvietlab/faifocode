@@ -1,8 +1,8 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
-Kit.KetActivityRow {
+Kit.FaifoActivityRow {
     id: activityHeader
     required property var activity
 
@@ -23,11 +23,11 @@ Kit.KetActivityRow {
     Rectangle {
         anchors.fill: parent
         color: "transparent"
-        border.color: activity.activeFocus ? KetTheme.t.colorFocus : "transparent"
+        border.color: activity.activeFocus ? FaifoTheme.t.colorFocus : "transparent"
         radius: activityHeader.recipe.radius
     }
 
-    KetIcon {
+    FaifoIcon {
         id: activityIcon
         objectName: "transcriptActivityIcon"
         width: activityHeader.recipe.iconSize
@@ -35,8 +35,8 @@ Kit.KetActivityRow {
         anchors.left: parent.left
         anchors.leftMargin: activityHeader.recipe.paddingInline
         y: Math.round(activityHeader.firstLineCenter - height / 2)
-        name: activity.status === "failed" ? KetTheme.iconForLucide("circle-x") : activity.iconName()
-        color: activity.running ? KetTheme.t.accentText : activityHeader.recipe.text
+        name: activity.status === "failed" ? FaifoTheme.iconForLucide("circle-x") : activity.iconName()
+        color: activity.running ? FaifoTheme.t.accentText : activityHeader.recipe.text
         box: activityHeader.recipe.iconSize
     }
 
@@ -46,13 +46,13 @@ Kit.KetActivityRow {
         anchors.left: activityIcon.right
         anchors.leftMargin: activityHeader.recipe.spacing
         y: activityHeader.titleTop
-        width: Math.min(implicitWidth, browserOpen.x - x - KetTheme.px(8, KetTheme.zoom))
+        width: Math.min(implicitWidth, browserOpen.x - x - FaifoTheme.px(8, FaifoTheme.zoom))
         // One line, as the mock's step: the title, then what it acted on beside it.
         text: activity.headline
         textFormat: Text.PlainText
-        color: titleHover.hovered && activity.opensFile ? KetTheme.t.accentText : activityHeader.recipe.text
+        color: titleHover.hovered && activity.opensFile ? FaifoTheme.t.accentText : activityHeader.recipe.text
         font.underline: titleHover.hovered && activity.opensFile
-        font.family: KetTheme.fontFamily
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: activityHeader.recipe.fontPixels
         font.weight: Font.Normal
         elide: Text.ElideRight
@@ -69,49 +69,49 @@ Kit.KetActivityRow {
         anchors.left: activityTitle.right
         anchors.leftMargin: visible ? activityHeader.recipe.spacing : 0
         anchors.right: browserOpen.left
-        anchors.rightMargin: KetTheme.px(8, KetTheme.zoom)
+        anchors.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.baseline: activityTitle.baseline
         visible: text.length > 0
         // A command or a path is never markup; the middle keeps both of its ends.
         text: activity.headDetail
         textFormat: Text.PlainText
         color: activityHeader.recipe.detail
-        font.family: KetTheme.fontFamily
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: activityHeader.recipe.detailPixels
         elide: Text.ElideMiddle
         maximumLineCount: 1
     }
 
-    Kit.KetIcon {
+    Kit.FaifoIcon {
         id: detailChevron
         objectName: "transcriptActivityChevron"
         anchors.right: parent.right
         y: Math.round(activityHeader.firstLineCenter - height / 2)
-        width: activity.hasDetails ? KetTheme.px(18, KetTheme.zoom) : 0
+        width: activity.hasDetails ? FaifoTheme.px(18, FaifoTheme.zoom) : 0
         visible: activity.hasDetails
         name: activity.expanded ? "chevron-up" : "chevron-down"
         box: activityHeader.recipe.chevronSize
         color: activityHeader.recipe.text
     }
 
-    Kit.KetButton {
+    Kit.FaifoButton {
         id: browserOpen
         objectName: "transcriptBrowserOpen"
         visible: activity.browserOpenAction
         anchors.right: detailChevron.left
-        anchors.rightMargin: visible ? KetTheme.px(8, KetTheme.zoom) : 0
+        anchors.rightMargin: visible ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
         y: Math.round(activityHeader.firstLineCenter - height / 2)
-        width: visible ? KetTheme.px(46, KetTheme.zoom) : 0
-        height: KetTheme.px(26, KetTheme.zoom)
+        width: visible ? FaifoTheme.px(46, FaifoTheme.zoom) : 0
+        height: FaifoTheme.px(26, FaifoTheme.zoom)
         text: "Open"
-        variant: Kit.KetTheme.ButtonVariant.Ghost
-        controlSize: Kit.KetTheme.ControlSize.Small
+        variant: Kit.FaifoTheme.ButtonVariant.Ghost
+        controlSize: Kit.FaifoTheme.ControlSize.Small
         background: Item {}
         contentItem: Text {
             text: browserOpen.text
-            color: KetTheme.t.accentText
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+            color: FaifoTheme.t.accentText
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
@@ -127,10 +127,10 @@ Kit.KetActivityRow {
         objectName: "toolActivityShine"
         visible: activity.running
         anchors.verticalCenter: activityIcon.verticalCenter
-        width: KetTheme.px(4, KetTheme.zoom)
-        height: KetTheme.px(4, KetTheme.zoom)
-        radius: KetTheme.px(2, KetTheme.zoom)
-        color: KetTheme.t.accent
+        width: FaifoTheme.px(4, FaifoTheme.zoom)
+        height: FaifoTheme.px(4, FaifoTheme.zoom)
+        radius: FaifoTheme.px(2, FaifoTheme.zoom)
+        color: FaifoTheme.t.accent
     }
 
     TapHandler {
@@ -141,7 +141,7 @@ Kit.KetActivityRow {
         onTapped: function (point) {
             if (activity.browserOpenAction && point.position.x >= browserOpen.x)
                 return;
-            if (activity.opensFile && (!activity.hasDetails || point.position.x < detailChevron.x - KetTheme.px(4, KetTheme.zoom)))
+            if (activity.opensFile && (!activity.hasDetails || point.position.x < detailChevron.x - FaifoTheme.px(4, FaifoTheme.zoom)))
                 activity.openFile();
             else
                 activity.toggleDetails();

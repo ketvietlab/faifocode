@@ -1,11 +1,11 @@
 #include "app/theme/SchemeLibraryPanel.h"
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetEmptyState.h"
-#include "KetTextField.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoEmptyState.h"
+#include "FaifoTextField.h"
 #include "ui/Theme.h"
 #include <QFileDialog>
 #include <QHBoxLayout>
@@ -30,13 +30,13 @@ class SchemeSwatch final : public QWidget {
         setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         setToolTip(tr("Editor background, text, keyword and string colors"));
         setAccessibleName(toolTip());
-        connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this, [this] {
+        connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, [this] {
             updateGeometry();
             update();
         });
     }
     QSize sizeHint() const override {
-        const auto& a = ket::Appearance::instance();
+        const auto& a = faifo::Appearance::instance();
         return {qRound(a.scaled(64)), qRound(a.scaled(24))};
     }
 
@@ -60,12 +60,12 @@ SchemeLibraryPanel::SchemeLibraryPanel(QString directory, QWidget* parent, Theme
     layout->setSpacing(12);
     auto* toolbar = new QHBoxLayout;
     toolbar->setSpacing(8);
-    search_ = new ket::TextField(this);
+    search_ = new faifo::TextField(this);
     search_->setObjectName(QStringLiteral("schemeSearch"));
     search_->setPlaceholderText(tr("Search color schemes"));
     search_->setAccessibleName(tr("Search color schemes"));
     toolbar->addWidget(search_, 1);
-    auto* import = new ket::Button(tr("Import…"), ket::ButtonVariant::Primary, this);
+    auto* import = new faifo::Button(tr("Import…"), faifo::ButtonVariant::Primary, this);
     import->setObjectName(QStringLiteral("importScheme"));
     toolbar->addWidget(import);
     layout->addLayout(toolbar);
@@ -81,9 +81,9 @@ SchemeLibraryPanel::SchemeLibraryPanel(QString directory, QWidget* parent, Theme
     layout->addWidget(scroll);
     auto* actions = new QHBoxLayout;
     actions->setSpacing(8);
-    export_ = new ket::Button(tr("Export…"), ket::ButtonVariant::Secondary, this);
-    duplicate_ = new ket::Button(tr("Duplicate…"), ket::ButtonVariant::Secondary, this);
-    remove_ = new ket::Button(tr("Delete…"), ket::ButtonVariant::Danger, this);
+    export_ = new faifo::Button(tr("Export…"), faifo::ButtonVariant::Secondary, this);
+    duplicate_ = new faifo::Button(tr("Duplicate…"), faifo::ButtonVariant::Secondary, this);
+    remove_ = new faifo::Button(tr("Delete…"), faifo::ButtonVariant::Danger, this);
     export_->setObjectName(QStringLiteral("exportScheme"));
     duplicate_->setObjectName(QStringLiteral("duplicateScheme"));
     remove_->setObjectName(QStringLiteral("deleteScheme"));
@@ -91,7 +91,7 @@ SchemeLibraryPanel::SchemeLibraryPanel(QString directory, QWidget* parent, Theme
         actions->addWidget(button);
     actions->addStretch();
     layout->addLayout(actions);
-    notice_ = new ket::Banner(ket::BannerTone::Danger, tr("Color scheme error"), {}, this);
+    notice_ = new faifo::Banner(faifo::BannerTone::Danger, tr("Color scheme error"), {}, this);
     notice_->setObjectName(QStringLiteral("schemeError"));
     notice_->hide();
     layout->addWidget(notice_);
@@ -116,14 +116,14 @@ SchemeLibraryPanel::SchemeLibraryPanel(QString directory, QWidget* parent, Theme
         connect(this, &QObject::destroyed, theme_, &ThemeManager::cancelPreview);
     }
     const auto resizeMetrics = [layout, toolbar, actions, scroll, this] {
-        const auto& appearance = ket::Appearance::instance();
+        const auto& appearance = faifo::Appearance::instance();
         layout->setSpacing(qRound(appearance.scaled(12)));
         toolbar->setSpacing(qRound(appearance.scaled(8)));
         actions->setSpacing(qRound(appearance.scaled(8)));
         rowLayout_->setSpacing(qRound(appearance.scaled(8)));
         scroll->setMinimumHeight(qRound(appearance.scaled(180)));
     };
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this, resizeMetrics);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, resizeMetrics);
     resizeMetrics();
     reload();
     if (theme_)
@@ -155,11 +155,11 @@ void SchemeLibraryPanel::rebuildRows() {
         auto* line = new QHBoxLayout(row);
         line->setContentsMargins(0, 0, 0, 0);
         line->setSpacing(8);
-        auto* choice = new ket::Choice(scheme.name,
-                                       scheme.kind == SchemeKind::Light  ? tr("Light")
-                                       : scheme.kind == SchemeKind::Dark ? tr("Dark")
-                                                                         : tr("High contrast"),
-                                       ket::ToggleKind::Radio, row);
+        auto* choice = new faifo::Choice(scheme.name,
+                                         scheme.kind == SchemeKind::Light  ? tr("Light")
+                                         : scheme.kind == SchemeKind::Dark ? tr("Dark")
+                                                                           : tr("High contrast"),
+                                         faifo::ToggleKind::Radio, row);
         choice->setObjectName(QStringLiteral("schemeRow"));
         choice->setAccessibleName(scheme.name + QStringLiteral(" · ") + source +
                                   QStringLiteral(" · ") + choice->description());
@@ -167,14 +167,14 @@ void SchemeLibraryPanel::rebuildRows() {
         choice->setChecked(scheme.id == selectedId_);
         line->addWidget(choice, 1);
         line->addWidget(new SchemeSwatch(scheme, row));
-        line->addWidget(new ket::Badge(source, ket::BadgeTone::Neutral, row));
+        line->addWidget(new faifo::Badge(source, faifo::BadgeTone::Neutral, row));
         rowLayout_->addWidget(row);
         connect(choice, &QAbstractButton::clicked, this, [this, id = scheme.id] {
             if (!selectScheme(id))
                 return;
             selectedId_ = id;
             // Update check states without deleting the focused/activating control.
-            for (auto* button : rows_->findChildren<ket::Choice*>())
+            for (auto* button : rows_->findChildren<faifo::Choice*>())
                 button->setChecked(button->property("schemeId").toString() == id);
             remove_->setEnabled(!SchemeLibrary::isBuiltinId(id));
             emit schemeActivated(id);
@@ -182,7 +182,7 @@ void SchemeLibraryPanel::rebuildRows() {
         ++visible;
     }
     if (!visible)
-        rowLayout_->addWidget(new ket::EmptyState(
+        rowLayout_->addWidget(new faifo::EmptyState(
             {}, tr("No matching schemes"),
             tr("Try another name or source, or import a color scheme."), rows_));
     rowLayout_->addStretch();
@@ -191,7 +191,7 @@ void SchemeLibraryPanel::rebuildRows() {
     remove_->setEnabled(!selectedId_.isEmpty() && !SchemeLibrary::isBuiltinId(selectedId_));
 }
 void SchemeLibraryPanel::showError(const QString& message) {
-    notice_->setTone(ket::BannerTone::Danger);
+    notice_->setTone(faifo::BannerTone::Danger);
     notice_->setTitle(tr("Color scheme error"));
     notice_->setMessage(message);
     notice_->show();
@@ -205,7 +205,7 @@ void SchemeLibraryPanel::chooseImport() {
 }
 void SchemeLibraryPanel::inspectFile(const QString& path) {
     const auto generation = ++inspectionGeneration_;
-    notice_->setTone(ket::BannerTone::Info);
+    notice_->setTone(faifo::BannerTone::Info);
     notice_->setTitle(tr("Reading color scheme…"));
     notice_->setMessage(tr("Checking the file and preparing its import report."));
     notice_->show();

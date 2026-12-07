@@ -1,6 +1,6 @@
 #include "teams/TeamCommands.h"
 
-#include "KetButton.h"
+#include "FaifoButton.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
 
@@ -16,7 +16,7 @@ namespace ketplus {
 namespace {
 
 // The kit's pressed look on the control that was activated, kept while it is disabled.
-constexpr ket::InteractionState kPressed{false, true, true, false};
+constexpr faifo::InteractionState kPressed{false, true, true, false};
 
 } // namespace
 
@@ -149,7 +149,7 @@ void TeamCommands::apply(Bound& bound) {
         if (!label || !waiting || bound.waitingShown)
             return;
         bound.waitingShown = true;
-        label->setText(tr("Still waiting for KetPlus Daemon. The command stays pending until it "
+        label->setText(tr("Still waiting for FaifoCode Daemon. The command stays pending until it "
                           "answers."));
         if (auto* text = qobject_cast<team_page::Text*>(label))
             text->setTone(QStringLiteral("text-secondary"));
@@ -182,7 +182,7 @@ void TeamCommands::apply(Bound& bound) {
         if (bound.hadFocus)
             bound.focusMovedTo = QApplication::focusWidget();
         if (mine) {
-            if (auto* button = qobject_cast<ket::Button*>(control))
+            if (auto* button = qobject_cast<faifo::Button*>(control))
                 button->setPreviewState(kPressed);
             control->setProperty("teamCommandPending", true);
             control->setAccessibleDescription(tr("Sending…"));
@@ -194,7 +194,7 @@ void TeamCommands::apply(Bound& bound) {
         control->setToolTip(stillWaiting);
         control->setAccessibleDescription(stillWaiting);
         // A label beside the controls says it in full; without one the control says it.
-        if (!hasStatus(bound.key) && qobject_cast<ket::Button*>(control))
+        if (!hasStatus(bound.key) && qobject_cast<faifo::Button*>(control))
             control->setText(stillWaiting);
     }
 }
@@ -224,7 +224,7 @@ void TeamCommands::restore(Bound& bound) {
     if (!control)
         return;
     if (control->property("teamCommandPending").toBool()) {
-        if (auto* button = qobject_cast<ket::Button*>(control))
+        if (auto* button = qobject_cast<faifo::Button*>(control))
             button->setPreviewState(std::nullopt);
         control->setProperty("teamCommandPending", false);
         control->setAccessibleDescription({});

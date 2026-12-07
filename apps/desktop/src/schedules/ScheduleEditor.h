@@ -9,7 +9,7 @@
 
 class QLabel;
 
-namespace ket {
+namespace faifo {
 class Button;
 class Checkbox;
 class Dialog;
@@ -18,7 +18,7 @@ class SegmentedControl;
 class Select;
 class TextArea;
 class TextField;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -33,7 +33,7 @@ class ScheduleEditor final : public QObject {
     ~ScheduleEditor() override;
 
     void open();
-    [[nodiscard]] ket::Dialog* dialog() const;
+    [[nodiscard]] faifo::Dialog* dialog() const;
     [[nodiscard]] QString scheduleId() const;
 
   private:
@@ -50,25 +50,25 @@ class ScheduleEditor final : public QObject {
     bool preserved_{false};
     QString preservedRule_;
 
-    QPointer<ket::Dialog> dialog_;
-    ket::FieldRow* nameRow_{nullptr};
-    ket::TextField* name_{nullptr};
-    ket::FieldRow* promptRow_{nullptr};
-    ket::TextArea* prompt_{nullptr};
+    QPointer<faifo::Dialog> dialog_;
+    faifo::FieldRow* nameRow_{nullptr};
+    faifo::TextField* name_{nullptr};
+    faifo::FieldRow* promptRow_{nullptr};
+    faifo::TextArea* prompt_{nullptr};
     QLabel* promptNote_{nullptr};
-    ket::FieldRow* ruleRow_{nullptr};
-    ket::SegmentedControl* repeat_{nullptr};
-    ket::TextField* date_{nullptr};
-    ket::TextField* time_{nullptr};
-    ket::Checkbox* days_[7]{};
-    ket::Select* hours_{nullptr};
-    ket::TextField* anchorDate_{nullptr};
-    ket::TextField* anchorTime_{nullptr};
-    ket::Select* timezone_{nullptr};
-    ket::FieldRow* busyRow_{nullptr};
-    ket::Select* busy_{nullptr};
-    ket::FieldRow* missedRow_{nullptr};
-    ket::Select* missed_{nullptr};
+    faifo::FieldRow* ruleRow_{nullptr};
+    faifo::SegmentedControl* repeat_{nullptr};
+    faifo::TextField* date_{nullptr};
+    faifo::TextField* time_{nullptr};
+    faifo::Checkbox* days_[7]{};
+    faifo::Select* hours_{nullptr};
+    faifo::TextField* anchorDate_{nullptr};
+    faifo::TextField* anchorTime_{nullptr};
+    faifo::Select* timezone_{nullptr};
+    faifo::FieldRow* busyRow_{nullptr};
+    faifo::Select* busy_{nullptr};
+    faifo::FieldRow* missedRow_{nullptr};
+    faifo::Select* missed_{nullptr};
     QWidget* onceRow_{nullptr};
     QWidget* timeRow_{nullptr};
     QWidget* daysRow_{nullptr};

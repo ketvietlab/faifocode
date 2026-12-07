@@ -4,9 +4,9 @@
 namespace ketplus::vscode_detail {
 bool plistRules(const QByteArray& bytes, const QString& path, QList<Rule>& rules,
                 ImportReport& out) {
-    ket::theme::io::XmlNode root;
-    ket::theme::io::Error error;
-    if (!ket::theme::io::parseXml(bytes, &root, &error)) {
+    faifo::theme::io::XmlNode root;
+    faifo::theme::io::Error error;
+    if (!faifo::theme::io::parseXml(bytes, &root, &error)) {
         failure(out, path,
                 QStringLiteral("%1 (line %2, column %3)")
                     .arg(error.message)
@@ -19,7 +19,7 @@ bool plistRules(const QByteArray& bytes, const QString& path, QList<Rule>& rules
         return false;
     }
     bool valid = true;
-    std::function<QJsonValue(const ket::theme::io::XmlNode&, int)> decode =
+    std::function<QJsonValue(const faifo::theme::io::XmlNode&, int)> decode =
         [&](const auto& node, int depth) -> QJsonValue {
         if (depth > 64) {
             valid = false;

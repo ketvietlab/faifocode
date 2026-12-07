@@ -36,12 +36,14 @@ class ActivityGroupLoaderTest : public QObject {
         });
         loader.setOpen("session", "2", 2, true);
         QCOMPARE(requests.size(), 1);
+        QCOMPARE(requests.first().value("event_limit").toInt(), 16);
         loader.updateSummary("session", "2", 4);
         loader.updateSummary("session", "2", 8);
         QCOMPARE(requests.size(), 1);
         replies.takeFirst()(page(2, {activityEvent(2, "one")}), {});
         QTRY_COMPARE(requests.size(), 2);
         QCOMPARE(requests.last().value("after_cursor").toInteger(), 2);
+        QVERIFY(!requests.last().contains("event_limit"));
         replies.takeFirst()(
             page(8, {activityEvent(4, "one", "completed"), activityEvent(8, "two")}), {});
         QTest::qWait(10);
@@ -128,6 +130,26 @@ class ActivityGroupLoaderTest : public QObject {
         QCOMPARE(calls, 2);
         replies.takeFirst()(page(4), {});
         QVERIFY(loader.details("session", "2").value("error").toString().isEmpty());
+    }
+    void unansweredReadTimesOutAndCannotCompleteARetry() {
+        QList<ActivityGroupLoader::Reply> replies;
+        ActivityGroupLoader loader(
+            [&](const QString&, const QJsonObject&, auto reply) { replies.append(reply); }, nullptr,
+            std::chrono::milliseconds(30));
+        const auto details = [&] { return loader.details("session", "2"); };
+        loader.setOpen("session", "2", 2, true);
+        QVERIFY(details().value("loading").toBool());
+        QTRY_COMPARE(details().value("error"), "Loading activity details timed out.");
+        QVERIFY(!details().value("loading").toBool());
+
+        loader.setOpen("session", "2", 3, true);
+        QCOMPARE(replies.size(), 2);
+        replies.takeFirst()(page(2, {activityEvent(2, "stale")}), {});
+        QVERIFY(details().value("loading").toBool());
+        QVERIFY(details().value("groupItems").toList().isEmpty());
+        replies.takeFirst()(page(3, {activityEvent(3, "retried")}), {});
+        QCOMPARE(details().value("groupItems").toList().size(), 1);
+        QVERIFY(details().value("error").toString().isEmpty());
     }
 };
 QTEST_GUILESS_MAIN(ActivityGroupLoaderTest)

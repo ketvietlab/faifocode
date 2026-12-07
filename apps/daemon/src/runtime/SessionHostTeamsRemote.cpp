@@ -4,7 +4,9 @@
 #include "runtime/SessionHost.h"
 
 #include "teams/TeamRemoteView.h"
+#include "teams/TeamRules.h"
 
+#include <QJsonArray>
 #include <QPointer>
 #include <QSet>
 
@@ -38,7 +40,8 @@ const QHash<QString, QSet<QString>>& allowedFields() {
           QStringLiteral("text"), QStringLiteral("expected_revision")}},
         {QStringLiteral("team.update"),
          {QStringLiteral("team_id"), QStringLiteral("paused"), QStringLiteral("merge_policy"),
-          QStringLiteral("turn_budget"), QStringLiteral("expected_revision")}},
+          QStringLiteral("turn_budget"), QStringLiteral("language"),
+          QStringLiteral("expected_revision")}},
         {QStringLiteral("team.delete"),
          {QStringLiteral("team_id"), QStringLiteral("confirmation"),
           QStringLiteral("expected_revision")}},
@@ -48,21 +51,60 @@ const QHash<QString, QSet<QString>>& allowedFields() {
           QStringLiteral("integration_branch"), QStringLiteral("merge_policy"),
           QStringLiteral("leader_writes_requirements"), QStringLiteral("execution_policy"),
           QStringLiteral("risk_acknowledged"), QStringLiteral("plan"),
-          QStringLiteral("turn_budget")}},
+          QStringLiteral("turn_budget"), QStringLiteral("language")}},
+        // T-10: an older phone may still send a lane's `paths`; it is accepted and ignored.
+        // T-18: `developers` adds several at once, as a local client does (T-4).
         {QStringLiteral("team.member.add"),
          {QStringLiteral("team_id"), QStringLiteral("name"), QStringLiteral("lane"),
-          QStringLiteral("paths"), QStringLiteral("provider"), QStringLiteral("model"),
-          QStringLiteral("effort"), QStringLiteral("expected_revision")}},
+          QStringLiteral("paths"), QStringLiteral("developers"), QStringLiteral("provider"),
+          QStringLiteral("model"), QStringLiteral("effort"), QStringLiteral("expected_revision")}},
         {QStringLiteral("team.member.remove"),
          {QStringLiteral("team_id"), QStringLiteral("session_id"),
           QStringLiteral("expected_revision")}},
         {QStringLiteral("team.member.join"),
          {QStringLiteral("team_id"), QStringLiteral("session_id"), QStringLiteral("lane"),
           QStringLiteral("paths"), QStringLiteral("expected_revision")}},
+        // T-2: the members are session ids, as team.member.remove names them.
+        {QStringLiteral("team.provider.set"),
+         {QStringLiteral("team_id"), QStringLiteral("provider"), QStringLiteral("model"),
+          QStringLiteral("effort"), QStringLiteral("members"), QStringLiteral("execution_policy"),
+          QStringLiteral("risk_acknowledged"), QStringLiteral("expected_revision")}},
         {QStringLiteral("team.task.handover"),
          {QStringLiteral("team_id"), QStringLiteral("task_id"), QStringLiteral("owner"),
           QStringLiteral("reason"), QStringLiteral("expected_revision")}}};
     return fields;
+}
+
+// T-18: the shape of `developers` the contract allows: one to five {name, lane?}, and never
+// beside a single `name`, `lane` or `paths`. Names, lanes and room are checked as for a local
+// client, before any conversation starts.
+std::optional<QJsonObject> developersRefusal(const QJsonObject& payload) {
+    if (!payload.contains(QStringLiteral("developers")))
+        return std::nullopt;
+    if (payload.contains(QStringLiteral("name")) || payload.contains(QStringLiteral("lane")) ||
+        payload.contains(QStringLiteral("paths")))
+        return invalid(QStringLiteral("Name the developers to add in developers, or one "
+                                      "developer with name."));
+    const QJsonValue value = payload.value(QStringLiteral("developers"));
+    const QJsonArray developers = value.toArray();
+    if (!value.isArray() || developers.isEmpty() || developers.size() > teams::maximumDevelopers)
+        return invalid(QStringLiteral("Name one to five developers to add."));
+    for (const QJsonValue& entry : developers) {
+        const QJsonObject developer = entry.toObject();
+        const QJsonValue lane = developer.value(QStringLiteral("lane"));
+        if (!entry.isObject() || !developer.value(QStringLiteral("name")).isString() ||
+            (!lane.isUndefined() && !lane.isString()))
+            return invalid(QStringLiteral("Each developer to add has a name and may have a lane."));
+        for (auto it = developer.constBegin(); it != developer.constEnd(); ++it)
+            if (it.key() != QStringLiteral("name") && it.key() != QStringLiteral("lane"))
+                return invalid(QStringLiteral("A paired device cannot send a developer with %1.")
+                                   .arg(it.key()));
+        if (!lane.toString().trimmed().isEmpty())
+            if (const auto refused =
+                    teams::rules::validName(lane.toString(), QStringLiteral("a lane")))
+                return refusal(refused->code, refused->message);
+    }
+    return std::nullopt;
 }
 
 bool pageLimit(const QJsonObject& payload, const QString& key) {
@@ -96,21 +138,33 @@ std::optional<QJsonObject> payloadRefusal(const QString& type, const QJsonObject
             return invalid(QStringLiteral("Answer with one of the choices, or 1 to 4,000 "
                                           "characters."));
     }
+    if ((type == QStringLiteral("team.create") || type == QStringLiteral("team.update")) &&
+        payload.contains(QStringLiteral("language"))) {
+        if (const auto refused =
+                teams::rules::validLanguage(payload.value(QStringLiteral("language")).toString()))
+            return refusal(refused->code, refused->message);
+    }
     if (type == QStringLiteral("team.update")) {
         const QJsonValue paused = payload.value(QStringLiteral("paused"));
         const QJsonValue policy = payload.value(QStringLiteral("merge_policy"));
         const QJsonValue budget = payload.value(QStringLiteral("turn_budget"));
-        if ((paused.isUndefined() && policy.isUndefined() && budget.isUndefined()) ||
+        const QJsonValue language = payload.value(QStringLiteral("language"));
+        if ((paused.isUndefined() && policy.isUndefined() && budget.isUndefined() &&
+             language.isUndefined()) ||
             (!paused.isUndefined() && !paused.isBool()) ||
             (!policy.isUndefined() && policy != QStringLiteral("leader") &&
              policy != QStringLiteral("user")))
-            return invalid(QStringLiteral("A paired device pauses, resumes, chooses who "
-                                          "merges or sets the automatic turns."));
+            return invalid(
+                QStringLiteral("A paired device pauses, resumes, chooses who "
+                               "merges, sets automatic turns or chooses a content language."));
     }
     if (type == QStringLiteral("team.delete") &&
         payload.value(QStringLiteral("confirmation")).toString() != QStringLiteral("DELETE"))
         return refusal(QStringLiteral("confirmation_required"),
                        QStringLiteral("Confirm the deletion with DELETE."));
+    if (type == QStringLiteral("team.member.add"))
+        if (const auto refused = developersRefusal(payload))
+            return refused;
     if (type == QStringLiteral("team.task.handover")) {
         const QString reason = payload.value(QStringLiteral("reason")).toString().trimmed();
         if (reason.isEmpty() || reason.size() > 500)
@@ -156,9 +210,11 @@ QHash<QString, QJsonObject> SessionHost::teamMetadata() const {
         return metadata;
     for (const teams::Team* team : teams_->teams())
         for (const teams::Member& member : team->members)
-            metadata.insert(member.sessionId, {{QStringLiteral("id"), QString::number(team->id)},
-                                               {QStringLiteral("revision"), team->revision},
-                                               {QStringLiteral("role"), member.role}});
+            metadata.insert(member.sessionId,
+                            {{QStringLiteral("id"), QString::number(team->id)},
+                             {QStringLiteral("revision"), team->revision},
+                             {QStringLiteral("role"), member.role},
+                             {QStringLiteral("activity"), teamActivity_.value(team->id)}});
     return metadata;
 }
 
@@ -254,9 +310,17 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
     } else if (type == QStringLiteral("team.list")) {
         const QJsonArray teams = answer.value(QStringLiteral("teams")).toArray();
         QJsonArray entries;
-        for (const QJsonValue& value : teams)
-            if (entries.size() < remote::maximumDirectoryEntries)
-                entries.append(remote::directoryEntry(value.toObject(), ids));
+        for (const QJsonValue& value : teams) {
+            if (entries.size() >= remote::maximumDirectoryEntries)
+                break;
+            // T-8: a member's state reads its tasks, which the directory form leaves out.
+            const teams::Team* listed =
+                teams_ ? teams_->team(
+                             value.toObject().value(QStringLiteral("id")).toString().toLongLong())
+                       : nullptr;
+            entries.append(
+                remote::directoryEntry(listed ? teams_->teamJson(*listed) : value.toObject(), ids));
+        }
         result = {{QStringLiteral("ok"), true},
                   {QStringLiteral("teams"), entries},
                   {QStringLiteral("teams_total"), teams.size()}};
@@ -304,6 +368,12 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
     } else if (type == QStringLiteral("team.delete")) {
         result = {{QStringLiteral("ok"), true},
                   {QStringLiteral("team_id"), answer.value(QStringLiteral("team_id"))}};
+    } else if (type == QStringLiteral("team.provider.set")) {
+        // What happened to each chosen member, as the local client reads it.
+        result = {{QStringLiteral("ok"), true},
+                  {QStringLiteral("team"),
+                   remote::summary(answer.value(QStringLiteral("team")).toObject(), ids)},
+                  {QStringLiteral("results"), answer.value(QStringLiteral("results"))}};
     } else {
         // A change: the team as it is after it.
         result = {{QStringLiteral("ok"), true},

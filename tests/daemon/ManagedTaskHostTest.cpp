@@ -1,13 +1,17 @@
 #include "FakeCodex.h"
 #include "providers/CodexAdapter.h"
+#include "runtime/BackgroundTaskSummary.h"
 #include "runtime/SessionHost.h"
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
+#include "teams/Team.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QUuid>
 #include <QtTest>
 
@@ -66,14 +70,129 @@ QJsonObject task(SessionHost& host, const QString& id, const QString& owner = "o
 class ManagedTaskHostTest final : public QObject {
     Q_OBJECT
   private slots:
+    // ADR 0127 §8: the owner summary counts every live job, names the first for its title, and
+    // leaves out a job stopping toward cancellation (no wake follows).
+    void ownerSummaryCountsWhatTheTurnWaitsOn() {
+        QList<QJsonObject> managed;
+        for (int i = 0; i < 20; ++i)
+            managed.append(
+                {{"state", i < 15 ? "queued" : "running"}, {"title", QString("Job %1").arg(i)}});
+        managed.append({{"state", "stopping"}, {"terminal_target", "cancelled"}, {"title", "x"}});
+        managed.append({{"state", "stopping"}, {"terminal_target", "timed_out"}, {"title", "y"}});
+        // A record an earlier daemon left in the retired state is no live job.
+        managed.append({{"state", "needs_attention"}, {"title", "Retired"}});
+        const QJsonArray legacy{QJsonObject{{"status", "running"}, {"title", "Legacy"}},
+                                QJsonObject{{"status", "completed"}, {"title", "Done"}}};
+        const auto summary = backgroundTaskSummary(managed, legacy);
+        QCOMPARE(summary.value("live_jobs").toInt(), 22);
+        QCOMPARE(summary.value("queued_jobs").toInt(), 15);
+        QVERIFY(!summary.contains("attention_jobs"));
+        QCOMPARE(summary.value("job_title").toString(), QStringLiteral("Job 0"));
+        QCOMPARE(backgroundTaskSummary({}, {}), (QJsonObject{{"live_jobs", 0}}));
+    }
+
+    // The task projection stops at 16 rows; the summary in tasks.changed and the catalog
+    // still counts every live job, and reads zero once they have ended.
+    void ownerSummaryCoversJobsBeyondTheProjection() {
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const auto log = directory.filePath("provider.log");
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        QVERIFY(seed(journal, cwd));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
+        SessionHost host(&journal, &adapter);
+        const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        QStringList ids;
+        for (int i = 0; i < 17; ++i) {
+            auto input = process(cwd, {"/bin/sleep", "30"});
+            input.insert("client_request_id", QString("request-%1").arg(i));
+            const auto started = command(host, "session.task.start", input);
+            QVERIFY2(started.value("ok").toBool(),
+                     qPrintable(started.value("error_message").toString()));
+            ids << started.value("task").toObject().value("task_id").toString();
+        }
+        const auto latest = [&] {
+            // A replay page is bounded in bytes, and each event carries 16 rows: page through.
+            QJsonObject found;
+            qint64 cursor = 0;
+            for (auto page = journal.eventsAfter("owner", 1, cursor); !page.isEmpty();
+                 page = journal.eventsAfter("owner", 1, cursor)) {
+                for (const auto value : std::as_const(page)) {
+                    const auto event = value.toObject();
+                    cursor = event.value("cursor").toInteger();
+                    if (event.value("event_type") == "tasks.changed")
+                        found = event.value("payload").toObject();
+                }
+            }
+            return found;
+        };
+        const auto listed = [&] {
+            for (const auto value : command(host, "session.list").value("sessions").toArray())
+                if (value.toObject().value("session_id") == "owner")
+                    return value.toObject().value("background_task_summary").toObject();
+            return QJsonObject{};
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(latest().value("summary").toObject().value("live_jobs").toInt(),
+                                  17, 5000);
+        QCOMPARE(latest().value("tasks").toArray().size(), 16);
+        QVERIFY(latest().value("summary").toObject().value("queued_jobs").toInt() > 0);
+        QCOMPARE(listed().value("live_jobs").toInt(), 17);
+        for (const auto& id : std::as_const(ids))
+            QVERIFY(command(host, "session.task.stop", {{"task_id", id}}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(latest().value("summary").toObject(),
+                                  (QJsonObject{{"live_jobs", 0}}), 10000);
+        QCOMPARE(listed(), (QJsonObject{{"live_jobs", 0}}));
+    }
+
+    void idleOwnerReceivesAllCompletionsDuringFrequentEvents() {
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const auto log = directory.filePath("provider.log");
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        QVERIFY(seed(journal, cwd));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
+        SessionHost host(&journal, &adapter);
+        const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        QTimer events;
+        connect(&events, &QTimer::timeout, &host, [&] { emit host.teamEvent("team.changed", {}); });
+        events.start(40);
+
+        QHash<QString, QString> expected;
+        for (const int code : {0, 1, 0}) {
+            auto input = process(cwd, {"/bin/sh", "-c", QString("exit %1").arg(code)});
+            input.insert("client_request_id", QString("burst-%1").arg(expected.size()));
+            const auto started = command(host, "session.task.start", input);
+            QVERIFY(started.value("ok").toBool());
+            const auto id = started.value("task").toObject().value("task_id").toString();
+            QVERIFY(!id.isEmpty());
+            expected.insert(id, code == 0 ? "completed" : "failed");
+        }
+
+        QTRY_COMPARE_WITH_TIMEOUT(turns(log), 3, 6000);
+        QHash<QString, int> dispatched;
+        for (const auto& row : journal.eventsAfter("owner", 1, 0)) {
+            const auto payload = row.toObject().value("payload").toObject();
+            if (payload.value("kind") == "background_task_completion")
+                ++dispatched[payload.value("background_task_id").toString()];
+        }
+        for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
+            const auto actual = task(host, it.key());
+            QCOMPARE(actual.value("state"), it.value());
+            QCOMPARE(actual.value("completion").toObject().value("status"), "delivered");
+            QCOMPARE(dispatched.value(it.key()), 1);
+        }
+    }
+
     void ownerApprovalHoldsCompletionUntilTheDecisionIsAnswered() {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         QVERIFY(command(host, "session.start_turn", {{"prompt", "approve"}}).value("ok").toBool());
@@ -90,7 +209,8 @@ class ManagedTaskHostTest final : public QObject {
             command(host, "session.task.start", process(cwd, {"/usr/bin/printf", "done"}));
         const auto id = started.value("task").toObject().value("task_id").toString();
         QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "completed", 6000);
-        QTest::qWait(700);
+        QTRY_COMPARE(task(host, id).value("completion").toObject().value("reason"),
+                     "waiting_for_approval");
         QCOMPARE(task(host, id).value("completion").toObject().value("status"), "pending");
         QCOMPARE(turns(log), 1);
         QVERIFY(journal.backgroundTasks().deliveryPage(true).value("events").toArray().isEmpty());
@@ -106,10 +226,10 @@ class ManagedTaskHostTest final : public QObject {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         QVERIFY(command(host, "session.start_turn", {{"prompt", "hang"}}).value("ok").toBool());
@@ -138,10 +258,10 @@ class ManagedTaskHostTest final : public QObject {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd, "owner", "ask"));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         const QJsonObject input{{"client_request_id", "child"},
@@ -199,10 +319,10 @@ class ManagedTaskHostTest final : public QObject {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd, "owner", "ask"));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         QVERIFY(command(host, "session.start_turn", {{"prompt", "hang"}}).value("ok").toBool());
@@ -243,10 +363,10 @@ class ManagedTaskHostTest final : public QObject {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         const auto input = process(cwd, {"/usr/bin/printf", "hello"});
@@ -281,26 +401,211 @@ class ManagedTaskHostTest final : public QObject {
         QCOMPARE(messages, 1);
     }
 
+    // ADR 0127 §7a: a job held behind its root's full slots wakes its idle owner once with a
+    // notice that names why, before the job's timeout and through the durable wake path.
+    void queuedJobWakesItsOwnerOnceWithANoticeBeforeItsTimeout() {
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const auto log = directory.filePath("provider.log");
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        QVERIFY(seed(journal, cwd));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
+        SessionHost host(&journal, &adapter);
+        const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        QStringList holders;
+        for (int i = 0; i < BackgroundTaskLedger::rootSlotLimit; ++i) {
+            auto input = process(cwd, {"/bin/sleep", "30"});
+            input.insert("client_request_id", "holder" + QString::number(i));
+            input.insert("timeout_ms", 60000);
+            const auto started = command(host, "session.task.start", input);
+            QVERIFY2(started.value("ok").toBool(),
+                     qPrintable(started.value("error_message").toString()));
+            holders.append(started.value("task").toObject().value("task_id").toString());
+        }
+        for (const auto& id : holders)
+            QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "running", 6000);
+        auto input = process(cwd, {"/usr/bin/printf", "late"});
+        input.insert("client_request_id", "queued");
+        input.insert("timeout_ms", 4000);
+        const auto started = command(host, "session.task.start", input);
+        QVERIFY(started.value("ok").toBool());
+        const auto id = started.value("task").toObject().value("task_id").toString();
+        const auto event = id + ":queued";
+        const auto noticeTurns = [&] {
+            int count = 0;
+            for (const auto value : journal.eventsAfter("owner", 1, 0)) {
+                const auto row = value.toObject();
+                if (row.value("event_type") == "user.message" &&
+                    row.value("payload").toObject().value("background_task_event_id") == event)
+                    ++count;
+            }
+            return count;
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(noticeTurns(), 1, 3800);
+        QCOMPARE(task(host, id).value("state"), "queued");
+        QTRY_COMPARE_WITH_TIMEOUT(turns(log), 1, 6000);
+        QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "timed_out", 6000);
+        QCOMPARE(noticeTurns(), 1);
+        for (const auto& holder : holders)
+            QVERIFY(command(host, "session.task.stop", {{"task_id", holder}}).value("ok").toBool());
+        for (const auto& holder : holders)
+            QTRY_COMPARE_WITH_TIMEOUT(task(host, holder).value("state"), "cancelled", 6000);
+    }
+
+    void teamFencesReportOneHeldWakeAndResumeIt_data() {
+        QTest::addColumn<bool>("budget");
+        QTest::addColumn<bool>("restart");
+        QTest::newRow("paused_in_process") << false << false;
+        QTest::newRow("paused_after_restart") << false << true;
+        QTest::newRow("budget_in_process") << true << false;
+        QTest::newRow("budget_after_restart") << true << true;
+    }
+
+    void teamFencesReportOneHeldWakeAndResumeIt() {
+        QFETCH(bool, budget);
+        QFETCH(bool, restart);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const auto path = directory.filePath("journal.sqlite");
+        const auto log = directory.filePath("provider.log");
+        const auto provider = directory.filePath(fixtureName("fake-codex"));
+        QVERIFY(writeFakeCodex(provider, log));
+        QString taskId;
+        QString teamId;
+        const auto notices = [&](LocalJournal& journal) {
+            QJsonArray result;
+            for (const auto value : journal.eventsAfter("owner", 1, 0)) {
+                const auto row = value.toObject();
+                const auto payload = row.value("payload").toObject();
+                if (row.value("event_type") == "agent_message.state" &&
+                    payload.value("kind") == "background_wake_held" &&
+                    payload.value("task_id") == taskId)
+                    result.append(payload);
+            }
+            return result;
+        };
+        const auto resumeAndVerify = [&](SessionHost& host, LocalJournal& journal) {
+            QVERIFY(command(host, "team.update", {{"team_id", teamId}, {"paused", false}})
+                        .value("ok")
+                        .toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(turns(log), 1, 6000);
+            const auto completion = task(host, taskId).value("completion").toObject();
+            QCOMPARE(completion.value("status"), "delivered");
+            QVERIFY(completion.value("reason").isNull());
+            QCOMPARE(notices(journal).size(), 1);
+        };
+        {
+            LocalJournal journal(path);
+            QVERIFY(seed(journal, cwd));
+            teams::Team team;
+            team.repository = cwd;
+            team.name = "Fixture";
+            team.executionPolicy = "full";
+            team.paused = !budget;
+            team.pausedReason = budget ? QString{} : QStringLiteral("user");
+            team.automaticTurns = budget ? team.turnBudget : 0;
+            team.members.append(
+                {.sessionId = "owner", .role = teams::role::leader, .name = "Owner"});
+            const auto inserted = journal.insertTeam(cwd, toJson(team), {"owner"});
+            QVERIFY(inserted);
+            teamId = QString::number(*inserted);
+            CodexAdapter adapter(provider);
+            SessionHost host(&journal, &adapter);
+            const auto stop = qScopeGuard([&] { adapter.stop(); });
+            const auto started =
+                command(host, "session.task.start", process(cwd, {"/usr/bin/printf", "done"}));
+            QVERIFY(started.value("ok").toBool());
+            taskId = started.value("task").toObject().value("task_id").toString();
+            QTRY_COMPARE_WITH_TIMEOUT(notices(journal).size(), 1, 6000);
+            const auto notice = notices(journal).first().toObject();
+            QCOMPARE(notice.value("reason"), budget ? "team_budget" : "team_paused");
+            QCOMPARE(task(host, taskId).value("completion").toObject().value("reason"),
+                     notice.value("reason"));
+            QVERIFY(!notice.value("event_id").toString().isEmpty());
+            QCOMPARE(turns(log), 0);
+            if (!restart) {
+                resumeAndVerify(host, journal);
+                return;
+            }
+        }
+        {
+            LocalJournal journal(path);
+            CodexAdapter adapter(provider);
+            SessionHost host(&journal, &adapter);
+            const auto stop = qScopeGuard([&] { adapter.stop(); });
+            QTest::qWait(1100); // Let the reopened dispatcher revisit the held wake.
+            QCOMPARE(notices(journal).size(), 1);
+            QCOMPARE(turns(log), 0);
+            resumeAndVerify(host, journal);
+        }
+    }
+
     void stoppedOwnerKeepsProcessAndHoldsWakeUntilExplicitUserTurn() {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        QElapsedTimer elapsed;
+        elapsed.start();
+        QJsonObject milestones;
+        QString id;
+        const auto diagnostics = qScopeGuard([&] {
+            if (!QTest::currentTestFailed() &&
+                !qEnvironmentVariableIsSet("KETPLUS_MANAGED_TASK_DIAGNOSTICS"))
+                return;
+            const auto record =
+                journal.backgroundTasks().get(id, {"owner", 1, {}}).value("task").toObject();
+            QJsonObject summary{{"elapsed_ms", elapsed.elapsed()}, {"milestones", milestones}};
+            for (const auto* key : {"state", "reason", "created_at", "updated_at", "finished_at",
+                                    "timeout_ms", "exit_code", "cleanup_status"})
+                summary.insert(key, record.value(key));
+            const auto executorDirectory =
+                record.value("execution_identity").toObject().value("directory").toString();
+            QFile executorMetadata(executorDirectory + "/executor.json");
+            QJsonObject executorSummary{{"event_timestamps", "not_recorded_by_executor"}};
+            if (!executorDirectory.isEmpty() && executorMetadata.open(QIODevice::ReadOnly)) {
+                const auto bytes = executorMetadata.read(128 * 1024);
+                QJsonParseError parseError;
+                const auto document = QJsonDocument::fromJson(bytes, &parseError);
+                const bool readable = executorMetadata.atEnd() &&
+                                      parseError.error == QJsonParseError::NoError &&
+                                      document.isObject();
+                executorSummary.insert("metadata_read_ok", readable);
+                if (readable) {
+                    const auto metadata = document.object();
+                    for (const auto* key :
+                         {"launch_attempted", "root_started", "root_exited", "exit_code", "state",
+                          "stop_reason", "cleanup_status", "executor_stopped"})
+                        executorSummary.insert(key, metadata.value(key));
+                }
+            } else {
+                executorSummary.insert("metadata_read_ok", false);
+            }
+            summary.insert("executor", executorSummary);
+            qWarning().noquote() << "Managed owner Stop timing:"
+                                 << QJsonDocument(summary).toJson(QJsonDocument::Compact);
+        });
         QVERIFY(command(host, "session.start_turn", {{"prompt", "hang"}}).value("ok").toBool());
         QTRY_COMPARE(turns(log), 1);
+        milestones.insert("before_task_start", elapsed.elapsed());
         const auto start = command(host, "session.task.start", process(cwd, {"/bin/sleep", "2"}));
-        const auto id = start.value("task").toObject().value("task_id").toString();
+        id = start.value("task").toObject().value("task_id").toString();
+        milestones.insert("accepted", elapsed.elapsed());
         QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "running", 4000);
+        milestones.insert("running", elapsed.elapsed());
         StoredSession active;
         for (const auto& session : journal.sessions())
             if (session.id == "owner")
                 active = session;
         QVERIFY(command(host, "session.interrupt").value("ok").toBool());
+        milestones.insert("interrupt_returned", elapsed.elapsed());
         // FakeCodex acknowledges interrupts but deliberately leaves completion
         // notifications to the test, matching the existing lifecycle fixtures.
         emit adapter.notificationReceived(
@@ -308,17 +613,24 @@ class ManagedTaskHostTest final : public QObject {
             {{"threadId", active.threadId},
              {"turn", QJsonObject{{"id", active.turnId}, {"status", "interrupted"}}}});
         QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "completed", 6000);
-        QTest::qWait(1200);
+        milestones.insert("completed", elapsed.elapsed());
+        QTRY_COMPARE(task(host, id).value("completion").toObject().value("reason"), "user_stopped");
+        const auto completed = task(host, id);
+        const auto began = completed.value("started_at").toInteger();
+        QVERIFY(began > 0);
+        QVERIFY(completed.value("ended_at").toInteger() - began >= 1000);
         QCOMPARE(turns(log), 1);
-        QCOMPARE(task(host, id).value("completion").toObject().value("status"), "pending");
+        QCOMPARE(completed.value("completion").toObject().value("status"), "pending");
         QVERIFY(command(host, "session.start_turn", {{"prompt", "Resume fixture"}})
                     .value("ok")
                     .toBool());
         QTRY_COMPARE_WITH_TIMEOUT(turns(log), 3, 6000);
-        QCOMPARE(task(host, id).value("completion").toObject().value("status"), "delivered");
+        const auto completion = task(host, id).value("completion").toObject();
+        QCOMPARE(completion.value("status"), "delivered");
+        QVERIFY(completion.value("reason").isNull());
     }
 
-    void agentTokenCannotChooseAnotherOwnerOrAcknowledgeCleanup() {
+    void agentTokenCannotChooseAnotherOwnerOrUseRetiredCommands() {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         LocalJournal journal(directory.filePath("journal.sqlite"));
@@ -333,11 +645,11 @@ class ManagedTaskHostTest final : public QObject {
         forged.insert("owner_session_id", "other");
         host.handleAgentCommandDeferred(token, "session.task.start", forged,
                                         [&](const QJsonObject& value) { result = value; });
-        QCOMPARE(result.value("error_code"), "invalid_request");
+        QCOMPARE(result.value("error_code"), "stale_origin");
         host.handleAgentCommandDeferred(token, "session.task.resolve_cleanup",
                                         {{"task_id", "anything"}, {"revision", 1}},
                                         [&](const QJsonObject& value) { result = value; });
-        QCOMPARE(result.value("error_code"), "forbidden");
+        QCOMPARE(result.value("error_code"), "unsupported_operation");
         QCOMPARE(journal.backgroundTasks().nonterminal().value("tasks").toArray().size(), 0);
     }
 
@@ -345,10 +657,10 @@ class ManagedTaskHostTest final : public QObject {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         QVERIFY(command(host, "session.start_turn", {{"prompt", "hang"}}).value("ok").toBool());
@@ -385,10 +697,10 @@ class ManagedTaskHostTest final : public QObject {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         const auto started = command(host, "session.task.start",
@@ -445,10 +757,10 @@ class ManagedTaskHostTest final : public QObject {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         const auto started = command(host, "session.task.start",
@@ -505,10 +817,10 @@ class ManagedTaskHostTest final : public QObject {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), log));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, cwd));
-        CodexAdapter adapter(directory.filePath("fake-codex"));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         const auto started =

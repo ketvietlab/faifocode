@@ -4,18 +4,23 @@
 // providers. No network and no real provider.
 #include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
+#include "TestPaths.h"
 #include "agents/AgentBroker.h"
 #include "agents/AgentMcpServer.h"
 #include "runtime/TeamWorktreeRemoval.h"
 #include "storage/LocalJournal.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
 #include <QProcess>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThreadPool>
+#include <QTimer>
 
 #include <memory>
 
@@ -87,6 +92,28 @@ class TeamStorageTest final : public QObject {
             note_ = n;
         });
         return result;
+    }
+    // T-23: the background cleanup's answer, or the refusal as {error, message}.
+    QJsonObject cleanup(const QStringList& ids, const QString& actor = QStringLiteral("user")) {
+        QJsonObject answer{{"error", "unanswered"}};
+        teams_->cleanupWorktrees(
+            team_, ids, actor, [&](const std::optional<TeamError>& error, const QJsonObject& c) {
+                answer =
+                    error ? QJsonObject{{"error", error->code}, {"message", error->message}} : c;
+            });
+        return answer;
+    }
+    static QStringList tasksOf(const QJsonArray& rows, const QString& key = "task_id") {
+        QStringList ids;
+        for (const QJsonValue& row : rows)
+            ids.append(row.toObject().value(key).toString());
+        return ids;
+    }
+    static QString stateOf(const QJsonObject& cleanup, const QString& id) {
+        for (const QJsonValue& row : cleanup.value("active").toArray())
+            if (row.toObject().value("task_id").toString() == id)
+                return row.toObject().value("state").toString();
+        return {};
     }
     int historyOf(const QString& id, const QString& kind) {
         int count = 0;
@@ -205,6 +232,9 @@ class TeamStorageTest final : public QObject {
 
     // Criterion 3: the main checkout is never offered nor removed, by whatever path it is named.
     void theMainCheckoutIsRefused() {
+        KETPLUS_SKIP_ON_WINDOWS("the fixture links the worktree to the main checkout with "
+                                "QFile::link, which makes a .lnk "
+                                "shortcut on Windows, not a symbolic link");
         QString id;
         (void)teams_->createTask(team_, {.title = "Cart", .lane = "Web"}, "lead", &id);
         QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
@@ -293,6 +323,170 @@ class TeamStorageTest final : public QObject {
         QVERIFY(text.contains(note_));
     }
 
+    // T-23 criterion 2: a cleanup answers at once, holds each worktree as queued or removing,
+    // removes them one after another and ends with a summary that names what it freed.
+    void aCleanupAnswersAtOnceAndRemovesOneAfterAnother() {
+        const QString first = taskWithWorktree("Cart");
+        const QString second = taskWithWorktree("Search");
+        const QString third = taskWithWorktree("Pay");
+        host_.storageFacts = {.freeBytes = 50'000'000'000LL,
+                              .sizes = {{get(first).worktree, 3'000'000'000LL},
+                                        {get(second).worktree, 2'000'000'000LL},
+                                        {get(third).worktree, 1'000'000'000LL}}};
+        (void)storage();
+        QSignalSpy changed(teams_.get(), &TeamCoordinator::storageChanged);
+        host_.holdAnswers = true;
+
+        const QJsonObject started = cleanup({first, second, third});
+        // Answered before any removal ended: the first is being removed, the rest wait.
+        QVERIFY2(!started.contains("error"), qPrintable(started.value("error").toString()));
+        QCOMPARE(stateOf(started, first), QStringLiteral("removing"));
+        QCOMPARE(stateOf(started, second), QStringLiteral("queued"));
+        QCOMPARE(stateOf(started, third), QStringLiteral("queued"));
+        QVERIFY(started.value("last").isNull());
+        QCOMPARE(host_.removals.size(), 1);
+        QVERIFY(!changed.isEmpty());
+        // The rows of the team page read it from storage.
+        const QJsonObject held = storage();
+        QCOMPARE(held.value("cleanup").toObject().value("run"), started.value("run"));
+        QStringList marks;
+        for (const QJsonValue& row : held.value("worktrees").toArray())
+            marks.append(row.toObject().value("task_id").toString() + "=" +
+                         row.toObject().value("removal").toString());
+        QCOMPARE(marks, (QStringList{first + "=removing", second + "=queued", third + "=queued"}));
+
+        // Asked again while it runs, a worktree already in it is not queued twice.
+        const QJsonObject again = cleanup({second, third});
+        QCOMPARE(again.value("run"), started.value("run"));
+        QCOMPARE(again.value("active").toArray().size(), 3);
+
+        host_.answer();
+        QCOMPARE(host_.removals.size(), 2);
+        QCOMPARE(host_.removals.last().second, get(second).worktree);
+        QVERIFY(get(first).worktree.isEmpty());
+        QCOMPARE(stateOf(teams_->cleanupJson(team_), second), QStringLiteral("removing"));
+        host_.answer();
+        host_.answer();
+        QCOMPARE(host_.removals.size(), 3);
+        const QJsonObject done = teams_->cleanupJson(team_);
+        QVERIFY(done.value("active").toArray().isEmpty());
+        const QJsonObject last = done.value("last").toObject();
+        QCOMPARE(last.value("run"), started.value("run"));
+        QCOMPARE(tasksOf(last.value("removed").toArray()), (QStringList{first, second, third}));
+        QVERIFY(last.value("kept").toArray().isEmpty());
+        QCOMPARE(last.value("freed_bytes").toInteger(), 6'000'000'000LL);
+        QVERIFY(last.value("freed_exact").toBool());
+        QVERIFY(!last.value("finished_at").toString().isEmpty());
+        for (const QString& id : {first, second, third})
+            QVERIFY(get(id).worktree.isEmpty());
+        QVERIFY(storage().value("worktrees").toArray().isEmpty());
+        // A new run replaces the summary: nothing of the old one is in it.
+        const QString next = taskWithWorktree("Docs");
+        host_.holdAnswers = true;
+        const QJsonObject second_run = cleanup({next});
+        QVERIFY(second_run.value("run").toInteger() > started.value("run").toInteger());
+        QVERIFY(second_run.value("last").isNull());
+        host_.answer();
+    }
+
+    // T-23 criterion 1: a worktree a check refuses is kept with its reason, a conversation
+    // that began in a queued one's folder is respected at its turn, and the others go on.
+    void aCleanupKeepsTheWorktreesItMustNotRemove() {
+        const QString removable = taskWithWorktree("Cart");
+        const QString failing = taskWithWorktree("Search");
+        const QString later = taskWithWorktree("Pay");
+        const QString open = taskWithWorktree("Docs", false);
+        host_.holdAnswers = true;
+        const QJsonObject started = cleanup({removable, failing, later, open, "T-99"});
+        QCOMPARE(stateOf(started, removable), QStringLiteral("removing"));
+        QCOMPARE(stateOf(started, failing), QStringLiteral("queued"));
+        // The open task and the unknown id are refused now, without waiting for a turn.
+        QCOMPARE(stateOf(started, open), QString());
+        QCOMPARE(host_.removals.size(), 1);
+        // A conversation starts in the third folder, and git refuses the second (the host
+        // reads its error when it is asked, which is when the first one ends).
+        host_.runningIn.insert(get(later).worktree, QStringLiteral("“dev1” is running a turn"));
+        host_.removalError =
+            QStringLiteral("The worktree has uncommitted or untracked changes (2 files).");
+        host_.answer();
+        host_.answer();
+        const QJsonObject last = teams_->cleanupJson(team_).value("last").toObject();
+        QCOMPARE(tasksOf(last.value("removed").toArray()), QStringList{removable});
+        QMap<QString, QString> kept;
+        for (const QJsonValue& row : last.value("kept").toArray())
+            kept.insert(row.toObject().value("task_id").toString(),
+                        row.toObject().value("reason").toString());
+        QStringList expected{failing, later, open, "T-99"};
+        expected.sort();
+        QCOMPARE(kept.keys(), expected);
+        QVERIFY2(kept.value(failing).contains("uncommitted or untracked"),
+                 qPrintable(kept.value(failing)));
+        QVERIFY2(kept.value(later).contains("running a turn"), qPrintable(kept.value(later)));
+        QVERIFY2(kept.value(open).contains("not done"), qPrintable(kept.value(open)));
+        QVERIFY2(kept.value("T-99").contains("no task"), qPrintable(kept.value("T-99")));
+        // Only the clean one was asked of the host, and never anything but a worktree.
+        QCOMPARE(host_.removals.size(), 2);
+        QVERIFY(QFileInfo(get(failing).worktree).isDir());
+        QVERIFY(QFileInfo(get(later).worktree).isDir());
+        QVERIFY(QFileInfo(get(open).worktree).isDir());
+        QVERIFY(teams_->cleanupJson(team_).value("active").toArray().isEmpty());
+    }
+
+    // T-23: nothing to wait for when every one is refused; a bad request changes nothing.
+    void aCleanupThatIsRefusedWhollyEndsAtOnce() {
+        const QString open = taskWithWorktree("Docs", false);
+        const QJsonObject answer = cleanup({open});
+        QVERIFY(!answer.contains("error"));
+        QVERIFY(answer.value("active").toArray().isEmpty());
+        const QJsonObject last = answer.value("last").toObject();
+        QVERIFY(last.value("removed").toArray().isEmpty());
+        QCOMPARE(last.value("kept").toArray().size(), 1);
+        QVERIFY(host_.removals.isEmpty());
+
+        QCOMPARE(cleanup({}).value("error").toString(), QStringLiteral("invalid_payload"));
+        QCOMPARE(cleanup({"", "  "}).value("error").toString(), QStringLiteral("invalid_payload"));
+        QCOMPARE(cleanup({open}, "dev1").value("error").toString(),
+                 QStringLiteral("role_forbidden"));
+        QStringList many;
+        for (int index = 0; index < 201; ++index)
+            many.append(QStringLiteral("T-%1").arg(index));
+        QCOMPARE(cleanup(many).value("error").toString(), QStringLiteral("invalid_payload"));
+        QVERIFY(host_.removals.isEmpty());
+        QJsonObject gone;
+        teams_->cleanupWorktrees(999, {open}, "user",
+                                 [&](const std::optional<TeamError>& error, const QJsonObject&) {
+                                     gone = QJsonObject{{"error", error ? error->code : ""}};
+                                 });
+        QCOMPARE(gone.value("error").toString(), QStringLiteral("team_not_found"));
+    }
+
+    // T-23: the daemon keeps no state across a restart: a new coordinator has no run, and so no
+    // row that stays "being removed".
+    void aRestartedDaemonHasNoCleanupRunning() {
+        const QString first = taskWithWorktree("Cart");
+        const QString second = taskWithWorktree("Search");
+        host_.holdAnswers = true;
+        const QJsonObject started = cleanup({first, second});
+        QVERIFY(!started.value("active").toArray().isEmpty());
+        host_.held.clear();
+        teams_.reset();
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
+        teams_->load();
+        const QJsonObject after = teams_->cleanupJson(team_);
+        QVERIFY(after.value("active").toArray().isEmpty());
+        QVERIFY(after.value("last").isNull());
+        QVERIFY(storage().value("worktrees").toArray().size() == 2);
+        for (const QJsonValue& row : storage().value("worktrees").toArray())
+            QVERIFY(!row.toObject().contains("removal"));
+        // A run after the restart is numbered above the one before it, so a desktop that
+        // dismissed the old summary still shows the new one.
+        host_.holdAnswers = false;
+        const QJsonObject next = cleanup({first});
+        QVERIFY(next.value("run").toInteger() > started.value("run").toInteger());
+    }
+
     // Review finding: a conversation that waits for an answer or an approval counts as running.
     void aWaitingConversationCountsAsRunning() {
         using storage::busy;
@@ -347,6 +541,163 @@ class TeamStorageTest final : public QObject {
         QVERIFY(git(main, {"rev-parse", "--verify", "team/1/T-1"}) != "<failed>");
     }
 
+    // T-23 criterion 1: deleting a large worktree holds no event loop. The removal the session
+    // runtime asks for runs on a pool of its own; a timer on this thread keeps firing while a
+    // worktree with 20,000 ignored build files is removed, git still refuses a dirty one, and
+    // nothing is forced.
+    void aLargeRemovalDoesNotBlockTheEventLoop() {
+        QTemporaryDir root;
+        const QString remote = root.filePath("remote.git");
+        const QString main = root.filePath("main");
+        const QString worktree = root.filePath("main-task");
+        QVERIFY(git(root.path(), {"init", "--bare", remote}) != "<failed>");
+        QVERIFY(git(root.path(), {"clone", remote, main}) != "<failed>");
+        QVERIFY(write(main + "/.gitignore", "build/\n"));
+        QVERIFY(git(main, {"add", ".gitignore"}) != "<failed>");
+        QVERIFY(git(main, {"commit", "-m", "ignore"}) != "<failed>");
+        QVERIFY(git(main, {"push", "origin", "HEAD:main"}) != "<failed>");
+        QVERIFY(git(main, {"worktree", "add", "-b", "team/1/T-1", worktree}) != "<failed>");
+        QVERIFY(git(worktree, {"push", "origin", "team/1/T-1"}) != "<failed>");
+        // A build tree: ignored, so the worktree is clean, and big enough to take a while.
+        const QByteArray content(1024, 'b');
+        for (int directory = 0; directory < 200; ++directory) {
+            const QString folder = worktree + QStringLiteral("/build/d%1").arg(directory);
+            QVERIFY(QDir().mkpath(folder));
+            for (int file = 0; file < 100; ++file)
+                QVERIFY(write(folder + QStringLiteral("/f%1.o").arg(file), content));
+        }
+        QVERIFY(team_git::sizeOnDisk(worktree) > 20'000'000);
+
+        QThreadPool pool;
+        pool.setMaxThreadCount(1);
+        QObject receiver;
+        QString answer = QStringLiteral("unanswered");
+        bool answered = false;
+        QElapsedTimer removal;
+        removal.start();
+        team_git::removeInBackground(pool, &receiver, main, worktree, [&](const QString& error) {
+            answer = error;
+            answered = true;
+        });
+        // Asked and returned: nothing was removed on this thread.
+        QVERIFY(!answered);
+        QVERIFY(removal.elapsed() < 1000);
+        QElapsedTimer sinceTick;
+        sinceTick.start();
+        qint64 longestGap = 0;
+        int ticks = 0;
+        QTimer ticker;
+        ticker.setInterval(5);
+        connect(&ticker, &QTimer::timeout, this, [&] {
+            longestGap = qMax(longestGap, sinceTick.restart());
+            ++ticks;
+        });
+        ticker.start();
+        QTRY_VERIFY_WITH_TIMEOUT(answered, 60000);
+        ticker.stop();
+        QCOMPARE(answer, QString());
+        QVERIFY(!QFileInfo(worktree).exists());
+        // The loop ran throughout; a removal on this thread would leave one gap as long as it.
+        QVERIFY2(longestGap < 400,
+                 qPrintable(
+                     QStringLiteral("longest gap %1 ms over %2 ticks").arg(longestGap).arg(ticks)));
+        // The branch and its commits stay.
+        QVERIFY(git(main, {"rev-parse", "--verify", "team/1/T-1"}) != "<failed>");
+    }
+
+    // T-10: deleting a team with its worktrees removes each done task's worktree first, through
+    // the single removal and its checks, keeps the ones a check refuses with the reason, and
+    // deletes the team once the last one answered.
+    void aDeletedTeamTakesItsDoneWorktrees() {
+        const QString removable = taskWithWorktree("Cart");
+        const QString busy = taskWithWorktree("Search");
+        const QString shared = taskWithWorktree("Pay");
+        const QString open = taskWithWorktree("Docs", false);
+        const QString removablePath = get(removable).worktree;
+        const QString busyPath = get(busy).worktree;
+        const QString sharedPath = get(shared).worktree;
+        // The open task works in Pay's folder, so that folder holds work not merged yet.
+        QVERIFY(QDir(get(open).worktree).removeRecursively());
+        QVERIFY(QFile::link(sharedPath, get(open).worktree));
+        host_.runningIn.insert(busyPath, QStringLiteral("“dev2” is running a turn"));
+        host_.inFolder.insert(removablePath, {QStringLiteral("dev1")});
+        host_.holdAnswers = true;
+        std::optional<TeamError> error = TeamError{"unanswered", {}};
+        QJsonObject worktrees;
+        teams_->removeWithWorktrees(team_,
+                                    [&](const std::optional<TeamError>& e, const QJsonObject& w) {
+                                        error = e;
+                                        worktrees = w;
+                                    });
+        // The team is there while its worktree is removed.
+        QVERIFY(error && error->code == QStringLiteral("unanswered"));
+        QVERIFY(teams_->team(team_) != nullptr);
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(host_.removals.first().second, removablePath);
+        host_.answer();
+        QVERIFY2(!error, qPrintable(error ? error->message : QString()));
+        QVERIFY(teams_->team(team_) == nullptr);
+        QCOMPARE(worktrees.value("removed").toArray(), QJsonArray{removablePath});
+        QMap<QString, QString> kept;
+        for (const QJsonValue& row : worktrees.value("kept").toArray())
+            kept.insert(row.toObject().value("path").toString(),
+                        row.toObject().value("reason").toString());
+        QStringList expected{busyPath, sharedPath};
+        expected.sort();
+        QCOMPARE(kept.keys(), expected);
+        QVERIFY2(kept.value(busyPath).contains("running a turn"), qPrintable(kept.value(busyPath)));
+        QVERIFY2(kept.value(sharedPath).contains(open + " also works in it"),
+                 qPrintable(kept.value(sharedPath)));
+        QVERIFY(worktrees.value("notes").toArray().isEmpty());
+        // Only the clean one was asked of the host; the idle developer in it moved home.
+        QCOMPARE(host_.removals.size(), 1);
+        QVERIFY(!QFileInfo(removablePath).exists());
+        QVERIFY(QFileInfo(busyPath).isDir());
+        QVERIFY(QFileInfo(sharedPath).isDir());
+        QCOMPARE(host_.pointed.value("dev1"), host_.repository);
+    }
+
+    // T-10: a worktree git refuses stays, and the team is deleted all the same; without a done
+    // worktree the team goes at once; an unknown team changes nothing.
+    void aKeptWorktreeDoesNotKeepTheTeam() {
+        const QString failing = taskWithWorktree("Cart");
+        const QString path = get(failing).worktree;
+        host_.removalError =
+            QStringLiteral("The worktree has commits that are on no remote branch.");
+        std::optional<TeamError> error = TeamError{"unanswered", {}};
+        QJsonObject worktrees;
+        const auto answer = [&](const std::optional<TeamError>& e, const QJsonObject& w) {
+            error = e;
+            worktrees = w;
+        };
+        teams_->removeWithWorktrees(team_, answer);
+        QVERIFY(!error);
+        QVERIFY(teams_->team(team_) == nullptr);
+        QVERIFY(worktrees.value("removed").toArray().isEmpty());
+        const QJsonArray kept = worktrees.value("kept").toArray();
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(kept.first().toObject().value("path").toString(), path);
+        QCOMPARE(kept.first().toObject().value("reason").toString(), host_.removalError);
+        QVERIFY(QFileInfo(path).isDir());
+
+        teams_->removeWithWorktrees(team_, answer);
+        QVERIFY(error && error->code == QStringLiteral("team_not_found"));
+        QCOMPARE(host_.removals.size(), 1);
+
+        Team made = standardTeam();
+        made.repository = host_.repository;
+        made.name = QStringLiteral("Second");
+        team_ = teams_->create(made, "user").teamId;
+        QVERIFY(team_ > 0);
+        (void)taskWithWorktree("Open", false);
+        teams_->removeWithWorktrees(team_, answer);
+        QVERIFY(!error);
+        QVERIFY(teams_->team(team_) == nullptr);
+        QVERIFY(worktrees.value("removed").toArray().isEmpty());
+        QVERIFY(worktrees.value("kept").toArray().isEmpty());
+        QCOMPARE(host_.removals.size(), 1);
+    }
+
     // Criterion 5: the daemon serves the commands only to the desktop user. An agent has no
     // tool for them, and neither its own channel nor another client reaches them.
     void anAgentCannotRemoveAWorktree() {
@@ -367,17 +718,26 @@ class TeamStorageTest final : public QObject {
         for (const QJsonValue& tool : listed)
             QVERIFY(!tool.toObject().value("name").toString().contains("worktree"));
 
-        for (const QString& operation : {"agents.team_worktree_remove", "team.worktree.remove"})
+        for (const QString& operation : {"agents.team_worktree_remove", "team.worktree.remove",
+                                         "agents.team_worktree_cleanup", "team.worktree.cleanup"})
             QVERIFY(!fixture.agents(agent, operation, {{"team_id", "1"}, {"task_id", "T-1"}})
                          .value("ok")
                          .toBool());
 
         // An agent's connection carries only agents.* operations; the commands are not one.
-        for (const QString& type : {"team.worktree.remove", "team.storage.get"})
+        for (const QString& type :
+             {"team.worktree.remove", "team.worktree.cleanup", "team.storage.get"})
             QVERIFY(!AgentBroker::isOperation(type));
         QJsonObject refused;
         fixture.host->handleCommandDeferred(
             agent_test::request("team.worktree.remove", {{"team_id", "1"}, {"task_id", "T-1"}}),
+            "cloud-control-v2", [&](const QJsonObject& result) { refused = result; });
+        QCOMPARE(refused.value("error_code").toString(), QStringLiteral("forbidden"));
+        // T-23: the background cleanup is the desktop's alone as well.
+        refused = {};
+        fixture.host->handleCommandDeferred(
+            agent_test::request("team.worktree.cleanup",
+                                {{"team_id", "1"}, {"task_ids", QJsonArray{"T-1"}}}),
             "cloud-control-v2", [&](const QJsonObject& result) { refused = result; });
         QCOMPARE(refused.value("error_code").toString(), QStringLiteral("forbidden"));
 
@@ -388,6 +748,124 @@ class TeamStorageTest final : public QObject {
             [&](const QJsonObject& result) { reply = result; });
         QTRY_VERIFY(!reply.isEmpty());
         QCOMPARE(reply.value("error_code").toString(), QStringLiteral("team_not_found"));
+        reply = {};
+        fixture.host->handleCommandDeferred(
+            agent_test::request("team.worktree.cleanup",
+                                {{"team_id", "1"}, {"task_ids", QJsonArray{"T-1"}}}),
+            "desktop-test", [&](const QJsonObject& result) { reply = result; });
+        QTRY_VERIFY(!reply.isEmpty());
+        QCOMPARE(reply.value("error_code").toString(), QStringLiteral("team_not_found"));
+        // T-10: a team deleted with its worktrees is answered once they were removed, with what
+        // was removed and kept even when refused.
+        reply = {};
+        fixture.host->handleCommandDeferred(
+            agent_test::request("team.delete", {{"team_id", "1"}, {"remove_worktrees", true}}),
+            "desktop-test", [&](const QJsonObject& result) { reply = result; });
+        QTRY_VERIFY(!reply.isEmpty());
+        QCOMPARE(reply.value("error_code").toString(), QStringLiteral("team_not_found"));
+        QVERIFY(reply.value("worktrees").isObject());
+    }
+
+    // ADR 0140: a task's worktree stays while its pull request is open and under review, the
+    // reviewer is pointed at that same worktree, and the daemon removes it once the pull
+    // request is merged, through the cleanup run and its checks.
+    void theWorktreeStaysThroughReviewAndGoesOnMerge() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/7");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        QCOMPARE(host_.pointed.value("rev"), path);
+        teams_->checkPullRequests(team_);
+        QCoreApplication::processEvents();
+        QCOMPARE(get(id).state, state::inReview);
+        QVERIFY(host_.removals.isEmpty());
+        QVERIFY(QFileInfo(path).isDir());
+
+        host_.pullRequests.insert(
+            url, {.state = QStringLiteral("merged"), .mergeCommit = evidence, .error = {}});
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).state, state::done);
+        QTRY_VERIFY(get(id).worktree.isEmpty());
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(host_.removals.first(), std::pair(team().repository, path));
+        QVERIFY(!QFileInfo(path).exists());
+        const HistoryEntry* removed = nullptr;
+        for (const HistoryEntry& entry : get(id).history)
+            if (entry.kind == "worktree_removed")
+                removed = &entry;
+        QVERIFY(removed);
+        QCOMPARE(removed->actor, QStringLiteral("daemon"));
+        QVERIFY2(removed->text.startsWith("FaifoCode removed the worktree"),
+                 qPrintable(removed->text));
+        QTRY_COMPARE(
+            teams_->cleanupJson(team_).value("last").toObject().value("removed").toArray().size(),
+            1);
+    }
+
+    // ADR 0140: a merged task whose worktree still has a turn running in it waits; the next
+    // pull request check removes it once the conversation is idle.
+    void aMergedWorktreeWaitsForItsTurnToEnd() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/8");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        host_.runningIn.insert(path, QStringLiteral("“rev” is running a turn"));
+        host_.pullRequests.insert(
+            url, {.state = QStringLiteral("merged"), .mergeCommit = evidence, .error = {}});
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).state, state::done);
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents();
+        QVERIFY(host_.removals.isEmpty());
+        QCOMPARE(get(id).worktree, path);
+
+        host_.runningIn.clear();
+        teams_->checkPullRequests(team_);
+        QTRY_VERIFY(get(id).worktree.isEmpty());
+        QCOMPARE(host_.removals.size(), 1);
+    }
+
+    // ADR 0140: a pull request closed without merging keeps the task and its worktree; a task
+    // the leader closes by hand keeps it too, offered on the team page for the user to remove.
+    void aClosedPullRequestKeepsTheWorktree() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/9");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        host_.pullRequests.insert(
+            url, {.state = QStringLiteral("closed"), .mergeCommit = {}, .error = {}});
+        teams_->checkPullRequests(team_);
+        QCoreApplication::processEvents();
+        QVERIFY(get(id).state != state::done);
+        QVERIFY(teams_->closeTask(team_, id, evidence, "Abandoned.", "lead").ok());
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents();
+        QVERIFY(host_.removals.isEmpty());
+        QCOMPARE(get(id).worktree, path);
+        QVERIFY(QFileInfo(path).isDir());
+        QCOMPARE(tasksOf(storage().value("worktrees").toArray()), QStringList{id});
+    }
+
+    // ADR 0140: a done task's worktree that an open task also works in is never removed.
+    void aWorktreeAnOpenTaskSharesIsKept() {
+        KETPLUS_SKIP_ON_WINDOWS("the fixture links two worktrees with QFile::link, which makes "
+                                "a .lnk shortcut on Windows, not a symbolic link");
+        const QString done = taskWithWorktree("Cart");
+        const QString open = taskWithWorktree("Docs", false);
+        QVERIFY(QDir(get(open).worktree).removeRecursively());
+        QVERIFY(QFile::link(get(done).worktree, get(open).worktree));
+        const TeamResult refused = remove(done);
+        QCOMPARE(refused.error->code, QStringLiteral("worktree_not_removed"));
+        QVERIFY2(refused.error->message.contains(open + " also works in"),
+                 qPrintable(refused.error->message));
+        QVERIFY(host_.removals.isEmpty());
+    }
+
+    // T-23: a desktop learns the background cleanup from the daemon's features.
+    void theDaemonAdvertisesTheCleanup() {
+        QVERIFY(protocol::features(1).contains("teams.cleanup/1"));
+        QVERIFY(protocol::features(1).contains("teams.storage/1"));
     }
 };
 

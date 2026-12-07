@@ -28,7 +28,7 @@ permission request.
 - It clears when the user sends a message, when a turn starts, when the
   conversation is forked, and on `session.mark_done` (row menu: Mark as done).
 - Desktop shows **Waiting for you**: the sidebar row uses
-  `ket::ConversationStatus::AwaitingReply` (`help` in `accent-text`), the header
+  `faifo::ConversationStatus::AwaitingReply` (`help` in `accent-text`), the header
   badge uses the Info tone. A running turn always wins over the flag.
 - The Dock badge counts conversations waiting for the user and nothing else;
   unread completions keep their own row mark. A worktree shown in two windows

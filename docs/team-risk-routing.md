@@ -36,7 +36,15 @@ or a general code/documentation change therefore needs a reviewer. This recipe
 does not claim a general semantic analyzer or safety from filenames alone.
 Tasks with review history are ineligible for this recipe. Finding closure needs
 separate reviewed-baseline-to-fix-head attestation; a round-zero prose receipt
-does not provide it.
+does not provide it. The distinct `prose_line_width_fix_v1` producer provides
+that attestation only for its bounded, nonmandatory line-width condition on a
+current structured review record; it checks the full three-revision scope. The
+separate `prose_preference_deferral_v1` recipe attests only an unchanged reviewed
+head and a nonmandatory outside-task preference on the same restricted task delta;
+it does not assert a local fix. See
+[ADR 0132](decisions/0132-bounded-review-arbitration.md) for supported closure,
+leader decision/arbitration and the mandatory reviewer fallbacks. Neither recipe
+accepts a caller's recipe selection or risk/pass assertions.
 
 The daemon establishes all evidence itself:
 
@@ -56,14 +64,38 @@ output/time and disable external diff, textconv, fsmonitor and inherited Git
 repository overrides. Every operation disables replacement-object resolution,
 including base/tree/blob reads and receipt lookup. Diff enumeration, whitespace
 checks and clean-status fences explicitly include submodules regardless of local
-ignore configuration; a changed gitlink is an unsupported mode, never omitted
+ignore configuration; on Windows the evidence Git sets `core.autocrlf=input`, because Git for
+Windows rewrites checkouts with CRLF endings; a file that only swaps LF for CRLF still reads as
+modified when the index entry is not refreshed (a test covers that case; on Windows, an index
+refreshed under `core.autocrlf=true` can read the same file as clean); a changed gitlink is an unsupported mode, never omitted
 from the proof. No repository script, build or provider is executed.
 
 Opaque receipt IDs and per-check/scope/rollback references are minted by the host.
-The host's bounded in-memory store holds at most 128 immutable receipts for ten
-minutes. Lookup binds team ID, task ID/revision, team revision, full commit, base,
-worktree, branch, repository and integration target. Restart, expiry, eviction,
-task/team edits or scope changes make evidence unavailable. The coordinator also
+The host's in-memory store holds at most 128 immutable receipts, at most 32 per
+team, for ten minutes measured by a monotonic clock. Admission prunes all expired
+entries first, then replaces only the requesting team's oldest receipt by insertion
+order. At global capacity a new team with no existing slot receives
+`verification_busy`; it cannot evict another team's evidence. Duplicate IDs are
+refused without overwriting or renewing a live receipt.
+
+Lookup binds a host-computed semantic revision: the task document except note
+history and its transport revision, relevant decision/dependency state, settings
+and membership fences, policy/permissions, full commit, base, worktree, branch,
+repository and integration target. Reporting the proven head in a round-zero
+task is equivalent to its previously empty head field; a different reported head
+or a reviewed baseline is not. Unrelated task activity and result notes do not
+invalidate proof. Requirements, acceptance, assignment, findings, policy, members,
+scope and relevant approval changes do. Restart, expiry and eviction invalidate
+lookup. Receipts keep their original proof task revision; after semantic and live
+checkout validation, host lookup projects the current task transport revision for
+the coordinator's fence. Verify replies distinguish `proof_task_revision`,
+`task_revision` and the opaque `semantic_revision` hash.
+
+`expected_team_revision` remains mandatory at verification admission and every
+route decision. Completion revalidates the authenticated role and semantic inputs
+rather than requiring an idle team. Deferred replies are consumed synchronously
+in their own broker continuation and removed even if that actor has expired;
+duplicate concurrent requests each receive their own result. The coordinator also
 rechecks the current clean head before accepting a decision. A decision itself
 advances revisions, so its receipt cannot authorize a later action. A caller's
 invented or stale ID never becomes evidence. Raw file content/command output is

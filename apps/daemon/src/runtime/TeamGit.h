@@ -10,6 +10,24 @@
 
 namespace ketplus::daemon::team_git {
 
+struct LeaderCheckout {
+    QString worktree;
+    QString error;
+    QString notice;
+    bool created{false};
+};
+
+// Resolve or select the integration checkout using local refs. The caller owns turn admission.
+[[nodiscard]] LeaderCheckout prepareLeaderCheckout(const QString& repository, const QString& branch,
+                                                   const QString& current);
+void removeUnusedLeaderCheckout(const QString& worktree);
+
+// Fetch and, when safe, fast-forward the integration branch. An empty reason means ready.
+[[nodiscard]] QString syncIntegration(const teams::Team& team,
+                                      const QSet<QString>& busyCheckouts = {});
+enum class IntegrationFetch { noOrigin, fetched, failed };
+[[nodiscard]] IntegrationFetch fetchIntegration(const teams::Team& team);
+
 // A short git call in `directory`; nothing when git failed or did not answer in time.
 [[nodiscard]] std::optional<QString> output(const QString& directory, const QStringList& arguments);
 // The main worktree of the repository `worktreePath` is in (a bare repository is its own);
@@ -27,11 +45,6 @@ namespace ketplus::daemon::team_git {
 // after its base and not yet in the integration branch. Empty otherwise; nothing when git
 // could not read the branch or its ancestry.
 [[nodiscard]] std::optional<QString> ownHead(const teams::Team& team, const teams::Task& task);
-// Tracked paths the task's branch changed against its base, and, while its worktree has the
-// branch checked out, the tracked files changed there but not committed. Never untracked or
-// ignored files.
-[[nodiscard]] std::optional<QStringList> changedPaths(const teams::Team& team,
-                                                      const teams::Task& task);
 // Whether the integration branch contains the task's branch; nothing when git failed.
 [[nodiscard]] std::optional<bool> isMerged(const teams::Team& team, const teams::Task& task);
 // The task's branch against its base on the integration branch; nothing when git failed.

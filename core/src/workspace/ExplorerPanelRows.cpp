@@ -1,8 +1,9 @@
-#include "KetAppearance.h"
-#include "KetIcons.h"
-#include "KetSurfaceRecipes.h"
-#include "KetTextField.h"
+#include "FaifoAppearance.h"
+#include "FaifoIcons.h"
+#include "FaifoSurfaceRecipes.h"
+#include "FaifoTextField.h"
 #include "workspace/ExplorerPanel.h"
+#include "workspace/TreeRowColumns.h"
 #include <QFileSystemModel>
 #include <QPainter>
 #include <QStyledItemDelegate>
@@ -10,32 +11,32 @@
 namespace ketplus {
 namespace {
 // FileRow recipes on a virtualized filesystem model; inline edits keep QFileSystemModel's
-// rename operation instead of creating a widget for every file. Laid out as KetFileRow: the
-// folder row above the tree is depth 0, its entries start at depth 1, and folders lead with
-// a chevron and read as open while expanded.
+// rename operation instead of creating a widget for every file. The folder's name above the tree
+// has no icons, so its entries start at depth 0 under that name; folders lead with a chevron
+// and read as open while expanded.
 class ExplorerRowDelegate final : public QStyledItemDelegate {
   public:
     ExplorerRowDelegate(QFileSystemModel* model, QTreeView* tree,
                         const QHash<QString, QString>& statuses, QObject* parent)
         : QStyledItemDelegate(parent), model_(model), tree_(tree), statuses_(statuses) {}
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const override {
-        auto& a = ket::Appearance::instance();
-        const auto r = ket::fileRowRecipe(false, {}, a.theme());
+        auto& a = faifo::Appearance::instance();
+        const auto r = faifo::fileRowRecipe(false, {}, a.theme());
         return {0, qRound(a.scaled(model_->isDir(index) ? r.folderHeight : r.height))};
     }
     QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem&,
                           const QModelIndex&) const override {
-        return new ket::TextField(parent);
+        return new faifo::TextField(parent);
     }
     void paint(QPainter* painter, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override {
-        auto& a = ket::Appearance::instance();
+        auto& a = faifo::Appearance::instance();
         const auto px = [&a](qreal v) { return qRound(a.scaled(v)); };
         const bool selected = option.state.testFlag(QStyle::State_Selected);
-        const auto r = ket::fileRowRecipe(selected,
-                                          {option.state.testFlag(QStyle::State_MouseOver), false,
-                                           true, option.state.testFlag(QStyle::State_HasFocus)},
-                                          a.theme());
+        const auto r = faifo::fileRowRecipe(selected,
+                                            {option.state.testFlag(QStyle::State_MouseOver), false,
+                                             true, option.state.testFlag(QStyle::State_HasFocus)},
+                                            a.theme());
         painter->save();
         painter->setClipRect(option.rect);
         painter->fillRect(option.rect, r.background);
@@ -43,22 +44,31 @@ class ExplorerRowDelegate final : public QStyledItemDelegate {
         const bool open = folder && tree_->isExpanded(index);
         const qreal ratio = painter->device()->devicePixelRatioF();
         const int centre = option.rect.center().y();
-        int x = option.rect.left() + px(r.indentStart + depth(index) * r.indentStep);
-        const int gap = px(folder ? r.folderSpacing : r.spacing);
+        // A file leaves the folder's chevron slot empty, so both kinds share the icon and the
+        // name columns at every depth.
+        const int rowDepth = depth(index);
+        const auto columns = tree_rows::explorerColumns(r, rowDepth, px);
+        const int left = option.rect.left();
+        const QColor guide = tree_rows::indentGuideColor(a.theme());
+        for (int level = 0; level < rowDepth; ++level)
+            painter->fillRect(QRect(left + tree_rows::indentGuide(r, level, px), option.rect.top(),
+                                    1, option.rect.height()),
+                              guide);
         if (folder) {
             const int chevron = px(r.chevronSize);
             const QString code =
-                ket::Icons::codeForLucide(open ? u"chevron-down" : u"chevron-right");
-            painter->drawPixmap(x, centre - chevron / 2,
-                                ket::Icons::pixmap(code, chevron, ratio, r.text));
-            x += chevron + gap;
+                faifo::Icons::codeForLucide(open ? u"chevron-down" : u"chevron-right");
+            painter->drawPixmap(left + columns.chevron, centre - chevron / 2,
+                                faifo::Icons::pixmap(code, chevron, ratio, r.text));
         }
         const int icon = px(r.iconSize);
-        const QString code = ket::Icons::codeForLucide(!folder ? u"file"
-                                                       : open  ? u"folder-open"
-                                                               : u"folder");
-        painter->drawPixmap(x, centre - icon / 2, ket::Icons::pixmap(code, icon, ratio, r.text));
-        x += icon + gap;
+        const QString code = faifo::Icons::codeForLucide(!folder ? u"file"
+                                                         : open  ? u"folder-open"
+                                                                 : u"folder");
+        painter->drawPixmap(left + columns.icon, centre - icon / 2,
+                            faifo::Icons::pixmap(code, icon, ratio, r.text));
+        const int x = left + columns.text;
+        const int gap = px(r.folderSpacing);
         const QString status = statuses_.value(model_->filePath(index));
         QFont statusFont = option.font;
         statusFont.setPixelSize(px(r.statusPixels));
@@ -89,13 +99,13 @@ class ExplorerRowDelegate final : public QStyledItemDelegate {
     }
 
   private:
-    // Entries of the open folder are depth 1; the folder itself is the row above the tree.
+    // Entries of the open folder are depth 0; the folder itself is the name above the tree.
     int depth(QModelIndex index) const {
-        int value = 0;
+        int value = -1;
         for (const auto root = tree_->rootIndex(); index.isValid() && index != root;
              index = index.parent())
             ++value;
-        return value;
+        return qMax(0, value);
     }
 
     QFileSystemModel* model_;
@@ -106,12 +116,12 @@ class ExplorerRowDelegate final : public QStyledItemDelegate {
 void ExplorerPanel::installRowDelegate() {
     tree_->setItemDelegate(new ExplorerRowDelegate(model_, tree_, fileStatuses_, tree_));
     tree_->setMouseTracking(true);
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, tree_,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, tree_,
             [this] { tree_->doItemsLayout(); });
     // The chevron and folder icon follow the expanded state.
     connect(tree_, &QTreeView::expanded, tree_->viewport(), qOverload<>(&QWidget::update));
     connect(tree_, &QTreeView::collapsed, tree_->viewport(), qOverload<>(&QWidget::update));
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, tree_->viewport(),
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, tree_->viewport(),
             qOverload<>(&QWidget::update));
 }
 void ExplorerPanel::setFileStatuses(const QHash<QString, QString>& statuses) {

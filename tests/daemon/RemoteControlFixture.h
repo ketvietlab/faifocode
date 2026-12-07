@@ -39,6 +39,10 @@ class RemoteControlTestAccess {
     }
     static QJsonObject credential(const ControlV2Client& client) { return client.credential_; }
     static QJsonObject hostPins(const ControlV2Client& client) { return client.hostPins_; }
+    static void hostKeys(ControlV2Client& client,
+                         std::function<void(const QJsonObject&, const QString&)> done) {
+        client.hostKeys("linux-host", 1, std::move(done));
+    }
     // A store written before host pins existed: no host-pins account at all.
     static void beforePins(ControlV2Client& client) {
         if (!client.credentials_.remove("host-pins"))
@@ -59,6 +63,12 @@ class RemoteControlTestAccess {
     }
     static void verificationClock(ControlV2Client& client, std::function<qint64()> clock) {
         client.worktreeVerificationClock_ = std::move(clock);
+    }
+    // A successful fixture verdict with a finite lease, to exercise the existing expiry path
+    // without changing the runtime's verification/cache policy.
+    static void verificationDeadline(ControlV2Client& client, qint64 until) {
+        for (auto& verdict : client.worktreeVerdicts_)
+            verdict.until = until;
     }
     static void expireCredential(ControlV2Client& client) {
         client.credential_.insert("expiresAt", "2020-01-01T00:00:00.000Z");
