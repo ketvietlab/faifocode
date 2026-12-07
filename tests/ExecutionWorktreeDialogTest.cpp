@@ -1,18 +1,23 @@
 #include "app/ExecutionWorktreeDialog.h"
-#include "KetDialog.h"
-#include "KetToast.h"
+#include "FaifoDialog.h"
+#include "FaifoToast.h"
+#include "app/AgentWorktreeCreator.h"
 #include "ui/Theme.h"
 #include <QAbstractButton>
+#include <QDir>
+#include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QQuickView>
 #include <QScreen>
 #include <QScrollBar>
+#include <QTemporaryDir>
 #include <QVBoxLayout>
 #include <QtTest>
 
@@ -21,6 +26,98 @@
 class ExecutionWorktreeDialogTest final : public QObject {
     Q_OBJECT
   private slots:
+    void creationKeepsBranchAndPathAsLiteralArguments() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString repository = temp.filePath(QStringLiteral("repo with ' and $"));
+        QVERIFY(QDir().mkpath(repository));
+        const auto git = [&](const QStringList& arguments) {
+            QProcess process;
+            process.setWorkingDirectory(repository);
+            process.start(QStringLiteral("git"), arguments);
+            return process.waitForFinished(5000) && process.exitStatus() == QProcess::NormalExit &&
+                   process.exitCode() == 0;
+        };
+        QVERIFY(git({"init", "-b", "main"}));
+        QVERIFY(git({"-c", "user.email=fixture@example.invalid", "-c", "user.name=Fixture", "-c",
+                     "commit.gpgsign=false", "commit", "--allow-empty", "-m", "initial"}));
+
+        ketplus::AgentWorktreeCreator creator;
+        QSignalSpy created(&creator, &ketplus::AgentWorktreeCreator::created);
+        QSignalSpy failed(&creator, &ketplus::AgentWorktreeCreator::failed);
+        const auto branch = QStringLiteral("feature/literal;branch");
+        creator.create(repository, repository, branch);
+        QTRY_COMPARE(created.size(), 1);
+        const auto args = created.takeFirst();
+        const QString target = args.first().toString();
+        QCOMPARE(args.at(1).toString(), branch);
+        QCOMPARE(QFileInfo(target).fileName(),
+                 QStringLiteral("repo with ' and $-feature-literal;branch"));
+        QVERIFY(git({"show-ref", "--verify", "refs/heads/" + branch}));
+
+        creator.create(repository, repository, QStringLiteral("feature-literal;branch"));
+        QCOMPARE(failed.size(), 1);
+        QVERIFY(failed.takeFirst().first().toString().contains("already exists"));
+
+        QVERIFY(git({"branch", "duplicate"}));
+        creator.create(repository, repository, QStringLiteral("duplicate"));
+        QTRY_COMPARE(failed.size(), 1);
+        failed.clear();
+        QVERIFY(!QFileInfo::exists(
+            ketplus::AgentWorktreeCreator::worktreePath(repository, "duplicate")));
+
+#ifndef Q_OS_WIN
+        const auto dangling = ketplus::AgentWorktreeCreator::worktreePath(repository, "dangling");
+        QVERIFY(QFile::link(temp.filePath("missing"), dangling));
+        creator.create(repository, repository, QStringLiteral("dangling"));
+        QCOMPARE(failed.size(), 1);
+        QVERIFY(failed.takeFirst().first().toString().contains("already exists"));
+        QVERIFY(QFileInfo(dangling).isSymLink());
+#endif
+        creator.create(repository, QStringLiteral("relative-repository"),
+                       QStringLiteral("relative"));
+        QCOMPARE(failed.size(), 1);
+        QVERIFY(!git({"show-ref", "--verify", "refs/heads/relative"}));
+        QCOMPARE(created.size(), 0);
+    }
+
+    void desktopRemovalChecksRemoteTrackingRefs() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString repository = temp.filePath("repo");
+        const QString remote = temp.filePath("remote.git");
+        const QString linked = temp.filePath("linked");
+        const auto git = [&](const QStringList& arguments) {
+            QProcess process;
+            process.setWorkingDirectory(temp.path());
+            process.start(QStringLiteral("git"), arguments);
+            return process.waitForFinished(5000) && process.exitStatus() == QProcess::NormalExit &&
+                   process.exitCode() == 0;
+        };
+        QVERIFY(git({"init", "--bare", "-b", "main", remote}));
+        QVERIFY(git({"clone", remote, repository}));
+        QVERIFY(git({"-C", repository, "-c", "user.email=test@example.invalid", "-c",
+                     "user.name=Fixture", "-c", "commit.gpgsign=false", "commit", "--allow-empty",
+                     "-m", "local commit"}));
+        QVERIFY(git({"-C", repository, "worktree", "add", "-b", "local", linked}));
+
+        ketplus::AgentWorktreeCreator creator;
+        QSignalSpy removed(&creator, &ketplus::AgentWorktreeCreator::removed);
+        QSignalSpy failed(&creator, &ketplus::AgentWorktreeCreator::failed);
+        creator.remove(repository, linked);
+        QTRY_COMPARE(failed.size(), 1);
+        QVERIFY(failed.takeFirst().first().toString().contains("no remote branch"));
+        QCOMPARE(removed.size(), 0);
+        QVERIFY(QDir(linked).exists());
+
+        QVERIFY(git({"-C", linked, "push", "origin", "local"}));
+        creator.remove(repository, linked);
+        QTRY_COMPARE(removed.size(), 1);
+        QCOMPARE(failed.size(), 0);
+        QVERIFY(!QDir(linked).exists());
+        QVERIFY(git({"-C", repository, "show-ref", "--verify", "refs/heads/local"}));
+    }
+
     // The Agent Workspace is a QQuickView in a window container, a native child window. A
     // dialog card drawn into the window's own surface would sit beneath it.
     void pickerStaysAboveTheAgentWorkspace() {
@@ -41,7 +138,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
         ketplus::showExecutionWorktreeDialog(
             &window, [](const QString&, const QJsonObject&, auto done) { done({}, {}); },
             [](const QString&) {}, "/workspace/a", {"/workspace/a"}, "/workspace/a");
-        auto* dialog = window.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = window.findChild<faifo::Dialog*>("executionWorktreeDialog");
         QVERIFY(dialog && dialog->isVisible());
         // Offscreen there is no native stacking to look at: the card is a native child,
         // raised above the container.
@@ -94,7 +191,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
                      {});
             },
             [&](const QString& branch) { selected = branch; });
-        auto* dialog = parent.findChild<ket::Dialog*>();
+        auto* dialog = parent.findChild<faifo::Dialog*>();
         QVERIFY(dialog);
         auto* list = dialog->findChild<QListWidget*>("executionWorktreeList");
         QVERIFY(list);
@@ -116,7 +213,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
         list->setCurrentItem(list->item(1));
         QVERIFY(switched.isEmpty());
         QVERIFY(use->isEnabled());
-        const QPointer<ket::Dialog> open(dialog);
+        const QPointer<faifo::Dialog> open(dialog);
         use->click();
         QCOMPARE(switched.value("expected_context_revision").toInt(), 7);
         QCOMPARE(switched.value("worktree_path").toString(), "/repo-1");
@@ -169,7 +266,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
             [&](const QString& path) { selected = path; }, current,
             {"/workspace/b", "/workspace/a"}, "/workspace/a",
             [&](const QString&, qint64) { created = true; });
-        auto* dialog = parent.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = parent.findChild<faifo::Dialog*>("executionWorktreeDialog");
         QVERIFY(dialog);
         // An in-window card as the mock's: its title in the header, the actions in its footer.
         QCOMPARE(dialog->title(), QStringLiteral("Repository & worktree"));
@@ -246,11 +343,11 @@ class ExecutionWorktreeDialogTest final : public QObject {
         acknowledgement = {};
         use->click();
         QVERIFY(acknowledgement);
-        const QPointer<ket::Dialog> open(dialog);
+        const QPointer<faifo::Dialog> open(dialog);
         acknowledgement({{"ok", true}, {"worktree_path", "/workspace/b-pilot"}}, {});
         QCOMPARE(selected, "/workspace/b-pilot");
         // The next turn's place is announced, and the picker closes.
-        auto* toast = parent.findChild<ket::Toast*>();
+        auto* toast = parent.findChild<faifo::Toast*>();
         QVERIFY(toast);
         QCOMPARE(toast->text(), QStringLiteral("Next turn: b · feat/pilot"));
         QTRY_VERIFY(open.isNull() || !open->isVisible());
@@ -313,7 +410,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
             },
             [](const QString&) {}, "/workspace/a", {"/workspace/a", "/workspace/b"},
             "/workspace/a");
-        auto* dialog = parent.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = parent.findChild<faifo::Dialog*>("executionWorktreeDialog");
         auto* repos = dialog->findChild<QListWidget*>("executionRepositoryList");
         auto* list = dialog->findChild<QListWidget*>("executionWorktreeList");
         auto* use = dialog->findChild<QAbstractButton*>("useRepositoryButton");
@@ -404,7 +501,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
                 repository = listed;
                 revision = read;
             });
-        auto* dialog = parent.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = parent.findChild<faifo::Dialog*>("executionWorktreeDialog");
         auto* create = dialog->findChild<QAbstractButton*>("createWorktreeButton");
         QVERIFY(create && create->isVisibleTo(dialog));
         create->click();

@@ -7,6 +7,8 @@
 #include <QDir>
 #include <QMessageAuthenticationCode>
 #include <QProcess>
+#include <QScopeGuard>
+#include <QStandardPaths>
 
 #include <QFile>
 #include <QJsonDocument>
@@ -27,6 +29,7 @@ class LoopbackRelay final : public QTcpServer {
     QByteArray body;
     QByteArray senderKeys;
     bool acceptHeartbeat{false};
+    int heartbeats{0};
     LoopbackRelay() {
         connect(this, &QTcpServer::newConnection, this, [this] {
             while (auto* socket = nextPendingConnection()) {
@@ -48,6 +51,7 @@ class LoopbackRelay final : public QTcpServer {
                         return;
                     }
                     if (buffer->startsWith("POST /v2/daemon/heartbeat HTTP/1.1\r\n")) {
+                        ++heartbeats;
                         socket->write(acceptHeartbeat
                                           ? "HTTP/1.1 202 Accepted\r\nContent-Length: "
                                             "2\r\nConnection: close\r\n\r\n{}"
@@ -204,6 +208,173 @@ class WorktreeContextRelayTest final : public QObject {
                  QFileInfo(kind.endsWith("switch") ? b : a).canonicalFilePath());
     }
 
+    // The listing's git runs off the daemon thread: while it waits on a barrier the test opens,
+    // the host still answers another command, and the page is acknowledged only after git ends.
+    // The wrapper's own wait is bounded, so a daemon that blocks here fails the test instead of
+    // hanging it.
+    void catalogGitDoesNotBlockTheDaemonThread() {
+        QTemporaryDir dir;
+        const auto a = dir.filePath("repo");
+        const auto b = dir.filePath("feature");
+        QVERIFY(QDir().mkpath(a));
+        QCOMPARE(QProcess::execute("git", {"-C", a, "init", "-q"}), 0);
+        QCOMPARE(QProcess::execute("git", {"-C", a, "-c", "user.name=Fixture", "-c",
+                                           "user.email=fixture@example.invalid", "-c",
+                                           "commit.gpgsign=false", "commit", "--allow-empty", "-qm",
+                                           "initial"}),
+                 0);
+        QCOMPARE(QProcess::execute("git", {"-C", a, "worktree", "add", "-b", "feature", b}), 0);
+        LocalJournal journal(dir.filePath("journal.sqlite"));
+        StoredSession session;
+        session.id = "synthetic-conversation";
+        session.worktreePath = a;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        QVERIFY(journal.rememberWorktree(QFileInfo(b).canonicalFilePath()));
+        CodexAdapter provider(dir.filePath("never-start-provider"));
+        SessionHost host(&journal, &provider);
+        LoopbackRelay server;
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        LoopbackOnlyTransport network(server.serverPort());
+        CloudControlClient client(&journal, &host);
+        Access::configure(client, network,
+                          QUrl(QString("http://127.0.0.1:%1").arg(server.serverPort())));
+        Access::machineKeyVersion(client, 1);
+        const QByteArray salt(32, 's');
+        Access::pathSalt(client, salt);
+        server.acceptHeartbeat = true;
+        Access::pinDevice(client, "phone", 1, Access::crypto(client).publicKeys());
+        server.senderKeys =
+            QJsonDocument(QJsonObject{{"keys", Access::crypto(client).publicKeys()}})
+                .toJson(QJsonDocument::Compact);
+        QJsonObject command{{"id", "context-files"},
+                            {"sessionId", session.id},
+                            {"sessionGeneration", 1},
+                            {"kind", "session.worktrees"},
+                            {"attempt", 1},
+                            {"claimToken", "synthetic-claim"},
+                            {"workspaceId", "workspace-synthetic"},
+                            {"machineId", "machine-synthetic"},
+                            {"repositoryId", "unused"},
+                            {"worktreeId", "unused"}};
+        const QJsonObject payload{{"expected_context_revision", 1}, {"limit", 1}};
+        command.insert("content",
+                       Access::crypto(client).encrypt("{}", "seed", session.id, 1, 1, "phone", 1));
+        command.insert("content",
+                       Access::crypto(client).encrypt(
+                           QJsonDocument(payload).toJson(QJsonDocument::Compact),
+                           Access::commandAad(client, command), session.id, 1, 1, "phone", 1));
+        Access::validCredential(client);
+        QObject::disconnect(&host, nullptr, &client, nullptr);
+
+        // A git first on PATH that waits for the gate file, then runs the real one.
+        const QString bin = dir.filePath("bin");
+        const QString started = dir.filePath("started");
+        const QString gate = dir.filePath("gate");
+        const QString real = QStandardPaths::findExecutable("git");
+        QVERIFY(!real.isEmpty() && QDir().mkpath(bin));
+        QFile script(bin + "/git");
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\n: > '" + started.toUtf8() + "'\nn=0\nwhile [ ! -f '" +
+                     gate.toUtf8() + "' ] && [ $n -lt 1000 ]; do sleep 0.01; n=$((n+1)); done\n" +
+                     "exec '" + real.toUtf8() + "' \"$@\"\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const QByteArray oldPath = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] {
+            QFile open(gate);
+            (void)open.open(QIODevice::WriteOnly);
+            qputenv("PATH", oldPath);
+        });
+        qputenv("PATH", bin.toUtf8() + ':' + oldPath);
+
+        Access::execute(client, command);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(started), 10000);
+        // Git is waiting; the daemon thread is free to answer, and nothing was acknowledged.
+        const auto other = host.handleCommand({{"protocol_version", 0},
+                                               {"message_id", "other"},
+                                               {"message_type", "session.list"},
+                                               {"sent_at", "2026-01-01T00:00:00.000Z"},
+                                               {"payload", QJsonObject{}}},
+                                              "cloud-control-v2");
+        QVERIFY(other.value("ok").toBool());
+        QVERIFY2(server.body.isEmpty(), "The page was acknowledged before git ended.");
+        QFile open(gate);
+        QVERIFY(open.open(QIODevice::WriteOnly));
+        open.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!server.body.isEmpty(), 10000);
+        const auto ack = QJsonDocument::fromJson(server.body).object();
+        QCOMPARE(ack.value("resultCode").toString(), "ok");
+        QVERIFY(!ack.value("encryptedResult").toObject().isEmpty());
+    }
+
+    // A page that cannot be listed is acknowledged with the host's own error, as before, and no
+    // catalog heartbeat follows it: the error is answered ahead of that step.
+    void catalogErrorsAreAcknowledgedWithoutAHeartbeat_data() {
+        QTest::addColumn<QString>("sessionId");
+        QTest::addColumn<int>("generation");
+        QTest::addColumn<QString>("code");
+        QTest::newRow("unknown-session") << "ghost-conversation" << 1 << "session_not_found";
+        QTest::newRow("wrong-generation") << "synthetic-conversation" << 2 << "stale_generation";
+    }
+    void catalogErrorsAreAcknowledgedWithoutAHeartbeat() {
+        QFETCH(QString, sessionId);
+        QFETCH(int, generation);
+        QFETCH(QString, code);
+        QTemporaryDir dir;
+        const auto a = dir.filePath("repo");
+        QVERIFY(QDir().mkpath(a));
+        QCOMPARE(QProcess::execute("git", {"-C", a, "init", "-q"}), 0);
+        LocalJournal journal(dir.filePath("journal.sqlite"));
+        StoredSession session;
+        session.id = "synthetic-conversation";
+        session.worktreePath = a;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        CodexAdapter provider(dir.filePath("never-start-provider"));
+        SessionHost host(&journal, &provider);
+        LoopbackRelay server;
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        LoopbackOnlyTransport network(server.serverPort());
+        CloudControlClient client(&journal, &host);
+        Access::configure(client, network,
+                          QUrl(QString("http://127.0.0.1:%1").arg(server.serverPort())));
+        Access::machineKeyVersion(client, 1);
+        Access::pathSalt(client, QByteArray(32, 's'));
+        server.acceptHeartbeat = true;
+        Access::pinDevice(client, "phone", 1, Access::crypto(client).publicKeys());
+        server.senderKeys =
+            QJsonDocument(QJsonObject{{"keys", Access::crypto(client).publicKeys()}})
+                .toJson(QJsonDocument::Compact);
+        QJsonObject command{{"id", "context-files"},
+                            {"sessionId", sessionId},
+                            {"sessionGeneration", generation},
+                            {"kind", "session.worktrees"},
+                            {"attempt", 1},
+                            {"claimToken", "synthetic-claim"},
+                            {"workspaceId", "workspace-synthetic"},
+                            {"machineId", "machine-synthetic"},
+                            {"repositoryId", "unused"},
+                            {"worktreeId", "unused"}};
+        const QJsonObject payload{{"expected_context_revision", 1}, {"limit", 1}};
+        command.insert("content", Access::crypto(client).encrypt("{}", "seed", sessionId,
+                                                                 generation, 1, "phone", 1));
+        command.insert("content", Access::crypto(client).encrypt(
+                                      QJsonDocument(payload).toJson(QJsonDocument::Compact),
+                                      Access::commandAad(client, command), sessionId, generation, 1,
+                                      "phone", 1));
+        Access::validCredential(client);
+        QObject::disconnect(&host, nullptr, &client, nullptr);
+        Access::execute(client, command);
+        QTRY_VERIFY_WITH_TIMEOUT(!server.body.isEmpty(), 10000);
+        const auto ack = QJsonDocument::fromJson(server.body).object();
+        QCOMPARE(ack.value("status").toString(), "rejected");
+        QCOMPARE(ack.value("resultCode").toString(), code);
+        QCOMPARE(server.heartbeats, 0);
+    }
+
     void explicitHistoricalContextReadsOriginalRoot_data() {
         QTest::addColumn<int>("context");
         QTest::addColumn<QString>("expected");
@@ -212,14 +383,18 @@ class WorktreeContextRelayTest final : public QObject {
         QTest::newRow("unknown-context") << 99 << "resource_context_unknown";
         QTest::newRow("event-provenance") << 3 << "ok";
         QTest::newRow("forged-event-provenance") << 4 << "resource_context_unknown";
+        QTest::newRow("recorded-external-file") << 5 << "ok";
+        QTest::newRow("external-file-path-substitution") << 6 << "scope_forbidden";
+        QTest::newRow("external-file-write") << 7 << "scope_forbidden";
     }
 
     void explicitHistoricalContextReadsOriginalRoot() {
         QFETCH(int, context);
         QFETCH(QString, expected);
         QTemporaryDir directory;
-        const auto a = directory.filePath("a");
-        const auto b = directory.filePath("b");
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const auto a = root.filePath("a");
+        const auto b = root.filePath("b");
         QVERIFY(QDir().mkpath(a));
         QVERIFY(QDir().mkpath(b));
         QCOMPARE(QProcess::execute("git", {"-C", a, "init", "-q"}), 0);
@@ -259,36 +434,70 @@ class WorktreeContextRelayTest final : public QObject {
         };
         const WorkspaceFileScope scope{"owner",          "workspace-synthetic", "machine-synthetic",
                                        id("repository"), id("worktree"),        a};
-        const QJsonObject command{{"id", "context-files"},
-                                  {"sessionId", session.id},
-                                  {"sessionGeneration", 1},
-                                  {"kind", "workspace.files.file"},
-                                  {"attempt", 1},
-                                  {"claimToken", "synthetic-claim"},
-                                  {"ownerSubjectId", "owner"},
-                                  {"workspaceId", scope.workspaceId},
-                                  {"machineId", scope.machineId},
-                                  {"repositoryId", scope.repositoryId},
-                                  {"worktreeId", scope.worktreeId},
-                                  {"workspaceRevision", ReadOnlyWorkspaceFiles(scope).revision()}};
+        QJsonObject command{
+            {"id", "context-files"},
+            {"sessionId", session.id},
+            {"sessionGeneration", 1},
+            {"kind", context == 7 ? "workspace.files.write" : "workspace.files.file"},
+            {"attempt", 1},
+            {"claimToken", "synthetic-claim"},
+            {"ownerSubjectId", "owner"},
+            {"workspaceId", scope.workspaceId},
+            {"machineId", scope.machineId},
+            {"repositoryId", scope.repositoryId},
+            {"worktreeId", scope.worktreeId},
+            {"workspaceRevision", ReadOnlyWorkspaceFiles(scope).revision()}};
         QJsonObject payload{{"path", "source.txt"}, {"resource_context_revision", context}};
-        if (context == 3 || context == 4) {
-            const auto cursor = journal.appendEvent(
-                session.id, 1, "item.completed",
-                {{"context_revision", context},
-                 {"item",
-                  QJsonObject{{"type", "fileChange"},
-                              {"changes", QJsonArray{QJsonObject{{"path", file.fileName()}}}}}}});
+        if (context >= 3 && context <= 7) {
+            QFile outside(root.filePath("copied-notes.txt"));
+            QVERIFY(outside.open(QIODevice::WriteOnly));
+            QCOMPARE(outside.write("external fixture"), 16);
+            outside.close();
+            const auto sourcePath = context <= 4 ? file.fileName() : outside.fileName();
+            const QJsonObject change{{"path", sourcePath}};
+            const QJsonObject item{
+                {"type", "fileChange"}, {"status", "completed"}, {"changes", QJsonArray{change}}};
+            const auto cursor = journal.appendEvent(session.id, 1, "item.completed",
+                                                    {{"context_revision", 1}, {"item", item}});
+            payload.insert("resource_context_revision", 1);
             payload.insert("resource_event_cursor", cursor);
-            payload.insert("resource_source_path",
-                           context == 3 ? file.fileName() : a + "/secret.txt");
+            payload.insert("resource_source_path", context == 4 ? a + "/secret.txt" : sourcePath);
+            if (context == 5 || context == 7)
+                payload.insert("path", "copied-notes.txt");
+            if (context == 7)
+                payload.insert("content", "modified");
         }
-        Access::workspaceFiles(client, command, payload);
+        // Send the write attempt through the same authenticated relay dispatcher as a phone,
+        // with a valid event, resource path and worktree revision.
+        if (context == 7) {
+            Access::pinDevice(client, "phone", 1, Access::crypto(client).publicKeys());
+            server.senderKeys =
+                QJsonDocument(QJsonObject{{"keys", Access::crypto(client).publicKeys()}})
+                    .toJson(QJsonDocument::Compact);
+            command.insert("content", Access::crypto(client).encrypt("{}", "seed", session.id, 1, 1,
+                                                                     "phone", 1));
+            command.insert("content",
+                           Access::crypto(client).encrypt(
+                               QJsonDocument(payload).toJson(QJsonDocument::Compact),
+                               Access::commandAad(client, command), session.id, 1, 1, "phone", 1));
+            Access::validCredential(client);
+            QObject::disconnect(&host, nullptr, &client, nullptr);
+            Access::execute(client, command);
+        } else {
+            Access::workspaceFiles(client, command, payload);
+        }
         QTRY_VERIFY_WITH_TIMEOUT(!server.body.isEmpty(), 3000);
         const auto ack = QJsonDocument::fromJson(server.body).object();
         QCOMPARE(ack.value("resultCode").toString(), expected);
         QVERIFY(!ack.value("encryptedResult").toObject().isEmpty());
         QVERIFY(!server.body.contains("original A"));
+        QVERIFY(!server.body.contains("external fixture"));
+        if (context == 7) {
+            QCOMPARE(ack.value("status").toString(), "rejected");
+            QFile outside(root.filePath("copied-notes.txt"));
+            QVERIFY(outside.open(QIODevice::ReadOnly));
+            QCOMPARE(outside.readAll(), "external fixture");
+        }
     }
 
     void switchedConversationRejectsLegacyFilesBeforeResolvingTheirPath_data() {

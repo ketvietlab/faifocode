@@ -31,7 +31,7 @@ const QList<ColorScheme>& builtins() {
         QList<ColorScheme> result{builtinColorScheme(SchemeKind::Light),
                                   builtinColorScheme(SchemeKind::Dark)};
         for (const auto* slug :
-             {"vscode-dark-plus", "vscode-light-plus", "darcula", "intellij-light", "dracula",
+             {"vscode-dark-2026", "vscode-light-2026", "darcula", "intellij-light", "dracula",
               "one-dark-pro", "nord", "solarized-dark"}) {
             const auto loaded =
                 readFile(QStringLiteral(":/color-schemes/") + QString::fromLatin1(slug) +

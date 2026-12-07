@@ -1,4 +1,4 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
@@ -9,9 +9,9 @@ Rectangle {
 
     readonly property var files: changesHost.files
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
-    color: KetTheme.t.pageBg
+    color: FaifoTheme.t.pageBg
 
     Basic.ScrollView {
         id: scroll
@@ -26,17 +26,17 @@ Rectangle {
             bottomPadding: pane.px(16)
             spacing: pane.px(14)
 
-            KetChangedFiles {
+            FaifoChangedFiles {
                 objectName: "conversationChangedFiles"
                 visible: pane.files.length > 0
                 width: parent.width
                 files: pane.files
                 note: changesHost.note
                 onFileActivated: index => changesHost.activateFile(index)
-                footer: KetButton {
+                footer: FaifoButton {
                     objectName: "changesOpenSourceControl"
                     text: "Open Source Control"
-                    controlSize: KetTheme.ControlSize.Small
+                    controlSize: FaifoTheme.ControlSize.Small
                     onClicked: changesHost.openSourceControl()
                 }
             }
@@ -47,14 +47,14 @@ Rectangle {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: qsTr("No uncommitted changes in this worktree.")
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: pane.px(13)
             }
-            KetButton {
+            FaifoButton {
                 visible: pane.files.length === 0
                 text: "Open Source Control"
-                controlSize: KetTheme.ControlSize.Small
+                controlSize: FaifoTheme.ControlSize.Small
                 onClicked: changesHost.openSourceControl()
             }
         }

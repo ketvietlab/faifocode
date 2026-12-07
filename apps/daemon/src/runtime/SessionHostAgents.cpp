@@ -2,6 +2,7 @@
 
 #include "agents/AgentInstructions.h"
 #include "protocol/DaemonProtocol.h"
+#include "providers/ProviderAdapter.h"
 #include "providers/compat/ProviderCapabilities.h"
 
 #include <QJsonArray>
@@ -51,6 +52,48 @@ QJsonObject SessionHost::handleAgentCommand(const QString& token, const QString&
 
 void SessionHost::handleAgentCommandDeferred(const QString& token, const QString& type,
                                              const QJsonObject& payload, CommandCallback done) {
+    if (isManagedTaskCommand(type)) {
+        const auto owner = agents_->sessionForToken(token);
+        const auto caller = owner ? agentConversation(owner->first) : std::nullopt;
+        if (!caller || caller->generation != owner->second) {
+            done({{"ok", false},
+                  {"error_code", "forbidden"},
+                  {"error_message", "The agent owner generation expired."}});
+            return;
+        }
+        auto arguments = payload;
+        const auto credential = arguments.take(QLatin1String(mutationOriginField)).toString();
+        std::optional<AgentMutationGrant> origin;
+        if (type == "session.task.start" || type == "session.task.stop") {
+            const auto current = sessions_.constFind(caller->sessionId);
+            const auto snapshot = current == sessions_.cend()
+                                      ? std::nullopt
+                                      : current->mutationOrigin.authorize(
+                                            credential, caller->sessionId, caller->generation);
+            if (!snapshot) {
+                if (const auto* target = provider(caller->provider);
+                    target && !target->supportsManagedMutations()) {
+                    done({{"ok", false},
+                          {"error_code", "mutation_refresh_unavailable"},
+                          {"error_message", QString("Managed mutations are unavailable for %1: "
+                                                    "history and MCP refresh are not validated.")
+                                                .arg(target->name())}});
+                    return;
+                }
+                done({{"ok", false},
+                      {"error_code", "stale_origin"},
+                      {"error_message", "The invocation has no active mutation origin."}});
+                return;
+            }
+            origin = AgentMutationGrant{*snapshot, credential};
+        }
+        managedTaskCommand({{"message_type", type},
+                            {"session_id", caller->sessionId},
+                            {"session_generation", caller->generation},
+                            {"payload", arguments}},
+                           "authenticated-agent", std::move(done), true, std::move(origin));
+        return;
+    }
     auto run = [this, token, type, payload, done = std::move(done)] {
         done(agents_->handle(token, type, payload));
     };
@@ -123,7 +166,8 @@ QList<AgentConversation> SessionHost::agentConversations() const {
 }
 
 QString SessionHost::startAgentTurn(const QString& sessionId, const qint64 generation,
-                                    const QString& providerText, const QJsonObject& origin) {
+                                    const QString& providerText, const QJsonObject& origin,
+                                    QString* errorCode) {
     const auto it = sessions_.constFind(sessionId);
     if (it == sessions_.cend() || it->stored.generation != generation)
         return QStringLiteral("The conversation no longer exists.");
@@ -134,6 +178,8 @@ QString SessionHost::startAgentTurn(const QString& sessionId, const qint64 gener
                        {QStringLiteral("display_text"), displayText(origin)},
                        {QStringLiteral("expected_context_revision"), it->stored.contextRevision}}),
                   true, origin);
+    if (errorCode)
+        *errorCode = result.value(QStringLiteral("error_code")).toString();
     return result.value(QStringLiteral("ok")).toBool()
                ? QString{}
                : result.value(QStringLiteral("error_message")).toString();
@@ -147,7 +193,7 @@ QString SessionHost::startReviewerConversation(const Session& working, const QSt
         journal_->conversationNumber(working.stored.id, working.stored.generation);
     const QString prompt =
         QStringLiteral(
-            "KetPlus made this conversation the reviewer of #%1 \"%2\" in %3. After each "
+            "FaifoCode made this conversation the reviewer of #%1 \"%2\" in %3. After each "
             "turn it finishes, you will receive that turn's changes to review. Reviews "
             "are read-only: you cannot edit files, run commands that change anything, "
             "push, merge or approve. Reply \"Ready.\" now.")
@@ -181,6 +227,10 @@ QString SessionHost::steerAgentTurn(const QString& sessionId, const qint64 gener
                    {QStringLiteral("display_text"), displayText(origin)},
                    {QStringLiteral("expected_context_revision"), it->stored.contextRevision}}),
               {}, true, origin);
+    // T-1: a team message steered into a running turn was delivered there; its task is not
+    // the next wake's.
+    if (result.value(QStringLiteral("ok")).toBool())
+        forgetTeamWakeTasks(origin);
     return result.value(QStringLiteral("ok")).toBool()
                ? QString{}
                : result.value(QStringLiteral("error_message")).toString();
@@ -203,21 +253,24 @@ std::optional<agent_tools::Launch> SessionHost::agentLaunch(const QString& sessi
                                                             const qint64 generation) {
     if (agentSocket_.isEmpty() || agentExecutable_.isEmpty())
         return std::nullopt;
+    const auto current = sessions_.constFind(sessionId);
+    if (current == sessions_.cend() || current->stored.generation != generation)
+        return std::nullopt;
+    const auto bootstrap = current->mutationOrigin.bootstrap();
     return agent_tools::Launch{agentExecutable_, agentSocket_,
-                               agents_->tokenFor(sessionId, generation)};
+                               agents_->tokenFor(sessionId, generation), bootstrap.credential,
+                               bootstrap.transportEpoch};
 }
 
 QString SessionHost::agentInstructions(const Session& session) const {
     if (agentSocket_.isEmpty() || agentExecutable_.isEmpty())
         return {};
-    const QString number =
-        journal_->conversationNumber(session.stored.id, session.stored.generation);
-    if (number.isEmpty())
-        return {};
-    // ADR 0114: a member also gets its role's instructions, current at every turn.
-    const QString team = teamInstructionsFor(session.stored.id);
-    return team.isEmpty() ? agent_messaging::toolInstructions(number)
-                          : agent_messaging::toolInstructions(number) + QLatin1Char('\n') + team;
+    const auto* team = teams_ ? teams_->teamOf(session.stored.id) : nullptr;
+    QString instructions = agent_messaging::toolInstructions();
+    if (team)
+        instructions += QLatin1Char('\n') +
+                        agent_messaging::teamInstructions(team->member(session.stored.id)->role);
+    return instructions;
 }
 
 void SessionHost::addAgentContext(Session& session, const QString& userText, QJsonArray& input,

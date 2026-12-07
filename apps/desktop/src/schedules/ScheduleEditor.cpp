@@ -3,16 +3,16 @@
 #include "schedules/ScheduleClient.h"
 #include "schedules/ScheduleRules.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetSegmentedControl.h"
-#include "KetSelect.h"
-#include "KetTextArea.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSelect.h"
+#include "FaifoTextArea.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
+#include "FaifoTokens.h"
 #include "Schedule.h"
 
 #include <QFrame>
@@ -56,8 +56,8 @@ class FormScroll : public QScrollArea {
     QSize minimumSizeHint() const override { return {0, 0}; }
 };
 
-ket::FieldRow* stackedRow(const QString& label, QWidget* control, QWidget* parent) {
-    auto* row = new ket::FieldRow(label, control, {}, parent);
+faifo::FieldRow* stackedRow(const QString& label, QWidget* control, QWidget* parent) {
+    auto* row = new faifo::FieldRow(label, control, {}, parent);
     row->setStacked(true);
     return row;
 }
@@ -71,7 +71,7 @@ void fitForm(QWidget* form) {
     form->setMinimumHeight(form->sizeHint().height());
 }
 
-void choose(ket::Select* select, const QVariant& value) {
+void choose(faifo::Select* select, const QVariant& value) {
     const int index = select->findData(value);
     select->setCurrentIndex(index >= 0 ? index : 0);
 }
@@ -80,7 +80,7 @@ void choose(ket::Select* select, const QVariant& value) {
 
 ScheduleEditor::ScheduleEditor(ScheduleClient* client, const QJsonObject& schedule, QWidget* anchor)
     : QObject(anchor), client_(client), schedule_(schedule),
-      dialog_(new ket::Dialog(tr("Edit schedule"), anchor)) {
+      dialog_(new faifo::Dialog(tr("Edit schedule"), anchor)) {
     dialog_->setObjectName(QStringLiteral("scheduleEditor"));
     dialog_->setCardWidth(560);
     teamStart_ = schedule.value(QStringLiteral("target"))
@@ -96,7 +96,7 @@ ScheduleEditor::ScheduleEditor(ScheduleClient* client, const QJsonObject& schedu
     banner_->hide();
     column->addWidget(banner_);
 
-    name_ = new ket::TextField(body);
+    name_ = new faifo::TextField(body);
     name_->setObjectName(QStringLiteral("scheduleNameEdit"));
     nameRow_ = stackedRow(tr("Name"), name_, body);
     column->addWidget(nameRow_);
@@ -108,7 +108,7 @@ ScheduleEditor::ScheduleEditor(ScheduleClient* client, const QJsonObject& schedu
     target->setTextInteractionFlags(Qt::TextSelectableByMouse);
     column->addWidget(stackedRow(tr("Target"), target, body));
 
-    prompt_ = new ket::TextArea(body);
+    prompt_ = new faifo::TextArea(body);
     prompt_->setObjectName(QStringLiteral("schedulePromptEdit"));
     prompt_->editor()->setReadOnly(teamStart_);
     promptRow_ = stackedRow(tr("Prompt"), prompt_, body);
@@ -119,11 +119,11 @@ ScheduleEditor::ScheduleEditor(ScheduleClient* client, const QJsonObject& schedu
     // squeezes every field until its bottom border disappears. Keep one reserved line.
     promptNote_ = new QLabel(body);
     promptNote_->setObjectName(QStringLiteral("schedulePromptError"));
-    promptNote_->setFixedHeight(qRound(ket::Appearance::instance().scaled(20)));
+    promptNote_->setFixedHeight(qRound(faifo::Appearance::instance().scaled(20)));
     promptNote_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     column->addWidget(promptNote_);
 
-    repeat_ = new ket::SegmentedControl(
+    repeat_ = new faifo::SegmentedControl(
         {tr("Once"), tr("Daily"), tr("Weekdays"), tr("Weekly"), tr("Every N hours")}, body);
     repeat_->setObjectName(QStringLiteral("scheduleRepeat"));
     repeat_->setExpanding(true);
@@ -131,13 +131,13 @@ ScheduleEditor::ScheduleEditor(ScheduleClient* client, const QJsonObject& schedu
     ruleRow_ = stackedRow(tr("Repeat"), repeat_, body);
     column->addWidget(ruleRow_);
 
-    date_ = new ket::TextField(body);
+    date_ = new faifo::TextField(body);
     date_->setPlaceholderText(QStringLiteral("YYYY-MM-DD"));
     date_->setObjectName(QStringLiteral("scheduleDateEdit"));
     onceRow_ = stackedRow(tr("Date"), date_, body);
     column->addWidget(onceRow_);
 
-    time_ = new ket::TextField(body);
+    time_ = new faifo::TextField(body);
     time_->setPlaceholderText(QStringLiteral("HH:mm"));
     time_->setObjectName(QStringLiteral("scheduleTimeEdit"));
     timeRow_ = stackedRow(tr("Time"), time_, body);
@@ -149,22 +149,22 @@ ScheduleEditor::ScheduleEditor(ScheduleClient* client, const QJsonObject& schedu
     const QStringList dayLabels{tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"),
                                 tr("Fri"), tr("Sat"), tr("Sun")};
     for (int index = 0; index < dayLabels.size(); ++index) {
-        days_[index] = new ket::Checkbox(dayLabels.at(index), daysRow_);
+        days_[index] = new faifo::Checkbox(dayLabels.at(index), daysRow_);
         daysLayout->addWidget(days_[index]);
         connect(days_[index], &QAbstractButton::toggled, this, [this] { updateSummary(); });
     }
     column->addWidget(daysRow_);
 
-    hours_ = new ket::Select(body);
+    hours_ = new faifo::Select(body);
     hours_->setObjectName(QStringLiteral("scheduleHours"));
     for (int hour = 1; hour <= 24; ++hour)
         hours_->addItem(tr("Every %1 hours").arg(hour), hour);
     hoursRow_ = stackedRow(tr("Interval"), hours_, body);
     column->addWidget(hoursRow_);
 
-    anchorDate_ = new ket::TextField(body);
+    anchorDate_ = new faifo::TextField(body);
     anchorDate_->setPlaceholderText(QStringLiteral("YYYY-MM-DD"));
-    anchorTime_ = new ket::TextField(body);
+    anchorTime_ = new faifo::TextField(body);
     anchorTime_->setPlaceholderText(QStringLiteral("HH:mm"));
     auto* anchorFields = new QWidget(body);
     auto* anchorLayout = new QHBoxLayout(anchorFields);
@@ -174,7 +174,7 @@ ScheduleEditor::ScheduleEditor(ScheduleClient* client, const QJsonObject& schedu
     anchorRow_ = stackedRow(tr("Starting"), anchorFields, body);
     column->addWidget(anchorRow_);
 
-    timezone_ = new ket::Select(body);
+    timezone_ = new faifo::Select(body);
     timezone_->setObjectName(QStringLiteral("scheduleTimezone"));
     zoneRow_ = stackedRow(tr("Timezone"), timezone_, body);
     column->addWidget(zoneRow_);
@@ -185,13 +185,13 @@ ScheduleEditor::ScheduleEditor(ScheduleClient* client, const QJsonObject& schedu
     raw_->hide();
     column->addWidget(raw_);
 
-    busy_ = new ket::Select(body);
+    busy_ = new faifo::Select(body);
     busy_->addItem(scheduleBusyLabel(QStringLiteral("queue")), QStringLiteral("queue"));
     busy_->addItem(scheduleBusyLabel(QStringLiteral("skip")), QStringLiteral("skip"));
     busyRow_ = stackedRow(tr("When busy"), busy_, body);
     column->addWidget(busyRow_);
 
-    missed_ = new ket::Select(body);
+    missed_ = new faifo::Select(body);
     missed_->setObjectName(QStringLiteral("scheduleMissed"));
     missed_->addItem(scheduleMissedLabel(QStringLiteral("run_once")), QStringLiteral("run_once"));
     missed_->addItem(scheduleMissedLabel(QStringLiteral("skip")), QStringLiteral("skip"));
@@ -217,28 +217,28 @@ ScheduleEditor::ScheduleEditor(ScheduleClient* client, const QJsonObject& schedu
     scroll->setWidget(body);
     dialog_->setBody(scroll);
     auto* cancel = dialog_->addButton(tr("Cancel"));
-    connect(cancel, &QAbstractButton::clicked, dialog_, &ket::Dialog::reject);
-    auto* save = dialog_->addButton(tr("Save"), ket::ButtonVariant::Primary);
+    connect(cancel, &QAbstractButton::clicked, dialog_, &faifo::Dialog::reject);
+    auto* save = dialog_->addButton(tr("Save"), faifo::ButtonVariant::Primary);
     save->setObjectName(QStringLiteral("scheduleSave"));
     connect(save, &QAbstractButton::clicked, this, &ScheduleEditor::save);
-    connect(dialog_, &ket::Dialog::finished, this, [this](bool) { deleteLater(); });
+    connect(dialog_, &faifo::Dialog::finished, this, [this](bool) { deleteLater(); });
 
     const auto refresh = [this] {
         applyKind();
         updateSummary();
     };
-    connect(repeat_, &ket::SegmentedControl::currentChanged, this, [refresh](int) { refresh(); });
+    connect(repeat_, &faifo::SegmentedControl::currentChanged, this, [refresh](int) { refresh(); });
     connect(hours_, &QComboBox::currentIndexChanged, this, [refresh](int) { refresh(); });
-    for (ket::TextField* field : {name_, date_, time_, anchorDate_, anchorTime_})
+    for (faifo::TextField* field : {name_, date_, time_, anchorDate_, anchorTime_})
         connect(field, &QLineEdit::textChanged, this, [this](const QString&) { updateSummary(); });
     connect(timezone_, &QComboBox::currentIndexChanged, this, [this](int) { updateSummary(); });
-    connect(prompt_, &ket::TextArea::textChanged, this, [this] { updateSummary(); });
+    connect(prompt_, &faifo::TextArea::textChanged, this, [this] { updateSummary(); });
     fill();
 }
 
 ScheduleEditor::~ScheduleEditor() { delete dialog_.data(); }
 
-ket::Dialog* ScheduleEditor::dialog() const { return dialog_; }
+faifo::Dialog* ScheduleEditor::dialog() const { return dialog_; }
 
 QString ScheduleEditor::scheduleId() const {
     return schedule_.value(QStringLiteral("id")).toString();
@@ -348,7 +348,8 @@ void ScheduleEditor::showIssue(const QString& code, const QString& message, cons
     promptNote_->setText(promptError ? message : QString{});
     if (promptError) {
         QPalette palette = promptNote_->palette();
-        const QColor danger = ket::Tokens::color(u"danger", ket::Appearance::instance().theme());
+        const QColor danger =
+            faifo::Tokens::color(u"danger", faifo::Appearance::instance().theme());
         for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled})
             palette.setColor(group, QPalette::WindowText, danger);
         promptNote_->setPalette(palette);

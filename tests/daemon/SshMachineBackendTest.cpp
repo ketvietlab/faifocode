@@ -166,9 +166,11 @@ class SshMachineBackendTest final : public QObject {
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QByteArray saved = file.readAll();
         QVERIFY(!saved.contains(token));
+#if !defined(Q_OS_WIN) // Windows access is an ACL, not mode bits: see WindowsPlatformTest.
         QCOMPARE(QFileInfo(fixture.storePath()).permissions() &
                      (QFileDevice::ReadGroup | QFileDevice::ReadOther),
                  QFileDevice::Permissions{});
+#endif
         SshMachineStore reloaded(fixture.storePath());
         QCOMPARE(reloaded.machines().size(), 1);
         QCOMPARE(reloaded.machineId(sshTargetKey(fixture.target)), QStringLiteral("daemon-key-A"));
@@ -501,7 +503,7 @@ class SshMachineBackendTest final : public QObject {
             decide(true);
         });
         QVERIFY(!backend->holdsAcceptedHostKey());
-        // A key the user accepted in ketPlus is remembered with the machine.
+        // A key the user accepted in FaifoCode is remembered with the machine.
         link->offerKey(HostKey{QStringLiteral("[devbox]:2222"), QStringLiteral("ssh-ed25519"),
                                QStringLiteral("AAAAC3NzaC1lZDI1NTE5AAAAIA")});
         QCOMPARE(asked, QStringList{QStringLiteral("[devbox]:2222")});
@@ -514,7 +516,7 @@ class SshMachineBackendTest final : public QObject {
         // Re-trust after a mismatch: the accepted key goes, so the next connect asks again.
         QVERIFY(backend->forgetAcceptedHostKeys());
         QVERIFY(!hasKnownHost(knownHosts, QStringLiteral("[devbox]:2222")));
-        QVERIFY(!backend->forgetAcceptedHostKeys()); // nothing of ketPlus's left: user's file
+        QVERIFY(!backend->forgetAcceptedHostKeys()); // nothing of FaifoCode's left: user's file
         link->offerKey(HostKey{QStringLiteral("[devbox]:2222"), QStringLiteral("ssh-ed25519"),
                                QStringLiteral("AAAAC3NzaC1lZDI1NTE5AAAAIC")});
         QVERIFY(hasKnownHost(knownHosts, QStringLiteral("[devbox]:2222")));

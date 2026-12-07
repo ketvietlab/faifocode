@@ -1,7 +1,7 @@
+#include "FaifoDialog.h"
+#include "FaifoSidebarTree.h"
 #include "FakeMachineBackend.h"
 #include "FakeRelayLink.h"
-#include "KetDialog.h"
-#include "KetSidebarTree.h"
 #include "MachineHosts.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
@@ -46,7 +46,7 @@ namespace {
 
 QStringList sidebarTitles(const MainWindow& window) {
     QStringList titles;
-    for (const auto* row : window.findChildren<ket::SidebarRow*>())
+    for (const auto* row : window.findChildren<faifo::SidebarRow*>())
         if (row->isVisibleTo(&window))
             titles.append(row->text());
     return titles;
@@ -219,11 +219,11 @@ class MachineWindowTest final : public QObject {
         emit secondBar->modeRequested(ActivityBar::Mode::Remote);
         shared->model()->promptSshConnect("build-node-01");
         const auto cards = [](MainWindow& window) {
-            return window.findChildren<ket::Dialog*>(QStringLiteral("linuxPairingDialog")).size();
+            return window.findChildren<faifo::Dialog*>(QStringLiteral("linuxPairingDialog")).size();
         };
         QTRY_COMPARE(cards(second), 1);
         QCOMPARE(cards(*first), 0);
-        delete second.findChild<ket::Dialog*>(QStringLiteral("linuxPairingDialog"));
+        delete second.findChild<faifo::Dialog*>(QStringLiteral("linuxPairingDialog"));
 
         // A Disconnect and a Connect made in the first window show in the second window's rows.
         const auto stateIn = [&id](MainWindow& window) {

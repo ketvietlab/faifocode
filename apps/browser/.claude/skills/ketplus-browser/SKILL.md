@@ -1,9 +1,9 @@
 ---
 name: ketplus-browser
-description: Drive, inspect and visually compare web pages through the KetPlus canonical browser API (apps/browser, protocol browser.v0) instead of raw Playwright or ad-hoc screenshots. Use this whenever a task needs a real browser on a local or allowed URL — opening a dev server page, clicking or filling a form, checking what a UI actually renders, capturing screenshot evidence, verifying a UI change, or comparing a candidate page against a reference/Atlas design (pixel-perfect or visual-regression checks, sidebar exclusion) — even if the user never names the browser API. Also use it when writing scripts, tests or integrations that call browser.v0 over MCP (browser_* tools) or JSON-RPC.
+description: Drive, inspect and visually compare web pages through the FaifoCode canonical browser API (apps/browser, protocol browser.v0) instead of raw Playwright or ad-hoc screenshots. Use this whenever a task needs a real browser on a local or allowed URL — opening a dev server page, clicking or filling a form, checking what a UI actually renders, capturing screenshot evidence, verifying a UI change, or comparing a candidate page against a reference/Atlas design (pixel-perfect or visual-regression checks, sidebar exclusion) — even if the user never names the browser API. Also use it when writing scripts, tests or integrations that call browser.v0 over MCP (browser_* tools) or JSON-RPC.
 ---
 
-# KetPlus browser API
+# FaifoCode browser API
 
 `apps/browser` is a standalone browser worker. The model never touches
 Playwright: it calls a small canonical protocol (`browser.v0`) that observes a
@@ -13,7 +13,7 @@ compares pages using semantics, geometry, computed styles and pixels together.
 It is a stdio process, not an HTTP service. Something must start it: an MCP
 host, a script, or `npm run compare`.
 
-## Browser routing inside KetPlus
+## Browser routing inside FaifoCode
 
 Use the host-supplied `ketplus_browser` MCP tools for real-browser tasks without
 waiting for an explicit skill mention. Do not search for a provider-native
@@ -34,7 +34,7 @@ Never use computer use to drive Chrome, Edge, Firefox or another browser in
 place of `ketplus_browser`.
 
 The standalone interfaces below are for explicit browser-protocol development or
-CI outside a KetPlus agent session; they are not fallbacks for unavailable tools.
+CI outside a FaifoCode agent session; they are not fallbacks for unavailable tools.
 
 ## Choose the interface
 
@@ -42,7 +42,7 @@ CI outside a KetPlus agent session; they are not fallbacks for unavailable tools
 |---|---|
 | `browser_*` / `visual_compare` tools are available in this session | The MCP tools directly. No code. |
 | Quick verdict for two whole-page URLs | `npm run compare -- <referenceUrl> <candidateUrl>` in `apps/browser` |
-| Explicit standalone protocol flow or CI outside a KetPlus agent session | A Node script using `scripts/browser-rpc.mjs` (below) |
+| Explicit standalone protocol flow or CI outside a FaifoCode agent session | A Node script using `scripts/browser-rpc.mjs` (below) |
 
 MCP tool names map one-to-one to protocol methods: `browser_capabilities`,
 `browser_create_session`, `browser_session_request`, `browser_pages`,
@@ -50,12 +50,12 @@ MCP tool names map one-to-one to protocol methods: `browser_capabilities`,
 `browser_wait`, `browser_logs`, `browser_network`, `browser_inspect`,
 `browser_capture`, `visual_compare`, `browser_close_session`.
 `browser_close_all_sessions` is MCP-only: it closes every session the server
-opened, and KetPlus calls it when a turn ends.
+opened, and FaifoCode calls it when a turn ends.
 Parameters are identical to the JSON-RPC params in `references/protocol.md`.
 
 ## Setup
 
-In packaged KetPlus the runtime is bundled (`KetPlus.app/Contents/Resources/ketplus-browser`,
+In packaged FaifoCode the runtime is bundled (`KetPlus.app/Contents/Resources/ketplus-browser`,
 with its own `bin/node`); nothing needs installing. In a checkout:
 
 ```sh
@@ -64,7 +64,7 @@ npm ci
 ```
 
 The server uses the installed Google Chrome, else Microsoft Edge, else downloads
-Chrome for Testing once into the KetPlus data directory. `BROWSER_UNAVAILABLE`
+Chrome for Testing once into the FaifoCode data directory. `BROWSER_UNAVAILABLE`
 means none of these worked (offline with no Chrome/Edge, or
 `KETPLUS_BROWSER_ENGINE` names a browser that is not installed): tell the user to
 install Chrome or retry online; do not try to install browsers yourself.
@@ -161,8 +161,8 @@ closing a page alone does not close its session.
 Preserve any evidence needed for the deliverable before closing: session closure
 deletes its captures. Verify each close succeeds. If cleanup fails or tools become
 unavailable, report the unclosed session IDs; do not claim they were closed.
-In a KetPlus agent session the host closes any session still open when the turn
-ends, so none carries into the next turn; outside KetPlus, only leave a session
+In a FaifoCode agent session the host closes any session still open when the turn
+ends, so none carries into the next turn; outside FaifoCode, only leave a session
 open if the user explicitly requests it. Do not close
 user-owned or other agents' sessions, and do not kill shared browser processes.
 For standalone scripts using an owned worker, keep cleanup in `finally` as in the
@@ -192,7 +192,7 @@ lacks what the task needs.
 ## Screenshots and evidence
 
 A capture is a PNG of a few hundred KB that lands in your context and, through
-MCP, inline in the KetPlus transcript where the user already sees it.
+MCP, inline in the FaifoCode transcript where the user already sees it.
 
 - **Measure before you capture.** State, text, focus, layout and spacing are
   checked from `browser_observe` (`states`, `bounds`) and `browser_inspect`

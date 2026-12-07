@@ -136,6 +136,7 @@ class JetBrainsImportTest : public QObject {
             {"DEFAULT_METADATA", "attribute"},
             {"DEFAULT_CONSTANT", "constant"},
             {"DEFAULT_LOCAL_VARIABLE", "variable"},
+            {"DEFAULT_INSTANCE_FIELD", "property"},
             {"DEFAULT_OPERATION_SIGN", "operator"},
             {"DEFAULT_CLASS_NAME", "type"},
             {"DEFAULT_CLASS_REFERENCE", "type"}};
@@ -177,7 +178,8 @@ class JetBrainsImportTest : public QObject {
             "JAVA_METHOD_DECLARATION"};
         std::sort(names.begin(), names.end());
         const QSet<QByteArray> primary{"DEFAULT_CLASS_NAME", "DEFAULT_FUNCTION_DECLARATION",
-                                       "DEFAULT_LINE_COMMENT", "DEFAULT_LOCAL_VARIABLE"};
+                                       "DEFAULT_INSTANCE_FIELD", "DEFAULT_LINE_COMMENT",
+                                       "DEFAULT_LOCAL_VARIABLE"};
         QTemporaryDir dir;
         const auto path = dir.filePath("ordered.icls");
         for (bool reversed : {false, true}) {
@@ -196,7 +198,7 @@ class JetBrainsImportTest : public QObject {
             const auto result = JetBrainsImporter::importFile(path);
             QVERIFY(result.ok());
             const auto& syntax = result.schemes.first().scheme.syntax;
-            for (const auto& role : {"function", "variable", "type", "comment"}) {
+            for (const auto& role : {"function", "variable", "property", "type", "comment"}) {
                 const auto style = syntax.value(QString::fromLatin1(role));
                 QCOMPARE(style.fg.value(), QColor("#A9B7C6"));
                 QCOMPARE(style.bold.value(), false);

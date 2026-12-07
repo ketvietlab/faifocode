@@ -1,4 +1,6 @@
+#include "FakeFrameSocket.h"
 #include "MachineAttachmentUpload.h"
+#include "MachineRows.h"
 #include "SyntheticRelay.h"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -10,6 +12,13 @@
 #include <QTemporaryDir>
 
 // ADR 0119 Relay backend against the loopback relay of SyntheticRelay.h.
+namespace ketplus::remote {
+class RelayMachineBackendTestAccess {
+  public:
+    static void dropSigningKeys(RelayMachineBackend& backend) { backend.signing_.clear(); }
+};
+} // namespace ketplus::remote
+
 namespace {
 struct Answer {
     bool done{false};
@@ -673,7 +682,12 @@ class RemoteRelayBackendTest final : public QObject {
         const auto stored = file.readAll();
         QVERIFY(stored.contains(id.toUtf8()));
         QVERIFY(!stored.contains("private retried prompt"));
+#if !defined(Q_OS_WIN) // Windows access is an ACL, not mode bits: see WindowsPlatformTest.
         QCOMPARE(file.permissions() & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions{});
+#endif
+        // An open handle without delete sharing makes the next atomic replace of the outbox
+        // fail on Windows; the restarted backend writes it again.
+        file.close();
         first.reset();
 
         // The restarted Desktop: a new client from the stored credential, a new backend.
@@ -814,6 +828,134 @@ class RemoteRelayBackendTest final : public QObject {
         // No retry until the user signs in again.
         backend.connectToRelay();
         QCOMPARE(backend.connectionState(), ConnectionState::Offline);
+    }
+
+    void sidebarVisibilityComesFromTheSignedHostVerdict_data() {
+        QTest::addColumn<QString>("mode");
+        for (const auto* mode : {"hide", "show", "legacy", "invalid"})
+            QTest::newRow(mode) << QString::fromLatin1(mode);
+    }
+    void sidebarVisibilityComesFromTheSignedHostVerdict() {
+        QFETCH(QString, mode);
+        QTemporaryDir directory;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        relay.sessions = {};
+        network.replies.insert(prefix + "/v2/mobile/sessions", relay.sessions);
+        auto index = worktreeDto("wt-empty", "repository");
+        index.insert("sidebarVisible", mode == QStringLiteral("hide")); // forged opposite
+        relay.worktrees = {index};
+        relay.results = [&](const QString& kind, const QJsonObject&) -> QJsonObject {
+            if (kind != QStringLiteral("worktree.configuration.read"))
+                return {};
+            QJsonObject scope{{"repositoryId", "repo-1"},
+                              {"worktreeId", "wt-empty"},
+                              {"repositoryLabel", "ketplus"},
+                              {"worktreeLabel", "repository"}};
+            if (mode == QStringLiteral("invalid"))
+                scope.insert("sidebarVisible", "not-a-boolean");
+            else if (mode != QStringLiteral("legacy"))
+                scope.insert("sidebarVisible", mode == QStringLiteral("show"));
+            return {{"configuration", QJsonObject{}}, {"worktree", scope}};
+        };
+        RemoteControlTestAccess::restorePoll(client, 10);
+        RelayMachineBackend backend(&client, "linux-host",
+                                    fastOptions(directory.filePath("outbox.json")));
+        connectAndWait(backend);
+        QJsonObject listing;
+        settledListing(backend, &listing);
+        if (mode == QStringLiteral("invalid")) {
+            QVERIFY(listing.value("repositories").toArray().isEmpty());
+            const auto rejected = listing.value("rejected").toArray();
+            QCOMPARE(rejected.size(), 1);
+            QCOMPARE(rejected.first().toObject().value("reason").toString(),
+                     QStringLiteral("verification_failed"));
+            return;
+        }
+        const auto groups = listing.value("repositories").toArray();
+        QCOMPARE(groups.size(), 1);
+        const auto rows = repositoriesFromListing(listing);
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.first().sidebarVisible, mode != QStringLiteral("hide"));
+        const auto worktree = worktreeNamed(listing, "wt-empty");
+        QVERIFY(!worktree.isEmpty()); // display hiding never removes execution worktrees
+        QCOMPARE(worktree.value("verified").toString(), QStringLiteral("host_read"));
+        if (mode == QStringLiteral("legacy"))
+            QVERIFY(!worktree.contains("sidebarVisible"));
+        else
+            QCOMPARE(worktree.value("sidebarVisible").toBool(), mode == QStringLiteral("show"));
+        const auto reads = readsOf(relay, "worktree.configuration.read");
+        settledListing(backend, &listing);
+        QCOMPARE(readsOf(relay, "worktree.configuration.read"), reads);
+        QCOMPARE(repositoriesFromListing(listing).first().sidebarVisible,
+                 mode != QStringLiteral("hide"));
+    }
+
+    void sidebarVisibilityIsReverifiedAfterExpiryOrScopeChange_data() {
+        QTest::addColumn<bool>("expire");
+        QTest::newRow("expired-verdict") << true;
+        QTest::newRow("changed-scope") << false;
+    }
+    void sidebarVisibilityIsReverifiedAfterExpiryOrScopeChange() {
+        QFETCH(bool, expire);
+        QTemporaryDir directory;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        relay.sessions = {};
+        network.replies.insert(prefix + "/v2/mobile/sessions", relay.sessions);
+        auto index = worktreeDto("wt-empty", "repository");
+        index.insert("sidebarVisible", true); // unsigned spoof must never win
+        relay.worktrees = {index};
+        bool signedVisible = false;
+        relay.results = [&](const QString& kind, const QJsonObject&) -> QJsonObject {
+            if (kind != QStringLiteral("worktree.configuration.read"))
+                return {};
+            return {{"configuration", QJsonObject{}},
+                    {"worktree", QJsonObject{{"repositoryId", "repo-1"},
+                                             {"worktreeId", "wt-empty"},
+                                             {"repositoryLabel", "ketplus"},
+                                             {"worktreeLabel", "repository"},
+                                             {"sidebarVisible", signedVisible}}}};
+        };
+        qint64 now = 1000;
+        RemoteControlTestAccess::verificationClock(client, [&] { return now; });
+        RemoteControlTestAccess::restorePoll(client, 10);
+        RelayMachineBackend backend(&client, "linux-host",
+                                    fastOptions(directory.filePath("outbox.json")));
+        connectAndWait(backend);
+        QJsonObject listing;
+        settledListing(backend, &listing);
+        QCOMPARE(repositoriesFromListing(listing).size(), 1);
+        QVERIFY(!repositoriesFromListing(listing).first().sidebarVisible);
+        const auto reads = readsOf(relay, "worktree.configuration.read");
+        if (expire) {
+            RemoteControlTestAccess::verificationDeadline(client, now + 1);
+            now += 2;
+        } else {
+            index.insert("catalogRevision", 1);
+            relay.worktrees = {index};
+        }
+        // Pause delivery so the intermediate listing proves the stale false marker is not
+        // shown as a current verdict while the host is being asked again.
+        relay.hostPaused = true;
+        Answer pending;
+        backend.listRepositories(pending.callback());
+        QTRY_VERIFY(pending.done);
+        QVERIFY(pending.error.isEmpty());
+        QVERIFY(pending.result.value("repositories").toArray().isEmpty());
+        QCOMPARE(pending.result.value("pending").toArray().size(), 1);
+        signedVisible = true;
+        QSignalSpy verified(&backend, &MachineBackend::catalogChanged);
+        relay.hostPaused = false;
+        QTRY_VERIFY(verified.size() > 0);
+        settledListing(backend, &listing);
+        QCOMPARE(repositoriesFromListing(listing).size(), 1);
+        QVERIFY(repositoriesFromListing(listing).first().sidebarVisible);
+        QCOMPARE(readsOf(relay, "worktree.configuration.read"), reads + 1);
     }
 
     void worktreeVerificationIsLazyCachedAndBounded() {
@@ -1154,6 +1296,313 @@ class RemoteRelayBackendTest final : public QObject {
         QVERIFY(backend.pendingCommands().isEmpty());
     }
 
+    static QJsonObject forwardedPage(std::initializer_list<QJsonObject> events, bool live = true) {
+        QJsonArray array;
+        for (const auto& event : events)
+            array.append(event);
+        return {
+            {"type", "events"}, {"sessionId", "opaque-session"}, {"events", array}, {"live", live}};
+    }
+    static QList<QJsonObject> subscribes(FakeFrameSocket* socket) {
+        QList<QJsonObject> out;
+        for (const auto& frame : socket->frames("linux-host"))
+            if (frame.value("type") == "subscribe")
+                out.append(frame);
+        return out;
+    }
+    static void machineCapabilities(FixtureTransport& network, const QJsonArray& capabilities) {
+        network.replies.insert(
+            prefix + "/v2/machines",
+            QJsonArray{QJsonObject{{"id", "linux-host"}, {"capabilities", capabilities}}});
+    }
+
+    void aForwardingHostIsReadFromFramesNotFromStoredEvents() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        FakeFrameSockets sockets;
+        client.setFrameSocketFactory(sockets.factory());
+        client.setFrameLinkBackoff(20, 40);
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        machineCapabilities(network, QJsonArray{"session.prepare/1", "events.forward_only/1"});
+        auto options = fastOptions(dir.filePath("outbox.json"));
+        options.reloadRetryMilliseconds = 60'000;
+        RelayMachineBackend backend(&client, "linux-host", options);
+        connectAndWait(backend);
+        // The link is opened for a forwarding host, and for no other.
+        QTRY_VERIFY(sockets.last());
+        sockets.last()->accept();
+        Answer answer;
+        backend.listConversations({}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QSignalSpy received(&backend, &MachineBackend::eventReceived);
+        backend.startTurn("opaque-session", 3, {{"prompt", "hi"}}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QVERIFY2(answer.error.isEmpty(), qPrintable(answer.error));
+        // The conversation is followed from its last known cursor, over the socket.
+        QTRY_COMPARE(subscribes(sockets.last()).size(), 1);
+        QCOMPARE(subscribes(sockets.last()).first().value("sessionId").toString(),
+                 QStringLiteral("opaque-session"));
+        QCOMPARE(subscribes(sockets.last()).first().value("afterCursor").toInteger(), 9);
+        sockets.last()->forward("linux-host",
+                                forwardedPage({fixture.event(10), fixture.event(11)}));
+        QTRY_COMPARE(received.size(), 2);
+        QCOMPARE(received.at(0).at(0).toJsonObject().value("cursor").toInt(), 10);
+        QCOMPARE(received.at(1).at(0).toJsonObject().value("cursor").toInt(), 11);
+        // Decrypted and authenticated like a stored event.
+        QCOMPARE(received.at(0)
+                     .at(0)
+                     .toJsonObject()
+                     .value("payload")
+                     .toObject()
+                     .value("data")
+                     .toObject()
+                     .value("delta")
+                     .toString(),
+                 QStringLiteral("private fixture text"));
+        // A repeated page delivers only what is new.
+        sockets.last()->forward(
+            "linux-host", forwardedPage({fixture.event(10), fixture.event(11), fixture.event(12)}));
+        QTRY_COMPARE(received.size(), 3);
+        QCOMPARE(received.last().at(0).toJsonObject().value("cursor").toInt(), 12);
+        // Stored events are never read, however long it runs.
+        QTest::qWait(150);
+        QVERIFY(relay.eventPolls.isEmpty());
+        // An event that does not authenticate is not shown; the conversation then waits for its
+        // window, so what follows is not shown either.
+        auto forged = fixture.event(13);
+        forged.insert("cursor", 14);
+        sockets.last()->forward("linux-host", forwardedPage({forged}));
+        sockets.last()->forward("linux-host", forwardedPage({fixture.event(15)}));
+        QTest::qWait(100);
+        QCOMPARE(received.size(), 3);
+        QVERIFY(relay.eventPolls.isEmpty());
+    }
+
+    void aForwardedEventWithoutItsKeyReloadsTheWindowInsteadOfBeingLost() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        FakeFrameSockets sockets;
+        client.setFrameSocketFactory(sockets.factory());
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        machineCapabilities(network, QJsonArray{"session.prepare/1", "events.forward_only/1"});
+        auto options = fastOptions(dir.filePath("outbox.json"));
+        options.reloadRetryMilliseconds = 60'000;
+        RelayMachineBackend backend(&client, "linux-host", options);
+        connectAndWait(backend);
+        QTRY_VERIFY(sockets.last());
+        sockets.last()->accept();
+        Answer answer;
+        backend.listConversations({}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        backend.startTurn("opaque-session", 3, {{"prompt", "hi"}}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QTRY_COMPARE(subscribes(sockets.last()).size(), 1);
+        QSignalSpy received(&backend, &MachineBackend::eventReceived);
+        const int before = readsOf(relay, "transcript.restore_window");
+        RelayMachineBackendTestAccess::dropSigningKeys(backend);
+        sockets.last()->forward("linux-host", forwardedPage({fixture.event(10)}));
+        // Nothing is shown from an event that cannot be opened, and nothing is silently dropped:
+        // the conversation asks for its newest window.
+        QTRY_VERIFY(readsOf(relay, "transcript.restore_window") > before);
+        QCOMPARE(received.size(), 0);
+        QVERIFY(relay.eventPolls.isEmpty());
+    }
+
+    void aForwardedEventThatFailsVerificationReloadsAnOpenConversation() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        FakeFrameSockets sockets;
+        client.setFrameSocketFactory(sockets.factory());
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        machineCapabilities(network, QJsonArray{"session.prepare/1", "events.forward_only/1"});
+        auto options = fastOptions(dir.filePath("outbox.json"));
+        options.reloadRetryMilliseconds = 60'000;
+        RelayMachineBackend backend(&client, "linux-host", options);
+        connectAndWait(backend);
+        QTRY_VERIFY(sockets.last());
+        sockets.last()->accept();
+        Answer answer;
+        backend.listConversations({}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        backend.startTurn("opaque-session", 3, {{"prompt", "hi"}}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QTRY_COMPARE(subscribes(sockets.last()).size(), 1);
+        QSignalSpy received(&backend, &MachineBackend::eventReceived);
+        const int before = readsOf(relay, "transcript.restore_window");
+        auto forged = fixture.event(10);
+        forged.insert("cursor", 11);
+        sockets.last()->forward("linux-host", forwardedPage({forged}));
+        QTRY_VERIFY(readsOf(relay, "transcript.restore_window") > before);
+        QCOMPARE(received.size(), 0);
+    }
+
+    void listingCapabilitiesIsRetriedAfterAFailure() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        FakeFrameSockets sockets;
+        client.setFrameSocketFactory(sockets.factory());
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        relay.failCapabilityPuts = 2;
+        machineCapabilities(network, QJsonArray{"events.forward_only/1"});
+        auto options = fastOptions(dir.filePath("outbox.json"));
+        options.capabilityRetryMilliseconds = 20;
+        options.maximumCapabilityRetryMilliseconds = 40;
+        RelayMachineBackend backend(&client, "linux-host", options);
+        connectAndWait(backend);
+        QTRY_COMPARE_WITH_TIMEOUT(relay.capabilityPuts, 1, 5000);
+        QCOMPARE(relay.lastCapabilities, (QJsonArray{"events.forward_only/1"}));
+        QVERIFY(relay.failedCapabilityPuts >= 2);
+        // Once accepted it is not sent again.
+        QTest::qWait(150);
+        QCOMPARE(relay.capabilityPuts, 1);
+    }
+
+    void theDeviceListsItsCapabilitiesOnceAndNeverClaimsPeerConnections() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        FakeFrameSockets sockets;
+        client.setFrameSocketFactory(sockets.factory());
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        machineCapabilities(network, QJsonArray{"events.forward_only/1"});
+        RelayMachineBackend backend(&client, "linux-host",
+                                    fastOptions(dir.filePath("outbox.json")));
+        connectAndWait(backend);
+        QTRY_COMPARE(relay.capabilityPuts, 1);
+        QCOMPARE(relay.lastCapabilities, (QJsonArray{"events.forward_only/1"}));
+        QVERIFY(!relay.lastCapabilities.contains("transport.webrtc/1"));
+        // Connecting again with the same set sends nothing.
+        backend.disconnectFromRelay();
+        connectAndWait(backend);
+        QTest::qWait(50);
+        QCOMPARE(relay.capabilityPuts, 1);
+        // A new set is sent when the set changes.
+        Answer update;
+        client.syncCapabilities({"events.forward_only/1", "session.prepare/1"},
+                                [&update](const QJsonValue&, const QString& error) {
+                                    update.error = error;
+                                    update.done = true;
+                                });
+        QTRY_VERIFY(update.done);
+        QVERIFY2(update.error.isEmpty(), qPrintable(update.error));
+        QCOMPARE(relay.capabilityPuts, 2);
+    }
+
+    void aHostWithoutForwardingIsStillPolledAndOpensNoSocket() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        FakeFrameSockets sockets;
+        client.setFrameSocketFactory(sockets.factory());
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        machineCapabilities(network, QJsonArray{"session.prepare/1"});
+        RelayMachineBackend backend(&client, "linux-host",
+                                    fastOptions(dir.filePath("outbox.json")));
+        connectAndWait(backend);
+        Answer answer;
+        backend.listConversations({}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QSignalSpy received(&backend, &MachineBackend::eventReceived);
+        backend.startTurn("opaque-session", 3, {{"prompt", "hi"}}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QTRY_VERIFY(relay.eventPolls.value("opaque-session") > 0);
+        QTRY_COMPARE(received.size(), 2);
+        QVERIFY(sockets.made.isEmpty());
+        QVERIFY(backend.hostReachable());
+        // The device still lists what it supports, so the relay can enable it for everyone.
+        QTRY_COMPARE(relay.capabilityPuts, 1);
+    }
+
+    void anOfflineHostIsReportedAndReadingResumesWhenItsFramesReturn() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        FakeFrameSockets sockets;
+        client.setFrameSocketFactory(sockets.factory());
+        client.setFrameLinkBackoff(20, 40);
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        machineCapabilities(network, QJsonArray{"events.forward_only/1"});
+        RelayMachineBackend backend(&client, "linux-host",
+                                    fastOptions(dir.filePath("outbox.json")));
+        QSignalSpy reach(&backend, &MachineBackend::hostReachabilityChanged);
+        connectAndWait(backend);
+        QTRY_VERIFY(sockets.last());
+        QVERIFY(!backend.hostReachable()); // the socket is not open yet
+        sockets.last()->accept();
+        QVERIFY(backend.hostReachable());
+        Answer answer;
+        backend.listConversations({}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        backend.startTurn("opaque-session", 3, {{"prompt", "hi"}}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QTRY_COMPARE(subscribes(sockets.last()).size(), 1);
+        reach.clear();
+        sockets.last()->drop("linux-host", "host_offline");
+        QVERIFY(!backend.hostReachable());
+        QCOMPARE(reach.size(), 1);
+        QCOMPARE(reach.last().at(0).toBool(), false);
+        // The socket itself dropping is the same to the user.
+        sockets.last()->hangUp();
+        QVERIFY(!backend.hostReachable());
+        QTRY_COMPARE_WITH_TIMEOUT(sockets.made.size(), 2, 2000);
+        sockets.last()->accept();
+        // Reconnecting subscribes again after the cursor; the host answering makes it reachable.
+        QTRY_COMPARE(subscribes(sockets.last()).size(), 1);
+        QVERIFY(!backend.hostReachable());
+        QSignalSpy received(&backend, &MachineBackend::eventReceived);
+        sockets.last()->forward("linux-host", forwardedPage({fixture.event(10)}));
+        QTRY_COMPARE(received.size(), 1);
+        QVERIFY(backend.hostReachable());
+        QCOMPARE(reach.last().at(0).toBool(), true);
+        QVERIFY(relay.eventPolls.isEmpty());
+    }
+
+    void aWithdrawnForwardingFlagReturnsToStoredEvents() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        FakeFrameSockets sockets;
+        client.setFrameSocketFactory(sockets.factory());
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        machineCapabilities(network, QJsonArray{"events.forward_only/1"});
+        auto options = fastOptions(dir.filePath("outbox.json"));
+        options.reloadRetryMilliseconds = 60'000;
+        RelayMachineBackend backend(&client, "linux-host", options);
+        connectAndWait(backend);
+        QTRY_VERIFY(sockets.last());
+        sockets.last()->accept();
+        Answer answer;
+        backend.listConversations({}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        backend.startTurn("opaque-session", 3, {{"prompt", "hi"}}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QTRY_COMPARE(subscribes(sockets.last()).size(), 1);
+        QTest::qWait(100);
+        QVERIFY(relay.eventPolls.isEmpty());
+        // A device without the capability pairs: the relay withdraws it and the host stores
+        // events again. The next connection reads them from the API.
+        machineCapabilities(network, QJsonArray{"session.prepare/1"});
+        backend.disconnectFromRelay();
+        connectAndWait(backend);
+        QTRY_VERIFY(relay.eventPolls.value("opaque-session") > 0);
+        QVERIFY(backend.hostReachable());
+        const auto sentBefore = sockets.last()->sent.size();
+        QTest::qWait(100);
+        QCOMPARE(sockets.last()->sent.size(), sentBefore);
+    }
+
     void eventsArePolledOnlyForOpenConversations() {
         QTemporaryDir dir;
         FixtureTransport network;
@@ -1214,12 +1663,14 @@ class RemoteRelayBackendTest final : public QObject {
 
     void aWorktreeGrantedLaterAppearsWithoutANewSignIn() {
         QTemporaryDir dir;
+        qint64 verificationNow = 1000;
         FixtureTransport network;
         ControlV2Client client(QUrl{origin});
         EncryptedFixture fixture(client, network);
         SyntheticRelay relay(network, fixture, client);
         RemoteControlTestAccess::restorePoll(client, 10);
         RemoteControlTestAccess::verifyRetry(client, 100);
+        RemoteControlTestAccess::verificationClock(client, [&] { return verificationNow; });
         relay.worktrees.append(worktreeDto("wt-locked", "locked"));
         relay.ungranted.insert("wt-locked");
         RelayMachineBackend backend(&client, "linux-host",
@@ -1230,7 +1681,10 @@ class RemoteRelayBackendTest final : public QObject {
         QCOMPARE(rejection(listing, "wt-locked"), "worktree_not_granted");
         // The grant arrives; the same scope is asked again once the verdict expires.
         relay.ungranted.clear();
-        QTest::qWait(150);
+        verificationNow += 99;
+        settledListing(backend, &listing);
+        QCOMPARE(rejection(listing, "wt-locked"), "worktree_not_granted");
+        ++verificationNow; // Exactly at expiry, independent of host/runner scheduling.
         settledListing(backend, &listing);
         QCOMPARE(worktreeNamed(listing, "wt-locked").value("verified").toString(), "host_read");
         QVERIFY(rejection(listing, "wt-locked").isEmpty());

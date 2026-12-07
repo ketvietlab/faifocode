@@ -1,17 +1,17 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
 // New-conversation clock. Send now is the default until the user sets a time or a repeat.
-KetPopover {
+FaifoPopover {
     id: popup
     objectName: "scheduleFirstMessage"
     property var bridge: null
     property bool more: false
     title: "Schedule first message"
-    width: Math.min(KetTheme.px(480, KetTheme.zoom), parent ? parent.width - KetTheme.px(24, KetTheme.zoom) : KetTheme.px(480, KetTheme.zoom))
-    padding: KetTheme.px(16, KetTheme.zoom)
+    width: Math.min(FaifoTheme.px(480, FaifoTheme.zoom), parent ? parent.width - FaifoTheme.px(24, FaifoTheme.zoom) : FaifoTheme.px(480, FaifoTheme.zoom))
+    padding: FaifoTheme.px(16, FaifoTheme.zoom)
     modal: true
     focus: true
     closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutside
@@ -34,7 +34,7 @@ KetPopover {
     Flickable {
         id: scroll
         width: parent.width
-        height: Math.min(contentHeight, Math.max(KetTheme.px(180, KetTheme.zoom), (popup.parent ? popup.parent.height : 900) - KetTheme.px(210, KetTheme.zoom)))
+        height: Math.min(contentHeight, Math.max(FaifoTheme.px(180, FaifoTheme.zoom), (popup.parent ? popup.parent.height : 900) - FaifoTheme.px(210, FaifoTheme.zoom)))
         contentHeight: fields.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -43,15 +43,15 @@ KetPopover {
         Column {
             id: fields
             width: scroll.width
-            spacing: KetTheme.px(10, KetTheme.zoom)
+            spacing: FaifoTheme.px(10, FaifoTheme.zoom)
 
-            KetRadio {
+            FaifoRadio {
                 objectName: "scheduleSendNow"
                 text: "Send now"
                 checked: bridge && bridge.mode === 0
                 onClicked: if (bridge) bridge.mode = 0
             }
-            KetRadio {
+            FaifoRadio {
                 text: "At a time"
                 checked: bridge && bridge.mode === 1
                 onClicked: if (bridge) bridge.mode = 1
@@ -59,28 +59,28 @@ KetPopover {
             Column {
                 visible: bridge && bridge.mode === 1
                 width: parent.width
-                spacing: KetTheme.px(8, KetTheme.zoom)
+                spacing: FaifoTheme.px(8, FaifoTheme.zoom)
                 Flow {
                     width: parent.width
-                    spacing: KetTheme.px(6, KetTheme.zoom)
-                    KetButton {
+                    spacing: FaifoTheme.px(6, FaifoTheme.zoom)
+                    FaifoButton {
                         text: "Tonight at 22:00"
                         onClicked: if (bridge) bridge.applyPreset("tonight")
                     }
-                    KetButton {
+                    FaifoButton {
                         text: "Tomorrow at 08:00"
                         onClicked: if (bridge) bridge.applyPreset("tomorrow")
                     }
-                    KetButton {
+                    FaifoButton {
                         text: "Custom"
                         onClicked: dateField.forceActiveFocus()
                     }
                 }
-                KetFieldRow {
+                FaifoFieldRow {
                     width: parent.width
                     label: "Date"
                     help: "YYYY-MM-DD"
-                    KetTextField {
+                    FaifoTextField {
                         id: dateField
                         objectName: "scheduleDate"
                         width: parent.width
@@ -88,20 +88,20 @@ KetPopover {
                         onEditingFinished: if (bridge) bridge.date = text
                     }
                 }
-                KetFieldRow {
+                FaifoFieldRow {
                     width: parent.width
                     label: "Time"
-                    KetTextField {
+                    FaifoTextField {
                         objectName: "scheduleTime"
                         width: parent.width
                         text: bridge ? bridge.time : ""
                         onEditingFinished: if (bridge) bridge.time = text
                     }
                 }
-                KetFieldRow {
+                FaifoFieldRow {
                     width: parent.width
                     label: "Time zone"
-                    KetSelect {
+                    FaifoSelect {
                         id: atZone
                         objectName: "scheduleZone"
                         width: parent.width
@@ -113,12 +113,12 @@ KetPopover {
                     width: parent.width
                     text: bridge ? bridge.atTimeHint : ""
                     wrapMode: Text.Wrap
-                    color: KetTheme.t.textSecondary
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.px(12, KetTheme.zoom)
+                    color: FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
                 }
             }
-            KetRadio {
+            FaifoRadio {
                 text: "Repeat"
                 checked: bridge && bridge.mode === 2
                 onClicked: if (bridge) bridge.mode = 2
@@ -126,11 +126,11 @@ KetPopover {
             Column {
                 visible: bridge && bridge.mode === 2
                 width: parent.width
-                spacing: KetTheme.px(8, KetTheme.zoom)
-                KetFieldRow {
+                spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+                FaifoFieldRow {
                     width: parent.width
                     label: "Repeat"
-                    KetSelect {
+                    FaifoSelect {
                         id: repeatPicker
                         objectName: "scheduleRepeat"
                         width: parent.width
@@ -141,7 +141,7 @@ KetPopover {
                 Flow {
                     visible: bridge && bridge.repeatKind === "weekly"
                     width: parent.width
-                    spacing: KetTheme.px(4, KetTheme.zoom)
+                    spacing: FaifoTheme.px(4, FaifoTheme.zoom)
                     Repeater {
                         model: [
                             { key: "mon", label: "Mon" },
@@ -152,12 +152,12 @@ KetPopover {
                             { key: "sat", label: "Sat" },
                             { key: "sun", label: "Sun" }
                         ]
-                        KetButton {
+                        FaifoButton {
                             required property var modelData
                             text: modelData.label
                             variant: bridge && bridge.weekDays.indexOf(modelData.key) >= 0
-                                      ? KetTheme.ButtonVariant.Primary
-                                      : KetTheme.ButtonVariant.Secondary
+                                      ? FaifoTheme.ButtonVariant.Primary
+                                      : FaifoTheme.ButtonVariant.Secondary
                             onClicked: {
                                 if (!bridge)
                                     return
@@ -172,46 +172,46 @@ KetPopover {
                         }
                     }
                 }
-                KetFieldRow {
+                FaifoFieldRow {
                     width: parent.width
                     visible: bridge && bridge.repeatKind === "interval"
                     label: "Every N hours"
-                    KetTextField {
+                    FaifoTextField {
                         width: parent.width
                         text: bridge ? String(bridge.everyHours) : "4"
                         onEditingFinished: if (bridge) bridge.everyHours = parseInt(text, 10) || 0
                     }
                 }
-                KetFieldRow {
+                FaifoFieldRow {
                     width: parent.width
                     visible: bridge && bridge.repeatKind === "interval"
                     label: "Anchor date"
-                    KetTextField {
+                    FaifoTextField {
                         width: parent.width
                         text: bridge ? bridge.date : ""
                         onEditingFinished: if (bridge) bridge.date = text
                     }
                 }
-                KetFieldRow {
+                FaifoFieldRow {
                     width: parent.width
                     label: "Time"
-                    KetTextField {
+                    FaifoTextField {
                         width: parent.width
                         text: bridge ? bridge.time : ""
                         onEditingFinished: if (bridge) bridge.time = text
                     }
                 }
-                KetFieldRow {
+                FaifoFieldRow {
                     width: parent.width
                     label: "Time zone"
-                    KetSelect {
+                    FaifoSelect {
                         id: repeatZone
                         width: parent.width
                         model: bridge ? bridge.zones : []
                         onActivated: index => { if (bridge) bridge.zoneIndex = index }
                     }
                 }
-                KetCheckbox {
+                FaifoCheckbox {
                     text: "New conversation each run"
                     checked: bridge && bridge.newEachRun
                     onToggled: if (bridge) bridge.newEachRun = checked
@@ -220,35 +220,35 @@ KetPopover {
                     width: parent.width
                     text: bridge ? bridge.liveSummary : ""
                     wrapMode: Text.Wrap
-                    color: KetTheme.t.accentText
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.px(12, KetTheme.zoom)
+                    color: FaifoTheme.t.accentText
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
                 }
             }
-            KetButton {
+            FaifoButton {
                 visible: bridge && bridge.mode > 0
                 text: popup.more ? "Less" : "More"
-                variant: KetTheme.ButtonVariant.Ghost
+                variant: FaifoTheme.ButtonVariant.Ghost
                 onClicked: popup.more = !popup.more
             }
             Column {
                 visible: popup.more && bridge && bridge.mode > 0
                 width: parent.width
-                spacing: KetTheme.px(8, KetTheme.zoom)
-                KetFieldRow {
+                spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+                FaifoFieldRow {
                     width: parent.width
                     label: "When busy"
-                    KetSelect {
+                    FaifoSelect {
                         id: busyPicker
                         width: parent.width
                         model: ["Queue until finished", "Skip this run"]
                         onActivated: index => { if (bridge) bridge.busyIndex = index }
                     }
                 }
-                KetFieldRow {
+                FaifoFieldRow {
                     width: parent.width
                     label: "When missed"
-                    KetSelect {
+                    FaifoSelect {
                         id: missedPicker
                         width: parent.width
                         model: ["Catch up once when the computer wakes", "Skip"]
@@ -261,23 +261,23 @@ KetPopover {
                 width: parent.width
                 text: bridge ? bridge.lastError : ""
                 wrapMode: Text.Wrap
-                color: KetTheme.t.danger
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+                color: FaifoTheme.t.danger
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
             }
         }
     }
 
     footer: [
-        KetButton {
+        FaifoButton {
             text: "Cancel"
-            variant: KetTheme.ButtonVariant.Ghost
+            variant: FaifoTheme.ButtonVariant.Ghost
             onClicked: popup.close()
         },
-        KetButton {
+        FaifoButton {
             objectName: "scheduleApply"
             text: bridge && bridge.mode === 0 ? "Use Send now" : "Set schedule"
-            variant: KetTheme.ButtonVariant.Primary
+            variant: FaifoTheme.ButtonVariant.Primary
             onClicked: {
                 if (bridge && bridge.apply())
                     popup.close()

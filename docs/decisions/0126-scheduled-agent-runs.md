@@ -20,7 +20,7 @@ manages; it does not create.
    it through the `schedules/1` feature. That name is not advertised in
    `daemon.hello` until the handlers that answer `schedule.*` are registered;
    advertising it earlier would make every request `unsupported`. Phone and cloud
-   sync are out of scope for v1: nothing in this feature is projected to the relay.
+   sync are out of scope for v1: nothing in this feature is projected to the hosted service.
 
 2. **Two records.** Field names on the wire are snake_case.
 
@@ -70,7 +70,11 @@ manages; it does not create.
 5. **Busy and missed.** `queue` waits when the target conversation is already in
    a turn; `skip` drops that fire. `run_once` catches up a single fire the daemon
    missed while it was off or asleep; `skip` drops missed fires. A team start
-   always uses `run_once`.
+   always uses `run_once`. A restart does not leave a run `running`. Each run
+   still `running`, and each `queued` run whose turn no longer exists, becomes
+   `failed` with `runtime_stopped` and `finished_at`, and is emitted as
+   `schedule.run`. `next_run_at` stays where it was. A queued run for a session
+   that is idle is resumed.
 
 6. **Requests and events.** Payloads are strict: an unknown field, a missing
    target, an empty prompt (except a team start) and an unknown enum value fail

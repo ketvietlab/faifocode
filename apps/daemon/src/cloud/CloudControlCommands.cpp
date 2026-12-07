@@ -247,58 +247,10 @@ QByteArray CloudControlClient::commandResultAssociatedData(const QJsonObject& co
     return CloudCrypto::canonical(values);
 }
 
-void CloudControlClient::withSenderKeys(const QString& senderId, const int version,
-                                        SenderKeysCallback callback) {
-    const QString cacheKey = QStringLiteral("%1/%2").arg(senderId).arg(version);
-    const QDateTime now = QDateTime::currentDateTimeUtc();
-    if (const auto cached = senderKeys_.constFind(cacheKey);
-        cached != senderKeys_.cend() && cached->second > now) {
-        callback(cached->first, {});
-        return;
-    }
-    const QString keyPath = QStringLiteral("/v2/device-keys/%1/%2")
-                                .arg(QString::fromUtf8(QUrl::toPercentEncoding(senderId)))
-                                .arg(version);
-    request("GET", keyPath, {}, daemonToken_, {},
-            [this, senderId, version, cacheKey, callback = std::move(callback)](
-                const int status, const QJsonValue& value, const QString& transportError) mutable {
-                if (status != 200 || !transportError.isEmpty()) {
-                    callback({}, transportError.isEmpty()
-                                     ? QStringLiteral("The sender key is unavailable.")
-                                     : transportError);
-                    return;
-                }
-                const QJsonObject keys = object(value).value(QStringLiteral("keys")).toObject();
-                // The relay names the keys; only a device pinned on this Mac may use them (#87).
-                auto accept = [this, senderId, version, cacheKey, keys,
-                               callback = std::move(callback)]() {
-                    if (!pins_.trustsKeys(senderId, version, keys)) {
-                        callback({}, QStringLiteral("The sender is not paired with this Mac."));
-                        return;
-                    }
-                    if (senderKeys_.size() >= maximumCachedSenderKeys)
-                        senderKeys_.clear();
-                    senderKeys_.insert(cacheKey, {keys, QDateTime::currentDateTimeUtc().addMSecs(
-                                                            senderKeyCacheMilliseconds)});
-                    callback(keys, {});
-                };
-                if (pins_.initialized()) {
-                    accept();
-                    return;
-                }
-                // Before the first device list, the devices already active are adopted.
-                request("GET", QStringLiteral("/v2/devices"), {}, daemonToken_, {},
-                        [this, accept = std::move(accept)](const int listStatus,
-                                                           const QJsonValue& list,
-                                                           const QString& listError) {
-                            if (listStatus == 200 && list.isArray() && listError.isEmpty())
-                                (void)trustedDevices(list.toArray());
-                            accept();
-                        });
-            });
-}
-
 void CloudControlClient::executeCommand(const QJsonObject& command) {
+    const auto fence = accountFence();
+    if (!accountCurrent(fence))
+        return;
     if (command.value(QStringLiteral("machineId")).toString() != machineId_)
         return;
     const QJsonObject content = command.value(QStringLiteral("content")).toObject();
@@ -315,8 +267,10 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
     // was a large share of the relay's traffic.
     withSenderKeys(
         senderId, senderVersion,
-        [this, command, senderId, senderVersion](const QJsonObject& senderKeys,
-                                                 const QString& keyError) {
+        [this, fence, command, senderId, senderVersion](const QJsonObject& senderKeys,
+                                                        const QString& keyError) {
+            if (!accountCurrent(fence))
+                return;
             const auto peerId = command.value("_peerConnection").toString();
             if (!peerId.isEmpty() && !peers_->authorized(peerId, command))
                 return;
@@ -537,22 +491,22 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
                         return;
                     }
                     const auto source = *found;
-                    const auto accountEpoch = accountEpoch_;
+                    const auto account = accountFence();
                     const auto access = atlasAccessFence(device);
                     const QPointer<CloudControlClient> guard(this);
                     workspaceFilesPool_.start([guard, command, payload, kind, source, device,
-                                               accountEpoch, access]() {
+                                               account, access]() {
                         const auto projects = AtlasIndex::scan(source.worktreePath);
                         if (!guard)
                             return;
                         QMetaObject::invokeMethod(
                             guard,
-                            [guard, command, payload, kind, source, device, projects, accountEpoch,
+                            [guard, command, payload, kind, source, device, projects, account,
                              access] {
                                 if (!guard)
                                     return;
                                 guard->workspaceFilesPending_.fetch_sub(1);
-                                if (guard->accountEpoch_ != accountEpoch)
+                                if (!guard->accountCurrent(account))
                                     return;
                                 // The device or machine was revoked during the scan.
                                 if (!guard->atlasAccessCurrent(device, access))
@@ -653,9 +607,9 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
                                 query.addQueryItem("generation",
                                                    QString::number(source.generation));
                                 relay.setQuery(query);
-                                auto completed = [guard, runtime,
+                                auto completed = [guard, runtime, device, access,
                                                   command](const QJsonObject& result) {
-                                    if (!guard)
+                                    if (!guard || !guard->atlasAccessCurrent(device, access))
                                         return;
                                     runtime->setProperty("attachment", result);
                                     guard->acknowledgeCommand(command, result);
@@ -680,12 +634,17 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
                                                         {"payload", decoded.object()}},
                                                        "cloud-control-v2");
                     const auto root = result.take("worktree_path").toString();
+                    const bool externalFile = !result.take("external_file").toString().isEmpty();
                     if (!result.value("ok").toBool()) {
                         acknowledgeCommand(command, result);
                         return;
                     }
                     result.insert("source_path", decoded.object().value("path"));
-                    const auto source = sourceContext(root, ensurePathIdSalt());
+                    if (externalFile)
+                        result.insert("read_only", true);
+                    const auto source = sourceContext(
+                        root, ensurePathIdSalt(),
+                        externalFile ? journal_->worktreeRepositories().value(root) : QString{});
                     result.insert("repository_id", source.value("repositoryId"));
                     result.insert("worktree_id", source.value("worktreeId"));
                     result.insert("branch", source.value("branch"));
@@ -721,59 +680,23 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
                     // Repository browsing by path is a trusted local IPC feature only.
                     auto listPayload = decoded.object();
                     listPayload.remove("repository_path");
-                    auto result = host_->handleCommand({{"protocol_version", 0},
-                                                        {"message_id", command.value("id")},
-                                                        {"message_type", kind},
-                                                        {"session_id", sessionId},
-                                                        {"session_generation", generation},
-                                                        {"sent_at", protocol::timestamp()},
-                                                        {"payload", listPayload}},
-                                                       "cloud-control-v2");
-                    const auto current =
-                        sourceContext(result.value("worktree_path").toString(), ensurePathIdSalt());
-                    result.insert("current_worktree_id", current.value("worktreeId"));
-                    QJsonArray entries;
-                    for (const auto& v : result.value("worktrees").toArray()) {
-                        auto entry = v.toObject();
-                        const auto path = entry.take("worktree_path").toString();
-                        const auto scope = sourceContext(path, ensurePathIdSalt());
-                        entry.insert("worktree_id", scope.value("worktreeId"));
-                        entry.insert("repository_id", scope.value("repositoryId"));
-                        entry.insert("folder", QFileInfo(path).fileName());
-                        entries.append(entry);
-                    }
-                    result.insert("worktrees", entries);
-                    result.remove("contexts");
-                    result.remove("repositories");
-                    result.remove("repository_path");
-                    result.remove("worktree_path");
-                    if (!result.value("ok").toBool()) {
-                        acknowledgeCommand(command, result);
-                        return;
-                    }
-                    // Publish discovered opaque targets before returning the picker page, so
-                    // a newly created Git worktree already has a catalog/grant at selection.
-                    const auto epoch = accountEpoch_;
-                    const QJsonObject heartbeatBody{
-                        {"machineId", machineId_},
-                        {"controlProtocolVersion", 2},
-                        {"localProtocolVersion", 0},
-                        {"daemonVersion", QStringLiteral(KETPLUS_PRODUCT_VERSION)},
-                        {"observedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-                        {"sessions", QJsonArray{}},
-                        {"worktrees", worktreeSnapshots()}};
-                    request("POST", "/v2/daemon/heartbeat", heartbeatBody, daemonToken_, {},
-                            [this, command, result, epoch](int status, const QJsonValue&,
-                                                           const QString& error) {
-                                if (epoch != accountEpoch_)
-                                    return;
-                                acknowledgeCommand(
-                                    command, status == 202 && error.isEmpty()
-                                                 ? result
-                                                 : QJsonObject{{"ok", false},
-                                                               {"error_code",
-                                                                "worktree_catalog_unavailable"}});
-                            });
+                    // Git lists the worktrees off this thread, as for a local client; the
+                    // answer is built here once it is read, unless the account changed meanwhile.
+                    const auto account = accountFence();
+                    const QPointer<CloudControlClient> guard(this);
+                    host_->handleCommandDeferred(
+                        {{"protocol_version", 0},
+                         {"message_id", command.value("id")},
+                         {"message_type", kind},
+                         {"session_id", sessionId},
+                         {"session_generation", generation},
+                         {"sent_at", protocol::timestamp()},
+                         {"payload", listPayload}},
+                        "cloud-control-v2", [guard, command, account](const QJsonObject& listed) {
+                            if (!guard || !guard->accountCurrent(account))
+                                return;
+                            guard->answerWorktrees(command, listed);
+                        });
                     return;
                 }
                 if (kind == QStringLiteral("session.worktree.switch")) {

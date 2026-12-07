@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QPointer>
 #include <QString>
 #include <QWidget>
@@ -8,11 +9,11 @@
 class QLabel;
 class QScrollArea;
 
-namespace ket {
+namespace faifo {
 class Dialog;
 class Select;
 class TextField;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -30,20 +31,23 @@ class TeamTaskDialog final : public QWidget {
     TeamTaskDialog(TeamDirectory* teams, const QString& teamId, const QString& taskId,
                    QWidget* parent = nullptr);
 
-    [[nodiscard]] ket::Select* handoverOwner() const { return owner_; }
-    [[nodiscard]] ket::TextField* handoverReason() const { return reason_; }
+    [[nodiscard]] faifo::Select* handoverOwner() const { return owner_; }
+    [[nodiscard]] faifo::TextField* handoverReason() const { return reason_; }
     [[nodiscard]] QString error() const;
     // Opens the handover dialog over this one; null when the task cannot change hands.
-    ket::Dialog* openHandover();
+    faifo::Dialog* openHandover();
     void handOver();
     // The handover command's key: one handover of this task at a time (TeamCommands).
     [[nodiscard]] QString handoverKey() const;
 
     // Wider than a form's dialog, for a description to read.
-    static constexpr int kCardWidth = 640;
+    static constexpr int kCardWidth = 720;
 
-    static ket::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
-                                const QString& taskId);
+    // How many times the details were built; the tests count rebuilds with it.
+    [[nodiscard]] int buildsForTesting() const { return builds_; }
+
+    static faifo::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
+                                  const QString& taskId);
 
   signals:
     // Open the owner: the page opens that conversation.
@@ -56,7 +60,15 @@ class TeamTaskDialog final : public QWidget {
     bool event(QEvent* event) override;
 
   private:
+    static QWidget* pullRequestLink(const QString& value, QWidget* parent);
     void rebuild();
+    // T-14: the review findings read for the task's current revision and head, or nothing.
+    [[nodiscard]] QJsonValue auditFindings() const;
+    // T-6: the team changed. Builds again only when what the dialog shows changed, and reads
+    // the history again only when the task did.
+    void follow();
+    // What the dialog shows of the team: its task, and the members it names.
+    [[nodiscard]] QJsonObject shownInput() const;
     void fitHeight();
     // The newest page of history, or with `earlier` the page before the first entry shown.
     void readHistory(bool earlier = false);
@@ -69,13 +81,15 @@ class TeamTaskDialog final : public QWidget {
     QWidget* details_{nullptr};
     // The handover's fields live here between two openings of its dialog.
     QWidget* form_;
-    ket::Select* owner_;
-    ket::TextField* reason_;
+    faifo::Select* owner_;
+    faifo::TextField* reason_;
     QLabel* error_;
-    QPointer<ket::Dialog> handover_;
+    QPointer<faifo::Dialog> handover_;
     // History entries [historyStart_, historyStart_ + history_.size()) of historyTotal_. The
     // history only grows, so a newer page joins the entries read before.
     QJsonArray history_;
+    // Read-only details are fetched separately from compact paired task summaries.
+    QJsonObject auditDetails_;
     qsizetype historyStart_{0};
     qsizetype historyTotal_{0};
     bool historyRead_{false};
@@ -83,6 +97,8 @@ class TeamTaskDialog final : public QWidget {
     bool historyAgain_{false};
     bool wholeDescription_{false};
     bool canHandOver_{false};
+    QJsonObject shown_;
+    int builds_{0};
 };
 
 } // namespace ketplus

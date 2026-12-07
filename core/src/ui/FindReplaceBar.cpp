@@ -1,11 +1,11 @@
 #include "ui/FindReplaceBar.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetChrome.h"
-#include "KetIcons.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoChrome.h"
+#include "FaifoIcons.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -19,11 +19,12 @@
 namespace ketplus {
 
 FindReplaceBar::FindReplaceBar(QWidget* parent)
-    : QWidget(parent), findEdit_(new ket::TextField(this)), replaceEdit_(new ket::TextField(this)),
-      matchCaseCheck_(new ket::Checkbox(QStringLiteral("Match case"), this)),
-      wholeWordCheck_(new ket::Checkbox(QStringLiteral("Whole word"), this)),
-      regexCheck_(new ket::Checkbox(QStringLiteral("Regex"), this)),
-      inSelectionCheck_(new ket::Checkbox(QStringLiteral("In selection"), this)),
+    : QWidget(parent), findEdit_(new faifo::TextField(this)),
+      replaceEdit_(new faifo::TextField(this)),
+      matchCaseCheck_(new faifo::Checkbox(QStringLiteral("Match case"), this)),
+      wholeWordCheck_(new faifo::Checkbox(QStringLiteral("Whole word"), this)),
+      regexCheck_(new faifo::Checkbox(QStringLiteral("Regex"), this)),
+      inSelectionCheck_(new faifo::Checkbox(QStringLiteral("In selection"), this)),
       resultLabel_(new QLabel(this)), replaceRow_(new QWidget(this)) {
     setProperty("kvRole", QStringLiteral("findBar"));
     setAttribute(Qt::WA_StyledBackground, true);
@@ -38,12 +39,12 @@ FindReplaceBar::FindReplaceBar(QWidget* parent)
     resultLabel_->setProperty("kvRole", QStringLiteral("searchStatus"));
     resultLabel_->setMinimumWidth(76);
 
-    auto* previousButton = new ket::IconButton(
-        ket::Icons::icon(ket::Icons::codeForLucide(u"chevron-up")), tr("Previous match"), this);
-    auto* nextButton = new ket::IconButton(
-        ket::Icons::icon(ket::Icons::codeForLucide(u"chevron-down")), tr("Next match"), this);
-    auto* closeButton = new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"x")),
-                                            tr("Close search"), this);
+    auto* previousButton = new faifo::IconButton(
+        faifo::Icons::icon(faifo::Icons::codeForLucide(u"chevron-up")), tr("Previous match"), this);
+    auto* nextButton = new faifo::IconButton(
+        faifo::Icons::icon(faifo::Icons::codeForLucide(u"chevron-down")), tr("Next match"), this);
+    auto* closeButton = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"x")),
+                                              tr("Close search"), this);
     closeButton->setProperty("kvRole", QStringLiteral("findClose"));
     closeButton->setToolTip(QStringLiteral("Close search"));
     closeButton->setAccessibleName(QStringLiteral("Close search"));
@@ -64,9 +65,9 @@ FindReplaceBar::FindReplaceBar(QWidget* parent)
     auto* replaceLabel = new QLabel(QStringLiteral("Replace"), replaceRow_);
     replaceLabel->setProperty("kvRole", QStringLiteral("fieldLabel"));
     auto* replaceButton =
-        new ket::Button(QStringLiteral("Replace"), ket::ButtonVariant::Secondary, replaceRow_);
-    auto* replaceAllButton =
-        new ket::Button(QStringLiteral("Replace All"), ket::ButtonVariant::Secondary, replaceRow_);
+        new faifo::Button(QStringLiteral("Replace"), faifo::ButtonVariant::Secondary, replaceRow_);
+    auto* replaceAllButton = new faifo::Button(QStringLiteral("Replace All"),
+                                               faifo::ButtonVariant::Secondary, replaceRow_);
     auto* replaceLayout = new QHBoxLayout(replaceRow_);
     replaceLayout->setContentsMargins(10, 4, 8, 8);
     replaceLayout->setSpacing(7);

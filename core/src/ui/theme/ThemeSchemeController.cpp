@@ -1,5 +1,5 @@
 #include "ui/theme/ThemeSchemeController.h"
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "ui/theme/ColorSchemeCatalog.h"
 #include "ui/theme/ColorSchemeKitAdapter.h"
 #include <QApplication>
@@ -43,13 +43,13 @@ ThemeSchemeController::ThemeSchemeController(QString directory, QString legacyTh
     });
     // Custom preferences pin the kit to a complete snapshot; the standard
     // built-in pair retains the legacy Appearance System mode below.
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this, [this] {
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this, [this] {
         if (publishing_) {
             emit applied();
             return;
         }
-        auto& appearance = ket::Appearance::instance();
-        if (useKitSystem() && appearance.mode() == ket::Appearance::Mode::System) {
+        auto& appearance = faifo::Appearance::instance();
+        if (useKitSystem() && appearance.mode() == faifo::Appearance::Mode::System) {
             // Preserve the existing Appearance System contract for the standard
             // built-in pair. Both branches were cleared before entering it.
             prepared_ = prepare(
@@ -60,7 +60,7 @@ ThemeSchemeController::ThemeSchemeController(QString directory, QString legacyTh
         // Existing integrations may still set Appearance directly. Treat that as
         // a local built-in preview, without publishing a selection-file revision.
         auto wanted = selection();
-        wanted.followSystem = appearance.mode() == ket::Appearance::Mode::System;
+        wanted.followSystem = appearance.mode() == faifo::Appearance::Mode::System;
         wanted.schemeId =
             appearance.dark() ? QStringLiteral("builtin-dark") : QStringLiteral("builtin-light");
         previewSelection_ = wanted;
@@ -164,17 +164,17 @@ void ThemeSchemeController::publish(Prepared prepared, quint64 generation) {
     prepared_ = std::move(prepared);
     if (!hasPreview())
         committedDark_ = prepared_.palette.dark;
-    auto& appearance = ket::Appearance::instance();
-    const auto branch = prepared_.palette.dark ? ket::Theme::Dark : ket::Theme::Light;
+    auto& appearance = faifo::Appearance::instance();
+    const auto branch = prepared_.palette.dark ? faifo::Theme::Dark : faifo::Theme::Light;
     {
         const QSignalBlocker blocker(appearance);
         if (useKitSystem()) {
-            appearance.clearColorOverrides(branch == ket::Theme::Dark ? ket::Theme::Light
-                                                                      : ket::Theme::Dark);
-            appearance.setMode(ket::Appearance::Mode::System);
+            appearance.clearColorOverrides(branch == faifo::Theme::Dark ? faifo::Theme::Light
+                                                                        : faifo::Theme::Dark);
+            appearance.setMode(faifo::Appearance::Mode::System);
         } else {
-            appearance.setMode(prepared_.palette.dark ? ket::Appearance::Mode::Dark
-                                                      : ket::Appearance::Mode::Light);
+            appearance.setMode(prepared_.palette.dark ? faifo::Appearance::Mode::Dark
+                                                      : faifo::Appearance::Mode::Light);
         }
     }
     publishing_ = true;

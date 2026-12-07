@@ -1,4 +1,4 @@
-# KetPlus Desktop · A space to create
+# FaifoCode Desktop · A space to create
 
 > **Frozen.** The design reference is now the Qt mock in `mockups/qt`
 > ([ADR 0033](../docs/decisions/0033-qt-design-mock.md)). This bundle is kept as a
@@ -43,7 +43,7 @@ HTML mock is retained; production rendering remains native Qt/QML.
 - This change updates the mock, documentation and deterministic tests. It does
   not change native Qt code or certify native visual/performance acceptance.
   The Atlas control sits in each conversation's existing chat-local header; its
-  list is a right-pane tab. Each Atlas offers Edit in the existing KétPlus
+  list is a right-pane tab. Each Atlas offers Edit in the existing FaifoCode
   builder page, with a return to the same conversation, or Open in browser for
   the external viewer.
 
@@ -105,7 +105,7 @@ Reload the viewer to reset it, and close the browser session after verification.
 | Use desktop context menus | Ten target types, 26 menu states, keyboard navigation, disabled actions and recovery |
 | Create, rename and fork a conversation | Base worktree, optional branch, validation, creation/fork pending and error, unsupported fork |
 | Monitor and stop background tasks | Running list above the composer, shell output tail, subagent progress, stop confirmation, stopping/stopped/completed/failed, daemon offline, orphaned after restart |
-| Keep KetPlus up to date | Settings → Updates: up to date, checking, release notes, download, ready while agents run, sidebar reminder, skip, feed error and unconfigured build |
+| Keep FaifoCode up to date | Settings → Updates: up to date, checking, release notes, download, ready while agents run, sidebar reminder, skip, feed error and unconfigured build |
 | Set a compact window | Model capacity versus auto-compaction threshold, preset/custom/Auto selection, validation and acknowledgment |
 
 ## Try it
@@ -131,7 +131,7 @@ Reload the viewer to reset it, and close the browser session after verification.
   the context pane (`panel=task&task=build|review`) and Stop asks for confirmation.
   `state=error` shows last-known rows with Stop disabled. Fixtures model the Claude
   Agent SDK `background_tasks_changed`, `task_*` events, `get_task_output` (8 KiB
-  tail) and `stopTask`; KetPlus does not relay these yet.
+  tail) and `stopTask`; FaifoCode does not relay these yet.
 - **Composer:** there is no touched-worktree bar (Create PR / View PR rows), in the
   mock or the native app.
 - **Activity:** expand file groups, command rows and image previews. Command output
@@ -161,12 +161,12 @@ Reload the viewer to reset it, and close the browser session after verification.
   to the top of that machine's list. Offline machines keep history visible and
   disable new remote turns.
 - **Linux machines in Connections:** choose Add → Linux machine, then **SSH**
-  (free) or **KetPlus Relay** (Pro; `plan=free` shows the upgrade gate instead).
+  (free) or **FaifoCode Relay** (Pro; `plan=free` shows the upgrade gate instead).
   SSH takes `user@host` or a `~/.ssh/config` Host and uses the system `ssh`:
   `ubuntu@dev-server.local` reaches host-key confirmation and connects;
   `nobody@nowhere`, `bad@dev-server.local`, `new@dev-server.local` and
   `old@dev-server.local` show an unreachable host, a refused key, a missing daemon
-  (with copyable install commands KetPlus does not run) and an outdated daemon.
+  (with copyable install commands FaifoCode does not run) and an outdated daemon.
   Each trusted machine shows its route, SSH or Relay. For the relay, use
   `KETP-4826` to reach identity confirmation, `KETP-0000` for an expired code or
   `KETP-9999` for an unavailable machine. Compare the six digits, tick the
@@ -192,11 +192,11 @@ It keeps the public Két AppShell contracts, runtime and semantic tokens;
 
 - Official desktop adapter: `@ketvietlab/design-system@0.1.44` (Két Blue).
   Materialize the published package adapter and retain its license notices.
-- KétPlus is not a KetSuite app: `K.template("shell")` drops the application
+- FaifoCode is not a KetSuite app: `K.template("shell")` drops the application
   switcher and `desktop.css` collapses its column.
 - Mobile's native Két adaptation informs navigation, activity and composer patterns.
   Desktop tokens are not replaced with copied mobile CSS or touch geometry.
-- KÉT Sans 1.1 (tag `v1.1.0`), Két Symbol 0.11.0 icons and unchanged KétPlus v1 branding
+- KÉT Sans 1.1 (tag `v1.1.0`), Két Symbol 0.11.0 icons and unchanged FaifoCode v1 branding
   assets. `assets/icons.js` holds the unmodified 16 px Light Két Symbol paths (CC BY 4.0,
   `licenses/Ket-Symbol-CC-BY-4.0.txt`; "Két Symbol © 2026 Két Việt, CC BY 4.0"), keyed by
   the Lucide names the screens use.
@@ -233,9 +233,9 @@ NODE_PATH="$atlas_test_deps/node_modules" node --test tests/design/ketatlas-remo
 Tests use local scripts, synthetic data and a synthetic clock, with no provider
 quota, native runtime or Git mutation. They cover declared URLs, state continuity
 and capability gates. The flow suite runs in nine bounded processes because a
-single process can exhaust the V8 heap. Browser checks use KetPlus browser MCP; see
+single process can exhaust the V8 heap. Browser checks use FaifoCode browser MCP; see
 [REVIEW-2026-09.md](REVIEW-2026-09.md) for results and limits.
-Sidebar follow-up (2026-09-30): all 220 DOM tests pass. KetPlus browser checks
+Sidebar follow-up (2026-09-30): all 220 DOM tests pass. FaifoCode browser checks
 on direct mock URLs in light and dark confirm single-line titles; computed
 conversation rows are 36 px high with 14 px, weight 400 text. Repository labels
 are 13 px, weight 500. These checks do not claim native raster parity.
@@ -289,7 +289,7 @@ pass in bounded processes: 303 flow/route cases across nine groups and 34
 remote cases. A single unpartitioned Node test process exhausted its V8 heap,
 so one-process execution is not claimed to pass. `discover` finds one bundle;
 `validate` and strict `audit` pass for 18 flows, 10 screens and 65 local files.
-KetPlus browser inspection at 1440 px in light and dark measured the chat-local
+FaifoCode browser inspection at 1440 px in light and dark measured the chat-local
 header and independent detail tabs at 44 px each. The Machine select has a
 0 px border and transparent background in both themes. Connections has no
 document overflow at 360, 390, 767, 768, 1024, 1280, 1440 or 1920 px in the

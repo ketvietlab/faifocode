@@ -6,9 +6,9 @@
 #include "remote/LinuxMachineModel.h"
 #include "remote/LinuxMachineRow.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetSegmentedControl.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoSegmentedControl.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -73,7 +73,7 @@ class LinuxMachinesSectionTest final : public QObject {
                              Error error = Error::None);
     static QList<LinuxMachine> fleet();
     static QFrame* row(QWidget& section, const QString& id);
-    static ket::Dialog* connectDialog(QWidget& section);
+    static faifo::Dialog* connectDialog(QWidget& section);
     static QAbstractButton* button(QWidget* parent, const QString& objectName);
     static QString text(QWidget* parent, const QString& objectName);
 };
@@ -112,8 +112,8 @@ QFrame* LinuxMachinesSectionTest::row(QWidget& section, const QString& id) {
     return nullptr;
 }
 
-ket::Dialog* LinuxMachinesSectionTest::connectDialog(QWidget& section) {
-    return section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxPairingDialog"));
+faifo::Dialog* LinuxMachinesSectionTest::connectDialog(QWidget& section) {
+    return section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxPairingDialog"));
 }
 
 QAbstractButton* LinuxMachinesSectionTest::button(QWidget* parent, const QString& objectName) {
@@ -211,7 +211,7 @@ void LinuxMachinesSectionTest::rowButtonsAndDetailsEmitIntents() {
     // Details: the route and the verified fingerprint, with Connect and Disconnect.
     button(row(section, "ssh-1"), QStringLiteral("linuxMachineDetails"))->click();
     auto* details =
-        section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
+        section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
     QVERIFY(details && details->isOpen());
     QCOMPARE(details->title(), QStringLiteral("build-node-01"));
     QVERIFY(text(details, QStringLiteral("linuxDetailsRoute")).startsWith(QStringLiteral("SSH")));
@@ -224,12 +224,12 @@ void LinuxMachinesSectionTest::rowButtonsAndDetailsEmitIntents() {
     QCOMPARE(disconnects.size(), 1);
     QCOMPARE(disconnects.takeFirst().first().toString(), QStringLiteral("ssh-1"));
     QTRY_VERIFY(
-        !section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
+        !section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
 
     // A machine with an error: no verified key yet, the fix, and Connect.
     button(row(section, "ssh-4"), QStringLiteral("linuxMachineDetails"))->click();
     details =
-        section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
+        section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
     QVERIFY(details);
     QCOMPARE(text(details, QStringLiteral("linuxDetailsFingerprint")),
              QStringLiteral("Not verified yet"));
@@ -256,7 +256,7 @@ void LinuxMachinesSectionTest::sshModeAcceptsAndRejectsAFirstUseHostKey() {
     auto* dialog = connectDialog(section);
     QVERIFY(dialog && dialog->isOpen());
     QCOMPARE(dialog->title(), QStringLiteral("Connect a Linux machine"));
-    auto* modes = dialog->findChild<ket::SegmentedControl*>(QStringLiteral("linuxConnectMode"));
+    auto* modes = dialog->findChild<faifo::SegmentedControl*>(QStringLiteral("linuxConnectMode"));
     QVERIFY(modes);
     QCOMPARE(modes->currentIndex(), 0);
     QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("linuxSshPage"))->isVisible());
@@ -343,7 +343,7 @@ void LinuxMachinesSectionTest::sshFailuresAreActionable() {
     const QList<std::pair<Error, QString>> failures{
         {Error::HostKeyMismatch, QStringLiteral("does not match the one in known_hosts")},
         {Error::AuthenticationFailed, QStringLiteral("ssh-add")},
-        {Error::DaemonNotInstalled, QStringLiteral("ketPlus daemon is not installed on")},
+        {Error::DaemonNotInstalled, QStringLiteral("FaifoCode daemon is not installed on")},
         {Error::Other, QStringLiteral("Connection timed out")},
     };
     for (const auto& [error, phrase] : failures) {
@@ -370,12 +370,13 @@ void LinuxMachinesSectionTest::relayModeOpensPairingAndRespectsTheEntitlement() 
     const auto open = [&section] {
         section.beginPairing();
         auto* dialog = connectDialog(section);
-        auto* modes = dialog->findChild<ket::SegmentedControl*>(QStringLiteral("linuxConnectMode"));
+        auto* modes =
+            dialog->findChild<faifo::SegmentedControl*>(QStringLiteral("linuxConnectMode"));
         modes->setCurrentIndex(1);
         emit modes->currentChanged(1);
         return dialog;
     };
-    const auto checkLink = [](ket::Dialog* dialog) -> QAbstractButton* {
+    const auto checkLink = [](faifo::Dialog* dialog) -> QAbstractButton* {
         for (auto* candidate : dialog->findChildren<QAbstractButton*>())
             if (candidate->text() == QStringLiteral("Check link"))
                 return candidate;
@@ -412,11 +413,11 @@ void LinuxMachinesSectionTest::relayModeOpensPairingAndRespectsTheEntitlement() 
     auto* feedback = relay->findChild<QLabel*>(QStringLiteral("linuxPairingFeedback"));
     QVERIFY(feedback->text().contains(QStringLiteral("pairing link")));
 
-    // Without ketPlus Pro the Relay explains itself and offers no pairing.
+    // Without FaifoCode Pro the Relay explains itself and offers no pairing.
     section.model()->setRelayEntitled(false);
     auto* gate = relay->findChild<QLabel*>(QStringLiteral("linuxRelayGate"));
     QVERIFY(gate->isVisible());
-    QVERIFY(gate->text().contains(QStringLiteral("ketPlus Pro")));
+    QVERIFY(gate->text().contains(QStringLiteral("FaifoCode Pro")));
     QVERIFY(!link->isVisible());
     QVERIFY(!check->isEnabled());
     QVERIFY(!button(relay, QStringLiteral("linuxRelaySignIn"))->isVisible());
@@ -489,20 +490,20 @@ void LinuxMachinesSectionTest::withoutBackendsOnlyTheRelayIsOffered() {
     QVERIFY(!button(card, QStringLiteral("linuxMachineToggle")));
     button(card, QStringLiteral("linuxMachineDetails"))->click();
     auto* details =
-        section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
+        section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
     QVERIFY(details && details->isOpen());
     QCOMPARE(text(details, QStringLiteral("linuxDetailsState")), QStringLiteral("Available"));
     QVERIFY(!button(details, QStringLiteral("linuxDetailsConnect")));
     QVERIFY(!button(details, QStringLiteral("linuxDetailsDisconnect")));
     details->reject();
     QTRY_VERIFY(
-        !section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
+        !section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
 
     // The card offers the Relay only: no SSH mode would be answered.
     section.beginPairing();
     auto* dialog = connectDialog(section);
     QVERIFY(dialog && dialog->isOpen());
-    QVERIFY(!dialog->findChild<ket::SegmentedControl*>(QStringLiteral("linuxConnectMode"))
+    QVERIFY(!dialog->findChild<faifo::SegmentedControl*>(QStringLiteral("linuxConnectMode"))
                  ->isVisible());
     QVERIFY(!dialog->findChild<QWidget*>(QStringLiteral("linuxSshPage"))->isVisible());
     QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("linuxRelayPage"))->isVisible());
@@ -568,7 +569,7 @@ void LinuxMachinesSectionTest::detailsFollowTheModel() {
     model->setMachines(fleet());
     button(row(section, "ssh-1"), QStringLiteral("linuxMachineDetails"))->click();
     auto* details =
-        section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
+        section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
     QVERIFY(details && details->isOpen());
     QCOMPARE(text(details, QStringLiteral("linuxDetailsState")), QStringLiteral("Connected"));
     auto* error = details->findChild<QLabel*>(QStringLiteral("linuxDetailsError"));
@@ -589,7 +590,7 @@ void LinuxMachinesSectionTest::detailsFollowTheModel() {
     // The machine is removed: the card closes rather than describe a machine that is gone.
     model->setMachines({});
     QTRY_VERIFY(
-        !section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
+        !section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
 }
 
 void LinuxMachinesSectionTest::enterConnectsAndAHostKeyFocusesReject() {
@@ -629,12 +630,12 @@ void LinuxMachinesSectionTest::detailsShowAnOfferedKeyAsAMismatchAndOfferRetrust
     model->setMachines({changed});
     QSignalSpy forget(model, &LinuxMachineModel::forgetHostKeyRequested);
     QSignalSpy removed(model, &LinuxMachineModel::removeRequested);
-    // The row explains the ketPlus re-trust path instead of ssh-keygen -R.
+    // The row explains the FaifoCode re-trust path instead of ssh-keygen -R.
     QVERIFY(text(row(section, "ssh-4"), QStringLiteral("linuxMachineError"))
                 .contains(QStringLiteral("Forget old key")));
     button(row(section, "ssh-4"), QStringLiteral("linuxMachineDetails"))->click();
     auto* details =
-        section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
+        section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
     QVERIFY(details && details->isOpen());
     QCOMPARE(text(details, QStringLiteral("linuxDetailsFingerprint")),
              changed.presentedFingerprint);
@@ -647,13 +648,13 @@ void LinuxMachinesSectionTest::detailsShowAnOfferedKeyAsAMismatchAndOfferRetrust
     QCOMPARE(forget.first().first().toString(), QStringLiteral("ssh-4"));
 
     QTRY_VERIFY(
-        !section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
+        !section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
 
     // A verified machine reads Verified and offers Remove; no re-trust is offered.
     model->setMachines(fleet());
     button(row(section, "ssh-1"), QStringLiteral("linuxMachineDetails"))->click();
     details =
-        section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
+        section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
     QVERIFY(details && details->isOpen());
     QCOMPARE(text(details, QStringLiteral("linuxDetailsVerified")), QStringLiteral("Verified"));
     QVERIFY(button(details, QStringLiteral("linuxDetailsForgetKey"))->isHidden());
@@ -702,7 +703,7 @@ void LinuxMachinesSectionTest::anIdentityChangeShowsBothIdentitiesBeforeTrust() 
     QSignalSpy trusted(model, &LinuxMachineModel::trustIdentityRequested);
     button(row(section, "SHA256:trustedDaemonKey"), QStringLiteral("linuxMachineDetails"))->click();
     auto* details =
-        section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
+        section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
     QVERIFY(details && details->isOpen());
     QCOMPARE(text(details, QStringLiteral("linuxDetailsTrustedIdentity")),
              QStringLiteral("SHA256:trustedDaemonKey"));
@@ -722,13 +723,13 @@ void LinuxMachinesSectionTest::anIdentityChangeShowsBothIdentitiesBeforeTrust() 
     trust->click();
     QCOMPARE(trusted.size(), 1);
     QTRY_VERIFY(
-        !section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
+        !section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
 
     // Without a rotation, neither identity row shows.
     model->setMachines(fleet());
     button(row(section, "ssh-1"), QStringLiteral("linuxMachineDetails"))->click();
     details =
-        section.window()->findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
+        section.window()->findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"));
     QVERIFY(details);
     QVERIFY(
         !details->findChild<QLabel*>(QStringLiteral("linuxDetailsTrustedIdentity"))->isVisible());
@@ -766,7 +767,7 @@ void LinuxMachinesSectionTest::theRelayFollowsTheAccountEntitlement() {
     QVERIFY(dialog);
     QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("linuxSshPage"))->isVisible());
     QVERIFY(button(dialog, QStringLiteral("linuxSshConnect"))->isEnabled());
-    auto* modes = dialog->findChild<ket::SegmentedControl*>(QStringLiteral("linuxConnectMode"));
+    auto* modes = dialog->findChild<faifo::SegmentedControl*>(QStringLiteral("linuxConnectMode"));
     modes->setCurrentIndex(1);
     emit modes->currentChanged(1);
     auto* relay = dialog->findChild<QWidget*>(QStringLiteral("linuxRelayPage"));
@@ -843,7 +844,7 @@ void LinuxMachinesSectionTest::savedMachinesConnectAtLaunchBeforeTheCardIsShown(
                 picker.last().at(1).toStringList() ==
                     QStringList{QStringLiteral("build-node-01 · SSH · Connected")});
 
-    // Without ketPlus Pro the Relay hosts are listed but not attached.
+    // Without FaifoCode Pro the Relay hosts are listed but not attached.
     section.machines()->relay_->setListed(
         {{QStringLiteral("relay-1"), QStringLiteral("SHA256:pinned"), QStringLiteral("builder"),
           QDateTime::currentDateTimeUtc()}});

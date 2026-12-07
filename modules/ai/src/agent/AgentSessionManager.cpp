@@ -19,6 +19,7 @@
 #include <QUrl>
 #include <QUuid>
 
+#include <QTimer>
 #include <algorithm>
 #include <utility>
 
@@ -81,7 +82,7 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
     activityGroups_ = new ActivityGroupLoader(
         [this](const QString& session, const QJsonObject& params,
                ActivityGroupLoader::Reply reply) {
-            server_->readDaemonActivityGroup(session, params, std::move(reply));
+            serverReadDaemonActivityGroup(session, params, std::move(reply));
         },
         this);
     connect(activityGroups_, &ActivityGroupLoader::changed, this,
@@ -127,7 +128,13 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                 }
             });
     connect(server_, &CodexAppServer::daemonSessionDiscovered, this,
-            &AgentSessionManager::handleDaemonSession);
+            [this](const QJsonObject& stored) {
+                if (!std::exchange(deferredFlushScheduled_, true))
+                    QTimer::singleShot(0, this, &AgentSessionManager::flushDeferredUpdates);
+                ++deferUpdates_;
+                handleDaemonSession(stored);
+                --deferUpdates_;
+            });
     connect(server_, &CodexAppServer::daemonSessionDeleted, this,
             [this](const QString& id, qint64 generation) {
                 deletedDaemonGenerations_[id] =
@@ -233,26 +240,86 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
             emit restoreStateChanged(false);
         }
     });
-    // A reviewer or work report read sent before the daemon listed its sessions is answered
+    // A work report read sent before the daemon listed its sessions is answered
     // "unknown session".
     connect(server_, &CodexAppServer::restoreStateChanged, this, [this](const bool restoring) {
         if (restoring)
             return;
-        retryReviewerReads();
         for (const QString& path : std::exchange(workReportReadsToRetry_, {}))
             readWorkReport(path);
     });
     connect(server_, &CodexAppServer::readyChanged, this, [this](const bool ready) {
         if (ready)
             loadModels();
-        for (const auto& session : sessions_)
+        for (const auto& session : sessions_) {
             emitConfiguration(session);
+            emitBackgroundTasks(session);
+            if (ready && isActiveSession(session) && !session->threadId.isEmpty())
+                loadBackgroundTasks(session->path, false);
+        }
     });
     if (server_->isReady())
         loadModels();
 }
 
-AgentSessionManager::~AgentSessionManager() = default;
+AgentSessionManager::~AgentSessionManager() {
+    // Calls still waiting for an answer hold lambdas that point into this object.
+    callbackGuard_.invalidate();
+    if (!deferredWorkspaces_.isEmpty()) {
+        QSettings settings;
+        for (const QString& path : std::as_const(deferredWorkspaces_))
+            writeWorkspace(settings, path);
+    }
+}
+
+// Every callback given to the server goes through callbackGuard_ (see the header).
+void AgentSessionManager::serverCall(const QString& method, const QJsonObject& params,
+                                     ServerCallback done) {
+    server_->call(method, params, callbackGuard_.wrap(std::move(done)));
+}
+
+void AgentSessionManager::serverReadDaemonTranscriptWindow(const QString& sessionId,
+                                                           const QJsonObject& params,
+                                                           ServerCallback done,
+                                                           const bool preserveLiveBuffer) {
+    server_->readDaemonTranscriptWindow(sessionId, params, callbackGuard_.wrap(std::move(done)),
+                                        preserveLiveBuffer);
+}
+
+void AgentSessionManager::serverExecutionWorktreeCommand(const QString& sessionId,
+                                                         const QString& type,
+                                                         const QJsonObject& payload,
+                                                         ServerCallback done) {
+    server_->executionWorktreeCommand(sessionId, type, payload,
+                                      callbackGuard_.wrap(std::move(done)));
+}
+
+void AgentSessionManager::serverSetDaemonSessionArchived(const QString& sessionId,
+                                                         const bool archived, ServerCallback done) {
+    server_->setDaemonSessionArchived(sessionId, archived, callbackGuard_.wrap(std::move(done)));
+}
+
+void AgentSessionManager::serverReadDaemonActivityGroup(const QString& sessionId,
+                                                        const QJsonObject& params,
+                                                        ServerCallback done) {
+    server_->readDaemonActivityGroup(sessionId, params, callbackGuard_.wrap(std::move(done)));
+}
+
+void AgentSessionManager::serverMarkDaemonSessionSeen(const QString& sessionId, const qint64 cursor,
+                                                      ServerCallback done) {
+    server_->markDaemonSessionSeen(sessionId, cursor, callbackGuard_.wrap(std::move(done)));
+}
+
+void AgentSessionManager::serverMarkDaemonSessionDone(const QString& sessionId,
+                                                      ServerCallback done) {
+    server_->markDaemonSessionDone(sessionId, callbackGuard_.wrap(std::move(done)));
+}
+
+void AgentSessionManager::serverFinishDaemonTranscriptCatchup(const QString& sessionId,
+                                                              const QJsonObject& page,
+                                                              ServerCallback done) {
+    server_->finishDaemonTranscriptCatchup(sessionId, page, callbackGuard_.wrap(std::move(done)));
+}
 
 bool AgentSessionManager::isAvailable() const noexcept { return server_->isAvailable(); }
 
@@ -291,10 +358,14 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
         if (session->archived) {
             continue;
         }
-        const QVariantMap conversation{
+        QVariantMap conversation{
             {QStringLiteral("id"), session->id},
             {QStringLiteral("executionPath"),
              session->executionPath.isEmpty() ? session->path : session->executionPath},
+            {QStringLiteral("sidebarRepositoryKnown"), session->sidebarRepository.has_value()},
+            {QStringLiteral("sidebarRepositoryPath"),
+             session->sidebarRepository.value_or(QString{})},
+            {QStringLiteral("sidebarRepositoryFallback"), session->sidebarRepositoryFallback},
             {QStringLiteral("provider"), listedProvider(session->options)},
             {QStringLiteral("title"), session->title},
             {QStringLiteral("number"), session->number},
@@ -317,6 +388,7 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
             {QStringLiteral("listed"), session->listed || session->ownsWorktree},
             {QStringLiteral("forkable"), isForkable(session)},
             {QStringLiteral("active"), session == active}};
+        conversation.insert(session->backgroundJobSummary);
         result.append(conversation);
     }
     return result;
@@ -429,7 +501,7 @@ void AgentSessionManager::heldMessageAction(const QString& worktreePath, const Q
         return;
     }
     const QString conversation = session->threadId;
-    server_->call(
+    serverCall(
         release ? QStringLiteral("agentMessages/release") : QStringLiteral("agentMessages/read"),
         {{"threadId", conversation}, {"messageIds", QJsonArray{messageId}}},
         [this, path, conversation, messageId](const QJsonObject& result,
@@ -449,39 +521,6 @@ void AgentSessionManager::heldMessageAction(const QString& worktreePath, const Q
                     ? messages.first().toObject().toVariantMap()
                     : QVariantMap{
                           {"error", error.isEmpty() ? "Message status is unavailable." : error}});
-        });
-}
-
-void AgentSessionManager::stopBackgroundTask(const QString& worktreePath, const QString& taskId) {
-    callBackgroundTask(worktreePath, taskId, QStringLiteral("stop"));
-}
-
-void AgentSessionManager::readBackgroundTaskOutput(const QString& worktreePath,
-                                                   const QString& taskId) {
-    callBackgroundTask(worktreePath, taskId, QStringLiteral("output"));
-}
-
-void AgentSessionManager::callBackgroundTask(const QString& worktreePath, const QString& taskId,
-                                             const QString& action) {
-    const SessionPtr session = sessions_.value(normalizedPath(worktreePath));
-    const QString path = normalizedPath(worktreePath);
-    if (!session || session->threadId.isEmpty() || !server_->usesDaemon()) {
-        emit backgroundTaskResult(path, taskId, action,
-                                  {{QStringLiteral("error"),
-                                    QStringLiteral("This conversation has no background tasks.")}});
-        return;
-    }
-    server_->call(
-        QStringLiteral("task/") + action,
-        {{QStringLiteral("threadId"), session->threadId}, {QStringLiteral("taskId"), taskId}},
-        [this, path, taskId, action](const QJsonObject& result, const QString& error) {
-            QString message = error;
-            if (message.isEmpty() && !result.value(QStringLiteral("ok")).toBool(true))
-                message = result.value(QStringLiteral("error_message")).toString();
-            emit backgroundTaskResult(path, taskId, action,
-                                      message.isEmpty()
-                                          ? result.toVariantMap()
-                                          : QVariantMap{{QStringLiteral("error"), message}});
         });
 }
 
@@ -580,41 +619,40 @@ void AgentSessionManager::loadModels(const QString& cursor) {
     QJsonObject params{{QStringLiteral("limit"), 100}};
     if (!cursor.isEmpty())
         params.insert(QStringLiteral("cursor"), cursor);
-    server_->call(QStringLiteral("model/list"), params,
-                  [this](const QJsonObject& result, const QString& error) {
-                      if (!error.isEmpty()) {
-                          loadingModels_ = false;
-                          emit errorOccurred(error);
-                          emit modelsLoaded({});
-                          return;
-                      }
-                      for (const auto& entry : result.value(QStringLiteral("data")).toArray()) {
-                          if (!entry.toObject().value(QStringLiteral("hidden")).toBool()) {
-                              QVariantMap model = entry.toObject().toVariantMap();
-                              // The daemon tags each entry with its provider and profiles.
-                              if (model.value("provider").toString().isEmpty())
-                                  model.insert("provider", "codex");
-                              if (!model.contains("permissions"))
-                                  model.insert("permissions",
-                                               CodexAppServer::permissionProfilesFor(
-                                                   model.value("provider").toString()));
-                              if (!model.contains("defaultPermission"))
-                                  model.insert("defaultPermission", "workspace-write");
-                              // Copilot permission modes must come from its daemon adapter.
-                              if (model.value("provider") == "copilot" &&
-                                  model.value("permissions").toList().isEmpty())
-                                  continue;
-                              models_.append(model);
-                          }
-                      }
-                      const QString next = result.value(QStringLiteral("nextCursor")).toString();
-                      if (!next.isEmpty())
-                          loadModels(next);
-                      else {
-                          loadingModels_ = false;
-                          emit modelsLoaded(models_);
-                      }
-                  });
+    serverCall(QStringLiteral("model/list"), params,
+               [this](const QJsonObject& result, const QString& error) {
+                   if (!error.isEmpty()) {
+                       loadingModels_ = false;
+                       emit errorOccurred(error);
+                       emit modelsLoaded({});
+                       return;
+                   }
+                   for (const auto& entry : result.value(QStringLiteral("data")).toArray()) {
+                       if (!entry.toObject().value(QStringLiteral("hidden")).toBool()) {
+                           QVariantMap model = entry.toObject().toVariantMap();
+                           // The daemon tags each entry with its provider and profiles.
+                           if (model.value("provider").toString().isEmpty())
+                               model.insert("provider", "codex");
+                           if (!model.contains("permissions"))
+                               model.insert("permissions", CodexAppServer::permissionProfilesFor(
+                                                               model.value("provider").toString()));
+                           if (!model.contains("defaultPermission"))
+                               model.insert("defaultPermission", "workspace-write");
+                           // Copilot permission modes must come from its daemon adapter.
+                           if (model.value("provider") == "copilot" &&
+                               model.value("permissions").toList().isEmpty())
+                               continue;
+                           models_.append(model);
+                       }
+                   }
+                   const QString next = result.value(QStringLiteral("nextCursor")).toString();
+                   if (!next.isEmpty())
+                       loadModels(next);
+                   else {
+                       loadingModels_ = false;
+                       emit modelsLoaded(models_);
+                   }
+               });
 }
 
 void AgentSessionManager::activate(const QString& worktreePath, const bool loadTranscript,
@@ -658,6 +696,8 @@ void AgentSessionManager::activate(const QString& worktreePath, const bool loadT
     emitConfiguration(session);
     emitUsageSnapshot(session);
     emitBackgroundTasks(session);
+    if (isActiveSession(session))
+        loadBackgroundTasks(session->path, false);
     emitHistoryState(session);
     if (loadTranscript) {
         if (previous != session)
@@ -742,7 +782,7 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
                 return value.isLetterOrNumber() || value == '-' || value == '_' || value == '.';
             });
         if (!atlasPath.isEmpty() && !root.isEmpty() &&
-            atlasPath.startsWith(root + QDir::separator())) {
+            atlasPath.startsWith(root + QLatin1Char('/'))) {
             preferredContext =
                 QStringLiteral("\nPreferred Atlas context: bundle `%1`%2. This is a focus hint, "
                                "not an isolation boundary; shared files can affect other flows.\n")
@@ -764,7 +804,7 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
                 "an explicit Markdown link to each resulting `<slug>.ketatlas/atlas.json`. Do not "
                 "ask "
                 "the user to choose filenames or implementation details when a safe, reasonable "
-                "choice can be inferred. When KetPlus lists the ket-atlas default skill, follow "
+                "choice can be inferred. When FaifoCode lists the ket-atlas default skill, follow "
                 "it.%1\nUser request:\n%2")
                 .arg(preferredContext, value);
     }
@@ -941,7 +981,7 @@ void AgentSessionManager::steerPrompt(const QString& worktreePath, const QString
     }
     session->steeringPending = true;
     const QString expectedTurnId = session->turnId;
-    server_->call(
+    serverCall(
         QStringLiteral("turn/steer"),
         {{QStringLiteral("threadId"), session->threadId},
          {QStringLiteral("expectedTurnId"), expectedTurnId},
@@ -986,14 +1026,14 @@ void AgentSessionManager::cancelSession(const SessionPtr& session) {
         return;
     }
     updateState(session, QStringLiteral("Stopping…"), true);
-    server_->call(QStringLiteral("turn/interrupt"),
-                  {{QStringLiteral("threadId"), session->threadId},
-                   {QStringLiteral("turnId"), session->turnId}},
-                  [this, session](const QJsonObject&, const QString& error) {
-                      if (!error.isEmpty()) {
-                          failSession(session, error);
-                      }
-                  });
+    serverCall(QStringLiteral("turn/interrupt"),
+               {{QStringLiteral("threadId"), session->threadId},
+                {QStringLiteral("turnId"), session->turnId}},
+               [this, session](const QJsonObject&, const QString& error) {
+                   if (!error.isEmpty()) {
+                       failSession(session, error);
+                   }
+               });
 }
 
 void AgentSessionManager::newSession(const QString& worktreePath) {
@@ -1046,6 +1086,8 @@ void AgentSessionManager::newSession(const QString& worktreePath) {
     emitConfiguration(session);
     emitUsageSnapshot(session);
     emitBackgroundTasks(session);
+    if (isActiveSession(session))
+        loadBackgroundTasks(session->path, false);
     emitHistoryState(session);
 }
 
@@ -1096,6 +1138,8 @@ void AgentSessionManager::selectConversation(const QString& worktreePath,
             updateRestoreState(session);
             emitUsageSnapshot(session);
             emitBackgroundTasks(session);
+            if (isActiveSession(session))
+                loadBackgroundTasks(session->path, false);
             hydrateConversation(session);
             return;
         }
@@ -1116,6 +1160,8 @@ void AgentSessionManager::selectConversation(const QString& worktreePath,
         emitConfiguration(session);
         emitUsageSnapshot(session);
         emitBackgroundTasks(session);
+        if (isActiveSession(session))
+            loadBackgroundTasks(session->path, false);
         emitHistoryState(session);
         reopenConversation(session);
         return;
@@ -1156,7 +1202,7 @@ bool AgentSessionManager::markSeen(const SessionPtr& target) {
     if (!server_->usesDaemon() || target->threadId.isEmpty())
         return true;
     const QString path = target->path;
-    server_->markDaemonSessionSeen(
+    serverMarkDaemonSessionSeen(
         target->threadId, cursor,
         [this, path, weak = std::weak_ptr<Session>(target)](const QJsonObject& result,
                                                             const QString& error) {
@@ -1332,16 +1378,16 @@ bool AgentSessionManager::deleteConversation(const QString& worktreePath,
         finish();
         return true;
     }
-    server_->call(QStringLiteral("thread/delete"), {{QStringLiteral("threadId"), target->threadId}},
-                  [this, path, target, finish](const QJsonObject&, const QString& error) {
-                      if (!error.isEmpty()) {
-                          emit conversationDeletionFinished(path, target->id, error);
-                          emit errorOccurred(
-                              QStringLiteral("The conversation was not deleted: %1").arg(error));
-                          return;
-                      }
-                      finish();
-                  });
+    serverCall(QStringLiteral("thread/delete"), {{QStringLiteral("threadId"), target->threadId}},
+               [this, path, target, finish](const QJsonObject&, const QString& error) {
+                   if (!error.isEmpty()) {
+                       emit conversationDeletionFinished(path, target->id, error);
+                       emit errorOccurred(
+                           QStringLiteral("The conversation was not deleted: %1").arg(error));
+                       return;
+                   }
+                   finish();
+               });
     return true;
 }
 
@@ -1349,7 +1395,7 @@ void AgentSessionManager::syncConversationTitle(const SessionPtr& session) {
     if (!session || session->threadId.isEmpty() || !server_->usesDaemon()) {
         return;
     }
-    server_->call(
+    serverCall(
         QStringLiteral("thread/name/set"),
         {{QStringLiteral("threadId"), session->threadId}, {QStringLiteral("name"), session->title}},
         [this](const QJsonObject&, const QString& error) {
@@ -1370,6 +1416,10 @@ AgentSessionManager::SessionPtr AgentSessionManager::ensureSession(const QString
     auto found = sessions_.find(path);
     if (found != sessions_.end()) {
         return found.value();
+    }
+    if (deferredWorkspaces_.remove(path)) {
+        QSettings settings;
+        writeWorkspace(settings, path);
     }
     const QVariantMap persisted = QSettings().value(persistedKey(path)).toMap();
     const QStringList deletedThreadIds =
@@ -1592,6 +1642,12 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
             sessions_.insert(path, session);
         }
     }
+    if (session->daemonGeneration != stored.value("session_generation").toInteger())
+        session->sidebarRepository.reset();
+    if (!session->sidebarRepository && stored.value("sidebar_repository_path").isString())
+        session->sidebarRepository = stored.value("sidebar_repository_path").toString();
+    session->sidebarRepositoryFallback =
+        stored.value("sidebar_repository_fallback_path").toString();
     if (session->daemonGeneration != stored.value("session_generation").toInteger() ||
         stored.value("context_revision").toInteger(1) >= session->executionRevision) {
         session->executionPath = normalizedPath(stored.value("worktree_path").toString(path));
@@ -1636,6 +1692,16 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
         ++session->copyGeneration;
         session->copyMessages.clear();
     }
+    if (session->daemonGeneration != generation) {
+        session->backgroundTaskLoading = false;
+        session->backgroundTaskRefreshAgain = false;
+        session->backgroundTaskPage.clear();
+        session->backgroundTaskMetadataReads.clear();
+        session->backgroundTasks.clear();
+        session->backgroundTaskProjection.clear();
+        session->daemonJobSummaryKnown = false;
+        session->daemonJobSummary.clear();
+    }
     session->daemonGeneration = generation;
     if (!discovered)
         applyDaemonArchiveState(session, archivedByDaemon);
@@ -1668,7 +1734,7 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
         session->historyLoaded = !session->historyLoading;
     }
     persistWorkspace(path);
-    emit conversationsChanged(path, conversations(path));
+    notifyConversationsChanged(path);
     if (isActiveSession(session)) {
         if (path == activePath_) {
             updateRestoreState(session);
@@ -1681,7 +1747,7 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
         }
     }
     if (!wasRelevant || wasRunning != session->running) {
-        emit activityChanged();
+        notifyActivityChanged();
     }
 }
 

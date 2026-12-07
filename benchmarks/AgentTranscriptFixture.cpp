@@ -15,7 +15,7 @@ const char* const claudeAnswer =
     "The sidebar now steps every working row on **one shared clock**: 20 steps a second in "
     "front, 4 behind another app.\n\n"
     "| Build | Idle CPU |\n|---|---|\n| Before | 41–47% |\n| After | 0–2% |\n\n"
-    "```qml\nrotation: 360 * (KetTheme.animationClock % spinMs) / spinMs\n```\n\n"
+    "```qml\nrotation: 360 * (FaifoTheme.animationClock % spinMs) / spinMs\n```\n\n"
     "Every indicator holds the same clock:\n\n"
     "```mermaid\nflowchart LR\n    subgraph Indicators\n        rows[\"Working rows\"]\n"
     "        bars[\"Activity bars\"]\n    end\n    clock((\"animationClock\"))\n"
@@ -272,17 +272,18 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
         journal.tool({{"type", "contextCompaction"}});
         journal.steer("Also check dark mode before you finish.");
         // The mock's edits: AgentSidebar.qml +3 −1 and a new SpinClock.qml of 48 lines.
-        journal.tool({{"type", "dynamicToolCall"},
-                      {"tool", "Edit"},
-                      {"arguments",
-                       QJsonObject{{"file_path", "modules/ai/src/agent/qml/AgentSidebar.qml"},
-                                   {"old_string", "    RotationAnimation on rotation {}"},
-                                   {"new_string", "    rotation: 360 * (KetTheme.animationClock % "
-                                                  "spinMs) / spinMs\n    Component.onCompleted: "
-                                                  "KetTheme.holdAnimationClock(true)\n    "
-                                                  "Component.onDestruction: "
-                                                  "KetTheme.holdAnimationClock(false)"}}},
-                      {"result", text("The file was updated.")}});
+        journal.tool(
+            {{"type", "dynamicToolCall"},
+             {"tool", "Edit"},
+             {"arguments",
+              QJsonObject{{"file_path", "modules/ai/src/agent/qml/AgentSidebar.qml"},
+                          {"old_string", "    RotationAnimation on rotation {}"},
+                          {"new_string", "    rotation: 360 * (FaifoTheme.animationClock % "
+                                         "spinMs) / spinMs\n    Component.onCompleted: "
+                                         "FaifoTheme.holdAnimationClock(true)\n    "
+                                         "Component.onDestruction: "
+                                         "FaifoTheme.holdAnimationClock(false)"}}},
+             {"result", text("The file was updated.")}});
         QStringList spinClock;
         for (int line = 1; line <= 48; ++line)
             spinClock.append(QStringLiteral("// SpinClock line %1").arg(line));

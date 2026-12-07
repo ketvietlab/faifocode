@@ -2,16 +2,16 @@
 // pull request), chosen in New team and changed in the team's Review settings, against a fake
 // daemon. Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamReviewSettings.h"
-#include "KetAppearance.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetProfile.h"
-#include "KetSelect.h"
-#include "KetStyle.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
+#include "FaifoAppearance.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoProfile.h"
+#include "FaifoSelect.h"
+#include "FaifoStyle.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
@@ -63,14 +63,14 @@ QJsonObject team(const int rounds = 2, const QString& place = QStringLiteral("bo
 }
 
 void click(QWidget* root, const char* name) {
-    auto* radio = root->findChild<ket::Radio*>(QLatin1String(name));
+    auto* radio = root->findChild<faifo::Radio*>(QLatin1String(name));
     QVERIFY2(radio, name);
     radio->click();
 }
 
 // Chooses `rounds` in the Max review passes select, as a click on its item does.
 void choosePasses(QWidget* root, const int rounds) {
-    auto* select = root->findChild<ket::Select*>(QStringLiteral("teamReviewRounds"));
+    auto* select = root->findChild<faifo::Select*>(QStringLiteral("teamReviewRounds"));
     QVERIFY(select);
     QCOMPARE(select->count(), 5);
     select->setCurrentIndex(rounds - 1);
@@ -79,7 +79,7 @@ void choosePasses(QWidget* root, const int rounds) {
 
 // The row's help, as its note label shows it.
 QString help(QWidget* root, const char* row) {
-    auto* field = root->findChild<ket::FieldRow*>(QLatin1String(row));
+    auto* field = root->findChild<faifo::FieldRow*>(QLatin1String(row));
     if (!field)
         return {};
     QStringList texts;
@@ -108,8 +108,8 @@ class TeamReviewSettingsTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
-        ket::Profile::setCurrent(ket::Profile::ketPlus());
+        faifo::Style::install(*qApp);
+        faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     }
 
     void init() {
@@ -171,7 +171,8 @@ class TeamReviewSettingsTest final : public QObject {
         QMainWindow window;
         window.resize(1024, 900);
         window.show();
-        QPointer<ket::Dialog> dialog = NewTeamForm::present(&window, teams_.get(), "/repo", models);
+        QPointer<faifo::Dialog> dialog =
+            NewTeamForm::present(&window, teams_.get(), "/repo", models);
         auto* form = dialog->findChild<NewTeamForm*>();
         form->nameField()->setText("Shop");
         if (choose) {
@@ -192,14 +193,14 @@ class TeamReviewSettingsTest final : public QObject {
         QTRY_VERIFY(page.findChild<QLabel*>("teamPageReview"));
         QCOMPARE(page.findChild<QLabel*>("teamPageReview")->text(),
                  QStringLiteral("2 review passes on the board"));
-        QPointer<ket::Dialog> dialog = teamReviewSettings(&page, teams_.get(), team(2, "board"));
+        QPointer<faifo::Dialog> dialog = teamReviewSettings(&page, teams_.get(), team(2, "board"));
         auto* fields = dialog->findChild<TeamReviewFields*>();
         QCOMPARE(fields->rounds(), 2);
         QCOMPARE(fields->place(), QStringLiteral("board"));
         QVERIFY(
             help(dialog, "teamReviewPlaceRow").contains("Applies from the next review request"));
         // Nothing changed: Save closes without a request.
-        dialog->findChild<ket::Button*>("teamReviewSave")->click();
+        dialog->findChild<faifo::Button*>("teamReviewSave")->click();
         QTRY_VERIFY(!dialog);
         QVERIFY(lastOf("team.update").isEmpty());
 
@@ -213,19 +214,19 @@ class TeamReviewSettingsTest final : public QObject {
         fields = dialog->findChild<TeamReviewFields*>();
         choosePasses(fields, 3);
         click(fields, "teamReviewPlacePullRequest");
-        dialog->findChild<ket::Button*>("teamReviewSave")->click();
+        dialog->findChild<faifo::Button*>("teamReviewSave")->click();
         const QJsonObject update = lastOf("team.update");
         QCOMPARE(update.value("team_id").toString(), QStringLiteral("7"));
         QCOMPARE(update.value("max_rounds").toInt(), 3);
         QCOMPARE(update.value("review_place").toString(), QStringLiteral("pull_request"));
-        auto* refusal = dialog->findChild<ket::Banner*>("teamReviewRefusal");
+        auto* refusal = dialog->findChild<faifo::Banner*>("teamReviewRefusal");
         QTRY_VERIFY(!refusal->isHidden());
         QVERIFY(refusal->message().contains("one to five passes"));
         QVERIFY(dialog->isVisible());
 
         // Taken, the dialog closes.
         answers_.remove("team.update");
-        dialog->findChild<ket::Button*>("teamReviewSave")->click();
+        dialog->findChild<faifo::Button*>("teamReviewSave")->click();
         QTRY_VERIFY(!dialog);
     }
 
@@ -236,15 +237,15 @@ class TeamReviewSettingsTest final : public QObject {
         const QString folder = qEnvironmentVariable("KETPLUS_TEAM_REVIEW_CAPTURE");
         if (folder.isEmpty())
             QSKIP("KETPLUS_TEAM_REVIEW_CAPTURE is not set.");
-        auto& appearance = ket::Appearance::instance();
-        for (const auto& [mode, suffix] : {std::pair(ket::Appearance::Mode::Light, "light"),
-                                           std::pair(ket::Appearance::Mode::Dark, "dark")}) {
+        auto& appearance = faifo::Appearance::instance();
+        for (const auto& [mode, suffix] : {std::pair(faifo::Appearance::Mode::Light, "light"),
+                                           std::pair(faifo::Appearance::Mode::Dark, "dark")}) {
             appearance.setMode(mode);
             TeamPage page(teams_.get(), "7", "/work/shop");
             page.resize(1280, 900);
             page.show();
             QTRY_VERIFY(page.findChild<QLabel*>("teamPageReview"));
-            QPointer<ket::Dialog> create =
+            QPointer<faifo::Dialog> create =
                 NewTeamForm::present(&page, teams_.get(), "/work/shop", models);
             auto* form = create->findChild<NewTeamForm*>();
             if (auto* scroll = create->findChild<QScrollArea*>())
@@ -254,14 +255,14 @@ class TeamReviewSettingsTest final : public QObject {
                 QStringLiteral("app-new-team-%1.png").arg(QLatin1String(suffix)))));
             create->reject();
             delete create.data();
-            QPointer<ket::Dialog> review = teamReviewSettings(&page, teams_.get(), team());
+            QPointer<faifo::Dialog> review = teamReviewSettings(&page, teams_.get(), team());
             QTest::qWait(250);
             QVERIFY(page.grab().save(QDir(folder).filePath(
                 QStringLiteral("app-team-review-%1.png").arg(QLatin1String(suffix)))));
             review->reject();
             delete review.data();
         }
-        appearance.setMode(ket::Appearance::Mode::Light);
+        appearance.setMode(faifo::Appearance::Mode::Light);
     }
 };
 

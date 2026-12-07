@@ -174,7 +174,7 @@ void LinuxRelayMachines::publish(const QString& relayId) {
     if (!model_ || !link)
         return;
     if (!enabled_) {
-        // Not ketPlus Pro (or signed out): the route is shown, but cannot be used.
+        // Not FaifoCode Pro (or signed out): the route is shown, but cannot be used.
         model_->setRelayState(relayId, LinuxMachine::State::Offline, LinuxMachine::Error::None, {},
                               link->pendingCommands(), false);
         return;

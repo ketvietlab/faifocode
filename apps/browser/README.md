@@ -1,6 +1,6 @@
 # Canonical browser server
 
-The browser.v0 server. It is not linked into KetPlus and does not read Atlas
+The browser.v0 server. It is not linked into FaifoCode and does not read Atlas
 manifests; a caller supplies ordinary HTTP(S) URLs. macOS Release builds bundle it
 as a separate helper runtime (see [Bundled runtime](#bundled-runtime)).
 
@@ -133,9 +133,9 @@ render in the transcript; agents should reuse the file instead of rebuilding
 image data from tool-output base64. Paths belong to the machine running the worker;
 normal filesystem permission rules still apply.
 
-## KetPlus agent integration
+## FaifoCode agent integration
 
-KetPlus injects this MCP server into Codex app-server, Claude Agent SDK queries,
+FaifoCode injects this MCP server into Codex app-server, Claude Agent SDK queries,
 and Cursor ACP sessions. All three use Settings → Browser and prefer the bundled
 runtime over a source checkout. Claude and Cursor receive updated configuration
 on their next turn, including resumed sessions. No user/project MCP config files

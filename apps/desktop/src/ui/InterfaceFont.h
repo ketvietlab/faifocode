@@ -5,7 +5,7 @@ class QString;
 
 namespace ketplus {
 
-// KÉT Sans, bundled Inter, then the platform UI font. Both editions use the
+// Porto Faifo Sans, bundled Inter, then the platform UI font. Both editions use the
 // same primary face; this adapter resolves the family for existing Pro consumers.
 struct InterfaceUiFont final {
     [[nodiscard]] static QString resolvedFamily();

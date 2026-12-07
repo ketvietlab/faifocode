@@ -137,7 +137,7 @@
                 "status": "newer",
                 "version": "9.0.0",
                 "message":
-                    "Codex CLI 9.0.0 is newer than the newest version KetPlus has been tested with (0.154.0)."
+                    "Codex CLI 9.0.0 is newer than the newest version FaifoCode has been tested with (0.154.0)."
             },
             "expectedPolicy": "generic"
         },

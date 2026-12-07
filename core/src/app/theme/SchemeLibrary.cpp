@@ -27,9 +27,9 @@ SchemeImportBatch SchemeLibrary::inspect(const QString& path) {
         if (result.ok()) {
             ImportReport report;
             report.diagnostics = result.diagnostics;
-            report.items.append({ImportDisposition::Mapped, QStringLiteral("$"),
-                                 QStringLiteral("$"),
-                                 QStringLiteral("Native KetPlus scheme; no conversion required")});
+            report.items.append(
+                {ImportDisposition::Mapped, QStringLiteral("$"), QStringLiteral("$"),
+                 QStringLiteral("Native FaifoCode scheme; no conversion required")});
             batch.candidates.append({result.scheme, report});
         }
     } else if (name.endsWith(u".icls") || name.endsWith(u".theme.json") || name.endsWith(u".jar")) {

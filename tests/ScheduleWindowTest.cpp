@@ -2,11 +2,11 @@
 #include "schedules/ScheduleClient.h"
 #include "schedules/ScheduleWindows.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetStyle.h"
-#include "KetTextArea.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoStyle.h"
+#include "FaifoTextArea.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -275,7 +275,7 @@ void ScheduleWindowTest::editShowsValidationWithoutSending() {
     windows.show();
     ScheduleWindow* window = windows.window();
     window->findChild<QAbstractButton*>(QStringLiteral("scheduleEdit"))->click();
-    auto* prompt = window->findChild<ket::TextArea*>(QStringLiteral("schedulePromptEdit"));
+    auto* prompt = window->findChild<faifo::TextArea*>(QStringLiteral("schedulePromptEdit"));
     QVERIFY(prompt != nullptr);
     prompt->setText(QStringLiteral("  "));
     window->findChild<QAbstractButton*>(QStringLiteral("scheduleSave"))->click();
@@ -288,26 +288,27 @@ void ScheduleWindowTest::editShowsValidationWithoutSending() {
 
 void ScheduleWindowTest::runNowShowsNotImplemented() {
     ScheduleWindows windows;
-    windows.client()->setTransport([&](const QString& type, const QJsonObject&,
-                                       ScheduleClient::Reply reply) {
-        if (type == QLatin1String("schedule.runNow")) {
-            reply({{QStringLiteral("ok"), false},
-                   {QStringLiteral("error_code"), QStringLiteral("not_implemented")},
-                   {QStringLiteral("error_message"),
-                    QStringLiteral("Run now is not available yet.")}},
-                  QStringLiteral("Run now is not available yet."));
-            return;
-        }
-        if (type == QLatin1String("schedule.runs")) {
+    windows.client()->setTransport(
+        [&](const QString& type, const QJsonObject&, ScheduleClient::Reply reply) {
+            if (type == QLatin1String("schedule.runNow")) {
+                reply({{QStringLiteral("ok"), false},
+                       {QStringLiteral("error_code"), QStringLiteral("not_implemented")},
+                       {QStringLiteral("error_message"),
+                        QStringLiteral("Run now is not available yet.")}},
+                      QStringLiteral("Run now is not available yet."));
+                return;
+            }
+            if (type == QLatin1String("schedule.runs")) {
+                reply({{QStringLiteral("ok"), true},
+                       {QStringLiteral("runs"), QJsonArray{}},
+                       {QStringLiteral("has_more"), false}},
+                      {});
+                return;
+            }
             reply({{QStringLiteral("ok"), true},
-                   {QStringLiteral("runs"), QJsonArray{}},
-                   {QStringLiteral("has_more"), false}},
+                   {QStringLiteral("schedules"), QJsonArray{oneSchedule()}}},
                   {});
-            return;
-        }
-        reply({{QStringLiteral("ok"), true}, {QStringLiteral("schedules"), QJsonArray{oneSchedule()}}},
-              {});
-    });
+        });
     windows.client()->setAvailable(true);
     windows.show();
     ScheduleWindow* window = windows.window();
@@ -337,14 +338,15 @@ void ScheduleWindowTest::deleteWaitsForConfirmation() {
                   {});
             return;
         }
-        reply({{QStringLiteral("ok"), true}, {QStringLiteral("schedules"), QJsonArray{oneSchedule()}}},
+        reply({{QStringLiteral("ok"), true},
+               {QStringLiteral("schedules"), QJsonArray{oneSchedule()}}},
               {});
     });
     windows.client()->setAvailable(true);
     windows.show();
     ScheduleWindow* window = windows.window();
     window->findChild<QAbstractButton*>(QStringLiteral("scheduleDelete"))->click();
-    auto* dialog = window->findChild<ket::Dialog*>(QStringLiteral("scheduleDeleteDialog"));
+    auto* dialog = window->findChild<faifo::Dialog*>(QStringLiteral("scheduleDeleteDialog"));
     QVERIFY(dialog != nullptr);
     QVERIFY(dialog->isOpen());
     QCOMPARE(deletes, 0);
@@ -359,11 +361,11 @@ void ScheduleWindowTest::captureLightAndDark() {
     if (folder.isEmpty())
         return;
     QDir().mkpath(folder);
-    ket::Style::install(*qApp);
-    ket::Appearance::instance().setZoom(1.0);
+    faifo::Style::install(*qApp);
+    faifo::Appearance::instance().setZoom(1.0);
 
-    const auto shoot = [&](ket::Appearance::Mode mode, const QString& suffix) {
-        ket::Appearance::instance().setMode(mode);
+    const auto shoot = [&](faifo::Appearance::Mode mode, const QString& suffix) {
+        faifo::Appearance::instance().setMode(mode);
         QApplication::processEvents();
 
         ScheduleWindows populated;
@@ -383,7 +385,7 @@ void ScheduleWindowTest::captureLightAndDark() {
         window->findChild<QAbstractButton*>(QStringLiteral("scheduleEdit"))->click();
         QTest::qWait(50);
         saveGrab(window, folder, QStringLiteral("02-editor-team-") + suffix);
-        window->findChild<ket::TextArea*>(QStringLiteral("schedulePromptEdit"))
+        window->findChild<faifo::TextArea*>(QStringLiteral("schedulePromptEdit"))
             ->setText(QStringLiteral("  "));
         window->findChild<QAbstractButton*>(QStringLiteral("scheduleSave"))->click();
         QTest::qWait(50);
@@ -428,9 +430,9 @@ void ScheduleWindowTest::captureLightAndDark() {
         saveGrab(&menuHost, folder, QStringLiteral("01-view-menu-") + suffix);
         menuHost.close();
     };
-    shoot(ket::Appearance::Mode::Light, QStringLiteral("light"));
-    shoot(ket::Appearance::Mode::Dark, QStringLiteral("dark"));
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+    shoot(faifo::Appearance::Mode::Light, QStringLiteral("light"));
+    shoot(faifo::Appearance::Mode::Dark, QStringLiteral("dark"));
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
 }
 
 QTEST_MAIN(ScheduleWindowTest)

@@ -62,7 +62,7 @@ Deterministic fixtures only; no real transcript is committed. A final combined
 Release run passed all 14 streaming benchmark cases. Coalescing reduced median
 CPU from 3,720.273 to 2,015.289 ms at 1k rows (45.83%) and from 4,809.591 to
 2,523.956 ms at 10k rows (47.52%), with 300 publications reduced to 59 and 59
-respectively. The run overlapped an active installed KetPlus session and is not
+respectively. The run overlapped an active installed FaifoCode session and is not
 an idle-machine replacement for the pinned baseline. The 10k native stress run
 reported 97.859 ms populate, 0.478% idle CPU, zero idle frames, 230,784 KiB max
 RSS and 96.021 scroll FPS. The 8 MiB pathological item materialized 681 bounded

@@ -1,6 +1,6 @@
 # Schedules window
 
-Offscreen grabs of the production Schedules window, with `ket::Style` installed and the
+Offscreen grabs of the production Schedules window, with `faifo::Style` installed and the
 theme pinned to Light or Dark. The schedules are synthetic. The list, detail and editor
 follow the approved mock in `mockups/qt/evidence/schedules/`. A team id uses the protocol
 alphabet, so the sample reads `Release.1.4` rather than the mock's display name.

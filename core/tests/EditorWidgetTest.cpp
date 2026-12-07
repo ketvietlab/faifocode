@@ -1,11 +1,12 @@
 #include "editor/EditorWidget.h"
-#include "KetAppearance.h"
-#include "KetChrome.h"
+#include "FaifoAppearance.h"
+#include "FaifoChrome.h"
 #include "editor/EditorSplitPane.h"
 #include "ui/Theme.h"
 
 #include <QColor>
 #include <QContextMenuEvent>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QSettings>
 #include <QSignalSpy>
@@ -34,6 +35,7 @@ class EditorWidgetTest final : public QObject {
 
   private slots:
     void editsThroughClipboardAndHistory();
+    void scrollsALongLineSidewaysQuickly();
     void findsForwardBackwardAndWraps();
     void replacesMatchesAsOneUndoStep();
     void matchesEditorTypography();
@@ -149,11 +151,11 @@ void EditorWidgetTest::breadcrumbReservesSpaceWithoutChangingTheDocument() {
     const auto before = editor.text();
     editor.setBreadcrumbPath(QStringLiteral("src/app.cpp"));
     editor.show();
-    auto* breadcrumb = editor.findChild<ket::Breadcrumb*>(QStringLiteral("editorBreadcrumb"));
+    auto* breadcrumb = editor.findChild<faifo::Breadcrumb*>(QStringLiteral("editorBreadcrumb"));
     QVERIFY(breadcrumb);
     QCOMPARE(breadcrumb->path(), QStringList({"src", "app.cpp"}));
     for (qreal zoom : {1.0, 1.25, 1.0}) {
-        ket::Appearance::instance().setZoom(zoom);
+        faifo::Appearance::instance().setZoom(zoom);
         QCoreApplication::processEvents();
         QVERIFY(editor.viewport()->geometry().top() >= breadcrumb->height());
         QCOMPARE(editor.text(), before);
@@ -318,7 +320,7 @@ void EditorWidgetTest::highlightsPopularLanguages_data() {
     QTest::addColumn<QByteArray>("code");
     QTest::addColumn<int>("expectedStyle");
 
-    QTest::newRow("javascript") << QStringLiteral("app.js") << QByteArray("const value = 1;")
+    QTest::newRow("javascript") << QStringLiteral("app.js") << QByteArray("export const value = 1;")
                                 << SCE_C_WORD;
     QTest::newRow("python") << QStringLiteral("app.py") << QByteArray("def greet():") << SCE_P_WORD;
     QTest::newRow("shell") << QStringLiteral("run.sh") << QByteArray("if true; then")
@@ -444,7 +446,7 @@ void EditorWidgetTest::highlightsPopularLanguages() {
 
 void EditorWidgetTest::colorsYamlRolesDistinctly() {
     const QByteArray code =
-        "name: KetPlus\ncount: 42\nenabled: true\ndescription: |\n  Lightweight editor\n";
+        "name: FaifoCode\ncount: 42\nenabled: true\ndescription: |\n  Lightweight editor\n";
     ketplus::ThemePalette palette;
     palette.textSecondary = QStringLiteral("#4E5156");
     palette.syntaxKeyword = QStringLiteral("#3F4DB8");
@@ -910,6 +912,44 @@ void EditorWidgetTest::suggestsWordsFromDocument() {
     editor.send(message(Scintilla::Message::AutoCCancel));
     QTest::keyClicks(&editor, QStringLiteral("zzz"));
     QVERIFY(!editor.showWordCompletions(true));
+}
+
+// A minified bundle is one long line. Scrolling it sideways redraws the same line at a new
+// offset; that must not lay the whole line out again on every frame.
+void EditorWidgetTest::scrollsALongLineSidewaysQuickly() {
+    QByteArray line;
+    while (line.size() < 266'000)
+        line += "import{Fragment as gt,jsx as Qe}from\"/_ket/view/jsx-runtime.js\";async function "
+                "hn(e){return!await e.mayDiscard()||e.readCurrent(\"x\")}";
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("turn-record.mjs"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(line + "\n" + line + "\n");
+    file.close();
+
+    ketplus::EditorWidget editor;
+    editor.resize(1200, 700);
+    editor.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&editor));
+    QVERIFY(editor.loadFile(path).ok);
+    editor.send(SCI_SETXOFFSET, 4000);
+    editor.grab();
+    // The syntax lexer leaves the long line styled, so a paint does not lex it again.
+    QVERIFY(editor.send(SCI_GETENDSTYLED) > line.size());
+
+    QElapsedTimer timer;
+    timer.start();
+    constexpr int frames = 20;
+    for (int frame = 1; frame <= frames; ++frame) {
+        editor.send(SCI_SETXOFFSET, frame * 400);
+        editor.grab();
+    }
+    const qint64 perFrame = timer.elapsed() / frames;
+    qInfo("Sideways scroll of a %lld-character line: %lld ms a frame", qint64(line.size()),
+          perFrame);
+    QVERIFY2(perFrame < 40, qPrintable(QString::number(perFrame)));
 }
 
 QTEST_MAIN(EditorWidgetTest)

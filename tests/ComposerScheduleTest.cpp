@@ -1,8 +1,8 @@
 #include "schedules/ComposerSchedule.h"
 #include "schedules/ScheduleClient.h"
 
-#include "KetAppearance.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoStyle.h"
 #include "agent/AgentWorkspaceView.h"
 
 #include <QApplication>
@@ -198,11 +198,11 @@ void ComposerScheduleTest::markerNamesTheScheduleAndToastReportsAFailure() {
                       {QStringLiteral("scheduled_for"), QStringLiteral("2026-11-13T01:00:00.000Z")},
                       {QStringLiteral("started_at"), QStringLiteral("2026-11-13T01:00:00.000Z")},
                       {QStringLiteral("finished_at"), QStringLiteral("2026-11-13T01:01:00.000Z")},
-                                    {QStringLiteral("status"), QStringLiteral("succeeded")},
-                                    {QStringLiteral("session_id"), QStringLiteral("sess-1")},
-                                    {QStringLiteral("turn_id"), QStringLiteral("turn-1")},
-                                    {QStringLiteral("error_code"), QString{}},
-                                    {QStringLiteral("error_message"), QString{}}}}});
+                      {QStringLiteral("status"), QStringLiteral("succeeded")},
+                      {QStringLiteral("session_id"), QStringLiteral("sess-1")},
+                      {QStringLiteral("turn_id"), QStringLiteral("turn-1")},
+                      {QStringLiteral("error_code"), QString{}},
+                      {QStringLiteral("error_message"), QString{}}}}});
     QCOMPARE(composer.markerText(
                  QStringLiteral("{\"schedule_id\":\"morning\",\"run_id\":\"run-earlier\"}")),
              QStringLiteral("Scheduled run: Morning · %1")
@@ -247,8 +247,8 @@ void ComposerScheduleTest::captureLightAndDark() {
     if (folder.isEmpty())
         return;
     QDir().mkpath(folder);
-    ket::Style::install(*qApp);
-    ket::Appearance::instance().setZoom(1.0);
+    faifo::Style::install(*qApp);
+    faifo::Appearance::instance().setZoom(1.0);
 
     const auto waitFor = [](const auto& ready) {
         for (int attempt = 0; attempt < 40; ++attempt) {
@@ -258,8 +258,8 @@ void ComposerScheduleTest::captureLightAndDark() {
         }
         return false;
     };
-    const auto shoot = [&](ket::Appearance::Mode mode, const QString& suffix) -> QString {
-        ket::Appearance::instance().setMode(mode);
+    const auto shoot = [&](faifo::Appearance::Mode mode, const QString& suffix) -> QString {
+        faifo::Appearance::instance().setMode(mode);
         ScheduleClient client;
         client.setTransport([](const QString&, const QJsonObject&, ScheduleClient::Reply reply) {
             reply({{QStringLiteral("schedules"), QJsonArray{morning()}}}, {});
@@ -394,9 +394,9 @@ void ComposerScheduleTest::captureLightAndDark() {
         return {};
     };
 
-    const QString light = shoot(ket::Appearance::Mode::Light, QStringLiteral("light"));
+    const QString light = shoot(faifo::Appearance::Mode::Light, QStringLiteral("light"));
     QVERIFY2(light.isEmpty(), qPrintable(light));
-    const QString dark = shoot(ket::Appearance::Mode::Dark, QStringLiteral("dark"));
+    const QString dark = shoot(faifo::Appearance::Mode::Dark, QStringLiteral("dark"));
     QVERIFY2(dark.isEmpty(), qPrintable(dark));
 }
 

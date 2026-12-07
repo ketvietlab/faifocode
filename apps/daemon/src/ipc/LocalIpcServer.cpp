@@ -3,6 +3,7 @@
 
 #include "cloud/CloudControlClient.h"
 #include "protocol/DaemonProtocol.h"
+#include "runner/RunnerService.h"
 #include "runtime/SessionHost.h"
 
 #include "KetPlusProductVersion.h"
@@ -56,6 +57,11 @@ LocalIpcServer::LocalIpcServer(SessionHost* host, const QString& serverName,
     connect(host_, &SessionHost::teamEvent, this, &LocalIpcServer::broadcastTeamEvent);
     connect(host_, &SessionHost::scheduleEvent, this, &LocalIpcServer::broadcastTeamEvent);
     connect(host_, &SessionHost::noticeReady, this, &LocalIpcServer::broadcastNotice);
+    if (cloud_ != nullptr)
+        connect(&cloud_->runners(), &runner::RunnerService::pairingChanged, this,
+                [this](const QJsonObject& payload) {
+                    broadcastNotice(QStringLiteral("runner.pairing.changed"), payload);
+                });
 }
 
 LocalIpcServer::~LocalIpcServer() { close(); }
@@ -67,7 +73,7 @@ bool LocalIpcServer::listen() {
     }
     lock_ = std::make_unique<QLockFile>(lockPathFor(serverName_));
     if (!lock_->tryLock()) {
-        error_ = QStringLiteral("Another KetPlus Daemon owns the local endpoint.");
+        error_ = QStringLiteral("Another FaifoCode Daemon owns the local endpoint.");
         lock_.reset();
         return false;
     }
@@ -297,8 +303,8 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
                  QStringLiteral("storage.size.read"), QStringLiteral("storage.size.apply"),
                  QStringLiteral("storage.retention.read"),
                  QStringLiteral("storage.retention.apply"), QStringLiteral("storage.options.read"),
-                 QStringLiteral("storage.options.apply"),
-                 QStringLiteral("storage.compaction.start"),
+                 QStringLiteral("storage.options.apply"), QStringLiteral("agent.options.read"),
+                 QStringLiteral("agent.options.apply"), QStringLiteral("storage.compaction.start"),
                  QStringLiteral("storage.compaction.read"),
                  QStringLiteral("storage.breakdown.read"), QStringLiteral("storage.export.start"),
                  QStringLiteral("storage.export.read"), QStringLiteral("session.read"),
@@ -335,10 +341,10 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         return;
     }
     if (!it->agentToken.isEmpty()) {
-        if (!AgentBroker::isOperation(type)) {
+        if (!AgentBroker::isOperation(type) && !SessionHost::isManagedTaskCommand(type)) {
             send(socket, protocol::failure(request, QStringLiteral("forbidden"),
                                            QStringLiteral("Agent connections may only call "
-                                                          "agents.* operations.")));
+                                                          "agents.* or managed task operations.")));
             return;
         }
         // Answered at once, except a team's task tool that waits for git (ADR 0114 §1).
@@ -439,8 +445,11 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         });
         return;
     }
-    // Answered later: a background task command, and a team command that waits for git.
-    if (SessionHost::isBackgroundTaskCommand(type) || type.startsWith(QStringLiteral("team."))) {
+    // These requests can answer later, including a leader turn waiting for its checkout.
+    if (SessionHost::isManagedTaskCommand(type) || SessionHost::isBackgroundTaskCommand(type) ||
+        type.startsWith(QStringLiteral("team.")) || type == QStringLiteral("session.worktrees") ||
+        type == QStringLiteral("session.resource.read") ||
+        type == QStringLiteral("session.start_turn")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
         host_->handleCommandDeferred(request, it->clientId,
                                      [server = QPointer<LocalIpcServer>(this), guardedSocket,
@@ -464,7 +473,8 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
                      remoteError.isEmpty()
                          ? protocol::response(request, result)
                          : protocol::failure(request, QStringLiteral("remote_error"), remoteError));
-            });
+            },
+            it->clientId);
         return;
     }
     auto result = host_->handleCommand(request, it->clientId);
@@ -472,11 +482,12 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         !request.value("payload").toObject().value("raw_activity_details").toBool() &&
         (type == "session.transcript_window" || type == "session.attach" ||
          type == "session.events_after" || type == "session.transcript_page")) {
-        QJsonArray projected;
+        const auto events = result.value("events").toArray();
+        const auto projected = host_->activitySummaryEvents(events);
         QSet<QPair<qint64, QString>> grouped;
-        for (const auto& value : result.value("events").toArray()) {
-            const auto event = value.toObject();
-            const auto summary = host_->activitySummaryEvent(event);
+        for (qsizetype index = 0; index < events.size(); ++index) {
+            const auto event = events.at(index).toObject();
+            const auto summary = projected.at(index).toObject();
             if (summary.value("event_type") == "activity.group.summary")
                 grouped.insert({event.value("turn_sequence").toInteger(),
                                 event.value("payload").toObject().value("item_id").toString(
@@ -486,7 +497,6 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
                                         .toObject()
                                         .value("id")
                                         .toString())});
-            projected.append(summary);
         }
         result.insert("events", projected);
         QJsonArray partial;

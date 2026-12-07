@@ -2,8 +2,12 @@
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QBuffer>
+#include <QDir>
+#include <QFileInfo>
 #include <QPointer>
 #include <QThreadPool>
+
+#include <chrono>
 
 namespace ketplus::daemon {
 namespace {
@@ -77,6 +81,48 @@ void SessionHost::mediaReadDeferred(const QJsonObject& request, CommandCallback 
                                ? 160
                                : 1280] { return store.preview(sessionId, reference, side); },
                    std::move(done));
+}
+
+void SessionHost::recordedFileReadDeferred(const QJsonObject& request, CommandCallback done) {
+    Session* session = nullptr;
+    if (const auto failure = checkedSession(request, &session); !failure.isEmpty()) {
+        done(failure);
+        return;
+    }
+    const auto payload = request.value("payload").toObject();
+    const auto path =
+        ReadOnlyWorkspaceFiles::canonicalRecordedFile(payload.value("path").toString());
+    if (path.isEmpty() || !journal_->recordsCompletedFileAccess(session->stored.id,
+                                                                session->stored.generation, path)) {
+        done({{"ok", false},
+              {"error_code", "resource_context_unknown"},
+              {"error_message", "The conversation has no verified access to this file."}});
+        return;
+    }
+    const bool viewer = payload.value("viewer").toBool();
+    const auto viewerDirectory =
+        viewer && attachmentDirectory_.isValid() ? attachmentDirectory_.path() : QString{};
+    if (viewer && viewerDirectory.isEmpty()) {
+        done({{"ok", false}, {"error_code", "unavailable"}});
+        return;
+    }
+    startMediaRead(
+        [path, viewerDirectory] {
+            return ReadOnlyWorkspaceFiles::readRecordedFile(path, viewerDirectory);
+        },
+        [this, done = std::move(done), id = session->stored.id,
+         generation = session->stored.generation](const QJsonObject& result) {
+            if (const auto copy = result.value("viewer_copy").toString(); !copy.isEmpty()) {
+                const auto dir = QFileInfo(copy).absolutePath();
+                QTimer::singleShot(std::chrono::minutes(10), this,
+                                   [dir] { QDir(dir).removeRecursively(); });
+            }
+            const auto current = sessions_.constFind(id);
+            if (current == sessions_.cend() || current->stored.generation != generation)
+                done({{"ok", false}, {"error_code", "session_generation_mismatch"}});
+            else
+                done(result);
+        });
 }
 
 void SessionHost::startMediaRead(std::function<QJsonObject()> work, CommandCallback done) {

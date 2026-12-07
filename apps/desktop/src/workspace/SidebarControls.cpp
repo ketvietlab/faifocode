@@ -1,88 +1,83 @@
 #include "workspace/SidebarControls.h"
-
-#include "KetAppearance.h"
-#include "KetIcons.h"
-#include "KetTokens.h"
-
-#include <QEvent>
-#include <QPainter>
-#include <QPainterPath>
-
+#include "FaifoAppearance.h"
+#include "FaifoIcons.h"
+#include "FaifoTextField.h"
+#include "workspace/SidebarFilterText.h"
+#include <QKeyEvent>
+#include <QLabel>
 namespace ketplus {
-namespace {
-
-qreal zoomed(qreal logical) {
-    return ket::Appearance::scale(logical, ket::Appearance::instance().zoom());
-}
-
-QColor token(QStringView name) {
-    return ket::Tokens::color(name, ket::Appearance::instance().theme());
-}
-
-QFont sized(QFont font, qreal pixels, QFont::Weight weight) {
-    font.setPixelSize(qRound(zoomed(pixels)));
-    font.setWeight(weight);
-    return font;
-}
-
-} // namespace
-
-SidebarSearchButton::SidebarSearchButton(const QString& text, const QString& shortcut,
-                                         QWidget* parent)
-    : QAbstractButton(parent), shortcut_(shortcut) {
-    setText(text);
-    setAccessibleName(text);
-    setCursor(Qt::PointingHandCursor);
-    setFocusPolicy(Qt::TabFocus);
-    setAttribute(Qt::WA_Hover);
+QKeySequence SidebarFilterField::shortcut() { return QKeySequence(QStringLiteral("Ctrl+Alt+K")); }
+SidebarFilterField::SidebarFilterField(QWidget* parent)
+    : QWidget(parent), field_(new faifo::TextField(this)), hint_(new QLabel(field_)) {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    const auto refresh = [this] {
+    setFocusProxy(field_);
+    field_->setObjectName(QStringLiteral("sidebarRepositoryFilter"));
+    field_->setLeadingIcon(faifo::Icons::codeForLucide(u"search"));
+    field_->setClearButtonEnabled(true);
+    field_->setAccessibleName(sidebar_filter::text(sidebar_filter::name));
+    field_->setPlaceholderText(sidebar_filter::text(sidebar_filter::placeholder));
+    field_->setToolTip(sidebar_filter::text(sidebar_filter::help)
+                           .arg(shortcut().toString(QKeySequence::NativeText)));
+    field_->setAccessibleDescription(field_->toolTip());
+    field_->installEventFilter(this);
+    hint_->setText(shortcut().toString(QKeySequence::NativeText));
+    hint_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    hint_->setStyleSheet(QStringLiteral("background: transparent;"));
+    connect(field_, &QLineEdit::textChanged, this, [this](const QString& text) {
+        refresh();
+        emit filterTextChanged(text);
+    });
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, [this] {
         updateGeometry();
-        update();
-    };
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this, refresh);
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this, refresh);
+        refresh();
+    });
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
+            [this] { refresh(); });
+    refresh();
 }
-
-QSize SidebarSearchButton::sizeHint() const { return {qRound(zoomed(120)), qRound(zoomed(28))}; }
-
-bool SidebarSearchButton::event(QEvent* event) {
-    if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverLeave)
-        update();
-    return QAbstractButton::event(event);
+QSize SidebarFilterField::sizeHint() const { return {120, field_->sizeHint().height()}; }
+QSize SidebarFilterField::minimumSizeHint() const { return {0, sizeHint().height()}; }
+void SidebarFilterField::focusFilter() {
+    field_->setFocus(Qt::ShortcutFocusReason);
+    field_->selectAll();
 }
-
-void SidebarSearchButton::paintEvent(QPaintEvent*) {
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const bool focused = hasFocus() && focusPolicy() != Qt::NoFocus;
-    const bool hovered = underMouse();
-    // The mock's field: input fill, its hover fill, and the focus border at 2 px.
-    const qreal border = focused ? 2 : 1;
-    const QRectF frame = QRectF(rect()).adjusted(border / 2, border / 2, -border / 2, -border / 2);
-    painter.setPen(QPen(token(focused ? u"focus-border" : u"input-border"), border));
-    painter.setBrush(token(hovered ? u"input-bg-hover" : u"input-bg"));
-    painter.drawRoundedRect(frame, zoomed(6), zoomed(6));
-
-    const QColor muted = token(u"text-muted");
-    const qreal box = zoomed(12);
-    const QPixmap glyph =
-        ket::Icons::pixmap(ket::Icons::codeForLucide(u"search"), box, devicePixelRatioF(), muted);
-    painter.drawPixmap(QPointF(zoomed(9), (height() - box) / 2), glyph);
-
-    painter.setPen(muted);
-    const QFont shortcutFont = sized(font(), 11, QFont::Medium);
-    const qreal shortcutWidth = QFontMetricsF(shortcutFont).horizontalAdvance(shortcut_);
-    const QRectF shortcutRect(width() - zoomed(9) - shortcutWidth, 0, shortcutWidth, height());
-    painter.setFont(shortcutFont);
-    painter.drawText(shortcutRect, Qt::AlignVCenter | Qt::AlignRight, shortcut_);
-
-    const QFont labelFont = sized(font(), 12, QFont::Medium);
-    painter.setFont(labelFont);
-    const QRectF labelRect(zoomed(29), 0, shortcutRect.left() - zoomed(29) - zoomed(6), height());
-    painter.drawText(
-        labelRect, Qt::AlignVCenter | Qt::AlignLeft,
-        QFontMetricsF(labelFont).elidedText(text(), Qt::ElideRight, labelRect.width()));
+void SidebarFilterField::refresh() {
+    field_->setGeometry(rect());
+    const auto& appearance = faifo::Appearance::instance();
+    const auto recipe = field_->recipe();
+    auto font = field_->font();
+    font.setPixelSize(qRound(appearance.scaled(11)));
+    hint_->setFont(font);
+    auto palette = hint_->palette();
+    palette.setColor(QPalette::WindowText, recipe.placeholder);
+    hint_->setPalette(palette);
+    const int padding = qRound(appearance.scaled(recipe.paddingInline));
+    const int icon = qRound(appearance.scaled(recipe.iconSize + recipe.spacing));
+    hint_->setVisible(field_->text().isEmpty() && !field_->hasFocus());
+    hint_->adjustSize();
+    hint_->move(width() - padding - hint_->width(), (height() - hint_->height()) / 2);
+    field_->setTextMargins(padding - 2 + icon, 0,
+                           padding - 2 + (hint_->isHidden() ? 0 : hint_->width() + padding), 0);
 }
-
+bool SidebarFilterField::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == field_) {
+        if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) {
+            auto* key = static_cast<QKeyEvent*>(event);
+            if (key->key() == Qt::Key_Escape || key->key() == Qt::Key_Return ||
+                key->key() == Qt::Key_Enter) {
+                if (event->type() == QEvent::KeyPress && key->key() == Qt::Key_Escape)
+                    field_->clear();
+                key->accept();
+                return true;
+            }
+        }
+        if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)
+            refresh();
+    }
+    return QWidget::eventFilter(watched, event);
+}
+void SidebarFilterField::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    refresh();
+}
 } // namespace ketplus

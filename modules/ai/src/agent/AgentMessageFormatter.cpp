@@ -270,7 +270,7 @@ QString selectedSkillInstructions(const QVariantList& skills) {
         }
         if (content.size() > maximumSkillCharacters) {
             content = content.left(maximumSkillCharacters).trimmed() +
-                      QStringLiteral("\n\n[Skill truncated by KetPlus]");
+                      QStringLiteral("\n\n[Skill truncated by FaifoCode]");
         }
         if (totalCharacters + content.size() > maximumTotalCharacters) {
             break;
@@ -284,7 +284,7 @@ QString selectedSkillInstructions(const QVariantList& skills) {
         return {};
     }
     return QStringLiteral(
-               "KetPlus selected skills are enabled for this turn. Follow them when relevant; "
+               "FaifoCode selected skills are enabled for this turn. Follow them when relevant; "
                "the user's direct request still has priority.\n\n%1")
         .arg(blocks.join(QStringLiteral("\n\n---\n\n")));
 }
@@ -364,7 +364,7 @@ QString retainedTextSuffix(const QJsonObject& item) {
     return text ? QStringLiteral(" · Text trimmed") : QString{};
 }
 
-// KetPlus browser API (apps/browser MCP facade, ADR 0008). Inline screenshots go to the
+// FaifoCode browser API (apps/browser MCP facade, ADR 0008). Inline screenshots go to the
 // owner-only transcript media cache; rows keep only file URLs and a sanitized payload.
 QVariantMap ketplusBrowserMessage(const QJsonObject& item, const bool completed) {
     const QString tool = item.value(QStringLiteral("tool")).toString();
