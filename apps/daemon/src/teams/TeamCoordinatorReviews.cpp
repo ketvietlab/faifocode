@@ -309,6 +309,7 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
                 {QStringLiteral("reviewer"), reviewerName},
                 {QStringLiteral("place"), task->reviewPlace}});
     const QString body = reviewText(*team, *task, diff);
+    const QString worktree = task->worktree;
     if (commit(
             *team, before, QStringLiteral("daemon"),
             {{.kind = QStringLiteral("review_requested"),
@@ -324,7 +325,10 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
                  .taskId = taskId,
                  .body = body,
                  .expectReply = true,
-                 .id = requestId});
+                 .id = requestId,
+                 // ADR 0140: the review reads the branch in the task's own worktree, which
+                 // stays until the work is merged; no worktree is made for the reviewer.
+                 .pointAt = worktree});
 }
 
 void TeamCoordinator::reviewFinished(const QString& reviewerSession, const QString& messageId,
