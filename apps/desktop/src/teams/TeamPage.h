@@ -63,8 +63,17 @@ class TeamPage final : public QWidget {
 
     // T-6: the page's sections, in their order. Each is built in a box of its own, and a change
     // of the team builds again only the sections whose data changed (TeamPageRefresh.cpp).
-    enum class Section { Heading, Banners, Decisions, Tasks, DoneWorktrees, Members, Updates };
-    static constexpr int kSections = 7;
+    enum class Section {
+        Heading,
+        Banners,
+        Decisions,
+        DecisionTrail,
+        Tasks,
+        DoneWorktrees,
+        Members,
+        Updates
+    };
+    static constexpr int kSections = 8;
     // How many times a section was built; the tests count rebuilds with it.
     [[nodiscard]] int sectionBuildsForTesting(Section section) const {
         return builds_.at(static_cast<int>(section));
@@ -116,6 +125,7 @@ class TeamPage final : public QWidget {
     void buildHeading(const QJsonObject& team);
     void buildBanners(const QJsonObject& team);
     void buildDecisions(const QJsonObject& team);
+    void buildDecisionTrail(const QJsonObject& team);
     void stageDecisionAnswer(const QString& id, const QString& answer, bool debounce = false);
     void flushDecisionAnswers();
     [[nodiscard]] QVariantMap decisionAnswers() const;

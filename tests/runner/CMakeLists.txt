@@ -178,3 +178,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET ketplus_runner_exec_native AND
     add_subdirectory("${PROJECT_SOURCE_DIR}/tests/runner-desktop"
         "${CMAKE_BINARY_DIR}/tests/runner-desktop")
 endif()
+
+# The test Relay as a program, for the loopback test package of packaging/linux/runner. Never
+# installed or packaged.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    qt_add_executable(ketplus_runner_fake_relay_server FakeRelayServer.cpp)
+    ketplus_enable_warnings(ketplus_runner_fake_relay_server)
+    target_link_libraries(ketplus_runner_fake_relay_server PRIVATE
+        Qt6::Network ketplus_runner_fake_relay ketplus_runner_run OpenSSL::Crypto)
+endif()

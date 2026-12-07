@@ -62,6 +62,8 @@ class TeamTaskDialog final : public QWidget {
   private:
     static QWidget* pullRequestLink(const QString& value, QWidget* parent);
     void rebuild();
+    // T-14: the review findings read for the task's current revision and head, or nothing.
+    [[nodiscard]] QJsonValue auditFindings() const;
     // T-6: the team changed. Builds again only when what the dialog shows changed, and reads
     // the history again only when the task did.
     void follow();
@@ -86,6 +88,8 @@ class TeamTaskDialog final : public QWidget {
     // History entries [historyStart_, historyStart_ + history_.size()) of historyTotal_. The
     // history only grows, so a newer page joins the entries read before.
     QJsonArray history_;
+    // Read-only details are fetched separately from compact paired task summaries.
+    QJsonObject auditDetails_;
     qsizetype historyStart_{0};
     qsizetype historyTotal_{0};
     bool historyRead_{false};

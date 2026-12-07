@@ -41,7 +41,7 @@ QString randomSecret() {
     return text(random);
 }
 
-FakeRelay::FakeRelay(std::function<QDateTime()> now)
+FakeRelay::FakeRelay(std::function<QDateTime()> now, const quint16 port)
     : m_now(std::move(now)), m_sockets(std::make_unique<QWebSocketServer>(
                                  QStringLiteral("relay"), QWebSocketServer::NonSecureMode)) {
     m_sockets->setSupportedSubprotocols({QStringLiteral("ketplus.control.v2")});
@@ -49,7 +49,7 @@ FakeRelay::FakeRelay(std::function<QDateTime()> now)
         while (QWebSocket* socket = m_sockets->nextPendingConnection())
             opened(socket);
     });
-    m_server.listen(QHostAddress::LocalHost, 0);
+    m_server.listen(QHostAddress::LocalHost, port);
     QObject::connect(&m_server, &QTcpServer::newConnection, &m_server, [this] {
         while (QTcpSocket* socket = m_server.nextPendingConnection()) {
             QObject::connect(socket, &QTcpSocket::readyRead, socket,

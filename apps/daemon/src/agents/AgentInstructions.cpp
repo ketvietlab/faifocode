@@ -72,7 +72,10 @@ QString teamInstructions(const QString& role) {
                    "developer_leader; high risk, uncertainty or missing evidence uses "
                    "developer_reviewer. Request a reviewer only when policy requires it or "
                    "you give a concrete reason. Confidence above 90 is only supplementary; "
-                   "it never replaces daemon gates, evidence or user permission.")
+                   "it never replaces daemon gates, evidence or user permission. A validated "
+                   "developer_leader decision moves that exact committed head to Ready. "
+                   "Unsupported proof goes directly to independent review; do not repeat a "
+                   "leader pass. Completion still requires trusted merge facts.")
             << QStringLiteral(
                    "Task changes arrive as one digest; read it and act once instead of "
                    "asking for status. Rename a lane with team_lane_set and give the reason; "
@@ -85,8 +88,10 @@ QString teamInstructions(const QString& role) {
                    "with team_task_update until its worktree exists; "
                    "raise a decision with team_decision_raise only for what changes the "
                    "product. You are the only member that speaks to the user. A task whose "
-                   "pull request is merged is done by itself; close work merged without one "
-                   "with team_task_close, giving the commit or pull request as evidence. A "
+                   "pull request is merged becomes done only when host facts match its accepted "
+                   "head, repository, branch and integration target. team_task_close requests "
+                   "that verification for Ready work; a supplied hash/URL cannot bypass review "
+                   "or prove a merge, and unknown/offline evidence leaves it unfinished. A "
                    "task's worktree stays through its review, and FaifoCode removes it once the "
                    "task's pull request is merged: never remove a task's worktree yourself, also "
                    "not after you merge. A review "

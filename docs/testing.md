@@ -31,6 +31,13 @@ issue no receipt or low-risk route. A shared host header/build-wiring change als
 requires the full build and full Pro suite below; focused fixtures alone are not
 the complete matrix.
 
+Ready/completion consumption (ADR 0134) also runs the team task, merge and done
+suites. Cover actual host origin pinning, same-head/branch PRs in another
+repository, changed origins, fresh versus stale acceptance, generic state/hash
+assertions, legacy documents, intentional local-user override, and normal
+independent-review/finding-resolution acceptance. Preserve the pre-fix failures;
+a fake-host policy pass alone does not validate the runtime origin adapter.
+
 Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `ketplus_tests_offscreen()`
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A
@@ -1662,6 +1669,12 @@ flag) is retired. Its guarantees are covered by:
   dialog, button or assurance line in the task bar, and a legacy record reads as an ended task.
 - `tests/daemon/background-task-contract.test.mjs` and its fixture carry the new contract.
 
+`ketplus_linux_probe_wait_tests` covers the containment probe's bounded wait for an
+emptied boundary without a cgroup: `populated 1` then `0` succeeds; still populated
+at the one-second deadline fails within the deadline plus a stated slack; an
+unreadable or unclear `cgroup.events` fails at once; a launcher that was not placed,
+exited nonzero or was killed fails without waiting.
+
 #### Background job runtime verification record
 
 On 2026-11-16, the T-2 runtime checkpoint passed the following checks without
@@ -2530,6 +2543,49 @@ turn, per developer turn, shares) before totals, and state the number of turns
 behind each figure. Usage counters in the journal are cumulative per provider
 process; the script takes the difference per turn and treats a falling counter
 as a restart.
+
+## Pro tests on Windows
+
+`cmake --preset dev` builds the Pro tests under `tests/` on Windows (MSVC). Run the GUI ones with
+`QT_QPA_PLATFORM=offscreen`; `ctest` sets it. A test executable run by hand also lacks the
+environment `ctest` sets (`KETPLUS_BROWSER_TOOLS_CONFIG` and the like), so judge a result by
+`ctest -R <name> --output-on-failure`.
+
+Fixtures follow the daemon rules above: Python provider scripts go through `fixtureName()` and
+`finalizeScriptFixture()` (`tests/daemon/ScriptFixture.h`), and a fake executable is named `*.exe`.
+A Python fixture's log lines end in `\r\n`. `QSettings()` needs an organization name on Windows, so
+tests that read settings back call `isolateTestSettings()` (`tests/daemon/TestSettings.h`) or set one.
+`ketplus_agent_tests` needs more than 10 minutes on Windows (about 3 minutes elsewhere).
+
+Last full Windows run (`ctest --test-dir build/dev -j2 --timeout 1200`, 262 tests): 257 pass
+(before the Pro test fixes about 30 of 190 enabled tests failed). Not passing: `ketplus_team_storage_tests`
+and `ketplus_daemon_worktree_context_tests` time out at 1200 s, `ketplus_team_agent_tools_tests`
+hangs (all daemon tests, see the daemon section), `ketplus_ssh_install_transaction_tests` is skipped
+and `ketplus_claude_sidecar_posix_tests` is disabled.
+
+Fixed for Windows: a path containment check compared a canonical path with `QDir::separator()`
+(a backslash) instead of `/`; `~CodexAppServer` called pending replies back into an
+`AgentSessionManager` that was already destroyed (covered by
+`WorkingLineTest::serverOutlivingTheManagerDropsPendingReplies`); an image name with a drive path
+(`C:/dir/a.png`) was read by `QUrl` as scheme `c`, so it is now turned into a file URL first.
+
+Skipped on Windows (the `QSKIP` or comment in the test gives the reason; the assertion-level
+ones are not visible in the test output): computer use (macOS app bundle only), symbolic-link
+fixtures (`QFile::link` makes a `.lnk`; also the escape.txt checks of
+`AgentWorkspaceInteractionTest`), the nvm install layout, file-mode assertions, the Unix-shell CLI
+fixtures of the Atlas tests, `AgentWorkspaceMissingWorktreeTest::missingWorktreeKeepsHistoryAndCanStop`
+(a running provider's working directory cannot be removed), `AgentWorkspaceViewTest::
+streamingResponseStaysAnchoredAboveRunStatus` and `inlineImageIsResolvedAndPainted` (offscreen:
+`messageImageAt()` is empty and the inline image paints nothing, cause not found, follow-up task),
+the `"/C:/…"` file-link expectation in `linksFileReferencesInInlineCode`, the accessible-name
+check of `SettingsStoragePageTest`, and layout checks that depend on text metrics
+(`SettingsStoragePageTest` narrow width, `SidebarTeamsTest` list width at 180 px,
+`TeamPageTest::longContentStaysInsideThePage`, two `TeamDialogsTest` tests,
+`RemoteControlViewTest` intro and sign-in font checks, `MachineEndToEndTest` picker label). These
+layout checks need a look on a real Windows desktop. Not diagnosed:
+`DesktopSessionDiscoveryTest::discoversAnotherClientThroughRealDaemon` (the unread marker is not
+set reliably after a quick select and select back). `ketplus_team_translation_catalog_tests` is
+registered wherever a Python 3 interpreter is found.
 
 ## English chrome and multilingual team content (T30)
 

@@ -21,8 +21,9 @@ namespace {
 
 // Without a '_': focusPlace() takes a name with one for a row that scopes the focus.
 constexpr std::array<const char*, TeamPage::kSections> kBoxNames{
-    "teamSectionHeading",       "teamSectionBanners", "teamSectionDecisions", "teamSectionTasks",
-    "teamSectionDoneWorktrees", "teamSectionMembers", "teamSectionUpdates"};
+    "teamSectionHeading",       "teamSectionBanners", "teamSectionDecisions",
+    "teamSectionDecisionTrail", "teamSectionTasks",   "teamSectionDoneWorktrees",
+    "teamSectionMembers",       "teamSectionUpdates"};
 
 // The fields `keys` of each object in `rows`.
 QJsonArray pick(const QJsonArray& rows, const std::initializer_list<QLatin1StringView> keys) {
@@ -102,6 +103,13 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
                 open.append(value);
         return QJsonObject{{L("decisions"), open}, {L("members"), names(team)}};
     }
+    case Section::DecisionTrail:
+        // T-14: the routing advisory and each task's decision and review details.
+        return QJsonObject{
+            {L("last_routing_decision"), team.value(L("last_routing_decision"))},
+            {L("tasks"), tasks(team, {L("id"), L("routing_decision"), L("review_findings"),
+                                      L("review_block"), L("round")})},
+            {L("members"), team.value(L("members"))}};
     case Section::Tasks:
         return QJsonObject{
             {L("tasks"),
@@ -141,6 +149,9 @@ void TeamPage::buildSection(const Section section, const QJsonObject& team, cons
         break;
     case Section::Decisions:
         buildDecisions(team);
+        break;
+    case Section::DecisionTrail:
+        buildDecisionTrail(team);
         break;
     case Section::Tasks:
         tasks_ = nullptr;
