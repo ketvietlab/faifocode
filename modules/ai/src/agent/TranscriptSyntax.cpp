@@ -1,54 +1,60 @@
 #include "agent/TranscriptSyntax.h"
-#include "KetSyntax.h"
+#include "ui/theme/SchemeDocumentSyntax.h"
+
+#include <QSyntaxHighlighter>
 #include <QTextBlock>
+#include <QTextCursor>
 #include <QTextDocument>
-
 namespace ketplus {
-namespace {
-class TranscriptSyntax final : public QSyntaxHighlighter {
-  public:
-    TranscriptSyntax(QTextDocument* document, ket::Theme theme)
-        : QSyntaxHighlighter(document), theme_(theme), recipe_(ket::syntaxRecipe(theme)) {
-        setObjectName(QStringLiteral("ketTranscriptSyntax"));
+void applyTranscriptSyntax(QTextDocument* document, faifo::Theme theme,
+                           const ColorScheme* resolved) {
+    if (resolved) {
+        applySchemeDocumentSyntax(document, *resolved);
+        return;
     }
-    void setTheme(ket::Theme theme) {
-        if (theme == theme_)
-            return;
-        theme_ = theme;
-        recipe_ = ket::syntaxRecipe(theme);
-        rehighlight();
-    }
+    static const auto light = resolveColorScheme(builtinColorScheme(SchemeKind::Light));
+    static const auto dark = resolveColorScheme(builtinColorScheme(SchemeKind::Dark));
+    applySchemeDocumentSyntax(document, theme == faifo::Theme::Dark ? dark : light);
+}
 
-  protected:
-    void highlightBlock(const QString& text) override {
-        const auto format = currentBlock().blockFormat();
-        if (!format.hasProperty(QTextFormat::BlockCodeLanguage)) {
-            setCurrentBlockState(0);
-            return;
+void applyShellCommandSyntax(QTextDocument* document, const QString& command,
+                             const faifo::Theme theme, const ColorScheme* resolved) {
+    if (document == nullptr)
+        return;
+    // The highlighter first: the block formats below then restyle the lines they touch.
+    applyTranscriptSyntax(document, theme, resolved);
+    const qsizetype start = command.isEmpty() ? -1 : document->toPlainText().indexOf(command);
+    const qsizetype end = start < 0 ? -1 : start + command.size();
+    const QString shell = QStringLiteral("shell");
+    QTextCursor edit(document);
+    bool editing = false;
+    QList<QTextBlock> changed;
+    for (auto block = document->begin(); block.isValid(); block = block.next()) {
+        const bool inCommand =
+            start >= 0 && block.position() < end && block.position() + block.length() > start;
+        auto format = block.blockFormat();
+        const bool marked = format.property(QTextFormat::BlockCodeLanguage).toString() == shell;
+        if (inCommand == marked)
+            continue;
+        if (!editing) {
+            edit.beginEditBlock();
+            editing = true;
         }
-        const auto previous = currentBlock().previous().blockFormat();
-        int state = previous.property(QTextFormat::BlockCodeLanguage) ==
-                            format.property(QTextFormat::BlockCodeLanguage)
-                        ? qMax(0, previousBlockState())
-                        : 0;
-        const auto spans = ket::highlightLine(
-            text, format.property(QTextFormat::BlockCodeLanguage).toString(), state);
-        for (const auto& span : spans)
-            setFormat(int(span.start), int(span.length), ket::syntaxColor(recipe_, span.role));
-        setCurrentBlockState(state);
+        if (inCommand)
+            format.setProperty(QTextFormat::BlockCodeLanguage, shell);
+        else
+            format.clearProperty(QTextFormat::BlockCodeLanguage);
+        QTextCursor(block).setBlockFormat(format);
+        changed.append(block);
     }
-
-  private:
-    ket::Theme theme_;
-    ket::SyntaxRecipe recipe_;
-};
-} // namespace
-void applyTranscriptSyntax(QTextDocument* document, ket::Theme theme) {
-    auto* existing = document->findChild<QSyntaxHighlighter*>(QStringLiteral("ketTranscriptSyntax"),
-                                                              Qt::FindDirectChildrenOnly);
-    if (existing)
-        static_cast<TranscriptSyntax*>(existing)->setTheme(theme);
-    else
-        (new TranscriptSyntax(document, theme))->rehighlight();
+    if (editing)
+        edit.endEditBlock();
+    // The highlighter does not always follow a change to block formats alone, so the lines whose
+    // language changed are highlighted again here.
+    if (auto* highlighter = document->findChild<QSyntaxHighlighter*>(
+            QStringLiteral("ketSchemeDocumentSyntax"), Qt::FindDirectChildrenOnly)) {
+        for (const QTextBlock& block : changed)
+            highlighter->rehighlightBlock(block);
+    }
 }
 } // namespace ketplus

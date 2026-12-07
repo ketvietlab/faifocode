@@ -103,7 +103,7 @@ ExplorerPanel* MainWindow::ensureExplorer() {
             [this](const QString& from, const QString& to) {
                 for (EditorWidget* editor : tab_paths::retarget(tabs_, from, to)) {
                     editor->configureLexerForPath(editor->document().filePath());
-                    editor->applyTheme(theme_.palette());
+                    editor->applyColorScheme(theme_.colorScheme());
                     updateTabTitle(editor);
                 }
             });
@@ -149,7 +149,7 @@ void MainWindow::setExplorerVisible(const bool visible) {
         workspaceSplit_->show();
         mainSplit_->show();
         QList<int> sizes(workspaceSplit_->count(), 0);
-        constexpr int navigationWidth = 224;
+        const int navigationWidth = navigationWidth_.shown();
         sizes[workspaceSplit_->indexOf(explorer)] = navigationWidth;
         sizes[workspaceSplit_->indexOf(editorSplit_)] =
             qMax(420, workspaceSplit_->width() - navigationWidth);
@@ -184,7 +184,9 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(editorSplit_), 1);
     connect(gitChanges_, &GitChangesPanel::diffRequested, this,
             [this](const QString& path, const GitDiffMode mode) { requestFileDiff(path, mode); });
-    connect(gitChanges_, &GitChangesPanel::fileOpenRequested, this, &MainWindow::openFile);
+    // Open file goes to the conversation's Editor view.
+    connect(gitChanges_, &GitChangesPanel::fileOpenRequested, this,
+            &MainWindow::openFileInEditorView);
     connect(gitChanges_, &GitChangesPanel::refreshRequested, git_, &GitService::refresh);
     connect(gitChanges_, &GitChangesPanel::stageRequested, git_, &GitService::stageFile);
     connect(gitChanges_, &GitChangesPanel::unstageRequested, git_, &GitService::unstageFile);
@@ -193,8 +195,12 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
             &GitChangesPanel::setMutationRunning);
     connect(git_, &GitService::mutationFinished, gitChanges_, &GitChangesPanel::mutationFinished);
     gitChanges_->setMutationRunning(git_->mutationRunning());
-    connect(gitChanges_, &GitChangesPanel::hideRequested, this,
-            [this] { setSourceControlVisible(false); });
+    connect(gitChanges_, &GitChangesPanel::hideRequested, this, [this] {
+        if (conversationView() == conversation_view::View::Git)
+            showConversationView(conversation_view::View::Chat);
+        else
+            setSourceControlVisible(false);
+    });
     gitChanges_->setSnapshot(gitSnapshot_);
     return gitChanges_;
 }
@@ -220,7 +226,7 @@ void MainWindow::setSourceControlVisible(const bool visible) {
         workspaceSplit_->show();
         mainSplit_->show();
         QList<int> sizes(workspaceSplit_->count(), 0);
-        constexpr int navigationWidth = 246;
+        const int navigationWidth = navigationWidth_.shown();
         sizes[workspaceSplit_->indexOf(changes)] = navigationWidth;
         sizes[workspaceSplit_->indexOf(editorSplit_)] =
             qMax(420, workspaceSplit_->width() - navigationWidth);
@@ -305,6 +311,7 @@ void MainWindow::showDiff(const QString& filePath, const GitDiffMode mode, const
         if (existing != nullptr && normalizedPath(existing->filePath()) == absolutePath &&
             existing->mode() == mode) {
             existing->setDiff(absolutePath, mode, diff, theme_.palette());
+            existing->applyColorScheme(theme_.colorScheme());
             tabs_->setCurrentIndex(index);
             statusBar()->showMessage(QStringLiteral("Updated Git diff"), 2000);
             return;
@@ -314,6 +321,7 @@ void MainWindow::showDiff(const QString& filePath, const GitDiffMode mode, const
     auto* diffView = new GitDiffView(this);
     diffView->applyEditorSettings(appearanceSettings_.editor);
     diffView->setDiff(absolutePath, mode, diff, theme_.palette());
+    diffView->applyColorScheme(theme_.colorScheme());
     connect(diffView, &GitDiffView::openFileRequested, this, &MainWindow::openFile);
     connect(diffView, &GitDiffView::refreshRequested, this,
             [this](const QString& path, const GitDiffMode requestedMode) {
@@ -358,7 +366,6 @@ void MainWindow::updateGitSnapshot(const GitSnapshot& snapshot) {
     if (repositoryDisplayRoot_.isEmpty())
         repositoryDisplayRoot_ = workspaceRoot_;
     scheduleSidebarRefresh();
-    activityBar_->setSourceControlCount(snapshot.files.size());
     atlasIndex_->scheduleRefresh();
     if (gitChanges_ != nullptr) {
         gitChanges_->setSnapshot(snapshot);
@@ -466,7 +473,6 @@ void MainWindow::updateGitActions() {
     const bool repositoryOpen = gitSnapshot_.isRepository();
     gitMenu_->setEnabled(repositoryOpen);
     sourceControlAction_->setEnabled(repositoryOpen);
-    activityBar_->setSourceControlAvailable(repositoryOpen);
     viewDiffAction_->setEnabled(repositoryOpen && !currentWorkspaceRelativeFile().isEmpty());
     worktreeMenu_->setEnabled(repositoryOpen);
 }

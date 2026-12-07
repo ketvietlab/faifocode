@@ -1,4 +1,4 @@
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "agent/CodexAppServer.h"
 #include "app/AgentConversationWidth.h"
 #include "app/AgentWorktreeCreator.h"
@@ -113,6 +113,7 @@ void MainWindow::ensureAgentWorkspace() {
 
     agentWorkspace_ = new AgentWorkspaceView(workspaceSplit_);
     connectAtlasResults(agentWorkspace_);
+    connectConversationViews();
     auto* atlasViewers = ManagedAtlasViewers::instance();
     agentWorkspace_->setAtlasRunningCount(atlasViewers->runningCount());
     connect(atlasViewers, &ManagedAtlasViewers::changed, agentWorkspace_, [this, atlasViewers] {
@@ -127,7 +128,6 @@ void MainWindow::ensureAgentWorkspace() {
             &AgentWorkspaceView::setConversationWidth);
     connect(agentWorkspace_, &AgentWorkspaceView::repositoryPickerRequested, this,
             &MainWindow::chooseFolder);
-    connect(agentWorkspace_, &AgentWorkspaceView::teamRequested, this, &MainWindow::openTeam);
     connect(agentWorkspace_, &AgentWorkspaceView::teamTaskRequested, this,
             &MainWindow::openTeamTask);
     auto updateRepositoryName = [this, lastPath = QString()]() mutable {
@@ -160,13 +160,11 @@ void MainWindow::ensureAgentWorkspace() {
                const QString& executionPath, qint64 revision) {
             if (agentWorkspace_->activePath() == path &&
                 agentManager_->activeConversationId(path) == conversation) {
-                const auto previousRepository =
-                    sidebarRepositoryForPath(agentWorkspace_->executionPath());
                 agentWorkspace_->setExecutionBranch(branch, executionPath, revision);
-                const auto repository = sidebarRepositoryForPath(executionPath);
-                agentWorkspace_->setRepositoryName(QFileInfo(repository).fileName());
-                if (repository != previousRepository)
-                    promotedSidebarRepository_ = repository;
+                // T-92: the execution context only; the conversation's sidebar group stays
+                // the repository it was created in.
+                agentWorkspace_->setRepositoryName(
+                    QFileInfo(sidebarRepositoryForPath(executionPath)).fileName());
                 if (normalizedPath(executionPath) !=
                     normalizedPath(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_))
                     setFileContextWorktree(executionPath);
@@ -181,9 +179,15 @@ void MainWindow::ensureAgentWorkspace() {
         });
     connect(agentWorkspace_, &AgentWorkspaceView::compactWindowRequested, this,
             [this] { setCompactConversationWindow(!compactConversationWindow_); });
+    connect(agentWorkspace_, &AgentWorkspaceView::titleBandRequested, this,
+            &MainWindow::titleBandRequested);
     connect(agentWorkspace_, &AgentWorkspaceView::executionWorktreeRequested, this, [this] {
         const auto path = agentWorkspace_->activePath();
         const auto conversation = agentManager_->activeConversationId(path);
+        const auto role =
+            agentWorkspace_->teamRoles().value(conversationSessionId(path, conversation)).toMap();
+        if (!role.value(QStringLiteral("integration_branch")).toString().isEmpty())
+            return;
         QStringList roots = RepositoryRouter::cachedRecentRepositories();
         const auto currentRepository = sidebarRepositoryForPath(agentWorkspace_->executionPath());
         if (!roots.contains(currentRepository))
@@ -204,7 +208,6 @@ void MainWindow::ensureAgentWorkspace() {
                     agentManager_->activeConversationId(path) != conversation)
                     return;
                 setFileContextWorktree(selectedPath);
-                promotedSidebarRepository_ = sidebarRepositoryForPath(selectedPath);
                 scheduleSidebarRefresh(true);
             },
             agentWorkspace_->executionPath(), roots, currentRepository,
@@ -226,7 +229,8 @@ void MainWindow::ensureAgentWorkspace() {
         return agentManager_->transcriptPayload(agentWorkspace_->activePath(), scope, key, kind);
     });
     workspaceSplit_->insertWidget(0, agentWorkspace_);
-    agentWorkspace_->applyTheme(theme_.palette(), appearanceSettings_.interfaceZoomPercent);
+    agentWorkspace_->applyColorScheme(theme_.colorScheme(),
+                                      appearanceSettings_.interfaceZoomPercent);
     agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
     // ADR 0027: `#` completion lists every numbered conversation on this computer.
     agentWorkspace_->setConversationDirectory(
@@ -265,8 +269,11 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(agentManager_, &AgentSessionManager::backgroundTasksChanged, this,
             [this](const QString& path, const QVariantList& tasks) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                    agentWorkspace_->setBackgroundTaskState(
+                        agentManager_->backgroundTaskState(path));
                     agentWorkspace_->setBackgroundTasks(tasks);
+                }
             });
     connect(agentManager_, &AgentSessionManager::backgroundTaskResult, this,
             [this](const QString& path, const QString& taskId, const QString& action,
@@ -289,29 +296,18 @@ void MainWindow::ensureAgentWorkspace() {
                 if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
                     agentWorkspace_->acceptHeldMessageState(messageId, result);
             });
-    connect(agentWorkspace_, &AgentWorkspaceView::reviewerRequested, this,
-            [this] { agentManager_->readReviewer(agentWorkspace_->activePath()); });
-    connect(agentWorkspace_, &AgentWorkspaceView::reviewerChangeRequested, this,
-            [this](const QString& number, const QString& newProvider) {
-                agentManager_->setReviewer(agentWorkspace_->activePath(), number, newProvider);
-            });
-    connect(agentManager_, &AgentSessionManager::reviewerResult, this,
-            [this](const QString& path, const QString&, const QVariantMap& result) {
-                if (normalizedPath(path) != normalizedPath(agentWorkspace_->activePath()))
-                    return;
-                agentWorkspace_->acceptReviewerState(result);
-                if (const QString error = result.value("error").toString();
-                    !error.isEmpty() && result.value("change").toBool())
-                    statusBar()->showMessage(tr("Unable to change the reviewer: %1").arg(error),
-                                             7000);
-            });
     connect(agentWorkspace_, &AgentWorkspaceView::backgroundTaskStopRequested, this,
             [this](const QString& taskId) {
                 agentManager_->stopBackgroundTask(agentWorkspace_->activePath(), taskId);
             });
     connect(agentWorkspace_, &AgentWorkspaceView::backgroundTaskOutputRequested, this,
-            [this](const QString& taskId) {
-                agentManager_->readBackgroundTaskOutput(agentWorkspace_->activePath(), taskId);
+            [this](const QString& taskId, const QString& cursor, quint64 request) {
+                agentManager_->readBackgroundTaskOutput(agentWorkspace_->activePath(), taskId,
+                                                        cursor, request);
+            });
+    connect(agentWorkspace_, &AgentWorkspaceView::backgroundTasksRequested, this,
+            [this](bool more) {
+                agentManager_->loadBackgroundTasks(agentWorkspace_->activePath(), more);
             });
     connect(
         agentWorkspace_, &AgentWorkspaceView::worktreeActivated, this, [this](const QString& path) {
@@ -331,17 +327,9 @@ void MainWindow::ensureAgentWorkspace() {
             }
         });
     connect(agentWorkspace_, &AgentWorkspaceView::fileOpenRequested, this,
-            &MainWindow::openTranscriptLink);
+            [this](const QString& link) { openTranscriptLink(link, false); });
     connect(agentWorkspace_, &AgentWorkspaceView::fileDiffRequested, this,
-            [this](const QString& relativePath) {
-                const QString path = agentWorkspace_->absoluteFilePath(relativePath);
-                if (!QFileInfo(path).isFile()) {
-                    statusBar()->showMessage(QStringLiteral("File not found: %1").arg(relativePath),
-                                             3000);
-                    return;
-                }
-                openTranscriptFile(path, true);
-            });
+            [this](const QString& link) { openTranscriptLink(link, true); });
     connect(agentWorkspace_, &AgentWorkspaceView::modelsRequested, agentManager_,
             [this] { agentManager_->loadModels(); });
     connect(agentManager_, &AgentSessionManager::modelsLoaded, agentWorkspace_,
@@ -386,8 +374,6 @@ void MainWindow::ensureAgentWorkspace() {
         openAgentTerminalTab();
     });
     connectAgentWorkReport();
-    connect(agentWorkspace_, &AgentWorkspaceView::tagFilterRequested, activityBar_,
-            &ActivityBar::setTagFilter);
     connect(agentWorkspace_, &AgentWorkspaceView::settingsRequested, this,
             &MainWindow::showSettingsSection);
     connect(agentWorkspace_, &AgentWorkspaceView::productNavigationRequested, this,
@@ -455,8 +441,7 @@ void MainWindow::ensureAgentWorkspace() {
                     auto* notice = new QMessageBox(
                         QMessageBox::Warning, tr("Unable to delete worktree"),
                         tr("The conversation was deleted, but a linked worktree could not be "
-                           "removed:\n%1\n\nEnable force delete if Git refused a dirty, untracked, "
-                           "or locked worktree.")
+                           "removed:\n%1")
                             .arg(error),
                         QMessageBox::Ok, this);
                     notice->setObjectName(QStringLiteral("worktreeDeletionError"));
@@ -493,16 +478,6 @@ void MainWindow::ensureAgentWorkspace() {
                 QTimer::singleShot(0, this, [this, conversationId] {
                     renameAgentConversation(agentWorkspace_->activePath(), conversationId);
                 });
-            });
-    agentWorkspace_->setTagCatalog(agentManager_->tagCatalog());
-    connect(agentManager_, &AgentSessionManager::tagCatalogChanged, agentWorkspace_,
-            &AgentWorkspaceView::setTagCatalog);
-    connect(agentWorkspace_, &AgentWorkspaceView::tagCatalogSaveRequested, agentManager_,
-            &AgentSessionManager::saveTagCatalog);
-    connect(agentWorkspace_, &AgentWorkspaceView::conversationTagRequested, this,
-            [this](const QString& conversationId, const QString& label, const bool tagged) {
-                agentManager_->setConversationTag(agentWorkspace_->activePath(), conversationId,
-                                                  label, tagged);
             });
     connect(agentWorkspace_, &AgentWorkspaceView::conversationArchiveRequested, this,
             [this](const QString& conversationId) {
@@ -682,7 +657,7 @@ void MainWindow::createAgentWorktree() {
         return;
     const QString repositoryPath = workspaceRoot_;
     auto* form = new AgentWorktreeDialog(repositoryPath);
-    connect(form->present(this), &ket::Dialog::accepted, this, [this, form, repositoryPath] {
+    connect(form->present(this), &faifo::Dialog::accepted, this, [this, form, repositoryPath] {
         // The folder can change while the card is open.
         if (workspaceRoot_ != repositoryPath)
             return;
@@ -693,13 +668,13 @@ void MainWindow::createAgentWorktree() {
 }
 
 QString MainWindow::primaryWorktreePath() const {
-    QString primary = workspaceRoot_;
     for (const GitWorktree& worktree : worktrees_) {
         if (!worktree.bare) {
             return worktree.path;
         }
     }
-    return primary;
+    // A linked checkout can be active while Git discovers its worktree list.
+    return repositoryDisplayRoot_.isEmpty() ? workspaceRoot_ : repositoryDisplayRoot_;
 }
 
 void MainWindow::startNewAgentConversation() {
@@ -730,11 +705,11 @@ void MainWindow::startNewAgentConversation() {
     auto* form =
         new AgentWorktreeDialog(anchorPath, nullptr, AgentWorktreeDialog::Purpose::Conversation,
                                 primaryWorktreePath(), choices);
-    // Worktrees made outside KetPlus (another agent, a terminal) change nothing the
+    // Worktrees made outside FaifoCode (another agent, a terminal) change nothing the
     // repository watcher sees, so the cached list can miss them: list them again and
     // update the form in place rather than delay it.
     connect(git_, &GitService::worktreesChanged, form, &AgentWorktreeDialog::setWorktrees);
-    connect(form->present(this), &ket::Dialog::accepted, this, [this, form, repositoryPath] {
+    connect(form->present(this), &faifo::Dialog::accepted, this, [this, form, repositoryPath] {
         // The worktree list belongs to the repository the card opened on.
         if (workspaceRoot_ != repositoryPath)
             return;
@@ -756,6 +731,14 @@ void MainWindow::startNewAgentConversation() {
 }
 
 void MainWindow::setAgentWorkspaceVisible(const bool visible) {
+    // ADR 0119: under a remote machine every way in shows that machine's workspace, and every
+    // other workspace hides it through here.
+    if (visible && selectedMachineId_ != QStringLiteral("local")) {
+        setMachineWorkspaceVisible(true);
+        return;
+    }
+    if (!visible)
+        setMachineWorkspaceVisible(false);
     if (!visible && compactConversationWindow_)
         setCompactConversationWindow(false);
     // Sidebar navigation selects its target after showing the workspace. When
@@ -781,7 +764,9 @@ void MainWindow::setAgentWorkspaceVisible(const bool visible) {
         agentWorkspaceMode_ = false;
         const QSignalBlocker blocker(agentWorkspaceAction_);
         agentWorkspaceAction_->setChecked(false);
+        applyConversationView();
         updateAgentDetailTabs();
+        applySidebarVisibility();
         return;
     }
 
@@ -829,6 +814,8 @@ void MainWindow::setAgentWorkspaceVisible(const bool visible) {
         workspaceSplit_->setSizes(sizes);
         agentWorkspace_->focusPrompt();
     }
+    // The conversation's own view: Editor and Git put panes beside it again.
+    applyConversationView();
 }
 
 void MainWindow::syncAgentWorkspaceContext(const bool loadTranscript) {
@@ -843,8 +830,8 @@ void MainWindow::syncAgentWorkspaceContext(const bool loadTranscript) {
 void MainWindow::clearPendingWorktreeDeletion() {
     pendingDeleteConversationPath_.clear();
     pendingDeleteWorktreePaths_.clear();
+    pendingDeleteWorktreeIdentities_.clear();
     pendingDeleteWorktreeRepository_.clear();
-    pendingDeleteWorktreeForce_ = false;
     pendingDeleteWorktreeSkipped_.clear();
 }
 
@@ -869,7 +856,8 @@ void MainWindow::removeNextPendingLinkedWorktree() {
         if (normalizedPath(worktree) == normalizedPath(workspaceRoot_) &&
             normalizedPath(primary) != normalizedPath(worktree))
             switchToWorktree(primary);
-        agentWorktreeCreator_->remove(repository, worktree, pendingDeleteWorktreeForce_);
+        agentWorktreeCreator_->remove(repository, worktree,
+                                      pendingDeleteWorktreeIdentities_.value(worktree));
         return;
     }
     if (!pendingDeleteWorktreeSkipped_.isEmpty()) {

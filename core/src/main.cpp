@@ -1,6 +1,6 @@
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
-#include "ui/KetFonts.h"
+#include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include <QSettings>
 #include <QTemporaryDir>
@@ -24,11 +24,13 @@ int main(int argc, char* argv[]) {
     startupTimer.start();
 
     QApplication app(argc, argv);
-    // The name keeps the settings location of KetPlus CM installs; users see KétPlus.
+    // The name keeps the settings location of KetPlus CM installs; users see FaifoCode.
     QCoreApplication::setApplicationName(QStringLiteral("KetPlus CM"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("KétPlus"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode"));
     QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
+    // Matches core/assets/linux/ketplus.desktop, so Wayland compositors use its name and icon.
+    QGuiApplication::setDesktopFileName(QStringLiteral("ketplus"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-app-icon.png")));
 
     // Capture/benchmark runs use a clean temporary preference store and cannot
@@ -44,20 +46,28 @@ int main(int argc, char* argv[]) {
         ketplus::prepareReviewCapture();
     }
 
-    ketplus::registerKetFonts();
+    ketplus::registerBundledFonts();
     ketplus::ThemeManager theme(app);
     ketplus::MainWindow window(theme);
     window.show();
 
     const auto arguments = QCoreApplication::arguments();
+    bool opened = false;
     for (qsizetype index = 1; index < arguments.size(); ++index) {
         const QFileInfo file(arguments.at(index));
         if (file.isFile()) {
             window.openFile(file.absoluteFilePath());
+            opened = true;
         } else if (file.isDir()) {
             window.openFolder(file.absoluteFilePath());
+            opened = true;
         }
     }
+    // Started without a file or folder: continue where the last window closed. Files named
+    // on the command line replace that session, but its unsaved changes still come back
+    // rather than being lost when this window closes.
+    if (!captureSettings)
+        window.restoreSession(opened);
 
     // Review evidence without a screen: with QT_QPA_PLATFORM=offscreen, KETPLUS_CAPTURE=<file>
     // saves the window once it has laid out, then quits (docs/design-system.md).

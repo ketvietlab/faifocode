@@ -1,5 +1,5 @@
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
 #include "agent/CodexAppServer.h"
 #include "app/AtlasBuilderTab.h"
 #include "app/AtlasConversationPanel.h"
@@ -74,8 +74,8 @@ QString normalizedSpotlightPath(const QString& path) {
 class AtlasTabWidget final : public QTabWidget {
   public:
     explicit AtlasTabWidget(QWidget* parent = nullptr) : QTabWidget(parent) {
-        addButton_ = new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"plus")),
-                                         tr("New Atlas tab"), this);
+        addButton_ = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"plus")),
+                                           tr("New Atlas tab"), this);
         addButton_->setObjectName(QStringLiteral("atlasNewTabButton"));
         setCornerWidget(addButton_, Qt::TopRightCorner);
     }
@@ -83,8 +83,8 @@ class AtlasTabWidget final : public QTabWidget {
     QAbstractButton* addButton() const { return addButton_; }
 
     void configureCloseButton(QWidget* tab) {
-        auto* close = new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"x")),
-                                          tr("Close Atlas tab"), this);
+        auto* close = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"x")),
+                                            tr("Close Atlas tab"), this);
         close->setObjectName(QStringLiteral("atlasCloseTabButton"));
         tabBar()->setTabButton(indexOf(tab), QTabBar::RightSide, close);
         connect(close, &QAbstractButton::clicked, this, [this, tab] {
@@ -123,7 +123,7 @@ void MainWindow::showSpotlight() {
         } else if (type == "file") {
             if (auto* editor = currentEditor(); editor != nullptr && !editor->isHibernated())
                 pushNavigationLocation(locationOf(editor));
-            openFile(path);
+            openFileInEditorView(path);
         }
     });
     dialog->show();
@@ -236,7 +236,8 @@ void MainWindow::openAtlasBuilder(AtlasTab* picker) {
     ensureAgentWorkspace();
     agentWorkspace_->hide();
     auto* builder = new AtlasBuilderTab(atlasIndex_, workspaceRoot_, atlasTabs_);
-    builder->chatView()->applyTheme(theme_.palette(), appearanceSettings_.interfaceZoomPercent);
+    builder->chatView()->applyColorScheme(theme_.colorScheme(),
+                                          appearanceSettings_.interfaceZoomPercent);
     connectAtlasBuilder(builder);
 
     atlasTabs_->removeTab(index);

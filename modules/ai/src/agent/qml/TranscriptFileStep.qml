@@ -1,11 +1,11 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 // One file of a multi-file edit inside an open group, as the mock lists them: the operation,
 // then the path and its line counts. A step with a diff opens it below, as the mock's edit;
 // one without opens the file's diff in the viewer, as the card's rows did.
-Kit.KetActivityRow {
+Kit.FaifoActivityRow {
     id: step
     required property var file
     required property var host
@@ -40,7 +40,7 @@ Kit.KetActivityRow {
             host.requestFileDiff(targetPath);
     }
 
-    Kit.KetIcon {
+    Kit.FaifoIcon {
         id: stepIcon
         anchors.left: parent.left
         anchors.leftMargin: step.leftPadding
@@ -58,7 +58,7 @@ Kit.KetActivityRow {
         text: step.text
         textFormat: Text.PlainText
         color: step.recipe.text
-        font.family: KetTheme.fontFamily
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: step.recipe.fontPixels
         maximumLineCount: 1
     }
@@ -72,13 +72,13 @@ Kit.KetActivityRow {
         text: step.detail
         textFormat: Text.PlainText
         color: step.recipe.detail
-        font.family: KetTheme.fontFamily
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: step.recipe.detailPixels
         elide: Text.ElideMiddle
         maximumLineCount: 1
     }
 
-    Kit.KetIcon {
+    Kit.FaifoIcon {
         id: stepChevron
         objectName: "transcriptFileStepChevron"
         anchors.right: parent.right
@@ -86,7 +86,7 @@ Kit.KetActivityRow {
         anchors.verticalCenter: parent.verticalCenter
         width: step.hasDiff ? step.recipe.chevronSize : 0
         visible: step.hasDiff
-        name: KetTheme.iconForLucide(step.open ? "chevron-up" : "chevron-down")
+        name: FaifoTheme.iconForLucide(step.open ? "chevron-up" : "chevron-down")
         box: step.recipe.chevronSize
         color: step.recipe.detail
     }
@@ -103,7 +103,7 @@ Kit.KetActivityRow {
         targetPath: step.targetPath
         missing: step.missing
     }
-    KetToolTip {
+    FaifoToolTip {
         visible: stepHover.hovered
         text: step.host.displayFilePath(step.file.path || "") + (step.file.destination ? " → " + step.host.displayFilePath(step.file.destination) : "") + (step.missing ? " — no longer exists" : "")
     }

@@ -7,12 +7,13 @@
 #include <functional>
 
 class QFileSystemModel;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
-namespace ket {
+namespace faifo {
 class Banner;
 class FileRow;
-} // namespace ket
+} // namespace faifo
 class QStackedWidget;
 class QTreeView;
 
@@ -25,6 +26,9 @@ class ExplorerPanel final : public QWidget {
     explicit ExplorerPanel(QWidget* parent = nullptr);
 
     [[nodiscard]] QString rootPath() const;
+    // A panel that was hidden with hide() keeps the new root and loads it when it is shown
+    // again: loading a folder starts watching it, which on macOS blocks until FSEvents
+    // flushes, and nobody sees the tree meanwhile.
     void setRootPath(const QString& path);
     // Expands the folders down to `path` and selects it. Folders load in the background, so
     // a path whose folders are not there yet is revealed once they arrive.
@@ -38,7 +42,10 @@ class ExplorerPanel final : public QWidget {
     void createEntry(bool directory = false);
 
   signals:
+    // A single click. A window that has preview tabs shows the file in one.
     void fileOpenRequested(const QString& path);
+    // A double click: the file stays open in its own tab.
+    void fileKeepRequested(const QString& path);
     // After an inline rename. Tabs at or under `from` now belong at `to`.
     void pathRenamed(const QString& from, const QString& to);
     // After a file or folder went to the Trash.
@@ -48,8 +55,10 @@ class ExplorerPanel final : public QWidget {
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
   private:
+    void applyPendingRoot();
     void installRowDelegate();
     QHash<QString, QString> fileStatuses_;
     void activateIndex(const QModelIndex& index);
@@ -58,13 +67,23 @@ class ExplorerPanel final : public QWidget {
     QWidget* entryRow_{nullptr};
     QLineEdit* entryName_{nullptr};
     QLabel* entryLocation_{nullptr};
-    ket::Banner* entryError_{nullptr};
+    faifo::Banner* entryError_{nullptr};
     QString entryParent_;
     bool entryDirectory_{false};
     void renameSelected();
     void moveSelectedToTrash();
     void openContainingFolder();
     void copySelectedPath();
+    void copySelectedRelativePath();
+    // Copy, Cut and Paste put files on the system clipboard, so Finder can paste them too and
+    // files copied there paste here. A cut entry moves when pasted.
+    void copySelectedToClipboard(bool cut);
+    void pasteFromClipboard();
+    [[nodiscard]] bool canPaste() const;
+    bool handleClipboardKey(QKeyEvent* event);
+    // Moves or copies entries into a folder of the tree; moves report pathRenamed.
+    bool transferInto(const QStringList& paths, bool move, const QString& directory);
+    QFileSystemModel* createModel();
     void setShowHiddenFiles(bool show);
     void refresh();
     bool tryRevealPath(const QString& path);
@@ -75,9 +94,11 @@ class ExplorerPanel final : public QWidget {
     QTreeView* tree_{nullptr};
     QStackedWidget* pages_{nullptr};
     QWidget* emptyPage_{nullptr};
-    ket::FileRow* rootRow_{nullptr};
+    faifo::FileRow* rootRow_{nullptr};
     QString rootPath_;
     QString pendingReveal_;
+    QString cutPath_;
+    bool rootPending_{false};
     bool showHiddenFiles_{false};
     std::function<int(const QString& path)> unsavedTabs_;
 };

@@ -1,5 +1,8 @@
 #pragma once
 
+#include "workspace/SidebarRepositoryPins.h"
+
+#include <QHash>
 #include <QPoint>
 #include <QPointer>
 #include <QSet>
@@ -8,20 +11,29 @@
 #include <QVector>
 #include <QWidget>
 
-namespace ket {
-class ConversationRow;
-}
+namespace faifo {
+class SidebarRepositoryHeader;
+class SidebarRow;
+class SidebarSectionLabel;
+class SidebarTeamBranch;
+class SidebarTreeGuide;
+} // namespace faifo
+class QMenu;
+class QLabel;
 class QVBoxLayout;
 
 namespace ketplus {
 
 // A team's folder inside its repository (ADR 0114, #464). `members` are conversation maps in the
-// folder's order, leader first; each carries "teamRole" and its role tag first in "tags".
+// folder's order, leader first; each carries "teamRole" and its locked role tag in "tags", whose
+// label the row says as the member's role.
 struct SidebarTeam final {
     QString id;
     QString name;
     int openDecisions{0};
     bool full{false};
+    // T-89: why the branch's + takes no member (team_roles::fullReason), or empty when it can.
+    QString addRefusal;
     QVariantList members;
 
     friend bool operator==(const SidebarTeam&, const SidebarTeam&) = default;
@@ -35,22 +47,31 @@ struct SidebarRepository final {
     QString name;
     bool active{false};
     QVariantList conversations;
-    bool promoted{false};
     // Listed before the repository's other conversations; none without teams/1.
     QVector<SidebarTeam> teams;
+    // T-92: whether the user may pin it (this Mac's repositories; not another machine's), and
+    // its place among the pinned ones, from 0, or -1. SidebarRepositoryList sets the place of a
+    // pinnable repository from its pins.
+    bool pinnable{false};
+    int pinOrder{-1};
 
     friend bool operator==(const SidebarRepository& left, const SidebarRepository& right) {
         return left.path == right.path && left.name == right.name && left.active == right.active &&
-               left.conversations == right.conversations && left.promoted == right.promoted &&
-               left.teams == right.teams;
+               left.conversations == right.conversations && left.teams == right.teams &&
+               left.pinnable == right.pinnable && left.pinOrder == right.pinOrder;
     }
 };
 
-// The order the phones use too (ketplus-app MobileWorkspaceData): conversations by
-// "lastTurnStartedAt", newest first, then title and id; repositories by their newest
-// conversation, then name and path. An explicit conversation repository switch promotes its target.
+// Conversations by "lastTurnStartedAt", newest first, then title and id. Repositories: the
+// pinned ones first, in the order they were pinned; then name and path. Conversation and team
+// activity and the active selection never change the order of repository groups.
 void sortSidebarRepositories(QVector<SidebarRepository>& repositories);
 
+// The repository list of FaifoCode Pro is the tree of the Qt mock (mockups/qt, "Sidebar tree"):
+// a repository is the root, its teams are branches under it, "Conversations (n)" labels the
+// conversations of no team where the repository has teams, and every conversation is one line.
+// The parts are faifo-qt's sidebar tree (FaifoSidebarTree.h); they share the columns of their
+// level, so the text edges hold at every zoom.
 class SidebarRepositoryList final : public QWidget {
     Q_OBJECT
 
@@ -58,7 +79,8 @@ class SidebarRepositoryList final : public QWidget {
     explicit SidebarRepositoryList(QWidget* parent = nullptr);
 
     void applyZoom(int zoomPercent);
-    void setTagFilter(const QString& tag);
+    void setFilterText(const QString& text);
+    [[nodiscard]] QString filterText() const { return filterText_; }
     void setRepositories(const QVector<SidebarRepository>& repositories);
     // With teams/1 the repository's + offers New team… beside New conversation.
     void setTeamsAvailable(bool available) { teamsAvailable_ = available; }
@@ -69,11 +91,25 @@ class SidebarRepositoryList final : public QWidget {
 
     static constexpr char kConversationMimeType[] = "application/x-ketplus-conversation";
 
+    // What the tree is built on, as the mock's Sidebar.layoutProblems checks it: a repository's
+    // name, its "Conversations" label and its conversations' titles share a left edge; a team's
+    // name and its members' titles the same; a team's mark stands over its members' marks; every
+    // conversation is one line high. Empty when the visible tree holds all of them.
+    [[nodiscard]] QStringList layoutProblems() const;
+
+    // T-92: pins a pinnable repository to the top, after those pinned before, or unpins it.
+    void setRepositoryPinned(const QString& path, bool pinned);
+    [[nodiscard]] const SidebarRepositoryPins& pins() const { return pins_; }
+    void setRepositoryRemovalAvailable(bool available) { repositoryRemovalAvailable_ = available; }
+    // The repository header's local context actions. The caller owns the menu.
+    [[nodiscard]] QMenu* createRepositoryMenu(const QString& path, QWidget* parent);
+
   signals:
     // A conversation changed visual status without rebuilding its row; the owner redraws its
-    // Két Symbol pixmap using the current palette.
+    // Symbol icon pixmap using the current palette.
     void iconPresentationChanged();
     void repositoryRequested(const QString& path);
+    void repositoryRemovalRequested(const QString& path);
     void newConversationRequested(const QString& repositoryPath);
     void conversationRenameRequested(const QString& worktreePath, const QString& conversationId);
     void conversationRequested(const QString& worktreePath, const QString& conversationId);
@@ -82,43 +118,77 @@ class SidebarRepositoryList final : public QWidget {
     void newTeamRequested(const QString& repositoryPath);
     void teamRequested(const QString& teamId);
     void teamMenuRequested(const QString& teamId);
+    // T-89: the team branch's + was pressed, by mouse or keyboard, on a team with room.
+    void teamAddMemberRequested(const QString& teamId);
     void teamJoinRequested(const QString& teamId, const QString& sessionId);
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
   private:
-    ket::ConversationRow* createRow(QWidget* group, const QVariantMap& conversation);
+    bool repositoryRemovalAvailable_{false};
+    faifo::SidebarRow* createRow(QWidget* parent, const QVariantMap& conversation, int level);
+    void updateRow(faifo::SidebarRow* row, const QVariantMap& conversation) const;
     QWidget* createTeamFolder(QWidget* group, const SidebarRepository& repository,
                               const SidebarTeam& team);
     void updateTeamFolders(const QVector<SidebarRepository>& repositories);
-    // The folders' height inside `group`, laid out for the current tag filter and collapse.
-    int presentTeamFolders(QWidget* group, bool repositoryCollapsed, int rowHeight);
+    void presentTeamFolders(QWidget* group);
+    // A team's fold is stored for its repository: team ids are numbered per daemon, so another
+    // machine's `teams/1` is a different team.
+    static QString teamFoldKey(const QString& repositoryPath, const QString& teamId);
+    void loadCollapsedTeams();
+    // Forgets the folds of teams that left a repository that lists teams; a repository with no
+    // team listed (not loaded yet, or its last team removed) keeps its folds.
+    void forgetMissingTeams(const QVector<SidebarRepository>& repositories);
+    [[nodiscard]] int waitingCount(const SidebarRepository& repository) const;
     bool handleDrag(QObject* watched, QEvent* event);
     void onRepositoryAction(const QString& path, QWidget* anchor);
-    [[nodiscard]] bool rowMatchesFilter(const ket::ConversationRow* row) const;
     void markConversationSeen(const QString& conversationId);
     void updateRows(const QVector<SidebarRepository>& repositories);
     void applyPresentation();
+    void applyFilter();
+    [[nodiscard]] QSet<QString> listedConversationIds(const SidebarRepository& repository) const;
     void onRepositoryHeaderClicked(const QString& path);
     void persistCollapsedRepositories() const;
+    // T-92: a small pin drawn at the end of a pinned repository's name row.
+    void presentPinMark(faifo::SidebarRepositoryHeader* header, bool pinned) const;
+
+    // What a repository's group is built from: its widgets are rebuilt only when this changes.
+    // Only the rows it previews are built (five, plus running and selected ones); the rest are
+    // built when "Show N more" is pressed or matched by a filter, so hidden history costs no
+    // widgets.
+    [[nodiscard]] QStringList groupStructure(const SidebarRepository& repository) const;
+    QWidget* createGroup(const SidebarRepository& repository);
+    // Builds the groups whose structure changed, keeps the others, and lays them out in order.
+    void presentGroups(const QVector<SidebarRepository>& repositories);
+    // "Show N more": builds the rest of a group's rows where they belong, keeping the group.
+    void expandGroup(const QString& path);
+    // The Tab order follows the groups as shown, also after only some were rebuilt.
+    void orderFocusChain();
 
     QVBoxLayout* layout_{nullptr};
+    QLabel* filterEmpty_{nullptr};
+    QString filterText_;
     QVector<SidebarRepository> repositories_;
-    QStringList structure_;
-    QVector<ket::ConversationRow*> rows_;
-    QVector<QWidget*> headers_;
+    // Parallel to groups_: each group's structure and its built rows by conversation id.
+    QVector<QStringList> groupStructures_;
+    QVector<QHash<QString, faifo::SidebarRow*>> groupRows_;
+    // The group createRow registers rows in while one is built.
+    QHash<QString, faifo::SidebarRow*>* buildingRows_{nullptr};
+    QVector<faifo::SidebarRepositoryHeader*> headers_;
     QVector<QWidget*> groups_;
     QVector<QWidget*> folders_;
     QSet<QString> collapsedPaths_;
+    SidebarRepositoryPins pins_;
     QSet<QString> collapsedTeams_;
-    QPointer<ket::ConversationRow> pressedRow_;
+    bool collapsedTeamsLoaded_{false};
+    QPointer<faifo::SidebarRow> pressedRow_;
     QPoint pressPosition_;
     bool teamsAvailable_{false};
     QSet<QString> showAllPaths_;
     // Completion is new until the user opens that conversation during this application session.
     QSet<QString> seenConversationIds_;
-    QString tagFilter_;
     bool built_{false};
 };
 

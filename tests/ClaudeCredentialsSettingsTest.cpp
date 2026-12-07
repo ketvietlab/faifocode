@@ -2,13 +2,14 @@
 #include "app/SettingsClaudeAnalytics.h"
 #include "app/SettingsClaudeCredentials.h"
 #include "app/SettingsDialog.h"
+#include "app/SettingsIdleCompaction.h"
 #include "app/SettingsWorkspacePage.h"
 #include "ui/Theme.h"
 
-#include "KetAppearance.h"
-#include "KetAvatar.h"
-#include "KetBadge.h"
-#include "KetThemeCard.h"
+#include "FaifoAppearance.h"
+#include "FaifoAvatar.h"
+#include "FaifoBadge.h"
+#include "FaifoThemeCard.h"
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QDir>
@@ -38,7 +39,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         theme.setMode(ketplus::ThemeManager::Mode::Light);
         QVERIFY(!theme.palette().dark);
         ketplus::SettingsDialog dialog(ketplus::AppearanceSettings{}, theme);
-        auto* dark = dialog.findChild<ket::ThemeCard*>("darkThemeCard");
+        auto* dark = dialog.findChild<faifo::ThemeCard*>("darkThemeCard");
         QVERIFY(dark);
         dark->click();
         QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
@@ -50,7 +51,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
     }
     // The workspace preview is drawn at the interface zoom, its badge included.
     void workspacePreviewFollowsTheZoom() {
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         const qreal zoom = appearance.zoom();
         const auto restore = qScopeGuard([&] { appearance.setZoom(zoom); });
         appearance.setZoom(1.0);
@@ -63,7 +64,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QVERIFY(preview.codeFont().pixelSize() > codePixels);
         QVERIFY(preview.sizeHint().height() > height);
         // The badge takes its zoomed size at once, before any resize of the preview.
-        auto* badge = preview.findChild<ket::Badge*>();
+        auto* badge = preview.findChild<faifo::Badge*>();
         QVERIFY(badge);
         QTRY_COMPARE(badge->size(), badge->sizeHint());
         preview.resize(preview.sizeHint());
@@ -92,8 +93,11 @@ class ClaudeCredentialsSettingsTest : public QObject {
             page.show();
             auto* key = page.findChild<QLineEdit*>("claudeApiKey");
             QTRY_VERIFY(key && key->isVisible());
-            QTRY_VERIFY(page.findChild<QAbstractButton*>("claudeCredentialsSave")->isEnabled());
+            auto* save = page.findChild<QAbstractButton*>("claudeCredentialsSave");
+            QVERIFY(save);
+            QTRY_VERIFY(save->isEnabled());
             const auto* form = page.findChild<SettingsClaudeCredentials*>();
+            QVERIFY(form);
             for (auto* widget : form->findChildren<QWidget*>()) {
                 if (!widget->isVisible())
                     continue;
@@ -144,6 +148,49 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QVERIFY(status);
         QCOMPARE(status->text(), "Admin access denied");
         QVERIFY(save->isEnabled());
+    }
+    void idleCompactionAppliesWithTheDaemonRevision() {
+        QStringList operations;
+        QJsonObject last;
+        ketplus::SettingsIdleCompaction::Reply pending;
+        ketplus::SettingsIdleCompaction page(
+            [&](const QString& op, const QJsonObject& payload, auto reply) {
+                operations << op;
+                last = payload;
+                if (op == "agentOptions.read")
+                    reply({{"ok", true},
+                           {"revision", 3},
+                           {"options", QJsonObject{{"idle_compaction", true}}}},
+                          {});
+                else
+                    pending = std::move(reply);
+            });
+        page.show();
+        auto* enabled = page.findChild<QAbstractButton*>("idleCompactionEnabled");
+        QVERIFY(enabled);
+        QTRY_VERIFY(enabled->isEnabled());
+        QCOMPARE(operations, QStringList{"agentOptions.read"});
+        QVERIFY(enabled->isChecked());
+        QTest::mouseClick(enabled, Qt::LeftButton);
+        QCOMPARE(operations.last(), "agentOptions.apply");
+        QCOMPARE(last.value("expected_revision").toInteger(), 3);
+        QCOMPARE(last.value("options").toObject().value("idle_compaction"), QJsonValue(false));
+        QVERIFY(!enabled->isEnabled());
+        pending(
+            {{"ok", true}, {"revision", 4}, {"options", QJsonObject{{"idle_compaction", false}}}},
+            {});
+        QVERIFY(enabled->isEnabled());
+        QVERIFY(!enabled->isChecked());
+        // A conflict leaves the box disabled and says why.
+        QTest::mouseClick(enabled, Qt::LeftButton);
+        QCOMPARE(last.value("expected_revision").toInteger(), 4);
+        pending({{"ok", false},
+                 {"error_code", "options_conflict"},
+                 {"error_message", "Agent options changed; reload before saving."}},
+                {});
+        QVERIFY(!enabled->isEnabled());
+        auto* status = page.findChild<QLabel*>("idleCompactionStatus");
+        QVERIFY(status && status->text().contains("Agent options changed"));
     }
     void savesSecretWithoutDisplayingItAndChecksConnection() {
         QJsonObject state{
@@ -215,7 +262,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
             [&](const QString&, const QJsonObject&, auto reply) { pending = std::move(reply); });
         page->show();
         QTRY_VERIFY(bool(pending));
-        pending({}, "Connect to an updated local KetPlus daemon.");
+        pending({}, "Connect to an updated local FaifoCode daemon.");
         QVERIFY(!page->findChild<QAbstractButton*>("claudeCredentialsSave")->isEnabled());
         QVERIFY(page->findChild<QAbstractButton*>("claudeCredentialsRefresh")->isEnabled());
         page->refresh();
@@ -232,13 +279,13 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&page));
         auto* family = page.findChild<QComboBox*>("editorFontFamily");
         QVERIFY(family);
-        QCOMPARE(family->currentData().toString(), QStringLiteral("KET Sans Mono"));
-        QCOMPARE(family->currentText(), QString::fromUtf8("KÉT Sans Mono"));
-        QCOMPARE(dialog->settings().fontFamily, QStringLiteral("KET Sans Mono"));
+        QCOMPARE(family->currentData().toString(), QStringLiteral("Porto Faifo Mono"));
+        QCOMPARE(family->currentText(), QStringLiteral("Porto Faifo Mono"));
+        QCOMPARE(dialog->settings().fontFamily, QStringLiteral("Porto Faifo Mono"));
         auto* code = page.findChild<ketplus::WorkspacePreview*>("settingsWorkspacePreview");
         QVERIFY(code);
-        QCOMPARE(code->codeFamily(), QStringLiteral("KET Sans Mono"));
-        QCOMPARE(QFontInfo(code->codeFont()).family(), QStringLiteral("KET Sans Mono"));
+        QCOMPARE(code->codeFamily(), QStringLiteral("Porto Faifo Mono"));
+        QCOMPARE(QFontInfo(code->codeFont()).family(), QStringLiteral("Porto Faifo Mono"));
         // The mock's rows: a 200 px select at the end, and the font named in the help line.
         page.resize(1440, 900);
         page.showSection("typography");
@@ -250,8 +297,9 @@ class ClaudeCredentialsSettingsTest : public QObject {
                     page.width() / 2 + 300);
         bool help = false;
         for (auto* label : page.findChildren<QLabel*>())
-            help = help || label->text() ==
-                               QString::fromUtf8("KetPlus uses KÉT Sans throughout the interface.");
+            help = help ||
+                   label->text() ==
+                       QStringLiteral("FaifoCode uses Porto Faifo Sans throughout the interface.");
         QVERIFY(help);
     }
     // Account & devices names the account the daemon reports (ADR 0109) and leaves signing
@@ -286,8 +334,8 @@ class ClaudeCredentialsSettingsTest : public QObject {
         pending({{"configured", true},
                  {"account", QJsonObject{{"display_name", "Minh Tran"}, {"username", "minh"}}}});
         QCOMPARE(role("name")->text(), QStringLiteral("Minh Tran"));
-        QCOMPARE(role("meta")->text(), QStringLiteral("minh · KétPlus Pro"));
-        QCOMPARE(account->findChild<ket::Avatar*>()->initials(), QStringLiteral("MT"));
+        QCOMPARE(role("meta")->text(), QStringLiteral("minh · FaifoCode Pro"));
+        QCOMPARE(account->findChild<faifo::Avatar*>()->initials(), QStringLiteral("MT"));
         QVERIFY(signOut->isVisible());
         QCOMPARE(manage->text(), QStringLiteral("Manage connections"));
         QCOMPARE(role("name")->textFormat(), Qt::PlainText);
@@ -307,7 +355,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         pending({{"configured", false}});
         QCOMPARE(role("name")->text(), QStringLiteral("Not signed in"));
         QVERIFY(!signOut->isVisible());
-        QVERIFY(!account->findChild<ket::Avatar*>()->isVisible());
+        QVERIFY(!account->findChild<faifo::Avatar*>()->isVisible());
         QCOMPARE(manage->text(), QStringLiteral("Sign in…"));
         manage->click();
         QCOMPARE(manageSpy.size(), 1);

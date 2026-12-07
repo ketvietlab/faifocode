@@ -7,7 +7,7 @@ User selected the existing Két Design System and requested stopping after the m
 - Busy/offline disable switching. Stale/revoked states require Refresh before choosing again.
 - This is synthetic interaction, not a deployed API or native UI acceptance result.
 
-KetAtlas 0.5.2 strict audit passed. KetPlus Browser inspected light/dark picker screens
+KetAtlas 0.5.2 strict audit passed. FaifoCode Browser inspected light/dark picker screens
 and exercised switching. Mobile A→B→A retained the typed draft. Busy/offline choices
 were disabled and stale/revoked recovery states were present on both platforms.
 Viewer-wide theme synchronization and native end-to-end behavior were not re-certified.

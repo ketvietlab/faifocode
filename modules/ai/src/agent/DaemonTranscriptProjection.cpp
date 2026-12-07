@@ -1,8 +1,10 @@
 #include "agent/DaemonTranscriptProjection.h"
+#include "TranscriptVisibility.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/DaemonAgentNotes.h"
 #include "agent/DaemonTranscriptNotices.h"
 #include "agent/McpToolResultMedia.h"
+#include "agent/ProviderDisplay.h"
 #include "agent/TeamTranscriptBlocks.h"
 #include "agent/TranscriptActivityGroups.h"
 #include "agent/TranscriptNormalizer.h"
@@ -57,26 +59,26 @@ QString providerRequestDeclinedText(const QJsonObject& data) {
     if (data.value(QStringLiteral("reason")).toString() ==
         QStringLiteral("unsupported_elicitation"))
         return server.isEmpty()
-                   ? QStringLiteral("KetPlus declined an MCP request it cannot show yet.")
-                   : QStringLiteral("KetPlus declined a request from the %1 MCP server that it "
+                   ? QStringLiteral("FaifoCode declined an MCP request it cannot show yet.")
+                   : QStringLiteral("FaifoCode declined a request from the %1 MCP server that it "
                                     "cannot show yet.")
                          .arg(server);
     const QString method = data.value(QStringLiteral("method")).toString();
-    return QStringLiteral("KetPlus declined a Codex request it does not support yet (%1).")
+    return QStringLiteral("FaifoCode declined a Codex request it does not support yet (%1).")
         .arg(method.isEmpty() ? QStringLiteral("unknown") : method);
 }
 
 QString providerProtocolErrorText(const QJsonObject& data) {
     const QString method = data.value(QStringLiteral("method")).toString();
     if (const qint64 bytes = data.value(QStringLiteral("oversized_bytes")).toInteger(); bytes > 0)
-        return QStringLiteral("KetPlus skipped a %1 MiB Codex message (%2) that was too large to "
+        return QStringLiteral("FaifoCode skipped a %1 MiB Codex message (%2) that was too large to "
                               "read. Part of this turn may be missing.")
             .arg(bytes / (1024 * 1024))
             .arg(method.isEmpty() ? QStringLiteral("unknown") : method);
     QStringList missing;
     for (const auto& field : data.value(QStringLiteral("missing")).toArray())
         missing.append(field.toString());
-    return QStringLiteral("KetPlus skipped a Codex message it could not read (%1 without %2). "
+    return QStringLiteral("FaifoCode skipped a Codex message it could not read (%1 without %2). "
                           "Part of this turn may be missing.")
         .arg(method.isEmpty() ? QStringLiteral("unknown") : method,
              missing.isEmpty() ? QStringLiteral("a required field")
@@ -107,6 +109,8 @@ QString approvalToolLabel(const QJsonObject& details) {
         return QStringLiteral("Claude tool");
     if (type == "cursor_tool")
         return QStringLiteral("Cursor tool");
+    if (type == "copilot_tool")
+        return QStringLiteral("GitHub Copilot tool");
     return QStringLiteral("Tool");
 }
 
@@ -148,7 +152,8 @@ void presentAgentError(QVariantMap& entry, const QString& message) {
     // A provider that went quiet: "<Provider> did not answer for 60 seconds…", as the mock's
     // workspace/error titles it.
     static const QRegularExpression silent(
-        QStringLiteral("^(Codex|Claude|Claude Code|Cursor) did not answer for \\d+ seconds\\b"));
+        QStringLiteral("^(Codex|Claude|Claude Code|Cursor|GitHub Copilot|Copilot) did not answer "
+                       "for \\d+ seconds\\b"));
     if (silent.match(message).hasMatch()) {
         entry.insert(QStringLiteral("title"), QStringLiteral("The provider stopped responding"));
         return;
@@ -159,6 +164,9 @@ void presentAgentError(QVariantMap& entry, const QString& message) {
          QStringLiteral("Codex CLI exited")},
         {QRegularExpression(QStringLiteral("^The Cursor ACP process exited unexpectedly")),
          QStringLiteral("Cursor CLI exited")},
+        {QRegularExpression(
+             QStringLiteral("^The (GitHub )?Copilot ACP process exited unexpectedly")),
+         QStringLiteral("GitHub Copilot CLI exited")},
         {QRegularExpression(QStringLiteral("^The Claude sidecar exited unexpectedly")),
          QStringLiteral("Claude Code exited")}};
     for (const auto& [pattern, title] : exits) {
@@ -200,28 +208,58 @@ QVariantMap providerNoticeMessage(const QString& text, const QString& itemId,
     return entry;
 }
 
+QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& itemId) {
+    // ADR 0139: the daemon compacting a resting conversation; nobody typed it.
+    if (data.value("compaction").toString() == QStringLiteral("idle")) {
+        auto entry = providerNoticeMessage(data.value("text").toString(), itemId,
+                                           QStringLiteral("Idle compaction"));
+        entry.insert("eventType", "compaction.idle");
+        return entry;
+    }
+    // The wake already carries its origin in the journal. A user's text can quote the headline.
+    const auto kind = data.value("kind");
+    const auto taskId = data.value("background_task_id").toString();
+    if ((kind != "background_task_completion" && kind != "background_task_notice") ||
+        taskId.isEmpty())
+        return {};
+    const auto text = data.value("text").toString();
+    auto entry = providerNoticeMessage(text, itemId, QStringLiteral("Background task"));
+    entry.insert("eventType", "background_task.wake");
+    // Older wake rows have the state in the display headline, not in a separate field.
+    const auto headline = QStringLiteral("Background task %1: ").arg(taskId);
+    if (text == headline + QStringLiteral("failed"))
+        entry.insert("status", "failed");
+    else if (text == headline + QStringLiteral("completed"))
+        entry.insert("status", "completed");
+    return entry;
+}
+
 void markAgentOrigin(QVariantMap& entry, const QJsonArray& agentMessages) {
     if (agentMessages.isEmpty())
         return;
     QStringList senders;
-    bool reviews = true;
     for (const QJsonValue& value : agentMessages) {
         const QJsonObject message = value.toObject();
-        const QString sender = QStringLiteral("@agent/") + message.value("from_number").toString();
-        if (!senders.contains(sender))
+        const QString number = message.value("from_number").toString();
+        const QString sender = number.isEmpty() ? message.value("from_title").toString()
+                                                : QStringLiteral("@agent/") + number;
+        if (!sender.isEmpty() && !senders.contains(sender))
             senders.append(sender);
-        reviews = reviews && message.value("kind").toString() == QStringLiteral("review");
     }
-    const QJsonObject first = agentMessages.first().toObject();
+    const QJsonObject first =
+        agentMessages.isEmpty() ? QJsonObject{} : agentMessages.first().toObject();
     // As the mock's "From @agent/8941 · DS Icon · Claude"; the sender's note says it replied.
-    QString label = (reviews ? QStringLiteral("Review request from ") : QStringLiteral("From ")) +
-                    senders.join(QStringLiteral(", "));
-    if (senders.size() == 1) {
+    QString label =
+        QStringLiteral("From ") +
+        (senders.isEmpty() ? QStringLiteral("System") : senders.join(QStringLiteral(", ")));
+    if (senders.size() == 1 && !first.value("from_number").toString().isEmpty()) {
         if (const QString title = first.value("from_title").toString(); !title.isEmpty())
             label += QStringLiteral(" · ") + title;
         if (const QString provider = first.value("from_provider").toString(); !provider.isEmpty())
-            label += QStringLiteral(" · ") + provider.left(1).toUpper() + provider.mid(1);
+            label += QStringLiteral(" · ") + provider_display::name(provider);
     }
+    if (first.value("kind").toString() == QStringLiteral("review"))
+        label += QStringLiteral(" · Review request");
     entry.insert(QStringLiteral("subtype"), QStringLiteral("agentMessage"));
     entry.insert(QStringLiteral("meta"), label);
     entry.insert(QStringLiteral("title"), label);
@@ -230,6 +268,24 @@ void markAgentOrigin(QVariantMap& entry, const QJsonArray& agentMessages) {
 QString agentMessageNoticeTitle() { return QStringLiteral("Agent message"); }
 
 QString agentMessageStateText(const QJsonObject& data) {
+    const auto kind = data.value("kind");
+    const auto taskId = data.value("task_id").toString();
+    // Journal compatibility: earlier daemons wrote this kind. It reads as a plain ending now.
+    if (kind == "background_task_attention")
+        return QStringLiteral("Background task %1 was ended by FaifoCode.").arg(taskId);
+    if (kind == "background_wake_held") {
+        if (data.value("reason") == "team_budget")
+            return QStringLiteral("Background task %1's follow-up is on hold because the team "
+                                  "used its automatic turns. Resume clears the team hold.")
+                .arg(taskId);
+        return QStringLiteral("Background task %1's follow-up is on hold because the team is "
+                              "paused. Resume clears the team hold.")
+            .arg(taskId);
+    }
+    if (kind == "background_wake_failed")
+        return QStringLiteral("Background task %1 ended, but its follow-up turn could not start.")
+            .arg(taskId);
+
     const QString peer = QStringLiteral("@agent/") + data.value("peer_number").toString();
     const QString state = data.value("state").toString();
     const QString reason = data.value("reason").toString();
@@ -246,9 +302,10 @@ QString agentMessageStateText(const QJsonObject& data) {
         if (reason == QStringLiteral("reviewer_busy"))
             return QStringLiteral("No review: the reviewer was busy with another turn.");
         if (reason == QStringLiteral("reviewer_unsupported"))
-            return QStringLiteral("No review: only a Claude conversation can review turns.");
+            return QStringLiteral(
+                "No review: only Claude, or Codex with Full access, can review turns.");
         if (reason == QStringLiteral("snapshot_failed"))
-            return QStringLiteral("No review: KetPlus could not read this turn's changes. The "
+            return QStringLiteral("No review: FaifoCode could not read this turn's changes. The "
                                   "next review includes them.");
         return QStringLiteral("The review request could not be sent.");
     }
@@ -281,6 +338,25 @@ QString agentMessageStateText(const QJsonObject& data) {
     if (state == "delivered")
         return outgoing ? QStringLiteral("Message delivered to %1.").arg(named)
                         : QStringLiteral("Received the authorized message from %1.").arg(named);
+    if (state == QStringLiteral("released"))
+        return outgoing ? QStringLiteral("The team continued: your message to %1 is delivered.")
+                              .arg(named)
+                        : QStringLiteral("The team continued: the message from %1 is delivered.")
+                              .arg(named);
+    // ADR 0114 §2: inside a team its budget holds messages, and continuing the team sends them.
+    if (state == QStringLiteral("held") &&
+        (reason == QStringLiteral("team_paused") || reason == QStringLiteral("team_budget"))) {
+        const QString why = reason == QStringLiteral("team_budget")
+                                ? QStringLiteral("the team used its automatic turns")
+                                : QStringLiteral("the team is paused");
+        return outgoing ? QStringLiteral("Message to %1 is held because %2. It is delivered when "
+                                         "the team continues.")
+                              .arg(peer, why)
+                        : QStringLiteral("A message from %1 is held because %2. It is delivered "
+                                         "when the team continues, or send a message here to "
+                                         "read it now.")
+                              .arg(peer, why);
+    }
     if (state == QStringLiteral("held")) {
         const QString why = reason == QStringLiteral("hop_limit")
                                 ? QStringLiteral("the agents exchanged too many messages")
@@ -301,8 +377,14 @@ QString agentMessageStateText(const QJsonObject& data) {
     if (reason == QStringLiteral("no_reply"))
         return QStringLiteral("%1 finished without a reply.").arg(peer);
     if (reason == QStringLiteral("reviewer_unsupported"))
-        return QStringLiteral("%1 no longer runs on Claude, so it did not review this turn.")
+        return QStringLiteral("%1 can no longer review (Claude, or Codex with Full access), so it "
+                              "did not review this turn.")
             .arg(named);
+    // ketplus#295: the daemon compared the branch before and after a Codex review.
+    if (state == QStringLiteral("review_tampered"))
+        return QStringLiteral("%1 changed the branch during its review, so the review does not "
+                              "count: %2. Nothing was reverted.")
+            .arg(named, data.value("summary").toString());
     if (reason.startsWith(QStringLiteral("turn_")))
         return QStringLiteral("%1 stopped before replying (%2).").arg(peer, reason.mid(5));
     return (outgoing ? QStringLiteral("Message to %1 failed: %2")
@@ -317,19 +399,24 @@ QVariantMap agentMessageNotice(const QJsonObject& data, const QString& itemId) {
             QStringLiteral("Review from @agent/") + data.value("peer_number").toString();
         if (const QString title = data.value("peer_title").toString(); !title.isEmpty())
             label += QStringLiteral(" · ") + title;
-        label += data.value("verdict").toString() == QStringLiteral("no_findings")
-                     ? QStringLiteral(" · No findings")
-                     : QStringLiteral(" · Findings");
+        const QString verdict = data.value("verdict").toString();
+        label += verdict == QStringLiteral("no_findings")  ? QStringLiteral(" · No findings")
+                 : verdict == QStringLiteral("no_verdict") ? QStringLiteral(" · No verdict")
+                                                           : QStringLiteral(" · Findings");
         auto entry =
             message(QStringLiteral("user"), data.value("body").toString(), label, {}, itemId);
         entry.insert(QStringLiteral("subtype"), QStringLiteral("agentMessage"));
         entry.insert(QStringLiteral("title"), label);
         return entry;
     }
-    const bool review = data.value("kind").toString() == QStringLiteral("review");
-    auto entry =
-        providerNoticeMessage(agentMessageStateText(data), itemId,
-                              review ? QStringLiteral("Review") : agentMessageNoticeTitle());
+    const auto kind = data.value("kind");
+    if (kind == "background_task_attention" || kind == "background_wake_failed" ||
+        kind == "background_wake_held")
+        return providerNoticeMessage(agentMessageStateText(data), itemId,
+                                     QStringLiteral("Background task"));
+    auto entry = providerNoticeMessage(agentMessageStateText(data), itemId,
+                                       kind == "review" ? QStringLiteral("Review")
+                                                        : agentMessageNoticeTitle());
     if (data.value("direction").toString() == "incoming" &&
         !data.value("message_id").toString().isEmpty()) {
         entry.insert("subtype", "heldAgentMessage");
@@ -345,9 +432,9 @@ void labelProvider(QVariantMap& entry, const QString& provider) {
     const QString meta = entry.value(QStringLiteral("meta")).toString();
     if (!meta.startsWith(QStringLiteral("Codex")))
         return;
-    const QString name = provider == QStringLiteral("claude")
-                             ? QStringLiteral("Claude")
-                             : provider.left(1).toUpper() + provider.mid(1);
+    const QString name = provider == QStringLiteral("copilot")  ? QStringLiteral("GitHub Copilot")
+                         : provider == QStringLiteral("claude") ? QStringLiteral("Claude")
+                                                                : provider_display::name(provider);
     entry.insert(QStringLiteral("meta"), name + meta.mid(5));
 }
 
@@ -437,6 +524,16 @@ QVariantMap daemonActivityGroupMessage(const QJsonObject& data, qint64 turn) {
     row.insert("groupLeaderKey", row.value("messageKey"));
     row.insert("groupRole", "leader");
     row.insert("groupSummary", activityTallySummary(tally));
+    const auto latest = data.value("latest").toObject();
+    const auto latestItem = latest.value("item").toObject();
+    if (latestItem.isEmpty()) {
+        row.insert("groupLatest", QString{});
+    } else {
+        const auto phase = latest.value("completed").toBool() ? TranscriptPhase::Completed
+                                                              : TranscriptPhase::Started;
+        const auto step = ActivityNormalizer::normalize(latestItem, phase);
+        row.insert("groupLatest", activityGroupLatest(step.toVariantMap()));
+    }
     row.insert("groupSize", data.value("count").toInt());
     row.insert("groupRunning", data.value("running_count").toInt() > 0);
     row.insert("groupFailed", data.value("failed_count").toInt());
@@ -524,9 +621,15 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
         if (type == "turn.completed" && sentAt.isValid() && turnStarts.contains(sequence))
             turn.durationMs = turnStarts.value(sequence).msecsTo(sentAt);
         if (type == "work_report.updated") {
-            turnReports.insert(sequence, data);
+            if (data.value(QStringLiteral("scope_only")).toBool())
+                turnReports.remove(sequence);
+            else
+                turnReports.insert(sequence, data);
             continue;
         }
+        // Team plumbing and the task snapshot stay in the journal, out of the transcript.
+        if (ketplus::remote::transcript_visibility::hidden(type, data))
+            continue;
         auto notice = daemonEventNotice(
             type, data, daemonNoticeItemId(event.value("cursor").toInteger()), sessionUsage, turn);
         // The daemon repeats the report on turn.completed, so a page that starts after the
@@ -675,6 +778,10 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
             }
             if (entry.isEmpty())
                 entry = agentMessageNotice(data, itemId);
+        } else if (auto wake = type == "user.message" ? backgroundTaskWakeNotice(data, itemId)
+                                                      : QVariantMap{};
+                   !wake.isEmpty()) {
+            entry = std::move(wake);
         } else if (type == "user.message" || type == "turn.steered") {
             // A steer carries its images the way the turn's first message does.
             entry = message("user", data.value("text").toString(), "You", {}, itemId);
@@ -683,8 +790,12 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
                 entry.insert("eventType", "turn.steered");
                 entry.insert("provider", data.value("provider").toString());
             }
-            if (data.value("origin").toString() == QStringLiteral("agent")) {
-                markAgentOrigin(entry, data.value("agent_messages").toArray());
+            if (const auto origin = data.value("origin").toString();
+                origin == "agent" || origin == "system" || origin == "team") {
+                auto senders = data.value("agent_messages").toArray();
+                if (senders.isEmpty())
+                    senders.append(QJsonObject{{"from_title", "System"}});
+                markAgentOrigin(entry, senders);
                 // #468: a team's own message is drawn as its block; the text stays the body.
                 if (const QVariantMap block =
                         team_blocks::fromAgentMessages(data.value("agent_messages").toArray());

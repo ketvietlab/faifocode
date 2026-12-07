@@ -51,7 +51,7 @@ void MainWindow::openSplit(EditorWidget* source, const Qt::Orientation orientati
         connect(splitPane_, &EditorSplitPane::currentSourceChanged, this,
                 [this](EditorWidget* current) {
                     splitSource_ = current;
-                    splitEditor_->applyTheme(theme_.palette());
+                    splitEditor_->applyColorScheme(theme_.colorScheme());
                     updateEditorActions();
                     updateDocumentState();
                 });
@@ -59,9 +59,9 @@ void MainWindow::openSplit(EditorWidget* source, const Qt::Orientation orientati
         connect(splitEditor_, &EditorWidget::contextMenuRequested, this,
                 [this](const QPoint& position) { showEditorContextMenu(splitEditor_, position); });
         connect(splitEditor_, &EditorWidget::definitionRequested, this,
-                [this](const QString& symbol, const QString& fileToken,
-                       const QString& lineText) {
-                    resolveDefinition(splitEditor_, symbol, fileToken, lineText);
+                [this](const QString& symbol, const QString& fileToken, const QString& lineText,
+                       const QPoint& position) {
+                    resolveDefinition(splitEditor_, symbol, fileToken, lineText, position);
                 });
         connect(splitEditor_, &EditorWidget::editorStateChanged, this, [this] {
             if (currentEditor() == splitEditor_) {
@@ -170,13 +170,13 @@ void MainWindow::setDistractionFree(const bool enabled) {
                     panel->hide();
                 }
             }
-            activityBar_->hide();
+            applySidebarVisibility();
             statusBar()->hide();
             tabs_->tabBar()->hide();
             setFullScreen(true);
         } else {
             distractionFree_ = false;
-            activityBar_->show();
+            applySidebarVisibility();
             // The shell only shows the status bar in some modes; restore what was there.
             statusBar()->setVisible(distractionFreeRestore_.statusBar);
             tabs_->tabBar()->show();
@@ -227,6 +227,8 @@ void MainWindow::changeEvent(QEvent* event) {
     if (!isFullScreen() && distractionFree_) {
         setDistractionFree(false);
     }
+    // The window buttons hide in full screen; the sidebar toggle takes their place.
+    applySidebarVisibility();
 }
 
 } // namespace ketplus

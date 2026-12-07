@@ -90,17 +90,18 @@ class TeamTranscriptContractTest final : public QObject {
         QVERIFY(request.value("facts").toStringList().first().startsWith("Round 1 of"));
         QCOMPARE(request.value("criteria").toList().size(), 2);
 
-        teams_->reviewFinished("rev", "web/cart.txt:3 high: the total is wrong.\nVerdict: findings",
-                               false);
+        finishReview(*teams_, "rev", "web/cart.txt:3 high: the total is wrong.\nVerdict: findings",
+                     false);
         const QVariantMap verdict = blockOf(host_.of("review").last());
         QCOMPARE(verdict.value("kind").toString(), QStringLiteral("verdict"));
         QCOMPARE(verdict.value("taskId").toString(), id);
         QVERIFY(verdict.value("text").toString().contains("the total is wrong"));
         QVERIFY(!verdict.value("text").toString().contains("Fix them"));
 
-        // The leader's digest: one block, grouped by task.
-        host_.changed.insert(id, {"web/cart.cpp", "api/routes.cpp"});
+        // The leader's digest: one block, grouped by task. Findings the developer is fixing
+        // are no reason for one; its question is.
         teams_->memberTurnEnded("dev1");
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which currency?").ok());
         host_.messages.clear();
         teams_->memberTurnEnded("lead");
         QCOMPARE(host_.of("digest").size(), 1);
@@ -114,7 +115,6 @@ class TeamTranscriptContractTest final : public QObject {
         QVERIFY(needsYou);
 
         // An answered decision reaches the leader and the blocked owner.
-        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which currency?").ok());
         QString decision;
         QVERIFY(teams_
                     ->raiseQuestion(team_,

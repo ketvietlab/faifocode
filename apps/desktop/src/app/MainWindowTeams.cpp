@@ -1,16 +1,18 @@
 // ADR 0114 (#464): teams in the sidebar. The daemon owns each team; the window shows its
 // folder, offers its menus and sends what the user chose back as team requests.
 #include "DaemonClient.h"
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
 #include "git/GitChangesPanel.h"
+#include "teams/TeamCommands.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPage.h"
+#include "teams/TeamProviderDialog.h"
 #include "terminal/TerminalPanel.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
@@ -43,7 +45,14 @@ void MainWindow::setupTeams() {
     const auto update = [this, daemon, list] {
         if (!list)
             return;
-        teams_->setAvailable(daemon->isReady() && daemon->hasFeature(QStringLiteral("teams/1")));
+        // A daemon that went away keeps its teams, stale, so the sidebar does not scatter a
+        // team's members as loose conversations while it reconnects (ADR 0115).
+        if (!daemon->isReady()) {
+            teams_->setDisconnected();
+        } else {
+            teams_->setAvailable(daemon->hasFeature(QStringLiteral("teams/1")));
+            teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
+        }
         list->setTeamsAvailable(teams_->isAvailable());
         scheduleSidebarRefresh();
     };
@@ -52,23 +61,28 @@ void MainWindow::setupTeams() {
     connect(teams_, &TeamDirectory::changed, this, [this] { scheduleSidebarRefresh(); });
     connect(list, &SidebarRepositoryList::teamRequested, this, &MainWindow::openTeam);
     connect(list, &SidebarRepositoryList::teamMenuRequested, this, &MainWindow::showTeamMenu);
+    connect(list, &SidebarRepositoryList::teamAddMemberRequested, this,
+            &MainWindow::showAddTeamMemberDialog);
     connect(list, &SidebarRepositoryList::teamJoinRequested, this, &MainWindow::joinTeam);
     connect(list, &SidebarRepositoryList::newTeamRequested, this, &MainWindow::showNewTeamDialog);
     update();
 }
 
-QVector<SidebarTeam> MainWindow::takeSidebarTeams(const QString& repository,
-                                                  QVariantList& conversations) const {
+QVector<SidebarTeam>
+MainWindow::takeSidebarTeams(const QString& repository,
+                             const QHash<QString, QList<QJsonObject>>& teams,
+                             QHash<QString, QVariantList>& conversationsByRepository) const {
     QVector<SidebarTeam> folders;
-    if (teams_ == nullptr || !teams_->isAvailable())
+    if (teams_ == nullptr || !teams_->hasTeams())
         return folders;
-    for (const QJsonObject& team : teams_->teams(repository)) {
+    for (const QJsonObject& team : teams.value(TeamDirectory::normalizedRepository(repository))) {
         SidebarTeam folder{
             .id = team.value(QStringLiteral("id")).toString(),
             .name = team.value(QStringLiteral("name")).toString(),
             .openDecisions = team.value(QStringLiteral("open_decisions")).toInt(),
             .full = TeamDirectory::count(team, QStringLiteral("developer")) >=
                     team_roles::maximumDevelopers,
+            .addRefusal = team_roles::fullReason(team),
         };
         QJsonArray members = team.value(QStringLiteral("members")).toArray();
         QList<QJsonObject> ordered;
@@ -80,24 +94,40 @@ QVector<SidebarTeam> MainWindow::takeSidebarTeams(const QString& repository,
         });
         for (const QJsonObject& member : std::as_const(ordered)) {
             const QString sessionId = member.value(QStringLiteral("session_id")).toString();
-            const auto found =
-                std::find_if(conversations.begin(), conversations.end(), [&](const QVariant& row) {
-                    return row.toMap().value(QStringLiteral("sessionId")).toString() == sessionId;
-                });
+            // T-92: the member's row from the group it was created in, which is this
+            // repository unless the team moved (ADR 0123); its own repository first.
+            QVariantList* holder = nullptr;
+            QVariantList::iterator found;
+            const auto findIn = [&](QVariantList& conversations) {
+                found = std::find_if(
+                    conversations.begin(), conversations.end(), [&](const QVariant& row) {
+                        return row.toMap().value(QStringLiteral("sessionId")).toString() ==
+                               sessionId;
+                    });
+                if (found != conversations.end())
+                    holder = &conversations;
+            };
+            if (conversationsByRepository.contains(repository))
+                findIn(conversationsByRepository[repository]);
+            for (auto group = conversationsByRepository.begin();
+                 holder == nullptr && group != conversationsByRepository.end(); ++group)
+                if (group.key() != repository)
+                    findIn(group.value());
             // A member whose conversation this window does not list yet appears once it does.
-            if (found == conversations.end())
+            if (holder == nullptr)
                 continue;
             QVariantMap row = found->toMap();
-            conversations.erase(found);
+            holder->erase(found);
             const QString role = member.value(QStringLiteral("role")).toString();
             row.insert(QStringLiteral("teamId"), folder.id);
             row.insert(QStringLiteral("teamRole"), role);
-            // The role is the first tag, set by the team (#467).
-            QVariantList tags{QVariantMap{{QStringLiteral("label"), team_roles::label(role)},
-                                          {QStringLiteral("color"), team_roles::color(role).name()},
-                                          {QStringLiteral("locked"), true}}};
-            tags += row.value(QStringLiteral("tags")).toList();
-            row.insert(QStringLiteral("tags"), tags);
+            // The role is the row's only tag, locked: the team sets it (#467). Conversations
+            // carry no user tags in the UI (ADR 0117).
+            row.insert(
+                QStringLiteral("tags"),
+                QVariantList{QVariantMap{{QStringLiteral("label"), team_roles::label(role)},
+                                         {QStringLiteral("color"), team_roles::color(role).name()},
+                                         {QStringLiteral("locked"), true}}});
             // #125: the leader waits for the user while a decision is open.
             if (role == QStringLiteral("leader") && folder.openDecisions > 0 &&
                 !row.value(QStringLiteral("running")).toBool())
@@ -114,7 +144,12 @@ void MainWindow::updateTeamRoles() {
         return;
     QVariantMap roles;
     if (teams_ != nullptr && teams_->isAvailable())
-        for (const QJsonObject& team : teams_->teams())
+        for (const QJsonObject& team : teams_->teams()) {
+            const QString integration =
+                team.value(QStringLiteral("leader_integration_branch"))
+                    .toString(team.value(QStringLiteral("sidebar_repository")).toString().isEmpty()
+                                  ? QString{}
+                                  : team.value(QStringLiteral("integration_branch")).toString());
             for (const auto& value : team.value(QStringLiteral("members")).toArray()) {
                 const QJsonObject member = value.toObject();
                 const QString role = member.value(QStringLiteral("role")).toString();
@@ -125,9 +160,16 @@ void MainWindow::updateTeamRoles() {
                         {QStringLiteral("team_name"),
                          team.value(QStringLiteral("name")).toString()},
                         {QStringLiteral("role"), role},
+                        {QStringLiteral("integration_branch"),
+                         role == QStringLiteral("leader") ? integration : QString{}},
+                        {QStringLiteral("leader_branch"),
+                         role == QStringLiteral("leader") && !integration.isEmpty()
+                             ? team.value(QStringLiteral("leader_branch")).toString()
+                             : QString{}},
                         {QStringLiteral("label"), team_roles::label(role)},
                         {QStringLiteral("color"), team_roles::color(role).name()}});
             }
+        }
     agentWorkspace_->setTeamRoles(roles);
 }
 
@@ -187,6 +229,21 @@ void MainWindow::openTeamMember(const QString& sessionId) {
     statusBar()->showMessage(tr("That conversation is not listed in this window yet."), 5000);
 }
 
+void MainWindow::openConversationNumber(const QString& number) {
+    if (agentManager_ == nullptr || number.isEmpty())
+        return;
+    for (const QString& path : agentManager_->conversationPaths().values())
+        for (const QVariant& value : agentManager_->conversations(path)) {
+            const QVariantMap conversation = value.toMap();
+            if (conversation.value(QStringLiteral("number")).toString() == number) {
+                openSidebarConversation(path, conversation.value(QStringLiteral("id")).toString());
+                return;
+            }
+        }
+    statusBar()->showMessage(tr("@agent/%1 is not a conversation on this computer.").arg(number),
+                             5000);
+}
+
 void MainWindow::showTeamPage(const QString& teamId, const QString& repository) {
     if (teams_ == nullptr)
         return;
@@ -198,7 +255,15 @@ void MainWindow::showTeamPage(const QString& teamId, const QString& repository) 
     workspaceSplit_->addWidget(teamPage_);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(teamPage_), 1);
     connect(teamPage_, &TeamPage::conversationRequested, this, &MainWindow::openTeamMember);
+    if (agentManager_ != nullptr)
+        teamPage_->setConversationDirectory(
+            [this] { return agentManager_->numberedConversations(); });
+    connect(teamPage_, &TeamPage::mentionRequested, this, &MainWindow::openConversationNumber);
     connect(teamPage_, &TeamPage::addMemberRequested, this, &MainWindow::showAddTeamMemberDialog);
+    connect(teamPage_, &TeamPage::addReviewerRequested, this,
+            &MainWindow::showAddTeamReviewerDialog);
+    connect(teamPage_, &TeamPage::changeProviderRequested, this,
+            &MainWindow::showTeamProviderDialog);
     connect(teamPage_, &TeamPage::newTeamRequested, this, &MainWindow::showNewTeamDialog);
     connect(teamPage_, &TeamPage::deleteRequested, this, &MainWindow::deleteTeam);
     connect(teamPage_, &TeamPage::removeMemberRequested, this, &MainWindow::leaveTeam);
@@ -220,7 +285,8 @@ void MainWindow::showTeamPage(const QString& teamId, const QString& repository) 
 void MainWindow::joinTeam(const QString& teamId, const QString& sessionId) {
     if (teams_ == nullptr || sessionId.isEmpty())
         return;
-    teams_->request(
+    teams_->commands()->send(
+        TeamCommands::key(teamId, QStringLiteral("member/%1/join").arg(sessionId)), {},
         QStringLiteral("team.member.join"),
         {{QStringLiteral("team_id"), teamId}, {QStringLiteral("session_id"), sessionId}},
         [this](const QJsonObject&, const QString& error) {
@@ -236,8 +302,10 @@ void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
     const QString name =
         TeamDirectory::member(*team, sessionId).value(QStringLiteral("name")).toString();
     auto* dialog = teamLeaveConfirmation(this, *team, name);
-    connect(dialog, &ket::Dialog::accepted, this, [this, teamId, sessionId] {
-        teams_->request(
+    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, sessionId] {
+        // The page's Remove… for this member waits for the answer (TeamCommands).
+        teams_->commands()->send(
+            TeamCommands::key(teamId, QStringLiteral("member/%1/remove").arg(sessionId)), {},
             QStringLiteral("team.member.remove"),
             {{QStringLiteral("team_id"), teamId}, {QStringLiteral("session_id"), sessionId}},
             [this](const QJsonObject&, const QString& error) {
@@ -252,13 +320,44 @@ void MainWindow::deleteTeam(const QString& teamId) {
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
     if (!team)
         return;
-    auto* dialog = teamDeleteConfirmation(this, *team);
-    connect(dialog, &ket::Dialog::accepted, this, [this, teamId] {
-        teams_->request(QStringLiteral("team.delete"), {{QStringLiteral("team_id"), teamId}},
-                        [this](const QJsonObject&, const QString& error) {
-                            if (!error.isEmpty())
-                                statusBar()->showMessage(error, 7000);
-                        });
+    QHash<QString, QVariantList> listed;
+    if (agentManager_ != nullptr)
+        for (const QString& path : agentManager_->conversationPaths().values())
+            listed.insert(path, agentManager_->conversations(path));
+    const TeamMemberConversations members = teamMemberConversations(*team, listed);
+    auto* dialog = teamDeleteConfirmation(this, *team, members);
+    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, dialog, members] {
+        const bool withConversations = deletesTeamConversations(dialog);
+        const bool withWorktrees = removesTeamWorktrees(dialog);
+        QJsonObject payload{{QStringLiteral("team_id"), teamId}};
+        if (withWorktrees)
+            payload.insert(QStringLiteral("remove_worktrees"), true);
+        teams_->commands()->send(
+            TeamCommands::key(teamId, QStringLiteral("delete")), {}, QStringLiteral("team.delete"),
+            payload,
+            [this, withConversations, withWorktrees, members](const QJsonObject& result,
+                                                              const QString& error) {
+                // T-10: the worktrees were removed or kept before the team was deleted, so
+                // they are reported also when the deletion failed.
+                if (withWorktrees) {
+                    const QString summary = teamWorktreesSummary(result);
+                    statusBar()->showMessage(
+                        error.isEmpty() ? summary : error + QLatin1Char(' ') + summary, 10000);
+                    if (auto* kept = teamKeptWorktrees(this, result))
+                        kept->open();
+                }
+                if (!error.isEmpty()) {
+                    if (!withWorktrees)
+                        statusBar()->showMessage(error, 7000);
+                    return;
+                }
+                // After the team is gone, so a deleted leader or reviewer does not pause it
+                // first. Each deletion reports its own failure (a turn started meanwhile).
+                if (!withConversations || agentManager_ == nullptr)
+                    return;
+                for (const auto& [path, id] : members.conversations)
+                    agentManager_->deleteConversation(path, id);
+            });
     });
     dialog->open();
 }
@@ -277,15 +376,29 @@ bool MainWindow::handleConversationTeamAction(QAction* chosen, const QString& se
     return false;
 }
 
+void MainWindow::ensureAgentSessions() {
+    const bool created = agentWorkspace_ == nullptr;
+    ensureAgentWorkspace();
+    // Creating the workspace adds its pane to the split; the editor keeps its layout (T-89).
+    if (created && !agentWorkspaceMode_)
+        agentWorkspace_->hide();
+}
+
 void MainWindow::showNewTeamDialog(const QString& repository) {
-    if (teams_ == nullptr || !teams_->isAvailable() || agentManager_ == nullptr ||
+    if (teams_ == nullptr || !teams_->isAvailable() ||
         agentDialogOpen(this, QStringLiteral("newTeamDialog")))
         return;
+    // T-89: the sidebar shows teams in the editor too, before the agent workspace exists.
+    ensureAgentSessions();
     const auto open = [this, repository](const QVariantList& models) {
-        NewTeamForm::present(this, teams_, repository, models, [this](const QJsonObject& team) {
-            statusBar()->showMessage(
-                tr("Team %1 created.").arg(team.value(QStringLiteral("name")).toString()), 5000);
-        });
+        NewTeamForm::present(
+            this, teams_, repository, models,
+            [this](const QJsonObject& team) {
+                statusBar()->showMessage(
+                    tr("Team %1 created.").arg(team.value(QStringLiteral("name")).toString()),
+                    5000);
+            },
+            [this] { return agentManager_->numberedConversations(); });
     };
     // The roles choose among the models the app lists; read them first if it has none yet.
     if (!agentManager_->models().isEmpty()) {
@@ -303,10 +416,28 @@ void MainWindow::showNewTeamDialog(const QString& repository) {
 
 void MainWindow::showAddTeamMemberDialog(const QString& teamId) {
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
-    if (!team || agentManager_ == nullptr ||
-        agentDialogOpen(this, QStringLiteral("addDeveloperDialog")))
+    if (!team || agentDialogOpen(this, QStringLiteral("addMemberDialog")))
         return;
-    AddDeveloperForm::present(this, teams_, *team, agentManager_->models());
+    ensureAgentSessions();
+    AddMemberForm::present(this, teams_, *team, agentManager_->models());
+}
+
+void MainWindow::showAddTeamReviewerDialog(const QString& teamId) {
+    const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
+    if (!team || agentDialogOpen(this, QStringLiteral("addMemberDialog")))
+        return;
+    ensureAgentSessions();
+    // T-23: the same Add a member dialog, on Reviewer.
+    AddMemberForm::present(this, teams_, *team, agentManager_->models(),
+                           QStringLiteral("reviewer"));
+}
+
+void MainWindow::showTeamProviderDialog(const QString& teamId) {
+    const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
+    if (!team || agentDialogOpen(this, QStringLiteral("teamProviderDialog")))
+        return;
+    ensureAgentSessions();
+    TeamProviderForm::present(this, teams_, *team, agentManager_->models());
 }
 
 } // namespace ketplus

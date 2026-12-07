@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -8,7 +8,7 @@ import QtQuick.Layouts
 Basic.Popup {
     id: picker
     objectName: "modelPopup"
-    readonly property var look: Kit.KetTheme.dialogRecipe(Kit.KetTheme.dark, Kit.KetTheme.zoom)
+    readonly property var look: Kit.FaifoTheme.dialogRecipe(Kit.FaifoTheme.dark, Kit.FaifoTheme.zoom)
 
     required property Item viewport
     required property Item anchorItem
@@ -39,8 +39,8 @@ Basic.Popup {
     }
     property var effortLabel: function(value) { return value }
     // Row titles and supporting text follow the mock's Model & context dialog.
-    readonly property real titlePixels: KetTheme.px(15, KetTheme.zoom)
-    readonly property real bodyPixels: KetTheme.px(13, KetTheme.zoom)
+    readonly property real titlePixels: FaifoTheme.px(15, FaifoTheme.zoom)
+    readonly property real bodyPixels: FaifoTheme.px(13, FaifoTheme.zoom)
 
     property string selectedProviderTab: "codex"
     // While a turn runs the conversation keeps its provider; the other tabs say when to switch.
@@ -59,8 +59,18 @@ Basic.Popup {
     readonly property string cursorInstallCommand: Qt.platform.os === "windows"
         ? "irm 'https://cursor.com/install?win32=true' | iex"
         : "curl https://cursor.com/install -fsS | bash"
+    readonly property bool hasCopilotModels: models.some(function(model) {
+        return model.provider === "copilot" && !model.hidden
+            && model.permissions && model.permissions.length > 0
+    })
+    readonly property string copilotInstallCommand: Qt.platform.os === "windows"
+        ? "winget install GitHub.Copilot"
+        : Qt.platform.os === "osx" ? "brew install --cask copilot-cli"
+        : "npm install -g @github/copilot"
     readonly property var providerModels: models.filter(function(model) {
         return model.provider === picker.selectedProviderTab && !model.hidden
+            && (model.provider !== "copilot" || (model.permissions && model.permissions.length > 0
+                && !(picker.draftSetup && picker.draftSetup.blocking)))
     })
     readonly property var filteredModels: {
         const query = modelSearch.text.trim().toLocaleLowerCase()
@@ -111,15 +121,15 @@ Basic.Popup {
         const flick = settingsScroll.contentItem
         if (!flick || flick.contentY === undefined) return
         const top = item.mapToItem(settingsBody, 0, 0).y
-        const inset = KetTheme.px(8, KetTheme.zoom)
+        const inset = FaifoTheme.px(8, FaifoTheme.zoom)
         let offset = flick.contentY
         if (top < offset + inset) offset = top - inset
         else if (top + item.height > offset + flick.height - inset)
             offset = top + item.height - flick.height + inset
         flick.contentY = Math.max(0, Math.min(offset, Math.max(0, flick.contentHeight - flick.height)))
     }
-    width: Math.min(KetTheme.px(500, KetTheme.zoom), viewport.width - KetTheme.px(32, KetTheme.zoom))
-    height: Math.min(settingsBody.implicitHeight + KetTheme.px(126, KetTheme.zoom) + 2, viewport.height - KetTheme.px(32, KetTheme.zoom))
+    width: Math.min(FaifoTheme.px(500, FaifoTheme.zoom), viewport.width - FaifoTheme.px(32, FaifoTheme.zoom))
+    height: Math.min(settingsBody.implicitHeight + FaifoTheme.px(126, FaifoTheme.zoom) + 2, viewport.height - FaifoTheme.px(32, FaifoTheme.zoom))
     x: (viewport.width - width) / 2
     y: (viewport.height - height) / 2
     padding: 0
@@ -142,7 +152,7 @@ Basic.Popup {
                 break
             }
         }
-        if (!matchedPreferred && selectedModel) {
+        if (!matchedPreferred && selectedModel && tab !== "copilot") {
             for (let i = 0; i < models.length; ++i) {
                 if (catalogMatches(models[i], selectedModel) && models[i].provider) {
                     tab = models[i].provider
@@ -153,6 +163,7 @@ Basic.Popup {
         // A provider with a setup guide keeps its tab, so its banner says what to do.
         if (tab === "claude" && !hasClaudeModels && !hasSetup("claude")) tab = "codex"
         if (tab === "cursor" && !hasCursorModels && !hasSetup("cursor")) tab = "codex"
+        if (tab === "copilot" && !hasCopilotModels && !hasSetup("copilot")) tab = "codex"
         if (lockedProvider) tab = lockedProvider
         selectedProviderTab = tab
         syncCurrentModel()
@@ -204,45 +215,45 @@ Basic.Popup {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: KetTheme.px(65, KetTheme.zoom)
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(14, KetTheme.zoom)
-            spacing: KetTheme.px(8, KetTheme.zoom)
+            Layout.preferredHeight: FaifoTheme.px(65, FaifoTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(14, FaifoTheme.zoom)
+            spacing: FaifoTheme.px(8, FaifoTheme.zoom)
 
             Text {
                 Layout.fillWidth: true
                 text: qsTr("Model & context")
-                color: KetTheme.t.textMain
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMain
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: picker.look.titlePixels
                 font.weight: picker.look.titleWeight
             }
             Basic.ToolButton {
                 id: closeButton
                 objectName: "closeModelPickerButton"
-                Layout.preferredWidth: KetTheme.px(34, KetTheme.zoom)
-                Layout.preferredHeight: KetTheme.px(34, KetTheme.zoom)
-                padding: KetTheme.px(9, KetTheme.zoom)
+                Layout.preferredWidth: FaifoTheme.px(34, FaifoTheme.zoom)
+                Layout.preferredHeight: FaifoTheme.px(34, FaifoTheme.zoom)
+                padding: FaifoTheme.px(9, FaifoTheme.zoom)
                 contentItem: Item {
-                    implicitWidth: KetTheme.px(16, KetTheme.zoom)
+                    implicitWidth: FaifoTheme.px(16, FaifoTheme.zoom)
                     implicitHeight: implicitWidth
-                    KetIcon {
+                    FaifoIcon {
                         anchors.centerIn: parent
                         box: Math.min(parent.width, parent.height)
-                        name: KetTheme.iconForLucide("plus")
+                        name: FaifoTheme.iconForLucide("plus")
                         rotation: 45
-                        color: KetTheme.t.textMuted
+                        color: FaifoTheme.t.textMuted
                     }
                 }
                 background: Rectangle {
-                    radius: KetTheme.px(6, KetTheme.zoom)
+                    radius: FaifoTheme.px(6, FaifoTheme.zoom)
                     color: closeButton.hovered || closeButton.visualFocus
-                           ? KetTheme.t.surfaceHover : "transparent"
+                           ? FaifoTheme.t.surfaceHover : "transparent"
                 }
                 enabled: !picker.applying
                 onClicked: picker.close()
                 Accessible.name: "Close model picker"
-                KetToolTip {
+                FaifoToolTip {
                     objectName: "ketToolTip"
                     visible: closeButton.hovered
                     text: "Close"
@@ -250,7 +261,7 @@ Basic.Popup {
             }
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: KetTheme.t.panelBorder }
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: FaifoTheme.t.panelBorder }
 
         Basic.ScrollView {
             id: settingsScroll
@@ -262,16 +273,20 @@ Basic.Popup {
                 id: settingsBody
                 width: settingsScroll.availableWidth
                 spacing: 0
-        ModelProviderTabs {
+        ModelProviderSelect {
+            objectName: "providerSelectRow"
             Layout.fillWidth: true
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.topMargin: KetTheme.px(22, KetTheme.zoom)
+            providers: agentHost.providerChoices || []
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.topMargin: FaifoTheme.px(22, FaifoTheme.zoom)
             selectedProvider: picker.selectedProviderTab
             lockedProvider: picker.lockedProvider
             hasClaudeModels: picker.hasClaudeModels
             hasCursorModels: picker.hasCursorModels
+            hasCopilotModels: picker.hasCopilotModels
             cursorInstallCommand: picker.cursorInstallCommand
+            copilotInstallCommand: picker.copilotInstallCommand
             setupProviders: Object.keys(picker.setups)
             onProviderChosen: (provider) => {
                 picker.selectedProviderTab = provider
@@ -282,15 +297,15 @@ Basic.Popup {
 
         // A provider with a setup guide: what is wrong and the way to the guide, as the mock's
         // Model & context.
-        Kit.KetBanner {
+        Kit.FaifoBanner {
             objectName: "modelPickerSetupBanner"
             visible: !!picker.draftSetup
             Layout.fillWidth: true
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.topMargin: KetTheme.px(10, KetTheme.zoom)
-            Layout.bottomMargin: KetTheme.px(12, KetTheme.zoom)
-            tone: picker.draftSetup && picker.draftSetup.tone === "danger" ? KetTheme.BannerTone.Danger : KetTheme.BannerTone.Warning
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.topMargin: FaifoTheme.px(10, FaifoTheme.zoom)
+            Layout.bottomMargin: FaifoTheme.px(12, FaifoTheme.zoom)
+            tone: picker.draftSetup && picker.draftSetup.tone === "danger" ? FaifoTheme.BannerTone.Danger : FaifoTheme.BannerTone.Warning
             title: picker.draftSetup ? picker.draftSetup.title : ""
             message: !picker.draftSetup ? ""
                    : picker.providerModels.length === 0 ? picker.draftSetup.name + "'s models appear once it is set up."
@@ -303,16 +318,22 @@ Basic.Popup {
         Text {
             visible: !picker.draftSetup
             Layout.fillWidth: true
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.topMargin: KetTheme.px(10, KetTheme.zoom)
-            Layout.bottomMargin: KetTheme.px(2, KetTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.topMargin: FaifoTheme.px(10, FaifoTheme.zoom)
+            Layout.bottomMargin: FaifoTheme.px(2, FaifoTheme.zoom)
             text: picker.selectedProviderTab === "claude"
                   ? "Claude uses the local Agent SDK sidecar."
                   : picker.selectedProviderTab === "cursor"
                     ? (picker.hasCursorModels
                        ? "Cursor lists models from the installed CLI (`agent models`)."
                        : "Install Cursor CLI: " + picker.cursorInstallCommand)
+                  : picker.selectedProviderTab === "copilot"
+                    ? (picker.hasCopilotModels
+                       ? "GitHub Copilot lists models from its installed CLI through ACP."
+                       : "Install GitHub Copilot CLI: " + picker.copilotInstallCommand)
+                  : picker.hasCopilotModels
+                    ? "Codex is ready. GitHub Copilot is available."
                   : picker.hasClaudeModels && picker.hasCursorModels
                     ? "Codex is ready. Claude and Cursor are available."
                   : picker.hasClaudeModels
@@ -320,8 +341,8 @@ Basic.Popup {
                   : picker.hasCursorModels
                     ? "Codex is ready. Cursor is available."
                     : "Codex is ready. Other providers are not supported yet."
-            color: KetTheme.t.textMuted
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textMuted
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: picker.bodyPixels
             elide: Text.ElideRight
         }
@@ -330,13 +351,13 @@ Basic.Popup {
             Layout.fillWidth: true
             Layout.leftMargin: picker.look.paddingInline
             Layout.rightMargin: picker.look.paddingInline
-            Layout.topMargin: KetTheme.px(10, KetTheme.zoom)
-            Layout.bottomMargin: KetTheme.px(6, KetTheme.zoom)
-            Kit.KetTextField {
+            Layout.topMargin: FaifoTheme.px(10, FaifoTheme.zoom)
+            Layout.bottomMargin: FaifoTheme.px(6, FaifoTheme.zoom)
+            Kit.FaifoTextField {
                 id: modelSearch
                 objectName: "modelSearch"
                 Layout.fillWidth: true
-                leadingIcon: Kit.KetTheme.iconForLucide("search")
+                leadingIcon: Kit.FaifoTheme.iconForLucide("search")
                 placeholderText: "Search models…"
                 Accessible.name: "Search models"
                 Keys.onDownPressed: {
@@ -347,9 +368,9 @@ Basic.Popup {
                 }
                 onAccepted: picker.chooseCurrentModel()
             }
-            Kit.KetIconButton {
+            Kit.FaifoIconButton {
                 objectName: "clearModelSearchButton"
-                iconName: Kit.KetTheme.iconForLucide("x")
+                iconName: Kit.FaifoTheme.iconForLucide("x")
                 text: "Clear model search"
                 visible: modelSearch.text.length > 0
                 onClicked: { modelSearch.clear(); modelSearch.forceActiveFocus() }
@@ -358,10 +379,10 @@ Basic.Popup {
 
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: KetTheme.px(Math.max(60, Math.min(180, picker.filteredModels.length * 60)), KetTheme.zoom)
-            Layout.minimumHeight: KetTheme.px(48, KetTheme.zoom)
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(22, KetTheme.zoom)
+            Layout.preferredHeight: FaifoTheme.px(Math.max(60, Math.min(180, picker.filteredModels.length * 60)), FaifoTheme.zoom)
+            Layout.minimumHeight: FaifoTheme.px(48, FaifoTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(22, FaifoTheme.zoom)
 
             ListView {
                 id: modelList
@@ -385,15 +406,15 @@ Basic.Popup {
                     required property int index
                     objectName: "modelOption_" + modelData.model
                     width: ListView.view.width
-                    height: KetTheme.px(60, KetTheme.zoom)
+                    height: FaifoTheme.px(60, FaifoTheme.zoom)
                     padding: 0
                     highlighted: picker.catalogMatches(modelData, picker.draftModel)
                     Accessible.name: modelData.displayName || modelData.model
 
                     contentItem: RowLayout {
-                        spacing: KetTheme.px(10, KetTheme.zoom)
-                        KetRadio {
-                            Layout.leftMargin: KetTheme.px(2, KetTheme.zoom)
+                        spacing: FaifoTheme.px(10, FaifoTheme.zoom)
+                        FaifoRadio {
+                            Layout.leftMargin: FaifoTheme.px(2, FaifoTheme.zoom)
                             // The row owns the choice; a click must not break this binding.
                             checkable: false
                             checked: modelRow.highlighted
@@ -403,13 +424,13 @@ Basic.Popup {
                         }
                         Column {
                             Layout.fillWidth: true
-                            spacing: KetTheme.px(3, KetTheme.zoom)
+                            spacing: FaifoTheme.px(3, FaifoTheme.zoom)
                             Text {
                                 width: parent.width
                                 text: modelRow.modelData.displayName || modelRow.modelData.model
                                 elide: Text.ElideRight
-                                color: KetTheme.t.textMain
-                                font.family: KetTheme.fontFamily
+                                color: FaifoTheme.t.textMain
+                                font.family: FaifoTheme.fontFamily
                                 font.pixelSize: picker.titlePixels
                                 font.weight: Font.DemiBold
                             }
@@ -417,24 +438,24 @@ Basic.Popup {
                                 width: parent.width
                                 text: modelRow.modelData.description || modelRow.modelData.model
                                 elide: Text.ElideRight
-                                color: KetTheme.t.textMuted
-                                font.family: KetTheme.fontFamily
+                                color: FaifoTheme.t.textMuted
+                                font.family: FaifoTheme.fontFamily
                                 font.pixelSize: picker.bodyPixels
                             }
                         }
                         Rectangle {
                             visible: modelRow.index === 0
-                            Layout.preferredWidth: KetTheme.px(50, KetTheme.zoom)
-                            Layout.preferredHeight: KetTheme.px(22, KetTheme.zoom)
-                            radius: KetTheme.px(4, KetTheme.zoom)
-                            color: KetTheme.t.interactiveBg
-                            border.color: KetTheme.t.panelBorder
+                            Layout.preferredWidth: FaifoTheme.px(50, FaifoTheme.zoom)
+                            Layout.preferredHeight: FaifoTheme.px(22, FaifoTheme.zoom)
+                            radius: FaifoTheme.px(4, FaifoTheme.zoom)
+                            color: FaifoTheme.t.interactiveBg
+                            border.color: FaifoTheme.t.panelBorder
                             Text {
                                 anchors.centerIn: parent
                                 text: "Default"
-                                color: KetTheme.t.textSecondary
-                                font.family: KetTheme.fontFamily
-                                font.pixelSize: KetTheme.dayDividerRecipe(KetTheme.dark, KetTheme.zoom).fontPixels
+                                color: FaifoTheme.t.textSecondary
+                                font.family: FaifoTheme.fontFamily
+                                font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
                             }
                         }
                     }
@@ -445,21 +466,21 @@ Basic.Popup {
                             anchors.bottom: parent.bottom
                             height: 1
                             visible: modelRow.index < modelList.count - 1
-                            color: KetTheme.t.panelBorder
+                            color: FaifoTheme.t.panelBorder
                         }
                         Rectangle {
                             anchors.fill: parent
-                            radius: KetTheme.px(5, KetTheme.zoom)
-                            color: modelRow.hovered ? KetTheme.t.surfaceHover : "transparent"
+                            radius: FaifoTheme.px(5, FaifoTheme.zoom)
+                            color: modelRow.hovered ? FaifoTheme.t.surfaceHover : "transparent"
                             border.color: modelRow.visualFocus || (modelList.activeFocus && modelRow.ListView.isCurrentItem)
-                                          ? KetTheme.t.colorFocus : "transparent"
+                                          ? FaifoTheme.t.colorFocus : "transparent"
                         }
                     }
                     onClicked: {
                         modelList.currentIndex = index
                         picker.chooseDraft(modelData)
                     }
-                    KetToolTip {
+                    FaifoToolTip {
                         objectName: "ketToolTip"
                         visible: modelRow.hovered
                         text: modelData.description || modelData.model
@@ -471,7 +492,7 @@ Basic.Popup {
             ColumnLayout {
                 anchors.centerIn: parent
                 width: parent.width
-                spacing: KetTheme.px(8, KetTheme.zoom)
+                spacing: FaifoTheme.px(8, FaifoTheme.zoom)
                 visible: picker.loading || !picker.available || picker.filteredModels.length === 0
                 Text {
                     objectName: "modelPickerEmptyState"
@@ -481,9 +502,9 @@ Basic.Popup {
                           : picker.providerModels.length === 0 ? "Models unavailable" : "No models found"
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                 }
                 Basic.Button {
                     id: retryModels
@@ -491,21 +512,21 @@ Basic.Popup {
                     Layout.alignment: Qt.AlignHCenter
                     visible: picker.available && !picker.loading
                     text: picker.providerModels.length === 0 ? "Retry" : "Clear search"
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
-                    implicitHeight: KetTheme.px(32, KetTheme.zoom)
-                    horizontalPadding: KetTheme.px(12, KetTheme.zoom)
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    implicitHeight: FaifoTheme.px(32, FaifoTheme.zoom)
+                    horizontalPadding: FaifoTheme.px(12, FaifoTheme.zoom)
                     contentItem: Text {
                         text: retryModels.text
                         font: retryModels.font
-                        color: KetTheme.t.textMain
+                        color: FaifoTheme.t.textMain
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
                     background: Rectangle {
-                        radius: KetTheme.px(5, KetTheme.zoom)
-                        color: retryModels.hovered ? KetTheme.t.surfaceHover : KetTheme.t.interactiveBg
-                        border.color: retryModels.visualFocus ? KetTheme.t.colorFocus : KetTheme.t.borderStrong
+                        radius: FaifoTheme.px(5, FaifoTheme.zoom)
+                        color: retryModels.hovered ? FaifoTheme.t.surfaceHover : FaifoTheme.t.interactiveBg
+                        border.color: retryModels.visualFocus ? FaifoTheme.t.colorFocus : FaifoTheme.t.borderStrong
                     }
                     onClicked: {
                         modelSearch.clear()
@@ -519,21 +540,21 @@ Basic.Popup {
         Rectangle {
             visible: picker.displayedEfforts.length > 1
             Layout.fillWidth: true
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.topMargin: KetTheme.px(6, KetTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.topMargin: FaifoTheme.px(6, FaifoTheme.zoom)
             Layout.preferredHeight: 1
-            color: KetTheme.t.panelBorder
+            color: FaifoTheme.t.panelBorder
         }
 
         ColumnLayout {
             visible: picker.displayedEfforts.length > 1
             Layout.fillWidth: true
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.topMargin: KetTheme.px(16, KetTheme.zoom)
-            Layout.bottomMargin: KetTheme.px(12, KetTheme.zoom)
-            spacing: KetTheme.px(6, KetTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.topMargin: FaifoTheme.px(16, FaifoTheme.zoom)
+            Layout.bottomMargin: FaifoTheme.px(12, FaifoTheme.zoom)
+            spacing: FaifoTheme.px(6, FaifoTheme.zoom)
 
             RowLayout {
                 Layout.fillWidth: true
@@ -541,7 +562,7 @@ Basic.Popup {
                     Layout.fillWidth: true
                     text: "Reasoning effort"
                     color: effortSlider.recipe.label
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: effortSlider.recipe.labelPixels
                     font.weight: effortSlider.recipe.labelWeight
                 }
@@ -549,7 +570,7 @@ Basic.Popup {
                     objectName: "selectedEffortLabel"
                     text: picker.draftEffort ? picker.effortLabel(picker.draftEffort) : "Default"
                     color: effortSlider.recipe.value
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: effortSlider.recipe.labelPixels
                 }
             }
@@ -558,7 +579,7 @@ Basic.Popup {
                 id: effortSlider
                 objectName: "effortSlider"
                 Layout.fillWidth: true
-                Layout.preferredHeight: KetTheme.px(21, KetTheme.zoom)
+                Layout.preferredHeight: recipe.notchHeight
                 from: 0
                 to: Math.max(1, picker.displayedEfforts.length - 1)
                 stepSize: 1
@@ -570,62 +591,98 @@ Basic.Popup {
                     if (index >= 0 && index < picker.displayedEfforts.length)
                         picker.draftEffort = picker.displayedEfforts[index].reasoningEffort
                 }
-                // Drawn from ket::sliderRecipe like KetSlider; the handle hides until an effort is chosen.
-                readonly property var recipe: KetTheme.sliderRecipe(KetTheme.dark, KetTheme.zoom, hovered, pressed, enabled, visualFocus)
+                // The kit's notched step slider (FaifoStepSlider), drawn from faifo::sliderRecipe and
+                // faifo::stepNotchCentre: a pill holds the track with one dot per effort, the chosen
+                // effort is a ringed thumb and the track fills up to it. It stays a Slider because
+                // no effort may be chosen yet (the thumb and fill hide) and only a user move picks
+                // one. The padding puts the handle's centre on the notches, so a press or drag
+                // snaps to the nearest one.
+                readonly property var recipe: FaifoTheme.sliderRecipe(FaifoTheme.dark, FaifoTheme.zoom, hovered, pressed, enabled, visualFocus)
+                readonly property int steps: Math.max(2, picker.displayedEfforts.length)
+                readonly property real trackStart: recipe.notchInset - recipe.notchTrackHeight / 2
+                function centre(index) {
+                    return FaifoTheme.stepNotchCentre(width, recipe.notchInset, steps, index)
+                }
                 hoverEnabled: true
-                padding: 0
+                topPadding: 0
+                bottomPadding: 0
+                leftPadding: recipe.notchInset - recipe.notchThumbSize / 2
+                rightPadding: leftPadding
                 opacity: recipe.opacity
-                background: Item {
-                    x: effortSlider.leftPadding + effortSlider.recipe.handleSize / 2
-                    width: effortSlider.availableWidth - effortSlider.recipe.handleSize
+                background: Rectangle {
+                    objectName: "effortTrack"
+                    width: effortSlider.width
                     height: effortSlider.height
+                    radius: height / 2
+                    color: effortSlider.recipe.notchPill
                     Rectangle {
+                        x: effortSlider.trackStart
                         y: (parent.height - height) / 2
-                        width: parent.width
-                        height: effortSlider.recipe.trackHeight
+                        width: Math.max(0, parent.width - effortSlider.trackStart * 2)
+                        height: effortSlider.recipe.notchTrackHeight
                         radius: height / 2
                         color: effortSlider.recipe.track
                     }
                     Rectangle {
+                        objectName: "effortFill"
+                        x: effortSlider.trackStart
                         y: (parent.height - height) / 2
-                        width: effortSlider.visualPosition * parent.width
-                        height: effortSlider.recipe.trackHeight
+                        width: Math.max(0, effortSlider.handle.x + effortSlider.handle.width / 2
+                                        - effortSlider.trackStart + effortSlider.recipe.notchTrackHeight / 2)
+                        height: effortSlider.recipe.notchTrackHeight
                         radius: height / 2
                         color: effortSlider.recipe.fill
                         visible: picker.effortIndex >= 0
                     }
-                }
-                handle: Item {
-                    objectName: "effortHandle"
-                    x: effortSlider.leftPadding + effortSlider.visualPosition * (effortSlider.availableWidth - width)
-                    y: (effortSlider.height - height) / 2
-                    width: effortSlider.recipe.handleSize
-                    height: width
-                    visible: picker.effortIndex >= 0
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: -2
-                        visible: effortSlider.recipe.focusRing.a > 0
-                        radius: width / 2
-                        color: "transparent"
-                        border.width: 2
-                        border.color: effortSlider.recipe.focusRing
+                    Repeater {
+                        model: picker.displayedEfforts.length
+                        Rectangle {
+                            required property int index
+                            objectName: "effortNotch" + index
+                            width: effortSlider.recipe.notchDotSize
+                            height: width
+                            radius: width / 2
+                            x: effortSlider.centre(index) - width / 2
+                            y: (parent.height - height) / 2
+                            color: effortSlider.recipe.notch
+                        }
                     }
                     Rectangle {
                         anchors.fill: parent
+                        anchors.margins: effortSlider.recipe.focusRingWidth / 2
+                        visible: effortSlider.recipe.focusRing.a > 0
+                        radius: height / 2
+                        color: "transparent"
+                        border.width: effortSlider.recipe.focusRingWidth
+                        border.color: effortSlider.recipe.focusRing
+                    }
+                }
+                handle: Rectangle {
+                    objectName: "effortHandle"
+                    x: effortSlider.leftPadding + effortSlider.visualPosition * (effortSlider.availableWidth - width)
+                    y: (effortSlider.height - height) / 2
+                    width: effortSlider.recipe.notchThumbSize
+                    height: width
+                    radius: width / 2
+                    visible: picker.effortIndex >= 0
+                    color: effortSlider.recipe.handle
+                    border.width: effortSlider.recipe.notchRingWidth
+                    border.color: effortSlider.recipe.handleBorder
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: effortSlider.recipe.notchDotSize
+                        height: width
                         radius: width / 2
-                        color: effortSlider.recipe.handle
-                        border.width: effortSlider.recipe.handleBorderWidth
-                        border.color: effortSlider.recipe.handleBorder
+                        color: effortSlider.recipe.fill
                     }
                 }
                 Accessible.name: "Reasoning effort"
                 Accessible.description: picker.effortLabel(picker.draftEffort)
             }
 
-            // Only the range ends are named, as KetStepSlider does; the header shows the current step.
+            // Only the range ends are named, as FaifoStepSlider does; the header shows the current step.
             Item {
-                readonly property var recipe: KetTheme.sliderRecipe(KetTheme.dark, KetTheme.zoom, false, false, true, false)
+                readonly property var recipe: FaifoTheme.sliderRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
                 Layout.fillWidth: true
                 Layout.preferredHeight: effortMinLabel.implicitHeight
                 Text {
@@ -633,7 +690,7 @@ Basic.Popup {
                     objectName: "effortMinLabel"
                     text: picker.displayedEfforts.length > 1 ? picker.effortLabel(picker.displayedEfforts[0].reasoningEffort) : ""
                     color: parent.recipe.rangeLabel
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: parent.recipe.rangePixels
                 }
                 Text {
@@ -641,7 +698,7 @@ Basic.Popup {
                     anchors.right: parent.right
                     text: picker.displayedEfforts.length > 1 ? picker.effortLabel(picker.displayedEfforts[picker.displayedEfforts.length - 1].reasoningEffort) : ""
                     color: parent.recipe.rangeLabel
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: parent.recipe.rangePixels
                 }
             }
@@ -650,10 +707,10 @@ Basic.Popup {
         CompactWindowControl {
             id: compactControl
             Layout.fillWidth: true
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.topMargin: KetTheme.px(16, KetTheme.zoom)
-            Layout.bottomMargin: KetTheme.px(21, KetTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.topMargin: FaifoTheme.px(16, FaifoTheme.zoom)
+            Layout.bottomMargin: FaifoTheme.px(21, FaifoTheme.zoom)
 
             onFocusRequested: (item) => picker.revealControl(item)
             supported: picker.canCustomizeCompact
@@ -664,28 +721,28 @@ Basic.Popup {
         Text {
             objectName: "modelConfigurationError"
             Layout.fillWidth: true
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.bottomMargin: KetTheme.px(12, KetTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.bottomMargin: FaifoTheme.px(12, FaifoTheme.zoom)
             visible: picker.applyError.length > 0
             text: picker.applyError
             wrapMode: Text.Wrap
-            color: KetTheme.t.danger
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+            color: FaifoTheme.t.danger
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
             Accessible.role: Accessible.AlertMessage
         }
             }
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: KetTheme.t.panelBorder }
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: FaifoTheme.t.panelBorder }
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: KetTheme.px(61, KetTheme.zoom)
-            Layout.leftMargin: KetTheme.px(22, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(22, KetTheme.zoom)
-            spacing: KetTheme.px(8, KetTheme.zoom)
+            Layout.preferredHeight: FaifoTheme.px(61, FaifoTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(22, FaifoTheme.zoom)
+            spacing: FaifoTheme.px(8, FaifoTheme.zoom)
             Item { Layout.fillWidth: true }
             Basic.Button {
                 id: resetEffort
@@ -694,19 +751,19 @@ Basic.Popup {
                 enabled: picker.available && !picker.loading &&
                          (compactControl.requested !== null || (picker.defaultEffort.length > 0 && picker.defaultEffort !== picker.draftEffort) ||
                           (picker.providerModels.length > 0 && picker.providerModels[0].model !== picker.draftModel))
-                implicitHeight: KetTheme.px(34, KetTheme.zoom)
-                horizontalPadding: KetTheme.px(12, KetTheme.zoom)
+                implicitHeight: FaifoTheme.px(34, FaifoTheme.zoom)
+                horizontalPadding: FaifoTheme.px(12, FaifoTheme.zoom)
                 contentItem: Text {
                     text: resetEffort.text
-                    color: resetEffort.enabled ? KetTheme.t.textMain : KetTheme.t.textDisabled
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    color: resetEffort.enabled ? FaifoTheme.t.textMain : FaifoTheme.t.textDisabled
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
                 background: Rectangle {
-                    radius: KetTheme.px(5, KetTheme.zoom)
-                    color: resetEffort.hovered ? KetTheme.t.surfaceHover : "transparent"
+                    radius: FaifoTheme.px(5, FaifoTheme.zoom)
+                    color: resetEffort.hovered ? FaifoTheme.t.surfaceHover : "transparent"
                 }
                 onClicked: picker.restoreDefaults()
             }
@@ -715,16 +772,16 @@ Basic.Popup {
                 objectName: "cancelModelButton"
                 text: qsTr("Cancel")
                 enabled: !picker.applying
-                implicitHeight: KetTheme.px(34, KetTheme.zoom)
-                horizontalPadding: KetTheme.px(12, KetTheme.zoom)
+                implicitHeight: FaifoTheme.px(34, FaifoTheme.zoom)
+                horizontalPadding: FaifoTheme.px(12, FaifoTheme.zoom)
                 contentItem: Text {
                     text: cancelButton.text
-                    color: KetTheme.t.textMain
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    color: FaifoTheme.t.textMain
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                     verticalAlignment: Text.AlignVCenter
                 }
-                background: Rectangle { radius: KetTheme.px(5, KetTheme.zoom); color: cancelButton.hovered ? KetTheme.t.surfaceHover : "transparent" }
+                background: Rectangle { radius: FaifoTheme.px(5, FaifoTheme.zoom); color: cancelButton.hovered ? FaifoTheme.t.surfaceHover : "transparent" }
                 onClicked: picker.close()
             }
             Basic.Button {
@@ -734,20 +791,20 @@ Basic.Popup {
                 enabled: picker.available && !picker.loading && !picker.applying && !picker.blockedReason && compactControl.valid && picker.draftModel.length > 0
                          // A tab without models keeps the previous provider's model: nothing to apply.
                          && picker.providerModels.length > 0
-                implicitHeight: KetTheme.px(34, KetTheme.zoom)
-                horizontalPadding: KetTheme.px(15, KetTheme.zoom)
+                implicitHeight: FaifoTheme.px(34, FaifoTheme.zoom)
+                horizontalPadding: FaifoTheme.px(15, FaifoTheme.zoom)
                 contentItem: Text {
                     text: applyButton.text
-                    color: KetTheme.t.actionPrimaryInk
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    color: FaifoTheme.t.actionPrimaryInk
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
                 background: Rectangle {
-                    radius: KetTheme.px(5, KetTheme.zoom)
-                    color: applyButton.pressed ? KetTheme.t.actionPrimaryActive
-                           : applyButton.hovered ? KetTheme.t.actionPrimaryHover : KetTheme.t.actionPrimaryBg
+                    radius: FaifoTheme.px(5, FaifoTheme.zoom)
+                    color: applyButton.pressed ? FaifoTheme.t.actionPrimaryActive
+                           : applyButton.hovered ? FaifoTheme.t.actionPrimaryHover : FaifoTheme.t.actionPrimaryBg
                 }
                 onClicked: picker.applyRequested(picker.draftModel, picker.draftEffort, picker.selectedProviderTab,
                     picker.compactSupported ? {compactWindow: compactControl.requested, expected_revision: picker.draftRevision} : {expected_revision: picker.draftRevision})

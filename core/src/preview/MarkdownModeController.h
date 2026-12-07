@@ -1,11 +1,13 @@
 #pragma once
 
 #include "ui/Theme.h"
+#include <QList>
 #include <QObject>
 #include <functional>
+#include <memory>
 
 class QWidget;
-namespace ket {
+namespace faifo {
 class SegmentedControl;
 }
 class QPlainTextEdit;
@@ -21,6 +23,7 @@ class MarkdownModeController final : public QObject {
     MarkdownModeController(QWidget* surface, Source source, bool diff = false);
     void configure(const QString& path, const ThemePalette& palette, bool enabled);
     void setMode(const QString& mode);
+    void applyColorScheme(const ColorScheme& scheme);
     QString mode() const { return mode_; }
     void invalidate();
     void setTypography(int fontSize, int lineHeight);
@@ -36,14 +39,17 @@ class MarkdownModeController final : public QObject {
   private:
     void refresh();
     void place();
+    void raisePresentation();
     QWidget* surface_;
     QWidget* bar_;
     MarkdownPreviewPane* preview_{nullptr};
     QPlainTextEdit* sourceView_{nullptr};
     QTimer* refreshTimer_;
-    ket::SegmentedControl* segments_;
+    QList<QWidget*> scrollBarContainers_; // the surface's own, when it is a scroll area
+    faifo::SegmentedControl* segments_;
     Source source_;
     ThemePalette palette_;
+    std::shared_ptr<const ColorScheme> scheme_;
     QString path_;
     QString mode_;
     QString unavailable_;

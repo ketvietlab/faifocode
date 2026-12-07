@@ -1,4 +1,4 @@
-#include "KetPrint.h"
+#include "FaifoPrint.h"
 #include "agent/AgentWorkspaceView.h"
 #include <QClipboard>
 #include <QDir>
@@ -17,7 +17,7 @@ QString AgentWorkspaceView::imageCaption(const QUrl& source) const {
 }
 
 bool AgentWorkspaceView::copyImage(const QUrl& source, int rotation) {
-    const QImage image = ket::printableImage(source, rotation);
+    const QImage image = faifo::printableImage(source, rotation);
     if (image.isNull() || QGuiApplication::clipboard() == nullptr)
         return false;
     QGuiApplication::clipboard()->setImage(image);
@@ -39,17 +39,22 @@ QString AgentWorkspaceView::saveImageToDownloads(const QUrl& source) {
         target = downloads.filePath(QStringLiteral("%1 (%2).%3").arg(base).arg(copy).arg(suffix));
     if (local)
         return QFile::copy(original.filePath(), target) ? target : QString();
-    const QImage image = ket::printableImage(source, 0);
+    const QImage image = faifo::printableImage(source, 0);
     return !image.isNull() && image.save(target, "PNG") ? target : QString();
 }
 
 bool AgentWorkspaceView::printImage(const QUrl& source, int rotation, const QString& title) {
-    return ket::printImage(source, rotation, title, this);
+    return faifo::printImage(source, rotation, title, this);
 }
 
 void AgentWorkspaceView::toggleWindowFullScreen() {
     QWidget* top = window();
     top->setWindowState(top->windowState() ^ Qt::WindowFullScreen);
+}
+
+QRect AgentWorkspaceView::hostWindowGeometry() const {
+    const QWidget* top = window();
+    return top->isVisible() ? top->geometry() : QRect(mapToGlobal(QPoint(0, 0)), size());
 }
 
 } // namespace ketplus

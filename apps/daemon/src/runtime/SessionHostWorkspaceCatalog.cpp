@@ -1,3 +1,4 @@
+#include "SidebarRepository.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
 #include <QDir>
@@ -5,15 +6,73 @@
 #include <QJsonArray>
 #include <QProcess>
 namespace ketplus::daemon {
+
+bool SessionHost::restoreRemovedWorkspace(const QString& repository, const QString& worktree) {
+    const auto removed = journal_->removedWorkspaceRepositories();
+    if (!removed)
+        return false;
+    if (!removed->contains(repository))
+        return true;
+    if (!journal_->rememberWorktree(worktree) || !journal_->restoreWorkspaceRepository(repository))
+        return false;
+    emit noticeReady("workspace.repository.changed", {{"path", repository}, {"removed", false}});
+    return true;
+}
+
+void SessionHost::restoreWorkspaceForConversation(const StoredSession& session) {
+    if (session.sidebarRepository && !session.sidebarRepository->isEmpty() &&
+        !restoreRemovedWorkspace(*session.sidebarRepository, session.worktreePath))
+        qWarning("Unable to restore workspace repository for new conversation: %s",
+                 qUtf8Printable(journal_->errorString()));
+}
+
 QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject& payload) {
     const auto fail = [](const char* code, const char* message) {
         return QJsonObject{{"ok", false}, {"error_code", code}, {"error_message", message}};
     };
     if (type == "workspace.list") {
+        const auto removed = journal_->removedWorkspaceRepositories();
+        if (!removed)
+            return fail("storage_error", "Removed repositories could not be read.");
+        const auto catalog = journal_->worktreeRepositories();
         QJsonArray entries;
-        for (const auto& path : journal_->worktreePaths())
-            entries.append(QJsonObject{{"path", path}, {"available", QFileInfo(path).isDir()}});
-        return {{"ok", true}, {"workspaces", entries}};
+        for (const auto& path : journal_->worktreePaths()) {
+            const auto placement = discoverSidebarRepository(path);
+            const QFileInfo file(path);
+            QString repository = placement.value_or(QString{});
+            if (repository.isEmpty()) {
+                repository = catalog.value(path);
+                if (repository.isEmpty())
+                    repository = file.canonicalFilePath();
+                if (repository.isEmpty())
+                    repository = path;
+            }
+            if (removed->contains(repository))
+                continue;
+            QJsonObject entry{
+                {"path", path}, {"available", file.isDir()}, {"repository_path", repository}};
+            if (placement)
+                entry.insert("sidebar_repository_visible", !placement->isEmpty());
+            entries.append(entry);
+        }
+        return {{"ok", true},
+                {"workspaces", entries},
+                {"removed_repositories", QJsonArray::fromStringList(*removed)}};
+    }
+    if (type == "workspace.repository.preview" || type == "workspace.repository.remove")
+        return fail("async_required", "Repository removal needs deferred dispatch.");
+    if (type == "workspace.repository.restore") {
+        const auto path = QFileInfo(payload.value("path").toString()).canonicalFilePath();
+        const auto removed = journal_->removedWorkspaceRepositories();
+        if (!removed)
+            return fail("storage_error", "Removed repositories could not be read.");
+        if (!removed->contains(path))
+            return {{"ok", true}, {"path", path}};
+        if (discoverSidebarRepository(path) != path)
+            return fail("invalid_repository", "Select the repository's main checkout.");
+        if (!restoreRemovedWorkspace(path, path))
+            return fail("storage_error", "Unable to restore the repository to the workspace.");
+        return {{"ok", true}, {"path", path}};
     }
     if (type != "workspace.register" && type != "workspace.unregister")
         return fail("unknown_operation", "Unknown workspace operation.");
@@ -32,6 +91,9 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
         if (!journal_->forgetWorktree(path))
             return fail("storage_error", "Unable to unregister the workspace.");
     } else {
+        if (workspaceWorktreeRemovalPending(path))
+            return fail("repository_busy",
+                        "This worktree is being removed. Choose another worktree.");
         if (path.isEmpty() || !QFileInfo(path).isDir() ||
             !QFileInfo::exists(QDir(path).filePath(".git")))
             return fail("invalid_workspace", "Register the root of an existing Git checkout.");
@@ -51,6 +113,9 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
         }
         if (!journal_->rememberWorktree(path))
             return fail("storage_error", "Unable to register the workspace.");
+        if (const auto repository = discoverSidebarRepository(path);
+            repository && !repository->isEmpty() && !restoreRemovedWorkspace(*repository, path))
+            return fail("storage_error", "Unable to restore the repository to the workspace.");
     }
     return {{"ok", true}, {"path", path}};
 }

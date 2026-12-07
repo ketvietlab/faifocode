@@ -1,9 +1,11 @@
 #pragma once
 
 #include "app/AppearanceSettings.h"
+#include "app/Keymap.h"
 #include "core/Document.h"
 #include "editor/EditorViewOptions.h"
 #include "git/GitTypes.h"
+#include "workspace/NavigationPanelWidth.h"
 #include "workspace/WorkspaceFileIndex.h"
 #include "workspace/WorkspaceSearch.h"
 
@@ -16,6 +18,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 class QCloseEvent;
 class QEvent;
@@ -33,7 +36,7 @@ class QTimer;
 class QToolButton;
 class QVariant;
 
-namespace ket {
+namespace faifo {
 class StatusItem;
 }
 
@@ -48,6 +51,7 @@ struct SearchOptions;
 
 class EditorSplitPane;
 class EditorWidget;
+class LspDefinitionClient;
 class SymbolIndex;
 class FindReplaceBar;
 class ExplorerPanel;
@@ -65,7 +69,15 @@ class MainWindow final : public QMainWindow {
     ~MainWindow() override;
 
     void openFile(const QString& filePath);
+    // Opens a file in the preview tab, which the next preview replaces until the file is
+    // edited, its tab double-clicked or the file opened again with openFile().
+    void previewFile(const QString& filePath);
     void openFolder(const QString& folderPath);
+    // Reopens the folder and the file tabs open when the window last closed, with each
+    // file's caret and scroll position, and the unsaved changes kept on quit. With
+    // `unsavedOnly`, only the tabs that had unsaved changes. Returns false when there was
+    // nothing to reopen.
+    bool restoreSession(bool unsavedOnly = false);
 
   protected:
     void changeEvent(QEvent* event) override;
@@ -74,6 +86,10 @@ class MainWindow final : public QMainWindow {
   private:
     void createActions();
     void createChrome();
+    // Edit > Keymap: the shortcuts of FaifoCode, VS Code, Sublime Text or JetBrains.
+    void createKeymapMenu(QMenu* parent);
+    void applyKeymap(keymap::Preset preset);
+    void loadKeymap();
     void showEditorSurface();
     // From Settings, a panel's button or shortcut shows the editor with that panel, even when
     // the panel was open behind Settings and its action just unchecked.
@@ -81,16 +97,34 @@ class MainWindow final : public QMainWindow {
     // Side panel actions change under signal blockers, so the activity bar repaints here.
     void refreshActivityBar();
     void createNewDocument();
+    void openFileTab(const QString& filePath, bool preview);
+    // Makes a preview tab an ordinary one.
+    void keepTab(EditorWidget* editor);
     void openDocument();
     void chooseFolder();
     bool saveCurrentDocument();
     bool saveCurrentDocumentAs();
     bool saveAllDocuments();
-    bool saveEditor(EditorWidget* editor, bool choosePath);
+    // An automatic save skips the save-time edits, which would change text being typed.
+    bool saveEditor(EditorWidget* editor, bool choosePath, bool automatic = false);
+    // The backup file of each tab whose unsaved changes were kept on quit.
+    using Backups = QHash<const EditorWidget*, QString>;
+    // Writes every tab with unsaved changes to the backup folder; nothing when one cannot be
+    // written, so quitting asks about them instead.
+    [[nodiscard]] std::optional<Backups> writeBackups() const;
+    // Deletes the backup files the last saved session lists.
+    void removeSessionBackups() const;
+    void saveSession(const Backups& backups = {}) const;
+
+    // Auto Save: a moment after the last edit, saves every titled tab with changes.
+    void scheduleAutoSave();
+    void autoSaveDocuments();
     void reopenClosedTab();
     bool maybeCloseEditor(EditorWidget* editor);
     bool closeTab(int index, bool createReplacement = true);
     void closeOtherTabs(int keepIndex);
+    void closeTabsToTheRight(int index);
+    void closeSavedTabs();
     void closeAllTabs();
     void closeCurrentTab();
     void showTabContextMenu(const QPoint& position);
@@ -104,6 +138,7 @@ class MainWindow final : public QMainWindow {
     void updateTabTitle(EditorWidget* editor);
     void updateEditorActions();
     void updateDocumentState();
+    void updateIndentationIndicator();
     void activateCurrentTab();
     void enforceTabResourcePolicy();
     void rememberRecentFolder(const QString& path);
@@ -153,9 +188,11 @@ class MainWindow final : public QMainWindow {
     void startSymbolIndex(const QString& root);
     void clearSymbolIndex();
     [[nodiscard]] bool resolveDefinitionFromIndex(EditorWidget* editor, const QString& symbol);
-    void openWorkspaceFile(const QString& relativePath, int line);
+    void openDefinitionLocation(const QString& path, int line, int column = -1);
     void resolveDefinition(EditorWidget* editor, const QString& symbol, const QString& fileToken,
-                           const QString& lineText);
+                           const QString& lineText, const QPoint& position);
+    void resolveDefinitionByName(EditorWidget* editor, const QString& symbol,
+                                 const QString& lineText);
     [[nodiscard]] QString resolveFileReference(EditorWidget* editor, const QString& token) const;
     bool openFileReference(EditorWidget* editor, const QString& fileToken);
     // Follows `import { name } from "./module"` to the declaration inside that module.
@@ -185,6 +222,9 @@ class MainWindow final : public QMainWindow {
     void requestFileDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     void showDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
     void updateGitSnapshot(const GitSnapshot& snapshot);
+    // Asks Git for what the editor's change bars compare with.
+    void requestChangeBase(EditorWidget* editor);
+    void refreshChangeBases();
     void updateWorktrees(const QVector<GitWorktree>& worktrees);
     void rebuildWorktreeMenu();
     void updateGitActions();
@@ -223,8 +263,8 @@ class MainWindow final : public QMainWindow {
     QSplitter* editorSplit_{nullptr};
     QTabWidget* tabs_{nullptr};
     FindReplaceBar* findBar_{nullptr};
-    ket::StatusItem* cursorPositionLabel_{nullptr};
-    ket::StatusItem* documentStateLabel_{nullptr};
+    faifo::StatusItem* cursorPositionLabel_{nullptr};
+    faifo::StatusItem* documentStateLabel_{nullptr};
     DocumentFormatControls* format_{nullptr};
     SearchPanel* searchPanel_{nullptr};
     QAction* searchPanelAction_{nullptr};
@@ -257,6 +297,7 @@ class MainWindow final : public QMainWindow {
     QPointer<EditorWidget> symbolEditor_;
     QStringList workspaceFiles_;
     QStringList declinedFullScanRoots_;
+    LspDefinitionClient* lspDefinitions_{nullptr};
     std::unique_ptr<SymbolIndex> symbolIndex_;
     QPointer<QThread> symbolIndexThread_;
     std::shared_ptr<std::atomic_bool> symbolIndexCancelled_;
@@ -299,8 +340,16 @@ class MainWindow final : public QMainWindow {
     QMenu* recentFoldersMenu_{nullptr};
     QMenu* recentFilesMenu_{nullptr};
     QAction* reopenClosedTabAction_{nullptr};
+    QMenu* indentationMenu_{nullptr};
+    QMenu* keymapMenu_{nullptr};
+    keymap::Keymap keymap_;
+    QToolButton* indentationButton_{nullptr};
+    QTimer* autoSaveTimer_{nullptr};
     QStringList closedFilePaths_;
     ExplorerPanel* explorer_{nullptr};
+    QPointer<EditorWidget> previewEditor_;
+    // Shared by the Explorer and Source Control columns.
+    NavigationPanelWidth navigationWidth_;
     GitChangesPanel* gitChanges_{nullptr};
     MarkdownPreviewPane* markdownPreview_{nullptr};
     TerminalPanel* terminal_{nullptr};

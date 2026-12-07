@@ -1,6 +1,6 @@
 # Licensing and distribution
 
-This document records the license boundary planned for KetPlus, the licenses of
+This document records the license boundary planned for FaifoCode, the licenses of
 the dependencies currently used by the development tree, and the work required
 before distributing official binaries. It is an engineering compliance record,
 not legal advice.
@@ -11,13 +11,13 @@ The repository and licensing split is (ADR 0029):
 
 | Repository or product | Visibility | License |
 | --- | --- | --- |
-| `ketplus` / KétPlus (Lite) and KétPlus Pro | Public | MPL 2.0 |
-| `ketplus-app` | Private | Proprietary |
-| Ketsuite cloud services (relay, gateway, accounts, KétRouter) | Private | Proprietary |
+| `ketplus` / FaifoCode (Lite) and FaifoCode Pro | Public | MPL 2.0 |
+| the private mobile app | Private | Proprietary |
+| Ketsuite cloud services (hosted service, gateway, accounts, KétRouter) | Private | Proprietary |
 
 The Lite edition contains only `core/`: the native editor, workspace, Git
 integration, terminal, and local document preview. Pro adds Agent Workspace,
-model-provider adapters, Atlas, the daemon, and the relay client. Until ADR 0029
+model-provider adapters, Atlas, the daemon, and the service client. Until ADR 0029
 Pro was the proprietary `ketplus-desktop` repository; the copyright holder
 relicensed that source under MPL 2.0 when importing it here.
 
@@ -27,6 +27,16 @@ proprietary files, but a shipped modification to an MPL-covered file must stay
 available under MPL 2.0.
 
 Reference: https://www.mozilla.org/en-US/MPL/2.0/FAQ/
+
+## Trademarks
+
+The FaifoCode and FaifoCode Pro names, the earlier FaifoCode and FaifoCode Pro names, the
+mark (`mockups/qt/assets/ketplus-mark-v2.png` and every derivative: app icons, lockups,
+installer artwork) and the wordmark lockups are trademarks, all rights reserved.
+They are visible in the public tree but not licensed: not by MPL 2.0, and not by the
+OFL texts that cover Porto Faifo Symbols, the Terminal icon and the fonts.
+[TRADEMARKS.md](../TRADEMARKS.md) lists the covered files and the permitted uses. A
+distribution of a fork must replace them with its own name and icon.
 
 ## Direct dependencies
 
@@ -39,13 +49,17 @@ application.
 | Scintilla | `rel-5-5-2`, commit `a1c86144eed9e3d2187e3a8b391d11ca909f00d2` | Compiled statically | Scintilla permissive license | Preserve its copyright and permission notice in copies and supporting documentation |
 | Lexilla | `rel-5-5-2`, commit `3e6f317eed854bc312b4c4453206189d381c7ae7` | Compiled statically | Scintilla permissive license | Preserve its copyright and permission notice in copies and supporting documentation |
 | libvterm | `v0.3.3`, commit `9d6d2112335080312ef8c36667fa717ded4f7daf` | Compiled statically | MIT | Include its copyright and license text |
-| KetPlus Syntax | commit `cb7435c1e9237ee32d3459a58917b0e84b8b6025` | Compiled statically; brings Lexilla as its submodule | MPL 2.0 | Ship the license text; publish source for any modified file |
-| KetQt | commit `d6e77e26a70f14bf22d7eafdaad5e842fae20458` | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified KetQt file |
-| Két Design System tokens | 0.1.44, inside KetQt | Compiled into KetQt | MIT | Include the copyright and license text |
-| Két Symbol | 0.12.0 SVGs, inside KetQt; `core/assets/brand/*.svg`, `assets/brand/*.svg` | Embedded in KetQt Qt resources; rendered into the KétPlus and Terminal app icons | CC BY 4.0 | Credit "Két Symbol © 2026 Két Việt, CC BY 4.0" and ship the license text |
-| KÉT Sans | 1.1 official ZIP pinned by SHA-256 | Four unmodified hinted TTF faces fetched at build time and embedded in Qt resources of KétPlus, KétPlus Terminal and KétPlus Pro | SIL OFL 1.1, Reserved Font Names "KÉT" and "KET" | Ship the copyright and complete OFL text; a modified font must not use the reserved names |
-| KÉT Sans Mono | 0.10.4 Medium TTF in `core/assets/fonts` | Embedded in the same Qt resources | SIL OFL 1.1, Reserved Font Names "KÉT" and "KET" | As KÉT Sans; never use 0.10.3, which carries the old licence |
-| Két Design System | 0.1.44 Mermaid snapshots in `core/resources/mermaid` | Embedded configuration data | MIT | Include the publisher notice in CM Mermaid resources |
+| miniz | 3.1.2, commit `77d0dce8627735138c51770d1799a1ef48f2117d` | Compiled statically for bounded ZIP theme reads; no executable or network transport | MIT | Ship `miniz-MIT.txt` complete with Lite and Pro |
+| KetPlus Syntax | commit `2a189e6ee279aafa7d1cd2567b00566c8f6ff279` | Compiled statically; brings Lexilla, tree-sitter and its TypeScript and JavaScript grammars as submodules | MPL 2.0 | Ship the license text; publish source for any modified file |
+| FaifoQt | commit `e3553e68c7e807de5b5d250fc13625b7e7771d0a` (even file tree indent, PR #75; HoverCard since PR #74; Porto Faifo Symbols 1.1.1 since PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
+| tree-sitter | v0.27.2, commit `3fb7be49` (inside KetPlus Syntax) | Compiled statically for TypeScript and JavaScript locals (ADR 0137) | MIT | Include its copyright and license text (`tree-sitter-MIT.txt`) |
+| tree-sitter-typescript | v0.23.2, commit `f975a621` (inside KetPlus Syntax) | Generated parsers compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-typescript-MIT.txt`) |
+| tree-sitter-javascript | v0.25.0, commit `44c892e0` (inside KetPlus Syntax) | Generated parser compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-javascript-MIT.txt`) |
+| Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT | Include the copyright and license text (`Faifo-Design-LICENSE.txt`) |
+| Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`, the same text as the fonts) |
+| FaifoTerm app icon | `core/assets/brand/ketplus-terminal.svg`, Copyright 2026 Két Việt | Rendered into the Terminal app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
+| Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
+| Faifo Design | 0.4.0 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
 | Sparkle | 2.10.0 release archive pinned by SHA-256 | Unmodified framework in `Contents/Frameworks`, only when `KETPLUS_UPDATE_FEED_URL` is set (ADR 0019) | MIT, plus the bsdiff and other notices in its `LICENSE` | Ship `Sparkle-MIT.txt` complete |
 
 Scintilla and Lexilla license:
@@ -54,14 +68,14 @@ https://www.scintilla.org/License.txt
 libvterm license:
 https://github.com/neovim/libvterm/blob/v0.3.3/LICENSE
 
-### Daemon WebRTC dependencies
+### Daemon peer transport dependencies
 
 `cmake/WebRtc.cmake` pins libdatachannel 0.24.6 (MPL-2.0), libjuice
 `cb523763255f241442da1fbdd72c498f33a54b35` (MPL-2.0, the upstream zero-tiebreaker
 fix), usrsctp `fec583d54493f879d2ae44a743423bf8a04371ab` (BSD-3-Clause) and
 plog `94899e0b926ac1b0f4750bfbd495167b4a6ae9ef` (MIT). They are statically linked
 into the daemon; upstream source is unmodified. Media, SRTP, upstream
-WebSockets, examples and tests are disabled. Qt still owns the relay socket.
+WebSockets, examples and tests are disabled. Qt still owns the hosted service socket.
 OpenSSL Crypto and SSL are dynamic SDK dependencies (Apache-2.0 for supported
 OpenSSL 3+), and must be bundled/audited alongside Qt for a redistributable app.
 Source URLs and complete notices ship in `THIRD_PARTY_NOTICES.md` and
@@ -70,16 +84,30 @@ the product install. This adds no code to `core/`.
 
 ### Qt modules
 
+Linux Pro engineering packages dynamically deploy the Qt 6.11.1 SDK, including
+WebView/WebEngine, and add the pinned AppImage type2 runtime. The runtime's full
+upstream license inventory is in `AppImage-runtime.txt`; its MIT license does not
+replace the licenses of statically linked musl, libfuse, squashfuse, zstd and zlib.
+Before public binary distribution, provide the exact Qt/Chromium third-party
+notices and source offer and satisfy the runtime's static dependency source and
+relink requirements. The preliminary SPDX inventory deliberately records these
+unresolved conclusions as `NOASSERTION` and sets no publication authorization.
+Package creation and local smoke testing do not waive these release gates.
+
 The current CMake configuration references these Qt modules:
 
 ```text
-Core, Gui, Widgets, Network, WebSockets, Sql, Concurrent,
+Core, Gui, Widgets, Network, DBus, WebSockets, Sql, Concurrent,
 Core5Compat, Svg, SvgWidgets,
 Quick, Qml, QuickControls2, WebView
 ```
 
 `Qt6::Test` is used only by test executables and is not intended to ship in the
 application bundle.
+
+Both editions use `Sql` with its SQLite driver (`QSQLITE`, which carries SQLite, public
+domain) for the editor's declaration store (ADR 0138), so a Lite package must deploy
+`sqldrivers/qsqlite` as the Pro packages already do.
 
 For both editions, the initial distribution
 plan is to use Qt under LGPL 3.0 and link it dynamically. Before release, the
@@ -124,8 +152,8 @@ https://doc.qt.io/qt-6/qtwebengine-licensing.html
 ## External tools
 
 The application currently discovers or invokes the following separately
-installed executables. They are not linked or bundled into KetPlus, so their
-licenses do not change the KetPlus source license.
+installed executables. They are not linked or bundled into FaifoCode, so their
+licenses do not change the FaifoCode source license.
 
 | Tool | Current use | License |
 | --- | --- | --- |
@@ -151,9 +179,12 @@ Mermaid CLI: https://github.com/mermaid-js/mermaid-cli
 
 ### Bundled browser runtime
 
-`apps/browser` is not linked into KetPlus, but macOS Release bundles built with
+`apps/browser` is not linked into FaifoCode, but macOS Release bundles built with
 `KETPLUS_BUNDLE_BROWSER_RUNTIME` (default ON) redistribute it as a separate
 helper process in `KetPlus.app/Contents/Resources/ketplus-browser`
+(on Windows, the Pro package installs the same tree in `lib\ketplus\ketplus-browser` with the
+same pinned Node.js, as `node.exe`, and copies its notices to
+`share\licenses\ketplus\browser-runtime`)
 (`decisions/0009-bundled-browser-runtime.md`). That directory contains:
 
 | Component | Pinned version | Integration | License | Distribution requirement |
@@ -172,7 +203,7 @@ drop a notice. The `playwright` package (test runner and CLI) and the MCP client
 SDK 2.0.0 (MIT) are development-only and are not bundled. The browser server
 source and skill are MPL 2.0 with the rest of the repository.
 
-### KetPlus Computer
+### FaifoComputer
 
 `apps/computer` (ADR 0030) is MPL 2.0 with the rest of the repository. It links only
 Apple system frameworks (AppKit, ApplicationServices, Carbon, CoreGraphics, CryptoKit,
@@ -220,7 +251,10 @@ The following gaps exist in the current tree and packaging configuration:
   makes them directly accessible from the running application.
 - The referenced libvterm repository is archived. This does not change its MIT
   license, but upgrades and security maintenance need an explicit upstream or
-  maintained fork.
+  maintained fork. FaifoCode compiles a copy of its `src/screen.c` with a
+  one-character fix to the reflow cursor check, the same one Neovim's copy
+  carries, so that a reflowing resize cannot abort the process
+  (`core/cmake/Dependencies.cmake`).
 - No release SBOM or automated license-policy check is currently generated.
 
 ## Required distribution files
@@ -236,12 +270,13 @@ licenses/
   Scintilla.txt
   Lexilla.txt
   KetPlus-Syntax-MPL-2.0.txt
+  tree-sitter-MIT.txt
+  tree-sitter-typescript-MIT.txt
+  tree-sitter-javascript-MIT.txt
   libvterm-MIT.txt
-  KET-Sans-OFL-1.1.txt
-  KET-Sans-Mono-OFL-1.1.txt
-  KetQt-MPL-2.0.txt
-  Ket-Design-System-MIT.txt
-  Ket-Symbol-CC-BY-4.0.txt
+  Porto-Faifo-OFL-1.1.txt
+  FaifoQt-MPL-2.0.txt
+  Faifo-Design-LICENSE.txt
 THIRD_PARTY_NOTICES.md
 SBOM.spdx.json
 ```
@@ -279,4 +314,33 @@ The API key feature in [ADR 0026](decisions/0026-claude-api-key.md) uses each us
 own Anthropic account and keeps the upstream CLI binary unmodified. It does not
 resell Claude Code usage or change the existing runtime authentication options.
 Review Anthropic's current [integration conditions](https://code.claude.com/docs/en/legal-and-compliance)
-before release; SDK cost estimates must not be used to bill KétPlus users.
+before release; SDK cost estimates must not be used to bill FaifoCode users.
+
+## Bundled color-scheme data
+
+Eight third-party palette conversions are embedded as data alongside the two
+existing Két Design System bases. Licenses were verified at the exact official
+repository revisions below; complete unmodified notices ship with Lite and Pro.
+No upstream extension/plugin implementation is distributed or executed. Generated
+files preserve authors, source URLs, commit IDs, SHA-256 hashes, import reports
+and input-preparation notes. See `docs/color-schemes.md` and the reproducible lock
+at `core/tools/color-schemes/sources.lock.json`.
+
+| Theme data | Pinned revision | Author | Verified license | Distributed text |
+| --- | --- | --- | --- | --- |
+| VS Code Dark 2026, VS Code Light 2026, Solarized Dark | [`ec32a0c5dc71afc3675562ea111716d85375c1f8`](https://github.com/microsoft/vscode/tree/ec32a0c5dc71afc3675562ea111716d85375c1f8) | Microsoft Corporation | [MIT](https://github.com/microsoft/vscode/blob/ec32a0c5dc71afc3675562ea111716d85375c1f8/LICENSE.txt) | `VSCode-Themes-MIT.txt` |
+| Darcula, IntelliJ Light | [`417e214ea024cd783179244f51329df01277bb93`](https://github.com/JetBrains/intellij-community/tree/417e214ea024cd783179244f51329df01277bb93) | JetBrains s.r.o. | [Apache-2.0](https://github.com/JetBrains/intellij-community/blob/417e214ea024cd783179244f51329df01277bb93/LICENSE.txt) | `JetBrains-Themes-Apache-2.0.txt` |
+| Dracula | [`9726e1f6b51a4382334bc36e03128fcf02c3fb45`](https://github.com/dracula/visual-studio-code/tree/9726e1f6b51a4382334bc36e03128fcf02c3fb45) | Dracula Theme | [MIT](https://github.com/dracula/visual-studio-code/blob/9726e1f6b51a4382334bc36e03128fcf02c3fb45/LICENSE) | `Dracula-MIT.txt` |
+| One Dark Pro | [`75c80ab18d90655e05ad837bb8d89f5e68d5ce53`](https://github.com/Binaryify/OneDark-Pro/tree/75c80ab18d90655e05ad837bb8d89f5e68d5ce53) | Binaryify | [MIT](https://github.com/Binaryify/OneDark-Pro/blob/75c80ab18d90655e05ad837bb8d89f5e68d5ce53/LICENSE.txt) | `OneDarkPro-MIT.txt` |
+| Nord | [`8ead09822c02d0d49d0f764104505e5a34d3689f`](https://github.com/nordtheme/visual-studio-code/tree/8ead09822c02d0d49d0f764104505e5a34d3689f) | Arctic Ice Studio / Sven Greb | [MIT](https://github.com/nordtheme/visual-studio-code/blob/8ead09822c02d0d49d0f764104505e5a34d3689f/license) | `Nord-MIT.txt` |
+
+JetBrains' `JetBrains-Themes-NOTICE.txt` also accompanies its Apache-2.0 license.
+The selected 2024 snapshot predates later IDE open-source-build terms; no newer
+IDE-build agreement is used as the redistribution grant. Dracula's official
+v2.24.3 VSIX is a hash-locked developer input only. Solarized is credited to Ethan
+Schoonover through Microsoft's MIT port. Theme names credit their respective
+authors and do not imply endorsement. No palettes are recolored after import.
+
+Solarized original palette notice: Ethan Schoonover, MIT; pinned official source
+[`62f656a02f93c5190a8753159e34b385588d5ff3`](https://github.com/altercation/solarized/blob/62f656a02f93c5190a8753159e34b385588d5ff3/LICENSE),
+complete text in `third_party/licenses/Solarized-MIT.txt`.

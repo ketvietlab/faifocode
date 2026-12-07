@@ -399,6 +399,11 @@ class DaemonProtocolTest final : public QObject {
         QCOMPARE(eventUploadBackoffMilliseconds(6, false), 32'000);
         QCOMPARE(eventUploadBackoffMilliseconds(7, false), 60'000);
         QCOMPARE(eventUploadBackoffMilliseconds(1'000, false), 60'000);
+        // A cursor gap this journal cannot fill waits up to an hour, not five minutes.
+        QCOMPARE(eventUploadBackoffMilliseconds(1, true, true), 1'000);
+        QCOMPARE(eventUploadBackoffMilliseconds(12, true, true), 2'048'000);
+        QCOMPARE(eventUploadBackoffMilliseconds(13, true, true), 3'600'000);
+        QCOMPARE(eventUploadBackoffMilliseconds(1'000, true, true), 3'600'000);
         for (const int status : {400, 403, 404, 409, 413, 422})
             QVERIFY(eventUploadRefused(status));
         for (const int status : {0, 200, 202, 408, 429, 500, 502, 503})
@@ -664,6 +669,10 @@ class DaemonProtocolTest final : public QObject {
 
     void mediaPublicationRequiresStoredOwnership() {
         QFETCH(QString, fault);
+#if defined(Q_OS_WIN)
+        if (fault == "unreadable")
+            QSKIP("This permission-denial fixture requires POSIX file modes.");
+#endif
         QFETCH(QString, entry);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -779,8 +788,10 @@ class DaemonProtocolTest final : public QObject {
         QCOMPARE(hashes.size(), 2); // repeated/inline-duplicate publication does not grow metadata
         QVERIFY(hashes.contains(oldHash));
         QVERIFY(hashes.contains(newHash));
+#if !defined(Q_OS_WIN) // Windows access is an ACL, not mode bits: see WindowsPlatformTest.
         QVERIFY(!(saved.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup |
                                          QFileDevice::ReadOther | QFileDevice::WriteOther)));
+#endif
         saved.close();
         QFile outside(foreign);
         QVERIFY(outside.open(QIODevice::ReadOnly));
@@ -808,6 +819,10 @@ class DaemonProtocolTest final : public QObject {
 
     void mediaDedupRequiresVerifiedStoredBytes() {
         QFETCH(QString, fault);
+#if defined(Q_OS_WIN)
+        if (fault == "unreadable")
+            QSKIP("This permission-denial fixture requires POSIX file modes.");
+#endif
         QFETCH(bool, inlineItem);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -896,8 +911,10 @@ class DaemonProtocolTest final : public QObject {
         QFile retained(path);
         QVERIFY(retained.open(QIODevice::ReadOnly));
         QCOMPARE(retained.readAll(), png);
+#if !defined(Q_OS_WIN) // Windows access is an ACL, not mode bits: see WindowsPlatformTest.
         QVERIFY(!(retained.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup |
                                             QFileDevice::ReadOther | QFileDevice::WriteOther)));
+#endif
         QFile preserved(foreign);
         QVERIFY(preserved.open(QIODevice::ReadOnly));
         QCOMPARE(preserved.readAll(), png);
@@ -954,12 +971,14 @@ class DaemonProtocolTest final : public QObject {
         QVERIFY(QFileInfo::exists(file));
         QCOMPARE(QFileInfo(file).size(), png.size());
         QCOMPARE(QDir(mediaDirectory).entryList({"*.png"}, QDir::Files).size(), 1); // deduped
-        const auto groupOrOther = QFileDevice::ReadGroup | QFileDevice::WriteGroup |
-                                  QFileDevice::ExeGroup | QFileDevice::ReadOther |
-                                  QFileDevice::WriteOther | QFileDevice::ExeOther;
+        [[maybe_unused]] const auto groupOrOther =
+            QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
+            QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+#if !defined(Q_OS_WIN) // Windows access is an ACL, not mode bits: see WindowsPlatformTest.
         QCOMPARE(QFile::permissions(file) & groupOrOther, QFileDevice::Permissions{});
         QCOMPARE(QFile::permissions(mediaDirectory) & groupOrOther, QFileDevice::Permissions{});
         QVERIFY(QFile::permissions(file).testFlag(QFileDevice::ReadOwner));
+#endif
 
         // Session deletion prunes media no other session references.
         QVERIFY(store.externalizeItem(item, "session-b").contains("result"));
@@ -1267,6 +1286,46 @@ class DaemonProtocolTest final : public QObject {
             QCOMPARE(blocks.at(1).toObject().contains("media_ref"), externalizedFirst);
         }
     }
+    // T-78: the phone hides what Desktop hides, told by a marker on the projected payload.
+    void cloudProjectionMarksTheStepsTheTranscriptHides() {
+        const auto marked = [](const QString& type, const QJsonObject& payload) {
+            return projectEventPayloadForCloud(type, payload).value("transcript").toString();
+        };
+        const auto call = [](const QJsonObject& item) {
+            return QJsonObject{
+                {"item_id", item.value("id")}, {"item_type", item.value("type")}, {"item", item}};
+        };
+        QCOMPARE(marked("tasks.changed", {{"tasks", QJsonArray{}}}), QStringLiteral("hidden"));
+        QCOMPARE(marked("item.started", call({{"id", "a"},
+                                              {"type", "dynamicToolCall"},
+                                              {"tool", "mcp__ketplus_agents__agents_send"}})),
+                 QStringLiteral("hidden"));
+        QCOMPARE(marked("item.completed", call({{"id", "b"},
+                                                {"type", "mcpToolCall"},
+                                                {"server", "ketplus_agents"},
+                                                {"tool", "team_tasks"}})),
+                 QStringLiteral("hidden"));
+        // Cursor names the server in the call's input.
+        QCOMPARE(
+            marked("item.completed",
+                   call({{"id", "c"},
+                         {"type", "dynamicToolCall"},
+                         {"tool", "Agents Send"},
+                         {"arguments", QJsonObject{{"providerIdentifier", "ketplus_agents"}}}})),
+            QStringLiteral("hidden"));
+        // Other servers, Claude's own tools and messages are shown.
+        for (const auto& shown :
+             {call({{"id", "d"},
+                    {"type", "dynamicToolCall"},
+                    {"tool", "mcp__ketplus_browser__browser_open"}}),
+              call({{"id", "e"}, {"type", "mcpToolCall"}, {"server", "node_repl"}, {"tool", "js"}}),
+              call({{"id", "f"}, {"type", "dynamicToolCall"}, {"tool", "ketplus_agents_notes"}}),
+              call({{"id", "g"}, {"type", "agentMessage"}, {"text", "mcp__ketplus_agents__x"}})})
+            QVERIFY(!projectEventPayloadForCloud("item.completed", shown).contains("transcript"));
+        QVERIFY(!projectEventPayloadForCloud("user.message", {{"text", "tasks.changed"}})
+                     .contains("transcript"));
+    }
+
     void cloudProjectionSaysWhatACommandDoesAndWhichFileAToolUsed() {
         const QJsonObject command = projectEventPayloadForCloud(
             QStringLiteral("item.started"),
@@ -1297,11 +1356,11 @@ class DaemonProtocolTest final : public QObject {
                 .value("item")
                 .toObject();
         };
-        QCOMPARE(tool("apps/ios/App.swift").value("path").toString(), "apps/ios/App.swift");
+        QCOMPARE(tool("src/mobile/App.swift").value("path").toString(), "src/mobile/App.swift");
         QCOMPARE(tool("/etc/hosts").value("path").toString(), "/etc/hosts");
         QVERIFY(!tool("../other/file").contains("path"));
         QVERIFY(!tool("a/../../b").contains("path"));
-        QVERIFY(!tool("apps/ios/App.swift").contains("outsideWorktree"));
+        QVERIFY(!tool("src/mobile/App.swift").contains("outsideWorktree"));
         const QJsonObject outside =
             projectEventPayloadForCloud(
                 QStringLiteral("item.completed"),
@@ -2769,6 +2828,9 @@ class DaemonProtocolTest final : public QObject {
     }
 
     void runningServiceKeepsItsLocksWhenTheyAge() {
+#if defined(Q_OS_WIN)
+        QSKIP("QLockFile holds its file exclusively on Windows, so the fixture cannot reopen it.");
+#endif
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const DaemonConfiguration configuration{
@@ -2790,7 +2852,7 @@ class DaemonProtocolTest final : public QObject {
         QCOMPARE(aged, 2);
         DaemonService second(configuration);
         QVERIFY(!second.start());
-        QVERIFY2(second.errorString().contains("Another KetPlus Daemon"),
+        QVERIFY2(second.errorString().contains("Another FaifoCode Daemon"),
                  qPrintable(second.errorString()));
         QLocalSocket client;
         client.connectToServer(configuration.socketName);
@@ -2895,7 +2957,7 @@ class DaemonProtocolTest final : public QObject {
             0);
         DaemonService second(configuration);
         QVERIFY(!second.start());
-        QVERIFY2(second.errorString().contains("Another KetPlus Daemon"),
+        QVERIFY2(second.errorString().contains("Another FaifoCode Daemon"),
                  qPrintable(second.errorString()));
         QCOMPARE(readToken(), served);
 #else

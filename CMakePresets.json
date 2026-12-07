@@ -8,7 +8,7 @@
   "configurePresets": [
     {
       "name": "dev",
-      "displayName": "KetPlus Pro development",
+      "displayName": "FaifoCode Pro development",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/dev",
       "cacheVariables": {
@@ -20,14 +20,33 @@
     },
     {
       "name": "release",
-      "displayName": "KetPlus Pro release",
+      "displayName": "FaifoCode Pro release",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "KETPLUS_EDITION": "pro",
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_PREFIX_PATH": "$env{QT_ROOT}",
-        "KETPLUS_BUILD_TESTS": "OFF"
+        "KETPLUS_BUILD_TESTS": "OFF",
+        "KETPLUS_PRODUCTION_RELEASE": "ON"
+      }
+    },
+    {
+      "name": "release-macos-updates",
+      "displayName": "FaifoCode Pro macOS release with Sparkle updates",
+      "inherits": "release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "binaryDir": "${sourceDir}/build/release-macos-updates/$env{KETPLUS_UPDATE_CHANNEL}/$env{KETPLUS_UPDATE_ARCH}",
+      "cacheVariables": {
+        "CMAKE_OSX_ARCHITECTURES": "$env{KETPLUS_UPDATE_ARCH}",
+        "KETPLUS_REQUIRE_UPDATES": "ON",
+        "KETPLUS_UPDATE_CHANNEL": "$env{KETPLUS_UPDATE_CHANNEL}",
+        "KETPLUS_UPDATE_FEED_URL": "$env{KETPLUS_UPDATE_FEED_URL}",
+        "KETPLUS_UPDATE_PUBLIC_ED_KEY": "$env{KETPLUS_UPDATE_PUBLIC_ED_KEY}"
       }
     },
     {
@@ -49,12 +68,13 @@
       "binaryDir": "${sourceDir}/build/daemon-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "KETPLUS_BUILD_TESTS": "OFF"
+        "KETPLUS_BUILD_TESTS": "OFF",
+        "KETPLUS_PRODUCTION_RELEASE": "ON"
       }
     },
     {
       "name": "lite-dev",
-      "displayName": "KetPlus Lite development",
+      "displayName": "FaifoCode Lite development",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/lite-dev",
       "cacheVariables": {
@@ -67,7 +87,7 @@
     {
       "name": "lite-release",
       "inherits": "lite-dev",
-      "displayName": "KetPlus Lite release",
+      "displayName": "FaifoCode Lite release",
       "binaryDir": "${sourceDir}/build/lite-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -83,6 +103,10 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "release-macos-updates",
+      "configurePreset": "release-macos-updates"
     },
     {
       "name": "daemon-dev",

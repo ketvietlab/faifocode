@@ -5,7 +5,7 @@
 Requirements are CMake 3.24+, Ninja, a C++20 compiler, and Qt 6.11+ with
 Core5Compat, Svg, SvgWidgets, Concurrent, Qml, Quick, QuickControls2, WebView,
 Widgets, and Test. Python 3 runs deterministic signing/provider fixture tests.
-`dev` builds KétPlus Pro; `lite-dev` builds KétPlus, the editor in `core/`
+`dev` builds FaifoCode Pro; `lite-dev` builds FaifoCode, the editor in `core/`
 alone (ADR 0029):
 
 ```sh
@@ -24,13 +24,138 @@ export QT_ROOT="$(brew --prefix qt)"
 Use `CMakeUserPresets.json` for machine-specific settings. It is ignored and
 must not be committed.
 
+For C/C++ Go to Definition, FaifoCode can use an installed `clangd` available on
+the app's `PATH`. Configure the desired CMake preset to generate
+`compile_commands.json`. The editor looks beside the source and up to the
+workspace root, then under `build/` and its immediate subdirectories. To choose a
+specific preset when several exist, put a copy or link to its database at the
+workspace root. Each linked Git worktree uses its own database.
+
+## Windows
+
+The Windows build uses MSVC (Visual Studio 2022 Build Tools, x64), Ninja and
+the same presets as other platforms. Source is edited on a Mac and mirrored
+with [mutagen](https://mutagen.io) to a Windows machine that builds over ssh;
+nothing here names a host, so pass it through the environment.
+
+### Toolchain
+
+On the Windows machine, in an administrator PowerShell or over ssh as an
+administrator, run `tools/windows/install-toolchain.ps1` (copy it with
+`install_qt.py`; both sit side by side). `-Root` selects the install folder
+(default `C:\ketplus-tools`). It installs Python 3, CMake, Ninja, MSVC Build
+Tools 2022 with the Windows SDK, Qt 6.11 `msvc2022_64` with the add-ons the
+project needs (WebSockets, WebView, Core5Compat, ShaderTools, ImageFormats) and
+the prebuilt OpenSSL 3 that Qt publishes. Qt is fetched by `install_qt.py`
+directly from `download.qt.io`, because aqtinstall does not read the Qt 6.11
+repository layout; no Qt account is needed. Re-running skips what is present.
+The Visual Studio installer must be recent enough for the Qt build (MSVC 14.4x);
+an old Build Tools install is brought up to date with
+`vs_BuildTools.exe update --quiet --wait --installPath <path>`.
+
+`tools/windows/vsenv.cmd <command>` runs a command with `vcvars64`, CMake,
+Ninja, `QT_ROOT` and `OPENSSL_ROOT_DIR` set from `KETPLUS_TOOLS_ROOT` (default
+`C:\ketplus-tools`); run it without arguments to print the resolved tools. A
+`QT_ROOT` already set wins; otherwise `KETPLUS_QT_VERSION` (for example
+`6.11.3`) selects a version, and without it the highest installed version is
+used (compared as version numbers). The
+presets already read `$env{QT_ROOT}`, so no Windows-specific preset is needed.
+
+MSVC links with `/INCREMENTAL:NO` (`core/cmake/MsvcOptions.cmake`): incremental linking
+leaves a ~180 MB `.ilk` beside every executable, which filled the disk of a Windows build
+machine with the full Pro test set.
+
+### Sync and build from a Mac
+
+Install mutagen (`brew install mutagen-io/mutagen/mutagen`, or unpack a release
+into `~/.local/bin`), make sure `ssh` to the Windows machine works without a
+password prompt, then from a worktree. Three conditions on the Windows machine:
+the OpenSSH default shell must stay `cmd.exe` (the scripts use `cd /d` and
+`if not exist`); `git config --global core.autocrlf false` must be set, because
+the build clones dependencies and patches them with LF-only patterns, which a
+CRLF checkout breaks; and `qtwebview` is installed without a WebEngine, so
+check that a WebView backend plugin is present before relying on it. Install Git for Windows
+2.47 or newer (the installer upgrades in place: `Git-<version>-64-bit.exe /VERYSILENT
+/NORESTART` keeps `C:\Program Files\Git\cmd` on `PATH`). The runner snapshot library (linked by the daemon) stages files with `git add` and
+`attr:` pathspecs, which Git for Windows 2.38 rejects (`pathspec magic not supported by this
+command: 'attr'`) and 2.47 accepts; `SealedGit::checkVersion` runs that command once and reports
+`GitTooOld` when git refuses it, so an older Git fails with that message instead of in the middle
+of a snapshot:
+
+```sh
+export KETPLUS_WIN_HOST=user@host            # required
+export KETPLUS_WIN_ROOT=C:/ketplus-work      # optional parent folder on Windows
+tools/windows/win-sync.sh start              # also: stop | status | flush
+tools/windows/win-run.sh cmake --preset lite-dev
+tools/windows/win-run.sh cmake --build --preset lite-dev
+tools/windows/win-run.sh ctest --preset lite-dev
+```
+
+Each worktree gets its own session and Windows folder, named after the
+worktree directory (`KETPLUS_WIN_NAME` overrides it), so parallel worktrees do
+not collide. The sync is one-way (Mac to Windows) and skips `build/`,
+`build-*`, `.cache/` and `.git`; the Windows build tree stays on the Windows
+machine. `win-run.sh` flushes the sync before it runs, so edits made on the Mac
+are always built. The remote shell is `cmd.exe` and `win-run.sh` passes its
+arguments through unchanged, so an argument with spaces or `cmd` metacharacters
+needs `cmd` quoting inside the shell quoting, for example
+`win-run.sh 'ctest -R "two words"'`. Stop a session with `win-sync.sh stop` when the worktree is
+removed.
+
+### Windows package
+
+One command produces the ZIP (from a Windows shell with the toolchain; over ssh use
+`tools/windows/win-run.sh`):
+
+```sh
+cmake --preset daemon-release            # Pro: `cmake --preset release`
+cmake --build --preset daemon-release --target package
+```
+
+`package` runs `cmake --install` into CPack's staging tree, so nothing is copied from the build
+tree by hand, and zips `bin\`, `plugins\`, `lib\ketplus\` and `share\licenses\ketplus\` as
+`KetPlus-Daemon-<version>-Windows-AMD64.zip` (`KetPlus-<version>-windows-AMD64.zip` for the
+desktop). The install rules are in `packaging/windows/WindowsDeploy.cmake`: `windeployqt` runs on
+every executable (Qt DLLs and plugins), the MSVC runtime DLLs and the two OpenSSL 3 DLLs are
+installed beside them, and the license texts come from the shared rules. `Qt-Third-Party-Notices.txt` is generated at install time by `packaging/windows/QtNotices.cmake` from the SBOM that the Qt build installs in its `sbom/` folder, for the Qt libraries and image-format plugins actually staged; the Qt installation must contain `sbom/`, otherwise `cmake --install` fails. To install without
+zipping: `cmake --install build\daemon-release --prefix <dir> --component Runtime`.
+
+Check a staged or unzipped tree as a user's machine would meet it (PATH reduced to the Windows
+directories, so a local Qt or OpenSSL cannot hide a missing DLL):
+
+```sh
+cmake -DSTAGE=<dir> -DKETPLUS_VERSION=<x.y.z> -P packaging/windows/VerifyStagedTree.cmake
+```
+
+On the Pro tree it also starts `KetPlus.exe` with `QT_QPA_PLATFORM=offscreen` and expects it to
+still be running after a few seconds; a missing Qt DLL or plugin shows as an early exit. That
+proves the libraries load, not that the window looks right.
+
+The Pro package (`release` preset, `KETPLUS_BUNDLE_BROWSER_RUNTIME` default ON for Release) also
+installs the browser runtime in `lib\ketplus\ketplus-browser`, where `KetPlus.exe` finds it
+(ADR 0009): the pinned `node.exe` (win32-x64 zip, sha256 in `apps/browser/runtime/node-runtime.json`),
+the `apps/browser` production dependencies and the skill, staged by
+`apps/browser/scripts/package-runtime.mjs` (`packaging/windows/BrowserRuntime.cmake`). Staging needs
+a build-host `node` 22+ on `PATH` (or `-DKETPLUS_NODE_EXECUTABLE=<node.exe>`) and network for the
+Node archive and the npm packages; `-DKETPLUS_BROWSER_RUNTIME_DIR=<staged dir>` installs a runtime
+staged earlier, `-DKETPLUS_NODE_CACHE=<dir>` supplies the Node archive, and
+`-DKETPLUS_BUNDLE_BROWSER_RUNTIME=OFF` leaves the runtime out. No browser is bundled: the runtime
+drives the installed Google Chrome or Microsoft Edge, and otherwise downloads Chrome for Testing
+on first need or reports `BROWSER_UNAVAILABLE` with the reason. The runtime's notices are also
+installed in `share\licenses\ketplus\browser-runtime`, and `VerifyStagedTree` checks them by name
+and starts the bundled `node.exe` against the browser server.
+
+Not done yet: code signing, an installer (NSIS/WiX), a bundled Node for the Claude sidecar (the
+daemon needs `node` on `PATH` for Claude sessions; it could reuse the browser runtime's `node.exe`
+as on macOS), and a check of the Pro window on a real Windows desktop.
+
 ## Build presets
 
 For the independent Linux server target, see
 [`linux-headless-daemon.md`](linux-headless-daemon.md). `daemon-dev` and
 `daemon-release` configure `KETPLUS_BUILD_DESKTOP=OFF`; their Qt dependency set
-excludes Widgets, QML and WebView. Set the release Control URL explicitly before
-staging a complete install tree. The product and bundled daemon version is 0.1.50;
+excludes Widgets, QML and WebView; Linux additionally uses Qt DBus for Secret Service. Set the release Control URL explicitly before
+staging a complete install tree. The product and bundled daemon version is 0.3.0;
 replacement bundles advance it so an older installed daemon can upgrade when its turns are idle.
 
 - `dev`: Debug Pro build with integration tests in `build/dev`.
@@ -42,6 +167,34 @@ replacement bundles advance it so an older installed daemon can upgrade when its
 - `KETPLUS_BUILD_BENCHMARKS`: controls benchmark executables.
 - `KETPLUS_USE_COMPILER_CACHE`: inherited from KetPlus CM and enabled by
   default. CMake selects `sccache`, then `ccache`, if installed.
+
+### Copilot CLI policy helpers
+
+`apps/daemon/src/providers/CopilotCli` implements the discovery, launch and
+authentication policy in [ADR 0120](decisions/0120-github-copilot-acp-provider.md).
+The daemon parser accepts `--copilot <absolute-path>` into
+`DaemonConfiguration::copilotExecutable`; `KETPLUS_COPILOT` is the next discovery
+override. Invalid overrides fail explicitly. Empty and relative `PATH` entries
+are skipped so discovery does not execute a CLI from the conversation's cwd.
+The resolver takes platform, environment, home and a runnable-file callback;
+`systemDiscoveryContext()` supplies the real host inputs.
+
+The launch result contains `program`, `arguments`, `nativeArguments` and an
+error. On Windows the adapter must apply `nativeArguments` through
+`QProcess::setNativeArguments` as well as the normal arguments: Qt's normal
+argument quoting does not implement `cmd.exe` parsing. Pass the daemon's
+environment to the builder so wrappers resolve under `SystemRoot/System32`,
+without searching the conversation's cwd. Command wrappers disable
+AutoRun and delayed expansion, quote the path, and reject percent/quote
+characters in that path rather than expanding them. See
+[Qt's process documentation](https://doc.qt.io/qt-6/qprocess.html#setNativeArguments)
+and [Microsoft's cmd reference](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmd).
+
+These helpers and the configuration field do not register a Copilot provider or
+start a CLI. Adapter integration follows separately. Authentication detection
+requires an explicit diagnostic; an exit code or generic ACP server error alone
+is insufficient. stderr diagnostics are considered only after a nonzero exit.
+The guidance contains no copied provider output or credentials.
 
 Build only the affected target during iteration:
 
@@ -94,26 +247,45 @@ side with `KetPlusMock --screen=connections`.
 
 ## Developer packages
 
-KétPlus, KétPlus Terminal and KétPlus Pro embed KÉT Sans 1.1 from the official
-`KETSans-1.100.zip` release, verified by SHA-256 in `core/cmake/KetFonts.cmake`, and
-KÉT Sans Mono 0.10.4 Medium from `core/assets/fonts` (no public release yet). Both are
-SIL OFL 1.1. Configure downloads the archive once; offline builds can set
-`-DKETPLUS_KET_SANS_ARCHIVE=/path/to/KETSans-1.100.zip` (the same hash is required).
-The fonts are compiled into Qt resources and registered at startup; their licences
-ship with the application notices. KÉT Sans is the interface default and KÉT Sans
-Mono Medium the code default in every edition.
+FaifoCode, FaifoTerm and FaifoCode Pro embed Porto Faifo Sans and Porto Faifo Mono
+1.1.1 from the official `PFSans-1.1.1.zip` and `PFMono-1.1.1.zip` releases, verified by
+SHA-256 in `core/cmake/BundledFonts.cmake`. Both are SIL OFL 1.1. Configure downloads the
+archives once; offline builds can set `-DKETPLUS_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.1.zip`
+and `-DKETPLUS_PORTO_FAIFO_MONO_ARCHIVE=/path/to/PFMono-1.1.1.zip` (the same hashes are
+required). The fonts are compiled into Qt resources and registered at startup; their licence
+ships with the application notices. Porto Faifo Sans is the interface default and Porto
+Faifo Mono the code default in every edition.
 
 The macOS package contains one `KetPlus.app`; its per-user daemon is embedded at
 `Contents/Helpers/ketplus_daemon`. Codex CLI and Cursor CLI remain external
 integrations and are deliberately not copied into the application.
 
-Build an unsigned local DMG with:
+Build an unsigned production DMG with the `release` preset. This preset enables
+`KETPLUS_PRODUCTION_RELEASE=ON` and targets `https://api.ketplus.app`:
 
 ```sh
 cmake --preset release
 cmake --build --preset release
 cmake --build build/release --target package
 ```
+
+For a staging/QA DMG, use a new build directory and explicitly disable production
+mode and select the staging URL:
+
+```sh
+cmake --preset release -B build/staging-release \
+  -DKETPLUS_PRODUCTION_RELEASE=OFF \
+  -DKETPLUS_CONTROL_URL=https://ketplus-staging.ketviet.vn
+cmake --build build/staging-release
+cmake --build build/staging-release --target package
+```
+
+Do not reuse a production build directory for staging/QA. The control URL is
+cached: turning `KETPLUS_PRODUCTION_RELEASE` off does not reset the production URL
+already selected in that directory. Use a fresh directory and an explicit URL for
+each deployment, then verify the bundled daemon's `--build-info` before use.
+Any QA launch must also follow the native-settings isolation requirements in
+[`testing.md`](testing.md).
 
 For a macOS app-only build (no DMG), use
 `cmake --build --preset release --target ketplus_bundle_browser_runtime` so the app
@@ -160,19 +332,128 @@ preserves npm's relative symlinks so the bundle remains
 relocatable after the temporary install directory is removed. The macOS bundle
 layout check rejects broken or absolute links inside the sidecar.
 
-The sidecar pins Claude Agent SDK 0.3.289 in both package metadata and the lockfile.
+The sidecar pins Claude Agent SDK 0.3.322 in both package metadata and the lockfile.
 The model picker uses the SDK's live model catalog, including Sonnet 5.5; changing
 only a UI label does not upgrade the provider runtime.
 
-### In-app updates (macOS)
+Claude Team queries pass a names-only `skills` allowlist to the SDK. It includes
+project skills in `.claude/skills/<name>/SKILL.md` at the workspace root and
+under its subdirectories, the repository development skills, and
+`ketplus-browser`. The scan skips hidden directories such as `.git`, dependency
+trees named `node_modules`, output directories named `build` or starting with
+`build-`, and directories named `dist`, `target`, `out`, `vendor`,
+`DerivedData`, or `venv`. It visits directories breadth-first up to eight levels
+below the root and checks at most 4,096 workspace directories, including the
+root. It skips symlinked subdirectories and supports a linked `.claude` at the
+workspace root. The sidecar caches project skill names by working directory
+for the life of the process. A new sidecar process picks up changes to the
+workspace's skill directories.
 
-Builds do not check for updates unless they are configured with an appcast and
-its EdDSA public key (ADR 0019):
+Only Claude Team leaders receive `enterprise-grade` and `ket-design-system`
+in the SDK allowlist. Across providers, the host includes bundled default skill
+instructions for leaders and ordinary conversations.
+The bundled browser instructions remain available and reference the browser
+skill file directly.
+Ordinary conversations retain default discovery.
+
+The SDK may still advertise filtered skills in its slash-command inventory.
+The pinned SDK loopback test verifies that the model-facing Skill tool accepts
+a listed skill and rejects an unlisted one. The SDK still controls skill source
+discovery, so adding a nested skill name to the allowlist preserves eligibility
+when Claude discovers it. Normal filesystem permissions govern direct reads.
+
+Keep `settingSources` at the SDK default (user, project and local) to preserve
+filesystem permission settings and memory. The `plugins` option adds local
+plugins to the launch and does not serve as a filter for discovered skills.
+Plugin hooks and other plugin capabilities remain under Claude Code settings.
+The skill allowlist is a context filter. Treat filesystem and tool permissions
+as the security boundary.
+
+### Linux runner package
+
+`ketplus-runner` ships as its own unsigned engineering `.deb`, separate from the
+desktop package and from a build directory of its own: configure a fresh Release
+tree with the Runner install component on and the desktop off, build the runner
+and its job executor, and assemble the package from that component.
 
 ```sh
-cmake --preset release \
-  -DKETPLUS_UPDATE_FEED_URL=https://<update host>/ketplus/appcast.xml \
-  -DKETPLUS_UPDATE_PUBLIC_ED_KEY=<base64 public key from generate_keys>
+cmake -S . -B build-runner -G Ninja -DKETPLUS_EDITION=pro -DCMAKE_BUILD_TYPE=Release \
+    -DKETPLUS_BUILD_DESKTOP=OFF -DKETPLUS_LINUX_RUNNER_PACKAGE=ON \
+    -DKETPLUS_CONTROL_URL=https://<hosted service>
+cmake --build build-runner --target ketplus-runner ketplus_job_executor
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) \
+    packaging/linux/runner/build-runner-package.py --build build-runner \
+    --out dist/runner --expected-control-url https://<hosted service> [--revision N]
+```
+
+The script installs the `Runner` component (`cmake --install --component Runner`),
+refuses a component with a missing file, a GUI plugin, a SQL driver other than
+SQLite, a symlink leaving the package, a run path other than `$ORIGIN`, an absolute
+`qt.conf` path, a binary naming the build or source tree, or a library `ldd` cannot
+resolve on the build host, and takes the package's `Depends` from the system
+libraries it loads. The version is the project version (`ketplus-runner --version`
+must report it) plus `-N`, 1 by default. It writes
+`ketplus-runner_<version>-<N>_<arch>.deb` and `SHA256SUMS`. A tree configured with
+`KETPLUS_LINUX_RUNNER_PACKAGE=ON` must not be used for the desktop package: a plain
+`cmake --install` installs every component.
+
+Installed, the package holds:
+
+- `/usr/lib/ketplus-runner`: the runner, `ketplus_job_executor` beside it, and
+  their Qt libraries and plugins;
+- `/usr/bin/ketplus-runner`: a wrapper that runs the runner as the
+  `ketplus-runner` account with the state directory `/var/lib/ketplus-runner/state`
+  and the work directory `/var/cache/ketplus-runner/work`;
+- `ketplus-runner.service`: a system service under that account, started once the
+  runner is registered; jobs run in the account's user manager, which the package
+  keeps running with `loginctl enable-linger`;
+- `/etc/apparmor.d/ketplus-job-executor`: allows user namespaces for the job
+  executor only, where Ubuntu restricts them. Processes a job starts inherit it,
+  nested user namespaces included.
+
+Register as root, with the token on standard input so it stays out of the process
+list and the sudo log; the wrapper starts the service when registration succeeds:
+
+```sh
+sudo ketplus-runner register - --name <name> < token-file
+sudo ketplus-runner status
+systemctl status ketplus-runner
+sudo ketplus-runner deregister
+```
+
+`pair`, `unpair` and `deregister` take the state directory's lock, so the wrapper
+stops a running service for them and starts it again afterwards, except after a
+successful `deregister`. `status` reads without the lock.
+
+Removing the package stops and disables the service, unloads the AppArmor profile
+and turns off the linger the package turned on; it keeps the account, the
+registration, the state and the profile file. Purging deletes the state, the work
+directory, the job control directory, the profile file and its compiled cache, the
+service drop-in, and the account and its group only when the package created them.
+Maintainer scripts make no network call: deregister before purging, or remove the
+runner on the hosted service afterwards. An upgrade restarts a running
+service.
+
+A package built for an `http` loopback hosted service needs `--test-only`; it is named
+`..._test-only.deb`, says so in its description, and is never published.
+`ketplus_runner_fake_relay_server --port N --token-file PATH` (from `tests/runner`) serves
+the test hosted service on that port, writes a registration token to `PATH` and prints one
+line per registration, heartbeat (with the state the runner reported) and
+deregistration.
+
+### In-app updates (macOS)
+
+Builds do not check for updates by default. Use the
+[`release-macos-updates` preset](release-process.md#building-macos-pro-with-sparkle)
+for operator-configured releases. For an explicit local macOS test build, supply
+a scoped HTTPS appcast, its EdDSA public key and a single target architecture
+(ADR 0019):
+
+```sh
+cmake --preset dev -B build/dev-sparkle-arm64 \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 -DKETPLUS_UPDATE_CHANNEL=staging \
+  -DKETPLUS_UPDATE_FEED_URL=https://updates.example.invalid/staging/arm64/appcast.xml \
+  -DKETPLUS_UPDATE_PUBLIC_ED_KEY="$QA_SPARKLE_PUBLIC_KEY"
 ```
 
 Configuring then downloads the pinned Sparkle release (set
@@ -181,7 +462,11 @@ Configuring then downloads the pinned Sparkle release (set
 keys do not match the configuration. Never pass the private key to CMake.
 `packaging/macos/publish-update.sh` archives an installed app and regenerates
 the appcast with the key from the Keychain or from a file outside the
-repository. It does not upload. Without a feed, Settings → Updates says that
+repository (including resolving the final symlink). Supply explicit channel and
+architecture inputs and matching scoped output/feed paths; release mode requires
+Developer ID signing and a stapled ticket. See `docs/release-process.md` and the
+native-settings isolation procedure in `docs/testing.md` before local QA. It does not
+upload. Without a feed, Settings → Updates says that
 the build is not configured.
 
 The direct-download install flow is: open the KetSuite-provided DMG, drag
@@ -233,6 +518,22 @@ git diff --check
 Do not mechanically format vendored files or unrelated source. Check the final
 diff for generated data, absolute paths, and credentials.
 
+## UI and team content language
+
+The application UI is English. Team content follows the user's prompt and explicit content
+instructions; `team.language` is only an optional fallback (`auto`, `en`, `vi`). See the
+[contract](decisions/2026-11-18-english-ui-team-content.md) and
+[source inventory](team-content-language.md). Never install a translator based on team or
+OS language, infer content language from UI language, or rewrite stored content.
+
+The historical Vietnamese catalog remains in `modules/remote/translations`. New English
+UI text needs no translation. `ketplus_team_translation_catalog_tests` checks its preserved
+entries with `--check-preserved`; the refresh utility remains available for explicit
+historical maintenance, not as a required UI-development step. Run
+`ketplus_team_page_language_tests`, `ketplus_team_language_tests`, protocol/paired language
+fixtures and relevant dialog/sidebar tests. Shared desktop changes require the full matrix
+in `testing.md` in addition to focused checks.
+
 ## External tools
 
 The regular build does not require an authenticated provider call. Codex CLI,
@@ -261,7 +562,7 @@ npm test
 
 Run `npm start` for its raw newline-delimited JSON-RPC surface or
 `npm run start:mcp` for an Agent-facing MCP server. Neither command starts or
-changes KetPlus. The host origin ceiling is set with
+changes FaifoCode. The host origin ceiling is set with
 `KETPLUS_BROWSER_ALLOWED_ORIGINS` and defaults to loopback.
 
 ## Keep a compatible running daemon
@@ -272,7 +573,7 @@ and `ketplusctl` from requesting an idle daemon upgrade while preserving local
 authentication and feature negotiation. The complete bundle still includes its
 matching helper for startup when no daemon is running.
 
-The existing daemon keeps its own compiled relay URL. This option cannot switch
+The existing daemon keeps its own compiled service URL. This option cannot switch
 it to staging; inspect its `--build-info` independently. Activity summaries need
 a daemon advertising `transcript.activity_groups/1`; an older daemon continues
 with the existing local grouping until a separately scheduled daemon upgrade.
@@ -283,8 +584,8 @@ The daemon build fetches the pinned, data-only libdatachannel dependency from
 `cmake/WebRtc.cmake`. Offline builds may provide
 `FETCHCONTENT_SOURCE_DIR_KETPLUS_LIBDATACHANNEL` with the complete pinned source
 and its three pinned submodules. Dependency build trees stay local to each build.
-The daemon advertises `transport.webrtc/1`; it admits offers only after a heartbeat
-negotiates that capability. Relay feature flags remain the rollout control.
+The daemon advertises the peer-transport capability; it admits offers only after a heartbeat
+negotiates that capability. Hosted service feature flags remain the rollout control.
 No provider account or quota is needed for `ketplus_daemon_peer_transport_tests`.
 
 `KETPLUS_CAPTURE` and `KETPLUS_BENCHMARK_STARTUP` runs of Lite use a temporary

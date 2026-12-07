@@ -2,17 +2,63 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
 // Agent Workspace: the conversation's 44 px header, its transcript, background tasks and the
-// composer, with an optional details pane (changes and Atlases) on the right.
+// composer, with an optional details pane (changes and Atlases) on the right. The header's
+// Git | Editor | Chat switch moves the conversation to the right instead, as Edit an Atlas
+// lays out its AI Chat: Editor puts the explorer and the content tabs in the middle, Git the
+// worktree's changes and their diff.
 Item {
     id: screen
 
+    property Item toastCoordinateSpace: null
+    readonly property real toastBottomAvoidance: {
+        if (!composerBar.visible || !toastCoordinateSpace)
+            return 0
+        // Track ancestor geometry explicitly, then map into the toast parent's space.
+        for (let item = composerBar; item; item = item.parent) {
+            item.y; item.height; item.scale; item.rotation
+        }
+        for (let item = toastCoordinateSpace; item; item = item.parent) {
+            item.y; item.height; item.scale; item.rotation
+        }
+        return Math.max(0, toastCoordinateSpace.height
+                        - composerBar.mapToItem(toastCoordinateSpace, 0, 0).y)
+    }
     required property var window
     property bool detailsOpen: false
+    // Each conversation keeps its own view ("chat", "editor" or "git"), by number. The compact
+    // window has no room for either and always shows the chat.
+    property var viewModes: ({})
+    readonly property string viewMode: window.compact ? "chat" : viewModes[conversation.number] || "chat"
+    readonly property bool editorView: viewMode === "editor"
+    readonly property bool gitView: viewMode === "git"
+    // The conversation sits in the right column (Editor and Git).
+    readonly property bool sideChat: editorView || gitView
+    function setViewMode(mode) {
+        if ((viewModes[conversation.number] || "chat") === mode)
+            return
+        const next = Object.assign({}, viewModes)
+        next[conversation.number] = mode
+        viewModes = next
+        if (mode === "editor") {
+            // The editor never opens empty: the conversation's first changed file.
+            if (contentSession && !contentSession.tabs.length)
+                detailsPane.openFile("TrailList.qml")
+        } else if (mode === "chat") {
+            // Back in Chat, the same documents stay open beside the transcript.
+            detailsOpen = !!contentSession && contentSession.tabs.length > 0
+        }
+    }
+    // A worktree file, from the explorer, Quick search or Source Control: it opens in the
+    // Editor view.
+    function openFile(name, path) {
+        setViewMode("editor")
+        detailsPane.openFile(name, path)
+    }
     property var contentSession: null
     readonly property string detailsTab: contentSession && contentSession.current ? contentSession.current.kind : ""
     ContentTabsStore { id: contentStore }
@@ -28,7 +74,12 @@ Item {
         return setup && setup.blocking ? id : ""
     }
     readonly property var providerSetup: Fixtures.providerSetup[window.providerIssues[providerId] || ""] || null
-    property bool showTasks: running
+    // A job the conversation still owns after its turn (Main.jobFor) keeps the task bar up.
+    readonly property var job: window.jobFor ? window.jobFor(conversation.number) : null
+    property bool showTasks: running || !!job
+    // That job's details, opened from its task bar row or the turn's Show job.
+    property bool jobOpen: false
+    onJobChanged: if (!job) jobOpen = false
 
     property var planRun: null
     readonly property string planState: planRun ? planRun.status : ""
@@ -49,9 +100,14 @@ Item {
         detailsPane.openContent("plan")
         detailsOpen = true
     }
-    // Header actions toggle: the open document's own action closes the pane.
+    // Header actions toggle: the open document's own action closes the pane. The Editor view
+    // always shows its content, so there they only open it; from Git they open the Editor.
     function toggleContent(kind) {
-        if (detailsOpen && detailsTab === kind)
+        if (sideChat) {
+            setViewMode("editor")
+            openContent(kind)
+        }
+        else if (detailsOpen && detailsTab === kind)
             detailsOpen = false
         else
             openContent(kind)
@@ -63,28 +119,31 @@ Item {
     }
     function openContentDemo(kind) {
         contentSession.tabs = []; contentSession.currentId = ""; contentSession.terminalSerial = 0
-        detailsPane.openFile("NavigationRail.qml")
-        detailsPane.openFile("WorktreeItem.qml")
+        detailsPane.openFile("TrailList.qml")
+        detailsPane.openFile("TrailRow.qml")
         const first = contentSession.newTerminal()
         contentSession.patch(first, { draft: "cmake --build build" })
         const second = contentSession.newTerminal()
         contentSession.patch(second, { draft: "ctest --test-dir build" })
         openPlan("continuing")
         if (kind === "terminal") contentSession.select(second)
-        if (kind === "file") detailsPane.openFile("NavigationRail.qml")
+        if (kind === "file") detailsPane.openFile("TrailList.qml")
     }
     function planStatus(number, fallback) {
         const model = planStore.plans[number]
         // A plan that was never created leaves the conversation's own status.
         if (!model || model.status === "ready") return fallback
-        if (model.active) return KetTheme.ConversationStatus.Working
-        if (model.status === "complete") return KetTheme.ConversationStatus.Completed
-        if (model.status === "paused") return KetTheme.ConversationStatus.Stopped
-        return KetTheme.ConversationStatus.NeedsInput
+        if (model.active) return FaifoTheme.ConversationStatus.Working
+        if (model.status === "complete") return FaifoTheme.ConversationStatus.Completed
+        if (model.status === "paused") return FaifoTheme.ConversationStatus.Stopped
+        return FaifoTheme.ConversationStatus.NeedsInput
     }
     onConversationChanged: { detailsOpen = false; syncPlan() }
+    Component.onCompleted: syncPlan()
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
+    function scheduleEvidenceChecks(state) { return composerBar.scheduleEvidenceChecks(state) }
+    function scheduleChecks() { return composerBar.scheduleChecks() }
     function openComposerPanel(name) {
         if (name === "content-tabs") detailsPane.openTabMenu()
         // The header's Plan ring, and the Atlas action pressed twice (it closes the pane again).
@@ -92,141 +151,232 @@ Item {
         else if (name === "atlas-toggle") { toggleContent("atlas"); toggleContent("atlas") }
         else if (name === "reviewer")
             conversationHeader.openReviewerMenu()
-        else if (name === "manage-tags")
-            conversationHeader.openManageTags()
         else
             composerBar.openPanel(name)
     }
 
-    RowLayout {
-        anchors.fill: parent
+    // Geometry of the views. Chat: the header and transcript on the left, the content pane
+    // (when open) on the right half, full height. Editor and Git: the header across the screen,
+    // then their content and the conversation. The content keeps at least 280 px: a narrow
+    // window drops the explorer first, then narrows the conversation.
+    readonly property real headerHeight: conversationHeader.implicitHeight
+    readonly property real minimumContent: px(280)
+    // The window's breakpoint (Main.wide): below it the explorer and the change list give up
+    // 15%, from it the conversation beside them takes 20% more.
+    readonly property bool wide: !window || window.wide === undefined || window.wide
+    readonly property real paneListWidth: px(wide ? 248 : 211)
+    readonly property real preferredChat: Math.round((wide ? 1.2 : 1) * Math.max(px(320), Math.min(px(400), width * 0.33)))
+    readonly property bool explorerShown: editorView && width - paneListWidth - preferredChat - 1 >= minimumContent
+    readonly property real explorerWidth: explorerShown ? paneListWidth : 0
+    // Git's change list cannot fold away, so it counts like the explorer.
+    readonly property real sideWidth: gitView ? paneListWidth : explorerWidth
+    readonly property real chatWidth: Math.max(px(240), Math.min(preferredChat, width - sideWidth - minimumContent - 1))
+    readonly property real halfWidth: Math.floor((width - 1) / 2)
+    readonly property bool paneVisible: editorView || (detailsOpen && !sideChat)
+
+    // Where the header's own content starts, for --smoke's sidebar check.
+    readonly property real headerStart: conversationHeader.start
+
+    ConversationHeader {
+        id: conversationHeader
+        width: screen.sideChat ? screen.width : chatColumn.width
+        window: screen.window
+        conversation: screen.conversation
+        planRun: screen.planRun
+        detailsOpen: screen.paneVisible
+        viewMode: screen.viewMode
+        onToggleDetails: tab => screen.toggleContent(tab)
+        onViewModeRequested: mode => screen.setViewMode(mode)
+    }
+
+    ExplorerPane {
+        visible: screen.explorerShown
+        y: screen.headerHeight
+        width: screen.explorerWidth
+        height: screen.height - y
+        window: screen.window
+        current: screen.contentSession && screen.contentSession.current
+                 && screen.contentSession.current.kind === "file" ? screen.contentSession.current.title : ""
+        onFileActivated: (name, path) => screen.openFile(name, path)
+    }
+
+    // Git: the worktree's changes and the selected file's diff; Open file goes to the Editor.
+    SourceControlScreen {
+        visible: screen.gitView
+        y: screen.headerHeight
+        width: screen.width - screen.chatWidth - 1
+        height: screen.height - y
+        window: screen.window
+        listWidth: screen.paneListWidth
+    }
+
+    // The transcript and the composer: the middle in Chat, the right column in Editor and Git.
+    ColumnLayout {
+        id: chatColumn
+        x: screen.sideChat ? screen.width - width : 0
+        y: screen.headerHeight
+        width: screen.sideChat ? screen.chatWidth
+             : screen.detailsOpen ? screen.width - 1 - screen.halfWidth : screen.width
+        height: screen.height - y
+        clip: true
         spacing: 0
 
-        ColumnLayout {
+        Basic.ScrollView {
+            id: scroll
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 0
-
-            ConversationHeader {
-                id: conversationHeader
-                Layout.fillWidth: true
-                window: screen.window
-                conversation: screen.conversation
-                planRun: screen.planRun
-                status: screen.planStatus(screen.conversation.number, screen.conversation.status)
-                detailsOpen: screen.detailsOpen
-                onToggleDetails: tab => screen.toggleContent(tab)
+            clip: true
+            contentWidth: availableWidth
+            // --scroll: start the transcript part of the way down, for review captures.
+            Timer {
+                running: Mock.initialScroll >= 0
+                interval: 250
+                onTriggered: scroll.contentItem.contentY = Mock.initialScroll
+                             * Math.max(0, scroll.contentItem.contentHeight - scroll.height)
             }
 
-            Basic.ScrollView {
-                id: scroll
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                contentWidth: availableWidth
-                // --scroll: start the transcript part of the way down, for review captures.
-                Timer {
-                    running: Mock.initialScroll >= 0
-                    interval: 250
-                    onTriggered: scroll.contentItem.contentY = Mock.initialScroll
-                                 * Math.max(0, scroll.contentItem.contentHeight - scroll.height)
-                }
-
-                Column {
-                    width: scroll.availableWidth
-                    Loader {
-                        active: !!screen.planRun && screen.planRun.presented
-                        visible: active
-                        width: parent.width
-                        sourceComponent: ConversationPlanTranscript {
-                            window: screen.window
-                            run: screen.planRun
-                        }
-                    }
-                    Transcript {
-                        visible: !screen.planRun || !screen.planRun.presented
-                        width: parent.width
-                        window: screen.window
-                        kind: screen.kind
-                        conversation: screen.conversation
-                        onOpenDetails: tab => screen.openContent(tab)
-                    }
-                }
-            }
-
-            // The composer column matches the transcript's reading width.
             Column {
-                Layout.fillWidth: true
-                Layout.bottomMargin: screen.px(12)
-                spacing: screen.px(8)
-
-                KetTaskBar {
-                    id: tasks
-                    visible: screen.showTasks && tasks.tasks.length > 0
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width - screen.px(48), screen.px(760))
-                    tasks: Fixtures.backgroundTasks
-                    onStopRequested: index => {
-                        const next = tasks.tasks.slice()
-                        next[index] = Object.assign({}, next[index],
-                                                    { status: KetTheme.TaskStatus.Stopped,
-                                                      meta: "Stopped" })
-                        tasks.tasks = next
-                        screen.window.notify("Stopped " + next[index].title)
-                    }
-                    onDismissRequested: index => tasks.tasks = tasks.tasks.filter((t, i) => i !== index)
-                }
-
+                width: scroll.availableWidth
                 Loader {
-                    active: screen.setupId !== "" && !screen.window.hiddenSetups[screen.providerId]
+                    active: !!screen.planRun && screen.planRun.presented
                     visible: active
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width - screen.px(48), screen.px(760))
-                    sourceComponent: ProviderSetupCard {
-                        setupId: screen.setupId
+                    width: parent.width
+                    sourceComponent: ConversationPlanTranscript {
                         window: screen.window
-                        canHide: true
+                        run: screen.planRun
                     }
                 }
-
-                ComposerBar {
-                    id: composerBar
+                Loader {
+                    active: screen.window.scheduledTranscript
+                    visible: active
+                    width: Math.min(parent.width - FaifoTheme.px(48, FaifoTheme.zoom), FaifoTheme.px(760, FaifoTheme.zoom))
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width - screen.px(48), screen.px(760))
+                    sourceComponent: ScheduleRunMessage { window: screen.window }
+                }
+                Transcript {
+                    visible: !screen.window.scheduledTranscript && (!screen.planRun || !screen.planRun.presented)
+                    width: parent.width
                     window: screen.window
-                    busy: screen.running || (!!screen.planRun && screen.planRun.presented && screen.planRun.active)
-                    onStopRequested: { if (screen.planRun && screen.planRun.presented) screen.planRun.stop() }
-                    // The conversation's provider and model, when its fixture names them.
-                    provider: screen.providerId
-                    blocked: screen.setupId !== ""
-                    setup: screen.providerSetup
-                    model: (screen.conversation && screen.conversation.model) || "Opus 5.5"
-                    effort: (screen.conversation && screen.conversation.effort) || "Medium"
-                    placeholder: blocked ? "Write your message now; it sends once " + providerLabel + " is set up"
-                               : screen.kind === "welcome" ? "Describe what you want to build…"
-                               : "Message " + providerLabel + "…"
+                    kind: screen.kind
+                    changesOpen: screen.paneVisible && screen.kind === "activity"
+                    reportOpen: screen.paneVisible && screen.detailsTab === "report"
+                    conversation: screen.conversation
+                    onOpenDetails: tab => screen.openContent(tab)
                 }
             }
         }
 
-        Rectangle {
-            visible: screen.detailsOpen
-            Layout.fillHeight: true
-            Layout.preferredWidth: 1
-            color: KetTheme.t.panelBorder
-        }
+        // The composer column matches the transcript's reading width.
+        Column {
+            Layout.fillWidth: true
+            Layout.bottomMargin: screen.px(12)
+            spacing: screen.px(8)
 
-        DetailsPane {
-            id: detailsPane
-            visible: screen.detailsOpen
-            Layout.fillHeight: true
-            // Half of the workspace beside the rule: the pane matches the conversation's width.
-            Layout.preferredWidth: Math.floor((screen.width - 1) / 2)
-            window: screen.window
-            planRun: screen.planRun
-            session: screen.contentSession
-            onPlanRequested: screen.openPlan("")
-            onCloseRequested: screen.detailsOpen = false
+            FaifoTaskBar {
+                id: tasks
+                visible: screen.showTasks && tasks.tasks.length > 0
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width - screen.px(48), screen.px(760))
+                tasks: screen.job ? screen.job.tasks : Fixtures.backgroundTasks
+                onStopRequested: index => {
+                    const next = tasks.tasks.slice()
+                    next[index] = Object.assign({}, next[index],
+                                                { status: FaifoTheme.TaskStatus.Stopped,
+                                                  meta: "Stopped" })
+                    tasks.tasks = next
+                    screen.window.notify("Stopped " + next[index].title)
+                }
+                onDismissRequested: index => tasks.tasks = tasks.tasks.filter((t, i) => i !== index)
+
+                // The kit's row has no open action yet: a tap on the row, left of its
+                // Stop or Dismiss button, opens the job (JobDetail).
+                HoverHandler {
+                    enabled: !!screen.job
+                    cursorShape: Qt.PointingHandCursor
+                }
+                TapHandler {
+                    enabled: !!screen.job
+                    onTapped: point => {
+                        if (point.position.y > tasks.toggleRecipe.height
+                                && point.position.x < tasks.width - screen.px(40))
+                            screen.jobOpen = !screen.jobOpen
+                    }
+                }
+            }
+
+            JobDetail {
+                visible: screen.jobOpen && !!screen.job
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width - screen.px(48), screen.px(760))
+                window: screen.window
+                job: screen.job
+                onCloseRequested: screen.jobOpen = false
+            }
+
+            Loader {
+                active: screen.setupId !== "" && !screen.window.hiddenSetups[screen.providerId]
+                visible: active
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width - screen.px(48), screen.px(760))
+                sourceComponent: ProviderSetupCard {
+                    setupId: screen.setupId
+                    window: screen.window
+                    canHide: true
+                }
+            }
+
+            ComposerBar {
+                id: composerBar
+                // The Editor and Git views' column is narrow, as Edit an Atlas's AI Chat.
+                compact: screen.sideChat
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width - screen.px(48), screen.px(760))
+                window: screen.window
+                busy: screen.running || (!!screen.planRun && screen.planRun.presented && screen.planRun.active)
+                onStopRequested: { if (screen.planRun && screen.planRun.presented) screen.planRun.stop() }
+                // The conversation's provider and model, when its fixture names them.
+                provider: screen.providerId
+                blocked: screen.setupId !== ""
+                setup: screen.providerSetup
+                model: (screen.conversation && screen.conversation.model) || "Opus 5.5"
+                effort: (screen.conversation && screen.conversation.effort) || "Medium"
+                placeholder: blocked ? "Write your message now; it sends once " + providerLabel + " is set up"
+                           : screen.kind === "welcome" ? "Describe what you want to build…"
+                           : "Message " + providerLabel + "…"
+            }
+        }
+    }
+
+    // The rule between the conversation and the content.
+    Rectangle {
+        visible: screen.paneVisible || screen.gitView
+        x: screen.sideChat ? chatColumn.x - 1 : chatColumn.width
+        y: screen.sideChat ? screen.headerHeight : 0
+        width: 1
+        height: screen.height - y
+        color: FaifoTheme.t.panelBorder
+    }
+
+    DetailsPane {
+        id: detailsPane
+        reportEvidence: screen.kind === "report"
+        visible: screen.paneVisible
+        // Chat: half of the workspace beside the rule, so the pane matches the conversation's
+        // width. Editor: everything between the explorer and the conversation.
+        x: screen.editorView ? screen.explorerWidth : screen.width - width
+        y: screen.editorView ? screen.headerHeight : 0
+        width: screen.editorView ? screen.width - screen.explorerWidth - screen.chatWidth - 1
+                                 : screen.halfWidth
+        height: screen.height - y
+        window: screen.window
+        planRun: screen.planRun
+        session: screen.contentSession
+        closeText: screen.editorView ? "Back to the chat view" : "Hide content pane"
+        onPlanRequested: screen.openPlan("")
+        onCloseRequested: {
+            if (screen.editorView)
+                screen.setViewMode("chat")
+            screen.detailsOpen = false
         }
     }
 }

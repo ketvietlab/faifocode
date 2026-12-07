@@ -19,7 +19,7 @@ class SettingsDialog;
 // heading with its shortcut, the section navigation, Appearance and Typography composed from
 // the dialog's own controls, and the dialog's Restore defaults below. Every change applies as
 // it is made (ADR 0103). Colours come from the kit's tokens for the current theme and lengths
-// follow the interface zoom. KétPlus shows it as is; Pro adds its sections in
+// follow the interface zoom. FaifoCode shows it as is; Pro adds its sections in
 // SettingsWorkspacePage.
 class SettingsWorkspace : public QWidget {
     Q_OBJECT
@@ -36,20 +36,21 @@ class SettingsWorkspace : public QWidget {
     void showSection(const QString& id);
     [[nodiscard]] QString currentSection() const;
 
+    // Shows the page as the body of a modal dialog (Pro's Settings): the dialog's header
+    // takes the place of the heading, the page keeps no margin of its own and draws the
+    // dialog's surface colour.
+    void showInDialog();
+
     // A label of the page's type roles (eyebrow, title, help, field label…), by object name.
     static QLabel* label(const QString& text, const QString& objectName, QWidget* parent);
 
   signals:
     void saved();
     void dismissed();
-    // A navigation entry added with addLink().
-    void linkActivated(const QString& id);
 
   protected:
     // A section after the ones already added; `restore` keeps Restore defaults below it.
     void addSection(const QString& title, const QString& id, QWidget* page, bool restore = true);
-    // An entry that leaves Settings, such as Pro's Account & devices.
-    void addLink(const QString& title, const QString& id);
     // A Typography row. Rows 0 and 1 hold the interface font and size, 3 and 4 the editor's.
     void addTypographyRow(int row, const QString& title, const QString& help, QWidget* control);
     // Stylesheet rules for the product's own sections, with the page's colours: %1 page,
@@ -64,6 +65,8 @@ class SettingsWorkspace : public QWidget {
     void applyAppearance();
 
     SettingsDialog* dialog_;
+    QVBoxLayout* layout_{nullptr};
+    QWidget* heading_{nullptr};
     QListWidget* navigation_{nullptr};
     QStackedWidget* pages_{nullptr};
     QGridLayout* typographyFields_{nullptr};
@@ -71,6 +74,7 @@ class SettingsWorkspace : public QWidget {
     QHash<QString, QWidget*> sections_;
     QSet<QString> withoutRestore_;
     QString styleRules_;
+    bool inDialog_{false};
 };
 
 } // namespace ketplus

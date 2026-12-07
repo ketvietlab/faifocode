@@ -116,7 +116,7 @@ TerminalPanel* MainWindow::ensureTerminal() {
     }
 
     terminal_ = new TerminalPanel(mainSplit_);
-    terminal_->applyTheme(theme_.palette());
+    terminal_->applyColorScheme(theme_.colorScheme());
     applyTerminalTypography(terminal_);
     mainSplit_->addWidget(terminal_);
     mainSplit_->setStretchFactor(mainSplit_->indexOf(workspaceSplit_), 1);
@@ -162,7 +162,9 @@ QTabWidget* MainWindow::ensureAgentDetailTabs() {
     agentDetailPane_->setMinimumWidth(240);
     workspaceSplit_->addWidget(agentDetailPane_);
     connect(workspaceSplit_, &QSplitter::splitterMoved, this, [this] {
-        if (agentDetailPane_ == nullptr || !agentDetailPane_->isVisible())
+        // The share is the Chat view's; Editor and Git lay their columns out themselves.
+        if (agentDetailPane_ == nullptr || !agentDetailPane_->isVisible() ||
+            conversationViewShown_ != conversation_view::View::Chat)
             return;
         const int total = agentDetailPane_->width() + agentWorkspace_->width();
         if (total > 0)
@@ -185,7 +187,7 @@ TerminalPanel* MainWindow::openAgentTerminalTab() {
     auto* terminal = new TerminalPanel(detailTabs);
     // The detail tab is the terminal's tab, so the panel's own tab bar would be a second one.
     terminal->setSingleSession(true);
-    terminal->applyTheme(theme_.palette());
+    terminal->applyColorScheme(theme_.colorScheme());
     applyTerminalTypography(terminal);
     terminal->start(workspaceRoot_.isEmpty() ? QDir::homePath() : workspaceRoot_);
     connect(terminal, &TerminalPanel::closeRequested, this, [this, terminal] {
@@ -302,13 +304,19 @@ void MainWindow::updateAgentDetailTabs() {
     }
     const bool hasTabs =
         agentDetailTabs_->count() > 0 && !compactConversationWindow_ && !agentDetailPaneHidden_;
-    agentDetailPane_->setVisible(agentWorkspaceMode_ && hasTabs);
+    // The Editor and Git views keep their middle, even without a tab.
+    const bool sideView =
+        agentWorkspaceMode_ && conversationViewShown_ != conversation_view::View::Chat;
+    const bool shown = agentWorkspaceMode_ && (hasTabs || sideView);
+    agentDetailPane_->setVisible(shown);
     if (agentWorkspace_ != nullptr)
-        agentWorkspace_->setDetailsOpen(agentWorkspaceMode_ && hasTabs);
+        agentWorkspace_->setDetailsOpen(shown);
     // Laid out only when the pane appears or leaves: switching or refreshing its tabs keeps the
     // width the user dragged to. It opens at 45% of the workspace, the transcript at 55%.
-    const bool shown = agentWorkspaceMode_ && hasTabs;
-    if (agentWorkspaceMode_ && agentWorkspace_ != nullptr && shown != agentDetailPaneShown_) {
+    if (sideView) {
+        layoutConversationView();
+    } else if (agentWorkspaceMode_ && agentWorkspace_ != nullptr &&
+               shown != agentDetailPaneShown_) {
         QList<int> sizes(workspaceSplit_->count(), 0);
         const int width = qMax(800, workspaceSplit_->width());
         const int detail = hasTabs ? qRound(width * agentDetailPaneShare_) : 0;
@@ -364,7 +372,7 @@ bool MainWindow::showAgentFile(const QString& filePath) {
         return true;
     }
 
-    editor->applyTheme(theme_.palette());
+    editor->applyColorScheme(theme_.colorScheme());
     const int index = detailTabs->addTab(editor, editor->document().displayName());
     detailTabs->setTabToolTip(index, absolutePath);
     detailTabs->setCurrentIndex(index);
@@ -385,6 +393,7 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
         if (existing != nullptr && normalizedPath(existing->filePath()) == absolutePath &&
             existing->mode() == mode) {
             existing->setDiff(absolutePath, mode, diff, theme_.palette());
+            existing->applyColorScheme(theme_.colorScheme());
             detailTabs->setCurrentIndex(index);
             updateAgentDetailTabs();
             statusBar()->showMessage(QStringLiteral("Updated Git diff"), 2000);
@@ -395,6 +404,7 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
     auto* diffView = new GitDiffView(detailTabs);
     diffView->applyEditorSettings(appearanceSettings_.editor);
     diffView->setDiff(absolutePath, mode, diff, theme_.palette());
+    diffView->applyColorScheme(theme_.colorScheme());
     connect(diffView, &GitDiffView::openFileRequested, this, &MainWindow::openFile);
     connect(diffView, &GitDiffView::refreshRequested, this,
             [this](const QString& path, const GitDiffMode requestedMode) {
@@ -413,9 +423,8 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
 void MainWindow::typeInTerminal(const QString& command) {
     // Beside the conversation in Agent Workspace, below the page elsewhere. The command is typed,
     // never run: the user presses Return.
-    // Settings covers the workspace, so the terminal opens beside the conversation instead.
-    if (settingsWorkspaceMode_)
-        setAgentWorkspaceVisible(true);
+    // Settings covers the window, so it closes first.
+    setSettingsWorkspaceVisible(false);
     TerminalPanel* panel = nullptr;
     if (agentWorkspaceMode_) {
         panel = openAgentTerminalTab();

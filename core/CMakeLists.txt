@@ -12,11 +12,11 @@ option(KETPLUS_CM_BUILD_TESTS "Build KetPlus CM tests" ON)
 option(KETPLUS_CM_BUILD_BENCHMARKS "Build KetPlus CM performance benchmarks" OFF)
 if(APPLE)
     option(KETPLUS_CM_BUILD_TERMINAL_APP
-        "Build the standalone KetPlus Terminal application" ON
+        "Build the standalone FaifoTerm application" ON
     )
 else()
     option(KETPLUS_CM_BUILD_TERMINAL_APP
-        "Build the standalone KetPlus Terminal application" OFF
+        "Build the standalone FaifoTerm application" OFF
     )
 endif()
 
@@ -28,12 +28,15 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Core5Compat Svg SvgWidgets)
+include(cmake/MsvcOptions.cmake)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Core5Compat Svg SvgWidgets Concurrent Sql)
 
 include(cmake/CompilerCache.cmake)
 include(cmake/Dependencies.cmake)
-include(cmake/KetFonts.cmake)
+include(cmake/BundledFonts.cmake)
 include(cmake/Warnings.cmake)
+include(cmake/ThemeInput.cmake)
 
 add_library(ketplus_ui STATIC
     src/ui/ChromeGeometry.cpp
@@ -44,17 +47,76 @@ add_library(ketplus_ui STATIC
     src/ui/FindReplaceBar.h
     src/ui/Theme.cpp
     src/ui/Theme.h
+    src/ui/theme/ColorScheme.cpp
+    src/ui/theme/ColorScheme.h
+    src/ui/theme/ColorSchemeTokens.h
+    src/ui/theme/ColorSchemeCatalog.cpp
+    src/ui/theme/ColorSchemeCatalog.h
+    src/ui/theme/ThemeSelection.cpp
+    src/ui/theme/ThemeSelection.h
+    src/ui/theme/ThemeSchemeController.cpp
+    src/ui/theme/ThemeSchemeController.h
+    src/ui/theme/ColorSchemeKitAdapter.cpp
+    src/ui/theme/ColorSchemeKitAdapter.h
+    src/ui/theme/SchemeDocumentSyntax.cpp
+    src/ui/theme/SchemeDocumentSyntax.h
     src/ui/InterfaceZoom.h
     src/ui/TypeScale.h
-    src/ui/KetFonts.cpp
-    src/ui/KetFonts.h
+    src/ui/BundledFonts.cpp
+    src/ui/BundledFonts.h
+    src/ui/BrandLockup.cpp
+    src/ui/BrandLockup.h
+    src/ui/AboutDialog.cpp
+    src/ui/AboutDialog.h
 )
-target_link_libraries(ketplus_ui PUBLIC Qt6::Widgets KetQt::Tokens KetQt::Icons KetQt::Widgets)
+target_link_libraries(ketplus_ui PUBLIC Qt6::Widgets PRIVATE Qt6::Concurrent PUBLIC FaifoQt::Tokens FaifoQt::Icons FaifoQt::Widgets)
 target_include_directories(ketplus_ui PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
 ketplus_enable_warnings(ketplus_ui)
+qt_add_resources(ketplus_ui "color_schemes"
+    PREFIX "/color-schemes"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/resources/color-schemes"
+    FILES resources/color-schemes/light.ketscheme.json resources/color-schemes/dark.ketscheme.json
+          resources/color-schemes/FaifoDesign-LICENSE.txt resources/color-schemes/SOURCE.json
+          resources/color-schemes/vscode-dark-2026.ketscheme.json
+          resources/color-schemes/vscode-light-2026.ketscheme.json
+          resources/color-schemes/darcula.ketscheme.json
+          resources/color-schemes/intellij-light.ketscheme.json
+          resources/color-schemes/dracula.ketscheme.json
+          resources/color-schemes/one-dark-pro.ketscheme.json
+          resources/color-schemes/nord.ketscheme.json
+          resources/color-schemes/solarized-dark.ketscheme.json
+)
 add_library(KetPlusCM::ui ALIAS ketplus_ui)
+
+add_library(ketplus_vscode_import STATIC
+    src/ui/theme/vscode/VsCodeImporter.h
+    src/ui/theme/vscode/VsCodeImporter.cpp
+    src/ui/theme/vscode/VsCodeImport_p.h
+    src/ui/theme/vscode/VsCodeMapping.h
+    src/ui/theme/vscode/VsCodeColors.cpp
+    src/ui/theme/vscode/VsCodeScopes.cpp
+    src/ui/theme/vscode/VsCodePlist.cpp
+    src/ui/theme/vscode/VsCodeSession.cpp
+)
+target_link_libraries(ketplus_vscode_import PUBLIC ketplus_ui PRIVATE ketplus_theme_io)
+ketplus_enable_warnings(ketplus_vscode_import)
+add_library(KetPlusCM::vscode_import ALIAS ketplus_vscode_import)
+
+add_library(ketplus_jetbrains_import STATIC
+    src/ui/theme/import/JetBrainsImporter.h
+    src/ui/theme/import/JetBrainsImporter.cpp
+    src/ui/theme/import/JetBrainsImport_p.h
+    src/ui/theme/import/JetBrainsMapping.h
+    src/ui/theme/import/JetBrainsCommon.cpp
+    src/ui/theme/import/JetBrainsEditor.cpp
+    src/ui/theme/import/JetBrainsUi.cpp
+)
+target_link_libraries(ketplus_jetbrains_import PUBLIC ketplus_ui PRIVATE ketplus_theme_io)
+ketplus_enable_warnings(ketplus_jetbrains_import)
+add_library(KetPlusCM::jetbrains_import ALIAS ketplus_jetbrains_import)
+
 
 add_library(ketplus_core STATIC
     src/core/Document.cpp
@@ -88,6 +150,9 @@ add_library(ketplus_workspace STATIC
     src/workspace/ExplorerPanel.cpp
     src/workspace/ExplorerPanelRows.cpp
     src/workspace/ExplorerPanelEntry.cpp
+    src/workspace/ExplorerPanelTransfer.cpp
+    src/workspace/FileTransfer.cpp
+    src/workspace/FileTransfer.h
     src/workspace/ExplorerPanel.h
     src/workspace/FuzzyMatcher.cpp
     src/workspace/FuzzyMatcher.h
@@ -108,11 +173,19 @@ ketplus_enable_warnings(ketplus_workspace)
 add_library(KetPlusCM::workspace ALIAS ketplus_workspace)
 
 add_library(ketplus_terminal_core STATIC
+    src/terminal/PtyBackend.h
+    src/terminal/RunCommand.cpp
+    src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
 )
+if(WIN32)
+    target_sources(ketplus_terminal_core PRIVATE src/terminal/PtyBackendWindows.cpp)
+else()
+    target_sources(ketplus_terminal_core PRIVATE src/terminal/PtyBackendPosix.cpp)
+endif()
 target_link_libraries(ketplus_terminal_core PUBLIC Qt6::Core ketplus_vterm)
 if(UNIX AND NOT APPLE)
     target_link_libraries(ketplus_terminal_core PRIVATE util)
@@ -129,6 +202,7 @@ add_library(ketplus_terminal_ui STATIC
     src/terminal/TerminalPanel.cpp
     src/terminal/TerminalPanel.h
     src/terminal/TerminalView.cpp
+    src/terminal/TerminalColorScheme.cpp
     src/terminal/TerminalView.h
 )
 target_link_libraries(ketplus_terminal_ui
@@ -153,6 +227,8 @@ add_library(ketplus_preview STATIC
     src/preview/MarkdownModeController.h
     src/preview/MermaidDiagramDialog.cpp
     src/preview/MermaidDiagramDialog.h
+    src/preview/MermaidLaunch.cpp
+    src/preview/MermaidLaunch.h
     src/preview/MermaidRenderer.cpp
     src/preview/MermaidRenderer.h
 )
@@ -160,7 +236,6 @@ qt_add_resources(ketplus_preview "ketplus_mermaid_themes"
     PREFIX "/ketplus/mermaid"
     BASE "resources/mermaid"
     FILES resources/mermaid/light.json resources/mermaid/dark.json
-          resources/mermaid/SOURCE.json resources/mermaid/KetDesignSystem-LICENSE.txt
 )
 target_link_libraries(ketplus_preview
     PUBLIC Qt6::Widgets Qt6::Svg Qt6::SvgWidgets ketplus_ui
@@ -170,6 +245,22 @@ target_include_directories(ketplus_preview PUBLIC
 )
 ketplus_enable_warnings(ketplus_preview)
 add_library(KetPlusCM::preview ALIAS ketplus_preview)
+
+# Declarations other files export, for cross-file hover (ADR 0138).
+add_library(ketplus_codeindex STATIC
+    src/codeindex/DeclarationIndex.cpp
+    src/codeindex/DeclarationIndex.h
+    src/codeindex/DeclarationStore.cpp
+    src/codeindex/DeclarationStore.h
+    src/codeindex/ModuleResolver.cpp
+    src/codeindex/ModuleResolver.h
+)
+target_link_libraries(ketplus_codeindex PUBLIC Qt6::Core Qt6::Sql ketplus::syntax)
+target_include_directories(ketplus_codeindex PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
+)
+ketplus_enable_warnings(ketplus_codeindex)
+add_library(KetPlusCM::codeindex ALIAS ketplus_codeindex)
 
 add_library(ketplus_editor STATIC
     src/editor/DefinitionPattern.cpp
@@ -183,10 +274,23 @@ add_library(ketplus_editor STATIC
     src/editor/EditorViewOptions.cpp
     src/editor/EditorViewOptions.h
     src/editor/EditorWidgetChrome.cpp
+    src/editor/EditorWidgetChanges.cpp
+    src/editor/EditorWidgetEditing.cpp
+    src/editor/IndentationDetection.cpp
+    src/editor/LineChanges.cpp
     src/editor/EditorWidget.cpp
+    src/editor/EditorColorScheme.cpp
+    src/editor/EditorHover.cpp
+    src/editor/EditorHover.h
+    src/editor/HoverContent.cpp
+    src/editor/HoverContent.h
+    src/editor/SyntaxRoleAdapter.cpp
+    src/editor/SyntaxRoleAdapter.h
     src/editor/EditorFileRefresh.cpp
     src/editor/EditorMarkdown.cpp
     src/editor/EditorWidget.h
+    src/editor/LspDefinitionClient.cpp
+    src/editor/LspDefinitionClient.h
     src/editor/DocumentFormatControls.cpp
     src/editor/DocumentFormatControls.h
     src/editor/DiskChangePrompt.cpp
@@ -206,6 +310,8 @@ target_link_libraries(ketplus_editor
         ketplus_scintilla
         ketplus_ui
         ketplus::syntax
+    PRIVATE
+        ketplus_codeindex
 )
 target_include_directories(ketplus_editor PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -245,6 +351,15 @@ add_library(ketplus_settings_ui STATIC
     src/app/AppearanceSettings.h
     src/app/SettingsDialog.cpp
     src/app/SettingsDialogAppearance.cpp
+    src/app/theme/SchemeLibrary.h
+    src/app/theme/SchemeLibrary.cpp
+    src/app/theme/SchemeLibraryPanel.h
+    src/app/theme/SchemeLibraryPanel.cpp
+    src/app/theme/SchemeImportDialog.cpp
+    src/app/theme/SchemeLibraryActions.cpp
+    src/app/theme/SchemePreferences.cpp
+    src/app/theme/SchemeQuickPicker.h
+    src/app/theme/SchemeQuickPicker.cpp
     src/app/SettingsDialogTypography.cpp
     src/app/PixelSelect.cpp
     src/app/PixelSelect.h
@@ -255,7 +370,8 @@ add_library(ketplus_settings_ui STATIC
     src/app/SettingsWorkspace.h
     src/app/SettingsFontNames.h
 )
-target_link_libraries(ketplus_settings_ui PUBLIC Qt6::Widgets ketplus_editor ketplus_ui)
+target_link_libraries(ketplus_settings_ui PUBLIC Qt6::Widgets ketplus_editor ketplus_ui
+    PRIVATE ketplus_vscode_import ketplus_jetbrains_import)
 target_include_directories(ketplus_settings_ui PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
@@ -286,6 +402,11 @@ if(KETPLUS_CM_BUILD_APP)
         src/app/MainWindowNavigation.cpp
         src/app/MainWindowPanels.cpp
         src/app/MainWindowSearch.cpp
+        src/app/MainWindowSession.cpp
+        src/app/MainWindowTabs.cpp
+        src/app/MainWindowKeymap.cpp
+        src/app/Keymap.cpp
+        src/app/Keymap.h
         src/app/ReviewCapture.cpp
         src/app/ReviewCapture.h
     )
@@ -313,12 +434,14 @@ if(KETPLUS_CM_BUILD_APP)
     )
     ketplus_enable_warnings(ketplus_cm)
 
-    ketplus_cm_add_ket_fonts(ketplus_cm ketplus_ket_fonts)
+    ketplus_cm_add_bundled_fonts(ketplus_cm ketplus_bundled_fonts)
 
     qt_add_resources(ketplus_cm "ketplus_brand"
         PREFIX "/brand"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
-        FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/ketplus-app-icon.png"
+        FILES
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/ketplus-app-icon.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/ketplus-mark-256.png"
     )
 
     if(APPLE)
@@ -331,7 +454,7 @@ if(KETPLUS_CM_BUILD_APP)
 
     set_target_properties(ketplus_cm PROPERTIES
         OUTPUT_NAME "${ketplus_output_name}"
-        MACOSX_BUNDLE_BUNDLE_NAME "KétPlus"
+        MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.cm"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -349,6 +472,11 @@ if(KETPLUS_CM_BUILD_APP)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE" THIRD_PARTY_NOTICES.md
         DESTINATION share/licenses/ketplus-cm
     )
+    if(UNIX AND NOT APPLE)
+        # The desktop entry and the hicolor icons (assets/icons/generate-app-icons.sh).
+        install(FILES assets/linux/ketplus.desktop DESTINATION share/applications)
+        install(DIRECTORY assets/linux/hicolor/ DESTINATION share/icons/hicolor)
+    endif()
     # THIRD_PARTY_NOTICES.md names these texts by their path in this tree.
     install(DIRECTORY third_party/licenses/
         DESTINATION share/licenses/ketplus-cm/third_party/licenses
@@ -390,7 +518,7 @@ if(APPLE AND KETPLUS_CM_BUILD_APP AND KETPLUS_CM_BUILD_TERMINAL_APP)
     )
     ketplus_enable_warnings(ketplus_terminal_app)
 
-    ketplus_cm_add_ket_fonts(ketplus_terminal_app ketplus_ket_fonts)
+    ketplus_cm_add_bundled_fonts(ketplus_terminal_app ketplus_bundled_fonts)
 
     # Finder shows the bundle's localized name instead of its ASCII file name (ADR 0029).
     foreach(ketplus_terminal_language IN ITEMS en vi)
@@ -411,7 +539,7 @@ if(APPLE AND KETPLUS_CM_BUILD_APP AND KETPLUS_CM_BUILD_TERMINAL_APP)
 
     set_target_properties(ketplus_terminal_app PROPERTIES
         OUTPUT_NAME "KetPlus Terminal"
-        MACOSX_BUNDLE_BUNDLE_NAME "KétPlus Terminal"
+        MACOSX_BUNDLE_BUNDLE_NAME "FaifoTerm"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.terminal"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -473,6 +601,9 @@ if(KETPLUS_CM_BUILD_BENCHMARKS)
 endif()
 
 if(KETPLUS_CM_BUILD_TESTS)
+    add_executable(ketplus_generate_builtin_schemes tools/color-schemes/GenerateBuiltinSchemes.cpp)
+    target_link_libraries(ketplus_generate_builtin_schemes PRIVATE ketplus_vscode_import ketplus_jetbrains_import)
+    ketplus_enable_warnings(ketplus_generate_builtin_schemes)
     enable_testing()
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
 
@@ -487,6 +618,71 @@ if(KETPLUS_CM_BUILD_TESTS)
         endif()
     endfunction()
 
+    add_executable(ketplus_scheme_rendering_tests tests/SchemeRenderingTest.cpp)
+    target_link_libraries(ketplus_scheme_rendering_tests PRIVATE Qt6::Test ketplus_preview)
+    ketplus_enable_warnings(ketplus_scheme_rendering_tests)
+    ketplus_cm_add_test(ketplus_scheme_rendering_tests ketplus_scheme_rendering_tests)
+    set_tests_properties(ketplus_scheme_rendering_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_scheme_manager_tests tests/SchemeManagerTest.cpp)
+    target_link_libraries(ketplus_scheme_manager_tests PRIVATE Qt6::Test ketplus_ui)
+    ketplus_enable_warnings(ketplus_scheme_manager_tests)
+    ketplus_cm_add_test(ketplus_scheme_manager_tests ketplus_scheme_manager_tests)
+    set_tests_properties(ketplus_scheme_manager_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_scheme_consumer_tests tests/SchemeConsumerTest.cpp)
+    target_link_libraries(ketplus_scheme_consumer_tests PRIVATE Qt6::Test ketplus_editor ketplus_terminal_ui)
+    ketplus_enable_warnings(ketplus_scheme_consumer_tests)
+    ketplus_cm_add_test(ketplus_scheme_consumer_tests ketplus_scheme_consumer_tests)
+    set_tests_properties(ketplus_scheme_consumer_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_theme_selection_tests
+        tests/ThemeSelectionTest.cpp src/ui/theme/ThemeSelection.cpp)
+    target_include_directories(ketplus_theme_selection_tests PRIVATE src)
+    target_link_libraries(ketplus_theme_selection_tests PRIVATE Qt6::Test Qt6::Core)
+    ketplus_enable_warnings(ketplus_theme_selection_tests)
+    ketplus_cm_add_test(ketplus_theme_selection_tests ketplus_theme_selection_tests)
+    set_tests_properties(ketplus_theme_selection_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_color_scheme_tests tests/ColorSchemeTest.cpp)
+    target_link_libraries(ketplus_color_scheme_tests PRIVATE Qt6::Test ketplus_ui)
+    ketplus_enable_warnings(ketplus_color_scheme_tests)
+    ketplus_cm_add_test(ketplus_color_scheme_tests ketplus_color_scheme_tests)
+    set_tests_properties(ketplus_color_scheme_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+
+    add_executable(ketplus_theme_input_tests tests/ThemeInputTest.cpp)
+    target_link_libraries(ketplus_theme_input_tests PRIVATE Qt6::Test ketplus_theme_io ketplus_miniz)
+    ketplus_enable_warnings(ketplus_theme_input_tests)
+    ketplus_cm_add_test(ketplus_theme_input_tests ketplus_theme_input_tests)
+    set_tests_properties(ketplus_theme_input_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_vscode_import_tests tests/VsCodeImportTest.cpp)
+    target_link_libraries(ketplus_vscode_import_tests PRIVATE Qt6::Test ketplus_vscode_import)
+    target_include_directories(ketplus_vscode_import_tests SYSTEM PRIVATE "${ketplus_miniz_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/miniz-include")
+    target_compile_definitions(ketplus_vscode_import_tests PRIVATE
+        VSCODE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vscode")
+    ketplus_enable_warnings(ketplus_vscode_import_tests)
+    ketplus_cm_add_test(ketplus_vscode_import_tests ketplus_vscode_import_tests)
+    set_tests_properties(ketplus_vscode_import_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_jetbrains_import_tests tests/JetBrainsImportTest.cpp)
+    target_link_libraries(ketplus_jetbrains_import_tests PRIVATE Qt6::Test ketplus_jetbrains_import)
+    target_include_directories(ketplus_jetbrains_import_tests SYSTEM PRIVATE "${ketplus_miniz_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/miniz-include")
+    target_compile_definitions(ketplus_jetbrains_import_tests PRIVATE
+        JETBRAINS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/jetbrains")
+    ketplus_enable_warnings(ketplus_jetbrains_import_tests)
+    ketplus_cm_add_test(ketplus_jetbrains_import_tests ketplus_jetbrains_import_tests)
+    set_tests_properties(ketplus_jetbrains_import_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_builtin_scheme_tests tests/BuiltinSchemeTest.cpp)
+    target_link_libraries(ketplus_builtin_scheme_tests PRIVATE Qt6::Test ketplus_ui)
+    target_compile_definitions(ketplus_builtin_scheme_tests PRIVATE KETPLUS_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+    ketplus_enable_warnings(ketplus_builtin_scheme_tests)
+    ketplus_cm_add_test(ketplus_builtin_scheme_tests ketplus_builtin_scheme_tests)
+    set_tests_properties(ketplus_builtin_scheme_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+
     add_executable(ketplus_tests tests/DocumentTest.cpp)
     target_link_libraries(ketplus_tests PRIVATE Qt6::Test ketplus_core)
     ketplus_enable_warnings(ketplus_tests)
@@ -499,12 +695,32 @@ if(KETPLUS_CM_BUILD_TESTS)
     ketplus_cm_add_test(ketplus_editor_file_refresh_tests ketplus_editor_file_refresh_tests)
     set_tests_properties(ketplus_editor_file_refresh_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(ketplus_brand_lockup_tests tests/BrandLockupTest.cpp)
+    target_link_libraries(ketplus_brand_lockup_tests PRIVATE Qt6::Test ketplus_ui)
+    ketplus_cm_add_bundled_fonts(ketplus_brand_lockup_tests ketplus_brand_lockup_fonts)
+    qt_add_resources(ketplus_brand_lockup_tests "ketplus_brand_lockup_mark"
+        PREFIX "/brand"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
+        FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/ketplus-mark-256.png"
+    )
+    ketplus_enable_warnings(ketplus_brand_lockup_tests)
+    ketplus_cm_add_test(ketplus_brand_lockup_tests ketplus_brand_lockup_tests)
+    set_tests_properties(ketplus_brand_lockup_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(ketplus_editor_tests tests/EditorWidgetTest.cpp)
     target_link_libraries(ketplus_editor_tests PRIVATE Qt6::Test ketplus_editor)
     ketplus_enable_warnings(ketplus_editor_tests)
 
     ketplus_cm_add_test(ketplus_editor_tests ketplus_editor_tests)
     set_tests_properties(ketplus_editor_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_editor_editing_tests tests/EditorEditingTest.cpp)
+    target_link_libraries(ketplus_editor_editing_tests PRIVATE Qt6::Test ketplus_editor)
+    ketplus_enable_warnings(ketplus_editor_editing_tests)
+    ketplus_cm_add_test(ketplus_editor_editing_tests ketplus_editor_editing_tests)
+    set_tests_properties(ketplus_editor_editing_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 
     add_executable(ketplus_symbol_index_tests tests/SymbolIndexTest.cpp)
     target_link_libraries(ketplus_symbol_index_tests
@@ -517,13 +733,22 @@ if(KETPLUS_CM_BUILD_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 
+    add_executable(ketplus_scheme_library_tests tests/SchemeLibraryTest.cpp)
+    target_link_libraries(ketplus_scheme_library_tests PRIVATE Qt6::Test KetPlusCM::settings_ui)
+    target_compile_definitions(ketplus_scheme_library_tests PRIVATE
+        SCHEME_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+    ketplus_cm_add_bundled_fonts(ketplus_scheme_library_tests ketplus_bundled_fonts)
+    ketplus_enable_warnings(ketplus_scheme_library_tests)
+    ketplus_cm_add_test(ketplus_scheme_library_tests ketplus_scheme_library_tests)
+    set_tests_properties(ketplus_scheme_library_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(ketplus_settings_tests
         tests/SettingsDialogTest.cpp
     )
     target_link_libraries(ketplus_settings_tests
         PRIVATE Qt6::Test KetPlusCM::settings_ui
     )
-    ketplus_cm_add_ket_fonts(ketplus_settings_tests ketplus_ket_fonts)
+    ketplus_cm_add_bundled_fonts(ketplus_settings_tests ketplus_bundled_fonts)
     ketplus_enable_warnings(ketplus_settings_tests)
 
     ketplus_cm_add_test(ketplus_settings_tests ketplus_settings_tests)
@@ -573,6 +798,21 @@ if(KETPLUS_CM_BUILD_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 
+    add_executable(ketplus_run_command_tests tests/RunCommandTest.cpp)
+    target_link_libraries(ketplus_run_command_tests PRIVATE Qt6::Test KetPlusCM::terminal_ui)
+    ketplus_enable_warnings(ketplus_run_command_tests)
+    ketplus_cm_add_test(ketplus_run_command_tests ketplus_run_command_tests)
+    set_tests_properties(ketplus_run_command_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
+    add_executable(ketplus_pty_backend_tests tests/PtyBackendTest.cpp)
+    target_link_libraries(ketplus_pty_backend_tests
+        PRIVATE Qt6::Test KetPlusCM::terminal_core
+    )
+    ketplus_enable_warnings(ketplus_pty_backend_tests)
+    ketplus_cm_add_test(ketplus_pty_backend_tests ketplus_pty_backend_tests)
+
     add_executable(ketplus_terminal_tests tests/PtyProcessTest.cpp)
     target_link_libraries(ketplus_terminal_tests
         PRIVATE Qt6::Test KetPlusCM::terminal_ui
@@ -583,10 +823,17 @@ if(KETPLUS_CM_BUILD_TESTS)
     set_tests_properties(ketplus_terminal_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
+    if(WIN32)
+        # Each test starts real cmd.exe shells whose cold start can take seconds; run in
+        # parallel with the rest of the suite they miss their wait windows.
+        set_tests_properties(ketplus_pty_backend_tests ketplus_terminal_tests PROPERTIES
+            RUN_SERIAL TRUE
+        )
+    endif()
 
     if(APPLE AND TARGET ketplus_terminal_app_ui)
         add_executable(ketplus_terminal_app_tests tests/TerminalAppTest.cpp)
-        ketplus_cm_add_ket_fonts(ketplus_terminal_app_tests ketplus_ket_fonts)
+        ketplus_cm_add_bundled_fonts(ketplus_terminal_app_tests ketplus_bundled_fonts)
         target_link_libraries(ketplus_terminal_app_tests
             PRIVATE Qt6::Test ketplus_terminal_app_ui
         )
@@ -629,11 +876,39 @@ if(KETPLUS_CM_BUILD_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 
+    add_executable(ketplus_hover_content_tests tests/HoverContentTest.cpp)
+    target_link_libraries(ketplus_hover_content_tests PRIVATE Qt6::Test ketplus_editor)
+    ketplus_enable_warnings(ketplus_hover_content_tests)
+    ketplus_cm_add_test(ketplus_hover_content_tests ketplus_hover_content_tests)
+
+    add_executable(ketplus_declaration_index_tests tests/DeclarationIndexTest.cpp)
+    target_link_libraries(ketplus_declaration_index_tests PRIVATE Qt6::Test ketplus_codeindex)
+    target_compile_definitions(ketplus_declaration_index_tests PRIVATE
+        DECLARATION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/declaration-index")
+    ketplus_enable_warnings(ketplus_declaration_index_tests)
+    ketplus_cm_add_test(ketplus_declaration_index_tests ketplus_declaration_index_tests)
+
+    # Measurements for ADR 0138 on a real tree; run by hand, not by CTest.
+    add_executable(ketplus_declaration_index_bench tests/DeclarationIndexBench.cpp)
+    target_link_libraries(ketplus_declaration_index_bench PRIVATE Qt6::Concurrent ketplus_codeindex)
+    ketplus_enable_warnings(ketplus_declaration_index_bench)
+
+    add_executable(ketplus_editor_hover_tests tests/EditorHoverTest.cpp)
+    target_link_libraries(ketplus_editor_hover_tests PRIVATE Qt6::Test ketplus_editor)
+    ketplus_enable_warnings(ketplus_editor_hover_tests)
+    ketplus_cm_add_test(ketplus_editor_hover_tests ketplus_editor_hover_tests)
+    set_tests_properties(ketplus_editor_hover_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(ketplus_markdown_modes_tests tests/MarkdownModesTest.cpp)
     target_link_libraries(ketplus_markdown_modes_tests PRIVATE Qt6::Test KetPlusCM::editor KetPlusCM::git_ui)
     ketplus_enable_warnings(ketplus_markdown_modes_tests)
     ketplus_cm_add_test(ketplus_markdown_modes_tests ketplus_markdown_modes_tests)
     set_tests_properties(ketplus_markdown_modes_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(ketplus_mermaid_launch_tests tests/MermaidLaunchTest.cpp)
+    target_link_libraries(ketplus_mermaid_launch_tests PRIVATE Qt6::Test ketplus_preview)
+    ketplus_enable_warnings(ketplus_mermaid_launch_tests)
+    ketplus_cm_add_test(ketplus_mermaid_launch_tests ketplus_mermaid_launch_tests)
 
     add_executable(ketplus_preview_tests tests/MarkdownPreviewPaneTest.cpp)
     target_link_libraries(ketplus_preview_tests PRIVATE Qt6::Test ketplus_preview)

@@ -13,8 +13,8 @@ namespace ketplus::daemon::journal_format {
 
 namespace {
 QString unsupportedMessage(const int version) {
-    return QStringLiteral("This journal was written by a newer KetPlus (journal format %1; this "
-                          "version opens up to %2). Update KetPlus; the journal was not changed.")
+    return QStringLiteral("This journal was written by a newer FaifoCode (journal format %1; this "
+                          "version opens up to %2). Update FaifoCode; the journal was not changed.")
         .arg(version)
         .arg(current);
 }

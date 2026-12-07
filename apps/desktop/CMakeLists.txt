@@ -1,15 +1,62 @@
 set(ketplus_pairing_qr_source src/remote/PairingQrCode.cpp)
+set(ketplus_title_bar_source src/ui/MacTitleBarStub.cpp)
 if(APPLE)
     set(ketplus_pairing_qr_source src/remote/PairingQrCode.mm)
+    set(ketplus_title_bar_source src/ui/MacTitleBar.mm)
+    set_source_files_properties(src/ui/MacTitleBar.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 
 add_library(ketplus_desktop_support STATIC
+    src/machine/MachineAttachmentPanel.cpp
+    src/machine/MachineAttachmentPanel.h
+    src/machine/MachineApprovalCards.cpp
+    src/machine/MachineApprovalCards.h
+    src/machine/MachineCatalog.cpp
+    src/machine/MachineCatalog.h
+    src/machine/MachineComposition.cpp
+    src/machine/MachineComposition.h
+    src/machine/MachineConversationActions.cpp
+    src/machine/MachineConversationActions.h
+    src/machine/MachineConversationSession.cpp
+    src/machine/MachineConversationSession.h
+    src/machine/MachineRichTranscript.cpp
+    src/machine/MachineRichTranscript.h
+    src/machine/MachineSelection.cpp
+    src/machine/MachineSelection.h
+    src/machine/MachineSidebar.cpp
+    src/machine/MachineSidebar.h
+    src/machine/MachineTranscript.cpp
+    src/machine/MachineTranscript.h
+    src/machine/MachineWorkspaceView.cpp
+    src/machine/MachineWorkspacePreparation.cpp
+    src/machine/MachineWorkspaceToast.cpp
+    src/machine/MachineWorkspaceView.h
     src/remote/PairingQrCode.h
     ${ketplus_pairing_qr_source}
+    ${ketplus_title_bar_source}
+    src/ui/MacTitleBar.h
+    src/ui/TitleBand.cpp
+    src/ui/TitleBand.h
     src/remote/RemoteControlView.cpp
     src/remote/RemoteControlView.h
+    src/remote/AccountEntitlements.h
+    src/remote/LinuxConnectDialog.cpp
+    src/remote/LinuxConnectDialog.h
+    src/remote/LinuxMachineModel.cpp
+    src/remote/LinuxMachineModel.h
+    src/remote/LinuxMachineRow.cpp
+    src/remote/LinuxMachineRow.h
+    src/remote/LinuxMachines.cpp
+    src/remote/LinuxMachines.h
     src/remote/LinuxMachinesSection.cpp
     src/remote/LinuxMachinesSection.h
+    src/remote/LinuxRelayMachines.cpp
+    src/remote/LinuxRelayMachines.h
+    src/remote/LinuxSshInstall.cpp
+    src/remote/LinuxDaemonInstallCard.cpp
+    src/remote/LinuxDaemonInstallCard.h
+    src/remote/LinuxSshMachines.cpp
+    src/remote/LinuxSshMachines.h
     src/remote/RemoteActivitySection.cpp
     src/remote/RemoteActivitySection.h
     src/remote/RemoteConnectionsIntro.cpp
@@ -28,36 +75,89 @@ add_library(ketplus_desktop_support STATIC
     src/workspace/SidebarControls.h
     src/workspace/ActivityBar.h
     src/workspace/SymbolIcons.h
+    src/workspace/SidebarRepositoryListFilter.cpp
+    src/workspace/SidebarFilterText.h
     src/workspace/SidebarRepositoryList.cpp
     src/workspace/SidebarRepositoryList.h
+    src/workspace/SidebarRepositoryListDetail.h
+    src/workspace/SidebarRepositoryListLayout.cpp
+    src/workspace/SidebarRepositoryListGroups.cpp
+    src/workspace/SidebarRepositoryListRows.cpp
     src/workspace/SidebarRepositoryListTeams.cpp
+    src/workspace/SidebarRepositoryPins.cpp
+    src/workspace/SidebarRepositoryPins.h
+    src/workspace/SidebarPinMark.cpp
+    src/workspace/SidebarPinMark.h
     src/teams/TeamDirectory.cpp
     src/teams/TeamDirectory.h
+    src/schedules/ScheduleClient.cpp
+    src/schedules/ScheduleClient.h
+    src/schedules/ScheduleRules.cpp
+    src/schedules/ScheduleRules.h
+    src/schedules/ScheduleEditor.cpp
+    src/schedules/ScheduleEditor.h
+    src/schedules/ScheduleWindow.cpp
+    src/schedules/ScheduleWindow.h
+    src/schedules/ScheduleWindowView.cpp
+    src/schedules/ScheduleWindows.cpp
+    src/schedules/ScheduleWindows.h
     src/teams/TeamMenus.cpp
     src/teams/TeamMenus.h
     src/teams/TeamAgentDialog.cpp
+    src/teams/TeamProviderDialog.cpp
+    src/teams/TeamProviderDialog.h
     src/teams/TeamAgentDialog.h
+    src/teams/TeamDeveloperRows.cpp
+    src/teams/TeamDeveloperRows.h
     src/teams/TeamDialogs.cpp
+    src/teams/TeamGoal.h
+    src/teams/TeamGoal.cpp
     src/teams/TeamDialogs.h
     src/teams/TeamPage.cpp
     src/teams/TeamPage.h
+    src/teams/TeamPageParts.cpp
+    src/teams/TeamPageParts.h
+    src/teams/TeamPageSections.cpp
+    src/teams/TeamDecisionView.cpp
+    src/teams/TeamDecisionView.h
+    src/teams/TeamPageDecisionTrail.cpp
+    src/teams/TeamPageDecisions.cpp
+    src/teams/TeamPageTasks.cpp
+    src/teams/TeamPageCleanup.cpp
+    src/teams/TeamPageStorage.cpp
+    src/teams/TeamPageRefresh.cpp
+    src/teams/TeamWorktreeDialog.cpp
+    src/teams/TeamWorktreeRemoveAll.cpp
+    src/teams/TeamWorktreeDialog.h
+    src/teams/TeamCommands.cpp
     src/teams/TeamTaskDialog.cpp
     src/teams/TeamTaskDialog.h
+    src/teams/TeamTaskDialogActions.cpp
+    src/teams/TeamRepositorySettings.cpp
+    src/teams/TeamRepositorySettings.h
+    src/teams/TeamReviewSettings.cpp
+    src/teams/TeamReviewSettings.h
+    src/teams/TeamTurnBudget.cpp
+    src/teams/TeamTurnBudget.h
 )
 target_link_libraries(ketplus_desktop_support PUBLIC
     Qt6::Network
     Qt6::Sql
     Qt6::Svg
     Qt6::Widgets
+    ketplus_ai
     ketplus_remote
     ketplus_remote_control
+    ketplus_team_language
+    ketplus_remote_ssh_backend
+    ketplus_tool_locations
     ketplus_typography
     KetPlusCM::git
     KetPlusCM::ui
     KetPlusCM::workspace
 )
 if(APPLE)
-    target_link_libraries(ketplus_desktop_support PUBLIC "-framework CoreImage")
+    target_link_libraries(ketplus_desktop_support PUBLIC "-framework CoreImage" "-framework AppKit")
 endif()
 target_include_directories(ketplus_desktop_support PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -116,10 +216,15 @@ add_library(ketplus_desktop_shell STATIC
     src/app/MainWindowStorage.cpp
     src/app/MainWindowAccount.cpp
     src/app/MainWindowCompact.cpp
+    src/app/MainWindowConversationViews.cpp
+    src/app/ConversationViewLayout.cpp
+    src/app/ConversationViewLayout.h
+    src/app/MainWindowChrome.cpp
     src/app/MainWindowAgent.cpp
     src/app/MainWindowConversationActions.cpp
     src/app/ConversationMenu.cpp
     src/app/MainWindowTeams.cpp
+    src/app/MainWindowSchedules.cpp
     src/app/MainWindowTranscriptLinks.cpp
     src/app/TranscriptFileType.cpp
     src/app/TranscriptFileType.h
@@ -132,8 +237,10 @@ add_library(ketplus_desktop_shell STATIC
     src/app/MainWindowPanels.cpp
     src/app/MainWindowDetailActions.cpp
     src/app/MainWindowWorkReport.cpp
+    src/app/MainWindowMachine.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp
+    src/app/MainWindowRepositoryRemoval.cpp
     src/app/MainWindowSearch.cpp
     src/app/MainWindowWorkspace.cpp
     src/app/MainWindowWorktrees.cpp
@@ -147,9 +254,30 @@ add_library(ketplus_desktop_shell STATIC
     src/app/SettingsClaudeCredentials.h
     src/app/SettingsComputerPage.cpp
     src/app/SettingsComputerPage.h
+    src/app/SettingsIdleCompaction.cpp
+    src/app/SettingsIdleCompaction.h
     src/app/SettingsStoragePage.cpp
     src/app/SettingsStorageOverview.cpp
     src/app/SettingsStoragePage.h
+    src/app/SettingsTeamsPage.cpp
+    src/app/SettingsTeamsPage.h
+    src/runners/RunnerDialogText.cpp
+    src/runners/RunnerDialogText.h
+    src/runners/RunnerListModel.cpp
+    src/runners/RunnerListModel.h
+    src/runners/RunnerMessages.cpp
+    src/runners/RunnerMessages.h
+    src/runners/RunnerPairingDialog.cpp
+    src/runners/RunnerPairingDialog.h
+    src/runners/RunnerPairingModel.cpp
+    src/runners/RunnerPairingModel.h
+    src/runners/RunnerRowWidget.cpp
+    src/runners/RunnerRowWidget.h
+    src/runners/RunnersDaemonLink.cpp
+    src/runners/RunnersDaemonLink.h
+    src/runners/RunnersRequester.h
+    src/runners/SettingsRunnersPage.cpp
+    src/runners/SettingsRunnersPage.h
     src/app/ProviderSetupCard.cpp
     src/app/ProviderSetupCard.h
     src/app/SettingsProvidersPage.cpp
@@ -168,6 +296,7 @@ target_link_libraries(ketplus_desktop_shell PUBLIC
     Qt6::Network
     Qt6::Widgets
     ketplus_ai
+    ketplus_tool_locations
     ketplus_app_updater
     ketplus_computer_tools
     ketplus_atlas
@@ -202,31 +331,24 @@ endif()
 
 qt_add_executable(ketplus WIN32 MACOSX_BUNDLE
     src/main.cpp
+    src/app/QaSettingsIsolation.cpp
     ${ketplus_platform_sources}
 )
 target_link_libraries(ketplus PRIVATE ketplus_desktop_shell ketplus_product_version)
 ketplus_enable_warnings(ketplus)
 
-qt_add_resources(ketplus "ketplus_brand"
+# On the shell library, so its tests draw the same lockup mark as the app.
+qt_add_resources(ketplus_desktop_shell "ketplus_brand"
     PREFIX "/brand"
     BASE "${PROJECT_SOURCE_DIR}/assets/brand"
     FILES
         "${PROJECT_SOURCE_DIR}/assets/brand/ketplus-app-icon.png"
-        "${PROJECT_SOURCE_DIR}/assets/brand/ketplus-mark-light.svg"
-        "${PROJECT_SOURCE_DIR}/assets/brand/ketplus-mark-dark.svg"
-)
-
-qt_add_resources(ketplus "ketplus_wordmarks"
-    PREFIX "/brand"
-    BASE "${PROJECT_SOURCE_DIR}/ketplus.ketatlas/assets/brand/ketplus-v1"
-    FILES
-        "${PROJECT_SOURCE_DIR}/ketplus.ketatlas/assets/brand/ketplus-v1/ketplus-logo-light.png"
-        "${PROJECT_SOURCE_DIR}/ketplus.ketatlas/assets/brand/ketplus-v1/ketplus-logo-dark.png"
+        "${PROJECT_SOURCE_DIR}/assets/brand/ketplus-mark-256.png"
 )
 
 set_target_properties(ketplus PROPERTIES
     OUTPUT_NAME "KetPlus"
-    MACOSX_BUNDLE_BUNDLE_NAME "KétPlus Pro"
+    MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode Pro"
     MACOSX_BUNDLE_GUI_IDENTIFIER "dev.ketplus.editor"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -278,6 +400,9 @@ if(APPLE)
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "$<TARGET_FILE:ketplus_daemon>"
             "$<TARGET_BUNDLE_DIR:ketplus>/Contents/Helpers/$<TARGET_FILE_NAME:ketplus_daemon>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:ketplus_job_executor>"
+            "$<TARGET_BUNDLE_DIR:ketplus>/Contents/Helpers/$<TARGET_FILE_NAME:ketplus_job_executor>"
         COMMAND "${CMAKE_COMMAND}" -E rm -rf
             "$<TARGET_BUNDLE_DIR:ketplus>/Contents/Resources/claude-sidecar"
         COMMAND /bin/cp -R "${KETPLUS_CLAUDE_SIDECAR_STAGE}"
@@ -287,10 +412,10 @@ if(APPLE)
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${PROJECT_SOURCE_DIR}/assets/agent-skills"
             "$<TARGET_BUNDLE_DIR:ketplus>/Contents/Resources/agent-skills"
-        DEPENDS ketplus ketplus_daemon ketplus_stage_claude_sidecar
+        DEPENDS ketplus ketplus_daemon ketplus_job_executor ketplus_stage_claude_sidecar
         VERBATIM
     )
-    # ADR 0030: KetPlus Computer is a separately signed app nested in Contents/Helpers so TCC
+    # ADR 0030: FaifoComputer is a separately signed app nested in Contents/Helpers so TCC
     # attributes Screen Recording and Accessibility to it. TCC keys grants to the signature's
     # designated requirement: an ad-hoc identity resets them on every rebuild.
     option(KETPLUS_BUNDLE_COMPUTER_AGENT
@@ -347,8 +472,6 @@ if(APPLE)
             "node >= 22 and network (nodejs.org, npm registry), unless KETPLUS_BROWSER_RUNTIME_DIR "
             "points at a staged runtime or KETPLUS_NODE_CACHE holds the pinned Node archive "
             "(npm packages still need network). Pass -DKETPLUS_BUNDLE_BROWSER_RUNTIME=OFF to skip.")
-        file(READ "${ketplus_browser_app_dir}/runtime/node-runtime.json" ketplus_node_pin_json)
-        string(JSON ketplus_node_pin_version GET "${ketplus_node_pin_json}" version)
         if(CMAKE_OSX_ARCHITECTURES)
             set(ketplus_browser_runtime_arch "${CMAKE_OSX_ARCHITECTURES}")
         else()
@@ -366,23 +489,8 @@ if(APPLE)
                 message(FATAL_ERROR
                     "KETPLUS_BROWSER_RUNTIME_DIR has no runtime.json: ${KETPLUS_BROWSER_RUNTIME_DIR}")
             endif()
-            file(READ "${KETPLUS_BROWSER_RUNTIME_DIR}/runtime.json" ketplus_browser_runtime_json)
-            string(JSON ketplus_browser_runtime_name ERROR_VARIABLE ketplus_json_error
-                GET "${ketplus_browser_runtime_json}" name)
-            string(JSON ketplus_browser_runtime_node ERROR_VARIABLE ketplus_json_error
-                GET "${ketplus_browser_runtime_json}" nodeVersion)
-            string(JSON ketplus_browser_runtime_staged_platform ERROR_VARIABLE ketplus_json_error
-                GET "${ketplus_browser_runtime_json}" platform)
-            if(NOT ketplus_browser_runtime_name STREQUAL "ketplus-browser"
-               OR NOT ketplus_browser_runtime_node STREQUAL ketplus_node_pin_version
-               OR NOT ketplus_browser_runtime_staged_platform STREQUAL ketplus_browser_runtime_platform)
-                message(FATAL_ERROR
-                    "KETPLUS_BROWSER_RUNTIME_DIR ${KETPLUS_BROWSER_RUNTIME_DIR} is "
-                    "'${ketplus_browser_runtime_name}' node '${ketplus_browser_runtime_node}' "
-                    "platform '${ketplus_browser_runtime_staged_platform}'; this build needs "
-                    "ketplus-browser node ${ketplus_node_pin_version} ${ketplus_browser_runtime_platform}. "
-                    "Re-stage it with apps/browser/scripts/package-runtime.mjs.")
-            endif()
+            ketplus_browser_check_runtime_manifest("${ketplus_browser_app_dir}"
+                "${KETPLUS_BROWSER_RUNTIME_DIR}" "${ketplus_browser_runtime_platform}")
             option(KETPLUS_BROWSER_RUNTIME_ALLOW_STALE
                 "Bundle a prebuilt browser runtime whose sources differ from this checkout" OFF)
             ketplus_browser_check_runtime("${ketplus_browser_app_dir}"
@@ -417,6 +525,7 @@ if(APPLE)
                 COMMAND "${CMAKE_COMMAND}" -E touch "${ketplus_browser_runtime_stamp}"
                 DEPENDS
                     "${ketplus_browser_app_dir}/scripts/package-runtime.mjs"
+                    "${ketplus_browser_app_dir}/scripts/runtime-smoke.mjs"
                     "${ketplus_browser_app_dir}/runtime/node-runtime.json"
                     "${ketplus_browser_app_dir}/package.json"
                     "${ketplus_browser_app_dir}/package-lock.json"
@@ -458,6 +567,14 @@ install(TARGETS ketplus
     RUNTIME DESTINATION bin
     COMPONENT Runtime
 )
+if(UNIX AND NOT APPLE)
+    # The desktop entry and the hicolor icons (assets/icons/generate-app-icons.sh).
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/ketplus-pro.desktop"
+        DESTINATION share/applications COMPONENT Runtime)
+    install(DIRECTORY "${PROJECT_SOURCE_DIR}/packaging/linux/hicolor/"
+        DESTINATION share/icons/hicolor COMPONENT Runtime)
+    include("${PROJECT_SOURCE_DIR}/packaging/linux/DesktopRuntime.cmake")
+endif()
 
 if(APPLE AND KETPLUS_BUNDLE_BROWSER_RUNTIME)
     # After install(TARGETS ketplus): the bundle it copies embeds the runtime of its last build,
@@ -519,7 +636,7 @@ if(APPLE)
 endif()
 
 if(APPLE)
-    install(TARGETS ketplus_daemon
+    install(TARGETS ketplus_daemon ketplus_job_executor
         RUNTIME DESTINATION "KetPlus.app/Contents/Helpers"
         COMPONENT Runtime
     )
@@ -550,7 +667,7 @@ if(APPLE)
     # macdeployqt otherwise copies every plugin associated with a linked Qt
     # framework. Homebrew's Qt build includes optional PDF and virtual-keyboard
     # plugins whose frameworks are not installed, so deploy only the runtime
-    # plugins KetPlus actually uses and pass them back to macdeployqt for rpath
+    # plugins FaifoCode actually uses and pass them back to macdeployqt for rpath
     # rewriting and signing.
     function(ketplus_install_qt_plugin target plugin_type)
         if(NOT TARGET "${target}")
@@ -613,6 +730,7 @@ qt6_deploy_runtime_dependencies(
     NO_TRANSLATIONS
     DEPLOY_TOOL_OPTIONS
         \"-executable=KetPlus.app/Contents/Helpers/ketplus_daemon\"
+        \"-executable=KetPlus.app/Contents/Helpers/ketplus_job_executor\"
 )
 set(KETPLUS_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/KetPlus.app\")
 include(\"${PROJECT_SOURCE_DIR}/packaging/macos/SignDeployedFrameworks.cmake\")"

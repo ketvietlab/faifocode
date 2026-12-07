@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Effects
@@ -13,7 +13,7 @@ Rectangle {
     SplitView.preferredWidth: 216
     SplitView.minimumWidth: 188
     SplitView.maximumWidth: Math.max(188, workspace.width - 326)
-    color: KetTheme.t.sidebarBg
+    color: FaifoTheme.t.sidebarBg
 
     ColumnLayout {
         anchors.fill: parent
@@ -26,12 +26,12 @@ Rectangle {
             Layout.preferredHeight: implicitHeight
         }
 
-        Kit.KetGroupHeader {
+        Kit.FaifoGroupHeader {
             id: repositoryGroup
             objectName: "sidebarRepositoryGroup"
             Layout.fillWidth: true
-            Layout.leftMargin: KetTheme.px(6, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(6, KetTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(6, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(6, FaifoTheme.zoom)
             name: agentHost.repositoryName || "Open repository"
             onActionTriggered: agentHost.requestNewSession()
         }
@@ -42,9 +42,9 @@ Rectangle {
             visible: repositoryGroup.expanded
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.leftMargin: KetTheme.px(8, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(8, KetTheme.zoom)
-            spacing: KetTheme.px(2, KetTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(8, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
+            spacing: FaifoTheme.px(2, FaifoTheme.zoom)
             clip: true
             model: agentHost.conversations
             property string firstConversationId: ""
@@ -58,7 +58,7 @@ Rectangle {
                 }
             }
 
-            delegate: Kit.KetConversationRow {
+            delegate: Kit.FaifoConversationRow {
                 id: conversationRow
                 required property var modelData
                 readonly property string conversationId: modelData.id
@@ -69,9 +69,10 @@ Rectangle {
                 text: modelData.title || "New conversation"
                 number: modelData.number || ""
                 checked: !!modelData.active
-                tags: modelData.tags || []
-                status: modelData.needsInput ? Kit.KetTheme.ConversationStatus.NeedsInput : modelData.awaitingReply ? Kit.KetTheme.ConversationStatus.AwaitingReply : modelData.running ? Kit.KetTheme.ConversationStatus.Working : /fail|error|disconnect|missing/i.test(modelData.status || "") ? Kit.KetTheme.ConversationStatus.Error : /stop/i.test(modelData.status || "") ? Kit.KetTheme.ConversationStatus.Stopped : modelData.started ? Kit.KetTheme.ConversationStatus.Completed : Kit.KetTheme.ConversationStatus.NotStarted
-                statusLabel: modelData.status || Kit.KetTheme.conversationStatusLabel(status)
+                // A resting turn whose job is live waits on it; the desktop sidebar's rows read the same facts.
+                readonly property bool waitsOnJob: !modelData.running && (modelData.liveJobs || 0) > 0
+                status: modelData.needsInput ? Kit.FaifoTheme.ConversationStatus.NeedsInput : modelData.awaitingReply ? Kit.FaifoTheme.ConversationStatus.AwaitingReply : modelData.running ? Kit.FaifoTheme.ConversationStatus.Working : /fail|error|disconnect|missing/i.test(modelData.status || "") ? Kit.FaifoTheme.ConversationStatus.Error : waitsOnJob ? Kit.FaifoTheme.ConversationStatus.WaitingOnTask : /stop/i.test(modelData.status || "") ? Kit.FaifoTheme.ConversationStatus.Stopped : modelData.started ? Kit.FaifoTheme.ConversationStatus.Completed : Kit.FaifoTheme.ConversationStatus.NotStarted
+                statusLabel: waitsOnJob && status !== Kit.FaifoTheme.ConversationStatus.Error ? Kit.FaifoTheme.conversationStatusLabel(status) + " · " + (modelData.jobTitle || "Background job") : modelData.status || Kit.FaifoTheme.conversationStatusLabel(status)
                 // The Working indicator's policy (docs/design-system.md): spin unless reduced motion,
                 // restoring, hidden, minimized or scrolled away. Behind another app the kit clock
                 // slows to 4 steps a second rather than stopping.
@@ -81,7 +82,7 @@ Rectangle {
                     const active = spins && animationAllowed;
                     if (holdsClock !== active) {
                         holdsClock = active;
-                        Kit.KetTheme.holdAnimationClock(active);
+                        Kit.FaifoTheme.holdAnimationClock(active);
                     }
                 }
                 onAnimationAllowedChanged: syncClock()
@@ -108,31 +109,31 @@ Rectangle {
                         }
                     }
                 }
-                Kit.KetMenu {
+                Kit.FaifoMenu {
                     id: conversationMenu
                     objectName: "conversationContextMenu"
-                    Kit.KetMenuItem {
+                    Kit.FaifoMenuItem {
                         id: renameConversationMenuItem
                         objectName: "renameConversationMenuItem"
                         text: "Rename…"
                         iconName: "edit"
                         onTriggered: Qt.callLater(() => agentHost.requestRenameConversation(conversationId))
                     }
-                    Kit.KetMenuItem {
+                    Kit.FaifoMenuItem {
                         objectName: "forkConversationMenuItem"
                         text: "Fork conversation"
                         iconName: "branch"
                         enabled: modelData.forkable === true
                         onTriggered: Qt.callLater(() => agentHost.requestForkConversation(conversationId))
                     }
-                    Kit.KetMenuItem {
+                    Kit.FaifoMenuItem {
                         objectName: "changeConversationWorktreeMenuItem"
                         text: "Change worktree…"
                         iconName: "branch"
                         onTriggered: Qt.callLater(() => agentHost.requestConversationWorktree(conversationId))
                     }
                     // The reference other conversations use to message this one.
-                    Kit.KetMenuItem {
+                    Kit.FaifoMenuItem {
                         objectName: "copyConversationReferenceMenuItem"
                         readonly property string reference: modelData.number ? "@agent/" + modelData.number : ""
                         // Hidden and disabled together: menu keys skip disabled items only.
@@ -144,14 +145,14 @@ Rectangle {
                         shortcut: reference
                         onTriggered: agentHost.copyText(reference)
                     }
-                    Kit.KetMenuSeparator {}
-                    Kit.KetMenuItem {
+                    Kit.FaifoMenuSeparator {}
+                    Kit.FaifoMenuItem {
                         objectName: "archiveConversationMenuItem"
                         text: "Archive"
                         iconName: "archive"
                         onTriggered: Qt.callLater(() => agentHost.requestArchiveConversation(conversationId))
                     }
-                    Kit.KetMenuItem {
+                    Kit.FaifoMenuItem {
                         objectName: "deleteConversationMenuItem"
                         text: "Delete…"
                         iconName: "trash"
@@ -169,20 +170,20 @@ Rectangle {
             property var quota: agentHost.statusProvider === "codex" ? agentHost.weeklyLimit : ({})
             visible: agentHost.statusProvider.length > 0
             Layout.fillWidth: true
-            Layout.preferredHeight: KetTheme.px(58, KetTheme.zoom)
+            Layout.preferredHeight: FaifoTheme.px(58, FaifoTheme.zoom)
             RowLayout {
                 anchors.left: parent.left
-                anchors.leftMargin: KetTheme.px(12, KetTheme.zoom)
+                anchors.leftMargin: FaifoTheme.px(12, FaifoTheme.zoom)
                 anchors.right: parent.right
-                anchors.rightMargin: KetTheme.px(8, KetTheme.zoom)
+                anchors.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
                 anchors.top: parent.top
-                anchors.topMargin: KetTheme.px(8, KetTheme.zoom)
-                spacing: KetTheme.px(4, KetTheme.zoom)
+                anchors.topMargin: FaifoTheme.px(8, FaifoTheme.zoom)
+                spacing: FaifoTheme.px(4, FaifoTheme.zoom)
                 Text {
                     text: "Usage"
-                    color: KetTheme.t.textSecondary
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                    color: FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                 }
                 Item {
                     Layout.fillWidth: true
@@ -190,32 +191,32 @@ Rectangle {
                 Text {
                     objectName: "weeklyLimitValue"
                     text: weeklyFooter.quota.available ? Math.round(weeklyFooter.quota.usedPercent) + "% used" : weeklyFooter.quota.loading ? "Loading..." : "--"
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                 }
                 Basic.ToolButton {
                     id: refreshWeeklyLimitButton
                     objectName: "refreshWeeklyLimitButton"
-                    Layout.preferredWidth: KetTheme.px(22, KetTheme.zoom)
-                    Layout.preferredHeight: KetTheme.px(24, KetTheme.zoom)
+                    Layout.preferredWidth: FaifoTheme.px(22, FaifoTheme.zoom)
+                    Layout.preferredHeight: FaifoTheme.px(24, FaifoTheme.zoom)
                     enabled: agentHost.statusProvider === "codex" && agentHost.agentAvailable && !weeklyFooter.quota.loading
                     contentItem: Item {
-                        implicitWidth: KetTheme.px(16, KetTheme.zoom)
+                        implicitWidth: FaifoTheme.px(16, FaifoTheme.zoom)
                         implicitHeight: implicitWidth
-                        KetIcon {
+                        FaifoIcon {
                             anchors.centerIn: parent
                             box: Math.min(parent.width, parent.height)
-                            name: KetTheme.iconForLucide("rotate-ccw")
-                            color: KetTheme.t.textMuted
+                            name: FaifoTheme.iconForLucide("rotate-ccw")
+                            color: FaifoTheme.t.textMuted
                         }
                     }
                     background: Rectangle {
-                        color: parent.hovered ? KetTheme.t.surfaceHover : "transparent"
-                        radius: KetTheme.px(4, KetTheme.zoom)
+                        color: parent.hovered ? FaifoTheme.t.surfaceHover : "transparent"
+                        radius: FaifoTheme.px(4, FaifoTheme.zoom)
                     }
                     onClicked: agentHost.requestWeeklyLimit()
-                    KetToolTip {
+                    FaifoToolTip {
                         objectName: "ketToolTip"
                         visible: refreshWeeklyLimitButton.hovered
                         text: "Refresh weekly limit"
@@ -226,23 +227,23 @@ Rectangle {
             Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.margins: KetTheme.px(12, KetTheme.zoom)
+                anchors.margins: FaifoTheme.px(12, FaifoTheme.zoom)
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: KetTheme.px(12, KetTheme.zoom)
-                height: KetTheme.px(3, KetTheme.zoom)
-                color: KetTheme.t.panelBorder
+                anchors.bottomMargin: FaifoTheme.px(12, FaifoTheme.zoom)
+                height: FaifoTheme.px(3, FaifoTheme.zoom)
+                color: FaifoTheme.t.panelBorder
                 Rectangle {
                     objectName: "weeklyLimitProgress"
                     height: parent.height
-                    width: parent.width * (weeklyFooter.quota.available ? Math.min(1, Math.max(0, weeklyFooter.quota.usedPercent / KetTheme.px(100, KetTheme.zoom))) : 0)
-                    color: weeklyFooter.quota.usedPercent >= 90 ? KetTheme.t.warning : KetTheme.t.accent
+                    width: parent.width * (weeklyFooter.quota.available ? Math.min(1, Math.max(0, weeklyFooter.quota.usedPercent / FaifoTheme.px(100, FaifoTheme.zoom))) : 0)
+                    color: weeklyFooter.quota.usedPercent >= 90 ? FaifoTheme.t.warning : FaifoTheme.t.accent
                 }
                 MouseArea {
                     id: weeklyLimitMouse
                     anchors.fill: parent
-                    anchors.margins: -KetTheme.px(5, KetTheme.zoom)
+                    anchors.margins: -FaifoTheme.px(5, FaifoTheme.zoom)
                     hoverEnabled: true
-                    KetToolTip {
+                    FaifoToolTip {
                         objectName: "ketToolTip"
                         visible: weeklyLimitMouse.containsMouse
                         text: weeklyFooter.quota.available ? (weeklyFooter.quota.resetsAt > 0 ? "Resets " + Qt.formatDateTime(new Date(weeklyFooter.quota.resetsAt * 1000), "ddd, dd MMM yyyy hh:mm") : "Reset time unavailable") : "Weekly limit unavailable"
@@ -253,7 +254,7 @@ Rectangle {
                 anchors.top: parent.top
                 width: parent.width
                 height: 1
-                color: KetTheme.t.panelBorder
+                color: FaifoTheme.t.panelBorder
             }
         }
 
@@ -261,42 +262,42 @@ Rectangle {
             id: settingsNavigationButton
             objectName: "productNavigation_settings"
             Layout.fillWidth: true
-            Layout.preferredHeight: KetTheme.px(34, KetTheme.zoom)
-            Layout.leftMargin: KetTheme.px(8, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(8, KetTheme.zoom)
-            Layout.topMargin: KetTheme.px(4, KetTheme.zoom)
+            Layout.preferredHeight: FaifoTheme.px(34, FaifoTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(8, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
+            Layout.topMargin: FaifoTheme.px(4, FaifoTheme.zoom)
             padding: 0
             onClicked: agentHost.requestSettings()
             contentItem: RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: KetTheme.px(9, KetTheme.zoom)
-                anchors.rightMargin: KetTheme.px(9, KetTheme.zoom)
-                spacing: KetTheme.px(9, KetTheme.zoom)
-                KetIcon {
-                    Layout.preferredWidth: KetTheme.px(16, KetTheme.zoom)
-                    Layout.preferredHeight: KetTheme.px(16, KetTheme.zoom)
-                    name: KetTheme.iconForLucide("settings")
-                    color: KetTheme.t.textMuted
-                    box: KetTheme.px(16, KetTheme.zoom)
+                anchors.leftMargin: FaifoTheme.px(9, FaifoTheme.zoom)
+                anchors.rightMargin: FaifoTheme.px(9, FaifoTheme.zoom)
+                spacing: FaifoTheme.px(9, FaifoTheme.zoom)
+                FaifoIcon {
+                    Layout.preferredWidth: FaifoTheme.px(16, FaifoTheme.zoom)
+                    Layout.preferredHeight: FaifoTheme.px(16, FaifoTheme.zoom)
+                    name: FaifoTheme.iconForLucide("settings")
+                    color: FaifoTheme.t.textMuted
+                    box: FaifoTheme.px(16, FaifoTheme.zoom)
                 }
                 Text {
                     Layout.fillWidth: true
                     text: "Settings"
-                    color: KetTheme.t.textSecondary
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    color: FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                 }
                 Text {
                     text: "⌘ ,"
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.dayDividerRecipe(KetTheme.dark, KetTheme.zoom).fontPixels
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
                 }
             }
             background: Rectangle {
-                radius: KetTheme.px(6, KetTheme.zoom)
-                color: settingsNavigationButton.hovered ? KetTheme.t.surfaceHover : "transparent"
-                border.color: settingsNavigationButton.visualFocus ? KetTheme.t.colorFocus : "transparent"
+                radius: FaifoTheme.px(6, FaifoTheme.zoom)
+                color: settingsNavigationButton.hovered ? FaifoTheme.t.surfaceHover : "transparent"
+                border.color: settingsNavigationButton.visualFocus ? FaifoTheme.t.colorFocus : "transparent"
             }
             Accessible.name: "Settings"
         }
@@ -304,68 +305,68 @@ Rectangle {
         Item {
             objectName: "productIdentity"
             Layout.fillWidth: true
-            Layout.preferredHeight: KetTheme.px(54, KetTheme.zoom)
-            Layout.leftMargin: KetTheme.px(8, KetTheme.zoom)
-            Layout.rightMargin: KetTheme.px(8, KetTheme.zoom)
+            Layout.preferredHeight: FaifoTheme.px(54, FaifoTheme.zoom)
+            Layout.leftMargin: FaifoTheme.px(8, FaifoTheme.zoom)
+            Layout.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
 
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: KetTheme.px(2, KetTheme.zoom)
-                radius: KetTheme.px(6, KetTheme.zoom)
-                color: identityMouse.containsMouse ? KetTheme.t.surfaceHover : "transparent"
+                anchors.margins: FaifoTheme.px(2, FaifoTheme.zoom)
+                radius: FaifoTheme.px(6, FaifoTheme.zoom)
+                color: identityMouse.containsMouse ? FaifoTheme.t.surfaceHover : "transparent"
             }
             Rectangle {
                 anchors.left: parent.left
-                anchors.leftMargin: KetTheme.px(9, KetTheme.zoom)
+                anchors.leftMargin: FaifoTheme.px(9, FaifoTheme.zoom)
                 anchors.verticalCenter: parent.verticalCenter
-                width: KetTheme.px(25, KetTheme.zoom)
-                height: KetTheme.px(25, KetTheme.zoom)
-                radius: KetTheme.px(13, KetTheme.zoom)
-                color: KetTheme.t.accentMuted
+                width: FaifoTheme.px(25, FaifoTheme.zoom)
+                height: FaifoTheme.px(25, FaifoTheme.zoom)
+                radius: FaifoTheme.px(13, FaifoTheme.zoom)
+                color: FaifoTheme.t.accentMuted
                 Text {
                     anchors.centerIn: parent
                     text: "KP"
-                    color: KetTheme.t.tabActiveText
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.dayDividerRecipe(KetTheme.dark, KetTheme.zoom).fontPixels
+                    color: FaifoTheme.t.tabActiveText
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
                     font.weight: Font.Bold
                 }
             }
             Column {
                 anchors.left: parent.left
-                anchors.leftMargin: KetTheme.px(43, KetTheme.zoom)
+                anchors.leftMargin: FaifoTheme.px(43, FaifoTheme.zoom)
                 anchors.right: identityChevron.left
-                anchors.rightMargin: KetTheme.px(7, KetTheme.zoom)
+                anchors.rightMargin: FaifoTheme.px(7, FaifoTheme.zoom)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 1
                 Text {
                     width: parent.width
-                    text: "KetPlus"
-                    color: KetTheme.t.textMain
+                    text: "FaifoCode"
+                    color: FaifoTheme.t.textMain
                     elide: Text.ElideRight
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                     font.weight: Font.DemiBold
                 }
                 Text {
                     width: parent.width
                     text: "Personal workspace"
-                    color: KetTheme.t.textMuted
+                    color: FaifoTheme.t.textMuted
                     elide: Text.ElideRight
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.dayDividerRecipe(KetTheme.dark, KetTheme.zoom).fontPixels
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
                 }
             }
-            KetIcon {
+            FaifoIcon {
                 id: identityChevron
                 anchors.right: parent.right
-                anchors.rightMargin: KetTheme.px(10, KetTheme.zoom)
+                anchors.rightMargin: FaifoTheme.px(10, FaifoTheme.zoom)
                 anchors.verticalCenter: parent.verticalCenter
-                width: KetTheme.px(14, KetTheme.zoom)
-                height: KetTheme.px(14, KetTheme.zoom)
-                name: KetTheme.iconForLucide("chevron-down")
-                color: KetTheme.t.textMuted
-                box: KetTheme.px(14, KetTheme.zoom)
+                width: FaifoTheme.px(14, FaifoTheme.zoom)
+                height: FaifoTheme.px(14, FaifoTheme.zoom)
+                name: FaifoTheme.iconForLucide("chevron-down")
+                color: FaifoTheme.t.textMuted
+                box: FaifoTheme.px(14, FaifoTheme.zoom)
             }
             MouseArea {
                 id: identityMouse

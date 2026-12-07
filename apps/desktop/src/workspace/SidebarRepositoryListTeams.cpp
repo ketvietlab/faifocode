@@ -1,14 +1,11 @@
-// ADR 0114 and #464: a team is a folder inside its repository, before the repository's other
-// conversations. Its name opens the team page, its icon folds it, its count is the open
-// decisions. A conversation dragged onto a folder of its own repository joins as a developer.
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetConversationRow.h"
-#include "KetIcons.h"
-#include "KetTreeItem.h"
+// ADR 0114 and #464: a team is a branch of its repository's tree, before the repository's other
+// conversations. Its chevron folds it, its name opens the team page, and while a decision waits it
+// shows the needs-input mark and a semibold name. A conversation dragged onto a team of its own
+// repository joins as a developer.
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoSidebarTree.h"
 #include "teams/TeamMenus.h"
-#include "ui/ChromeGeometry.h"
-#include "ui/InterfaceZoom.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <QAbstractButton>
@@ -16,7 +13,7 @@
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QHBoxLayout>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
@@ -25,20 +22,21 @@
 #include <QSettings>
 #include <QVBoxLayout>
 
-#include <algorithm>
 #include <optional>
 
 namespace ketplus {
 namespace {
 
-constexpr int kFolderIndent = 12;
-constexpr int kConversationSpacing = 2;
-const auto kCollapsedTeamsSetting = QStringLiteral("sidebar/collapsedTeams");
-
-QString decisionsLabel(const int count) {
-    return count == 1 ? QObject::tr("1 decision waits for you")
-                      : QObject::tr("%1 decisions wait for you").arg(count);
+// T-89: a full team keeps its + in place, disabled, and the tooltip says why.
+void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
+    auto* add = branch->addAction();
+    add->setEnabled(refusal.isEmpty());
+    add->setToolTip(refusal.isEmpty()
+                        ? QCoreApplication::translate("SidebarRepositoryList", "Add member")
+                        : refusal);
 }
+
+const auto kCollapsedTeamsSetting = QStringLiteral("sidebar/collapsedTeams");
 
 struct DraggedConversation {
     QString sessionId;
@@ -54,26 +52,74 @@ std::optional<DraggedConversation> dragged(const QMimeData* data) {
                                json.value(QStringLiteral("repository")).toString()};
 }
 
-ket::GroupHeader* folderHeader(QWidget* folder) {
-    return folder->findChild<ket::GroupHeader*>(QStringLiteral("productTeamFolderHeader"),
-                                                Qt::FindDirectChildrenOnly);
+faifo::SidebarTeamBranch* branchOf(QWidget* folder) {
+    return folder->findChild<faifo::SidebarTeamBranch*>(QStringLiteral("productTeamFolderHeader"),
+                                                        Qt::FindDirectChildrenOnly);
+}
+
+faifo::SidebarTreeGuide* membersOf(QWidget* folder) {
+    return folder->findChild<faifo::SidebarTreeGuide*>(QStringLiteral("productTeamMembers"),
+                                                       Qt::FindDirectChildrenOnly);
+}
+
+void storeCollapsedTeams(const QSet<QString>& keys) {
+    QStringList values(keys.cbegin(), keys.cend());
+    values.sort();
+    QSettings().setValue(kCollapsedTeamsSetting, values);
 }
 
 void setDropping(QWidget* folder, const bool dropping) {
     folder->setProperty("dropping", dropping);
-    if (auto* header = folderHeader(folder))
-        header->setSelected(dropping);
+    if (auto* branch = branchOf(folder))
+        branch->setSelected(dropping);
 }
 
 } // namespace
 
+QString SidebarRepositoryList::teamFoldKey(const QString& repositoryPath, const QString& teamId) {
+    // A path holds no line break, so the pair reads back unambiguously.
+    return repositoryPath + QLatin1Char('\n') + teamId;
+}
+
+void SidebarRepositoryList::loadCollapsedTeams() {
+    if (collapsedTeamsLoaded_)
+        return;
+    collapsedTeamsLoaded_ = true;
+    const QStringList stored = QSettings().value(kCollapsedTeamsSetting).toStringList();
+    collapsedTeams_ = QSet<QString>(stored.cbegin(), stored.cend());
+}
+
+void SidebarRepositoryList::forgetMissingTeams(const QVector<SidebarRepository>& repositories) {
+    loadCollapsedTeams();
+    // Teams can arrive after the repositories; a repository without them yet keeps its folds.
+    if (!teamsAvailable_)
+        return;
+    QHash<QString, QSet<QString>> listed;
+    for (const SidebarRepository& repository : repositories) {
+        if (repository.teams.isEmpty())
+            continue;
+        QSet<QString>& teams = listed[repository.path];
+        for (const SidebarTeam& team : repository.teams)
+            teams.insert(team.id);
+    }
+    const auto before = collapsedTeams_.size();
+    collapsedTeams_.removeIf([&listed](const QString& key) {
+        const auto split = key.indexOf(QLatin1Char('\n'));
+        // A fold stored by id alone, before folds named their repository, cannot be placed.
+        if (split < 0)
+            return true;
+        const auto repository = listed.constFind(key.left(split));
+        return repository != listed.cend() && !repository->contains(key.mid(split + 1));
+    });
+    if (collapsedTeams_.size() != before)
+        storeCollapsedTeams(collapsedTeams_);
+}
+
 QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
                                                  const SidebarRepository& repository,
                                                  const SidebarTeam& team) {
-    if (collapsedTeams_.isEmpty()) {
-        const QStringList stored = QSettings().value(kCollapsedTeamsSetting).toStringList();
-        collapsedTeams_ = QSet<QString>(stored.cbegin(), stored.cend());
-    }
+    loadCollapsedTeams();
+    // The folder takes the drops; the branch and its members' guide are what it shows.
     auto* folder = new QWidget(group);
     folder->setObjectName(QStringLiteral("productTeamFolder"));
     folder->setProperty("teamId", team.id);
@@ -82,47 +128,51 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     folder->setAcceptDrops(true);
     folder->installEventFilter(this);
     auto* layout = new QVBoxLayout(folder);
-    chrome_geometry::margins(layout, kFolderIndent, 0, 0, 0);
-    chrome_geometry::spacing(layout, kConversationSpacing);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
-    auto* header = new ket::GroupHeader(team.name, folder);
-    header->setObjectName(QStringLiteral("productTeamFolderHeader"));
-    header->setActivatable(true);
-    header->setIconCode(QStringLiteral("users"));
-    header->nameButton()->setObjectName(QStringLiteral("productTeamFolderName"));
-    header->nameButton()->setToolTip(tr("Open the team page of %1").arg(team.name));
-    header->nameButton()->setContextMenuPolicy(Qt::CustomContextMenu);
-    header->toggle()->setObjectName(QStringLiteral("productTeamFolderFold"));
-    connect(header, &ket::GroupHeader::activated, this,
+    auto* branch = new faifo::SidebarTeamBranch(team.name, folder);
+    branch->setObjectName(QStringLiteral("productTeamFolderHeader"));
+    branch->setLevel(1);
+    branch->nameButton()->setObjectName(QStringLiteral("productTeamFolderName"));
+    branch->nameButton()->setToolTip(tr("Open the team page of %1").arg(team.name));
+    branch->nameButton()->setContextMenuPolicy(Qt::CustomContextMenu);
+    branch->foldButton()->setObjectName(QStringLiteral("productTeamFolderFold"));
+    // T-89: the branch shows its + whenever the row is hot, so it adds a member, or says why the
+    // team takes no one more; hiding it once did not last past the first hover.
+    branch->addAction()->setObjectName(QStringLiteral("productTeamFolderAdd"));
+    applyAddRefusal(branch, team.addRefusal);
+    connect(branch, &faifo::SidebarTeamBranch::addTriggered, this,
+            [this, id = team.id] { emit teamAddMemberRequested(id); });
+    connect(branch, &faifo::SidebarTeamBranch::activated, this,
             [this, id = team.id] { emit teamRequested(id); });
-    connect(header->toggle(), &QAbstractButton::clicked, this, [this, id = team.id] {
-        if (!collapsedTeams_.remove(id))
-            collapsedTeams_.insert(id);
-        QStringList values(collapsedTeams_.cbegin(), collapsedTeams_.cend());
-        values.sort();
-        QSettings().setValue(kCollapsedTeamsSetting, values);
-        applyPresentation();
-    });
-    connect(header->nameButton(), &QWidget::customContextMenuRequested, this,
+    // A click, not toggled: presenting the stored fold must not store it again.
+    connect(branch->foldButton(), &QAbstractButton::clicked, this,
+            [this, key = teamFoldKey(repository.path, team.id)] {
+                if (!collapsedTeams_.remove(key))
+                    collapsedTeams_.insert(key);
+                storeCollapsedTeams(collapsedTeams_);
+                applyPresentation();
+            });
+    connect(branch->nameButton(), &QWidget::customContextMenuRequested, this,
             [this, id = team.id] { emit teamMenuRequested(id); });
-    auto* menu = header->action();
+    auto* menu = branch->menuAction();
     menu->setObjectName(QStringLiteral("productTeamFolderMenu"));
-    menu->setIcon(ket::Icons::icon(u"more"));
     menu->setLabel(tr("Team actions"));
     menu->setToolTip(tr("Team actions"));
-    connect(header, &ket::GroupHeader::actionTriggered, this,
+    connect(branch, &faifo::SidebarTeamBranch::menuTriggered, this,
             [this, id = team.id] { emit teamMenuRequested(id); });
-    auto* count =
-        new ket::Badge(QString::number(team.openDecisions), ket::BadgeTone::Accent, header);
-    count->setObjectName(QStringLiteral("productTeamDecisionCount"));
-    auto* row = static_cast<QHBoxLayout*>(header->layout());
-    row->insertWidget(row->indexOf(static_cast<QWidget*>(menu)), count);
-    layout->addWidget(header);
+    layout->addWidget(branch);
 
+    auto* members = new faifo::SidebarTreeGuide(1, folder);
+    members->setObjectName(QStringLiteral("productTeamMembers"));
+    layout->addWidget(members);
     for (const QVariant& value : team.members) {
-        auto* member = createRow(folder, value.toMap());
+        auto* member = createRow(members, value.toMap(), 1);
         member->setProperty("teamRole", value.toMap().value(QStringLiteral("teamRole")));
-        layout->addWidget(member);
+        member->setProperty("teamMember", true);
+        member->setProperty("repositoryPath", repository.path);
+        members->addPart(member);
     }
     folders_.append(folder);
     return folder;
@@ -136,59 +186,28 @@ void SidebarRepositoryList::updateTeamFolders(const QVector<SidebarRepository>& 
                 if (team.id != id)
                     continue;
                 folder->setProperty("full", team.full);
-                auto* count =
-                    folder->findChild<ket::Badge*>(QStringLiteral("productTeamDecisionCount"));
-                count->setText(QString::number(team.openDecisions));
-                count->setVisible(team.openDecisions > 0);
-                count->setAccessibleName(decisionsLabel(team.openDecisions));
-                if (auto* header = folderHeader(folder))
-                    header->nameButton()->setAccessibleDescription(
-                        team.openDecisions > 0 ? decisionsLabel(team.openDecisions) : QString{});
+                if (auto* branch = branchOf(folder)) {
+                    applyAddRefusal(branch, team.addRefusal);
+                    branch->setMemberCount(static_cast<int>(team.members.size()));
+                    branch->setDecisionCount(team.openDecisions);
+                }
             }
     }
 }
 
-int SidebarRepositoryList::presentTeamFolders(QWidget* group, const bool repositoryCollapsed,
-                                              const int rowHeight) {
-    const auto px = [this](int n) {
-        return InterfaceZoomMetrics::geometry(n, chrome_geometry::zoomPercent(this));
-    };
-    int height = 0;
+void SidebarRepositoryList::presentTeamFolders(QWidget* group) {
     for (QWidget* folder : group->findChildren<QWidget*>(QStringLiteral("productTeamFolder"),
                                                          Qt::FindDirectChildrenOnly)) {
-        const bool folded = collapsedTeams_.contains(folder->property("teamId").toString());
-        int shown = 0;
-        int matching = 0;
-        for (auto* row : folder->findChildren<ket::ConversationRow*>(
-                 QStringLiteral("productConversationButton"), Qt::FindDirectChildrenOnly)) {
-            const bool matches = rowMatchesFilter(row);
-            matching += matches ? 1 : 0;
-            row->setFixedHeight(row->sizeHint().height());
-            row->setVisible(matches && !folded);
-            shown += matches && !folded ? 1 : 0;
-        }
-        auto* header = folderHeader(folder);
-        header->setExpanded(!folded);
-        // A tag filter keeps only the folders with a matching member.
-        const bool visible = !repositoryCollapsed && (tagFilter_.isEmpty() || matching > 0);
-        folder->setVisible(visible);
-        if (!visible)
-            continue;
-        folder->setFixedHeight(header->sizeHint().height() +
-                               shown * (rowHeight + px(kConversationSpacing)));
-        height += folder->height() + px(kConversationSpacing);
+        folder->show();
+        const bool folded = collapsedTeams_.contains(teamFoldKey(
+            folder->property("repositoryPath").toString(), folder->property("teamId").toString()));
+        auto* branch = branchOf(folder);
+        branch->setExpanded(!folded);
+        auto* members = membersOf(folder);
+        for (auto* row : members->findChildren<faifo::SidebarRow*>())
+            row->show();
+        members->setVisible(!folded && !members->findChildren<faifo::SidebarRow*>().isEmpty());
     }
-    return height;
-}
-
-bool SidebarRepositoryList::rowMatchesFilter(const ket::ConversationRow* row) const {
-    if (tagFilter_.isEmpty())
-        return true;
-    // A role is the team's, not one of the user's tags (#467).
-    const auto tags = row->tags();
-    return std::any_of(tags.cbegin(), tags.cend(), [this](const ket::ConversationTag& tag) {
-        return !tag.locked && tag.label == tagFilter_;
-    });
 }
 
 bool SidebarRepositoryList::acceptsDrop(const QString& teamId, const QString& repositoryPath,
@@ -208,7 +227,7 @@ bool SidebarRepositoryList::acceptsDrop(const QString& teamId, const QString& re
 }
 
 bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
-    if (auto* row = qobject_cast<ket::ConversationRow*>(watched)) {
+    if (auto* row = qobject_cast<faifo::SidebarRow*>(watched)) {
         if (event->type() == QEvent::MouseButtonPress) {
             const auto* mouse = static_cast<QMouseEvent*>(event);
             if (mouse->button() == Qt::LeftButton) {
@@ -223,18 +242,17 @@ bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
         const QString sessionId = row->property("sessionId").toString();
         // A member leaves from its menu; only a conversation on no team is dragged.
         if (!(mouse->buttons() & Qt::LeftButton) || sessionId.isEmpty() ||
-            row->parentWidget()->objectName() == QStringLiteral("productTeamFolder") ||
+            row->property("teamMember").toBool() ||
             (mouse->globalPosition().toPoint() - pressPosition_).manhattanLength() <
                 QApplication::startDragDistance())
             return false;
         pressedRow_.clear();
         auto* data = new QMimeData;
-        data->setData(
-            kConversationMimeType,
-            QJsonDocument(QJsonObject{{QStringLiteral("session_id"), sessionId},
-                                      {QStringLiteral("repository"),
-                                       row->parentWidget()->property("repositoryPath").toString()}})
-                .toJson(QJsonDocument::Compact));
+        data->setData(kConversationMimeType,
+                      QJsonDocument(QJsonObject{{QStringLiteral("session_id"), sessionId},
+                                                {QStringLiteral("repository"),
+                                                 row->property("repositoryPath").toString()}})
+                          .toJson(QJsonDocument::Compact));
         auto* drag = new QDrag(row);
         drag->setMimeData(data);
         drag->setPixmap(row->grab());

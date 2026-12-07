@@ -3,9 +3,13 @@
 // repository and the scripted fake providers. No real provider is started.
 #include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
+#include "TestPaths.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QProcess>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTest>
 
@@ -57,6 +61,27 @@ class TeamReviewTest final : public QObject {
         return result;
     }
 
+    // A second connection to the journal, as another process would have.
+    bool sql(const QString& statement) {
+        bool ok = false;
+        {
+            auto database = QSqlDatabase::addDatabase("QSQLITE", "review-sql");
+            database.setDatabaseName(directory_.filePath("journal.sqlite3"));
+            ok = database.open() && QSqlQuery(database).exec(statement);
+            database.close();
+        }
+        QSqlDatabase::removeDatabase("review-sql");
+        return ok;
+    }
+    void reload() {
+        teams_.reset();
+        journal_.reset();
+        journal_ = std::make_unique<LocalJournal>(directory_.filePath("journal.sqlite3"));
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->load();
+    }
+
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
@@ -76,6 +101,90 @@ class TeamReviewTest final : public QObject {
         QVERIFY(team_ > 0);
     }
 
+    void aReviewHeldWhileTheTeamIsPausedIsBoundBeforeItIsSent() {
+        QVERIFY(teams_->update(team_, {{"paused", true}}, "user").ok());
+        const QString id = inReview("Cart", "dev1");
+        QVERIFY(!id.isEmpty());
+        // Nothing was sent, yet the review already knows which request answers it.
+        QVERIFY(reviewsTo("rev").isEmpty());
+        QCOMPARE(firstReviews(team()).reviewing, id);
+        const QString bound = firstReviews(team()).message;
+        QVERIFY(!bound.isEmpty());
+        teams_->reviewFinished("rev", "old-request", "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::inReview);
+        QCOMPARE(firstReviews(team()).reviewing, id);
+        // Resumed, the held request goes out under that id and answers the review.
+        QVERIFY(teams_->update(team_, {{"paused", false}}, "user").ok());
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QCOMPARE(reviewsTo("rev").first().id, bound);
+        teams_->reviewFinished("rev", "old-request", "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::inReview);
+        teams_->reviewFinished("rev", bound, "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::ready);
+    }
+
+    void theBoundRequestSurvivesAReload() {
+        const QString id = inReview("Cart", "dev1");
+        const QString bound = firstReviews(team()).message;
+        QCOMPARE(reviewsTo("rev").first().id, bound);
+        reload();
+        QCOMPARE(firstReviews(team()).reviewing, id);
+        QCOMPARE(firstReviews(team()).message, bound);
+        teams_->reviewFinished("rev", "old-request", "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::inReview);
+        teams_->reviewFinished("rev", bound, "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::ready);
+    }
+
+    void aReviewThatCannotBeStoredWithItsRequestDoesNotStart() {
+        // The journal refuses a team document that binds a review to a request.
+        QVERIFY(sql("CREATE TRIGGER refuse_bound BEFORE UPDATE ON teams WHEN NEW.document LIKE "
+                    "'%\"reviewing_message\":\"%' AND NEW.document NOT LIKE "
+                    "'%\"reviewing_message\":\"\"%' BEGIN SELECT RAISE(ABORT, 'not now'); END"));
+        const QString id = inReview("Cart", "dev1");
+        QVERIFY(!id.isEmpty());
+        // The task waits in the queue: no review in flight, nothing sent, nothing to answer.
+        QVERIFY(reviewsTo("rev").isEmpty());
+        QVERIFY(firstReviews(team()).reviewing.isEmpty());
+        QVERIFY(firstReviews(team()).message.isEmpty());
+        QCOMPARE(firstReviews(team()).queue, QStringList{id});
+        teams_->reviewFinished("rev", "old-request", "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::inReview);
+        // The same after a restart: the stored team has no unbound review either.
+        reload();
+        QVERIFY(firstReviews(team()).reviewing.isEmpty());
+        teams_->reviewFinished("rev", "old-request", "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::inReview);
+        // Once the journal takes it, the next change of the team starts the review, bound.
+        QVERIFY(sql("DROP TRIGGER refuse_bound"));
+        QVERIFY(teams_->update(team_, {{"goal", "Ship the cart"}}, "user").ok());
+        QCOMPARE(firstReviews(team()).reviewing, id);
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QCOMPARE(reviewsTo("rev").first().id, firstReviews(team()).message);
+        teams_->reviewFinished("rev", "old-request", "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::inReview);
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::ready);
+    }
+
+    void aReviewInFlightInAnOlderJournalIsStillAnswered() {
+        // Before reviews were bound, the team stored only the task in review.
+        const QString id = inReview("Cart", "dev1");
+        teams_.reset();
+        journal_.reset();
+        QVERIFY(sql("UPDATE teams SET document = json_remove(document, '$.reviewing_message', "
+                    "'$.reviews', '$.review_waiting')"));
+        reload();
+        QCOMPARE(firstReviews(team()).reviewing, id);
+        QVERIFY(firstReviews(team()).message.isEmpty());
+        teams_->reviewFinished("rev", "its-request", "Verdict: no findings", true);
+        QCOMPARE(task(id).state, state::ready);
+        // The next review of that team is bound again.
+        const QString next = inReview("Api", "dev2");
+        QCOMPARE(firstReviews(team()).reviewing, next);
+        QVERIFY(!firstReviews(team()).message.isEmpty());
+    }
+
     void inReviewSendsOneRequestWithTheCriteriaAndThatTaskOnly() {
         const QString id = inReview("Cart", "dev1");
         QVERIFY(!id.isEmpty());
@@ -87,39 +196,41 @@ class TeamReviewTest final : public QObject {
         QVERIFY(request.body.contains("1. Adds an item"));
         QVERIFY(request.body.contains("web/T-1.txt"));
         QVERIFY(request.body.contains("Verdict: no findings"));
-        QCOMPARE(team().reviewing, id);
+        QCOMPARE(firstReviews(team()).reviewing, id);
         QCOMPARE(task(id).round, 1);
     }
 
     void tasksHandedInAtOnceAreReviewedOneAfterAnother() {
-        Member third{.sessionId = "dev3",
-                     .role = role::developer,
-                     .name = "Dev 3",
-                     .lane = "Ui",
-                     .paths = {"ui"}};
+        Member third{.sessionId = "dev3", .role = role::developer, .name = "Dev 3", .lane = "Ui"};
         QVERIFY(teams_->addMember(team_, third, "user").ok());
         const QString first = inReview("One", "dev1");
         const QString second = inReview("Two", "dev2");
         const QString third_ = inReview("Three", "dev3");
         QCOMPARE(reviewsTo("rev").size(), 1);
-        QCOMPARE(team().reviewQueue, (QStringList{second, third_}));
-        teams_->reviewFinished("rev", "Fine.\nVerdict: no findings", true);
+        QCOMPARE(firstReviews(team()).queue, (QStringList{second, third_}));
+        // A request other than the one in flight that ends is not its answer.
+        QCOMPARE(reviewsTo("rev").first().id, firstReviews(team()).message);
+        QVERIFY(!firstReviews(team()).message.isEmpty());
+        teams_->reviewFinished("rev", "another", "Fine.\nVerdict: no findings", true);
+        QCOMPARE(task(first).state, state::inReview);
+        QCOMPARE(firstReviews(team()).reviewing, first);
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
         QCOMPARE(task(first).state, state::ready);
         QCOMPARE(reviewsTo("rev").size(), 2);
         QCOMPARE(reviewsTo("rev").last().taskId, second);
-        teams_->reviewFinished("rev", "Fine.\nVerdict: no findings", true);
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
         QCOMPARE(reviewsTo("rev").last().taskId, third_);
-        teams_->reviewFinished("rev", "Fine.\nVerdict: no findings", true);
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
         QCOMPARE(reviewsTo("rev").size(), 3);
         for (const QString& id : {first, second, third_})
             QCOMPARE(task(id).state, state::ready);
-        QVERIFY(team().reviewing.isEmpty());
+        QVERIFY(firstReviews(team()).reviewing.isEmpty());
     }
 
     void findingsGoBackToTheOwnerUntilTheRoundLimit() {
         const QString id = inReview("Cart", "dev1");
-        teams_->reviewFinished("rev", "web/cart.txt:3 high: the total is wrong.\nVerdict: findings",
-                               false);
+        finishReview(*teams_, "rev", "web/cart.txt:3 high: the total is wrong.\nVerdict: findings",
+                     false);
         QCOMPARE(task(id).state, state::inProgress);
         QCOMPARE(reviewsTo("dev1").size(), 1);
         QVERIFY(reviewsTo("dev1").first().body.contains("the total is wrong"));
@@ -134,7 +245,7 @@ class TeamReviewTest final : public QObject {
         QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
         QCOMPARE(reviewsTo("rev").size(), 2);
         QVERIFY(reviewsTo("rev").last().body.contains("(round 2 of 2)"));
-        teams_->reviewFinished("rev", "Still wrong.", false);
+        finishReview(*teams_, "rev", "Still wrong.\nVerdict: findings", false);
         QCOMPARE(task(id).state, state::blocked);
         QVERIFY(task(id).question.contains("round limit"));
         QCOMPARE(reviewsTo("dev1").size(), 1);
@@ -144,43 +255,145 @@ class TeamReviewTest final : public QObject {
         QVERIFY(limit);
     }
 
-    void aReplyWithoutAVerdictCountsAsFindingsWithANote() {
-        const QString id = inReview("Cart", "dev1");
-        teams_->reviewFinished("rev", "Looks mostly fine.", false);
-        QCOMPARE(task(id).state, state::inProgress);
-        QVERIFY(reviewsTo("dev1").first().body.contains("no verdict line"));
-    }
-
     void aReviewThatDoesNotFinishBlocksTheTask() {
         const QString id = inReview("Cart", "dev1");
-        teams_->reviewFinished("rev", {}, false, "turn_interrupted");
+        finishReview(*teams_, "rev", {}, false, "turn_interrupted");
         QCOMPARE(task(id).state, state::blocked);
         QVERIFY(task(id).question.contains("turn_interrupted"));
-        QVERIFY(team().reviewing.isEmpty());
+        QCOMPARE(task(id).round, 0);
+        QCOMPARE(task(id).reviewBlock, QStringLiteral("review_interrupted"));
+        QVERIFY(firstReviews(team()).reviewing.isEmpty());
+    }
+
+    // Readable snapshots prove a change, but not who made it. Recovery is explicit.
+    void aReviewThatChangedTheBranchWaitsForTheLeaderWithoutRetrying() {
+        const QString id = inReview("Cart", "dev1");
+        const QJsonArray changes{
+            QJsonObject{{"field", "head"}, {"before", "aaa"}, {"after", "bbb"}}};
+        QVERIFY(teams_->reviewScope("rev", "other-request") == std::nullopt);
+        const auto scope = teams_->reviewScope("rev", firstReviews(team()).message);
+        QVERIFY(scope.has_value());
+        QCOMPARE(scope->workingSession, QStringLiteral("dev1"));
+        teams_->reviewTampered("rev", "other-request", changes); // not the bound request
+        QCOMPARE(task(id).history.last().kind == QStringLiteral("review_tampered"), false);
+        teams_->reviewTampered("rev", firstReviews(team()).message, changes);
+        teams_->memberTurnEnded("lead");
+        QTRY_VERIFY(!host_.of("digest").isEmpty());
+        QVERIFY(host_.of("digest").last().body.contains("[needs you]"));
+        QCOMPARE(task(id).state, state::blocked);
+        QCOMPARE(task(id).round, 0);
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        bool recorded = false;
+        for (const HistoryEntry& entry : task(id).history)
+            recorded = recorded || (entry.kind == QStringLiteral("review_tampered") &&
+                                    entry.data.value("changes").toArray() == changes);
+        QVERIFY(recorded);
+        QCOMPARE(task(id).state, state::blocked);
+        QCOMPARE(task(id).reviewBlock, QStringLiteral("review_tampered"));
+        QCOMPARE(task(id).resumeState, state::inReview);
+        QCOMPARE(task(id).round, 0);
+        QVERIFY(!teams_->acceptReview(team_, id, "checked", "looked at it", "lead").ok());
+    }
+
+    void unavailableSourceInterruptsWithoutCountingOrRetrying() {
+        const QString id = inReview("Cart", "dev1");
+        const QJsonArray changes{
+            QJsonObject{{"field", "worktree"}, {"before", "readable"}, {"after", "unreadable"}}};
+        const QString request = firstReviews(team()).message;
+        teams_->reviewTampered("rev", request, changes);
+        QCOMPARE(task(id).state, state::blocked);
+        QCOMPARE(task(id).round, 0);
+        QCOMPARE(task(id).reviewBlock, QStringLiteral("review_interrupted"));
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QVERIFY(firstReviews(team()).reviewing.isEmpty());
+        bool interrupted = false;
+        for (const HistoryEntry& entry : task(id).history)
+            if (entry.kind == QStringLiteral("review_interrupted")) {
+                interrupted = true;
+                QVERIFY(!entry.data.value("content_round_counted").toBool(true));
+                QVERIFY(entry.text.contains("No reviewer edit is inferred"));
+            }
+        QVERIFY(interrupted);
+        // An obsolete callback cannot consume another round or create a retry loop.
+        teams_->reviewTampered("rev", request, changes);
+        QCOMPARE(task(id).round, 0);
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QVERIFY(!teams_->acceptReview(team_, id, "checked", "looked at it", "lead").ok());
+        QVERIFY(!teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        QCOMPARE(task(id).round, 1);
+        QCOMPARE(reviewsTo("rev").size(), 2);
     }
 
     void onlyTheReviewerFinishesAReview() {
         const QString id = inReview("Cart", "dev1");
-        teams_->reviewFinished("dev1", "Verdict: no findings", true);
+        finishReview(*teams_, "dev1", "Verdict: no findings", true);
         QCOMPARE(task(id).state, state::inReview);
-        QCOMPARE(team().reviewing, id);
+        QCOMPARE(firstReviews(team()).reviewing, id);
+    }
+
+    // The session runtime reads the diff off its event loop. Nothing of the team changes until
+    // the diff comes, so a restart meanwhile leaves the task queued and asks again.
+    void aReviewStartsWhenItsDiffComesAndARestartMeanwhileLosesNothing() {
+        host_.holdAnswers = true;
+        const QString id = inReview("Cart", "dev1");
+        QVERIFY(!id.isEmpty());
+        QVERIFY(teams_->checksOpen());
+        QVERIFY(firstReviews(team()).reviewing.isEmpty());
+        QCOMPARE(firstReviews(team()).queue, QStringList{id});
+        QVERIFY(reviewsTo("rev").isEmpty());
+        reload();
+        QVERIFY(firstReviews(team()).reviewing.isEmpty());
+        QCOMPARE(firstReviews(team()).queue, QStringList{id});
+        // The answer to the coordinator that is gone is dropped; the new one's starts it.
+        host_.answer();
+        QCOMPARE(firstReviews(team()).reviewing, id);
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QCOMPARE(reviewsTo("rev").first().id, firstReviews(team()).message);
+        QVERIFY(reviewsTo("rev").first().body.contains("web/" + id + ".txt"));
+        QVERIFY(!teams_->checksOpen());
+    }
+
+    // A diff is of one task against one integration branch. When another task is next by the
+    // time it comes, or the branch changed, it is dropped and the right one is read.
+    void aDiffForATaskThatIsNoLongerNextIsDroppedAndReadAgain() {
+        host_.holdAnswers = true;
+        const QString first = inReview("One", "dev1");
+        const QString second = inReview("Two", "dev2");
+        const int asked = host_.asked;
+        QVERIFY(teams_->moveTask(team_, first, state::todo, "lead").ok());
+        host_.answer();
+        QVERIFY(firstReviews(team()).reviewing.isEmpty());
+        QCOMPARE(host_.asked, asked + 1);
+        QVERIFY(teams_->update(team_, {{"integration_branch", "release-other"}}, "user").ok());
+        host_.answer();
+        QVERIFY(firstReviews(team()).reviewing.isEmpty());
+        QCOMPARE(host_.asked, asked + 2);
+        host_.answer();
+        QCOMPARE(firstReviews(team()).reviewing, second);
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QCOMPARE(reviewsTo("rev").first().taskId, second);
+        QVERIFY(firstReviews(team()).queue.isEmpty());
     }
 
     void aTaskThatLeftReviewWhileQueuedIsSkipped() {
         const QString first = inReview("One", "dev1");
         const QString second = inReview("Two", "dev2");
         QVERIFY(teams_->moveTask(team_, second, state::todo, "lead").ok());
-        teams_->reviewFinished("rev", "Verdict: no findings", true);
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
         QCOMPARE(task(first).state, state::ready);
         QCOMPARE(reviewsTo("rev").size(), 1);
-        QVERIFY(team().reviewQueue.isEmpty());
+        QVERIFY(firstReviews(team()).queue.isEmpty());
     }
 
     void aDeletedReviewerLeavesItsReviewForTheNextOne() {
         const QString id = inReview("Cart", "dev1");
         teams_->conversationDeleted("rev");
-        QVERIFY(team().reviewing.isEmpty());
+        // T-23: with no reviewer left the task waits on the team, its round not counted.
+        QVERIFY(team().reviews.isEmpty());
         QCOMPARE(team().reviewQueue, QStringList{id});
+        QCOMPARE(task(id).round, 0);
         host_.add("rev2", "claude");
         QVERIFY(teams_
                     ->addMember(team_,
@@ -189,15 +402,19 @@ class TeamReviewTest final : public QObject {
                     .ok());
         QCOMPARE(reviewsTo("rev2").size(), 1);
         QCOMPARE(reviewsTo("rev2").first().taskId, id);
+        QCOMPARE(task(id).round, 1);
+        QVERIFY(team().reviewQueue.isEmpty());
     }
 
     void theReviewerReviewsATaskEndToEnd_data() {
         QTest::addColumn<QString>("title");
         QTest::addColumn<QString>("verdict");
-        // The fake reviewer answers "Verdict: no findings" to a prompt naming no-findings,
-        // and without a verdict line, which counts as findings, to any other.
+        // The fake reviewer answers "Verdict: no findings" to a prompt naming no-findings and
+        // "Verdict: findings" to one naming with-findings. Without a verdict line (T-19) the
+        // reviewer is asked once more, then the task waits for the leader.
         QTest::newRow("no findings") << "Cart no-findings" << "ready";
-        QTest::newRow("findings") << "Cart" << "in_progress";
+        QTest::newRow("findings") << "Cart with-findings" << "in_progress";
+        QTest::newRow("no verdict") << "Cart" << "blocked";
     }
 
     void theReviewerReviewsATaskEndToEnd() {
@@ -267,6 +484,29 @@ class TeamReviewTest final : public QObject {
         QVERIFY(requests.first().body.contains("web/cart.txt"));
         QVERIFY(requests.first().body.contains("+cart"));
         QVERIFY(agent_test::logText(fixture.claudeLog).contains("Adds an item"));
+        // ADR 0114 §2: a team's review round verifies, with a scratch directory of its own.
+        QJsonObject round;
+        for (const QJsonObject& message : fixture.payloads(reviewer, "user.message"))
+            if (message.value("review_guard").toBool())
+                round = message;
+        QVERIFY(round.value("review_guard").toBool());
+        QCOMPARE(round.value("review_profile").toString(), QStringLiteral("verify"));
+        const QByteArray log = agent_test::logText(fixture.claudeLog);
+        QVERIFY(log.contains("\"reviewProfile\": \"verify\""));
+        const QString scratch =
+            QFileInfo(QFileInfo(fixture.journal->databasePath())
+                          .dir()
+                          .filePath(QStringLiteral("review-scratch/") + reviewer))
+                .canonicalFilePath();
+        QVERIFY2(!scratch.isEmpty() && QFileInfo(scratch).isDir(), qPrintable(scratch));
+        QVERIFY2(log.contains(("\"scratchDirectory\": \"" + scratch + "\"").toUtf8()),
+                 log.constData());
+        if (verdict == QStringLiteral("blocked")) {
+            // Asked twice, never as findings: the owner received nothing of the review.
+            QCOMPARE(fixture.journal->agentMessagesOf(reviewer, 1, 10).size(), 2);
+            for (const auto& message : fixture.journal->agentMessagesOf(developer, 1, 10))
+                QVERIFY(message.kind != QStringLiteral("review"));
+        }
         if (verdict == QStringLiteral("in_progress")) {
             // The findings start an ordinary turn of the owner, whatever its provider: they
             // are not a review request, so they are neither refused nor read-only.
@@ -278,6 +518,155 @@ class TeamReviewTest final : public QObject {
             QCOMPARE(received.first().state, QStringLiteral("delivered"));
             QVERIFY(received.first().body.contains("found issues"));
         }
+    }
+
+    // ketplus#295: a Codex reviewer reviews with the team's Full access, and the daemon compares
+    // the task's branch before and after each review turn. A change voids that round (not
+    // counted, nothing reverted), the history and the leader say what changed, and the reviewer
+    // waits for explicit recovery; no automatic review loop is started.
+    void aCodexReviewerIsCheckedAroundEachReview_data() {
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<QString>("field");
+        QTest::newRow("unchanged") << QString{} << QString{};
+        // Run by the fake reviewer through the platform shell (`sh` and `cmd` both take double
+        // quotes), so paths are quoted and there is no `cd`.
+        QTest::newRow("new commit") << "git -C \"%1\" -c user.email=t@example.com -c user.name=T "
+                                       "commit -q --allow-empty -m tampered"
+                                    << "head";
+        QTest::newRow("dirty worktree") << "echo dirty> \"%1/dirty.txt\"" << "status";
+        QTest::newRow("switched branch") << "git -C \"%1\" checkout -q -b elsewhere"
+                                         << "symbolic_ref";
+        QTest::newRow("moved remote head") << "git -C \"%1\" push -q origin HEAD:refs/heads/%2"
+                                           << "remote_head";
+        QTest::newRow("source unavailable") << "mv \"%1\" \"%1-unavailable\"" << "worktree";
+    }
+
+    void aCodexReviewerIsCheckedAroundEachReview() {
+        QFETCH(QString, action);
+        QFETCH(QString, field);
+        if (action.startsWith("mv "))
+            KETPLUS_SKIP_ON_WINDOWS("Windows cannot rename the directory the reviewer runs in");
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open(true));
+        const QString origin = fixture.directory.filePath("origin.git");
+        git(fixture.directory.path(), {"init", "-q", "--bare", origin});
+        const QString repository = fixture.directory.filePath("shop");
+        QVERIFY(QDir().mkpath(repository));
+        git(repository, {"init", "-q", "-b", "integration"});
+        git(repository, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
+                         "--allow-empty", "-m", "start"});
+        git(repository, {"remote", "add", "origin", origin});
+        git(repository, {"push", "-q", "origin", "integration"});
+        const auto command = [&](const QString& type, const QJsonObject& payload) {
+            return fixture.host->handleCommand(agent_test::request(type, payload), "desktop-test");
+        };
+        const QJsonObject plan{{"leader", QJsonObject{{"provider", "codex"}}},
+                               {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                               {"reviewer", QJsonObject{{"provider", "codex"}}}};
+        // Without Full access the team refuses a Codex reviewer, with the reason.
+        const QJsonObject refused = command("team.create", {{"repository", repository},
+                                                            {"name", "Shop"},
+                                                            {"integration_branch", "integration"},
+                                                            {"plan", plan}});
+        QCOMPARE(refused.value("error_code").toString(), QStringLiteral("reviewer_unsupported"));
+        QCOMPARE(refused.value("error_message").toString(),
+                 QStringLiteral("Codex can review only with Full access."));
+        const QJsonObject created = command("team.create", {{"repository", repository},
+                                                            {"name", "Shop"},
+                                                            {"integration_branch", "integration"},
+                                                            {"execution_policy", "full"},
+                                                            {"risk_acknowledged", true},
+                                                            {"plan", plan}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const QJsonArray members = created.value("team").toObject().value("members").toArray();
+        const QString teamId = created.value("team").toObject().value("id").toString();
+        const QString developer = members.at(1).toObject().value("session_id").toString();
+        const QString reviewer = members.at(2).toObject().value("session_id").toString();
+        QVERIFY(command("team.task.create", {{"team_id", teamId},
+                                             {"title", "Cart"},
+                                             {"criteria", QJsonArray{"Adds an item"}}})
+                    .value("ok")
+                    .toBool());
+        const QJsonObject assigned = command(
+            "team.task.assign", {{"team_id", teamId}, {"task_id", "T-1"}, {"owner", developer}});
+        QVERIFY2(assigned.value("ok").toBool(), qPrintable(agent_test::text(assigned)));
+        const QString worktree = assigned.value("task").toObject().value("worktree").toString();
+        const QString branch = assigned.value("task").toObject().value("branch").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") >= 1, 8000);
+        QVERIFY(fixture
+                    .agents(developer, "agents.team_task_update",
+                            {{"task_id", "T-1"}, {"state", "in_progress"}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(QDir(worktree).mkpath("web"));
+        QFile file(QDir(worktree).filePath("web/cart.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("cart\n");
+        file.close();
+        git(worktree, {"add", "web/cart.txt"});
+        git(worktree,
+            {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "Cart"});
+        // The first review turn runs this in its worktree; the fake answers "no findings".
+        if (!action.isEmpty()) {
+            QFile script(fixture.codexLog + ".review");
+            QVERIFY(script.open(QIODevice::WriteOnly));
+            script.write(action.arg(worktree, branch).toUtf8());
+        }
+        QVERIFY(fixture
+                    .agents(developer, "agents.team_task_update",
+                            {{"task_id", "T-1"}, {"state", "in_review"}})
+                    .value("ok")
+                    .toBool());
+        const auto task = [&] {
+            return command("team.task.get", {{"team_id", teamId}, {"task_id", "T-1"}})
+                .value("task")
+                .toObject();
+        };
+        const QString expected =
+            field.isEmpty() ? QStringLiteral("ready") : QStringLiteral("blocked");
+        const QString outcome = field == "worktree" ? QStringLiteral("review_interrupted")
+                                                    : QStringLiteral("review_tampered");
+        QTRY_COMPARE_WITH_TIMEOUT(task().value("state").toString(), expected, 15000);
+        // The review turns ran with Full access, never read-only.
+        const QByteArray log = agent_test::logText(fixture.codexLog);
+        QVERIFY(log.contains("review-turn"));
+        QVERIFY2(!log.contains("\"readOnly\""), log.constData());
+        QJsonObject tampered;
+        for (const QJsonValue& entry : task().value("history").toArray())
+            if (entry.toObject().value("kind").toString() == outcome)
+                tampered = entry.toObject();
+        const auto reviews = fixture.journal->agentMessagesOf(reviewer, 1, 10);
+        if (field.isEmpty()) {
+            // Counted once, as usual.
+            QVERIFY(tampered.isEmpty());
+            QCOMPARE(task().value("round").toInt(), 1);
+            QCOMPARE(reviews.size(), 1);
+            return;
+        }
+        // Invalidated without consuming a content round or automatically retrying.
+        QVERIFY2(!tampered.isEmpty(), qPrintable(agent_test::text(task())));
+        QCOMPARE(task().value("round").toInt(), 0);
+        QCOMPARE(reviews.size(), 1);
+        QCOMPARE(task().value("review_block").toString(), outcome);
+        int voided = 0;
+        for (const auto& review : reviews)
+            if (review.state == QStringLiteral("failed") && review.error == outcome)
+                ++voided;
+        QCOMPARE(voided, 1);
+        bool named = false;
+        for (const QJsonValue& change :
+             tampered.value("data").toObject().value("changes").toArray())
+            if (change.toObject().value("field").toString() == field)
+                named = !change.toObject().value("before").toString().isEmpty() ||
+                        !change.toObject().value("after").toString().isEmpty();
+        QVERIFY2(named, qPrintable(agent_test::text(tampered)));
+        QVERIFY(tampered.value("text").toString().contains(
+            field == "worktree" ? "No reviewer edit is inferred" : "Nothing was reverted"));
+        // The working conversation reads what changed.
+        bool told = false;
+        for (const QJsonObject& notice : fixture.payloads(developer, "agent_message.state"))
+            told = told || notice.value("state").toString() == outcome;
+        QVERIFY(told);
     }
 };
 

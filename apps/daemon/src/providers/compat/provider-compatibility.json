@@ -61,5 +61,5 @@
             ]
         }
     },
-    "capabilities": "Capability names are listed in ADR 0015. KetPlus gates features on these, never on version numbers."
+    "capabilities": "Capability names are listed in ADR 0015. FaifoCode gates features on these, never on version numbers."
 }

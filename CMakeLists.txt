@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-# One source tree, two editions. Lite is KétPlus, the editor alone (core/). Pro is KétPlus
+# One source tree, two editions. Lite is FaifoCode, the editor alone (core/). Pro is FaifoCode
 # Pro: the editor plus Agent Workspace, Atlas, the daemon and remote sessions. Pro on Linux
 # and Windows is not built yet, so those platforms default to Lite.
 if(APPLE)
@@ -9,12 +9,12 @@ else()
     set(ketplus_default_edition "lite")
 endif()
 set(KETPLUS_EDITION "${ketplus_default_edition}" CACHE STRING
-    "Edition to build: lite (KétPlus editor) or pro (KétPlus Pro)")
+    "Edition to build: lite (FaifoCode editor) or pro (FaifoCode Pro)")
 set_property(CACHE KETPLUS_EDITION PROPERTY STRINGS lite pro)
 if(NOT KETPLUS_EDITION MATCHES "^(lite|pro)$")
     message(FATAL_ERROR "KETPLUS_EDITION must be lite or pro; got '${KETPLUS_EDITION}'")
 endif()
-message(STATUS "KetPlus edition: ${KETPLUS_EDITION}")
+message(STATUS "FaifoCode edition: ${KETPLUS_EDITION}")
 
 if(KETPLUS_EDITION STREQUAL "lite")
     project(KetPlusLite LANGUAGES C CXX)
@@ -33,23 +33,31 @@ endif()
 
 project(
     KetPlus
-    VERSION 0.1.52
-    DESCRIPTION "The full KetPlus desktop product"
+    VERSION 0.3.0
+    DESCRIPTION "The full FaifoCode desktop product"
     LANGUAGES C CXX
 )
+
+# MSVC options (/utf-8 and friends) for every target of the Pro tree, core/ included.
+include(core/cmake/MsvcOptions.cmake)
+# The compiler cache launcher, before any target: a target takes it when it is created, and
+# core/ (which sets it again for the Lite tree) comes after modules/ and apps/.
+include(core/cmake/CompilerCache.cmake)
 if(APPLE)
     enable_language(OBJCXX)
 endif()
 
-option(KETPLUS_BUILD_TESTS "Build KetPlus proprietary and integration tests" ON)
+option(KETPLUS_BUILD_TESTS "Build FaifoCode proprietary and integration tests" ON)
 option(KETPLUS_BUILD_DESKTOP "Build the Desktop UI and public CM integration" ON)
 option(KETPLUS_AUTO_UPGRADE_DAEMON "Replace an older idle daemon when an IPC client connects" ON)
-option(KETPLUS_BUILD_BENCHMARKS "Build KetPlus performance benchmarks" OFF)
+option(KETPLUS_BUILD_BENCHMARKS "Build FaifoCode performance benchmarks" OFF)
 option(KETPLUS_ENABLE_REMOTE_DEMO "Enable Debug-only synthetic remote-control data" OFF)
-# The relay (Control API) the daemon talks to: the standalone KétPlus runtime, which serves
+# The relay (Control API) the daemon talks to: the standalone FaifoCode runtime, which serves
 # /v2/... at the root of its own host. Only a Debug build with the remote demo reads
 # KETPLUS_CONTROL_URL from the environment, so a Release build meant for any other relay must
 # name it here. `ketplus_daemon --build-info` and the bundle check report the one compiled in.
+include(cmake/KetPlusProductionControl.cmake)
+ketplus_configure_production_control()
 set(KETPLUS_CONTROL_URL "https://ketplus-staging.ketviet.vn" CACHE STRING
     "Relay (Control API) base URL compiled into the daemon")
 if(NOT KETPLUS_CONTROL_URL MATCHES "^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*$" AND
@@ -59,7 +67,7 @@ if(NOT KETPLUS_CONTROL_URL MATCHES "^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-
         "KETPLUS_CONTROL_URL must be https://host[:port][/path], or http:// on loopback; "
         "got '${KETPLUS_CONTROL_URL}'")
 endif()
-message(STATUS "KetPlus daemon relay: ${KETPLUS_CONTROL_URL}")
+message(STATUS "FaifoCode daemon relay: ${KETPLUS_CONTROL_URL}")
 if(KETPLUS_BUILD_DESKTOP)
     include(cmake/Sparkle.cmake)
 endif()
@@ -76,6 +84,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 find_package(Qt6 6.11 REQUIRED COMPONENTS
     Concurrent Core Gui Network Sql WebSockets
 )
+# T-56: lrelease compiles the team translations (modules/remote/translations).
+find_package(Qt6 6.11 REQUIRED COMPONENTS LinguistTools)
 if(KETPLUS_BUILD_DESKTOP)
     find_package(Qt6 6.11 REQUIRED COMPONENTS
         Core5Compat Qml Quick QuickControls2 Svg SvgWidgets WebView Widgets
@@ -90,7 +100,24 @@ endif()
 
 include(cmake/Warnings.cmake)
 include(cmake/OffscreenTests.cmake)
+include(cmake/TestLabels.cmake)
 
+set(KETPLUS_DAEMON_RELEASE_MANIFEST_URL
+    "https://github.com/ketvietlab/ketplus/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json"
+    CACHE STRING "Version-matched GitHub Releases manifest URL; empty disables daemon installation")
+if(NOT KETPLUS_DAEMON_RELEASE_MANIFEST_URL STREQUAL "" AND
+   NOT KETPLUS_DAEMON_RELEASE_MANIFEST_URL STREQUAL
+       "https://github.com/ketvietlab/ketplus/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json")
+    message(FATAL_ERROR "Daemon release manifest must use the matching ketvietlab/ketplus GitHub release")
+endif()
+set(KETPLUS_DAEMON_RELEASE_PUBLIC_KEY "" CACHE STRING
+    "Pinned Ed25519 public key for FaifoCode Linux release manifests (64 hex digits; empty disables installs)")
+if(NOT KETPLUS_DAEMON_RELEASE_PUBLIC_KEY STREQUAL "")
+    string(LENGTH "${KETPLUS_DAEMON_RELEASE_PUBLIC_KEY}" key_length)
+    if(NOT key_length EQUAL 64 OR NOT KETPLUS_DAEMON_RELEASE_PUBLIC_KEY MATCHES "^[0-9a-f]+$")
+        message(FATAL_ERROR "KETPLUS_DAEMON_RELEASE_PUBLIC_KEY must be 64 lowercase hex digits or empty")
+    endif()
+endif()
 configure_file(
     cmake/KetPlusProductVersion.h.in
     "${CMAKE_CURRENT_BINARY_DIR}/generated/KetPlusProductVersion.h"
@@ -101,19 +128,26 @@ target_include_directories(ketplus_product_version INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>"
 )
 
+add_subdirectory(modules/tools)
 add_subdirectory(modules/browser)
 add_subdirectory(modules/computer)
 add_subdirectory(modules/remote)
+add_subdirectory(modules/runner)
 add_subdirectory(apps/daemon)
+# Runners are Linux nodes (POSIX state directory and process control); nothing of apps/runner is
+# built, installed or tested on Windows.
+if(NOT WIN32)
+    add_subdirectory(apps/runner)
+endif()
 
 if(KETPLUS_BUILD_DESKTOP)
-    set(KETQT_BUILD_QUICK ON CACHE BOOL "Build Két QML components for Pro" FORCE)
+    set(FAIFOQT_BUILD_QUICK ON CACHE BOOL "Build Két QML components for Pro" FORCE)
     set(KETPLUS_CM_BUILD_APP OFF CACHE BOOL "" FORCE)
     set(KETPLUS_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(KETPLUS_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
     add_subdirectory(core EXCLUDE_FROM_ALL)
 
-    # Private chrome typography (KET Sans, then platform fallbacks). Defined before modules/ai
+    # Private chrome typography (Porto Faifo Sans, then platform fallbacks). Defined before modules/ai
     # so Agent Workspace and the desktop shell resolve one family.
     add_library(ketplus_typography STATIC
         apps/desktop/src/ui/InterfaceFont.cpp
@@ -128,12 +162,17 @@ if(KETPLUS_BUILD_DESKTOP)
         "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/apps/desktop/src>"
     )
     ketplus_enable_warnings(ketplus_typography)
-    # KÉT Sans and KÉT Sans Mono from core (core/cmake/KetFonts.cmake); InterfaceFont loads them.
-    ketplus_cm_add_ket_fonts(ketplus_typography ketplus_ui_fonts)
+    # Porto Faifo Sans and Mono from core (core/cmake/BundledFonts.cmake); InterfaceFont loads them.
+    ketplus_cm_add_bundled_fonts(ketplus_typography ketplus_ui_fonts)
 
     add_subdirectory(modules/ai)
     add_subdirectory(modules/atlas)
     add_subdirectory(apps/desktop)
+endif()
+option(KETPLUS_BUILD_SSH_INSTALL_UI_TESTS "Also build Connections installer tests without the desktop" OFF)
+if(KETPLUS_BUILD_TESTS AND (KETPLUS_BUILD_DESKTOP OR KETPLUS_BUILD_SSH_INSTALL_UI_TESTS))
+    enable_testing()
+    add_subdirectory(tests/ssh-install-ui)
 endif()
 add_subdirectory(packaging)
 
@@ -146,19 +185,32 @@ endif()
 
 if(KETPLUS_BUILD_TESTS)
     enable_testing()
+    add_test(NAME ketplus_production_control_tests
+        COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/tests/packaging/ProductionControlTest.cmake")
+    set_tests_properties(ketplus_production_control_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_test(NAME ketplus_daemon_control_build_info_tests
+        COMMAND "${CMAKE_COMMAND}" "-DKETPLUS_DAEMON=$<TARGET_FILE:ketplus_daemon>"
+            "-DKETPLUS_CONTROL_URL=${KETPLUS_CONTROL_URL}"
+            "-DKETPLUS_PRODUCTION_RELEASE=${KETPLUS_PRODUCTION_RELEASE}"
+            -P "${PROJECT_SOURCE_DIR}/tests/packaging/DaemonControlBuildInfoTest.cmake")
+    set_tests_properties(ketplus_daemon_control_build_info_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    ketplus_label_tests(packaging)
     find_package(Qt6 6.11 REQUIRED COMPONENTS Test)
     if(KETPLUS_BUILD_DESKTOP)
         add_subdirectory(tests)
     else()
         add_subdirectory(tests/daemon)
     endif()
+    add_subdirectory(tests/runner)
 endif()
 
 if(NOT APPLE OR NOT KETPLUS_BUILD_DESKTOP)
     install(FILES LICENSE THIRD_PARTY_NOTICES.md
         DESTINATION share/licenses/ketplus
+        COMPONENT Runtime
     )
     install(DIRECTORY third_party/licenses/
         DESTINATION share/licenses/ketplus
+        COMPONENT Runtime
     )
 endif()

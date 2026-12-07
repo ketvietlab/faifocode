@@ -1,10 +1,13 @@
-// ADR 0114 §4: lanes, the check outside a lane and lane changes. The coordinator cases use a
-// fake runtime; the end-to-end case a temporary Git repository and the scripted fake
-// providers. No real provider is started.
+// ADR 0114 §4: a lane is a developer's name for its work, renamed by the leader. T-10 removed
+// lane paths and the check outside a lane; a team stored with them still loads. The coordinator
+// cases use a fake runtime; the diff case a temporary Git repository. No provider is started.
 #include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
+#include "protocol/DaemonProtocol.h"
+#include "runtime/TeamGit.h"
 
 #include <QDir>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTest>
@@ -20,6 +23,20 @@ void git(const QString& directory, const QStringList& arguments) {
     process.start("git", arguments);
     QVERIFY(process.waitForFinished(15000));
     QVERIFY2(process.exitCode() == 0, process.readAllStandardError().constData());
+}
+
+QString revision(const QString& directory) {
+    QProcess process;
+    process.setWorkingDirectory(directory);
+    process.start("git", {"rev-parse", "HEAD"});
+    process.waitForFinished(15000);
+    return QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+}
+
+void commitAll(const QString& directory, const QString& message) {
+    git(directory, {"add", "-A"});
+    git(directory,
+        {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", message});
 }
 
 void write(const QString& path) {
@@ -67,155 +84,131 @@ class TeamLaneTest final : public QObject {
         teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
         teams_->setQuietPeriod(60 * 60 * 1000);
         teams_->load();
-        Team draft = standardTeam();
-        draft.sharedPaths = {"tests"};
-        team_ = teams_->create(draft, "user").teamId;
+        team_ = teams_->create(standardTeam(), "user").teamId;
         QVERIFY(team_ > 0);
         QVERIFY(teams_->createTask(team_, {.title = "Cart", .lane = "Web"}, "lead", &task_).ok());
         QVERIFY(teams_->assignTask(team_, task_, "dev1", "lead").ok());
         QVERIFY(teams_->moveTask(team_, task_, state::inProgress, "dev1").ok());
     }
 
-    void insideTheLaneOrUnderASharedPathRaisesNoFlag() {
-        host_.changed.insert(task_, {"web/cart.cpp", "web/deep/a.h", "tests/cart_test.cpp"});
-        teams_->memberTurnEnded("dev1");
-        QVERIFY(task().outsideLane.isEmpty());
-        QVERIFY(updates("outside_lane").isEmpty());
-    }
-
-    void outsideTheLaneIsFlaggedAndReachesTheDigest() {
-        host_.changed.insert(task_, {"web/cart.cpp", "api/routes.cpp", "webby/x"});
-        teams_->memberTurnEnded("dev1");
-        QCOMPARE(task().outsideLane, (QStringList{"api/routes.cpp", "webby/x"}));
-        QCOMPARE(updates("outside_lane").size(), 1);
-        QVERIFY(updates("outside_lane").first().actionable);
-        // The same paths again are no news.
-        teams_->memberTurnEnded("dev1");
-        QCOMPARE(updates("outside_lane").size(), 1);
-        // It blocks nothing, and the leader's next digest lists the paths.
-        QCOMPARE(task().state, state::inProgress);
-        host_.messages.clear();
-        teams_->memberTurnEnded("lead");
-        QCOMPARE(host_.of("digest").size(), 1);
-        QVERIFY(host_.of("digest").first().body.contains("api/routes.cpp"));
-    }
-
-    void revertingTheFilesClearsTheFlag() {
-        host_.changed.insert(task_, {"api/routes.cpp"});
-        teams_->memberTurnEnded("dev1");
-        QCOMPARE(task().outsideLane.size(), 1);
-        host_.changed.insert(task_, {"web/cart.cpp"});
-        teams_->memberTurnEnded("dev1");
-        QVERIFY(task().outsideLane.isEmpty());
-        QCOMPARE(updates("outside_lane_cleared").size(), 1);
-        QVERIFY(!updates("outside_lane_cleared").first().actionable);
-        QVERIFY(task().history.last().text.contains("reverted"));
-    }
-
-    void aLaneChangeIsLoggedAndCoversFlaggedFiles() {
-        host_.changed.insert(task_, {"docs/cart.md"});
-        teams_->memberTurnEnded("dev1");
-        QCOMPARE(task().outsideLane, QStringList{"docs/cart.md"});
-        QVERIFY(teams_
-                    ->updateMember(team_, "dev1", "Web", {"web", "docs"}, "lead",
-                                   "the cart's docs live with it")
-                    .ok());
-        QVERIFY(task().outsideLane.isEmpty());
+    void aLaneRenameIsLoggedOnItsOpenTasks() {
+        QVERIFY(
+            teams_->updateMember(team_, "dev1", "Storefront", "lead", "the cart and more").ok());
+        QCOMPARE(team().member("dev1")->lane, QStringLiteral("Storefront"));
         const auto changed = updates("lane_changed");
         QCOMPARE(changed.size(), 1);
         QCOMPARE(changed.first().actor, QStringLiteral("lead"));
-        QVERIFY(changed.first().text.contains("the cart's docs live with it"));
-        QCOMPARE(changed.first().data.value("from").toArray().size(), 1);
+        QVERIFY(changed.first().text.contains("the cart and more"));
+        QCOMPARE(changed.first().data.value("old_lane").toString(), QStringLiteral("Web"));
+        QCOMPARE(changed.first().data.value("lane").toString(), QStringLiteral("Storefront"));
+        QVERIFY(!changed.first().data.contains("paths"));
         bool logged = false;
         for (const HistoryEntry& entry : task().history)
             logged = logged || (entry.kind == "lane" && entry.actor == "lead" &&
-                                entry.text.contains("the cart's docs live with it"));
+                                entry.text.contains("the cart and more"));
         QVERIFY(logged);
-        // Shared paths cover flagged files the same way.
-        host_.changed.insert(task_, {"build/cart.cmake"});
+        // No other member changes, and a developer's turn raises no lane flag.
+        QCOMPARE(team().member("dev2")->lane, QStringLiteral("Api"));
         teams_->memberTurnEnded("dev1");
-        QCOMPARE(task().outsideLane.size(), 1);
-        QVERIFY(
-            teams_->update(team_, {{"shared_paths", QJsonArray{"tests", "build"}}}, "user").ok());
-        QVERIFY(task().outsideLane.isEmpty());
+        QVERIFY(!toJson(task(), false).contains("outside_lane"));
     }
 
-    void aPrefixBelongsToOneLane() {
-        const auto refused =
-            teams_->updateMember(team_, "dev1", "Web", {"web", "api/v2"}, "lead", "take the api");
-        QCOMPARE(refused.error.value_or(TeamError{}).code, QStringLiteral("lane_overlap"));
-        QCOMPARE(team().member("dev1")->paths, QStringList{"web"});
+    void anUnchangedLaneIsANoOpAndAnEmptyOneIsRefused() {
+        QVERIFY(teams_->updateMember(team_, "dev1", "Web", "lead").ok());
+        QVERIFY(updates("lane_changed").isEmpty());
+        QCOMPARE(teams_->updateMember(team_, "dev1", "  ", "lead").error.value_or(TeamError{}).code,
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(
+            teams_->updateMember(team_, "rev", "Docs", "lead").error.value_or(TeamError{}).code,
+            QStringLiteral("not_member"));
+        QCOMPARE(team().member("dev1")->lane, QStringLiteral("Web"));
     }
 
-    void theCheckRunsOnTheTaskWorktreeAfterADevelopersTurn() {
-        agent_test::Fixture fixture;
-        QVERIFY(fixture.open(true));
-        const QString repository = fixture.directory.filePath("shop");
+    // Two developers may share a lane name: a lane no longer owns files.
+    void twoDevelopersMayShareALane() {
+        QVERIFY(teams_->updateMember(team_, "dev2", "Web", "lead", "help on the cart").ok());
+        QCOMPARE(team().member("dev2")->lane, QStringLiteral("Web"));
+    }
+
+    // A team stored before T-10 still loads: its lane paths, shared paths and the old lane
+    // flags on tasks are read and dropped, and are never written again.
+    void aTeamStoredWithLanePathsStillLoads() {
+        QJsonObject stored = toJson(team());
+        QJsonArray members = stored.value("members").toArray();
+        QJsonObject developer = members.at(1).toObject();
+        developer.insert("paths", QJsonArray{"web", "docs"});
+        members.replace(1, developer);
+        stored.insert("members", members);
+        stored.insert("shared_paths", QJsonArray{"tests"});
+        QJsonArray tasks = stored.value("tasks").toArray();
+        QJsonObject old = tasks.at(0).toObject();
+        old.insert("outside_lane", QJsonArray{"api/routes.cpp"});
+        old.insert("allowed_paths", QJsonArray{"tests/fixtures"});
+        tasks.replace(0, old);
+        stored.insert("tasks", tasks);
+        const Team loaded = teamFromJson(stored);
+        QCOMPARE(loaded.members.size(), team().members.size());
+        QCOMPARE(loaded.member("dev1")->lane, QStringLiteral("Web"));
+        QCOMPARE(loaded.tasks.size(), 1);
+        QCOMPARE(loaded.tasks.first().title, QStringLiteral("Cart"));
+        const QJsonObject again = toJson(loaded);
+        QVERIFY(!again.contains("shared_paths"));
+        QVERIFY(!again.value("members").toArray().at(1).toObject().contains("paths"));
+        const QJsonObject task = again.value("tasks").toArray().at(0).toObject();
+        QVERIFY(!task.contains("outside_lane"));
+        QVERIFY(!task.contains("allowed_paths"));
+    }
+
+    void theTaskDiffHoldsOnlyTheBranchsOwnCommits() {
+        QTemporaryDir root;
+        const QString repository = QDir(root.path()).filePath("shop");
         QVERIFY(QDir().mkpath(repository));
-        git(repository, {"init", "-q", "-b", "integration"});
-        git(repository, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
-                         "--allow-empty", "-m", "start"});
-        const auto command = [&](const QString& type, const QJsonObject& payload) {
-            return fixture.host->handleCommand(agent_test::request(type, payload), "desktop-test");
-        };
-        const QJsonObject created = command(
-            "team.create",
-            {{"repository", repository},
-             {"name", "Shop"},
-             {"integration_branch", "integration"},
-             {"shared_paths", QJsonArray{"tests"}},
-             {"plan",
-              QJsonObject{
-                  {"leader", QJsonObject{{"provider", "codex"}}},
-                  {"developers",
-                   QJsonObject{{"count", 1},
-                               {"provider", "codex"},
-                               {"members", QJsonArray{QJsonObject{{"paths", QJsonArray{"web"}}}}}}},
-                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}});
-        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
-        const QJsonArray members = created.value("team").toObject().value("members").toArray();
-        const QString teamId = created.value("team").toObject().value("id").toString();
-        const QString leader = members.at(0).toObject().value("session_id").toString();
-        const QString developer = members.at(1).toObject().value("session_id").toString();
-        QVERIFY(command("team.task.create", {{"team_id", teamId}, {"title", "Cart"}})
-                    .value("ok")
-                    .toBool());
-        const QJsonObject assigned = command(
-            "team.task.assign", {{"team_id", teamId}, {"task_id", "T-1"}, {"owner", developer}});
-        QVERIFY2(assigned.value("ok").toBool(), qPrintable(agent_test::text(assigned)));
-        const QString worktree = assigned.value("task").toObject().value("worktree").toString();
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") >= 1, 8000);
-        QVERIFY(fixture
-                    .agents(developer, "agents.team_task_update",
-                            {{"task_id", "T-1"}, {"state", "in_progress"}})
-                    .value("ok")
-                    .toBool());
-        const auto outside = [&] {
-            return command("team.task.get", {{"team_id", teamId}, {"task_id", "T-1"}})
-                .value("task")
-                .toObject()
-                .value("outside_lane")
-                .toArray();
-        };
-        // One file outside (uncommitted), one inside, one shared; then a developer turn.
-        write(QDir(worktree).filePath("api/routes.txt"));
+        git(repository, {"init", "-q", "-b", "main"});
+        write(QDir(repository).filePath("README"));
+        commitAll(repository, "start");
+        const QString base = revision(repository);
+        const QString worktree = QDir(root.path()).filePath("task");
+        git(repository, {"worktree", "add", "-q", "-b", "team/t-1", worktree});
+        write(QDir(repository).filePath("api/routes.txt"));
+        commitAll(repository, "someone else");
         write(QDir(worktree).filePath("web/cart.txt"));
-        write(QDir(worktree).filePath("tests/cart.txt"));
-        const auto ping = [&](const int turns) {
-            QVERIFY(fixture
-                        .agents(leader, "agents.send",
-                                {{"to", fixture.number(developer)}, {"text", "Status?"}})
-                        .value("ok")
-                        .toBool());
-            QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") >= turns, 8000);
-        };
-        ping(2);
-        QTRY_COMPARE_WITH_TIMEOUT(outside().size(), 1, 5000);
-        QCOMPARE(outside().first().toString(), QStringLiteral("api/routes.txt"));
-        // Reverting the file clears the flag after the next turn, without anyone's action.
-        QVERIFY(QFile::remove(QDir(worktree).filePath("api/routes.txt")));
-        ping(3);
-        QTRY_VERIFY_WITH_TIMEOUT(outside().isEmpty(), 5000);
+        // A path git would quote: it is read as it is spelled (#484).
+        write(QDir(worktree).filePath(QString::fromUtf8("web/gi\xe1\xbb\x8f.txt")));
+        commitAll(worktree, "mine");
+        git(worktree, {"-c", "user.email=t@example.com", "-c", "user.name=T", "merge", "-q",
+                       "--no-edit", "main"});
+        // Staged but not committed: not part of the diff yet.
+        write(QDir(worktree).filePath("web/pending.txt"));
+        git(worktree, {"add", "web/pending.txt"});
+
+        Team team;
+        team.repository = repository;
+        Task task;
+        task.worktree = worktree;
+        task.branch = "team/t-1";
+        task.baseCommit = base;
+        const QString quoted = QString::fromUtf8("web/gi\xe1\xbb\x8f.txt");
+        // The diff is from where the branch left the integration branch: a merge of it brings
+        // nothing of another task, and uncommitted work is not yet part of it.
+        team.integrationBranch = "main";
+        const auto diff = team_git::taskDiff(team, task);
+        QVERIFY(diff);
+        QCOMPARE(diff->files, (QStringList{"web/cart.txt", quoted}));
+    }
+
+    // A text bounded when it was written is the same when the document is read again, and
+    // the note still counts the characters of the original. No surrogate pair is cut in half.
+    void aBoundedTextIsUnchangedWhenReadAgain() {
+        const QString once = boundedText(QString(5000, u'h'));
+        QVERIFY(once.size() <= maximumHistoryText);
+        QVERIFY2(once.endsWith(QStringLiteral("(3040 more characters)")),
+                 qPrintable(once.right(40)));
+        QCOMPARE(boundedText(once), once);
+        QCOMPARE(bounded({.text = once}).text, once);
+        const QString emoji = QString::fromUtf8("\xF0\x9F\x98\x80");
+        const QString cut = boundedText(QString(1959, u'h') + emoji + QString(100, u'h'));
+        QVERIFY(!cut.contains(emoji.at(0)));
+        QCOMPARE(cut.indexOf(QChar(0x2026)), 1959);
     }
 };
 

@@ -2,33 +2,39 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
+import "schedules/ScheduleRules.js" as ScheduleRules
+import "schedules/ScheduleSamples.js" as ScheduleSamples
 
-// The KetPlus Pro window: the sidebar and the current screen, with the app-wide overlays
+// The FaifoCode Pro window: the sidebar and the current screen, with the app-wide overlays
 // (Quick search, the repository picker, dialogs and toasts).
 Basic.ApplicationWindow {
     id: app
 
     // Screens, in sidebar order. A state follows a slash: "workspace/welcome".
     readonly property var screenIds: [
+        "schedules", "schedules/empty", "schedules/failure", "schedules/team",
+        "workspace/scheduled", "workspace/schedule-failure", "workspace/schedule-new", "workspace/schedule-repeat", "workspace/schedule-ready", "workspace/schedule-existing", "teams/scheduled", "teams/recurring",
         "workspace/plan-ready", "workspace/plan-planning", "workspace/plan-running", "workspace/plan-continuing", "workspace/plan-blocked", "workspace/plan-paused", "workspace/plan-limit", "workspace/plan-complete",
-        "workspace/content-tabs", "workspace/content-terminal", "workspace/content-file",
+        "workspace/content-tabs", "workspace/content-terminal", "workspace/content-file", "workspace/editor", "workspace/git",
         "workspace", "workspace/welcome", "workspace/running", "workspace/question",
         "workspace/error", "workspace/atlas", "workspace/details", "workspace/report",
         "workspace/report-running", "workspace/report-details", "workspace/claude",
         "workspace/codex", "workspace/cursor", "workspace/turn-report", "editor", "editor/terminal",
         "editor/markdown", "editor/markdown-source", "editor/samples",
-        "changes", "teams", "teams/task", "teams/large", "teams/empty", "teams/ready", "teams/paused",
+        "changes", "brand", "teams", "teams/board", "teams/task", "teams/large", "teams/two-reviewers", "teams/empty", "teams/ready", "teams/paused",
         // What the team sends into its members' conversations (#468, TranscriptFixtures.team*).
         "workspace/team-assignment", "workspace/team-digest", "workspace/team-review",
         "workspace/team-verdict", "workspace/team-decision",
         "workspace/team-nudge", "workspace/team-stall",
-        "connections", "connections/no-activity", "connections/signed-out",
+        // A member's turn ended on a managed job it still owns (Fixtures.jobStates, ADR 0127 §7a).
+        "workspace/job-running", "workspace/job-queued", "workspace/job-attention", "workspace/job-woke",
+        "connections", "connections/devices", "connections/machines", "connections/no-activity", "connections/signed-out",
         "connections/expired", "connections/sign-in", "settings", "settings/typography", "settings/account",
         "settings/browser", "settings/computer", "settings/providers", "settings/archived",
-        "settings/updates", "settings/storage", "workspace/storage-warning", "atlas", "mobile-picker", "workspace/compact",
+        "settings/updates", "settings/storage", "workspace/storage-warning", "atlas", "atlas/sync", "mobile-picker", "workspace/compact",
         // Provider setup (Fixtures.providerSetup): the provider cannot start a turn, or ended one.
         "workspace/setup-cli-missing", "workspace/setup-cli-outdated", "workspace/setup-signed-out",
         "workspace/setup-claude-signed-out", "workspace/setup-sidecar-missing", "workspace/setup-expired",
@@ -62,7 +68,6 @@ Basic.ApplicationWindow {
     // Paired devices have done something on this Mac (connections); none yet in
     // connections/no-activity.
     property bool remoteActivity: true
-    property string tagFilter
     // Teams (concept): folders in the sidebar; a team's name opens its page (teams).
     readonly property var teamList: teams.teams
     readonly property string currentTeam: teams.team ? teams.team.id : ""
@@ -103,13 +108,24 @@ Basic.ApplicationWindow {
                                               "team-review": "4583", "team-verdict": "8215",
                                               "team-decision": "4821", "team-nudge": "8213",
                                               "team-stall": "4821" })
+    // The workspace/job-* state shown, and the job of its owner (Fixtures.jobStates).
+    property string jobState: ""
+    function jobFor(number) {
+        return jobState && number === Fixtures.jobOwner ? Fixtures.jobStates[jobState] : null
+    }
+    function showJob() { workspace.jobOpen = true }
     function openTeamMember(id, number) {
         teams.showTeam(id)
         teams.openConversation(number)
     }
     // Conversations the mock started (New team, Add member), by repository, beside the
     // fixtures' own. They outlive the team that started them.
-    property var started: ({})
+    property var started: ({ [Fixtures.repositories[0].name]: [Object.assign({}, Fixtures.repositories[0].conversations[0], {
+        number: "8116", title: "Retry Linux build check", transcript: "short", providerId: "codex", provider: "Codex",
+        status: FaifoTheme.ConversationStatus.Completed, hasPlan: false
+    })].concat(ScheduleSamples.waitingTeam(Fixtures.teams[0]).members.map(m => Object.assign({}, Fixtures.repositories[0].conversations[0], {
+        number: m.number, title: m.title, transcript: "welcome", status: FaifoTheme.ConversationStatus.NotStarted, hasPlan: false
+    }))) })
     property int startedCount: 0
     function conversationsOf(repository) {
         const fixture = Fixtures.repositories.find(r => r.name === repository)
@@ -133,8 +149,8 @@ Basic.ApplicationWindow {
             number = String(6101 + 7 * startedCount++)
         } while (findConversation(number))
         const conversation = Object.assign({}, blank || {}, {
-            number: number, title: title, tags: [], transcript: "welcome",
-            status: KetTheme.ConversationStatus.NotStarted,
+            number: number, title: title, transcript: "welcome",
+            status: FaifoTheme.ConversationStatus.NotStarted,
             provider: agent.label, providerId: agent.id, model: agent.model, effort: agent.effort })
         const next = Object.assign({}, started)
         next[repository] = (next[repository] || []).concat([conversation])
@@ -144,18 +160,62 @@ Basic.ApplicationWindow {
     // Run by --smoke after a pointer dragged a conversation onto a team's folder.
     function prepareTeamDrag() { sidebar.foldTeamsExcept("release") }
     function teamDragPoints() { return sidebar.dragCheckPoints("9410", "release") }
+    // Run by --smoke at each zoom: the toggle clears the sidebar's switch, and with the
+    // sidebar hidden the header starts after it.
+    function sidebarChecks() {
+        const failures = []
+        const toggleRight = sidebarToggle.mapToItem(null, sidebarToggle.width, 0).x
+        const switcher = sidebar.destinationSwitch
+        if (switcher.mapToItem(null, 0, 0).x < toggleRight + FaifoTheme.px(4, FaifoTheme.zoom))
+            failures.push("the toggle overlaps the Agent Workspace | Connections switch")
+        const previous = app.screen
+        showScreen("workspace")
+        sidebarOpen = false
+        if (sidebar.visible || titleInset < toggleRight)
+            failures.push("hiding the sidebar left it in place")
+        if (workspace.headerStart < titleInset)
+            failures.push("the conversation header starts under the toggle")
+        sidebarOpen = true
+        showScreen(previous)
+        for (const failure of failures)
+            console.warn("QML sidebar check failed: " + failure + " (zoom " + FaifoTheme.zoom + ")")
+    }
+    function brandChecks() {
+        const brand = sidebar.brandLockup
+        if (brand.x < 0 || brand.x + brand.width > sidebar.width || brand.height < brand.implicitHeight)
+            console.warn("QML brand check failed: sidebar lockup clips")
+    }
+    readonly property alias teamLanguageCheckDone: teams.languageCheckDone
+    readonly property alias teamLanguageProblems: teams.languageProblems
+    function startTeamLanguageChecks() { showScreen("teams"); teams.startLanguageChecks() }
     function teamChecks() {
         const failures = teams.selfCheck()
         if (sidebar.dragged)
             failures.push("the dragged conversation is still held after the drop")
         const joined = teamOf("9410")
         if (!joined || joined.id !== "release")
-            failures.push("the pointer drag did not add 9410 to Release 1.4")
+            failures.push("the pointer drag did not add 9410 to the release team")
+        for (const problem of sidebar.layoutProblems())
+            failures.push("sidebar: " + problem)
         for (const failure of failures)
             console.warn("QML teams check failed: " + failure)
     }
     function teamOf(number) { return teamList.find(t => t.members.some(m => m.number === number)) || null }
     property bool compact: false
+    // The sidebar shows or hides from its toggle at the top left, after the window buttons,
+    // which stays in place either way (View > Hide Sidebar, ⌃⌘S).
+    property bool sidebarOpen: true
+    readonly property real titleBandHeight: Math.max(Mock.titleBand, FaifoTheme.px(44, FaifoTheme.zoom))
+    // In full screen macOS hides the window buttons, and the toggle takes their place.
+    readonly property real windowButtonsRight: visibility === Window.FullScreen ? 0 : Mock.windowButtonsRight
+    // Where what sits at the top left ends when the sidebar is hidden (the window buttons and
+    // the toggle): the conversation header and the band over other screens start after it.
+    readonly property real titleInset: sidebar.visible ? 0
+        : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width
+        : windowButtonsRight
+    // Below 1600 points the sidebars give up 15% to the content; from 1600 the conversation
+    // beside Editor and Git takes 20% more (WorkspaceScreen.preferredChat).
+    readonly property bool wide: width >= 1600
     property size wideSize: Qt.size(1440, 900)
 
     function setCompact(on) {
@@ -167,12 +227,12 @@ Basic.ApplicationWindow {
             screen = "workspace"
         }
         compact = on
-        width = on ? KetTheme.px(480, KetTheme.zoom) : wideSize.width
-        height = on ? Math.min(height, KetTheme.px(760, KetTheme.zoom)) : wideSize.height
+        width = on ? FaifoTheme.px(480, FaifoTheme.zoom) : wideSize.width
+        height = on ? Math.min(height, FaifoTheme.px(760, FaifoTheme.zoom)) : wideSize.height
     }
     property var archived: [
-        { number: "1022", title: "Spike the relay handshake", repository: "ketviet", when: "Oct 28" },
-        { number: "0871", title: "Old onboarding copy", repository: "ketplus-desktop", when: "Oct 12" }
+        { number: "1022", title: "Spike the relay handshake", repository: "cinder-trail-lab", when: "Oct 28" },
+        { number: "0871", title: "Old onboarding copy", repository: "cinder-trail", when: "Oct 12" }
     ]
 
     function setProviderIssue(provider, state) {
@@ -257,15 +317,131 @@ Basic.ApplicationWindow {
         }
     }
 
+    function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
+    // Schedules are a separate non-modal window; the primary navigation stays unchanged.
+    property alias scheduleStore: scheduleStore
+    readonly property var evidenceWindow: schedules.visible ? schedules : app
+    property bool scheduledTranscript: false
+    property string scheduledRunId: "web"
+    ScheduleStore {
+        id: scheduleStore
+        release: ({
+            team: Fixtures.teams[0], leader: Fixtures.releaseLead,
+            briefName: Fixtures.releaseBriefName, briefPrompt: Fixtures.releaseBriefPrompt
+        })
+    }
+    SchedulesWindow {
+        id: schedules; window: app; store: scheduleStore
+    }
+    function openSchedules(id, team) { schedules.showSchedule(id || "", team || "") }
+    function editExistingSchedule(entry) { schedules.edit(entry, entry.target, entry.conversation, false) }
+    function openScheduledConversation(number, scheduleId) {
+        scheduledRunId = scheduleId || "web"
+        const found = findConversation(number)
+        if (found) openConversation(found.repository, found.conversation)
+        else openConversation(Fixtures.repositories[0].name,
+            Object.assign({}, Fixtures.repositories[0].conversations[0], { number: number, title: Fixtures.releaseBriefName, transcript: "short" }))
+        scheduledTranscript = true
+        raise(); requestActivate()
+    }
+    function showScheduleFailure(id, message) {
+        if (schedules.visible) schedules.showFailure(id, message)
+        else { scheduleToast.scheduleId = id; scheduleToast.show(message) }
+    }
+    function scheduleFailure() { showScheduleFailure("ci", "Schedule “Check overnight builds” failed — Codex is not signed in.") }
+    function scheduleSkipped() { showScheduleFailure("retry", "Schedule “Retry the Linux build check” skipped — The conversation is busy.") }
+    function scheduleChecks() {
+        const found = findConversation(conversation.number)
+        const entries = scheduleStore.entries
+        showScreen("workspace/welcome")
+        if (!workspace.scheduleChecks()) console.warn("QML schedule check: new conversation did not create its first-message schedule")
+        scheduleStore.entries = entries
+        if (found) openConversation(found.repository, found.conversation)
+        teams.scheduleChecks()
+        return schedules.checks()
+    }
+    function evidenceChecks() {
+        let valid = true
+        if (Mock.initialScreen === "schedules") valid = schedules.evidenceChecks(Mock.initialState)
+        if (Mock.initialScreen === "workspace" && ["schedule-new", "schedule-repeat", "schedule-ready", "schedule-more", "schedule-at", "schedule-weekly", "schedule-existing"].includes(Mock.initialState)) valid = workspace.scheduleEvidenceChecks(Mock.initialState)
+        if (Mock.initialScreen === "teams") valid = teams.scheduleEvidenceChecks(Mock.initialState, Mock.initialPanel)
+        if (Mock.initialScreen === "atlas" && app.width >= 1440 && app.height >= 900 && FaifoTheme.zoom === 1)
+            valid = atlas.evidenceChecks()
+        if (!valid) console.warn("QML evidence check failed: " + Mock.initialScreen + "/" + Mock.initialState + "/" + Mock.initialPanel)
+        return valid
+    }
+    // Do not show native windows before --display has selected their monitor.
+    property bool presentationReady: false
+    function presentMock() { presentationReady = true; show(); schedules.present() }
+
     function openComposerPanel(name) {
         screen = "workspace"
         Qt.callLater(() => workspace.openComposerPanel(name))
     }
 
+    // A worktree file opens in the current conversation's Editor view; its folder comes from
+    // the explorer when not given.
+    function openFile(name, path) {
+        const row = Fixtures.explorer.find(r => !r.folder && r.name === name)
+        setCompact(false)
+        screen = "workspace"
+        workspace.openFile(name, path !== undefined ? path : row ? row.path : undefined)
+    }
+    // The current conversation in the Editor or Git view.
+    function openView(mode) {
+        setCompact(false)
+        screen = "workspace"
+        workspace.setViewMode(mode)
+    }
+    function openSourceControl() { openView("git") }
+
     function showScreen(id) {
+        schedules.hide()
+        scheduledTranscript = false
+        jobState = ""
+        if (String(id).startsWith("schedules")) {
+            screen = "workspace"
+            schedules.showState(String(id).split("/")[1] || "")
+            return
+        }
+        if (["workspace/schedule-new", "workspace/schedule-repeat", "workspace/schedule-ready", "workspace/schedule-more", "workspace/schedule-at", "workspace/schedule-weekly"].includes(id)) {
+            showScreen("workspace/welcome")
+            Qt.callLater(() => workspace.openComposerPanel(id.split("/")[1]))
+            return
+        }
+        if (id === "workspace/schedule-existing") {
+            const found = findConversation("8116")
+            openConversation(found.repository, found.conversation)
+            Qt.callLater(() => workspace.openComposerPanel("schedule-existing"))
+            return
+        }
+        if (id === "workspace/scheduled" || id === "workspace/schedule-failure") {
+            openScheduledConversation("4821")
+            if (id === "workspace/schedule-failure") Qt.callLater(scheduleFailure)
+            return
+        }
         const parts = String(id).split("/")
         const name = parts[0]
         const state = parts[1] || ""
+        // A preview state starts from the Chat view; workspace/editor and workspace/git open
+        // that view of a conversation.
+        if (name === "workspace" && state)
+            workspace.viewModes = ({})
+        if (name === "workspace" && (state === "editor" || state === "git")) {
+            setCompact(false)
+            const repo = Fixtures.repositories[0]
+            openConversation(repo.name, repo.conversations.find(c => c.number === "4821"))
+            workspace.setViewMode(state)
+            return
+        }
+        jobState = name === "workspace" && Fixtures.jobStates[state] ? state : ""
+        if (jobState) {
+            setCompact(false)
+            workspace.detailsOpen = false
+            const found = findConversation(Fixtures.jobOwner)
+            openConversation(found.repository, Object.assign({}, found.conversation, { transcript: state }))
+            return
+        }
         if (name === "workspace" && ["content-tabs", "content-terminal", "content-file"].includes(state)) {
             setCompact(false)
             const repo = Fixtures.repositories[0]
@@ -327,7 +503,9 @@ Basic.ApplicationWindow {
         if (name === "settings")
             settingsTab = state || "appearance"
         if (name === "connections") {
-            remoteActivity = state !== "no-activity"
+            remoteActivity = !["no-activity", "machines"].includes(state)
+            connections.machinesOnly = state === "machines"
+            connections.devicesOnly = state === "devices"
             signedIn = !["signed-out", "expired", "sign-in"].includes(state)
             signInExpired = state === "expired"
             if (state === "sign-in")
@@ -335,9 +513,11 @@ Basic.ApplicationWindow {
         }
         if (name === "teams")
             teams.showState(state)
+        if (name === "atlas")
+            atlas.selectFlow(state === "sync" ? 1 : 0)
         if (name === "editor") {
             editorTerminal = state === "terminal"
-            editorFile = state.startsWith("markdown") ? "licensing.md"
+            editorFile = state.startsWith("markdown") ? "release-checklist.md"
                        : state === "samples" ? "design-system.md" : ""
             editorSource = state === "markdown-source"
         }
@@ -382,16 +562,30 @@ Basic.ApplicationWindow {
         Qt.callLater(() => workspace.openComposerPanel("model"))
     }
 
+    // No title bar on macOS: the sidebar's top band holds the window buttons (Mock.titleBand).
+    flags: Mock.windowFlags
+    // ApplicationWindow pads its content by the safe area, which is the title bar here; the
+    // content runs under the window buttons instead. Without the band (offscreen, other
+    // platforms) the padding is left alone: its default also keeps the content below a menu
+    // bar drawn in the window, which a binding cannot restore.
+    Component.onCompleted: {
+        if (Mock.titleBand > 0) {
+            topPadding = 0
+            leftPadding = 0
+            rightPadding = 0
+            bottomPadding = 0
+        }
+    }
     width: 1440
     height: 900
     minimumWidth: compact ? 360 : 1024
     minimumHeight: 640
-    visible: true
-    title: "KétPlus Pro · Mock"
-    color: KetTheme.t.pageBg
-    font.family: KetTheme.fontFamily
+    visible: false
+    title: "FaifoCode Pro · Mock"
+    color: FaifoTheme.t.pageBg
+    font.family: FaifoTheme.fontFamily
 
-    Component.onCompleted: {
+    function initializeMock() {
         showScreen(Mock.initialScreen + (Mock.initialState ? "/" + Mock.initialState : ""))
         if (Mock.initialPanel === "images")
             Qt.callLater(() => openImages(Fixtures.captures, 1))
@@ -404,6 +598,12 @@ Basic.ApplicationWindow {
             if (Mock.initialPanel === "device-focus")
                 Qt.callLater(() => Qt.callLater(() => connections.focusActivityRow(3)))
         }
+        else if (Mock.initialPanel === "view-menu")
+            Qt.callLater(() => viewMenu.open())
+        else if (Mock.initialPanel === "schedule-editor")
+            Qt.callLater(() => schedules.showState("edit"))
+        else if (Mock.initialPanel === "sidebar-hidden")
+            sidebarOpen = false
         else if (Mock.initialPanel === "rename")
             Qt.callLater(() => renameDialog.open())
         else if (Mock.initialPanel === "delete")
@@ -411,12 +611,14 @@ Basic.ApplicationWindow {
         else if (Mock.initialPanel === "toast")
             // The app-wide toast, for the side by side with the app.
             Qt.callLater(() => notify("Saved the plan"))
-        else if (["repo-menu", "team-menu", "row-menu", "drag-member"].includes(Mock.initialPanel))
+        else if (["repo-menu", "team-menu", "row-menu", "drag-member", "repo-folded"].includes(Mock.initialPanel))
             Qt.callLater(() => sidebar.openMenu(Mock.initialPanel))
         else if (screen === "teams" && Mock.initialPanel)
             Qt.callLater(() => teams.openDialog(Mock.initialPanel))
-        else if (["pair", "linux", "signin"].includes(Mock.initialPanel) && screen === "connections")
+        else if (["pair", "linux", "linux-hostkey", "linux-relay", "linux-details", "signin"].includes(Mock.initialPanel) && screen === "connections")
             Qt.callLater(() => connections.openDialog(Mock.initialPanel))
+        else if (Mock.initialPanel === "job" && jobState)
+            Qt.callLater(showJob)
         else if (Mock.initialPanel && screen === "workspace")
             Qt.callLater(() => workspace.openComposerPanel(Mock.initialPanel))
     }
@@ -430,9 +632,43 @@ Basic.ApplicationWindow {
         onActivated: app.setCompact(!app.compact)
     }
     Shortcut {
+        // ⌃⌘S on macOS, as the system's sidebar apps.
+        sequences: ["Ctrl+Meta+S"]
+        enabled: sidebarToggle.visible
+        onActivated: app.sidebarOpen = !app.sidebarOpen
+    }
+    Shortcut {
         sequence: "Ctrl+,"
         onActivated: app.showScreen("settings")
     }
+
+    menuBar: Basic.MenuBar {
+        FaifoMenu { title: "File"; FaifoMenuItem { text: "New Conversation"; onTriggered: app.showScreen("workspace/welcome") } }
+        FaifoMenu { title: "Edit"; FaifoMenuItem { text: "Settings…"; onTriggered: app.showScreen("settings") } }
+        FaifoMenu { title: "Go"; FaifoMenuItem { text: "Quick Open…"; onTriggered: spotlight.open() } }
+        FaifoMenu { title: "Git"; FaifoMenuItem { text: "Source Control"; onTriggered: app.openSourceControl() } }
+        FaifoMenu {
+            id: viewMenu
+            title: "View"
+            FaifoMenuItem {
+                text: app.sidebarOpen ? "Hide Sidebar" : "Show Sidebar"
+                shortcut: "⌃⌘S"
+                iconName: "panel-left"
+                enabled: sidebarToggle.visible
+                onTriggered: app.sidebarOpen = !app.sidebarOpen
+            }
+            FaifoMenuSeparator {}
+            FaifoMenuItem { text: "Agent Workspace"; onTriggered: app.showScreen("workspace") }
+            // The conversation's views; Files & Editor and Source Control are gone from the sidebar.
+            FaifoMenuItem { text: "Git View"; onTriggered: app.openView("git") }
+            FaifoMenuItem { text: "Editor View"; onTriggered: app.openView("editor") }
+            FaifoMenuItem { text: "Chat View"; onTriggered: app.openView("chat") }
+            FaifoMenuItem { text: "Connections"; onTriggered: app.showScreen("connections") }
+            FaifoMenuSeparator {}
+            FaifoMenuItem { text: "Schedules…"; shortcut: "⇧⌘J"; iconName: "clock"; onTriggered: app.openSchedules() }
+        }
+    }
+    Shortcut { sequences: ["Ctrl+Shift+J", "Meta+Shift+J"]; onActivated: app.openSchedules() }
 
     RowLayout {
         anchors.fill: parent
@@ -441,8 +677,11 @@ Basic.ApplicationWindow {
         Sidebar {
             id: sidebar
             Layout.fillHeight: true
-            Layout.preferredWidth: KetTheme.px(240, KetTheme.zoom) // 283 less 15%
-            visible: app.screen !== "mobile-picker" && !app.compact
+            // 283 less 15%; below the 1600 breakpoint, 15% less again (204). Never so narrow
+            // that its switch runs under the toggle.
+            Layout.preferredWidth: Math.max(FaifoTheme.px(app.wide ? 240 : 204, FaifoTheme.zoom),
+                                            sidebar.bandWidthAfter(sidebarToggle.x + sidebarToggle.width))
+            visible: app.sidebarOpen && app.screen !== "mobile-picker" && !app.compact
             window: app
         }
 
@@ -450,27 +689,67 @@ Basic.ApplicationWindow {
             Layout.fillHeight: true
             Layout.preferredWidth: 1
             visible: sidebar.visible
-            color: KetTheme.t.sidebarBorder
+            color: FaifoTheme.t.sidebarBorder
         }
 
-        StackLayout {
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: ["workspace", "editor", "changes", "connections", "settings",
-                           "atlas", "mobile-picker", "teams"].indexOf(app.screen)
+            spacing: 0
 
-            WorkspaceScreen { id: workspace; window: app }
-            EditorScreen { window: app }
-            SourceControlScreen { window: app }
-            ConnectionsScreen { id: connections; window: app }
-            SettingsScreen { window: app }
-            AtlasBuilderScreen { window: app }
-            MobilePickerScreen { window: app }
-            TeamsScreen { id: teams; window: app }
+            // With the sidebar hidden, a band over the screens other than the conversation (whose
+            // header is the title bar) keeps their tops clear of the window buttons and toggle.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: app.titleBandHeight
+                visible: !sidebar.visible && sidebarToggle.visible && app.screen !== "workspace"
+                color: FaifoTheme.t.pageBg
+
+                TitleBarArea { anchors.fill: parent }
+
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: FaifoTheme.t.panelBorder
+                }
+            }
+
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: ["workspace", "editor", "changes", "connections", "settings",
+                               "atlas", "mobile-picker", "teams", "brand"].indexOf(app.screen)
+
+                WorkspaceScreen { id: workspace; window: app; toastCoordinateSpace: toast.parent }
+                EditorScreen { window: app }
+                SourceControlScreen { window: app }
+                ConnectionsScreen { id: connections; window: app }
+                SettingsScreen { window: app }
+                AtlasBuilderScreen { id: atlas; window: app }
+                MobilePickerScreen { window: app }
+                TeamsScreen { id: teams; window: app }
+                BrandScreen { }
+            }
         }
     }
 
-    KetCommandPalette {
+    // The sidebar toggle, after the window buttons in the top band (Mock.titleBand), or at the
+    // top left without them (and in full screen, which hides them). It stays put when the sidebar hides, as the system's sidebar
+    // apps keep theirs.
+    FaifoIconButton {
+        id: sidebarToggle
+        objectName: "sidebarToggle"
+        x: app.windowButtonsRight > 0 ? app.windowButtonsRight + FaifoTheme.px(10, FaifoTheme.zoom)
+                                       : FaifoTheme.px(8, FaifoTheme.zoom)
+        y: Math.round((app.titleBandHeight - height) / 2)
+        visible: app.screen !== "mobile-picker" && !app.compact
+        iconName: "panel-left"
+        text: app.sidebarOpen ? "Hide sidebar" : "Show sidebar"
+        onClicked: app.sidebarOpen = !app.sidebarOpen
+    }
+
+    FaifoCommandPalette {
         id: spotlight
         groups: {
             const query = spotlight.query.toLowerCase()
@@ -484,6 +763,10 @@ Basic.ApplicationWindow {
         }
         placeholderText: "Search files, conversations, Atlases and commands"
         onActivated: item => {
+            if (item.id.startsWith("file:")) {
+                app.openFile(item.title)
+                return
+            }
             app.showScreen(item.screen)
             if (item.id.startsWith("chat:")) {
                 const number = item.id.slice(5)
@@ -502,7 +785,7 @@ Basic.ApplicationWindow {
 
     // A provider's setup guide (Model & context → Show setup steps). It closes once the
     // provider is fixed.
-    KetDialog {
+    FaifoDialog {
         id: setupDialog
         property string provider
         property string setupId
@@ -517,41 +800,41 @@ Basic.ApplicationWindow {
             inDialog: true
         }
         actions: [
-            KetButton { text: "Close"; variant: KetTheme.ButtonVariant.Ghost; onClicked: setupDialog.reject() }
+            FaifoButton { text: "Close"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: setupDialog.reject() }
         ]
     }
 
     // Worktrees are made where a conversation needs one: Repository & worktree → Create
     // worktree, or the New conversation card. There is no Worktrees screen.
-    KetDialog {
+    FaifoDialog {
         id: createWorktreeDialog
         title: "Create worktree"
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width
             label: "Branch name"
-            help: "A new folder next to the repository: ketplus-desktop-<name>."
-            KetTextField { id: createWorktreeName; width: parent.width; placeholderText: "feature/settings-search" }
+            help: "A new folder next to the repository: cinder-trail-<name>."
+            FaifoTextField { id: createWorktreeName; width: parent.width; placeholderText: "feature/settings-search" }
         }
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width
             label: "Start from"
-            KetSelect { width: parent.width; model: ["develop", "integration", "main"] }
+            FaifoSelect { width: parent.width; model: ["develop", "integration", "main"] }
         }
         // The picker belongs to a conversation, so the new worktree is that conversation's.
         Text {
             width: parent.width
             wrapMode: Text.Wrap
             text: "This conversation moves to the new worktree from its next turn."
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(KetTheme.t.textMd, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(FaifoTheme.t.textMd, FaifoTheme.zoom)
             lineHeight: 1.4
         }
         actions: [
-            KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: createWorktreeDialog.reject() },
-            KetButton {
+            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: createWorktreeDialog.reject() },
+            FaifoButton {
                 text: "Create"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     createWorktreeDialog.accept()
                     app.notify("Next turn: " + (createWorktreeName.text || "feature/settings-search"))
@@ -560,23 +843,23 @@ Basic.ApplicationWindow {
         ]
     }
 
-    KetDialog {
+    FaifoDialog {
         id: renameDialog
         title: "Rename conversation"
-        KetFieldRow {
+        FaifoFieldRow {
             width: parent.width
             label: "Name"
-            KetTextField {
+            FaifoTextField {
                 id: renameField
                 width: parent.width
                 text: app.conversation.title
             }
         }
         actions: [
-            KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: renameDialog.reject() },
-            KetButton {
+            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: renameDialog.reject() },
+            FaifoButton {
                 text: "Rename"
-                variant: KetTheme.ButtonVariant.Primary
+                variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     renameDialog.accept()
                     app.notify("Renamed to “" + renameField.text + "”")
@@ -585,7 +868,7 @@ Basic.ApplicationWindow {
         ]
     }
 
-    KetDialog {
+    FaifoDialog {
         id: deleteDialog
         title: "Delete conversation?"
         Text {
@@ -593,17 +876,17 @@ Basic.ApplicationWindow {
             wrapMode: Text.Wrap
             text: "@agent/" + app.conversation.number + " and its transcript are removed from this "
                   + "Mac. Its worktree and files stay. Archive keeps a conversation you may need again."
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(KetTheme.t.textMd, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(FaifoTheme.t.textMd, FaifoTheme.zoom)
             lineHeight: 1.4
         }
         actions: [
-            KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: deleteDialog.reject() },
-            KetButton { text: "Archive instead"; onClicked: { deleteDialog.reject(); app.notify("Conversation archived") } },
-            KetButton {
+            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: deleteDialog.reject() },
+            FaifoButton { text: "Archive instead"; onClicked: { deleteDialog.reject(); app.notify("Conversation archived") } },
+            FaifoButton {
                 text: "Delete"
-                variant: KetTheme.ButtonVariant.Danger
+                variant: FaifoTheme.ButtonVariant.Danger
                 onClicked: { deleteDialog.accept(); app.notify("Conversation deleted") }
             }
         ]
@@ -615,25 +898,33 @@ Basic.ApplicationWindow {
     property alias spotlight: spotlight
     property alias picker: picker
 
-    KetLightbox {
+    FaifoLightbox {
         id: imageViewer
-        tools: KetTheme.LightboxTool.ZoomOut | KetTheme.LightboxTool.ZoomLevel
-               | KetTheme.LightboxTool.ZoomIn | KetTheme.LightboxTool.Rotate
-               | KetTheme.LightboxTool.Copy | KetTheme.LightboxTool.Download
-               | KetTheme.LightboxTool.Print | KetTheme.LightboxTool.Fullscreen
+        tools: FaifoTheme.LightboxTool.ZoomOut | FaifoTheme.LightboxTool.ZoomLevel
+               | FaifoTheme.LightboxTool.ZoomIn | FaifoTheme.LightboxTool.Rotate
+               | FaifoTheme.LightboxTool.Copy | FaifoTheme.LightboxTool.Download
+               | FaifoTheme.LightboxTool.Print | FaifoTheme.LightboxTool.Fullscreen
         onToolTriggered: tool => {
-            if (tool === KetTheme.LightboxTool.Copy)
+            if (tool === FaifoTheme.LightboxTool.Copy)
                 app.notify("Copied the image")
-            else if (tool === KetTheme.LightboxTool.Download)
+            else if (tool === FaifoTheme.LightboxTool.Download)
                 app.notify("Saved " + (item ? item.caption.split(" · ").pop() : "the image")
                            + " to Downloads")
-            else if (tool === KetTheme.LightboxTool.Print && item)
+            else if (tool === FaifoTheme.LightboxTool.Print && item)
                 Mock.printImage(item.source, rotationAngle, item.caption)
-            else if (tool === KetTheme.LightboxTool.Fullscreen)
+            else if (tool === FaifoTheme.LightboxTool.Fullscreen)
                 app.visibility = app.visibility === Window.FullScreen ? Window.Windowed
                                                                       : Window.FullScreen
         }
     }
 
-    KetToast { id: toast }
+    ScheduleFailureToast {
+        id: scheduleToast
+        bottomAvoidance: app.screen === "workspace" ? workspace.toastBottomAvoidance : 0
+        onOpenRequested: id => app.openSchedules(id)
+    }
+    FaifoToast {
+        id: toast
+        bottomAvoidance: app.screen === "workspace" ? workspace.toastBottomAvoidance : 0
+    }
 }

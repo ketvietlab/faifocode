@@ -19,7 +19,7 @@ const olderSdk = `export function query() { throw new Error('unused'); }`;
 
 async function fixture(t, stubSdk) {
   const dir = await mkdtemp(path.join(tmpdir(), 'kp-claude-fork-'));
-  for (const name of ['session-usage.mjs', 'authentication.mjs', 'index.mjs', 'transcript.mjs', 'input.mjs', 'tasks.mjs', 'resume.mjs', 'session-delete.mjs'])
+  for (const name of ['session-usage.mjs', 'authentication.mjs', 'index.mjs', 'transcript.mjs', 'input.mjs', 'tasks.mjs', 'resume.mjs', 'session-delete.mjs', 'review-guard.mjs', 'background-policy.mjs', 'process-barrier.mjs', 'compaction.mjs'])
     await copyFile(fileURLToPath(new URL(`../../../apps/daemon/providers/claude-sidecar/${name}`, import.meta.url)), path.join(dir, name));
   const sdk = path.join(dir, 'node_modules/@anthropic-ai/claude-agent-sdk');
   await mkdir(sdk, { recursive: true });

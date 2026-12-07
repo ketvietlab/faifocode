@@ -11,6 +11,8 @@
 
 namespace ketplus {
 
+class TeamCommands;
+
 // ADR 0114: the desktop's copy of the daemon's teams. The daemon owns every team; this cache
 // reads them once (team.list), then follows team.changed and team.removed so a team created on
 // another client appears without a reload. Every change goes back through the daemon.
@@ -29,6 +31,24 @@ class TeamDirectory final : public QObject {
     // Only a daemon that advertises teams/1 has teams. Turning it off forgets them.
     void setAvailable(bool available);
     [[nodiscard]] bool isAvailable() const noexcept { return available_; }
+    // T-23: a daemon that advertises teams.cleanup/1 removes worktrees in the background
+    // (team.worktree.cleanup); without it the page removes them one request at a time.
+    void setCleanupAvailable(bool available) { cleanupAvailable_ = available; }
+    [[nodiscard]] bool cleanupAvailable() const noexcept { return cleanupAvailable_; }
+    // The cleanup run of a team whose summary the user closed; a later run shows its own.
+    [[nodiscard]] qint64 dismissedCleanup(const QString& teamId) const {
+        return dismissedCleanups_.value(teamId, 0);
+    }
+    void dismissCleanup(const QString& teamId, qint64 run) {
+        dismissedCleanups_.insert(teamId, run);
+    }
+    // ADR 0115: the daemon went away. The teams last read stay, marked stale, so the sidebar
+    // keeps each team's members together until the daemon is back and the list is read again.
+    // Requests fail meanwhile.
+    void setDisconnected();
+    [[nodiscard]] bool isStale() const noexcept { return stale_; }
+    // Whether the sidebar groups conversations by team: teams that are current or stale.
+    [[nodiscard]] bool hasTeams() const noexcept { return available_ || stale_; }
 
     void refresh();
     static constexpr int firstRetryMs = 1000;
@@ -37,9 +57,16 @@ class TeamDirectory final : public QObject {
     void applyEvent(const QString& type, const QJsonObject& payload);
     // Sends a team request; a "team" in the answer updates the cache at once.
     void request(const QString& type, const QJsonObject& payload, Reply reply = {});
+    // The commands the user's controls send: each shows at once that it was taken and is
+    // sent once (TeamCommands.h). Shared by the team page, its dialogs and the window.
+    [[nodiscard]] TeamCommands* commands();
 
     [[nodiscard]] QList<QJsonObject> teams() const;
     [[nodiscard]] QList<QJsonObject> teams(const QString& repository) const;
+    [[nodiscard]] QList<QJsonObject> sidebarTeams(const QString& repository) const;
+    // Every team under its normalized sidebar repository, in teams() order. One pass resolves
+    // each team's path once; the sidebar builds every repository group from it.
+    [[nodiscard]] QHash<QString, QList<QJsonObject>> sidebarTeamsByRepository() const;
     [[nodiscard]] std::optional<QJsonObject> team(const QString& teamId) const;
     // The team a conversation (its daemon session id) belongs to.
     [[nodiscard]] std::optional<QJsonObject> teamOf(const QString& sessionId) const;
@@ -50,12 +77,19 @@ class TeamDirectory final : public QObject {
 
   signals:
     void changed();
+    // T-23: the daemon says a team's cleanup of worktrees moved on; its storage is read again.
+    void storageChanged(const QString& teamId);
 
   private:
-    void store(const QJsonObject& team);
+    void removeTeam(const QString& id);
+    void store(const QJsonObject& received);
 
     Transport transport_;
+    TeamCommands* commands_{nullptr};
     bool available_{false};
+    bool stale_{false};
+    bool cleanupAvailable_{false};
+    QHash<QString, qint64> dismissedCleanups_;
     // A list that failed is asked for again, later each time: the daemon may still be
     // starting, and without the list the sidebar would show a team's members as loose
     // conversations until something else changed.

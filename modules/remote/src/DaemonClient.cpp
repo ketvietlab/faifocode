@@ -1,6 +1,7 @@
 #include "DaemonClient.h"
 #include "DaemonCredentialFile.h"
 #include "DaemonPaths.h"
+#include "OwnerOnlyAccess.h"
 
 #include "KetPlusProductVersion.h"
 
@@ -28,6 +29,7 @@ namespace {
 constexpr int protocolVersion = 0;
 constexpr int supportedProtocolMinor = 1;
 constexpr qsizetype maximumFrameBytes = 1024 * 1024;
+constexpr int transcriptRequestTimeoutMs = 10'000;
 
 // Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
 // merged into one request; writes are never merged.
@@ -59,9 +61,12 @@ bool replaysAfterDisconnect(const QString& type) {
                                           QStringLiteral("session.configuration.read"),
                                           QStringLiteral("session.worktrees"),
                                           QStringLiteral("session.resource.resolve"),
+                                          QStringLiteral("session.resource.read"),
                                           QStringLiteral("session.output.read"),
                                           QStringLiteral("session.media.read"),
                                           QStringLiteral("session.task.output"),
+                                          QStringLiteral("workspace.list"),
+                                          QStringLiteral("workspace.repository.preview"),
                                           QStringLiteral("provider.models"),
                                           QStringLiteral("provider.rate_limits"),
                                           QStringLiteral("provider.runtime_status"),
@@ -79,16 +84,84 @@ DaemonClient::DaemonClient(QObject* parent)
       statePath_(defaultStatePath()),
       clientId_(
           QStringLiteral("desktop-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
-    // Keep transport backpressure active even while application dispatch is paused.
-    socket_.setReadBufferSize(maximumFrameBytes + 4);
+    initialiseTimers();
+    QTimer::singleShot(0, this, &DaemonClient::connectToDaemon);
+}
+
+QLocalSocket* DaemonClient::newSocket() {
+    auto* socket = new QLocalSocket(this);
+    connect(socket, &QLocalSocket::connected, this, [this, socket] {
+        if (socket == socket_.data())
+            authenticate();
+    });
+    connect(socket, &QLocalSocket::errorOccurred, this,
+            [this, socket](QLocalSocket::LocalSocketError error) {
+                if (socket != socket_.data())
+                    return;
+                if (error == QLocalSocket::ServerNotFoundError ||
+                    error == QLocalSocket::ConnectionRefusedError) {
+                    launchDaemon();
+                }
+                scheduleReconnect();
+            });
+    attachSocket(socket);
+    return socket;
+}
+
+DaemonClient::DaemonClient(CredentialSource credential, QObject* parent)
+    : QObject(parent), credential_(std::move(credential)), adopted_(true),
+      clientId_(
+          QStringLiteral("desktop-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
+    initialiseTimers();
+}
+
+void DaemonClient::initialiseTimers() {
     reconnectTimer_.setSingleShot(true);
     connect(&reconnectTimer_, &QTimer::timeout, this, &DaemonClient::connectToDaemon);
     stableTimer_.setSingleShot(true);
     stableTimer_.setInterval(stableConnectionMs);
     connect(&stableTimer_, &QTimer::timeout, this, [this] { reconnectAttempt_ = 0; });
-    connect(&socket_, &QLocalSocket::connected, this, &DaemonClient::authenticate);
-    connect(&socket_, &QLocalSocket::readyRead, this, &DaemonClient::readFrames);
-    connect(&socket_, &QLocalSocket::disconnected, this, [this] {
+}
+
+void DaemonClient::adoptConnection(QLocalSocket* socket) {
+    if (!adopted_ || socket == socket_.data())
+        return;
+    if (socket_) {
+        // The route replaced its connection: end the old one as a disconnect would.
+        QObject::disconnect(socket_, nullptr, this, nullptr);
+        socket_.clear();
+        handleDisconnected();
+    }
+    if (!socket || socket->state() != QLocalSocket::ConnectedState)
+        return;
+    attachSocket(socket);
+    if (!identityRejected_)
+        authenticate();
+}
+
+void DaemonClient::attachSocket(QLocalSocket* socket) {
+    socket_ = socket;
+    // Keep transport backpressure active even while application dispatch is paused.
+    socket->setReadBufferSize(maximumFrameBytes + 4);
+    connect(socket, &QLocalSocket::readyRead, this, &DaemonClient::readFrames);
+    connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
+        if (socket != socket_.data())
+            return;
+        if (adopted_) {
+            QObject::disconnect(socket, nullptr, this, nullptr);
+            socket_.clear();
+        }
+        handleDisconnected();
+    });
+}
+
+void DaemonClient::abortConnection() {
+    if (socket_)
+        socket_->abort();
+}
+
+void DaemonClient::handleDisconnected() {
+    {
         const bool wasReady = ready_;
         stableTimer_.stop();
         launched_ = false;
@@ -142,25 +215,21 @@ DaemonClient::DaemonClient(QObject* parent)
             enqueue(std::move(call));
         }
         if (wasReady) {
-            emit disconnected(QStringLiteral("KetPlus Daemon disconnected."));
+            emit disconnected(QStringLiteral("FaifoCode Daemon disconnected."));
         }
         scheduleReconnect();
-    });
-    connect(&socket_, &QLocalSocket::errorOccurred, this,
-            [this](QLocalSocket::LocalSocketError error) {
-                if (error == QLocalSocket::ServerNotFoundError ||
-                    error == QLocalSocket::ConnectionRefusedError) {
-                    launchDaemon();
-                }
-                scheduleReconnect();
-            });
-    QTimer::singleShot(0, this, &DaemonClient::connectToDaemon);
+    }
 }
 
 DaemonClient::~DaemonClient() {
     reconnectTimer_.stop();
     stableTimer_.stop();
-    socket_.disconnectFromServer();
+    if (socket_) {
+        QObject::disconnect(socket_, nullptr, this, nullptr);
+        // An adopted connection belongs to its route, which closes it.
+        if (!adopted_)
+            socket_->disconnectFromServer();
+    }
     pending_.clear();
     queued_.clear();
 }
@@ -169,9 +238,35 @@ bool DaemonClient::isAvailable() const noexcept { return !daemonExecutable().isE
 
 bool DaemonClient::isReady() const noexcept { return ready_; }
 
+void DaemonClient::setTrustedHostKeyFingerprint(const QString& fingerprint) {
+    trustedHostKeyFingerprint_ = fingerprint;
+    if (!std::exchange(identityRejected_, false))
+        return;
+    // An explicit re-trust: connect again, as a first attempt.
+    reconnectAttempt_ = 0;
+    connectToDaemon();
+}
+
+QString DaemonClient::identityRejectedReason() {
+    return QStringLiteral("This machine's identity changed. Check it in Connections before "
+                          "trusting it again.");
+}
+
 void DaemonClient::call(const QString& type, const QJsonObject& payload, const QString& sessionId,
                         const qint64 generation, ResponseCallback callback) {
-    QueuedCall call{{}, type, payload, sessionId, generation, std::move(callback), ++nextSequence_};
+    if (identityRejected_) {
+        if (callback)
+            callback({}, identityRejectedReason());
+        return;
+    }
+    const auto sequence = ++nextSequence_;
+    QueuedCall call{{}, type, payload, sessionId, generation, std::move(callback), sequence};
+    if (type == QStringLiteral("session.transcript_window") ||
+        type == QStringLiteral("session.transcript_large_event")) {
+        // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
+        QTimer::singleShot(transcriptRequestTimeoutMs, this,
+                           [this, sequence] { expireTranscriptCall(sequence); });
+    }
     enqueue(std::move(call));
     if (!ready_) {
         // A reconnect already scheduled keeps its backoff; connecting now restarts the loop.
@@ -181,6 +276,25 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
         return;
     }
     sendQueued();
+}
+
+void DaemonClient::expireTranscriptCall(const quint64 sequence) {
+    const auto matches = [sequence](const QueuedCall& call) { return call.sequence == sequence; };
+    ResponseCallback callback;
+    const auto inFlight = std::find_if(pending_.begin(), pending_.end(), matches);
+    if (inFlight != pending_.end()) {
+        callback = std::move(inFlight->callback);
+        pending_.erase(inFlight);
+        sendQueued();
+    } else {
+        const auto waiting = std::find_if(queued_.begin(), queued_.end(), matches);
+        if (waiting == queued_.end())
+            return;
+        callback = std::move(waiting->callback);
+        queued_.erase(waiting);
+    }
+    if (callback)
+        callback({}, QStringLiteral("History loading timed out. Please retry."));
 }
 
 void DaemonClient::enqueue(QueuedCall call) {
@@ -216,16 +330,28 @@ QString DaemonClient::defaultStatePath() { return DaemonPaths::state(); }
 QString DaemonClient::defaultTokenPath() { return DaemonPaths::token(); }
 
 void DaemonClient::connectToDaemon() {
-    if (ready_ || socket_.state() == QLocalSocket::ConnectedState ||
-        socket_.state() == QLocalSocket::ConnectingState) {
+    // An adopted connection is opened, and reopened, by its route (adoptConnection()).
+    if (adopted_ || identityRejected_ || ready_ ||
+        (socket_ && (socket_->state() == QLocalSocket::ConnectedState ||
+                     socket_->state() == QLocalSocket::ConnectingState))) {
         return;
     }
-    socket_.abort();
-    socket_.connectToServer(socketPath_);
+    // Every attempt uses a new socket. Reusing a named-pipe socket after abort() was seen on
+    // Windows to connect without ever delivering a reply (AgentMessagingTest); a new object has
+    // no such history. The old one is cut off from this client first, so none of its signals
+    // reach it, and is deleted when control returns to the event loop.
+    if (socket_) {
+        QLocalSocket* previous = socket_.data();
+        QObject::disconnect(previous, nullptr, this, nullptr);
+        socket_.clear();
+        previous->abort();
+        previous->deleteLater();
+    }
+    newSocket()->connectToServer(socketPath_);
 }
 
 void DaemonClient::scheduleReconnect() {
-    if (reconnectTimer_.isActive() || ready_) {
+    if (adopted_ || identityRejected_ || reconnectTimer_.isActive() || ready_) {
         return;
     }
     const int exponent = qMin(reconnectAttempt_++, 6);
@@ -254,7 +380,7 @@ QString DaemonClient::daemonLogPath() {
 }
 
 void DaemonClient::launchDaemon() {
-    if (launched_ || qEnvironmentVariableIsSet("KETPLUS_DISABLE_DAEMON_AUTOSTART")) {
+    if (adopted_ || launched_ || qEnvironmentVariableIsSet("KETPLUS_DISABLE_DAEMON_AUTOSTART")) {
         return;
     }
     const QString executable = daemonExecutable();
@@ -274,9 +400,16 @@ void DaemonClient::launchDaemon() {
 }
 
 void DaemonClient::authenticate() {
-    const QByteArray token = readLocalDaemonCredential(tokenPath_);
+    // Before any credential leaves this process (Windows pipe names are machine-wide).
+    if (!serverRunsAsCurrentUser(socket_)) {
+        abortConnection();
+        scheduleReconnect();
+        return;
+    }
+    const QByteArray token = adopted_ ? (credential_ ? credential_() : QByteArray{})
+                                      : readLocalDaemonCredential(tokenPath_);
     if (token.isEmpty()) {
-        socket_.abort();
+        abortConnection();
         scheduleReconnect();
         return;
     }
@@ -291,7 +424,7 @@ void DaemonClient::authenticate() {
         -1,
         [this](const QJsonObject& result, const QString& error) {
             if (!error.isEmpty() || !result.value(QStringLiteral("ok")).toBool()) {
-                socket_.abort();
+                abortConnection();
                 scheduleReconnect();
                 return;
             }
@@ -305,12 +438,28 @@ void DaemonClient::authenticate() {
             features_.clear();
             for (const QJsonValue& value : result.value(QStringLiteral("features")).toArray())
                 features_.append(value.toString());
+            hostKeyFingerprint_ = result.value(QStringLiteral("host_key_fingerprint")).toString();
+            if (trustedHostKeyFingerprint_.isEmpty() && hostIdentityRequired_)
+                trustedHostKeyFingerprint_ = hostKeyFingerprint_;
+            if ((hostIdentityRequired_ && hostKeyFingerprint_.isEmpty()) ||
+                (!trustedHostKeyFingerprint_.isEmpty() &&
+                 hostKeyFingerprint_ != trustedHostKeyFingerprint_)) {
+                // Fail closed before anything queued reaches a machine we did not trust.
+                identityRejected_ = true;
+                reconnectTimer_.stop();
+                failPending(identityRejectedReason());
+                emit hostIdentityRejected(hostKeyFingerprint_);
+                abortConnection();
+                return;
+            }
             const QString daemonVersion = result.value(QStringLiteral("daemon_version")).toString();
             const QVersionNumber running = QVersionNumber::fromString(daemonVersion);
             const QVersionNumber bundled =
                 QVersionNumber::fromString(QStringLiteral(KETPLUS_PRODUCT_VERSION));
-            if (KETPLUS_AUTO_UPGRADE_DAEMON && !replacementAttempted_ && !running.isNull() &&
-                !bundled.isNull() && QVersionNumber::compare(running, bundled) < 0) {
+            // A remote daemon is the host's own install; only This Mac's is replaced.
+            if (KETPLUS_AUTO_UPGRADE_DAEMON && !adopted_ && !replacementAttempted_ &&
+                !running.isNull() && !bundled.isNull() &&
+                QVersionNumber::compare(running, bundled) < 0) {
                 replaceIdleDaemon(daemonVersion);
                 return;
             }
@@ -367,15 +516,18 @@ void DaemonClient::sendCall(QueuedCall call) {
 
 void DaemonClient::sendEnvelope(const QJsonObject& envelope) {
     const QByteArray frame = encodeFrame(envelope);
-    if (frame.size() > maximumFrameBytes + 4 || socket_.state() != QLocalSocket::ConnectedState) {
-        socket_.abort();
+    if (!socket_ || frame.size() > maximumFrameBytes + 4 ||
+        socket_->state() != QLocalSocket::ConnectedState) {
+        abortConnection();
         return;
     }
-    socket_.write(frame);
+    socket_->write(frame);
 }
 
 void DaemonClient::readFrames() {
-    buffer_.append(socket_.readAll());
+    if (!socket_)
+        return;
+    buffer_.append(socket_->readAll());
     while (true) {
         if (expectedSize_ == 0) {
             if (buffer_.size() < 4) {
@@ -387,7 +539,7 @@ void DaemonClient::readFrames() {
                             static_cast<quint32>(static_cast<uchar>(buffer_[3]));
             buffer_.remove(0, 4);
             if (expectedSize_ == 0 || expectedSize_ > maximumFrameBytes) {
-                socket_.abort();
+                abortConnection();
                 return;
             }
         }
@@ -404,7 +556,7 @@ void DaemonClient::readFrames() {
 void DaemonClient::consumeFrame(const QByteArray& frame) {
     const QJsonDocument document = QJsonDocument::fromJson(frame);
     if (!document.isObject()) {
-        socket_.abort();
+        abortConnection();
         return;
     }
     const QJsonObject envelope = document.object();
@@ -419,9 +571,29 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
         emit teamEventReceived(type, envelope.value(QStringLiteral("payload")).toObject());
         return;
     }
+    if (const QString type = envelope.value(QStringLiteral("message_type")).toString();
+        type.startsWith(QStringLiteral("schedule.")) &&
+        !envelope.contains(QStringLiteral("correlation_id"))) {
+        emit scheduleEventReceived(type, envelope.value(QStringLiteral("payload")).toObject());
+        return;
+    }
     if (envelope.value(QStringLiteral("message_type")).toString() ==
         QStringLiteral("tags.changed")) {
         emit noticeReceived(QStringLiteral("tags.changed"),
+                            envelope.value(QStringLiteral("payload")).toObject());
+        return;
+    }
+    if (envelope.value(QStringLiteral("message_type")).toString() ==
+            QStringLiteral("runner.pairing.changed") &&
+        !envelope.contains(QStringLiteral("correlation_id"))) {
+        emit noticeReceived(QStringLiteral("runner.pairing.changed"),
+                            envelope.value(QStringLiteral("payload")).toObject());
+        return;
+    }
+    if (envelope.value(QStringLiteral("message_type")).toString() ==
+            QStringLiteral("workspace.repository.changed") &&
+        !envelope.contains(QStringLiteral("correlation_id"))) {
+        emit noticeReceived(QStringLiteral("workspace.repository.changed"),
                             envelope.value(QStringLiteral("payload")).toObject());
         return;
     }
@@ -435,7 +607,7 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
     if (!payload.value(QStringLiteral("ok")).toBool()) {
         call.callback(payload,
                       payload.value(QStringLiteral("error_message"))
-                          .toString(QStringLiteral("KetPlus Daemon rejected the request.")));
+                          .toString(QStringLiteral("FaifoCode Daemon rejected the request.")));
         return;
     }
     call.callback(payload, {});
@@ -449,6 +621,14 @@ void DaemonClient::setReady(const bool ready) {
     }
     ready_ = ready;
     emit readyChanged(ready_);
+}
+
+void DaemonClient::failWaitingCalls(const QString& reason) {
+    if (ready_)
+        return;
+    for (const QueuedCall& call : std::exchange(queued_, {}))
+        if (call.callback)
+            call.callback({}, reason);
 }
 
 void DaemonClient::failPending(const QString& reason) {
@@ -472,10 +652,16 @@ QString DaemonClient::daemonExecutable() {
         return QFileInfo(configured).absoluteFilePath();
     }
     const QDir applicationDirectory(QCoreApplication::applicationDirPath());
+    // Windows only treats a file with an executable suffix as executable.
+#if defined(Q_OS_WIN)
+    const QString name = QStringLiteral("ketplus_daemon.exe");
+#else
+    const QString name = QStringLiteral("ketplus_daemon");
+#endif
     const QStringList candidates{
-        applicationDirectory.filePath(QStringLiteral("ketplus_daemon")),
-        applicationDirectory.filePath(QStringLiteral("../Helpers/ketplus_daemon")),
-        applicationDirectory.filePath(QStringLiteral("../../../ketplus_daemon")),
+        applicationDirectory.filePath(name),
+        applicationDirectory.filePath(QStringLiteral("../Helpers/") + name),
+        applicationDirectory.filePath(QStringLiteral("../../../") + name),
         QStandardPaths::findExecutable(QStringLiteral("ketplus_daemon"))};
     for (const QString& candidate : candidates) {
         if (!candidate.isEmpty() && QFileInfo(candidate).isExecutable()) {

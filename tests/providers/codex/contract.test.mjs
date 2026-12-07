@@ -1,4 +1,4 @@
-// ADR 0015 step 3: the Codex app-server surface KetPlus uses must exist in every CLI version the
+// ADR 0015 step 3: the Codex app-server surface FaifoCode uses must exist in every CLI version the
 // compatibility manifest lists as tested, and every method the daemon calls must be declared.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -62,7 +62,7 @@ test("declared usage exists in every tested snapshot", () => {
           if (!found.params.includes(field)) missing.push(`${method} ${field}`);
       }
     }
-    assert.deepEqual(missing, [], `Codex ${version} lacks surface KetPlus uses`);
+    assert.deepEqual(missing, [], `Codex ${version} lacks surface FaifoCode uses`);
   }
 });
 

@@ -46,8 +46,8 @@ class TeamMergeTest final : public QObject {
         QVERIFY(teams_->assignTask(team_, id, owner, "lead").ok());
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, owner).ok());
         QVERIFY(teams_->moveTask(team_, id, state::inReview, owner).ok());
-        QCOMPARE(teams_->team(team_)->reviewing, id);
-        teams_->reviewFinished("rev", "Verdict: no findings", true);
+        QCOMPARE(firstReviews(*teams_->team(team_)).reviewing, id);
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
         QCOMPARE(get(id).state, state::ready);
     }
     const Team& team() { return *teams_->team(team_); }
@@ -66,114 +66,43 @@ class TeamMergeTest final : public QObject {
         return count;
     }
 
-  private slots:
-    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
-
-    void init() {
-        teams_.reset();
-        journal_.reset();
-        QFile::remove(directory_.filePath("journal.sqlite3"));
-        host_ = {};
-        for (const QString& id : {"lead", "dev1", "dev2"})
-            host_.add(id);
-        host_.add("rev", "claude");
-        journal_ = std::make_unique<LocalJournal>(directory_.filePath("journal.sqlite3"));
-        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
-        teams_->setQuietPeriod(60 * 60 * 1000);
-        teams_->load();
-        team_ = teams_->create(standardTeam(), "user").teamId;
-        QVERIFY(team_ > 0);
+    struct Ready {
+        QString teamId;
+        QString repository;
+        QString worktree;
+        QString branch;
+    };
+    static QJsonObject readTeam(agent_test::Fixture& fixture, const QString& teamId) {
+        return fixture.host
+            ->handleCommand(agent_test::request("team.get", {{"team_id", teamId}}), "desktop-test")
+            .value("team")
+            .toObject();
     }
-
-    void underTheLeaderAPassedTaskIsTheLeadersToMergeWithoutAQuestion() {
-        const QString id = task("Cart");
-        pass(id, "dev1");
-        QVERIFY(merges().isEmpty());
-        QCOMPARE(updates("merge_ready"), 1);
-        QVERIFY(get(id).mergeOffered);
-        // Not merged yet: a turn end changes nothing.
-        teams_->memberTurnEnded("dev1");
-        QCOMPARE(get(id).state, state::ready);
-        host_.merged.insert(id);
-        teams_->memberTurnEnded("lead");
-        QCOMPARE(get(id).state, state::done);
-        QCOMPARE(updates("goal_reached"), 1);
+    // Reads the team, which asks git about its ready tasks, and reads it again once git has
+    // answered: the daemon asks off its event loop.
+    static QString settledStateOf(agent_test::Fixture& fixture, const QString& teamId) {
+        (void)readTeam(fixture, teamId);
+        if (!QTest::qWaitFor([&] { return !fixture.host->teamChecksPending(); }, 30000))
+            return QStringLiteral("git did not answer");
+        return stateOf(fixture, teamId);
     }
-
-    void underTheUserOneDecisionAllowsExactlyThatMerge() {
-        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
-        const QString id = task("Cart");
-        pass(id, "dev1");
-        QCOMPARE(merges().size(), 1);
-        QCOMPARE(merges().first()->question, QStringLiteral("Merge T-1 \"Cart\"?"));
-        QCOMPARE(merges().first()->choices.last(), leaderMergesChoice);
-        QVERIFY(!get(id).leaderMayMerge);
-        host_.messages.clear();
-        QVERIFY(
-            teams_->answerDecision(team_, merges().first()->id, leaderMergesChoice, "user").ok());
-        QVERIFY(get(id).leaderMayMerge);
-        QCOMPARE(host_.of("decision").size(), 1);
-        QCOMPARE(host_.of("decision").first().toSession, QStringLiteral("lead"));
+    static QString stateOf(agent_test::Fixture& fixture, const QString& teamId) {
+        return readTeam(fixture, teamId)
+            .value("tasks")
+            .toArray()
+            .first()
+            .toObject()
+            .value("state")
+            .toString();
     }
-
-    void aTaskWaitsForItsDependenciesUnderEitherSetting() {
-        for (const QString& policy : {QStringLiteral("leader"), QStringLiteral("user")}) {
-            init();
-            QVERIFY(teams_->update(team_, {{"merge_policy", policy}}, "user").ok());
-            const QString first = task("Api");
-            const QString second = task("Cart");
-            // The leader makes Cart depend on Api while Cart is already under way.
-            QVERIFY(teams_->assignTask(team_, second, "dev2", "lead").ok());
-            QVERIFY(teams_->moveTask(team_, second, state::inProgress, "dev2").ok());
-            QVERIFY(teams_->updateTask(team_, second, {{"depends_on", QJsonArray{first}}}, "lead")
-                        .ok());
-            QVERIFY(teams_->moveTask(team_, second, state::inReview, "dev2").ok());
-            teams_->reviewFinished("rev", "Verdict: no findings", true);
-            QCOMPARE(get(second).state, state::ready);
-            QVERIFY2(!get(second).mergeOffered, qPrintable(policy));
-            QCOMPARE(merges().size(), 0);
-            pass(first, "dev1");
-            QVERIFY(get(first).mergeOffered);
-            QVERIFY2(!get(second).mergeOffered, qPrintable(policy));
-            host_.merged.insert(first);
-            teams_->checkMerged(team_);
-            QCOMPARE(get(first).state, state::done);
-            QVERIFY2(get(second).mergeOffered, qPrintable(policy));
-            QCOMPARE(merges().size(), policy == "user" ? 2 : 0);
-        }
-    }
-
-    void aChangedSettingAppliesToTheNextReadyTaskAndIsLogged() {
-        const QString first = task("Api");
-        const QString second = task("Cart");
-        pass(first, "dev1");
-        QVERIFY(merges().isEmpty());
-        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
-        QCOMPARE(updates("merge_policy"), 1);
-        QVERIFY(merges().isEmpty());
-        pass(second, "dev2");
-        QCOMPARE(merges().size(), 1);
-        QCOMPARE(merges().first()->taskId, second);
-    }
-
-    void aMergeByHandMakesTheTaskDoneAndWithdrawsItsDecision() {
-        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
-        const QString id = task("Cart");
-        pass(id, "dev1");
-        QCOMPARE(merges().first()->state, QStringLiteral("open"));
-        host_.merged.insert(id);
-        teams_->checkMerged(team_);
-        QCOMPARE(get(id).state, state::done);
-        QCOMPARE(merges().first()->state, QStringLiteral("withdrawn"));
-        QCOMPARE(team().openDecisions(), 0);
-    }
-
-    void theAncestorCheckOnARealRepository() {
-        agent_test::Fixture fixture;
+    // A real repository with one task committed, reviewed with no findings and ready.
+    void readyOnARealRepository(agent_test::Fixture& fixture, Ready& ready) {
         QVERIFY(fixture.open(true));
         const QString repository = fixture.directory.filePath("shop");
         QVERIFY(QDir().mkpath(repository));
         git(repository, {"init", "-q", "-b", "integration"});
+        git(repository, {"config", "protocol.https.allow", "never"});
+        git(repository, {"remote", "add", "origin", "https://github.com/example/project.git"});
         git(repository, {"commit", "-q", "--allow-empty", "-m", "start"});
         const auto command = [&](const QString& type, const QJsonObject& payload) {
             return fixture.host->handleCommand(agent_test::request(type, payload), "desktop-test");
@@ -216,6 +145,10 @@ class TeamMergeTest final : public QObject {
                             {{"task_id", "T-1"}, {"state", "in_review"}})
                     .value("ok")
                     .toBool());
+        ready.teamId = teamId;
+        ready.repository = repository;
+        ready.worktree = worktree;
+        ready.branch = task.value("branch").toString();
         const auto read = [&] {
             return command("team.get", {{"team_id", teamId}}).value("team").toObject();
         };
@@ -224,12 +157,281 @@ class TeamMergeTest final : public QObject {
         };
         QTRY_COMPARE_WITH_TIMEOUT(state(), QStringLiteral("ready"), 10000);
         QCOMPARE(read().value("open_decisions").toInt(), 1);
+    }
+
+  private slots:
+    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void init() {
+        teams_.reset();
+        journal_.reset();
+        QFile::remove(directory_.filePath("journal.sqlite3"));
+        host_ = {};
+        for (const QString& id : {"lead", "dev1", "dev2"})
+            host_.add(id);
+        host_.add("rev", "claude");
+        journal_ = std::make_unique<LocalJournal>(directory_.filePath("journal.sqlite3"));
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->load();
+        team_ = teams_->create(standardTeam(), "user").teamId;
+        QVERIFY(team_ > 0);
+    }
+
+    void underTheLeaderAPassedTaskIsTheLeadersToMergeWithoutAQuestion() {
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        QVERIFY(merges().isEmpty());
+        QCOMPARE(updates("merge_ready"), 1);
+        QVERIFY(get(id).mergeOffered);
+        // Not merged yet: a turn end changes nothing.
+        teams_->memberTurnEnded("dev1");
+        QCOMPARE(get(id).state, state::ready);
+        host_.merged.insert(id);
+        teams_->memberTurnEnded("lead");
+        QCOMPARE(get(id).state, state::done);
+        QCOMPARE(updates("goal_reached"), 1);
+    }
+
+    void underTheUserOneDecisionAllowsExactlyThatMerge_data() {
+        QTest::addColumn<bool>("batch");
+        QTest::newRow("legacy") << false;
+        QTest::newRow("batch") << true;
+    }
+
+    void underTheUserOneDecisionAllowsExactlyThatMerge() {
+        QFETCH(bool, batch);
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        QCOMPARE(merges().size(), 1);
+        QCOMPARE(merges().first()->question, QStringLiteral("Merge T-1 \"Cart\"?"));
+        QCOMPARE(merges().first()->choices.last(), leaderMergesChoice);
+        QVERIFY(!get(id).leaderMayMerge);
+        host_.messages.clear();
+        const QString decisionId = merges().first()->id;
+        const auto result =
+            batch ? teams_->answerDecisions(
+                        team_,
+                        {QJsonObject{{"decision_id", decisionId}, {"answer", leaderMergesChoice}}},
+                        "user", nullptr, nullptr)
+                  : teams_->answerDecision(team_, decisionId, leaderMergesChoice, "user");
+        QVERIFY(result.ok());
+        QVERIFY(get(id).leaderMayMerge);
+        QCOMPARE(host_.of("decision").size(), 1);
+        QCOMPARE(host_.of("decision").first().toSession, QStringLiteral("lead"));
+    }
+
+    void aTaskWaitsForItsDependenciesUnderEitherSetting() {
+        for (const QString& policy : {QStringLiteral("leader"), QStringLiteral("user")}) {
+            init();
+            QVERIFY(teams_->update(team_, {{"merge_policy", policy}}, "user").ok());
+            const QString first = task("Api");
+            const QString second = task("Cart");
+            // The dependent review assesses the dependency's committed head;
+            // completion of that same head must only release the merge gate.
+            pass(first, "dev1");
+            // The leader makes Cart depend on Api while Cart is already under way.
+            QVERIFY(teams_->assignTask(team_, second, "dev2", "lead").ok());
+            QVERIFY(teams_->moveTask(team_, second, state::inProgress, "dev2").ok());
+            QVERIFY(teams_->updateTask(team_, second, {{"depends_on", QJsonArray{first}}}, "lead")
+                        .ok());
+            QVERIFY(teams_->moveTask(team_, second, state::inReview, "dev2").ok());
+            finishReview(*teams_, "rev", "Verdict: no findings", true);
+            QCOMPARE(get(second).state, state::ready);
+            QVERIFY2(!get(second).mergeOffered, qPrintable(policy));
+            QCOMPARE(merges().size(), policy == "user" ? 1 : 0);
+            QVERIFY(get(first).mergeOffered);
+            QVERIFY2(!get(second).mergeOffered, qPrintable(policy));
+            host_.merged.insert(first);
+            teams_->checkMerged(team_);
+            QCOMPARE(get(first).state, state::done);
+            QVERIFY2(get(second).mergeOffered, qPrintable(policy));
+            QCOMPARE(merges().size(), policy == "user" ? 2 : 0);
+        }
+    }
+
+    void aChangedSettingAppliesToTheNextReadyTaskAndIsLogged() {
+        const QString first = task("Api");
+        const QString second = task("Cart");
+        pass(first, "dev1");
+        QVERIFY(merges().isEmpty());
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        QCOMPARE(updates("merge_policy"), 1);
+        QVERIFY(merges().isEmpty());
+        pass(second, "dev2");
+        QCOMPARE(merges().size(), 1);
+        QCOMPARE(merges().first()->taskId, second);
+    }
+
+    void aMergeByHandMakesTheTaskDoneAndWithdrawsItsDecision() {
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        QCOMPARE(merges().first()->state, QStringLiteral("open"));
+        host_.merged.insert(id);
+        teams_->checkMerged(team_);
+        QCOMPARE(get(id).state, state::done);
+        QCOMPARE(merges().first()->state, QStringLiteral("withdrawn"));
+        QCOMPARE(team().openDecisions(), 0);
+    }
+
+    // The session runtime asks git off its event loop and answers later. One question is open
+    // for a team at a time; a check asked for meanwhile runs when it is answered.
+    void aLateAnswerIsAppliedAndAChecksAskedMeanwhileRunsAfterIt() {
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        host_.holdAnswers = true;
+        host_.asked = 0;
+        teams_->checkMerged(team_);
+        QVERIFY(teams_->checksOpen());
+        QCOMPARE(host_.asked, 1);
+        // Merged after git was asked: this answer does not know it.
+        host_.merged.insert(id);
+        teams_->checkMerged(team_);
+        teams_->checkMerged(team_);
+        QCOMPARE(host_.asked, 1);
+        host_.answer();
+        QCOMPARE(get(id).state, state::ready);
+        QCOMPARE(host_.asked, 2);
+        host_.answer();
+        QCOMPARE(get(id).state, state::done);
+        QCOMPARE(host_.asked, 2);
+        QVERIFY(!teams_->checksOpen());
+    }
+
+    // Git answered whether the integration branch the team had contains the task. After the
+    // branch changed the answer says nothing: it is dropped, and git is asked again.
+    void anAnswerForAnotherIntegrationBranchIsDroppedAndAskedAgain() {
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        host_.holdAnswers = true;
+        host_.merged.insert(id);
+        teams_->checkMerged(team_);
+        const int asked = host_.asked;
+        QVERIFY(teams_->update(team_, {{"integration_branch", "release-other"}}, "user").ok());
+        // The new integration branch does not contain the task.
+        host_.merged.remove(id);
+        host_.answer();
+        QCOMPARE(team().integrationBranch, QStringLiteral("release-other"));
+        QCOMPARE(get(id).state, state::blocked);
+        QCOMPARE(get(id).reviewBlock, QStringLiteral("acceptance_stale"));
+        QCOMPARE(host_.asked, asked);
+        QVERIFY(!teams_->checksOpen());
+    }
+
+    // An answer that arrives after its team was deleted changes nothing and leaves no
+    // question open.
+    void anAnswerForADeletedTeamIsDropped() {
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        host_.holdAnswers = true;
+        host_.merged.insert(id);
+        teams_->checkMerged(team_);
+        QVERIFY(teams_->checksOpen());
+        QVERIFY(!teams_->remove(team_));
+        host_.answer();
+        QVERIFY(!teams_->team(team_));
+        QVERIFY(!teams_->checksOpen());
+    }
+
+    void mergedGitFactsRequireCurrentCheckoutAndKnownOrigin_data() {
+        QTest::addColumn<QString>("change");
+        for (const QString& change : {"missing_origin", "dirty_after_probe", "head_after_probe"})
+            QTest::newRow(qPrintable(change)) << change;
+    }
+    void mergedGitFactsRequireCurrentCheckoutAndKnownOrigin() {
+        QFETCH(QString, change);
+        if (change == "missing_origin")
+            host_.completionOriginKnown = false;
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        host_.merged.insert(id);
+        host_.holdAnswers = true;
+        teams_->checkMerged(team_);
+        if (change == "dirty_after_probe")
+            host_.dirty.insert(get(id).worktree);
+        if (change == "head_after_probe")
+            host_.heads.insert(get(id).branch, QString(40, 'f'));
+        host_.answer();
+        QVERIFY(get(id).state != state::done);
+        QCOMPARE(get(id).state, state::blocked);
+        QVERIFY(!get(id).acceptance);
+    }
+
+    void commitsAfterTheReviewSendAReadyTaskBackToReview() {
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        QCOMPARE(merges().size(), 1);
+        const QString reviewed = get(id).headCommit;
+        QVERIFY(!reviewed.isEmpty());
+        // Nothing moved: it stays ready.
+        teams_->memberTurnEnded("dev1");
+        QCOMPARE(get(id).state, state::ready);
+        const QString later(40, 'c');
+        host_.heads.insert(get(id).branch, later);
+        teams_->memberTurnEnded("dev1");
+        QCOMPARE(get(id).state, state::blocked);
+        QCOMPARE(get(id).resumeState, state::inProgress);
+        QVERIFY(get(id).question.contains(later.left(12)));
+        QVERIFY(!get(id).mergeOffered && !get(id).leaderMayMerge);
+        QCOMPARE(merges().first()->state, QStringLiteral("withdrawn"));
+        // Reviewed again at the new commit, it is offered again.
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
+        QCOMPARE(get(id).state, state::ready);
+        QCOMPARE(get(id).headCommit, later);
+        QCOMPARE(merges().size(), 2);
+        teams_->memberTurnEnded("dev1");
+        QCOMPARE(get(id).state, state::ready);
+    }
+
+    void unreviewedMergedCommitsCannotCompleteATask() {
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        host_.heads.insert(get(id).branch, QString(40, 'c'));
+        host_.merged.insert(id);
+        teams_->memberTurnEnded("lead");
+        QCOMPARE(get(id).state, state::blocked);
+        QVERIFY(!get(id).acceptance);
+        QCOMPARE(updates("merged_unreviewed"), 0);
+    }
+
+    void theAncestorCheckOnARealRepository() {
+        agent_test::Fixture fixture;
+        Ready ready;
+        readyOnARealRepository(fixture, ready);
+        if (QTest::currentTestFailed())
+            return;
         // Not contained yet; then the user merges by hand outside the app.
-        QCOMPARE(state(), QStringLiteral("ready"));
-        git(repository,
-            {"merge", "-q", "--no-ff", "-m", "Merge T-1", task.value("branch").toString()});
-        QCOMPARE(state(), QStringLiteral("done"));
-        QCOMPARE(read().value("open_decisions").toInt(), 0);
+        QCOMPARE(settledStateOf(fixture, ready.teamId), QStringLiteral("ready"));
+        // A worktree that leaves the branch does not change what was reviewed.
+        git(ready.worktree, {"checkout", "-q", "--detach"});
+        git(ready.worktree, {"commit", "-q", "--allow-empty", "-m", "Detached"});
+        QCOMPARE(settledStateOf(fixture, ready.teamId), QStringLiteral("ready"));
+        git(ready.repository, {"merge", "-q", "--no-ff", "-m", "Merge T-1", ready.branch});
+        // The read that asks is answered with the team as it is; the merge follows.
+        QCOMPARE(stateOf(fixture, ready.teamId), QStringLiteral("ready"));
+        QCOMPARE(settledStateOf(fixture, ready.teamId), QStringLiteral("done"));
+        QCOMPARE(readTeam(fixture, ready.teamId).value("open_decisions").toInt(), 0);
+    }
+
+    void aBranchMovedOutsideItsWorktreeIsSeenOnARealRepository() {
+        agent_test::Fixture fixture;
+        Ready ready;
+        readyOnARealRepository(fixture, ready);
+        if (QTest::currentTestFailed())
+            return;
+        // The worktree's HEAD stays where it was reviewed; the branch moves without it.
+        git(ready.worktree, {"checkout", "-q", "--detach"});
+        git(ready.repository, {"checkout", "-q", "-b", "elsewhere", ready.branch});
+        git(ready.repository, {"commit", "-q", "--allow-empty", "-m", "Later"});
+        git(ready.repository, {"branch", "-f", ready.branch, "elsewhere"});
+        git(ready.repository, {"checkout", "-q", "integration"});
+        QCOMPARE(settledStateOf(fixture, ready.teamId), QStringLiteral("blocked"));
+        QCOMPARE(readTeam(fixture, ready.teamId).value("open_decisions").toInt(), 0);
     }
 };
 

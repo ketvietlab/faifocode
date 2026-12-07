@@ -1,11 +1,14 @@
 #include "CloudPrivacyTestAccess.h"
 #include "FakeTransport.h"
 #include "MemoryCredentials.h"
+#include "SidebarRepository.h"
 #include "cloud/CloudControlBatching.h"
+#include "cloud/CloudControlSupport.h"
 #include "cloud/CloudEventProjection.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
+#include "teams/TeamRemoteView.h"
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -22,6 +25,7 @@
 #include <QUrlQuery>
 #include <QtTest>
 #include <algorithm>
+#include <filesystem>
 #include <limits>
 #include <optional>
 
@@ -403,6 +407,52 @@ class CloudPrivacyTest final : public QObject {
             QVERIFY(!request.attribute(QNetworkRequest::Http2AllowedAttribute, true).toBool());
     }
 
+    void removedRelayEnrollmentSignsOutWithoutRetryingOrDeletingLocalWork_data() {
+        QTest::addColumn<int>("status");
+        QTest::addColumn<QByteArray>("body");
+        QTest::addColumn<bool>("signedOut");
+        QTest::addColumn<bool>("storageFailure");
+        QTest::newRow("removed-machine")
+            << 404 << QByteArray(R"({"code":"machine_not_found"})") << true << false;
+        QTest::newRow("removed-machine-storage-failure")
+            << 404 << QByteArray(R"({"code":"machine_not_found"})") << true << true;
+        QTest::newRow("temporary-failure")
+            << 503 << QByteArray(R"({"code":"machine_not_found"})") << false << false;
+        QTest::newRow("unrelated-not-found")
+            << 404 << QByteArray(R"({"code":"not_found"})") << false << false;
+    }
+
+    void removedRelayEnrollmentSignsOutWithoutRetryingOrDeletingLocalWork() {
+        QFETCH(int, status);
+        QFETCH(QByteArray, body);
+        QFETCH(bool, signedOut);
+        QFETCH(bool, storageFailure);
+        QTemporaryDir dir;
+        Context c(dir.filePath("journal.sqlite"));
+        c.start();
+        r03::failRemovals = storageFailure;
+        const auto resetFailure = qScopeGuard([] { r03::failRemovals = false; });
+        const QString path = QStringLiteral("/v2/daemon/challenges");
+        c.transport.statusForPath.insert(path, status);
+        c.transport.responseForPath.insert(path, body);
+        int callbacks = 0;
+        Access::credential(*c.client, [&](const bool ready, const QString&) {
+            QVERIFY(!ready);
+            ++callbacks;
+        });
+        QTRY_COMPARE(callbacks, 1);
+        QCOMPARE(Access::status(*c.client).value("configured").toBool(), !signedOut);
+        QCOMPARE(c.journal.sessions().size(), 1);
+        if (signedOut) {
+            const qsizetype requests = c.transport.requests.size();
+            Access::upload(*c.client);
+            Access::pollCommands(*c.client);
+            QCoreApplication::processEvents();
+            QCOMPARE(c.transport.requests.size(), requests);
+            QCOMPARE(callbacks, 1);
+        }
+    }
+
     void freshUploadDecryptsToCommandMetadataOnly() {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));
@@ -535,9 +585,7 @@ class CloudPrivacyTest final : public QObject {
         QCOMPARE(c.transport.bodies.size(), 1);
         const QJsonArray sent = c.outgoing();
         QCOMPARE(sent.last().toObject().value("cursor").toInteger(), highest);
-        QCOMPARE(r03::credentials.value(
-                     "dev.ketplus.daemon.control/uploaded-cursor-session-synthetic-1"),
-                 QByteArray::number(highest));
+        QCOMPARE(Access::uploadedCursor(*c.client, "session-synthetic"), highest);
         QCOMPARE(c.journal.sessions().first().lastCursor, highest);
         QCOMPARE(Access::error(*c.client), QString("cloud_event_ack_beyond_upload"));
     }
@@ -726,10 +774,14 @@ class CloudPrivacyTest final : public QObject {
                  "subsequent ACK and reopen");
     }
 
-    void durableReceiptRecoversAfterCredentialFailureAndRestart() {
+    // Upload progress lives in the journal. On macOS every credential write rewrites the whole
+    // Keychain item and Security.framework leaks a 112 KB region per SecItemUpdate, so neither an
+    // accepted batch nor a restart may write the credential store.
+    void acceptedUploadsAndRestartDoNotRewriteCredentials() {
         QTemporaryDir dir;
         const auto path = dir.filePath("receipt-restart.sqlite");
-        const QString cursorAccount = "uploaded-cursor-session-synthetic-1";
+        const QString cursorAccount =
+            "dev.ketplus.daemon.control/uploaded-cursor-session-synthetic-1";
         {
             Context c(path);
             c.item("completed");
@@ -738,23 +790,33 @@ class CloudPrivacyTest final : public QObject {
             c.transport.response =
                 R"({"acceptedThrough":[{"sessionId":"session-synthetic","sessionGeneration":1,"cursor":1}]})";
             Access::uploadAll(*c.client);
-            r03::failWritesTo = cursorAccount;
             QTRY_VERIFY(Access::idle(*c.client));
-            QVERIFY(!Access::error(*c.client).isEmpty());
-            QVERIFY(!r03::credentials.contains("dev.ketplus.daemon.control/" + cursorAccount));
+            QVERIFY2(Access::error(*c.client).isEmpty(), qPrintable(Access::error(*c.client)));
+            const int rewrites = r03::rewrites;
+            c.item("failed");
+            c.transport.response =
+                R"({"acceptedThrough":[{"sessionId":"session-synthetic","sessionGeneration":1,"cursor":2}]})";
+            Access::uploadAll(*c.client);
+            QTRY_VERIFY(Access::idle(*c.client));
+            QVERIFY2(Access::error(*c.client).isEmpty(), qPrintable(Access::error(*c.client)));
+            QCOMPARE(c.transport.bodies.size(), 2);
+            QCOMPARE(r03::rewrites, rewrites);
+            QVERIFY(!r03::credentials.contains(cursorAccount));
+            QCOMPARE(Access::uploadedCursor(*c.client), 2);
             // A crash/reopen may reclaim cache, but must not force new ciphertext
             // for an event the relay already accepted.
             QVERIFY(c.journal.pruneAcknowledgedCloudEvents());
             QVERIFY(c.journal.cloudEvent("session-synthetic", 1, 1).isEmpty());
         }
-        r03::failWritesTo.clear();
+        const int rewrites = r03::rewrites;
         Context restarted(path);
         restarted.start();
         Access::uploadAll(*restarted.client);
         QTRY_VERIFY(Access::idle(*restarted.client));
         QVERIFY(restarted.transport.bodies.isEmpty());
-        QCOMPARE(r03::credentials.value("dev.ketplus.daemon.control/" + cursorAccount),
-                 QByteArray("1"));
+        QCOMPARE(r03::rewrites, rewrites);
+        QVERIFY(!r03::credentials.contains(cursorAccount));
+        QCOMPARE(Access::uploadedCursor(*restarted.client), 2);
     }
 
     void freshCryptoFailureAndMissingScopeDoNotUpload() {
@@ -1126,6 +1188,84 @@ class CloudPrivacyTest final : public QObject {
                  qPrintable(error));
         Access::uploadAll(*c.client);
         QTRY_COMPARE(appends(), 3);
+    }
+
+    // The relay waits for a cursor this journal pruned: no retry can fill it, so the session waits
+    // on the long gap cap, while another refusal keeps the shorter one.
+    void cursorGapWaitsOnItsOwnCap() {
+        QTemporaryDir dir;
+        Context c(dir.filePath("gap.sqlite"));
+        QString error;
+        QVERIFY2(c.journal.appendEvent("session-synthetic", 1, "user.message", {{"text", "first"}},
+                                       &error) > 0,
+                 qPrintable(error));
+        c.start();
+        c.transport.statusForPath.insert("/v2/events:append", 409);
+        c.transport.responseForPath.insert("/v2/events:append", R"({"code":"event_cursor_gap"})");
+        Access::uploadAll(*c.client);
+        QTRY_VERIFY(Access::idle(*c.client));
+        QCOMPARE(Access::uploadWaitsOnGap(*c.client), 1);
+
+        Access::expireUploadBackoff(*c.client);
+        c.transport.responseForPath.insert("/v2/events:append", R"({"code":"stale_generation"})");
+        Access::uploadAll(*c.client);
+        QTRY_VERIFY(Access::idle(*c.client));
+        QCOMPARE(Access::uploadWaitsOnGap(*c.client), 0);
+    }
+
+    // Once the relay accepted every event of a session, later passes skip it without reading the
+    // journal until it records another event.
+    void acceptedSessionIsSkippedUntilItsCursorMoves() {
+        QTemporaryDir dir;
+        Context c(dir.filePath("known.sqlite"));
+        QString error;
+        QVERIFY2(c.journal.appendEvent("session-synthetic", 1, "user.message", {{"text", "first"}},
+                                       &error) > 0,
+                 qPrintable(error));
+        c.start();
+        c.transport.statusForPath.insert("/v2/events:append", 202);
+        c.transport.responseForPath.insert(
+            "/v2/events:append",
+            R"({"acceptedThrough":[{"sessionId":"session-synthetic","sessionGeneration":1,"cursor":1}]})");
+        const auto appends = [&c] {
+            int count = 0;
+            for (const QNetworkRequest& request : c.transport.requests)
+                count += request.url().path() == "/v2/events:append";
+            return count;
+        };
+        // The journal still holds event 1 unsent. A known cursor at the session's last event
+        // skips it before the journal is read, or the event would go out.
+        QVERIFY(Access::registerCursors(*c.client));
+        Access::setKnownUploadedCursor(*c.client, 1);
+        for (int i = 0; i < 5; ++i)
+            Access::uploadAll(*c.client);
+        QTest::qWait(50);
+        QCOMPARE(appends(), 0);
+
+        // A known cursor behind the session's last event reads the journal and uploads.
+        Access::setKnownUploadedCursor(*c.client, 0);
+        Access::uploadAll(*c.client);
+        QTRY_COMPARE(appends(), 1);
+        QTRY_VERIFY(Access::idle(*c.client));
+        QCOMPARE(Access::knownUploadedCursor(*c.client), 1);
+        Access::uploadAll(*c.client);
+        QTest::qWait(50);
+        QCOMPARE(appends(), 1);
+
+        c.transport.responseForPath.insert(
+            "/v2/events:append",
+            R"({"acceptedThrough":[{"sessionId":"session-synthetic","sessionGeneration":1,"cursor":2}]})");
+        QVERIFY2(c.journal.appendEvent("session-synthetic", 1, "user.message", {{"text", "next"}},
+                                       &error) > 0,
+                 qPrintable(error));
+        Access::uploadAll(*c.client);
+        QTRY_COMPARE(appends(), 2);
+        QTRY_COMPARE(Access::knownUploadedCursor(*c.client), 2);
+
+        // A session the journal no longer stores drops its cursor.
+        QVERIFY2(c.journal.deleteSession("session-synthetic", 1, &error), qPrintable(error));
+        Access::uploadAll(*c.client);
+        QCOMPARE(Access::knownUploadedCursor(*c.client), -1);
     }
 
     void deletionHeartbeatRetriesUntilTheExactOperationIsAcknowledged() {
@@ -2134,6 +2274,104 @@ class CloudPrivacyTest final : public QObject {
         QCOMPARE(reported(QStringLiteral("recovering")), QStringLiteral("unreachable"));
     }
 
+    void sealedSidebarIdentityGroupsAliasesAndKeepsSameNamedCheckoutsSeparate() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto main = directory.filePath("first/Repository");
+        const auto second = directory.filePath("second/Repository");
+        const auto alias = directory.filePath("alias/Repository");
+        for (const auto& root : {main, second})
+            QVERIFY(QDir().mkpath(root + "/.git"));
+        QVERIFY(QDir().mkpath(QFileInfo(alias).absolutePath()));
+        std::error_code linkError;
+        std::filesystem::create_directory_symlink(main.toStdU16String(), alias.toStdU16String(),
+                                                  linkError);
+        QVERIFY2(!linkError, linkError.message().c_str());
+
+        StoredSession session;
+        session.id = QStringLiteral("placement-fixture");
+        session.worktreePath = second;
+        session.sidebarRepository = alias;
+        const auto known = Access::metadata(session);
+        const auto displayId = known.value("sidebarRepositoryId").toString();
+        QVERIFY(!displayId.isEmpty());
+        QCOMPARE(known.value("sidebarRepositoryLabel").toString(), QStringLiteral("Repository"));
+        QCOMPARE(known.value("sidebarPlacementKnown").toBool(), true);
+
+        session.sidebarRepository.reset();
+        session.conversationPath = main;
+        const auto legacy = Access::metadata(session);
+        QCOMPARE(legacy.value("sidebarRepositoryId").toString(), displayId);
+        QVERIFY(!legacy.value("sidebarPlacementKnown").toBool(true));
+        session.conversationPath = second;
+        const auto other = Access::metadata(session);
+        QVERIFY(other.value("sidebarRepositoryId").toString() != displayId);
+        QCOMPARE(other.value("sidebarRepositoryLabel"), known.value("sidebarRepositoryLabel"));
+        QCOMPARE(known.value("repositoryId"), other.value("repositoryId"));
+
+        const auto caseAlias = directory.filePath("first/repository");
+        if (QFileInfo(caseAlias).isDir()) {
+            session.conversationPath = caseAlias;
+            QCOMPARE(Access::metadata(session).value("sidebarRepositoryId").toString(), displayId);
+        }
+
+        const teams::remote::Ids ids{
+            .repository = [](const QString&) { return QStringLiteral("execution-scope-id"); },
+            .sidebarRepository =
+                [](const QString& path) {
+                    return cloud_control::sidebarRepositoryId(ketplus::sidebarRepositoryKey(path),
+                                                              "salt");
+                }};
+        const auto team = teams::remote::directoryEntry(
+            {{"repository", second}, {"sidebar_repository", alias}}, ids);
+        QCOMPARE(team.value("sidebar_repository_id").toString(), displayId);
+        QCOMPARE(team.value("repository_id").toString(), QStringLiteral("execution-scope-id"));
+        QVERIFY(!QJsonDocument(known).toJson().contains(alias.toUtf8()));
+    }
+
+    void sidebarPlacementIsSealedAndIndependentOfExecution() {
+        StoredSession session;
+        session.id = QStringLiteral("placement-fixture");
+        session.worktreePath = QStringLiteral("/synthetic/execution");
+        session.adapter = QStringLiteral("codex");
+        session.state = QStringLiteral("ready");
+        QVERIFY(!Access::metadata(session).contains(QStringLiteral("sidebarPlacementKnown")));
+        session.sidebarRepository = QStringLiteral("/synthetic/repository");
+        const auto original = Access::metadata(session);
+        QVERIFY(original.value(QStringLiteral("sidebarPlacementKnown")).toBool());
+        QVERIFY(!original.value(QStringLiteral("sidebarRepositoryId")).toString().isEmpty());
+        QCOMPARE(original.value(QStringLiteral("sidebarRepositoryLabel")).toString(),
+                 QStringLiteral("repository"));
+        QVERIFY(!QJsonDocument(original).toJson().contains("/synthetic/repository"));
+        session.worktreePath = QStringLiteral("/synthetic/other-execution");
+        const auto moved = Access::metadata(session);
+        QCOMPARE(moved.value(QStringLiteral("sidebarRepositoryId")),
+                 original.value(QStringLiteral("sidebarRepositoryId")));
+        QVERIFY(moved.value(QStringLiteral("repositoryId")) !=
+                original.value(QStringLiteral("repositoryId")));
+        const auto plain = Access::snapshots({session}).first().toObject();
+        QVERIFY(!plain.contains(QStringLiteral("sidebarPlacementKnown")));
+        QVERIFY(!plain.contains(QStringLiteral("sidebarRepositoryId")));
+        QVERIFY(!QJsonDocument(plain).toJson().contains("/synthetic/repository"));
+        session.sidebarRepository = QString{};
+        const auto noRepository = Access::metadata(session);
+        QVERIFY(noRepository.value(QStringLiteral("sidebarPlacementKnown")).toBool());
+        QVERIFY(noRepository.value(QStringLiteral("sidebarRepositoryId")).toString().isEmpty());
+        QVERIFY(noRepository.value(QStringLiteral("sidebarRepositoryLabel")).toString().isEmpty());
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        session.worktreePath = directory.path();
+        const auto plainDirectory = Access::metadata(session);
+        QVERIFY(plainDirectory.value(QStringLiteral("sidebarExecutionRepositoryVisible")).isBool());
+        QVERIFY(!plainDirectory.value(QStringLiteral("sidebarExecutionRepositoryVisible"))
+                     .toBool(true));
+        QVERIFY(!Access::snapshots({session}).first().toObject().contains(
+            QStringLiteral("sidebarExecutionRepositoryVisible")));
+        QVERIFY(QDir().mkpath(directory.filePath(".git")));
+        const auto gitDirectory = Access::metadata(session);
+        QVERIFY(gitDirectory.value(QStringLiteral("sidebarExecutionRepositoryVisible")).toBool());
+    }
+
     // #125 and #429: the phone reads "Waiting for you" and the tags only from sealed metadata;
     // the plaintext snapshot the relay sees carries neither.
     void sealedMetadataCarriesWaitingAndTags() {
@@ -2181,6 +2419,155 @@ class CloudPrivacyTest final : public QObject {
         QCOMPARE(outcome(QStringLiteral("interrupted"), 2).toString(),
                  QStringLiteral("interrupted"));
         QVERIFY(outcome(QStringLiteral("running"), 2).isNull());
+    }
+
+    void awaitingAgentReplyTracksDurablePendingRequests() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
+        QVERIFY(journal.isOpen());
+        StoredSession sender{QStringLiteral("sender-synthetic"),
+                             directory.path(),
+                             QStringLiteral("codex"),
+                             {},
+                             {},
+                             QStringLiteral("ready")};
+        sender.generation = 1;
+        QVERIFY(journal.upsertSession(sender));
+        const QDateTime now =
+            QDateTime::fromString(QStringLiteral("2026-01-01T12:00:00.000Z"), Qt::ISODateWithMs);
+        AgentMessageRecord message;
+        message.id = QStringLiteral("request-synthetic");
+        message.chainId = QStringLiteral("chain-synthetic");
+        message.fromSession = sender.id;
+        message.fromGeneration = 1;
+        message.fromNumber = QStringLiteral("1234");
+        message.toSession = QStringLiteral("receiver-synthetic");
+        message.toGeneration = 1;
+        message.toNumber = QStringLiteral("5678");
+        message.kind = QStringLiteral("request");
+        message.expectReply = true;
+        message.body = QStringLiteral("Synthetic request");
+        message.state = QStringLiteral("queued");
+        message.createdAt = now.toString(Qt::ISODateWithMs);
+        message.expiresAt = now.addSecs(3600).toString(Qt::ISODateWithMs);
+        const auto waiting = [&] { return journal.sessionsAwaitingAgentReply(now); };
+        QVERIFY(waiting().isEmpty());
+        QVERIFY(journal.insertAgentMessage(message));
+        for (const QString& state : {QStringLiteral("queued"), QStringLiteral("held"),
+                                     QStringLiteral("releasing"), QStringLiteral("delivered")}) {
+            message.state = state;
+            QVERIFY(journal.updateAgentMessage(message));
+            QCOMPARE(waiting(), QSet<QString>{sender.id});
+        }
+        for (const QString& state :
+             {QStringLiteral("answered"), QStringLiteral("failed"), QStringLiteral("expired")}) {
+            message.state = state;
+            QVERIFY(journal.updateAgentMessage(message));
+            QVERIFY(waiting().isEmpty());
+        }
+        // Request attributes are immutable: updateAgentMessage changes delivery state only.
+        AgentMessageRecord notification = message;
+        notification.id = QStringLiteral("notification-synthetic");
+        notification.state = QStringLiteral("delivered");
+        notification.expectReply = false;
+        QVERIFY(journal.insertAgentMessage(notification));
+        QVERIFY(waiting().isEmpty());
+        message.state = QStringLiteral("delivered");
+        QVERIFY(journal.updateAgentMessage(message));
+        QVERIFY(journal.sessionsAwaitingAgentReply(now.addSecs(3600)).isEmpty());
+        QVERIFY(waiting().contains(sender.id));
+        AgentMessageRecord second = message;
+        second.id = QStringLiteral("second-request-synthetic");
+        QVERIFY(journal.insertAgentMessage(second));
+        message.state = QStringLiteral("answered");
+        QVERIFY(journal.updateAgentMessage(message));
+        QVERIFY(waiting().contains(sender.id));
+        second.state = QStringLiteral("failed");
+        QVERIFY(journal.updateAgentMessage(second));
+        QVERIFY(waiting().isEmpty());
+        message.state = QStringLiteral("delivered");
+        QVERIFY(journal.updateAgentMessage(message));
+        sender.generation = 2;
+        QVERIFY(journal.upsertSession(sender));
+        QVERIFY(waiting().isEmpty());
+    }
+
+    void heartbeatClearsAnsweredAgentReplyInItsSealedSnapshot() {
+        QTemporaryDir directory;
+        Context c(directory.filePath("pending-heartbeat.sqlite"));
+        AgentMessageRecord request;
+        request.id = "heartbeat-request-synthetic";
+        request.chainId = "heartbeat-chain-synthetic";
+        request.fromSession = "session-synthetic";
+        request.fromGeneration = 1;
+        request.fromNumber = "1234";
+        request.toSession = "receiver-synthetic";
+        request.toGeneration = 1;
+        request.toNumber = "5678";
+        request.kind = "request";
+        request.expectReply = true;
+        request.body = "Synthetic request";
+        request.state = "delivered";
+        request.createdAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+        request.expiresAt =
+            QDateTime::currentDateTimeUtc().addSecs(3600).toString(Qt::ISODateWithMs);
+        QVERIFY(c.journal.insertAgentMessage(request));
+        c.start();
+        c.transport.statusForPath.insert("/v2/daemon/heartbeat", 202);
+        c.transport.responseForPath.insert("/v2/daemon/heartbeat",
+                                           R"({"ok":true,"accepted":true})");
+        const auto heartbeats = [&] {
+            QList<QJsonObject> result;
+            for (int i = 0; i < c.transport.requests.size(); ++i)
+                if (c.transport.requests.at(i).url().path() == "/v2/daemon/heartbeat")
+                    result.append(QJsonDocument::fromJson(c.transport.bodies.at(i)).object());
+            return result;
+        };
+        for (const bool pending : {true, false}) {
+            if (!pending) {
+                request.state = "answered";
+                QVERIFY(c.journal.updateAgentMessage(request));
+            }
+            const auto before = heartbeats().size();
+            Access::publishHeartbeat(*c.client);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                heartbeats().size() == before + 1 && Access::heartbeatIdle(*c.client), 5000);
+            const QJsonObject snapshot =
+                heartbeats().last().value("sessions").toArray().first().toObject();
+            QVERIFY(!snapshot.contains("awaitingAgentReply"));
+            const QJsonObject envelope = snapshot.value("encryptedMetadata").toObject();
+            const QJsonObject content = envelope.value("content").toObject();
+            QVERIFY(!content.isEmpty());
+            const QByteArray aad = CloudCrypto::canonical(
+                {"ketplus", 2, "session-metadata", "workspace-synthetic", "machine-synthetic",
+                 snapshot.value("id"), snapshot.value("generation"), envelope.value("cursor"),
+                 envelope.value("turnSequence"), content.value("keyId"), content.value("keyEpoch"),
+                 content.value("senderDeviceId"), content.value("senderKeyVersion")});
+            const auto signing = CloudCrypto::fromBase64Url(
+                Access::crypto(*c.client).publicKeys().value("signingPublicKey").toString());
+            QString error;
+            const auto plaintext = Access::crypto(*c.client).decrypt(
+                content, aad, signing, "session-synthetic", 1, &error);
+            QVERIFY2(!plaintext.isEmpty(), qPrintable(error));
+            const auto metadata = QJsonDocument::fromJson(plaintext).object();
+            QVERIFY(metadata.value("awaitingAgentReply").isBool());
+            QCOMPARE(metadata.value("awaitingAgentReply").toBool(), pending);
+        }
+    }
+
+    void awaitingAgentReplyRemainsInsideSealedMetadata() {
+        StoredSession session;
+        session.id = QStringLiteral("session-synthetic");
+        session.worktreePath = QStringLiteral("/synthetic/worktree");
+        for (const bool waiting : {true, false}) {
+            const auto sealed = Access::metadata(
+                session, {{session.id, {{QStringLiteral("awaitingAgentReply"), waiting}}}});
+            QCOMPARE(sealed.value(QStringLiteral("awaitingAgentReply")).toBool(), waiting);
+            QVERIFY(!Access::snapshots({session}).first().toObject().contains(
+                QStringLiteral("awaitingAgentReply")));
+        }
+        QVERIFY(!Access::metadata(session).contains(QStringLiteral("awaitingAgentReply")));
     }
 
     // ADR 0027: the phone shows the conversation number, which the relay never reads.
@@ -2301,6 +2688,11 @@ class CloudPrivacyTest final : public QObject {
     void onlyDevicesPinnedHereReceiveKeysOrSendCommands() {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));
+        CredentialStore legacy;
+        QVERIFY(legacy.write("machine-id", "machine-synthetic"));
+        QVERIFY(legacy.write("workspace-id", "workspace-synthetic"));
+        QVERIFY(legacy.write("control-url",
+                             CloudControlClient::configuredControlUrl().toString().toUtf8()));
         c.start();
         CredentialStore phoneStore("pinned-phone");
         CredentialStore intruderStore("relay-intruder");
@@ -2461,7 +2853,7 @@ class CloudPrivacyTest final : public QObject {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));
         c.start();
-        QVERIFY(Access::pins(*c.client).adopt({})); // pins exist, nothing pinned yet
+        QVERIFY(Access::pins(*c.client).reset()); // pins exist, nothing pinned yet
         CredentialStore phoneStore("claiming-phone");
         CredentialStore relayStore("relay-substitute");
         const QJsonObject phone = CloudCrypto(&phoneStore).publicKeys();
@@ -2628,6 +3020,100 @@ class CloudPrivacyTest final : public QObject {
         QVERIFY(quota.reserve("repo-a", hour, 1000).isEmpty());
         QVERIFY(!quota.reserve("repo-a", hour + 5, 1000).isEmpty());
         QVERIFY(quota.reserve("repo-a", hour + 10, 1000).isEmpty());
+    }
+
+    // ADR 0119: a paired Desktop verifies a worktree index entry with no conversation by the
+    // catalog scope the host signs inside a worktree.configuration.read result.
+    void aConfigurationReadEchoesTheHostCatalogScopeInsideItsSignedResult() {
+        QTemporaryDir dir;
+        const QString repository = dir.filePath("echo-repo");
+        QVERIFY(QDir().mkpath(repository));
+        QCOMPARE(QProcess::execute("git", {"-C", repository, "init", "-q", "-b", "main"}), 0);
+        Context c(dir.filePath("journal.sqlite"));
+        c.start();
+        const auto canonical = QFileInfo(repository).canonicalFilePath();
+        QVERIFY(c.journal.rememberWorktree(canonical));
+        const QByteArray salt(32, 's');
+        Access::pathSalt(*c.client, salt);
+        const auto id = [&](const QByteArray& label) {
+            return QString::fromLatin1(
+                QMessageAuthenticationCode::hash(label + '\n' + canonical.toUtf8(), salt,
+                                                 QCryptographicHash::Sha256)
+                    .toHex());
+        };
+        CredentialStore phoneStore("echo-phone");
+        CloudCrypto phone(&phoneStore);
+        const QByteArray phoneAgreement =
+            CloudCrypto::fromBase64Url(phone.publicKeys().value("agreementPublicKey").toString());
+        const QJsonObject command{
+            {"id", "command-configuration-echo"},
+            {"kind", "worktree.configuration.read"},
+            {"attempt", 1},
+            {"workspaceId", "workspace-synthetic"},
+            {"sessionGeneration", 0},
+            {"expectedCatalogRevision", 0},
+            {"expectedLifecycleRevision", 0},
+            {"repositoryId", id("repository")},
+            {"worktreeId", id("worktree")},
+            {"content", QJsonObject{{"recipientDeviceId", "machine-synthetic"},
+                                    {"recipientKeyVersion", 1},
+                                    {"senderDeviceId", "echo-phone"},
+                                    {"senderKeyVersion", 1}}}};
+        const qsizetype before = c.transport.requests.size();
+        Access::worktreeCommand(*c.client, command, {}, phoneAgreement);
+        const QString ack = "/v2/commands/command-configuration-echo/ack";
+        QTRY_VERIFY_WITH_TIMEOUT(
+            std::any_of(c.transport.requests.cbegin() + before, c.transport.requests.cend(),
+                        [&ack](const auto& request) { return request.url().path() == ack; }),
+            30000);
+        QJsonObject body;
+        for (qsizetype i = before; i < c.transport.requests.size(); ++i)
+            if (c.transport.requests.at(i).url().path() == ack)
+                body = QJsonDocument::fromJson(c.transport.bodies.at(i)).object();
+        const auto content = body.value("encryptedResult").toObject();
+        QCOMPARE(content.value("keyId").toString(),
+                 QStringLiteral("session-create:command-configuration-echo"));
+        QString error;
+        const auto plaintext = phone.decryptSealedAs(
+            content,
+            Access::resultAad(*c.client, command, 1, body.value("status").toString(),
+                              body.value("resultCode").toString(), content),
+            CloudCrypto::fromBase64Url(
+                Access::crypto(*c.client).publicKeys().value("signingPublicKey").toString()),
+            "command-configuration-echo", "session-create:command-configuration-echo", &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        // Without providers the result reports provider_capabilities_unavailable; a success and
+        // that failure carry the same echo.
+        const auto worktree =
+            QJsonDocument::fromJson(plaintext).object().value("worktree").toObject();
+        QCOMPARE(worktree.value("repositoryId").toString(), id("repository"));
+        QCOMPARE(worktree.value("worktreeId").toString(), id("worktree"));
+        QVERIFY(!worktree.value("repositoryLabel").toString().isEmpty());
+        QVERIFY(!worktree.value("worktreeLabel").toString().isEmpty());
+        // The host keeps no catalog revision, so it echoes none (ADR 0119).
+        QVERIFY(!worktree.contains("catalogRevision"));
+        QVERIFY(!worktree.contains("lifecycleRevision"));
+        // The host path never leaves the machine.
+        QVERIFY(!plaintext.contains(canonical.toUtf8()));
+
+        for (const QString& field :
+             {QStringLiteral("repositoryId"), QStringLiteral("worktreeId")}) {
+            QJsonObject unknown = command;
+            const QString commandId = QStringLiteral("unknown-") + field;
+            unknown.insert(QStringLiteral("id"), commandId);
+            unknown.insert(QStringLiteral("kind"), QStringLiteral("worktree.branches.read"));
+            unknown.insert(field, QString(64, u'0'));
+            const QString refusalAck = QStringLiteral("/v2/commands/%1/ack").arg(commandId);
+            const auto refusal = [&]() -> QJsonObject {
+                for (qsizetype i = before; i < c.transport.requests.size(); ++i)
+                    if (c.transport.requests.at(i).url().path() == refusalAck)
+                        return QJsonDocument::fromJson(c.transport.bodies.at(i)).object();
+                return {};
+            };
+            Access::worktreeCommand(*c.client, unknown, {}, phoneAgreement);
+            QTRY_COMPARE(refusal().value(QStringLiteral("resultCode")).toString(),
+                         QStringLiteral("worktree_scope_changed"));
+        }
     }
 
     void aRedeliveredNewWorktreeAnswersWithItsFirstResultAndCreationIsBounded() {
@@ -3204,7 +3690,7 @@ class CloudPrivacyTest final : public QObject {
 
         // Another workspace's devices never received these keys, and the old one's must not
         // read what is uploaded next. If that cannot be stored, the daemon keeps running the
-        // enrollment it had, with its keys; a restart into the stored enrollment replaces them.
+        // enrollment it had, with its keys; restart must restore that complete old enrollment.
         r03::failWritesTo = "session-keys-workspace";
         QVERIFY(!enrollInto("workspace-b").isEmpty());
         QCOMPARE(Access::machineId(*c.client), QStringLiteral("machine-workspace-a"));
@@ -3216,12 +3702,16 @@ class CloudPrivacyTest final : public QObject {
             r03::credentials.insert("dev.ketplus.daemon.control/control-url",
                                     CloudControlClient::configuredControlUrl().toString().toUtf8());
             CloudControlClient restarted(&c.journal, &c.host);
-            QCOMPARE(Access::machineId(restarted), QStringLiteral("machine-workspace-b"));
-            QVERIFY(!r03::credentials.contains(wrap));
-            // Progress uploaded to workspace-a would resume workspace-b mid-history.
-            QVERIFY(!r03::credentials.contains(cursor));
-            QVERIFY(Access::crypto(restarted).sessionKey("session-synthetic", 1) != first);
+            QCOMPARE(Access::machineId(restarted), QStringLiteral("machine-workspace-a"));
+            QVERIFY(r03::credentials.contains(wrap));
+            QCOMPARE(r03::credentials.value(cursor), QByteArray("42"));
+            QCOMPARE(Access::crypto(restarted).sessionKey("session-synthetic", 1), first);
         }
+        // Retrying successfully switches identity, keys and progress together.
+        enrollInto("workspace-b");
+        QCOMPARE(Access::machineId(*c.client), QStringLiteral("machine-workspace-b"));
+        QVERIFY(!r03::credentials.contains(wrap));
+        QVERIFY(!r03::credentials.contains(cursor));
         const QByteArray second = Access::crypto(*c.client).sessionKey("session-synthetic", 1);
         QCOMPARE(second.size(), 32);
         r03::credentials.insert(wrap, "wrapped for a phone of workspace-b");

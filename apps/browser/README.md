@@ -1,6 +1,6 @@
 # Canonical browser server
 
-The browser.v0 server. It is not linked into KetPlus and does not read Atlas
+The browser.v0 server. It is not linked into FaifoCode and does not read Atlas
 manifests; a caller supplies ordinary HTTP(S) URLs. macOS Release builds bundle it
 as a separate helper runtime (see [Bundled runtime](#bundled-runtime)).
 
@@ -133,9 +133,9 @@ render in the transcript; agents should reuse the file instead of rebuilding
 image data from tool-output base64. Paths belong to the machine running the worker;
 normal filesystem permission rules still apply.
 
-## KetPlus agent integration
+## FaifoCode agent integration
 
-KetPlus injects this MCP server into Codex app-server, Claude Agent SDK queries,
+FaifoCode injects this MCP server into Codex app-server, Claude Agent SDK queries,
 and Cursor ACP sessions. All three use Settings → Browser and prefer the bundled
 runtime over a source checkout. Claude and Cursor receive updated configuration
 on their next turn, including resumed sessions. No user/project MCP config files
@@ -158,7 +158,7 @@ addresses (169.254/16 including cloud metadata, fe80::/10) or reserved ranges.
 Loopback addresses need a loopback name (`localhost`, `127.x`, `::1`), so a
 public name cannot rebind to a local service. A named origin may also reach the
 private network (`https://staging.internal`), and an IP-literal origin
-(`http://10.0.0.5:3000`) reaches exactly that address.
+(`http://192.0.2.5:3000`) reaches exactly that address.
 
 The proxy resolves each hop's host once, keeps only the addresses the policy
 permits and connects to one of them, so a later DNS answer cannot move an

@@ -1,8 +1,8 @@
 # Agent instructions
 
 These instructions apply to the entire public `ketplus` repository. It builds two
-editions from one source tree (ADR 0029): KétPlus (`KETPLUS_EDITION=lite`, the
-editor in `core/`) and KétPlus Pro (`pro`).
+editions from one source tree (ADR 0029): FaifoCode (`KETPLUS_EDITION=lite`, the
+editor in `core/`) and FaifoCode Pro (`pro`).
 
 ## Start here
 
@@ -19,10 +19,11 @@ Product, identity, gateway, Router, and monetization decisions live in
 
 ## Non-negotiable boundaries
 
-- This repository is public under MPL 2.0. Everything committed or pushed is
-  published. The mobile apps (`ketplus-app`) and the relay, gateway, account and
-  billing services (`ketviet`) are proprietary and stay out of it; do not copy
-  their implementation, endpoints, or internal hostnames here.
+- This repository is public under MPL 2.0. The mobile apps and hosted services
+  are proprietary and live in private repositories. Do not publish their repository
+  links, source revisions, file paths, service/schema names or infrastructure details.
+  Do not copy their implementation, endpoints or internal hostnames here.
+  Describe external ownership generically; preserve public library API names and licenses.
 - Security must not depend on the source or protocol staying private. Paid
   features are enforced by the hosted services, never by a build flag.
 - `core/` must build without any Pro directory. Do not add `KETPLUS_EDITION`
@@ -65,7 +66,8 @@ request. Do not close user-owned or other agents' sessions or kill shared browse
 5. Run `git diff --check` before committing. A `core/` change also runs the Lite
    suite (`ctest --preset lite-dev`).
 6. Branch from `integration` and open the pull request into `integration`; it
-   has no CI, so step 3 is the check. Only `integration` is promoted into
+   has no native build CI, so step 3 is the check; the lightweight public-tree
+   boundary guard still runs on pull requests. Only `integration` is promoted into
    `develop`, and `main` is production, updated only by an explicit release
    (`docs/release-process.md`).
 
@@ -76,8 +78,8 @@ The compatibility stylesheet in `core/src/ui/Theme.cpp` (`styleSheetFor`) and
 tokens. Do not grow either one. When a change touches a widget or screen that
 still takes colours or metrics from that stylesheet or from `ThemePalette`:
 
-1. Move that surface onto kit widgets, recipes, or `ket::Tokens` in the same
-   change. A component the kit lacks goes to ket-qt first; until it lands,
+1. Move that surface onto kit widgets, recipes, or `faifo::Tokens` in the same
+   change. A component the kit lacks goes to faifo-qt first; until it lands,
    leave the surface as is and say so on #402.
 2. Delete each selector and palette field that nothing reads anymore.
 3. Keep light, dark, follow system, and every zoom step switching live, and run
@@ -94,14 +96,23 @@ still takes colours or metrics from that stylesheet or from `ThemePalette`:
   shared UI; the Lite application. Used by both editions.
 - `apps/desktop`: Pro executable shell, windows, menus, tabs, and composition.
 - `apps/daemon`: local and headless Linux daemon and `ketplusctl`.
+- `apps/runner`: `ketplus-runner`, the process on a Linux build node: state directory,
+  registration, pairing, access tokens, heartbeat, and `run`, which takes jobs and runs them.
 - `apps/browser`: bundled browser runtime, a separate helper process.
-- `apps/computer`: KetPlus Computer, the separately signed macOS app for agent
+- `apps/computer`: FaifoComputer, the separately signed macOS app for agent
   computer use (Swift Package; ADR 0030-0032).
 - `modules/ai`: provider transport and Agent Workspace.
 - `modules/atlas`: Atlas process, WebView, and code index.
 - `modules/remote`: daemon IPC client, relay (Control v2) client, and the
   `ketplus_control_crypto` keys/credentials/sign-in target the daemon also links.
 - `modules/computer`: computer use settings and provider MCP launch.
+- `modules/runner`: runner job support; `src/snapshot` creates, packs and applies worktree
+  snapshots with the system git; `src/pairing` holds the pairing token, fingerprints,
+  confirmation code, signed payloads and pin records shared by the daemon and the runner;
+  `src/protocol` encodes, decodes and checks the peer frames.
+- `modules/tools`: where node, npm and Git live and how npm-installed CLIs start,
+  including Windows npm `.cmd` shims, and the linked-worktree removal checks the
+  desktop and the daemon share; Qt Core only.
 - `tests`: Pro and cross-boundary integration tests.
 - `modules/accounts` and `modules/router`: reserved; create each only with its
   first real implementation.
