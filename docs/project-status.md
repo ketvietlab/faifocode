@@ -225,6 +225,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   through the same checks, and the page locks the rows it holds ("Queued", "Removing…"),
   disables Remove all… and shows a summary (removed, freed, kept with reasons) until it is
   dismissed. The state is the daemon's, so it is there when the page is opened again.
+  Worktree through review (ADR 0140): a task's worktree stays while its pull request is open
+  and under review, the review points the reviewer's conversation at it, and the daemon queues
+  it for removal once the task is done by a merge, waiting for a turn running in it and going
+  through the same checks; a pull request closed without merging, or a task the leader closes
+  by hand, keeps it. Agent guidance no longer tells team members to remove it.
   Team provider switch (T-2, ADR 0114 "Protocol"): `team.provider.set` moves all or
   chosen members to another installed, signed-in provider with an optional model and
   effort (the new provider's default otherwise). Nothing is interrupted: each member keeps
