@@ -3,6 +3,7 @@
 // against a fake daemon. Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamProviderDialog.h"
 #include "FaifoAppearance.h"
+#include "FaifoBadge.h"
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoChoice.h"
@@ -17,6 +18,8 @@
 
 #include <QApplication>
 #include <QJsonArray>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QtTest>
@@ -234,6 +237,15 @@ class TeamProviderDialogTest final : public QObject {
         QCOMPARE(line("dev2"), QStringLiteral("Switches to Claude when its current turn ends"));
         QCOMPARE(line("rev"), QStringLiteral("Not switched: It moved to another worktree."));
         QVERIFY(form.findChild<faifo::Banner*>("teamProviderDone")->title().contains("2 members"));
+        const auto badge = [&](const QString& session) {
+            auto* row = form.findChild<QWidget*>("teamProviderResult_" + session);
+            return row ? row->findChild<faifo::Badge*>("teamProviderResultBadge")->text()
+                       : QString{};
+        };
+        QCOMPARE(badge("lead"), QStringLiteral("Unchanged"));
+        QCOMPARE(badge("dev1"), QStringLiteral("Next turn"));
+        QCOMPARE(badge("dev2"), QStringLiteral("After this turn"));
+        QCOMPARE(badge("rev"), QStringLiteral("Not switched"));
     }
 
     // A refusal of the whole change stays in the form with the daemon's reason.
@@ -285,9 +297,68 @@ class TeamProviderDialogTest final : public QObject {
         QCoreApplication::processEvents();
         QCOMPARE(send->text(), QStringLiteral("Switch 3 members"));
         QTRY_VERIFY(dialog->card()->geometry().bottom() < window.height());
+        daemon_.answers.insert(
+            "team.provider.set",
+            {{"ok", true},
+             {"results",
+              QJsonArray{
+                  QJsonObject{
+                      {"session_id", "dev1"}, {"status", "pending"}, {"applies", "next_turn"}},
+                  QJsonObject{
+                      {"session_id", "dev2"}, {"status", "pending"}, {"applies", "next_turn"}},
+                  QJsonObject{
+                      {"session_id", "rev"}, {"status", "pending"}, {"applies", "next_turn"}}}}});
         QTest::mouseClick(send, Qt::LeftButton);
         QVERIFY(form->showsResults());
         QVERIFY(!send->isVisible());
+        // The results take the height they need: the body shrinks from the taller form, so no
+        // line of the banner or of a member's row is pushed apart.
+        const auto natural = [](QWidget* widget) {
+            return widget->hasHeightForWidth() ? widget->heightForWidth(widget->width())
+                                               : widget->sizeHint().height();
+        };
+        auto* done = dialog->findChild<faifo::Banner*>("teamProviderDone");
+        QTRY_COMPARE(done->height(), natural(done));
+        const QList<QWidget*> rows = {dialog->findChild<QWidget*>("teamProviderResult_dev1"),
+                                      dialog->findChild<QWidget*>("teamProviderResult_dev2"),
+                                      dialog->findChild<QWidget*>("teamProviderResult_rev")};
+        for (QWidget* row : rows) {
+            QVERIFY(row);
+            QCOMPARE(row->height(), natural(row));
+        }
+        auto* scroll = dialog->findChild<QScrollArea*>("teamDialogScroll");
+        QTRY_VERIFY(scroll->height() <= natural(form) + 1);
+        // The card follows: it ends where the body does, inside the window.
+        QWidget* card = dialog->card();
+        const auto wanted = [card] {
+            return card->layout()->hasHeightForWidth()
+                       ? card->layout()->totalHeightForWidth(card->width())
+                       : card->sizeHint().height();
+        };
+        const int margin = qRound(faifo::Appearance::instance().scaled(dialog->recipe().margin));
+        QTRY_COMPARE(card->height(), qMin(wanted(), window.height() - 2 * margin));
+        QVERIFY(card->geometry().bottom() < window.height());
+        // The body ends above the footer, whatever the zoom.
+        faifo::Button* footerButton = nullptr;
+        for (faifo::Button* button : dialog->findChildren<faifo::Button*>())
+            if (button->text() == QStringLiteral("Done"))
+                footerButton = button;
+        QVERIFY(footerButton);
+        QWidget* footer = footerButton->parentWidget();
+        QVERIFY2(scroll->mapTo(card, QPoint(0, scroll->height())).y() <= footer->geometry().top(),
+                 qPrintable(QStringLiteral("body ends at %1, footer starts at %2")
+                                .arg(scroll->mapTo(card, QPoint(0, scroll->height())).y())
+                                .arg(footer->geometry().top())));
+        // A scroll bar only when the results do not fit.
+        QVERIFY(natural(form) > scroll->viewport()->height() ||
+                !scroll->verticalScrollBar()->isVisible());
+        // When they scroll, they scroll to their end and no further.
+        QTRY_COMPARE(form->height(), qMax(scroll->viewport()->height(), natural(form)));
+        if (const QByteArray shots = qgetenv("KETPLUS_TEAM_PROVIDER_SHOTS"); !shots.isEmpty())
+            window.grab().save(QString::fromLocal8Bit(shots) +
+                               QStringLiteral("/%1-%2.png")
+                                   .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"))
+                                   .arg(qRound(zoom * 100)));
         faifo::Appearance::instance().setZoom(1.0);
         dialog->reject();
     }

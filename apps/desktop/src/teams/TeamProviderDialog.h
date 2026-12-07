@@ -60,6 +60,12 @@ class TeamProviderForm final : public QWidget {
     [[nodiscard]] bool showsResults() const { return showsResults_; }
     [[nodiscard]] QString error() const { return error_; }
 
+    // Wrapped lines are as tall as their width makes them, which heightForWidth gives. A
+    // resizable QScrollArea keeps its content at least as tall as minimumSizeHint, and the
+    // layout's is each line wrapped at its narrowest: taller than the content at the viewport's
+    // width, so it scrolled when everything fit. The height is left to heightForWidth.
+    [[nodiscard]] QSize minimumSizeHint() const override;
+
     static faifo::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team,
                                   const QVariantList& models);
 
@@ -97,6 +103,8 @@ namespace team_provider {
 [[nodiscard]] QString memberLine(const QJsonObject& member);
 // One member's result from team.provider.set, in words.
 [[nodiscard]] QString resultLine(const QJsonObject& result, const QString& provider);
+// The short state of a result for its badge: Next turn, After this turn, Unchanged or Not switched.
+[[nodiscard]] QString resultBadge(const QJsonObject& result);
 } // namespace team_provider
 
 } // namespace ketplus
