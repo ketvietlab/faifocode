@@ -1,11 +1,11 @@
 // ADR 0114 and #464: a team is a folder inside its repository in the sidebar. The order of the
 // rows, the folder and conversation menus with their reasons, joining by drag and the missing
 // feature, against a fake daemon. Run with QT_QPA_PLATFORM=offscreen.
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetProfile.h"
-#include "KetSidebarTree.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoProfile.h"
+#include "FaifoSidebarTree.h"
+#include "FaifoStyle.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "ui/InterfaceZoom.h"
@@ -78,16 +78,16 @@ SidebarRepository repository(const QString& path, int openDecisions = 0, bool fu
     return result;
 }
 
-QVector<ket::SidebarRow*> rowsIn(QWidget* parent) {
-    QVector<ket::SidebarRow*> rows;
-    for (auto* row : parent->findChildren<ket::SidebarRow*>("productConversationButton"))
+QVector<faifo::SidebarRow*> rowsIn(QWidget* parent) {
+    QVector<faifo::SidebarRow*> rows;
+    for (auto* row : parent->findChildren<faifo::SidebarRow*>("productConversationButton"))
         rows.append(row);
     return rows;
 }
 
 // A conversation of no team: the rows that are not members.
-QVector<ket::SidebarRow*> looseRows(QWidget* parent) {
-    QVector<ket::SidebarRow*> rows;
+QVector<faifo::SidebarRow*> looseRows(QWidget* parent) {
+    QVector<faifo::SidebarRow*> rows;
     for (auto* row : rowsIn(parent))
         if (!row->property("teamMember").toBool())
             rows.append(row);
@@ -102,7 +102,7 @@ QStringList texts(const QMenu& menu) {
 }
 
 QString reason(const QAction* action) {
-    return action->property(ket::Style::kDescriptionProperty).toString();
+    return action->property(faifo::Style::kDescriptionProperty).toString();
 }
 
 QMimeData* dragged(const QString& session, const QString& repository) {
@@ -135,12 +135,12 @@ class SidebarTeamsTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
     }
 
     void init() {
         QSettings().remove(QStringLiteral("sidebar"));
-        ket::Appearance::instance().setZoom(1.0);
+        faifo::Appearance::instance().setZoom(1.0);
     }
 
     // A turn starting or ending changes what the rows are built from, so the tree is built again.
@@ -154,9 +154,9 @@ class SidebarTeamsTest final : public QObject {
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         QCoreApplication::processEvents();
-        const QVector<ket::SidebarRow*> before = rowsIn(list);
+        const QVector<faifo::SidebarRow*> before = rowsIn(list);
         QVERIFY(!before.isEmpty());
-        const QPointer<ket::SidebarRow> old = before.first();
+        const QPointer<faifo::SidebarRow> old = before.first();
 
         SidebarRepository running = repository("/repo");
         QVariantMap other = running.conversations.first().toMap();
@@ -166,13 +166,13 @@ class SidebarTeamsTest final : public QObject {
         list->setRepositories({running});
 
         // No event processed since: the rebuilt tree must already be visible and laid out.
-        const QVector<ket::SidebarRow*> after = rowsIn(list);
+        const QVector<faifo::SidebarRow*> after = rowsIn(list);
         QVERIFY(old.isNull());
         QCOMPARE(after.size(), before.size());
         for (auto* row : after) {
             QVERIFY2(row->isVisible(), qPrintable(row->accessibleName()));
         }
-        auto* header = list->findChild<ket::SidebarRepositoryHeader*>(
+        auto* header = list->findChild<faifo::SidebarRepositoryHeader*>(
             QStringLiteral("productRepositoryGroupButton"));
         QVERIFY(header != nullptr && header->isVisible());
         QVERIFY(header->height() > 0);
@@ -188,8 +188,8 @@ class SidebarTeamsTest final : public QObject {
         list.resize(280, 600);
         auto* group = list.findChild<QWidget*>("productRepositoryGroup");
         QVERIFY(group);
-        QVERIFY(group->findChild<ket::SidebarRepositoryHeader*>("productRepositoryGroupButton"));
-        auto* held = group->findChild<ket::SidebarTreeGuide*>("productRepositoryHeld");
+        QVERIFY(group->findChild<faifo::SidebarRepositoryHeader*>("productRepositoryGroupButton"));
+        auto* held = group->findChild<faifo::SidebarTreeGuide*>("productRepositoryHeld");
         QVERIFY(held);
         QCOMPARE(held->level(), 0);
         auto* folder = held->findChild<QWidget*>("productTeamFolder", Qt::FindDirectChildrenOnly);
@@ -218,7 +218,7 @@ class SidebarTeamsTest final : public QObject {
         list.setRepositories({repository("/repo", 2)});
         list.show();
         auto* folder = list.findChild<QWidget*>("productTeamFolder");
-        auto* branch = folder->findChild<ket::SidebarTeamBranch*>("productTeamFolderHeader");
+        auto* branch = folder->findChild<faifo::SidebarTeamBranch*>("productTeamFolderHeader");
         QVERIFY(branch);
         QCOMPARE(branch->decisionCount(), 2);
         QCOMPARE(branch->memberCount(), 3);
@@ -258,10 +258,10 @@ class SidebarTeamsTest final : public QObject {
         for (auto* group : list.findChildren<QWidget*>("productRepositoryGroup"))
             (group->property("repositoryPath") == "/repo" ? teamGroup : plainGroup) = group;
         auto* section =
-            teamGroup->findChild<ket::SidebarSectionLabel*>("productConversationsSection");
+            teamGroup->findChild<faifo::SidebarSectionLabel*>("productConversationsSection");
         QVERIFY(section && section->isVisibleTo(&list));
         QCOMPARE(section->displayText(), QStringLiteral("Conversations (1)"));
-        QVERIFY(!plainGroup->findChild<ket::SidebarSectionLabel*>());
+        QVERIFY(!plainGroup->findChild<faifo::SidebarSectionLabel*>());
         QSignalSpy created(&list, &SidebarRepositoryList::newConversationRequested);
         section->action()->click();
         QCOMPARE(created.size(), 1);
@@ -290,13 +290,14 @@ class SidebarTeamsTest final : public QObject {
             list.findChild<QWidget*>("productTeamFolder")
                 ->findChild<QAbstractButton*>("productTeamFolderFold")
                 ->click();
-            list.findChild<ket::SidebarRepositoryHeader*>("productRepositoryGroupButton")->click();
+            list.findChild<faifo::SidebarRepositoryHeader*>("productRepositoryGroupButton")
+                ->click();
         }
         SidebarRepositoryList list;
         list.setRepositories({repository("/repo", 1)});
         list.show();
         auto* header =
-            list.findChild<ket::SidebarRepositoryHeader*>("productRepositoryGroupButton");
+            list.findChild<faifo::SidebarRepositoryHeader*>("productRepositoryGroupButton");
         QVERIFY(!header->isExpanded());
         QVERIFY(!list.findChild<QWidget*>("productRepositoryHeld")->isVisibleTo(&list));
         QCOMPARE(header->conversationCount(), 4);
@@ -304,7 +305,7 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(header->isWaitingDotShown());
         header->click();
         QVERIFY(header->isExpanded());
-        auto* branch = list.findChild<ket::SidebarTeamBranch*>("productTeamFolderHeader");
+        auto* branch = list.findChild<faifo::SidebarTeamBranch*>("productTeamFolderHeader");
         QVERIFY(!branch->isExpanded());
         QVERIFY(!rowsIn(list.findChild<QWidget*>("productTeamFolder")).first()->isVisibleTo(&list));
         QVERIFY(!header->isWaitingDotShown());
@@ -325,8 +326,8 @@ class SidebarTeamsTest final : public QObject {
                                                                                : folders.last();
         QWidget* second = first == folders.first() ? folders.last() : folders.first();
         first->findChild<QAbstractButton*>("productTeamFolderFold")->click();
-        QVERIFY(!first->findChild<ket::SidebarTeamBranch*>()->isExpanded());
-        QVERIFY(second->findChild<ket::SidebarTeamBranch*>()->isExpanded());
+        QVERIFY(!first->findChild<faifo::SidebarTeamBranch*>()->isExpanded());
+        QVERIFY(second->findChild<faifo::SidebarTeamBranch*>()->isExpanded());
         QCOMPARE(QSettings().value(setting).toStringList(), QStringList{"/one\n7"});
 
         // /two lists no team yet: its stored folds stay.
@@ -355,8 +356,8 @@ class SidebarTeamsTest final : public QObject {
         list.show();
         const auto rows = looseRows(&list);
         QCOMPARE(rows.size(), 2);
-        ket::SidebarRow* unread = rows.at(0)->text() == "Done" ? rows.at(0) : rows.at(1);
-        ket::SidebarRow* waiting = unread == rows.at(0) ? rows.at(1) : rows.at(0);
+        faifo::SidebarRow* unread = rows.at(0)->text() == "Done" ? rows.at(0) : rows.at(1);
+        faifo::SidebarRow* waiting = unread == rows.at(0) ? rows.at(1) : rows.at(0);
         QVERIFY(unread->isUnread());
         QVERIFY(unread->isUnreadDotShown());
         QCOMPARE(unread->number(), QStringLiteral("42"));
@@ -364,9 +365,9 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(unread->accessibleDescription().contains("plain-feature"));
         QVERIFY(unread->toolTip().contains("plain-feature"));
         QVERIFY(unread->toolTip().contains(unread->stateText()));
-        QCOMPARE(waiting->status(), ket::ConversationStatus::NeedsInput);
+        QCOMPARE(waiting->status(), faifo::ConversationStatus::NeedsInput);
         QVERIFY(!waiting->isUnread());
-        auto* header = list.findChild<ket::SidebarRepositoryHeader*>();
+        auto* header = list.findChild<faifo::SidebarRepositoryHeader*>();
         QCOMPARE(header->waitingCount(), 2);
         unread->click();
         QVERIFY(!unread->isUnread());
@@ -381,10 +382,10 @@ class SidebarTeamsTest final : public QObject {
                 QStringLiteral("p%1").arg(index), QStringLiteral("sp%1").arg(index),
                 QStringLiteral("A conversation with a title far too long for any sidebar %1")
                     .arg(index)));
-        const auto previous = ket::Profile::current();
-        ket::Profile::setCurrent(ket::Profile::ketPlus());
+        const auto previous = faifo::Profile::current();
+        faifo::Profile::setCurrent(faifo::Profile::ketPlus());
         for (const int percent : {100, 125, 150}) {
-            ket::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(percent));
+            faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(percent));
             for (const int width : {ActivityBar::kMinWidth, ActivityBar::kWidth}) {
                 const auto where = [&](const char* place, const QStringList& problems) {
                     return QStringLiteral("%1 at %2%, %3 px: %4")
@@ -419,7 +420,7 @@ class SidebarTeamsTest final : public QObject {
                          qPrintable(where("sidebar", inBar->layoutProblems())));
             }
         }
-        ket::Profile::setCurrent(previous);
+        faifo::Profile::setCurrent(previous);
     }
 
     // The real sidebar, themed, light and dark: the tree holds its geometry there too.
@@ -476,7 +477,7 @@ class SidebarTeamsTest final : public QObject {
         auto actions = addTeamFolderMenuActions(menu, team("7", 2));
         QCOMPARE(texts(menu), (QStringList{"Open team", "Add member…", "—", "Delete team…"}));
         QVERIFY(actions.addMember->isEnabled());
-        QVERIFY(actions.remove->property(ket::Style::kDangerProperty).toBool());
+        QVERIFY(actions.remove->property(faifo::Style::kDangerProperty).toBool());
         // T-89: five developers still take a second reviewer, so the entry stays enabled.
         QMenu reviewerRoom;
         actions = addTeamFolderMenuActions(reviewerRoom, team("7", 5));
@@ -497,7 +498,7 @@ class SidebarTeamsTest final : public QObject {
         list.setRepositories({repository("/repo")});
         list.show();
         QVERIFY(QTest::qWaitForWindowExposed(&list));
-        auto* branch = list.findChild<ket::SidebarTeamBranch*>("productTeamFolderHeader");
+        auto* branch = list.findChild<faifo::SidebarTeamBranch*>("productTeamFolderHeader");
         QVERIFY(branch);
         auto* add = branch->addAction();
         QCOMPARE(add->objectName(), QStringLiteral("productTeamFolderAdd"));
@@ -520,7 +521,7 @@ class SidebarTeamsTest final : public QObject {
         SidebarRepository full = repository("/repo", 0, true);
         full.teams.first().addRefusal = reason;
         list.setRepositories({full});
-        QCOMPARE(list.findChild<ket::SidebarTeamBranch*>("productTeamFolderHeader"), branch);
+        QCOMPARE(list.findChild<faifo::SidebarTeamBranch*>("productTeamFolderHeader"), branch);
         QVERIFY(add->isVisibleTo(&list));
         QVERIFY(!add->isEnabled());
         QCOMPARE(add->toolTip(), reason);
@@ -671,6 +672,14 @@ class SidebarTeamsTest final : public QObject {
         auto legacy = team("9", 1);
         teams.applyEvent("team.changed", {{"team", legacy}});
         QCOMPARE(teams.sidebarTeams("/repo").size(), 1);
+        // The sidebar reads every group from one pass; each group matches sidebarTeams().
+        const auto grouped = teams.sidebarTeamsByRepository();
+        QCOMPARE(grouped.size(), 3);
+        for (const QString& repository :
+             {QStringLiteral("/origin/repository"), QString{}, QStringLiteral("/repo")})
+            QCOMPARE(grouped.value(TeamDirectory::normalizedRepository(repository)),
+                     teams.sidebarTeams(repository));
+        QVERIFY(grouped.value(TeamDirectory::normalizedRepository("/execution/other")).isEmpty());
     }
 
     void theDirectoryFollowsTheDaemon() {

@@ -2,6 +2,7 @@
 
 // A fake runtime for the team coordinator: conversations, worktrees and the messages a team
 // sends, all in memory (ADR 0114).
+#include "TestPaths.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QCryptographicHash>
@@ -17,7 +18,10 @@ namespace team_test {
 using namespace ketplus::daemon::teams;
 
 class FakeHost final : public TeamHostPort {
+    TeamCoordinator* coordinator_{nullptr};
+
   public:
+    bool countPostedTurns{true};
     std::optional<TeamConversation> teamConversation(const QString& sessionId) const override {
         const auto it = conversations.constFind(sessionId);
         return it == conversations.cend() ? std::nullopt : std::optional(it.value());
@@ -110,22 +114,30 @@ class FakeHost final : public TeamHostPort {
         return TaskDiff{.diff = QStringLiteral("+++ b/web/%1.txt\n+change of %1").arg(task.id),
                         .files = {QStringLiteral("web/%1.txt").arg(task.id)}};
     }
-    std::optional<QStringList> changedPaths(const Team& team, const Task& task) const override {
-        (void)team;
-        const auto it = changed.constFind(task.id);
-        return it == changed.cend() ? std::nullopt : std::optional(it.value());
-    }
     std::optional<bool> isMerged(const Team& team, const Task& task) const override {
         (void)team;
         return merged.contains(task.id);
     }
+    void coordinatorCreated(TeamCoordinator* coordinator) override { coordinator_ = coordinator; }
+    // Without a broker, each posted message starts one turn, which the budget counts when it
+    // starts (ADR 0114 §2).
     QString postTeamMessage(const TeamMessage& message) override {
+        if (!postError.isEmpty())
+            return postError;
         messages.append(message);
+        if (coordinator_ && countPostedTurns)
+            (void)coordinator_->takeMemberTurn(message.toSession);
         return {};
     }
+    // Set: no message is stored, as when the journal refuses the write.
+    QString postError;
     void noteInConversation(const QString& sessionId, const QJsonObject& note) override {
         notes.append({sessionId, note});
     }
+    void holdTeamDelivery(const QString& sessionId, const bool hold) override {
+        holds.append({sessionId, hold});
+    }
+    QList<std::pair<QString, bool>> holds;
     void releaseTeamHeldMessages(const QStringList& sessionIds) override {
         released.append(sessionIds);
     }
@@ -191,6 +203,18 @@ class FakeHost final : public TeamHostPort {
             held.append([done, facts] { done(facts); });
         else
             done(facts);
+    }
+    // T-3: the pull request each branch has on the remote, by branch; none when absent.
+    void askPullRequestLinks(const Team& team, const QList<Task>& tasks,
+                             PullRequestLinksDone done) override {
+        (void)team;
+        QHash<QString, QString> links;
+        for (const Task& task : tasks) {
+            linkAsks.append(task.id);
+            if (branchPullRequests.contains(task.branch))
+                links.insert(task.id, branchPullRequests.value(task.branch));
+        }
+        done(links);
     }
     // T-40: a review on the pull request posts its findings there; the comment gets a link
     // unless `commentError` is set. Held like git with `holdAnswers`.
@@ -268,13 +292,14 @@ class FakeHost final : public TeamHostPort {
     QSet<QString> unreadableHeads;
     QHash<QString, PullRequestFact> pullRequests;
     QList<QStringList> pullRequestAsks;
+    QHash<QString, QString> branchPullRequests;
+    QStringList linkAsks;
     QSet<QString> dirty;
     QSet<QString> unreadable;
     QSet<QString> hangingPullRequests;
     // T-40: the comments posted, as {pull request, body}.
     QList<std::pair<QString, QString>> comments;
     QString commentError;
-    QHash<QString, QStringList> changed;
     QSet<QString> merged;
     bool holdAnswers = false;
     int asked = 0;
@@ -285,7 +310,7 @@ class FakeHost final : public TeamHostPort {
     // Where the worktrees it makes are; a test that needs them on disk points it at a folder.
     QString worktreeRoot = QStringLiteral("/wt/");
     // The repository its conversations are in.
-    QString repository = QStringLiteral("/repo");
+    QString repository = absoluteTestPath(QStringLiteral("repo"));
     QHash<QString, std::optional<QString>> sidebarPlacements;
     // T-90: the repository each worktree was made in, the repositories checked, and the
     // ones refused with the reason.
@@ -325,22 +350,14 @@ inline void finishReview(TeamCoordinator& teams, const QString& session, const Q
 
 inline Team standardTeam() {
     Team team;
-    team.repository = QStringLiteral("/repo");
+    team.repository = absoluteTestPath(QStringLiteral("repo"));
     team.name = QStringLiteral("Checkout");
     team.integrationBranch = QStringLiteral("integration");
     // The first plan is approved unless a test is about it (ADR 0114, open point 5).
     team.planApproved = true;
     team.members = {{.sessionId = "lead", .role = role::leader, .name = "Lead"},
-                    {.sessionId = "dev1",
-                     .role = role::developer,
-                     .name = "Dev 1",
-                     .lane = "Web",
-                     .paths = {"web"}},
-                    {.sessionId = "dev2",
-                     .role = role::developer,
-                     .name = "Dev 2",
-                     .lane = "Api",
-                     .paths = {"api"}},
+                    {.sessionId = "dev1", .role = role::developer, .name = "Dev 1", .lane = "Web"},
+                    {.sessionId = "dev2", .role = role::developer, .name = "Dev 2", .lane = "Api"},
                     {.sessionId = "rev", .role = role::reviewer, .name = "Reviewer"}};
     return team;
 }

@@ -68,12 +68,11 @@ void CloudControlClient::publishPreparedSession(const QJsonObject& command,
     const auto scope = cloud_control::sourceContext(draft->worktreePath, salt);
     for (const auto* key : {"repositoryId", "worktreeId", "repositoryLabel", "worktreeLabel"})
         snapshot.insert(QLatin1String(key), scope.value(QLatin1String(key)));
-    const QJsonObject body{
-        {"machineId", machineId_},
-        {"daemonVersion", KETPLUS_PRODUCT_VERSION},
-        {"capabilities", QJsonArray{"transport.webrtc/1", "teams.remote/1", "session.prepare/1"}},
-        {"worktrees", QJsonArray{}},
-        {"sessions", QJsonArray{snapshot}}};
+    const QJsonObject body{{"machineId", machineId_},
+                           {"daemonVersion", KETPLUS_PRODUCT_VERSION},
+                           {"capabilities", cloud_control::daemonCapabilities()},
+                           {"worktrees", QJsonArray{}},
+                           {"sessions", QJsonArray{snapshot}}};
     request(
         "POST", "/v2/daemon/heartbeat", body, daemonToken_, {},
         [guard, fence, id, creator, creatorVersion, result, available, finish,

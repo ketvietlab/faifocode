@@ -1,5 +1,6 @@
 #include "cloud/CloudEventProjection.h"
 #include "runtime/ApprovalBroker.h"
+#include "runtime/BackgroundTaskSummary.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 
@@ -18,7 +19,15 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
         runtime_->cancelOwner(owner, "owner_invalid");
         return;
     }
-    if (current->stored.executionPolicy == "full") {
+    const auto policy =
+        task.value("execution").toObject().value("origin_execution_policy").toString();
+    if (policy != "ask" && policy != "full") {
+        // Missing snapshots (including pre-migration pending intents) cannot
+        // borrow broader current-owner policy or be upgraded by manual approval.
+        runtime_->permissionResolved(id, false);
+        return;
+    }
+    if (policy == "full") {
         // The existing owner policy authorizes execution; this is not a grant
         // inherited from some earlier individual approval dialog.
         runtime_->permissionResolved(id, true);
@@ -74,7 +83,7 @@ void ManagedTaskBridge::hold(const BackgroundTaskOwner& owner, const QString& re
 }
 
 void ManagedTaskBridge::resume(const BackgroundTaskOwner& owner) {
-    timer_.start();
+    ensurePolling();
     QString error;
     if (!ledger_.holdOwner(owner, {}, &error))
         qWarning("Unable to resume managed task wakes: %s", qUtf8Printable(error));
@@ -84,12 +93,24 @@ bool ManagedTaskBridge::hasExecutions() const {
     const auto page = ledger_.nonterminal();
     if (!page.value("ok").toBool())
         return true;
+    return !page.value("tasks").toArray().isEmpty();
+}
+
+QString
+ManagedTaskBridge::removalBlocker(const QSet<QString>& sessions,
+                                  const std::function<bool(const QString&)>& inRepository) const {
+    const auto page = ledger_.nonterminal(/*includeRemoteExecutions=*/true);
+    if (!page.value("ok").toBool())
+        return QStringLiteral("Managed jobs could not be checked. Try again.");
     for (const auto value : page.value("tasks").toArray()) {
         const auto task = value.toObject();
-        if (task.value("state") != "needs_attention" || !task.value("executor_stopped").toBool())
-            return true;
+        if (sessions.contains(task.value("owner_session_id").toString()) ||
+            sessions.contains(task.value("root_owner_session_id").toString()) ||
+            inRepository(task.value("execution").toObject().value("cwd").toString()))
+            return QStringLiteral("Stop managed job “%1” (%2) before removing this repository.")
+                .arg(task.value("title").toString(), task.value("task_id").toString());
     }
-    return false;
+    return {};
 }
 
 QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
@@ -117,11 +138,16 @@ QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
         projected.append(task);
     }
     const auto current = host_->sessions_.constFind(owner.sessionId);
-    if (current != host_->sessions_.cend() && current->stored.generation == owner.generation) {
+    const bool owned =
+        current != host_->sessions_.cend() && current->stored.generation == owner.generation;
+    if (owned) {
         for (const auto value : current->backgroundTasks)
             if (projected.size() < 16)
                 projected.append(value);
     }
+    // The projection is bounded; the summary covers every job the owner's turn waits on.
+    page.insert("summary",
+                backgroundTaskSummary(active, owned ? current->backgroundTasks : QJsonArray{}));
     for (const auto value : page.value("tasks").toArray()) {
         auto task = value.toObject();
         if (projected.size() == 16)
@@ -136,7 +162,7 @@ QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
 }
 
 void ManagedTaskBridge::changed(const QJsonObject& task) {
-    timer_.start();
+    ensurePolling();
     const auto id = task.value("task_id").toString();
     if (task.value("ended_at").isDouble())
         streamedItems_.remove(id);
@@ -158,12 +184,8 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
     const auto page = snapshot({owner, generation, {}});
     host_->appendEvent(*current, "tasks.changed",
                        {{"tasks", page.value("tasks")},
+                        {"summary", page.value("summary")},
                         {"revision", page.value("revision")},
                         {"active_count", page.value("active_count")}});
-    if (task.value("state") == "needs_attention")
-        host_->appendAgentNotice(owner, generation,
-                                 {{"kind", "background_task_attention"},
-                                  {"task_id", id},
-                                  {"reason", task.value("reason")}});
 }
 } // namespace ketplus::daemon

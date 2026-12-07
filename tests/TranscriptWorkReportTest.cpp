@@ -1,5 +1,5 @@
 #include "AgentWorkspaceViewTest.h"
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/ConversationChangesPane.h"
@@ -591,7 +591,7 @@ void AgentWorkspaceViewTest::runningTurnKeepsWorkReportPending() {
 // KETPLUS_WORK_REPORT_PARITY_DIR it still checks that every cell lays out at its zoom.
 void AgentWorkspaceViewTest::workReportCapturesMatchTheMock() {
     const QString directory = qEnvironmentVariable("KETPLUS_WORK_REPORT_PARITY_DIR");
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const QJsonObject report = mockReport();
     const auto rows = ketplus::agent_message::daemonWindowMessages(
         {{"events",
@@ -601,7 +601,8 @@ void AgentWorkspaceViewTest::workReportCapturesMatchTheMock() {
                      journalEvent(3, 4, "turn.completed", {{"status", "completed"}})}}});
     for (const bool dark : {false, true}) {
         for (const double zoom : {1.0, 1.25}) {
-            appearance.setMode(dark ? ket::Appearance::Mode::Dark : ket::Appearance::Mode::Light);
+            appearance.setMode(dark ? faifo::Appearance::Mode::Dark
+                                    : faifo::Appearance::Mode::Light);
             appearance.setZoom(zoom);
             const QString cell =
                 QStringLiteral("%1-%2").arg(dark ? "dark" : "light", zoom == 1.0 ? "1" : "1.25");
@@ -657,6 +658,6 @@ void AgentWorkspaceViewTest::workReportCapturesMatchTheMock() {
             }
         }
     }
-    appearance.setMode(ket::Appearance::Mode::Dark);
+    appearance.setMode(faifo::Appearance::Mode::Dark);
     appearance.setZoom(1.0);
 }

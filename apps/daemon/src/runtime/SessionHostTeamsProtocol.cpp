@@ -25,26 +25,14 @@ QJsonObject failure(const QString& code, const QString& message, const QString& 
 
 QJsonObject failure(const teams::TeamError& error) { return failure(error.code, error.message); }
 
-bool knownProvider(const QString& provider) {
-    return provider == QStringLiteral("codex") || provider == QStringLiteral("claude") ||
-           provider == QStringLiteral("cursor") || provider == QStringLiteral("copilot");
-}
+using teams::rules::knownProvider;
 
-// A new reviewer's own policy: a Codex one takes the team's Full access, so it may review
-// (ketplus#295); any other keeps a conversation's default.
 QString newReviewerPolicy(const QString& provider, const QString& teamPolicy) {
-    return reviewer::checksBranch(provider) && teamPolicy == QStringLiteral("full") ? teamPolicy
-                                                                                    : QString{};
+    return reviewer::teamReviewerPolicy(provider, teamPolicy);
 }
 
-QStringList strings(const QJsonValue& value) {
-    QStringList result;
-    for (const auto& item : value.toArray())
-        result.append(item.toString());
-    return result;
-}
-
-// One member to start: its role, name, agent and (for a developer) lane.
+// One member to start: its role, name, agent and (for a developer) lane. T-10: a lane is
+// only a name; `paths` from an older client is ignored.
 struct MemberPlan final {
     QString role;
     QString name;
@@ -52,7 +40,6 @@ struct MemberPlan final {
     QString model;
     QString effort;
     QString lane;
-    QStringList paths;
 };
 
 MemberPlan planOf(const QString& role, const QJsonObject& agent, const QString& fallbackName) {
@@ -62,8 +49,7 @@ MemberPlan planOf(const QString& role, const QJsonObject& agent, const QString& 
             .provider = agent.value(QStringLiteral("provider")).toString(),
             .model = agent.value(QStringLiteral("model")).toString(),
             .effort = agent.value(QStringLiteral("effort")).toString(),
-            .lane = agent.value(QStringLiteral("lane")).toString().trimmed(),
-            .paths = strings(agent.value(QStringLiteral("paths")))};
+            .lane = agent.value(QStringLiteral("lane")).toString().trimmed()};
 }
 
 // ADR 0115: one page of a team's Updates, newest first, and whether an older one follows.
@@ -86,6 +72,10 @@ QString SessionHost::createMemberConversation(const QString& worktree, const QSt
     const QString directory = normalizedWorktree(worktree);
     if (directory.isEmpty()) {
         *problem = QStringLiteral("The team's repository is not an existing directory.");
+        return {};
+    }
+    if (workspaceWorktreeRemovalPending(directory)) {
+        *problem = QStringLiteral("This worktree is being removed. Choose another worktree.");
         return {};
     }
     Session session;
@@ -114,6 +104,7 @@ QString SessionHost::createMemberConversation(const QString& worktree, const QSt
         return {};
     }
     auto it = sessions_.insert(session.stored.id, session);
+    restoreWorkspaceForConversation(it->stored);
     QString numberError;
     if (journal_->assignConversationNumber(it->stored.id, 1, &numberError).isEmpty())
         qWarning("Unable to number conversation %s: %s", qUtf8Printable(it->stored.id),
@@ -235,63 +226,8 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
             return failure(*refused);
         return {{QStringLiteral("ok"), true}, {QStringLiteral("team_id"), QString::number(teamId)}};
     }
-    if (type == QStringLiteral("team.member.add")) {
-        const teams::Team* team = teams_->team(teamId);
-        if (!team)
-            return failure(QStringLiteral("team_not_found"),
-                           QStringLiteral("The team no longer exists."));
-        // T-23: "role" adds a developer (the default) or a team's second reviewer.
-        const QString role = payload.value(QStringLiteral("role")).toString(teams::role::developer);
-        if (role != teams::role::developer && role != teams::role::reviewer)
-            return failure(QStringLiteral("invalid_payload"),
-                           QStringLiteral("A member added to a team is a developer or a "
-                                          "reviewer."));
-        const bool reviewer = role == teams::role::reviewer;
-        const MemberPlan plan =
-            planOf(role, payload, reviewer ? QStringLiteral("Reviewer 2") : QString{});
-        if (const auto invalid = teams::rules::validName(
-                plan.name, reviewer ? QStringLiteral("a reviewer") : QStringLiteral("a developer")))
-            return failure(*invalid);
-        if (!reviewer && team->count(teams::role::developer) >= teams::maximumDevelopers)
-            return failure(QStringLiteral("team_full"),
-                           QStringLiteral("The team has five developers."));
-        if (reviewer && team->count(teams::role::reviewer) >= teams::maximumReviewers)
-            return failure(QStringLiteral("role_taken"),
-                           QStringLiteral("The team has two reviewers, the most a team has."),
-                           plan.role);
-        if (!knownProvider(plan.provider))
-            return failure(QStringLiteral("provider_unavailable"),
-                           reviewer ? QStringLiteral("Choose the reviewer's agent.")
-                                    : QStringLiteral("Choose the developer's agent."),
-                           plan.role);
-        // ketplus#295: a new Codex reviewer takes the team's Full access; Claude keeps its own.
-        const QString reviewerPolicy = newReviewerPolicy(plan.provider, team->executionPolicy);
-        if (reviewer && !reviewer::supported(plan.provider, reviewerPolicy))
-            return failure(QStringLiteral("reviewer_unsupported"),
-                           reviewer::unsupportedMessage(plan.provider), plan.role);
-        if (plan.provider != QStringLiteral("codex") && !availableProvider(plan.provider))
-            return failure(QStringLiteral("provider_unavailable"),
-                           missingProviderMessage(plan.provider), plan.role);
-        QString problem;
-        // A Claude reviewer keeps its own mode; its review turns are read-only (ADR 0114 §2).
-        const QString sessionId = createMemberConversation(
-            team->repository, plan.provider, plan.model, plan.effort, plan.name, &problem,
-            reviewer ? reviewerPolicy : team->executionPolicy);
-        if (sessionId.isEmpty())
-            return failure(QStringLiteral("member_unavailable"), problem, plan.role);
-        const auto result = teams_->addMember(
-            teamId,
-            reviewer ? teams::Member{.sessionId = sessionId, .role = role, .name = plan.name}
-                     : teams::Member{.sessionId = sessionId,
-                                     .role = role,
-                                     .name = plan.name,
-                                     .lane = plan.lane.isEmpty() ? plan.name : plan.lane,
-                                     .paths = plan.paths},
-            QStringLiteral("user"));
-        if (!result.ok())
-            discardMemberConversation(sessionId);
-        return answer(result);
-    }
+    if (type == QStringLiteral("team.member.add"))
+        return addTeamMembers(teamId, payload);
     if (type == QStringLiteral("team.member.join")) {
         const QString sessionId = payload.value(QStringLiteral("session_id")).toString();
         const auto it = sessions_.constFind(sessionId);
@@ -311,8 +247,7 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
             {.sessionId = sessionId,
              .role = teams::role::developer,
              .name = it->stored.title.isEmpty() ? QStringLiteral("Developer") : it->stored.title,
-             .lane = lane.isEmpty() ? it->stored.title : lane,
-             .paths = strings(payload.value(QStringLiteral("paths")))},
+             .lane = lane.isEmpty() ? it->stored.title : lane},
             QStringLiteral("user")));
     }
     if (type == QStringLiteral("team.member.update")) {
@@ -323,12 +258,11 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
                                            payload.contains(QStringLiteral("lane"))
                                                ? payload.value(QStringLiteral("lane")).toString()
                                                : (member ? member->lane : QString{}),
-                                           payload.contains(QStringLiteral("paths"))
-                                               ? strings(payload.value(QStringLiteral("paths")))
-                                               : (member ? member->paths : QStringList{}),
                                            QStringLiteral("user"),
                                            payload.value(QStringLiteral("reason")).toString()));
     }
+    if (type == QStringLiteral("team.provider.set"))
+        return setTeamProvider(payload);
     if (type == QStringLiteral("team.member.remove"))
         return answer(teams_->removeMember(teamId,
                                            payload.value(QStringLiteral("session_id")).toString(),
@@ -430,7 +364,7 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
                        QStringLiteral("The requested permission was not authorized."));
     draft.leaderWritesRequirements =
         payload.value(QStringLiteral("leader_writes_requirements")).toBool(true);
-    // T-56: the leader's language; a client that sends none (an older phone) gets English.
+    // Missing preference follows the prompt, including older clients; never consult OS locale.
     if (payload.contains(QStringLiteral("language"))) {
         draft.language = payload.value(QStringLiteral("language")).toString();
         if (const auto invalid = teams::rules::validLanguage(draft.language))
@@ -451,28 +385,18 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
         if (const auto invalid = teams::rules::validReviewPlace(
                 payload.value(QStringLiteral("review_place")), &draft.reviewPlace))
             return failure(invalid->code, invalid->message);
-    draft.sharedPaths = strings(payload.value(QStringLiteral("shared_paths")));
-    // Lanes are checked before anything starts, with placeholder ids.
+    // T-2: a team whose members all run on one provider has that provider as its own.
+    draft.provider = members.first().provider;
+    for (const MemberPlan& member : std::as_const(members))
+        if (member.provider != draft.provider)
+            draft.provider.clear();
+    // T-10: `shared_paths` from an older client is ignored. Placeholder ids until each
+    // member's conversation is started.
     for (int index = 0; index < members.size(); ++index)
         draft.members.append({.sessionId = QStringLiteral("planned-%1").arg(index),
                               .role = members.at(index).role,
                               .name = members.at(index).name,
-                              .lane = members.at(index).lane,
-                              .paths = members.at(index).paths});
-    for (const teams::Member& member : std::as_const(draft.members)) {
-        if (member.role != teams::role::developer)
-            continue;
-        const auto paths = teams::rules::normalisedPaths(member.paths);
-        if (!paths)
-            return failure(QStringLiteral("invalid_payload"),
-                           QStringLiteral("A lane's paths are relative to the repository root."),
-                           member.role);
-        teams::Team others = draft;
-        others.members.removeIf(
-            [&](const teams::Member& entry) { return entry.sessionId == member.sessionId; });
-        if (const auto overlap = teams::rules::laneOverlap(others, member.sessionId, *paths))
-            return failure(overlap->code, overlap->message, member.role);
-    }
+                              .lane = members.at(index).lane});
     QStringList started;
     for (int index = 0; index < members.size(); ++index) {
         const MemberPlan& member = members.at(index);

@@ -1,7 +1,9 @@
 #include "workspace/SidebarRepositoryList.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetSidebarTree.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoSidebarTree.h"
+#include "FaifoStyle.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "workspace/SidebarPinMark.h"
@@ -43,9 +45,9 @@ int conversationCount(const SidebarRepository& repository) {
     return count;
 }
 
-ket::SidebarTreeGuide* heldOf(QWidget* group) {
-    return group->findChild<ket::SidebarTreeGuide*>(QStringLiteral("productRepositoryHeld"),
-                                                    Qt::FindDirectChildrenOnly);
+faifo::SidebarTreeGuide* heldOf(QWidget* group) {
+    return group->findChild<faifo::SidebarTreeGuide*>(QStringLiteral("productRepositoryHeld"),
+                                                      Qt::FindDirectChildrenOnly);
 }
 
 } // namespace
@@ -96,7 +98,7 @@ SidebarRepositoryList::SidebarRepositoryList(QWidget* parent)
     layout_->addWidget(filterEmpty_);
     filterEmpty_->hide();
     // The parts follow the kit's zoom; the list's own height follows them.
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             [this] { applyPresentation(); });
 }
 
@@ -153,7 +155,7 @@ void SidebarRepositoryList::updateRows(const QVector<SidebarRepository>& reposit
     }
     for (qsizetype group = 0; group < repositories.size() && group < groupRows_.size(); ++group) {
         const SidebarRepository& repository = repositories.at(group);
-        const QHash<QString, ket::SidebarRow*>& rows = groupRows_.at(group);
+        const QHash<QString, faifo::SidebarRow*>& rows = groupRows_.at(group);
         const auto update = [this, &rows](const QVariantList& listed) {
             for (const QVariant& value : listed) {
                 const QVariantMap conversation = value.toMap();
@@ -218,10 +220,10 @@ void SidebarRepositoryList::applyPresentation() {
         held->setVisible(!collapsed &&
                          (!repository.conversations.isEmpty() || !repository.teams.isEmpty()));
         // A team's members are laid out by their folder.
-        for (auto* row : held->findChildren<ket::SidebarRow*>(
+        for (auto* row : held->findChildren<faifo::SidebarRow*>(
                  QStringLiteral("productConversationButton"), Qt::FindDirectChildrenOnly))
             row->setVisible(preview.contains(row->property("conversationId").toString()));
-        if (auto* section = held->findChild<ket::SidebarSectionLabel*>(
+        if (auto* section = held->findChild<faifo::SidebarSectionLabel*>(
                 QStringLiteral("productConversationsSection"), Qt::FindDirectChildrenOnly)) {
             section->setCount(static_cast<int>(repository.conversations.size()));
             section->setVisible(!repository.conversations.isEmpty());
@@ -233,7 +235,7 @@ void SidebarRepositoryList::applyPresentation() {
             showMore->setVisible(!showAll && hidden > 0);
             // Under the titles of the rows it adds.
             const int text =
-                qRound(ket::sidebarTreeColumns(0, ket::Appearance::instance().zoom()).text);
+                qRound(faifo::sidebarTreeColumns(0, faifo::Appearance::instance().zoom()).text);
             // A style sheet is parsed and polished again on every set; most presentations only
             // change selection.
             const QString padding = QStringLiteral("padding-left: %1px;").arg(text);
@@ -244,9 +246,24 @@ void SidebarRepositoryList::applyPresentation() {
         presentTeamFolders(held);
     }
     applyFilter();
-    for (QWidget* group : std::as_const(groups_))
-        if (group->layout() != nullptr)
-            group->layout()->activate();
+    const auto refreshLayout = [](QWidget* widget) {
+        if (widget != nullptr && widget->layout() != nullptr) {
+            widget->layout()->invalidate();
+            widget->layout()->activate();
+        }
+    };
+    // Refresh from the leaves up: hiding rows/Show more invalidates a guide's hint,
+    // but its ancestors do not receive that LayoutRequest until the next event turn.
+    // Measuring sooner retains the hidden content's height and spreads the surplus.
+    for (QWidget* folder : std::as_const(folders_)) {
+        refreshLayout(folder->findChild<faifo::SidebarTreeGuide*>());
+        refreshLayout(folder);
+    }
+    for (QWidget* group : std::as_const(groups_)) {
+        refreshLayout(heldOf(group));
+        refreshLayout(group);
+    }
+    layout_->invalidate();
     layout_->activate();
     setFixedHeight(layout_->hasHeightForWidth() ? layout_->totalHeightForWidth(width())
                                                 : layout_->sizeHint().height());
@@ -299,10 +316,18 @@ QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget*
     pin->setObjectName(QStringLiteral("productRepositoryPinAction"));
     connect(pin, &QAction::triggered, this,
             [this, path, pinned] { setRepositoryPinned(path, !pinned); });
+    if (repositoryRemovalAvailable_) {
+        menu->addSeparator();
+        auto* remove = menu->addAction(faifo::Icons::icon(u"trash"), tr("Remove from workspace…"));
+        remove->setObjectName(QStringLiteral("productRepositoryRemoveAction"));
+        remove->setProperty(faifo::Style::kDangerProperty, true);
+        connect(remove, &QAction::triggered, this,
+                [this, path] { emit repositoryRemovalRequested(path); });
+    }
     return menu;
 }
 
-void SidebarRepositoryList::presentPinMark(ket::SidebarRepositoryHeader* header,
+void SidebarRepositoryList::presentPinMark(faifo::SidebarRepositoryHeader* header,
                                            const bool pinned) const {
     if (!pinned)
         return;

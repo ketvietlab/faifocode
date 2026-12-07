@@ -59,7 +59,7 @@ Qt application shell
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;
   mouse-wheel and native trackpad pinch gestures zoom the vector scene without
   rasterizing it.
-- Proprietary KetPlus features consume a pinned KetPlus CM revision and live in
+- Proprietary FaifoCode features consume a pinned KetPlus CM revision and live in
   separate files and targets. They must not be added behind compile flags in
   this repository or implemented by modifying CM files without publishing those
   modifications under MPL 2.0.

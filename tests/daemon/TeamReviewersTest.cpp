@@ -150,6 +150,124 @@ class TeamReviewersTest final : public QObject {
         QCOMPARE(slot("rev").reviewing, three);
     }
 
+    void aNewReviewerAndAReviewerThatFinishesTakeQueuedTasks() {
+        const QString one = inReview("One", "dev1");
+        const QString two = inReview("Two", "dev2");
+        const QString three = inReview("Three", "dev1");
+        QVERIFY(!one.isEmpty());
+        QVERIFY(!two.isEmpty());
+        QVERIFY(!three.isEmpty());
+        const QString firstRequest = slot("rev").message;
+        QVERIFY(!firstRequest.isEmpty());
+        QCOMPARE(slot("rev").queue, (QStringList{two, three}));
+
+        QVERIFY(addReviewer("rev2"));
+        QCOMPARE(slot("rev").reviewing, one);
+        QCOMPARE(slot("rev").message, firstRequest);
+        QCOMPARE(slot("rev").queue, QStringList{three});
+        QCOMPARE(slot("rev2").reviewing, two);
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QCOMPARE(reviewsTo("rev2").size(), 1);
+
+        const QString secondRequest = slot("rev2").message;
+        finishReview(*teams_, "rev2", "Fine.\nVerdict: no findings", true);
+        QCOMPARE(task(two).state, state::ready);
+        QCOMPARE(slot("rev").reviewing, one);
+        QCOMPARE(slot("rev").message, firstRequest);
+        QVERIFY(slot("rev").queue.isEmpty());
+        QCOMPARE(slot("rev2").reviewing, three);
+        QCOMPARE(reviewsTo("rev2").size(), 2);
+        QCOMPARE(reviewsTo("rev2").last().taskId, three);
+
+        reload();
+        teams_->reviewFinished("rev2", secondRequest, "Verdict: no findings", true);
+        QCOMPARE(slot("rev2").reviewing, three);
+        finishReview(*teams_, "rev2", "Fine.\nVerdict: no findings", true);
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
+        for (const QString& id : {one, two, three}) {
+            QCOMPARE(task(id).state, state::ready);
+            QCOMPARE(task(id).round, 1);
+            QVERIFY(!team().reviewPending(id));
+        }
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QCOMPARE(reviewsTo("rev2").size(), 2);
+    }
+
+    void aRemovedReviewerHandsBackWorkWhileItsDiffIsPending() {
+        const QString one = inReview("One", "dev1");
+        const QString two = inReview("Two", "dev2");
+        QVERIFY(!one.isEmpty());
+        QVERIFY(!two.isEmpty());
+        const QString firstRequest = slot("rev").message;
+
+        host_.holdAnswers = true;
+        QVERIFY(addReviewer("rev2"));
+        QCOMPARE(slot("rev2").queue, QStringList{two});
+        QVERIFY(slot("rev2").reviewing.isEmpty());
+        QCOMPARE(task(two).round, 0);
+        QVERIFY(teams_->removeMember(team_, "rev2", "user").ok());
+        QCOMPARE(slot("rev").queue, QStringList{two});
+        host_.holdAnswers = false;
+        host_.answer();
+
+        QCOMPARE(slot("rev").reviewing, one);
+        QCOMPARE(slot("rev").message, firstRequest);
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QVERIFY(reviewsTo("rev2").isEmpty());
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
+        QCOMPARE(slot("rev").reviewing, two);
+        QCOMPARE(task(two).round, 1);
+        QCOMPARE(reviewsTo("rev").size(), 2);
+    }
+
+    void aNewReviewerLeavesTheOtherReviewersPendingDiffInPlace() {
+        host_.holdAnswers = true;
+        const QString one = inReview("One", "dev1");
+        const QString two = inReview("Two", "dev2");
+        QVERIFY(!one.isEmpty());
+        QVERIFY(!two.isEmpty());
+        QVERIFY(slot("rev").reviewing.isEmpty());
+        QCOMPARE(slot("rev").queue, (QStringList{one, two}));
+
+        QVERIFY(addReviewer("rev2"));
+        QCOMPARE(slot("rev").queue, QStringList{one});
+        QCOMPARE(slot("rev2").queue, QStringList{two});
+        host_.holdAnswers = false;
+        host_.answer();
+        QCOMPARE(slot("rev").reviewing, one);
+        QCOMPARE(slot("rev2").reviewing, two);
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QCOMPARE(reviewsTo("rev2").size(), 1);
+    }
+
+    void aRestartRebalancesPreviouslySavedQueues() {
+        const QString one = inReview("One", "dev1");
+        const QString two = inReview("Two", "dev2");
+        QVERIFY(!one.isEmpty());
+        QVERIFY(!two.isEmpty());
+        const QString firstRequest = slot("rev").message;
+
+        host_.holdAnswers = true;
+        QVERIFY(addReviewer("rev2"));
+        // Emulate a journal written before new reviewers could take another queue's work.
+        Team legacy = team();
+        legacy.reviewSlot("rev")->queue = {two};
+        legacy.reviewSlot("rev2")->queue.clear();
+        ++legacy.revision;
+        QVERIFY(
+            journal_->saveTeam(team_, team().revision, toJson(legacy), legacy.memberSessions()));
+
+        host_.holdAnswers = false;
+        reload();
+        host_.answer();
+        QCOMPARE(slot("rev").reviewing, one);
+        QCOMPARE(slot("rev").message, firstRequest);
+        QVERIFY(slot("rev").queue.isEmpty());
+        QCOMPARE(slot("rev2").reviewing, two);
+        QCOMPARE(reviewsTo("rev").size(), 1);
+        QCOMPARE(reviewsTo("rev2").size(), 1);
+    }
+
     // Criterion 3: the next round goes to the last round's reviewer, even when the other idles.
     void theNextRoundGoesToTheLastRoundsReviewer() {
         QVERIFY(addReviewer("rev2"));
@@ -222,11 +340,10 @@ class TeamReviewersTest final : public QObject {
         // The leader owns no task: not clear.
         QVERIFY(TeamCoordinator::reviewerFor(team(), "lead").isEmpty());
         // A developer with work at both: not clear.
-        inReview("Three", "dev1");
+        const QString three = inReview("Three", "dev1");
         finishReview(*teams_, "rev2", "Fine.\nVerdict: no findings", true);
-        QCOMPARE(slot("rev2").reviewing, QString{});
-        inReview("Four", "dev1");
-        QCOMPARE(slot("rev2").reviewing, QStringLiteral("T-4"));
+        QVERIFY(!three.isEmpty());
+        QCOMPARE(slot("rev2").reviewing, three);
         QVERIFY(TeamCoordinator::reviewerFor(team(), "dev1").isEmpty());
     }
 };

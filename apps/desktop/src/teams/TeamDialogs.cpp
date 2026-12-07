@@ -1,17 +1,18 @@
 #include "teams/TeamDialogs.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetSegmentedControl.h"
-#include "KetSelect.h"
-#include "KetTextArea.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSelect.h"
+#include "FaifoTextArea.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include "TeamLanguage.h"
 #include "teams/TeamCommands.h"
+#include "teams/TeamDeveloperRows.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamReviewSettings.h"
@@ -24,9 +25,7 @@
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
-#include <QLocale>
 #include <QPointer>
-#include <QRegularExpression>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QTextEdit>
@@ -68,10 +67,10 @@ void showNote(QLabel* label, const QString& text) {
 }
 
 // An agent's label as wide as its button allows; the whole label stays in the tooltip. A
-// ket::Button is as wide as its text, so a long model name used to push the form past the card.
+// faifo::Button is as wide as its text, so a long model name used to push the form past the card.
 class FittedLabel final : public QObject {
   public:
-    FittedLabel(ket::Button* button, QString text) : QObject(button), button_(button) {
+    FittedLabel(faifo::Button* button, QString text) : QObject(button), button_(button) {
         button->setMinimumWidth(80);
         button->setSizePolicy(QSizePolicy::Ignored, button->sizePolicy().verticalPolicy());
         button->installEventFilter(this);
@@ -104,11 +103,11 @@ class FittedLabel final : public QObject {
             button_->setText(shown);
     }
 
-    ket::Button* button_;
+    faifo::Button* button_;
     QString text_;
 };
 
-void setAgentLabel(ket::Button* button, const QString& text) {
+void setAgentLabel(faifo::Button* button, const QString& text) {
     for (QObject* child : button->children()) {
         if (auto* fitted = dynamic_cast<FittedLabel*>(child)) {
             fitted->setText(text);
@@ -118,16 +117,10 @@ void setAgentLabel(ket::Button* button, const QString& text) {
     new FittedLabel(button, text);
 }
 
-QJsonArray splitPaths(const QString& text) {
-    QJsonArray paths;
-    for (const QString& path :
-         text.split(QRegularExpression(QStringLiteral("[,\\s]+")), Qt::SkipEmptyParts))
-        paths.append(path);
-    return paths;
-}
+} // namespace
 
 // The body scrolls and the buttons stay: the card fits a 1024 x 640 window at 125 %.
-QScrollArea* scrolling(QWidget* form, QWidget* anchor) {
+QScrollArea* team_dialogs::scrolling(QWidget* form, QWidget* anchor) {
     auto* scroll = new QScrollArea;
     scroll->setObjectName(QStringLiteral("teamDialogScroll"));
     scroll->setWidget(form);
@@ -143,19 +136,17 @@ QScrollArea* scrolling(QWidget* form, QWidget* anchor) {
     return scroll;
 }
 
-} // namespace
-
 NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
                          const QVariantList& models, team_goal::ConversationDirectory conversations,
                          QWidget* parent)
     : QWidget(parent), teams_(teams), repository_(repository), models_(models),
-      name_(new ket::TextField(this)), goal_(new ket::TextArea(this)),
+      name_(new faifo::TextField(this)), goal_(new faifo::TextArea(this)),
       goalEditor_(new TeamGoalEditor(goal_, std::move(conversations))),
-      branch_(new ket::TextField(this)), leaderMerges_(new ket::Radio(tr("The leader"), this)),
-      userMerges_(new ket::Radio(tr("Me"), this)), permissions_(new ket::Select(this)),
-      developers_(new ket::SegmentedControl({"1", "2", "3", "4", "5"}, this)),
-      reviewers_(new ket::SegmentedControl({"1", "2"}, this)),
-      requirements_(new ket::Checkbox(tr("The leader also writes the requirements"), this)),
+      branch_(new faifo::TextField(this)), leaderMerges_(new faifo::Radio(tr("The leader"), this)),
+      userMerges_(new faifo::Radio(tr("Me"), this)), permissions_(new faifo::Select(this)),
+      developers_(new faifo::SegmentedControl({"1", "2", "3", "4", "5"}, this)),
+      reviewers_(new faifo::SegmentedControl({"1", "2"}, this)),
+      requirements_(new faifo::Checkbox(tr("The leader also writes the requirements"), this)),
       hint_(note(this, "teamDialogHint")), error_(note(this, "teamDialogError")) {
     setObjectName(QStringLiteral("newTeamForm"));
     auto* layout = new QVBoxLayout(this);
@@ -179,13 +170,13 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     name_->setPlaceholderText(tr("Checkout"));
     branch_->setObjectName(QStringLiteral("teamIntegrationBranchField"));
     branch_->setPlaceholderText(tr("The branch reviewed tasks merge into"));
-    rows_.insert(QStringLiteral("name"), new ket::FieldRow(tr("Name"), name_, {}, this));
+    rows_.insert(QStringLiteral("name"), new faifo::FieldRow(tr("Name"), name_, {}, this));
     contextLayout->addWidget(rows_.value(QStringLiteral("name")));
     rows_.insert(QStringLiteral("goal"),
-                 new ket::FieldRow(tr("Goal"), goal_,
-                                   tr("The leader breaks it into tasks and may ask the "
-                                      "conversations it mentions for context."),
-                                   this));
+                 new faifo::FieldRow(tr("Goal"), goal_,
+                                     tr("The leader breaks it into tasks and may ask the "
+                                        "conversations it mentions for context."),
+                                     this));
     rows_.value(QStringLiteral("goal"))->setStacked(true);
     contextLayout->addWidget(rows_.value(QStringLiteral("goal")));
     // ADR 0114: an unknown mention or a goal above the limit shows at once, before Create.
@@ -194,28 +185,18 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
         if (problem.isEmpty())
             errors_.remove(QStringLiteral("goal"));
     });
-    settingsLayout->addWidget(new ket::FieldRow(tr("Integration branch"), branch_, {}, this));
+    settingsLayout->addWidget(new faifo::FieldRow(tr("Integration branch"), branch_, {}, this));
 
-    // T-56: the language the leader works in. The team page, its Updates and the daemon's
-    // decisions follow it. It starts from the system's language and follows the goal's
-    // letters until the user picks one.
+    // A content preference only: neither the OS nor typing into Goal changes UI language.
     namespace team_language = remote::team_language;
-    language_ = new ket::Select(this);
+    language_ = new faifo::Select(this);
     language_->setObjectName(QStringLiteral("teamLanguage"));
     for (const QString& code : team_language::supported())
         language_->addItem(team_language::nativeName(code), code);
-    language_->setCurrentIndex(
-        language_->findData(team_language::fromLocale(QLocale::system().uiLanguages().value(0))));
-    connect(language_, &QComboBox::activated, this, [this] { languageChosen_ = true; });
-    connect(goal_, &ket::TextArea::textChanged, this, [this] {
-        if (const QString written = remote::team_language::detect(goal_->text());
-            !languageChosen_ && !written.isEmpty())
-            language_->setCurrentIndex(language_->findData(written));
-    });
-    settingsLayout->addWidget(new ket::FieldRow(tr("Language"), language_,
-                                                tr("The team page, its updates and the leader's "
-                                                   "decisions use it."),
-                                                this));
+    language_->setCurrentIndex(language_->findData(team_language::automatic));
+    settingsLayout->addWidget(new faifo::FieldRow(
+        tr("Content language"), language_,
+        tr("Content fallback. The prompt takes priority. The interface stays English."), this));
 
     auto* merges = new QWidget(this);
     auto* mergeRow = new QHBoxLayout(merges);
@@ -230,19 +211,19 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     mergeRow->addWidget(userMerges_);
     mergeRow->addStretch();
     mergeRow_ = mergeRow;
-    settingsLayout->addWidget(new ket::FieldRow(tr("Merges tasks"), merges, {}, this));
+    settingsLayout->addWidget(new faifo::FieldRow(tr("Merges tasks"), merges, {}, this));
     review_ = new TeamReviewFields(team_review::standardRounds, team_review::board, {}, this);
     settingsLayout->addWidget(review_);
 
     budget_ = team_budget::field(tr("Automatic turns"), this);
     budget_->setObjectName(QStringLiteral("teamTurnBudgetField"));
     rows_.insert(QStringLiteral("turn_budget"),
-                 new ket::FieldRow(tr("Automatic turns"), budget_,
-                                   tr("Turns members start on their own before the team asks you "
-                                      "to continue. New teams start from Settings → Teams."),
-                                   this));
+                 new faifo::FieldRow(tr("Automatic turns"), budget_,
+                                     tr("Turns members start on their own before the team asks you "
+                                        "to continue. New teams start from Settings → Teams."),
+                                     this));
     settingsLayout->addWidget(rows_.value(QStringLiteral("turn_budget")));
-    team_budget::readGlobal(teams_, budget_, [field = QPointer<ket::TextField>(budget_)](int v) {
+    team_budget::readGlobal(teams_, budget_, [field = QPointer<faifo::TextField>(budget_)](int v) {
         // What the user typed meanwhile wins over the value read.
         if (field && !field->isModified())
             field->setText(QString::number(v));
@@ -262,7 +243,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     permissions_->addItem(tr("Workspace"), QStringLiteral("ask"));
     permissions_->addItem(tr("Full access"), QStringLiteral("full"));
     permissions_->setCurrentIndex(1);
-    permissionsRow_ = new ket::FieldRow(tr("Permissions"), permissions_, {}, this);
+    permissionsRow_ = new faifo::FieldRow(tr("Permissions"), permissions_, {}, this);
     permissionsRow_->setObjectName(QStringLiteral("teamPermissionsRow"));
     connect(permissions_, &QComboBox::currentIndexChanged, this, &NewTeamForm::describePermissions);
     describePermissions();
@@ -279,7 +260,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     reviewers_->setAccessibleName(tr("Reviewers"));
     reviewers_->setCurrentIndex(0);
     for (const QString& role : {leader, developer, reviewer}) {
-        auto* button = new ket::Button({}, ket::ButtonVariant::Secondary, this);
+        auto* button = new faifo::Button({}, faifo::ButtonVariant::Secondary, this);
         setAgentLabel(button, team_agents::label(models_, agents_.value(role)));
         button->setObjectName(QStringLiteral("teamAgent_") + role);
         button->setAccessibleName(tr("Agent of the %1").arg(team_roles::label(role).toLower()));
@@ -304,7 +285,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
         const QString label = role == developer  ? tr("Developers")
                               : role == reviewer ? tr("Reviewers")
                                                  : team_roles::label(role);
-        auto* field = new ket::FieldRow(label, control, {}, this);
+        auto* field = new faifo::FieldRow(label, control, {}, this);
         rows_.insert(role, field);
         contextLayout->addWidget(field);
     }
@@ -318,7 +299,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     contextLayout->addWidget(hint_);
     layout->addWidget(error_);
     layout->setAlignment(Qt::AlignTop);
-    for (ket::FieldRow* row : findChildren<ket::FieldRow*>()) {
+    for (faifo::FieldRow* row : findChildren<faifo::FieldRow*>()) {
         row->setStacked(true);
         // A column may be taller than its fields: keep the label, field and help together.
         row->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
@@ -339,16 +320,16 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
         language_,
         leaderMerges_,
         userMerges_,
-        review_->findChild<ket::Select*>(QStringLiteral("teamReviewRounds")),
-        review_->findChild<ket::Radio*>(QStringLiteral("teamReviewPlaceBoard")),
-        review_->findChild<ket::Radio*>(QStringLiteral("teamReviewPlacePullRequest")),
+        review_->findChild<faifo::Select*>(QStringLiteral("teamReviewRounds")),
+        review_->findChild<faifo::Radio*>(QStringLiteral("teamReviewPlaceBoard")),
+        review_->findChild<faifo::Radio*>(QStringLiteral("teamReviewPlacePullRequest")),
         budget_,
         permissions_};
     for (qsizetype index = 1; index < tabOrder.size(); ++index)
         QWidget::setTabOrder(tabOrder.at(index - 1), tabOrder.at(index));
-    connect(developers_, &ket::SegmentedControl::currentChanged, this,
+    connect(developers_, &faifo::SegmentedControl::currentChanged, this,
             [this] { emit memberCountChanged(memberCount()); });
-    connect(reviewers_, &ket::SegmentedControl::currentChanged, this,
+    connect(reviewers_, &faifo::SegmentedControl::currentChanged, this,
             [this] { emit memberCountChanged(memberCount()); });
     connect(name_, &QLineEdit::textChanged, this, [this] {
         if (!errors_.value(QStringLiteral("name")).isEmpty() &&
@@ -523,8 +504,8 @@ void NewTeamForm::follow(QWidget* viewport) {
     installEventFilter(this);
     viewport->installEventFilter(this);
     viewport->window()->installEventFilter(this);
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this, &NewTeamForm::fit,
-            Qt::QueuedConnection);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
+            &NewTeamForm::fit, Qt::QueuedConnection);
     fit();
 }
 
@@ -536,7 +517,7 @@ void NewTeamForm::setCompact(const bool compact) {
     // Stacked, the count takes the row's width and may give some of its own up.
     developers_->setExpanding(compact);
     developers_->setMinimumWidth(compact ? developers_->sizeHint().width() * 3 / 4 : 0);
-    for (ket::FieldRow* row : findChildren<ket::FieldRow*>())
+    for (faifo::FieldRow* row : findChildren<faifo::FieldRow*>())
         row->setStacked(true);
 }
 
@@ -544,7 +525,7 @@ void NewTeamForm::fit() {
     if (!viewport_ || fitting_)
         return;
     fitting_ = true;
-    const auto& appearance = ket::Appearance::instance();
+    const auto& appearance = faifo::Appearance::instance();
     const bool twoColumns = viewport_->width() >= qRound(appearance.scaled(760));
     columns_->setDirection(twoColumns ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     columns_->setStretch(0, twoColumns ? 1 : 0);
@@ -565,7 +546,8 @@ void NewTeamForm::fit() {
 }
 
 bool NewTeamForm::eventFilter(QObject* watched, QEvent* event) {
-    if (auto* row = qobject_cast<ket::FieldRow*>(watched); row && event->type() == QEvent::Resize) {
+    if (auto* row = qobject_cast<faifo::FieldRow*>(watched);
+        row && event->type() == QEvent::Resize) {
         // The kit pins wrapped help to its measured height. Release the old measurement
         // before its resize handler measures a new column width, so help can shrink too.
         for (QLabel* label : row->findChildren<QLabel*>(Qt::FindDirectChildrenOnly))
@@ -581,21 +563,21 @@ bool NewTeamForm::eventFilter(QObject* watched, QEvent* event) {
 
 QString NewTeamForm::hint() const { return hint_->isHidden() ? QString{} : hint_->text(); }
 
-ket::Dialog* NewTeamForm::present(QWidget* anchor, TeamDirectory* teams, const QString& repository,
-                                  const QVariantList& models,
-                                  std::function<void(const QJsonObject& team)> created,
-                                  team_goal::ConversationDirectory conversations) {
-    auto* dialog = new ket::Dialog(tr("New team"), anchor);
+faifo::Dialog* NewTeamForm::present(QWidget* anchor, TeamDirectory* teams,
+                                    const QString& repository, const QVariantList& models,
+                                    std::function<void(const QJsonObject& team)> created,
+                                    team_goal::ConversationDirectory conversations) {
+    auto* dialog = new faifo::Dialog(tr("New team"), anchor);
     dialog->setObjectName(QStringLiteral("newTeamDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto* form = new NewTeamForm(teams, repository, models, std::move(conversations));
-    QScrollArea* scroll = scrolling(form, anchor);
+    QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);
     dialog->setCardWidth(960);
     form->follow(scroll->viewport());
     auto* cancel = dialog->addButton(tr("Cancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* create = dialog->addButton({}, ket::ButtonVariant::Primary);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* create = dialog->addButton({}, faifo::ButtonVariant::Primary);
     create->setObjectName(QStringLiteral("teamCreateButton"));
     teams->commands()->bind(create, createKey(repository));
     const auto label = [create](const int count) {
@@ -630,11 +612,11 @@ ket::Dialog* NewTeamForm::present(QWidget* anchor, TeamDirectory* teams, const Q
 AddMemberForm::AddMemberForm(TeamDirectory* teams, const QJsonObject& team,
                              const QVariantList& models, const QString& role, QWidget* parent)
     : QWidget(parent), teams_(teams), team_(team), models_(models),
-      developerChoice_(new ket::Choice(tr("Developer"), {}, ket::ToggleKind::Radio, this)),
-      reviewerChoice_(new ket::Choice(tr("Reviewer"), {}, ket::ToggleKind::Radio, this)),
-      name_(new ket::TextField(this)), lane_(new ket::TextField(this)),
-      paths_(new ket::TextField(this)),
-      agentButton_(new ket::Button({}, ket::ButtonVariant::Secondary, this)),
+      developerChoice_(new faifo::Choice(tr("Developer"), {}, faifo::ToggleKind::Radio, this)),
+      reviewerChoice_(new faifo::Choice(tr("Reviewer"), {}, faifo::ToggleKind::Radio, this)),
+      name_(new faifo::TextField(this)), lane_(new faifo::TextField(this)),
+      agentButton_(new faifo::Button({}, faifo::ButtonVariant::Secondary, this)),
+      count_(new faifo::Select(this)), rows_(new TeamDeveloperRows(team, this)),
       hint_(note(this, "teamDialogHint")), error_(note(this, "teamDialogError")) {
     setObjectName(QStringLiteral("addMemberForm"));
     const team_agents::Defaults defaults = team_agents::defaults(models);
@@ -643,7 +625,7 @@ AddMemberForm::AddMemberForm(TeamDirectory* teams, const QJsonObject& team,
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    // The mock's order: Role, the developer's Lane and Paths, Agent, Name.
+    // The mock's order: Role, the developer's Lane, Agent, Name.
     developerChoice_->setObjectName(QStringLiteral("addMemberDeveloper"));
     reviewerChoice_->setObjectName(QStringLiteral("addMemberReviewer"));
     auto* roles = new QButtonGroup(this);
@@ -655,7 +637,7 @@ AddMemberForm::AddMemberForm(TeamDirectory* teams, const QJsonObject& team,
     row->setSpacing(6);
     row->addWidget(developerChoice_, 1);
     row->addWidget(reviewerChoice_, 1);
-    roleRow_ = new ket::FieldRow(tr("Role"), choices, {}, this);
+    roleRow_ = new faifo::FieldRow(tr("Role"), choices, {}, this);
     layout->addWidget(roleRow_);
     connect(developerChoice_, &QAbstractButton::toggled, this, [this](const bool on) {
         if (on)
@@ -666,17 +648,22 @@ AddMemberForm::AddMemberForm(TeamDirectory* teams, const QJsonObject& team,
             setRole(reviewer);
     });
 
+    // T-4: several developers at once, on one agent; past one, a row each names them.
+    count_->setObjectName(QStringLiteral("addMemberDeveloperCount"));
+    const int room = team_roles::maximumDevelopers - TeamDirectory::count(team_, developer);
+    for (int value = 1; value <= qMax(1, room); ++value)
+        count_->addItem(value == 1 ? tr("1 developer") : tr("%1 developers").arg(value), value);
+    countRow_ = new faifo::FieldRow(tr("Number of developers"), count_, {}, this);
+    layout->addWidget(countRow_);
+    connect(count_, &QComboBox::currentIndexChanged, this,
+            [this] { setDeveloperCount(count_->currentData().toInt()); });
+
     lane_->setObjectName(QStringLiteral("developerLaneField"));
     lane_->setPlaceholderText(tr("Web, API, …"));
-    laneRow_ =
-        new ket::FieldRow(tr("Lane"), lane_, tr("The part of the code this developer owns."), this);
+    laneRow_ = new faifo::FieldRow(tr("Lane"), lane_,
+                                   tr("A short name for this developer's part of the work."), this);
     layout->addWidget(laneRow_);
-    paths_->setObjectName(QStringLiteral("developerPathsField"));
-    paths_->setPlaceholderText(tr("src/web, docs/web"));
-    pathsRow_ = new ket::FieldRow(
-        tr("Paths"), paths_, tr("Relative to the repository root, separated by commas."), this);
-    layout->addWidget(pathsRow_);
-    agentRow_ = new ket::FieldRow(tr("Agent"), agentButton_, {}, this);
+    agentRow_ = new faifo::FieldRow(tr("Agent"), agentButton_, {}, this);
     layout->addWidget(agentRow_);
     connect(agentButton_, &QAbstractButton::clicked, this, [this] {
         const QPointer<AddMemberForm> alive(this);
@@ -690,10 +677,14 @@ AddMemberForm::AddMemberForm(TeamDirectory* teams, const QJsonObject& team,
                                   });
     });
     name_->setObjectName(QStringLiteral("developerNameField"));
-    nameRow_ = new ket::FieldRow(
+    nameRow_ = new faifo::FieldRow(
         tr("Name"), name_,
         tr("How the conversation shows in the team's folder. Its role is a tag beside it."), this);
     layout->addWidget(nameRow_);
+    rowsRow_ = new faifo::FieldRow(
+        tr("Developers"), rows_, tr("A name and a lane for each. Edit them before you add."), this);
+    rowsRow_->setObjectName(QStringLiteral("addMemberDeveloperRows"));
+    layout->addWidget(rowsRow_);
     layout->addWidget(hint_);
     layout->addWidget(error_);
     layout->addStretch();
@@ -733,20 +724,25 @@ void AddMemberForm::describe() {
     roleRow_->setHelp(canAdd(reviewer) ? tr("A second reviewer shortens the queue: each task in "
                                             "review goes to one of the two.")
                                        : tr("The team has two reviewers, the most a team has."));
-    laneRow_->setVisible(!reviewing);
-    pathsRow_->setVisible(!reviewing);
+    const bool several = !reviewing && developerCount() > 1;
+    countRow_->setVisible(!reviewing && canAdd(developer));
+    countRow_->setHelp(tr("They share the agent below; each gets its own conversation."));
+    laneRow_->setVisible(!reviewing && !several);
+    nameRow_->setVisible(!several);
+    rowsRow_->setVisible(several);
     agentButton_->setObjectName(reviewing ? QStringLiteral("teamAgent_reviewer")
                                           : QStringLiteral("teamAgent_developer"));
     setAgentLabel(agentButton_, team_agents::label(models_, agents_.value(role_)));
-    agentRow_->setHelp(reviewing ? (fullAccessTeam()
-                                        ? tr("A reviewer runs on Claude, which keeps a review "
-                                             "read-only, or on Codex, which reviews with Full "
-                                             "access; KetPlus checks the branch after each review.")
-                                        : tr("A reviewer runs on Claude, which keeps a review "
-                                             "read-only. Codex can review only with Full access."))
-                                 : tr("The new conversation's provider, model and effort."));
+    agentRow_->setHelp(
+        reviewing ? (fullAccessTeam() ? tr("A reviewer runs on Claude, which keeps a review "
+                                           "read-only, or on Codex, which reviews with Full "
+                                           "access; FaifoCode checks the branch after each review.")
+                                      : tr("A reviewer runs on Claude, which keeps a review "
+                                           "read-only. Codex can review only with Full access."))
+                  : tr("The new conversation's provider, model and effort."));
     agentRow_->setError({});
     nameRow_->setError({});
+    rowsRow_->setError({});
     name_->setPlaceholderText(
         reviewing ? tr("Reviewer %1").arg(TeamDirectory::count(team_, reviewer) + 1) : QString{});
     showNote(error_, {});
@@ -754,13 +750,42 @@ void AddMemberForm::describe() {
     if (isFull())
         showNote(hint_, reviewing ? tr("The team has two reviewers, the most a team has.")
                                   : tr("A team has at most five developers."));
-    else if (!reviewing && developers + 1 >= kQueueHintDevelopers &&
+    else if (!reviewing && developers + developerCount() >= kQueueHintDevelopers &&
              TeamDirectory::count(team_, reviewer) < team_roles::maximumReviewers)
         showNote(hint_, tr("With %1 developers the single reviewer becomes the queue: tasks "
                            "wait their turn for review. A second reviewer shortens it.")
-                            .arg(developers + 1));
+                            .arg(developers + developerCount()));
     else
         showNote(hint_, {});
+}
+
+int AddMemberForm::developerCount() const { return qMax(1, count_->currentData().toInt()); }
+
+void AddMemberForm::setDeveloperCount(const int count) {
+    const int index = count_->findData(count);
+    if (index < 0)
+        return;
+    if (count_->currentIndex() != index) {
+        count_->setCurrentIndex(index); // comes back here through currentIndexChanged
+        return;
+    }
+    // The first row takes what the single fields held, before the next rows are named, and
+    // gives it back when one developer is left.
+    const QString name = name_->text().trimmed();
+    const QString lane = lane_->text().trimmed();
+    if (count > 1 && rows_->count() == 0) {
+        rows_->setCount(1);
+        if (!name.isEmpty())
+            rows_->nameField(0)->setText(name);
+        if (!name.isEmpty() || !lane.isEmpty())
+            rows_->laneField(0)->setText(lane.isEmpty() ? name : lane);
+    } else if (count == 1 && rows_->count() > 0) {
+        name_->setText(rows_->nameField(0)->text());
+        lane_->setText(rows_->laneField(0)->text());
+    }
+    rows_->setCount(count > 1 ? count : 0);
+    describe();
+    emit developerCountChanged(count);
 }
 
 QString AddMemberForm::hint() const { return hint_->isHidden() ? QString{} : hint_->text(); }
@@ -783,20 +808,26 @@ QJsonObject AddMemberForm::payload() const {
             result.insert(QStringLiteral("name"), name);
         return result;
     }
+    if (developerCount() > 1) {
+        result.insert(QStringLiteral("developers"), rows_->developers());
+        return result;
+    }
     result.insert(QStringLiteral("name"), name);
     if (const QString lane = lane_->text().trimmed(); !lane.isEmpty())
         result.insert(QStringLiteral("lane"), lane);
-    if (const QJsonArray paths = splitPaths(paths_->text()); !paths.isEmpty())
-        result.insert(QStringLiteral("paths"), paths);
     return result;
 }
 
 bool AddMemberForm::validate() {
     showNote(error_, {});
     const bool reviewing = role_ == reviewer;
-    const bool named = reviewing || !name_->text().trimmed().isEmpty();
-    nameRow_->setError(named ? QString{} : tr("Name the developer."));
-    if (!named)
+    const bool several = !reviewing && developerCount() > 1;
+    const QString rowsProblem = several ? rows_->validate() : QString{};
+    rowsRow_->setError(rowsProblem);
+    const bool named =
+        reviewing || (several ? rowsProblem.isEmpty() : !name_->text().trimmed().isEmpty());
+    nameRow_->setError(named || several ? QString{} : tr("Name the developer."));
+    if (!named && !several)
         name_->setFocus();
     bool chosen = !agents_.value(role_).isEmpty();
     // ketplus#295: a member chosen before the team lost Full access.
@@ -837,14 +868,15 @@ void AddMemberForm::submit(std::function<void()> added) {
         });
 }
 
-ket::Dialog* AddMemberForm::present(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team,
-                                    const QVariantList& models, const QString& role) {
-    auto* dialog = new ket::Dialog(
+faifo::Dialog* AddMemberForm::present(QWidget* anchor, TeamDirectory* teams,
+                                      const QJsonObject& team, const QVariantList& models,
+                                      const QString& role) {
+    auto* dialog = new faifo::Dialog(
         tr("Add a member to %1").arg(team.value(QStringLiteral("name")).toString()), anchor);
     dialog->setObjectName(QStringLiteral("addMemberDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto* form = new AddMemberForm(teams, team, models, role);
-    QScrollArea* scroll = scrolling(form, anchor);
+    QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);
     // The help lines wrap only once the card has its width, and a role shows other rows: the
     // body grows to the form then, up to the window's limit, so nothing scrolls without need.
@@ -854,14 +886,22 @@ ket::Dialog* AddMemberForm::present(QWidget* anchor, TeamDirectory* teams, const
         });
     };
     QObject::connect(form, &AddMemberForm::roleChanged, scroll, fit);
+    QObject::connect(form, &AddMemberForm::developerCountChanged, scroll, fit);
     dialog->setCardWidth(480);
     auto* cancel = dialog->addButton(tr("Cancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* add = dialog->addButton(tr("Add"), ket::ButtonVariant::Primary);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* add = dialog->addButton(tr("Add"), faifo::ButtonVariant::Primary);
     add->setObjectName(QStringLiteral("addMemberButton"));
     add->setEnabled(!form->isFull());
-    QObject::connect(form, &AddMemberForm::roleChanged, add,
-                     [add, form] { add->setEnabled(!form->isFull()); });
+    // T-4: the button says how many it adds.
+    const auto relabel = [add, form] {
+        add->setEnabled(!form->isFull());
+        const int count = form->role() == QStringLiteral("developer") ? form->developerCount() : 1;
+        add->setText(count > 1 ? AddMemberForm::tr("Add %1 developers").arg(count)
+                               : AddMemberForm::tr("Add"));
+    };
+    QObject::connect(form, &AddMemberForm::roleChanged, add, relabel);
+    QObject::connect(form, &AddMemberForm::developerCountChanged, add, relabel);
     teams->commands()->bind(add, addKey(team));
     QObject::connect(add, &QAbstractButton::clicked, dialog,
                      [dialog, form] { form->submit([dialog] { dialog->accept(); }); });

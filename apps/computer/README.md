@@ -1,6 +1,6 @@
-# KetPlus Computer
+# FaifoComputer
 
-`KetPlus Computer.app` (`dev.ketplus.computer`) is the only KetPlus process that
+`KetPlus Computer.app` (`dev.ketplus.computer`) is the only FaifoCode process that
 captures the screen or posts input, so macOS attributes Screen Recording and
 Accessibility to it. It also enforces who may control what (ADR 0030). Input runs
 in the background, so the user keeps their pointer and front app (ADR 0031).
@@ -11,11 +11,11 @@ providers launch. It never captures or clicks itself.
 ```text
 provider ── stdio ──> ketplus-computer-mcp   (env: KETPLUS_COMPUTER_CONVERSATION / _TOKEN from the daemon)
                         │ computer.v0: newline JSON, conversation + HMAC token
-                        ▼ <KetPlus data>/computer/agent.sock   (0700 directory, peer UID checked)
+                        ▼ <FaifoCode data>/computer/agent.sock   (0700 directory, peer UID checked)
                       KetPlus Computer.app   (opened with `open -g -a`, parent launchd)
                         ├─ grants per conversation and app (native approval panel)
                         ├─ tiers: blocked / view_only / click_only / full, plus the user's deniedApps
-                        ├─ ScreenCaptureKit: only granted apps; KetPlus, own panels and menu bar excluded
+                        ├─ ScreenCaptureKit: only granted apps; FaifoCode, own panels and menu bar excluded
                         ├─ background: accessibility observe/act and clicks, keyboard events to one process,
                         │   overlay pointer; granted apps work behind other windows
                         ├─ foreground (opt-in): HID events, checked against the topmost window or frontmost app
@@ -25,7 +25,7 @@ provider ── stdio ──> ketplus-computer-mcp   (env: KETPLUS_COMPUTER_CONV
 Tools follow `computer_toolset_20260801`: `screenshot`, `zoom`, `left_click`,
 `right_click`, `middle_click`, `double_click`, `triple_click`,
 `left_click_drag`, `mouse_move`, `scroll`, `type`, `key`, `cursor_position` and
-`wait` (60 s maximum). KetPlus adds `list_apps`, `request_access`,
+`wait` (60 s maximum). FaifoCode adds `list_apps`, `request_access`,
 `open_application`, `observe` and `act`. `left_mouse_down`, `left_mouse_up` and
 `hold_key` are not implemented.
 
@@ -43,19 +43,19 @@ display without activating the app (`raised`), and otherwise lists them under
 
 ### Local MCP clients
 
-An agent outside KetPlus, such as a terminal coding agent, can use the same tools
+An agent outside FaifoCode, such as a terminal coding agent, can use the same tools
 with `ketplus-computer-mcp --local-client <name>`. The front mints the token from
 `host.key` itself and uses the conversation `local:<name>`, so its grants, lease
 and audit stay apart from daemon conversations. It still needs the approval panel
 for every app. This adds no access: `host.key` is 0600 and any process of the same
-user could already read it. Without a host key (KetPlus never opened) it exits
+user could already read it. Without a host key (FaifoCode never opened) it exits
 with `UNAUTHORIZED`. For example:
 
 ```sh
 claude mcp add ketplus-computer -- "<KetPlus.app>/Contents/Helpers/KetPlus Computer.app/Contents/MacOS/ketplus-computer-mcp" --local-client claude-code
 ```
 
-Files in `<KetPlus data>/computer` (`KETPLUS_COMPUTER_DIR`):
+Files in `<FaifoCode data>/computer` (`KETPLUS_COMPUTER_DIR`):
 
 - `host.key`: 0600, created by the daemon.
 - `agent.sock`: the agent's socket.

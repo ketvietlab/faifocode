@@ -1,6 +1,6 @@
 #include "agent/MermaidLabelContrast.h"
 
-#include "KetTokens.h"
+#include "FaifoTokens.h"
 
 #include <QColor>
 #include <QRegularExpression>
@@ -43,12 +43,12 @@ QColor labelOn(const QColor& fill) {
         }
         return std::pair{chosen, highest};
     };
-    const auto [text, ratio] = best({ket::Tokens::color(u"text-main", ket::Theme::Light),
-                                     ket::Tokens::color(u"text-main", ket::Theme::Dark)});
+    const auto [text, ratio] = best({faifo::Tokens::color(u"text-main", faifo::Theme::Light),
+                                     faifo::Tokens::color(u"text-main", faifo::Theme::Dark)});
     if (ratio >= minimumLabelContrast)
         return text;
-    return best({ket::Tokens::color(u"ref-black", ket::Theme::Light),
-                 ket::Tokens::color(u"ref-white", ket::Theme::Light)})
+    return best({faifo::Tokens::color(u"ref-black", faifo::Theme::Light),
+                 faifo::Tokens::color(u"ref-white", faifo::Theme::Light)})
         .first;
 }
 

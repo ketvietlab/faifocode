@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-// KetPlus Terminal mock. Options make review evidence repeatable:
+// FaifoTerm mock. Options make review evidence repeatable:
 //   --dark|--light --zoom=1.25      theme and interface zoom
 //   --cwd=<dir>                     the first tab's folder (default: home)
 //   --demo                          run sample output in the first tab and open a second tab
 //   --find=<text>                   open Find in terminal with <text>
 //   --screenshot=<file>             save the window and exit
-#include "KetAppearance.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoStyle.h"
 #include "TerminalMockWindow.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -41,7 +41,7 @@ QString extractDemoScript() {
 
 int main(int argc, char* argv[]) {
     QApplication application(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("KetPlus Terminal Mock"));
+    QApplication::setApplicationName(QStringLiteral("FaifoTerm Mock"));
     QApplication::setApplicationVersion(QStringLiteral(PROJECT_VERSION));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/ketplus-terminal.svg")));
 
@@ -64,18 +64,18 @@ int main(int argc, char* argv[]) {
     parser.addOptions({dark, light, zoom, cwd, demo, find, screenshot});
     parser.process(application);
 
-    // Register KÉT Sans and KÉT Sans Mono before the kit reads its font families.
+    // Register Porto Faifo Sans and Mono before the kit reads its font families.
     QDirIterator fonts(QStringLiteral(":/fonts"), {QStringLiteral("*.ttf")}, QDir::Files);
     while (fonts.hasNext())
         if (QFontDatabase::addApplicationFont(fonts.next()) < 0)
             std::fprintf(stderr, "Could not load %s\n", qPrintable(fonts.filePath()));
 
     if (parser.isSet(dark))
-        ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     else if (parser.isSet(light))
-        ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
-    ket::Appearance::instance().setZoom(parser.value(zoom).toDouble());
-    ket::Style::install(application);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+    faifo::Appearance::instance().setZoom(parser.value(zoom).toDouble());
+    faifo::Style::install(application);
 
     const auto openWindow = [](const QString& directory) {
         auto* window = new TerminalMockWindow(directory);

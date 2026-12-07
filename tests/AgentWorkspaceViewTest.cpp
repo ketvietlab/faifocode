@@ -1,6 +1,6 @@
 #include "AgentWorkspaceViewTest.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include <QApplication>
 #include <QSettings>
 #include <QStandardPaths>
@@ -8,8 +8,8 @@
 #include <QtTest>
 
 void AgentWorkspaceViewTest::init() {
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
-    ket::Appearance::instance().setZoom(1.0);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
+    faifo::Appearance::instance().setZoom(1.0);
 }
 
 int main(int argc, char** argv) {

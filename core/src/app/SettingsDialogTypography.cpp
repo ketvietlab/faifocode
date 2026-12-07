@@ -1,7 +1,7 @@
-#include "KetAppearance.h"
-#include "KetFieldRow.h"
-#include "KetProfile.h"
-#include "KetSelect.h"
+#include "FaifoAppearance.h"
+#include "FaifoFieldRow.h"
+#include "FaifoProfile.h"
+#include "FaifoSelect.h"
 #include "app/PixelSelect.h"
 #include "app/SettingsDialog.h"
 #include "app/SettingsFontNames.h"
@@ -21,12 +21,6 @@ namespace ketplus {
 
 namespace settings_fonts {
 
-QString label(const QString& family) {
-    if (family.startsWith(QLatin1String("KET Sans")))
-        return QStringLiteral("KÉT") + family.mid(3);
-    return family;
-}
-
 QString selectedFamily(const QComboBox* select) {
     const QString family = select->currentData().toString();
     return family.isEmpty() ? select->currentText() : family;
@@ -37,7 +31,7 @@ void selectFamily(QComboBox* select, const QString& family) {
     if (index < 0)
         index = select->findText(family);
     if (index < 0) {
-        select->addItem(label(family), family);
+        select->addItem(family, family);
         index = select->count() - 1;
     }
     select->setCurrentIndex(index);
@@ -49,7 +43,7 @@ namespace {
 
 class FontListLoader final : public QObject {
   public:
-    explicit FontListLoader(ket::Select* select)
+    explicit FontListLoader(faifo::Select* select)
         : QObject(select), select_(select), view_(select->view()) {
         select->installEventFilter(this);
         view_->installEventFilter(this);
@@ -71,7 +65,7 @@ class FontListLoader final : public QObject {
             const QSignalBlocker blocker(select_);
             select_->clear();
             for (const auto& family : families)
-                select_->addItem(settings_fonts::label(family), family);
+                select_->addItem(family, family);
             if (!selected.isEmpty())
                 settings_fonts::selectFamily(select_, selected);
             select_->setProperty("fontListLoaded", true);
@@ -80,7 +74,7 @@ class FontListLoader final : public QObject {
     }
 
   private:
-    ket::Select* select_;
+    faifo::Select* select_;
     QAbstractItemView* view_;
     bool loaded_{false};
 };
@@ -147,7 +141,7 @@ class TypographyPreview final : public QWidget {
             QStringLiteral("const workspace = \"develop\";\nagent.continue(workspace);"));
 
         QFont terminalFont(settings_.terminalFontFamily.isEmpty()
-                               ? ket::Profile::current().monoFamily()
+                               ? faifo::Profile::current().monoFamily()
                                : settings_.terminalFontFamily);
         terminalFont.setPixelSize(settings_.terminal.fontSizePixels);
         drawLines(painter, top + gap, terminalFont, settings_.terminal.lineHeightPixels, muted,
@@ -195,16 +189,17 @@ QWidget* SettingsDialog::createTypographyCard() {
         QStringLiteral("interfaceFontSize"), AppearanceSettings::minimumInterfaceFontSizePixels,
         AppearanceSettings::maximumInterfaceFontSizePixels, content);
     interfaceFontSizeBox_->setAccessibleName(tr("Interface font size"));
-    interfaceFontSizeBox_->findChild<ket::Select*>()->setAccessibleName(tr("Interface font size"));
+    interfaceFontSizeBox_->findChild<faifo::Select*>()->setAccessibleName(
+        tr("Interface font size"));
     layout->addWidget(
-        new ket::FieldRow(tr("Interface font size"), interfaceFontSizeBox_, {}, content));
-    auto* editorFont = new ket::Select(content);
+        new faifo::FieldRow(tr("Interface font size"), interfaceFontSizeBox_, {}, content));
+    auto* editorFont = new faifo::Select(content);
     editorFontBox_ = editorFont;
     editorFontBox_->setObjectName(QStringLiteral("editorFontFamily"));
     editorFontBox_->setProperty("fontListLoaded", false);
     editorFontBox_->setAccessibleName(tr("Editor font"));
     new FontListLoader(editorFont);
-    layout->addWidget(new ket::FieldRow(tr("Editor font"), editorFont, {}, content));
+    layout->addWidget(new faifo::FieldRow(tr("Editor font"), editorFont, {}, content));
     editorFontSizeBox_ =
         pixelSelect(QStringLiteral("editorFontSize"), EditorSettings::minimumFontSizePixels,
                     EditorSettings::maximumFontSizePixels, content);
@@ -216,8 +211,8 @@ QWidget* SettingsDialog::createTypographyCard() {
          {std::pair{tr("Editor font size"), editorFontSizeBox_},
           std::pair{tr("Editor line height"), editorLineHeightBox_}}) {
         control->setAccessibleName(label);
-        control->findChild<ket::Select*>()->setAccessibleName(label);
-        layout->addWidget(new ket::FieldRow(label, control, {}, content));
+        control->findChild<faifo::Select*>()->setAccessibleName(label);
+        layout->addWidget(new faifo::FieldRow(label, control, {}, content));
     }
     preview_ = new TypographyPreview(content);
     preview_->setObjectName(QStringLiteral("typographyPreview"));

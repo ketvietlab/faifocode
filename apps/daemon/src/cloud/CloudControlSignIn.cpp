@@ -191,6 +191,8 @@ void CloudControlClient::restoreEnrollment() {
         return;
     }
     bool changedDuringRestore = false;
+    // The workspace's own keys may replace the ones in use.
+    crypto_.forgetKeys();
     if (!credentials_.update(
             [&](QHash<QString, QByteArray>& accounts) {
                 // Another cooperating process may have changed the record between reads.
@@ -273,6 +275,8 @@ void CloudControlClient::enrollMachine(const quint64 signInEpoch, const QString&
                         });
                     accounts.insert(QStringLiteral("device-pins"),
                                     QByteArrayLiteral("{\"version\":1,\"devices\":{}}"));
+                    // A new enrollment trusts no runner the old one paired.
+                    accounts.remove(QStringLiteral("runner-pins"));
                     accounts.insert(QStringLiteral("control-url"), baseUrl_.toString().toUtf8());
                     accounts.insert(QStringLiteral("machine-id"), machineId.toUtf8());
                     accounts.insert(QStringLiteral("workspace-id"), workspaceId.toUtf8());
@@ -283,6 +287,7 @@ void CloudControlClient::enrollMachine(const quint64 signInEpoch, const QString&
                     SessionCredentials::adoptWorkspace(accounts, workspaceId);
                 },
                 &storageError);
+            crypto_.forgetKeys();
             if (!stored) {
                 finishCredentialWaiters(false, storageError);
                 callback({}, storageError);

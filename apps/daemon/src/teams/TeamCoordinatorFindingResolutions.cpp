@@ -46,6 +46,11 @@ TeamResult TeamCoordinator::acceptReview(const qint64 teamId, const QString& tas
         if (!blockedByReview(*found) || found->round < 1 || found->round >= 999999)
             return refused("invalid_transition",
                            "Only a review-blocked task can receive a further review pass.");
+        // The team's Max review passes is its owner's limit: a counted pass beyond it is the
+        // user's to allow, not the leader's. A round that was not counted (no verdict) is
+        // asked again as before.
+        if (found->reviewBlock == QStringLiteral("round_limit") && found->round >= team->maxRounds)
+            return askUserForReviewPass(*team, taskId, request->head, reason, actor);
         const Team before = *team;
         Task* task = team->task(taskId);
         task->headCommit = request->head;
@@ -131,6 +136,105 @@ TeamResult TeamCoordinator::acceptReview(const qint64 teamId, const QString& tas
     if (auto error = commit(*team, before, actor, updates))
         return {.error = error, .teamId = teamId};
     return {.teamId = teamId};
+}
+
+TeamResult TeamCoordinator::askUserForReviewPass(Team& team, const QString& taskId,
+                                                 const QString& head, const QString& reason,
+                                                 const QString& actor) {
+    const qint64 teamId = team.id;
+    const auto waits = [&](const QString& decisionId) {
+        return TeamResult{
+            .error = TeamError{QStringLiteral("user_decision_required"),
+                               QStringLiteral("%1 had the %2 review passes this team allows. The "
+                                              "user decides whether it gets one more (%3); the "
+                                              "task stays blocked until the answer. Do not ask "
+                                              "again and do not look for another way to another "
+                                              "round.")
+                                   .arg(taskId)
+                                   .arg(team.maxRounds)
+                                   .arg(decisionId)},
+            .teamId = teamId};
+    };
+    for (const Decision& decision : std::as_const(team.decisions))
+        if (decision.kind == decision_kind::reviewPass && decision.taskId == taskId &&
+            decision.state == QStringLiteral("open"))
+            return waits(decision.id);
+    const Team before = team;
+    Task* task = team.task(taskId);
+    task->headCommit = head;
+    const QString question =
+        say(team.language,
+            QT_TRANSLATE_NOOP("Team", "%1 \"%2\" had its %3 review passes and still has "
+                                      "findings. Allow one more pass?"))
+            .arg(taskId, task->title)
+            .arg(task->round);
+    const QStringList choices{
+        say(team.language, QT_TRANSLATE_NOOP("Team", "Allow one more review pass")),
+        say(team.language, QT_TRANSLATE_NOOP("Team", "No more passes"))};
+    const QString id =
+        raiseDecision(team, decision_kind::reviewPass, question,
+                      say(team.language,
+                          QT_TRANSLATE_NOOP("Team", "The team's Max review passes is %1. The "
+                                                    "leader asks for another pass (reason: %2). "
+                                                    "Without it the task stays blocked for the "
+                                                    "leader to close or hand over."))
+                          .arg(team.maxRounds)
+                          .arg(reason),
+                      choices, {}, taskId, actor)
+            .id;
+    addHistory(*task, actor, QStringLiteral("review_pass_asked"),
+               say(team.language,
+                   QT_TRANSLATE_NOOP("Team", "The leader asked for a review pass beyond the "
+                                             "team's limit; the user decides (%1)."))
+                   .arg(id),
+               {{QStringLiteral("decision_id"), id},
+                {QStringLiteral("reason"), reason},
+                {QStringLiteral("after_round"), task->round}});
+    if (auto failed = commit(
+            team, before, actor,
+            {{.kind = QStringLiteral("decision_raised"),
+              .text = say(team.language, QT_TRANSLATE_NOOP("Team", "%1 waits for the user: %2"))
+                          .arg(id, question),
+              .taskId = taskId,
+              .data = {{QStringLiteral("decision_id"), id}}}}))
+        return {.error = failed, .teamId = teamId};
+    return waits(id);
+}
+
+void TeamCoordinator::reviewPassAnswered(Team& team, Task& task, const QString& decisionId,
+                                         const bool allowed, QList<Update>& updates) {
+    if (task.state != state::blocked || task.reviewBlock != QStringLiteral("round_limit"))
+        return;
+    if (!allowed) {
+        task.question =
+            say(team.language,
+                QT_TRANSLATE_NOOP("Team", "The user allowed no further review pass (%1). Close "
+                                          "the task, hand it over, or leave it blocked."))
+                .arg(decisionId);
+        addHistory(task, QStringLiteral("user"), QStringLiteral("review_pass_declined"),
+                   task.question, {{QStringLiteral("decision_id"), decisionId}});
+        return;
+    }
+    // The pass is bound to the commit the reviewer will read, as the leader's own grant is.
+    if (const QString head = host_->taskCommit(taskScope(team, task), task); !head.isEmpty())
+        task.headCommit = head;
+    task.arbitratedRound = task.round + 1;
+    task.arbitrationHead = task.headCommit;
+    task.question.clear();
+    task.resumeState.clear();
+    addHistory(task, QStringLiteral("user"), QStringLiteral("review_arbitrated"),
+               say(team.language,
+                   QT_TRANSLATE_NOOP("Team", "The user allowed one further independent review.")),
+               {{QStringLiteral("action"), QStringLiteral("request_review")},
+                {QStringLiteral("actor"), QStringLiteral("user")},
+                {QStringLiteral("decision_id"), decisionId},
+                {QStringLiteral("revision"), task.headCommit},
+                {QStringLiteral("after_round"), task.round},
+                {QStringLiteral("authorized_round"), task.arbitratedRound},
+                {QStringLiteral("at"), nowIso()}});
+    applyMove(team, task, state::inReview, QStringLiteral("user"),
+              say(team.language, QT_TRANSLATE_NOOP("Team", "%1 answered")).arg(decisionId),
+              updates);
 }
 
 } // namespace ketplus::daemon::teams

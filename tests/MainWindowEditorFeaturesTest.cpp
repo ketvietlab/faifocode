@@ -1,4 +1,5 @@
-#include "KetCommandPalette.h"
+#include "FaifoCommandPalette.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
 #include "app/SpotlightDialog.h"
@@ -19,6 +20,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QQuickItem>
 #include <QQuickView>
@@ -88,6 +90,7 @@ class MainWindowEditorFeaturesTest final : public QObject {
     void searchesAndReplacesAcrossFiles();
     void showsAndChangesFileFormat();
     void goesToADeclarationInTheSameFile();
+    void modifierClickChoosesAmongDefinitionsWithoutOpeningSearch();
 
   private:
     QTemporaryDir settingsDirectory_;
@@ -277,6 +280,50 @@ void MainWindowEditorFeaturesTest::goesToADeclarationInTheSameFile() {
     QTRY_COMPARE(editor->currentLine(), 1);
 }
 
+void MainWindowEditorFeaturesTest::modifierClickChoosesAmongDefinitionsWithoutOpeningSearch() {
+    QTemporaryDir workspace;
+    QVERIFY(workspace.isValid());
+    const QDir root(workspace.path());
+    const QString source = writeFile(root, QStringLiteral("pages.tsx"),
+                                     "export const render = () => <main>{homePage()}</main>;\n");
+    const QString first = writeFile(root, QStringLiteral("first.tsx"),
+                                    "// First page\nexport const homePage = () => <main />;\n");
+    const QString second = writeFile(root, QStringLiteral("second.tsx"),
+                                     "// Second page\nexport const homePage = () => <aside />;\n");
+    QVERIFY(!source.isEmpty() && !first.isEmpty() && !second.isEmpty());
+
+    ketplus::ThemeManager theme(*qApp);
+    ketplus::MainWindow window(theme);
+    window.resize(1100, 700);
+    window.openFolder(workspace.path());
+    window.openFile(source);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto* editor = visibleEditor(window);
+    QVERIFY(editor);
+    QCOMPARE(editor->document().filePath(), source);
+    const auto word = editor->text().indexOf("homePage");
+    QVERIFY(word >= 0);
+    const QPointF point(editor->send(message(Scintilla::Message::PointXFromPosition), 0, word + 2),
+                        editor->send(message(Scintilla::Message::PointYFromPosition), 0, word + 2) +
+                            2);
+    QMouseEvent click(QEvent::MouseButtonPress, point, editor->viewport()->mapToGlobal(point),
+                      Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(editor->viewport(), &click);
+
+    QTRY_VERIFY(window.findChild<ketplus::QuickOpenPopup*>());
+    auto* picker = window.findChild<ketplus::QuickOpenPopup*>();
+    QCOMPARE(picker->visibleItems().size(), 2);
+    QVERIFY(!window.findChild<ketplus::SearchPanel*>());
+    auto* query = picker->findChild<QLineEdit*>();
+    QVERIFY(query);
+    QTest::keyClicks(query, "second.tsx");
+    QTest::keyClick(query, Qt::Key_Return);
+    QTRY_COMPARE(visibleFilePath(window), second);
+    QCOMPARE(visibleEditor(window)->currentLine(), 2);
+    QVERIFY(!window.findChild<ketplus::SearchPanel*>());
+}
+
 void MainWindowEditorFeaturesTest::searchesAndReplacesAcrossFiles() {
     QTemporaryDir workspace;
     QVERIFY(workspace.isValid());
@@ -345,10 +392,7 @@ void MainWindowEditorFeaturesTest::searchesAndReplacesAcrossFiles() {
     QCOMPARE(readFile(closedPath), QByteArray("omega beta\r\n"));
     QTRY_VERIFY(!panel->isSearching());
 
-    auto* explorerButton =
-        window.findChild<QAbstractButton*>(QStringLiteral("explorerActivityButton"));
-    QVERIFY(explorerButton);
-    explorerButton->click();
+    QVERIFY(sidebar_destinations::openExplorer(window));
     QVERIFY(!panel->isVisible());
 }
 

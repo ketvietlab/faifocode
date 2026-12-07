@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ScriptFixture.h"
+
 #include <QFile>
 #include <QString>
 
@@ -18,6 +20,14 @@ log_path = '%1'
 turns = 0
 lock = threading.Lock()
 
+def safe_setup(params):
+    value=json.loads(json.dumps(params))
+    value.pop('managedTransportEpoch',None)
+    for server in value.get('mcpServers',{}).values():
+        for key in ('KETPLUS_AGENT_MUTATION_TOKEN','KETPLUS_AGENT_TRANSPORT_EPOCH'):
+            if key in server.get('env',{}): server['env'][key]='[redacted]'
+    return value
+
 def emit(value):
     with lock:
         print(json.dumps(value), flush=True)
@@ -28,7 +38,7 @@ def log(value):
 
 log('args:' + json.dumps(sys.argv[1:]))
 
-def finish(session_id, turn_id, thread_id, text='finished'):
+def finish(session_id, turn_id, thread_id, text='finished', context=85000, cache_ttl=None):
     item_id = 'claude-answer-' + turn_id
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'turn.started',
@@ -52,7 +62,7 @@ def finish(session_id, turn_id, thread_id, text='finished'):
                     'inputTokens': 200, 'outputTokens': -1, 'raw_private': 'must-not-journal'}}})
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'usage.context',
-        'payload': {'tokenUsage': {'last': {'totalTokens': 85000},
+        'payload': {'tokenUsage': {'last': {'totalTokens': context},
                                    'modelContextWindow': 200000}}}})
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'usage.limits',
@@ -61,6 +71,25 @@ def finish(session_id, turn_id, thread_id, text='finished'):
             {'id': 'over', 'label': 'Over', 'usedPercent': 140, 'resetsAt': 1790000000},
             {'id': '', 'label': 'Nameless', 'usedPercent': 5, 'resetsAt': 1790000000},
             {'id': 'unknown', 'label': 'Unknown', 'usedPercent': None, 'resetsAt': 1790000000}]}}})
+    completed = {'status': 'completed', 'thread_id': thread_id}
+    if cache_ttl:
+        completed['cache_ttl'] = cache_ttl
+    emit({'method': 'event', 'params': {
+        'sessionId': session_id, 'type': 'turn.completed', 'payload': completed}})
+
+# ADR 0139: the sidecar's answer to the daemon's /compact.
+def compact(session_id, turn_id, thread_id):
+    emit({'method': 'event', 'params': {
+        'sessionId': session_id, 'type': 'turn.started',
+        'payload': {'turn_id': turn_id, 'thread_id': thread_id}}})
+    item = {'id': turn_id + '-compact', 'type': 'contextCompaction'}
+    emit({'method': 'event', 'params': {
+        'sessionId': session_id, 'type': 'item.completed',
+        'payload': {'item_id': item['id'], 'item_type': 'contextCompaction', 'item': item}}})
+    emit({'method': 'event', 'params': {
+        'sessionId': session_id, 'type': 'usage.context',
+        'payload': {'tokenUsage': {'last': {'totalTokens': 20000},
+                                   'modelContextWindow': 1000000}}}})
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'turn.completed',
         'payload': {'status': 'completed', 'thread_id': thread_id}}})
@@ -103,18 +132,27 @@ for line in sys.stdin:
             # The SDK refuses the turn before it starts; nothing is logged for it.
             emit({'id': message_id, 'error': {'message': 'synthetic SDK unavailable'}})
             continue
-        log('setup:' + json.dumps(params))
-        log('browser:' + json.dumps(params.get('mcpServers')))
+        log('setup:' + json.dumps(safe_setup(params)))
+        log('browser:' + json.dumps(safe_setup(params).get('mcpServers')))
         log('policy:' + json.dumps({'instructions': params.get('browserInstructions'), 'prompt': params.get('prompt'), 'images': params.get('images')}))
         turns += 1
         session_id = params.get('sessionId')
         turn_id = 'claude-turn-' + str(turns)
         thread_id = params.get('resume') or ('claude-thread-' + str(turns))
         log('turn:' + session_id + ':' + params.get('prompt', ''))
-        emit({'id': message_id, 'result': {
-            'turn': {'id': turn_id}, 'thread': {'id': thread_id}}})
+        result={'turn': {'id': turn_id}, 'thread': {'id': thread_id}}
+        if params.get('managedTransportEpoch'):
+            result['managedTransportEpoch']=params['managedTransportEpoch']
+        emit({'id': message_id, 'result': result})
         params['prompt'] = params.get('prompt', '').split('\n\n<ketplus_response_preferences>')[0]
-        if params.get('prompt') == 'needs-approval':
+        if params.get('compact'):
+            log('compact:' + session_id + ':' + params.get('prompt', '') + ':' +
+                str(params.get('resume')))
+            compact(session_id, turn_id, thread_id)
+        elif 'big-context' in params.get('prompt', ''):
+            finish(session_id, turn_id, thread_id, context=250000,
+                   cache_ttl='5m' if 'short-cache' in params.get('prompt', '') else '1h')
+        elif params.get('prompt') == 'needs-approval':
             waiting['perm-' + str(turns)] = (session_id, turn_id, thread_id)
             emit({'id': 'perm-' + str(turns), 'method': 'permission.request', 'params': {
                 'sessionId': session_id, 'tool': 'Bash', 'input': {'command': 'ls -la'}}})
@@ -209,7 +247,5 @@ for line in sys.stdin:
     if (script.write(encoded) != encoded.size()) {
         return false;
     }
-    script.close();
-    return script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                 QFileDevice::ExeOwner);
+    return finalizeScriptFixture(script);
 }

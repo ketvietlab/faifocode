@@ -1,6 +1,9 @@
 #include "runtime/ManagedTaskRuntime.h"
+#include "runner/entry/RemoteJobPort.h"
+#include "runner/entry/RemoteLiveTasks.h"
 #include "runtime/executor/LinuxJobContainment.h"
 #include "runtime/executor/NativeJobClient.h"
+#include "storage/RemoteJobRows.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -9,10 +12,20 @@
 #include <QScopedValueRollback>
 #include <QSet>
 #include <QUuid>
+#if !defined(Q_OS_WIN)
 #include <unistd.h>
+#endif
 
 namespace ketplus::daemon {
 namespace {
+// QFileInfo::ownerId() is -2 on Windows, where background jobs are not available anyway.
+uint effectiveUserId() {
+#if defined(Q_OS_WIN)
+    return static_cast<uint>(-2);
+#else
+    return ::geteuid();
+#endif
+}
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
@@ -40,10 +53,49 @@ void ManagedTaskRuntime::setCallbacks(Changed changed, Permission permission, Ch
     childStop_ = std::move(childStop);
 }
 
+ManagedTaskRuntime::~ManagedTaskRuntime() { setRemoteJobs(nullptr); }
+
+void ManagedTaskRuntime::setRemoteJobs(runner::entry::RemoteJobPort* port) {
+    if (remoteJobs_)
+        remoteJobs_->setPorts({});
+    remoteJobs_ = port;
+    if (!remoteJobs_)
+        return;
+    const auto failReserved = [this](const QString& id, const QString& code) {
+        const auto live = live_.value(id);
+        if (!live || terminal(live->record.value("state").toString()))
+            return;
+        BackgroundTaskChange failed;
+        failed.state = "failed";
+        failed.reason = "spawn_failed";
+        failed.errorCode = code;
+        failed.neverLaunched = true;
+        apply(id, failed);
+    };
+    // The remote record changed the task: read it again and publish it.
+    const auto remoteChanged = [this](const QString& id) {
+        const auto task = ledger_.runtimeTask(id);
+        if (task.contains("error_code"))
+            return;
+        if (const auto live = live_.value(id)) {
+            live->record = task;
+            if (terminal(task.value("state").toString())) {
+                live_.remove(id);
+                if (live_.isEmpty())
+                    timer_.stop();
+            }
+        }
+        if (changed_)
+            changed_(task);
+    };
+    remoteJobs_->setPorts({failReserved, remoteChanged});
+    runner::entry::readStartedAgain(live_, ledger_.database(), remoteChanged);
+}
+
 bool ManagedTaskRuntime::initialize(QString* error) {
     const QFileInfo existing(directory_);
     if (existing.exists() && (existing.isSymLink() || existing.canonicalFilePath() != directory_ ||
-                              existing.ownerId() != geteuid())) {
+                              existing.ownerId() != effectiveUserId())) {
         if (error)
             *error = "The existing background directory has an unexpected path or owner.";
         return false;
@@ -56,7 +108,8 @@ bool ManagedTaskRuntime::initialize(QString* error) {
         return false;
     }
     const QFileInfo root(directory_);
-    if (root.isSymLink() || root.canonicalFilePath() != directory_ || root.ownerId() != geteuid()) {
+    if (root.isSymLink() || root.canonicalFilePath() != directory_ ||
+        root.ownerId() != effectiveUserId()) {
         if (error)
             *error = "The background execution directory must be canonical and owner-controlled.";
         return false;
@@ -97,19 +150,6 @@ bool ManagedTaskRuntime::initialize(QString* error) {
     return true;
 }
 
-QJsonObject ManagedTaskRuntime::resolveCleanup(const QString& id, qint64 revision,
-                                               const QString& clientId) {
-    const auto result = ledger_.resolveCleanup(id, revision, clientId);
-    if (result.value("ok").toBool()) {
-        live_.remove(id);
-        if (live_.isEmpty())
-            timer_.stop();
-        if (changed_)
-            changed_(result.value("task").toObject());
-    }
-    return result;
-}
-
 void ManagedTaskRuntime::maintain() {
     const auto result = ledger_.prune(QDateTime::currentMSecsSinceEpoch());
     if (!result.value("ok").toBool()) {
@@ -127,8 +167,9 @@ void ManagedTaskRuntime::maintain() {
         const QFileInfo file(path);
         if (file.isSymLink())
             continue;
-        if (!file.exists() || (file.isDir() && file.canonicalFilePath() == path &&
-                               file.ownerId() == geteuid() && QDir(path).removeRecursively()))
+        if (!file.exists() ||
+            (file.isDir() && file.canonicalFilePath() == path &&
+             file.ownerId() == effectiveUserId() && QDir(path).removeRecursively()))
             if (ledger_.outputRemoved(id))
                 ++removed;
     }
@@ -143,6 +184,15 @@ void ManagedTaskRuntime::start(const BackgroundTaskIntent& intent, const QJsonOb
     const auto retry = ledger_.retry(intent);
     if (!retry.value("ok").toBool() || !retry.value("task").isNull()) {
         done(retry);
+        return;
+    }
+    // A job that runs on a runner needs no executor or containment on this machine.
+    if (intent.runsOn) {
+        if (!permission_)
+            done(failure("permission_unavailable",
+                         "The background permission broker is unavailable."));
+        else
+            done(accept(intent, execution));
         return;
     }
     if (intent.kind == "process") {
@@ -188,6 +238,8 @@ QJsonObject ManagedTaskRuntime::accept(const BackgroundTaskIntent& intent,
     if (intent.kind == "process")
         acceptedIntent.containmentMode = "cgroup_v2";
 #endif
+    if (intent.runsOn)
+        acceptedIntent.containmentMode = "remote"; // nothing of it runs on this machine
     const auto reply = ledger_.create(acceptedIntent);
     if (!reply.value("ok").toBool() || reply.value("reused").toBool())
         return reply;
@@ -242,6 +294,22 @@ void ManagedTaskRuntime::permissionResolved(const QString& id, bool granted) {
     if (!live || live->record.value("state") != "queued")
         return;
     BackgroundTaskChange change;
+    if (granted &&
+        remote_job_rows::phaseOf(ledger_.database(), id) == remote_job_rows::Phase::Reserved) {
+        change.state = "queued";
+        change.permissionApproved = true;
+        if (remoteJobs_ && apply(id, change))
+            remoteJobs_->submit(id, live->execution);
+        else if (!remoteJobs_) {
+            change = {};
+            change.state = "failed";
+            change.reason = "spawn_failed";
+            change.errorCode = "runner_unavailable";
+            change.neverLaunched = true;
+            apply(id, change);
+        }
+        return;
+    }
     if (granted) {
         change.state = "queued";
         change.permissionApproved = true;
@@ -266,12 +334,22 @@ void ManagedTaskRuntime::pump() {
             observeProcess(id, pending);
             live = live_.value(id);
         }
-        if (!live || live->record.value("state") == "needs_attention")
+        if (!live)
             continue;
-        if (now >= live->record.value("created_at").toInteger() +
-                       live->record.value("timeout_ms").toInteger())
+        const qint64 createdAt = live->record.value("created_at").toInteger();
+        const qint64 timeoutMs = live->record.value("timeout_ms").toInteger();
+        if (now >= createdAt + timeoutMs) {
             stopTask(id, "timed_out");
+            continue;
+        }
+        // An approved job still queued well before its timeout: tell its owner once, and why,
+        // instead of leaving it to guess (ADR 0127 §7a).
+        if (!live->queuedNoticed && live->record.value("state") == "queued" &&
+            live->record.value("permission_approved").toBool() &&
+            now >= createdAt + BackgroundTaskLedger::queuedNoticeAfterMs(timeoutMs))
+            live->queuedNoticed = ledger_.noticeQueued(id, now).value("queued").toBool();
     }
+    // Bounds the work of one pump; claims that remain eligible start on the next one.
     for (int admitted = 0; admitted < 16; ++admitted) {
         const auto reply = ledger_.claimNext();
         const auto record = reply.value("task").toObject();
@@ -296,14 +374,6 @@ QJsonObject ManagedTaskRuntime::stop(const QString& id, const BackgroundTaskOwne
     if (!authorized.value("ok").toBool())
         return authorized;
     const auto state = authorized.value("task").toObject().value("state").toString();
-    if (state == "needs_attention") {
-        const auto live = live_.value(id);
-        if (live && live->executor)
-            live->executor->stop("interrupted");
-        else if (live && !live->record.value("executor_stopped").toBool())
-            reconcileProcess(id);
-        return authorized;
-    }
     if (terminal(state) || state == "stopping")
         return authorized;
     stopTask(id, "cancelled");
@@ -312,9 +382,13 @@ QJsonObject ManagedTaskRuntime::stop(const QString& id, const BackgroundTaskOwne
 
 void ManagedTaskRuntime::stopTask(const QString& id, const QString& reason) {
     const auto live = live_.value(id);
-    if (!live || live->record.value("state") == "stopping" ||
-        live->record.value("state") == "needs_attention")
+    if (!live || live->record.value("state") == "stopping")
         return;
+    if (remote_job_rows::phaseOf(ledger_.database(), id) == remote_job_rows::Phase::Started) {
+        if (reason != "timed_out" && remoteJobs_) // the runner keeps the job's time
+            (void)remoteJobs_->stop(id);
+        return;
+    }
     BackgroundTaskChange change;
     change.state = "stopping";
     change.terminalTarget = reason;

@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 // Product file identities and recovery actions over the kit ChangedFiles recipe.
 Rectangle {
@@ -24,7 +24,7 @@ Rectangle {
             width: parent.width
             text: activity.files.length === 1 ? "1 file changed" : activity.files.length + " files changed"
             color: card.recipe.heading
-            font.family: KetTheme.fontFamily
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: card.recipe.titlePixels
             font.weight: card.recipe.titleWeight
             bottomPadding: card.recipe.paddingBlock
@@ -60,33 +60,33 @@ Rectangle {
                     objectName: "changedFileLabel"
                     anchors.left: parent.left
                     anchors.right: fileCounts.left
-                    anchors.rightMargin: KetTheme.px(8, KetTheme.zoom)
+                    anchors.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
                     anchors.verticalCenter: parent.verticalCenter
                     text: (fileRow.modelData.operation ? fileRow.modelData.operation + " " : "") + activity.host.displayFilePath(fileRow.modelData.path || "") + (fileRow.modelData.destination ? " → " + activity.host.displayFilePath(fileRow.modelData.destination) : "")
-                    color: fileRow.missing ? KetTheme.t.danger : activity.filesRecipe.name
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                    color: fileRow.missing ? FaifoTheme.t.danger : activity.filesRecipe.name
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                     elide: Text.ElideMiddle
                 }
                 Row {
                     id: fileCounts
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: KetTheme.px(7, KetTheme.zoom)
+                    spacing: FaifoTheme.px(7, FaifoTheme.zoom)
                     visible: fileRow.modelData.known === true
                     Text {
                         objectName: "fileAdditions"
                         text: "+" + (fileRow.modelData.added || 0)
                         color: activity.filesRecipe.added
-                        font.family: KetTheme.fontFamily
-                        font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                        font.family: FaifoTheme.fontFamily
+                        font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                     }
                     Text {
                         objectName: "fileDeletions"
                         text: "-" + (fileRow.modelData.removed || 0)
                         color: activity.filesRecipe.removed
-                        font.family: KetTheme.fontFamily
-                        font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                        font.family: FaifoTheme.fontFamily
+                        font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                     }
                 }
 
@@ -112,7 +112,7 @@ Rectangle {
                     targetPath: fileRow.targetPath
                     missing: fileRow.missing
                 }
-                KetToolTip {
+                FaifoToolTip {
                     objectName: "ketToolTip"
                     visible: fileHover.hovered
                     text: activity.host.displayFilePath(fileRow.modelData.path || "") + (fileRow.missing ? " — no longer exists" : "")

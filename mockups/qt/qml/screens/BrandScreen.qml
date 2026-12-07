@@ -3,8 +3,10 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Shapes
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
+import KetPlusMock.Native
+import "../parts/BrandData.js" as Brand
 
 Basic.ScrollView {
     id: screen
@@ -28,7 +30,7 @@ Basic.ScrollView {
                     Text {
                         text: "Brand · " + (panel.modelData ? "Dark" : "Light") + " · Lite / iOS & Pro"
                         color: panel.modelData ? "#F5F5F7" : "#202024"
-                        font.family: KetTheme.fontFamily; font.pixelSize: 18
+                        font.family: FaifoTheme.fontFamily; font.pixelSize: 18
                     }
                     Repeater {
                         model: [17, 32, 64]
@@ -72,5 +74,121 @@ Basic.ScrollView {
                 }
             }
         }
+        // The branding data the lockups are drawn from, each value ready to copy.
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: brandData.implicitHeight + 48
+            color: FaifoTheme.t.pageBg
+            ColumnLayout {
+                id: brandData
+                x: 24; y: 24
+                width: parent.width - 48
+                spacing: 12
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Branding data"
+                        color: FaifoTheme.t.textMain
+                        font.family: FaifoTheme.fontFamily; font.pixelSize: FaifoTheme.px(18, FaifoTheme.zoom)
+                        font.weight: Font.DemiBold
+                    }
+                    CopyButton { label: "Copy all as JSON"; value: Brand.asJson(); objectName: "brandCopyAll" }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: "The product is renamed from " + Brand.previousName + " to " + Brand.name
+                          + ". The mark is unchanged."
+                    color: FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily; font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
+                }
+                Repeater {
+                    model: [
+                        { label: "Name", value: Brand.name },
+                        { label: "Editions", value: Brand.editions.lite + " · " + Brand.editions.pro },
+                        { label: "Previous name", value: Brand.previousName },
+                        { label: "Wordmark", value: "“" + Brand.wordmark.parts[0] + "” in the text colour, “"
+                                                    + Brand.wordmark.parts[1] + "” in the accent" },
+                        { label: "Typeface", value: Brand.wordmark.font + ", weight " + Brand.wordmark.weight
+                                                    + ", letter spacing " + (Brand.wordmark.letterSpacing * 100).toFixed(1)
+                                                    + "% of the size" },
+                        { label: "Proportions", value: "mark " + Brand.wordmark.markScale + "× the wordmark size, gap "
+                                                       + Brand.wordmark.markGap + "× the mark; "
+                                                       + Brand.wordmark.badge.text + " badge text "
+                                                       + Brand.wordmark.badge.textScale + "×, border "
+                                                       + Brand.wordmark.badge.border + " px, radius "
+                                                       + Brand.wordmark.badge.radius * 100 + "% of its height" }
+                    ]
+                    DataRow { required property var modelData; label: modelData.label; value: modelData.value }
+                }
+                Repeater {
+                    model: Brand.colours
+                    DataRow {
+                        required property var modelData
+                        label: modelData.label
+                        value: "Light " + modelData.light + " · Dark " + modelData.dark
+                        swatches: [modelData.light, modelData.dark]
+                    }
+                }
+                Repeater {
+                    model: Brand.markAssets
+                    DataRow {
+                        required property var modelData
+                        label: "Mark · " + modelData.size
+                        value: "mockups/qt/" + modelData.file
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: Brand.rights
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily; font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
+                }
+            }
+        }
+    }
+
+    // Copies `value` and says so for a moment.
+    component CopyButton: FaifoButton {
+        property string label: "Copy"
+        property string value
+        text: copied.running ? "Copied" : label
+        controlSize: FaifoTheme.ControlSize.Small
+        variant: FaifoTheme.ButtonVariant.Secondary
+        onClicked: { Mock.copyText(value); copied.restart() }
+        Timer { id: copied; interval: 1200 }
+    }
+
+    component DataRow: RowLayout {
+        property string label
+        property string value
+        property var swatches: []
+        Layout.fillWidth: true
+        spacing: 12
+        Text {
+            Layout.preferredWidth: FaifoTheme.px(180, FaifoTheme.zoom)
+            text: parent.label
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily; font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
+        }
+        Repeater {
+            model: parent.swatches
+            Rectangle {
+                required property string modelData
+                width: FaifoTheme.px(16, FaifoTheme.zoom); height: width; radius: 4
+                color: modelData
+                border.color: FaifoTheme.t.panelBorder
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: parent.value
+            color: FaifoTheme.t.textMain
+            font.family: FaifoTheme.fontFamily; font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
+        }
+        CopyButton { value: parent.value }
     }
 }

@@ -8,9 +8,9 @@
 
 class QWidget;
 
-namespace ket {
+namespace faifo {
 class Dialog;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -18,7 +18,7 @@ class TeamDirectory;
 
 // Sends team.update with the repository, the integration branch and the reason, shows the
 // daemon's refusal in its words, and closes once the daemon took the change.
-[[nodiscard]] ket::Dialog* teamRepositorySettings(QWidget* anchor, TeamDirectory* teams,
-                                                  const QJsonObject& team);
+[[nodiscard]] faifo::Dialog* teamRepositorySettings(QWidget* anchor, TeamDirectory* teams,
+                                                    const QJsonObject& team);
 
 } // namespace ketplus

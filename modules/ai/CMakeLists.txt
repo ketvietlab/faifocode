@@ -43,7 +43,6 @@ add_library(ketplus_ai STATIC
     src/agent/TeamTranscriptBlocks.h
     src/agent/AgentSessionManager.cpp
     src/agent/AgentSessionArchive.cpp
-    src/agent/AgentSessionReviewers.cpp
     src/agent/AgentSessionWorkReports.cpp
     src/agent/AgentSessionConfiguration.cpp
     src/agent/AgentSessionManager.h
@@ -93,10 +92,11 @@ add_library(ketplus_ai STATIC
     src/agent/AgentWorkspaceUsage.cpp
     src/agent/AgentWorkspaceBackgroundTasks.cpp
     src/agent/AgentWorkspaceView.cpp
+    src/agent/AgentWorkspaceHeaderBar.cpp
     src/agent/AgentWorkspaceToast.cpp
     src/agent/AgentWorkspaceViewTeams.cpp
+    src/agent/AgentWorkspaceCommandSyntax.cpp
     src/agent/AgentWorkspaceHeldMessages.cpp
-    src/agent/AgentWorkspaceReviewers.cpp
     src/agent/AgentWorkspaceAtlasResults.cpp
     src/agent/TranscriptAtlasLinks.cpp
     src/agent/TranscriptAtlasLinks.h
@@ -129,13 +129,14 @@ target_link_libraries(ketplus_ai
         Qt6::Qml
         Qt6::Quick
         Qt6::QuickControls2
-        KetQt::Quick
-        KetQt::QuickPlugin
-        KetQt::Widgets
+        FaifoQt::Quick
+        FaifoQt::QuickPlugin
+        FaifoQt::Widgets
         Qt6::Sql
         Qt6::Widgets
         ketplus_browser_tools
         ketplus_remote
+        ketplus_tool_locations
         ketplus_typography
         KetPlusCM::git
         KetPlusCM::preview
@@ -159,8 +160,8 @@ set_source_files_properties(
     src/agent/qml/AgentProductNavigation.qml
     PROPERTIES QT_RESOURCE_ALIAS "AgentProductNavigation.qml"
 )
-foreach(component AgentWorkspaceHeader AgentRunStatus AgentScopeNotice AgentEmptyState
-        BackgroundTaskBar BackgroundTaskItem AgentComposer AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip)
+foreach(component AgentWorkspaceHeader AgentWorkspaceHeaderBar AgentRunStatus AgentScopeNotice AgentEmptyState
+        BackgroundTaskBar BackgroundTaskItem BackgroundTaskFacts AgentComposer AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip)
     set_source_files_properties(src/agent/qml/${component}.qml
         PROPERTIES QT_RESOURCE_ALIAS "${component}.qml"
     )
@@ -183,8 +184,8 @@ set_source_files_properties(
     PROPERTIES QT_RESOURCE_ALIAS "ModelPicker.qml"
 )
 set_source_files_properties(
-    src/agent/qml/ModelProviderTabs.qml
-    PROPERTIES QT_RESOURCE_ALIAS "ModelProviderTabs.qml"
+    src/agent/qml/ModelProviderSelect.qml
+    PROPERTIES QT_RESOURCE_ALIAS "ModelProviderSelect.qml"
 )
 set_source_files_properties(
     src/agent/qml/MessageImageGallery.qml
@@ -270,7 +271,7 @@ set_source_files_properties(
     src/agent/mermaid-pending.svg
     PROPERTIES QT_RESOURCE_ALIAS "mermaid-pending.svg"
 )
-# The approved ketPlus mark (assets/brand, from mockups/qt): BrandLockup.qml, the welcome and
+# The approved FaifoCode mark (assets/brand, from mockups/qt): BrandLockup.qml, the welcome and
 # the Settings appearance preview load it under :/agent/icons.
 foreach(variant "" "-64" "-128")
     set_source_files_properties(
@@ -292,10 +293,12 @@ qt_add_resources(ketplus_ai "ketplus_ai_resources"
         src/agent/qml/AgentProductNavigation.qml
         src/agent/qml/BrandLockup.qml
         src/agent/qml/AgentWorkspaceHeader.qml
+        src/agent/qml/AgentWorkspaceHeaderBar.qml
         src/agent/qml/AgentRunStatus.qml
         src/agent/qml/AgentScopeNotice.qml
         src/agent/qml/AgentEmptyState.qml
         src/agent/qml/BackgroundTaskItem.qml
+        src/agent/qml/BackgroundTaskFacts.qml
         src/agent/qml/BackgroundTaskBar.qml
         src/agent/qml/AgentComposer.qml
         src/agent/qml/AgentComposerAction.qml
@@ -307,7 +310,7 @@ qt_add_resources(ketplus_ai "ketplus_ai_resources"
         src/agent/qml/UsageRingButton.qml
         src/agent/qml/CompactWindowControl.qml
         src/agent/qml/ModelPicker.qml
-        src/agent/qml/ModelProviderTabs.qml
+        src/agent/qml/ModelProviderSelect.qml
         src/agent/qml/MessageImageGallery.qml
         src/agent/qml/TranscriptMessageImages.qml
         src/agent/qml/TranscriptRemoteGroup.qml

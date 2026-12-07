@@ -1,6 +1,6 @@
 #include "atlas/ManagedAtlasViewers.h"
 
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "atlas/AtlasProcess.h"
 #include "atlas/AtlasRendererPermission.h"
 
@@ -90,7 +90,7 @@ void ManagedAtlasViewers::open(const AtlasDescriptor& atlas, QWidget* anchor) {
     }
     auto* dialog = rendererPermissionDialog(anchor, permission);
     permissions_.insert(atlas.path, dialog);
-    connect(dialog, &ket::Dialog::finished, this,
+    connect(dialog, &faifo::Dialog::finished, this,
             [this, atlas, cli, environment, port, rendererPort, permission, dialog, portProbe,
              rendererProbe](bool accepted) {
                 if (permissions_.value(atlas.path) != dialog)
@@ -115,6 +115,15 @@ void ManagedAtlasViewers::launch(const AtlasDescriptor& atlas, const QString& cl
     if (current.path.isEmpty() || current.path != atlas.path ||
         current.directory != atlas.directory) {
         errors_.insert(atlas.path, tr("The Atlas path changed. Open it again from its worktree."));
+        emit changed();
+        return;
+    }
+    const auto command = AtlasProcess::launchCommand(cli);
+    if (!command) {
+        errors_.insert(atlas.path,
+                       tr("%1 is an npm shim and the ketatlas package next to it was not found. "
+                          "Reinstall it with npm install -g ketatlas or select its executable.")
+                           .arg(cli));
         emit changed();
         return;
     }
@@ -168,7 +177,7 @@ void ManagedAtlasViewers::launch(const AtlasDescriptor& atlas, const QString& cl
                                           "content; open again to review a new renderer launch."));
         }
     }
-    process->start(cli, arguments);
+    process->start(command->program, command->leadingArguments + arguments);
     timeout->start();
     emit changed();
 }

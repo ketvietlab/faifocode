@@ -1,6 +1,10 @@
-#include "runtime/executor/NativeJobClient.h"
+#include <QtGlobal>
+// POSIX-only; Windows builds NativeJobUnsupported.cpp instead.
+#if !defined(Q_OS_WIN)
 #include "runtime/executor/LinuxJobContainment.h"
+#include "runtime/executor/NativeJobClient.h"
 #include "runtime/executor/NativeJobControlAddress.h"
+#include "runtime/executor/NativeJobLease.h"
 #include "runtime/executor/NativeProcessIdentity.h"
 
 #include <QFile>
@@ -19,10 +23,11 @@ NativeJobClient::NativeJobClient(QString executable, QString directory, QString 
     connect(&socket_, &QLocalSocket::connected, this, [this] {
         input_.clear();
         authenticated_ = false;
+        connectedAt_ = clock_.elapsed();
         send({{"op", "auth"}, {"lease_id", lease_}});
     });
     connect(&socket_, &QLocalSocket::readyRead, this, [this] { receive(); });
-    connect(&socket_, &QLocalSocket::disconnected, this, [this] { authenticated_ = false; });
+    connect(&socket_, &QLocalSocket::disconnected, this, [this] { channelClosed(); });
     timer_.setInterval(250);
     connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
 }
@@ -164,10 +169,39 @@ void NativeJobClient::connectSocket() {
 void NativeJobClient::connectVerified(const QJsonObject& record) {
     const auto self = record.value("supervisor_identity").toObject();
     const auto identity = inspect(self.value("pid").toInteger());
-    if (!identity || identity->birth != self.value("birth").toString() || identity->zombie)
+    if (!identity || identity->birth != self.value("birth").toString() || identity->zombie) {
+        supervisorGone(record);
         return;
+    }
     lastReceipt_ = record;
     socket_.connectToServer(controlAddress(directory_, lease_));
+}
+
+// EOF/HUP on the control channel is noticed at once. If the supervisor process is
+// gone, recovery starts now rather than after the lease-length silence window; a live but
+// silent peer still falls back to that window (ping/lease).
+void NativeJobClient::channelClosed() {
+    authenticated_ = false;
+    if (acknowledged_ || !timer_.isActive())
+        return;
+    if (supervisorGone(receipt()))
+        QTimer::singleShot(0, this, [this] { tick(); });
+}
+
+// True only for a recorded supervisor identity that is verifiably gone (exited, or its
+// PID now has another birth). A missing receipt is not evidence of anything.
+bool NativeJobClient::supervisorGone(const QJsonObject& record) {
+    const auto self = record.value("supervisor_identity").toObject();
+    if (self.isEmpty())
+        return false;
+    const auto identity = inspect(self.value("pid").toInteger());
+    const bool alive =
+        identity && identity->birth == self.value("birth").toString() && !identity->zombie;
+    if (alive)
+        return false;
+    // Skip the silence window: recovery may start now.
+    lastMessage_ = qMin(lastMessage_, clock_.elapsed() - NativeJobLeaseMs - 500);
+    return true;
 }
 
 void NativeJobClient::send(const QJsonObject& message) {
@@ -283,14 +317,17 @@ void NativeJobClient::tick() {
     connectSocket();
     if (authenticated_)
         send({{"op", "ping"}});
-    if (clock_.elapsed() - lastMessage_ >= 1500 && socket_.state() == QLocalSocket::ConnectedState)
+    // A new connection gets time to authenticate, without moving the recovery deadline.
+    if (socket_.state() == QLocalSocket::ConnectedState &&
+        clock_.elapsed() - qMax(lastMessage_, connectedAt_) >= 1500)
         socket_.abort();
     // A live supervisor gets its full lease/grace window to finish cleanup and
     // write a result. Recovery never calls start() to reconstruct a missing result.
-    if (clock_.elapsed() - lastMessage_ >= 5500 &&
+    if (clock_.elapsed() - lastMessage_ >= NativeJobLeaseMs + 500 &&
         clock_.elapsed() - lastRecoveryAttempt_ >= 1000) {
         lastRecoveryAttempt_ = clock_.elapsed();
         recoverLostSupervisor();
     }
 }
 } // namespace ketplus::daemon::executor
+#endif // !Q_OS_WIN

@@ -26,12 +26,29 @@ if(COMMAND ketplus_enable_warnings)
 endif()
 add_test(NAME ketplus_background_output_tests COMMAND ketplus_background_output_tests)
 
+add_executable(ketplus_background_output_gap_tests
+    ../BackgroundTaskOutputGapTest.cpp
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskOutput.cpp"
+)
+target_include_directories(ketplus_background_output_gap_tests PRIVATE
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src"
+)
+target_link_libraries(ketplus_background_output_gap_tests PRIVATE Qt6::Core Qt6::Sql Qt6::Test)
+if(COMMAND ketplus_enable_warnings)
+    ketplus_enable_warnings(ketplus_background_output_gap_tests)
+endif()
+add_test(NAME ketplus_background_output_gap_tests COMMAND ketplus_background_output_gap_tests)
+
 add_executable(ketplus_background_ledger_tests
     ../BackgroundTaskLedgerTest.cpp
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskLedger.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskTransitions.cpp"
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskEffects.cpp"
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/RemoteJobRows.cpp"
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runner/jobs/RemoteJobLabels.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskDelivery.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskWakeQueue.cpp"
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskNotices.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskQuota.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskList.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskFingerprint.cpp"
@@ -51,7 +68,9 @@ add_test(NAME ketplus_background_ledger_tests COMMAND ketplus_background_ledger_
 add_executable(ketplus_managed_task_spec_tests
     ../ManagedTaskSpecTest.cpp
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskFingerprint.cpp"
-    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskSpec.cpp")
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskSpec.cpp"
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runner/entry/RunsOnRequest.cpp"
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runner/jobs/RemoteJobLabels.cpp")
 target_include_directories(ketplus_managed_task_spec_tests PRIVATE
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src")
 target_link_libraries(ketplus_managed_task_spec_tests PRIVATE Qt6::Core Qt6::Sql Qt6::Test)
@@ -85,8 +104,12 @@ if(APPLE)
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeProcessIdentity.cpp"
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskLedger.cpp"
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskTransitions.cpp"
+        "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskEffects.cpp"
+        "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/RemoteJobRows.cpp"
+        "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runner/jobs/RemoteJobLabels.cpp"
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskDelivery.cpp"
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskWakeQueue.cpp"
+        "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskNotices.cpp"
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskFingerprint.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskRetention.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskExecutors.cpp"
@@ -126,4 +149,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT TARGET ketplus_linux_job_executor_
         KETPLUS_JOB_EXECUTOR_PATH="$<TARGET_FILE:ketplus_job_executor>")
     add_dependencies(ketplus_linux_job_executor_tests ketplus_job_executor)
     add_test(NAME ketplus_linux_job_executor_tests COMMAND ketplus_linux_job_executor_tests)
+endif()
+
+# Area label inside the FaifoCode build (cmake/TestLabels.cmake); a standalone build has none.
+if(COMMAND ketplus_label_tests)
+    ketplus_label_tests(daemon)
 endif()

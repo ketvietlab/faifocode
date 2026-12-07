@@ -1,5 +1,6 @@
 #include "runtime/ManagedTaskRuntime.h"
 #include "runtime/executor/LinuxJobContainment.h"
+#include "runtime/executor/NativeJobLease.h"
 #include "runtime/executor/NativeProcessIdentity.h"
 #include "storage/BackgroundTaskLedger.h"
 
@@ -85,6 +86,37 @@ QByteArray read(const QString& path) {
 bool write(const QString& path, const QByteArray& bytes) {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+// How the fork fixture publishes its count: the value goes into a temporary file of this process
+// in the same directory, which is closed and then renamed over fork-count. A kill at any point
+// leaves fork-count with the last whole value, or absent before the first rename; never cut.
+constexpr auto forkCountWriter = R"PY(import os
+def stage(value):
+    temporary = 'fork-count.%d.tmp' % os.getpid()
+    with open(temporary, 'w') as stream: stream.write(str(value))
+    return temporary
+def commit(temporary):
+    os.replace(temporary, 'fork-count')
+def publish(value):
+    commit(stage(value))
+)PY";
+// Drives forkCountWriter one step at a time: "stage N" or "commit", each answered with "ok".
+constexpr auto forkCountStepper = R"PY(import sys
+staged = None
+while True:
+    word = sys.stdin.readline().split()
+    if not word: break
+    if word[0] == 'stage': staged = stage(int(word[1]))
+    elif word[0] == 'commit': commit(staged)
+    print('ok', flush=True)
+)PY";
+bool step(QProcess& process, const QByteArray& command) {
+    if (process.write(command + '\n') != command.size() + 1)
+        return false;
+    while (!process.canReadLine())
+        if (!process.waitForReadyRead(10000))
+            return false;
+    return process.readLine() == "ok\n";
 }
 bool gone(const QJsonObject& task) {
     const auto boundary =
@@ -264,26 +296,105 @@ print(json.dumps(attempts), flush=True)
         Fixture fixture(directory.path());
         QString error;
         QVERIFY(fixture.initialize(&error));
-        QVERIFY(write(directory.filePath("fork.py"), R"PY(import os, time, signal
+        QElapsedTimer elapsed;
+        elapsed.start();
+        QJsonObject milestones;
+        QJsonObject countSample{{"sampled", false}};
+        QString id;
+        const auto diagnostics = qScopeGuard([&] {
+            if (!QTest::currentTestFailed() &&
+                !qEnvironmentVariableIsSet("KETPLUS_MANAGED_TASK_DIAGNOSTICS"))
+                return;
+            const auto record = fixture.task(id);
+            QJsonObject summary{{"elapsed_ms", elapsed.elapsed()},
+                                {"milestones", milestones},
+                                {"count_assertion_sample", countSample}};
+            for (const auto* key : {"state", "reason", "created_at", "updated_at", "finished_at",
+                                    "timeout_ms", "exit_code", "cleanup_status"})
+                summary.insert(key, record.value(key));
+            qWarning().noquote() << "Managed fork timeout timing:"
+                                 << QJsonDocument(summary).toJson(QJsonDocument::Compact);
+        });
+        QVERIFY(write(directory.filePath("fork.py"),
+                      QByteArray(forkCountWriter) + R"PY(import time, signal
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 for index in range(300):
-    with open('fork-count', 'w') as stream: stream.write(str(index + 1))
+    publish(index + 1)
     if os.fork() == 0:
         os.setsid()
         while True: time.sleep(.1)
     time.sleep(.02)
 while True: time.sleep(.1)
 )PY"));
-        const auto id = idOf(
+        milestones.insert("before_task_start", elapsed.elapsed());
+        id = idOf(
             fixture.start(fixture.intent("timeout", 2500),
                           fixture.execution({"/usr/bin/python3", directory.filePath("fork.py")})));
+        milestones.insert("accepted", elapsed.elapsed());
         QVERIFY(!id.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(!read(directory.filePath("fork-count")).isEmpty(), 6000);
+        milestones.insert("first_fork_marker", elapsed.elapsed());
         QTRY_COMPARE_WITH_TIMEOUT(fixture.task(id).value("state"), "timed_out", 12000);
-        const auto count = read(directory.filePath("fork-count")).toInt();
+        milestones.insert("timed_out", elapsed.elapsed());
+        const auto countBytes = read(directory.filePath("fork-count"));
+        bool countParsed = false;
+        const auto count = countBytes.toInt(&countParsed);
+        const auto recordAtCount = fixture.task(id);
+        const auto boundaryAtCount =
+            recordAtCount.value("execution_identity").toObject().value("linux_boundary").toObject();
+        countSample = {
+            {"sampled", true},
+            {"elapsed_ms", elapsed.elapsed()},
+            {"count", count},
+            {"parse_ok", countParsed},
+            {"byte_size", countBytes.size()},
+            {"bytes_hex", QString::fromLatin1(countBytes.left(64).toHex())},
+            {"boundary_present", !boundaryAtCount.isEmpty()},
+            {"boundary_empty", executor::linuxBoundaryEmpty(boundaryAtCount)},
+            {"boundary_path_absent", !boundaryAtCount.isEmpty() &&
+                                         !QFile::exists(boundaryAtCount.value("path").toString())},
+            {"cleanup_status", recordAtCount.value("cleanup_status")}};
         QVERIFY(count > 1 && count < 300);
         QVERIFY(gone(fixture.task(id)));
         QCOMPARE(fixture.task(id).value("cleanup_status"), "verified");
+    }
+    void forkCountKeepsTheLastWholeValueUntilReplaced() {
+        QTemporaryDir directory;
+        QVERIFY(write(directory.filePath("stepper.py"),
+                      QByteArray(forkCountWriter) + forkCountStepper));
+        QProcess writer;
+        writer.setWorkingDirectory(directory.path());
+        writer.start("/usr/bin/python3", {directory.filePath("stepper.py")});
+        QVERIFY(writer.waitForStarted(10000));
+        const auto stop = qScopeGuard([&] {
+            writer.kill();
+            writer.waitForFinished(10000);
+        });
+        const auto count = directory.filePath("fork-count");
+        const auto staged =
+            directory.filePath(QStringLiteral("fork-count.%1.tmp").arg(writer.processId()));
+
+        // The first value staged but not renamed: there is no count at all, not an empty one.
+        QVERIFY(step(writer, "stage 1"));
+        QCOMPARE(read(staged), "1");
+        QVERIFY(!QFile::exists(count));
+        QVERIFY(step(writer, "commit"));
+        QCOMPARE(read(count), "1");
+        QVERIFY(!QFile::exists(staged));
+
+        // A later value staged but not renamed: the count still holds the previous whole value.
+        QVERIFY(step(writer, "stage 2"));
+        QCOMPARE(read(staged), "2");
+        QCOMPARE(read(count), "1");
+        QVERIFY(step(writer, "commit"));
+        QCOMPARE(read(count), "2");
+
+        // Killed in that window, as the timeout does: the last whole value stays.
+        QVERIFY(step(writer, "stage 3"));
+        QCOMPARE(read(staged), "3");
+        writer.kill();
+        QVERIFY(writer.waitForFinished(10000));
+        QCOMPARE(read(count), "2");
     }
     void stopCompleteRaceHasOneImmutableTerminalAndOutbox() {
         QTemporaryDir directory;
@@ -351,6 +462,7 @@ while True: time.sleep(.1)
         QCOMPARE(fixture.task(id).value("cleanup_status"), "verified");
     }
     void daemonSigkillLeaseRecoveryAndReopenDoNotReplay() {
+        static_assert(ketplus::daemon::executor::NativeJobLeaseMs == 5000);
         QTemporaryDir directory;
         QProcess daemon;
         daemon.setProgram(QCoreApplication::applicationFilePath());

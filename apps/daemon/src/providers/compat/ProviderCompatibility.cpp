@@ -201,7 +201,7 @@ Runtime evaluate(const Policy& policy, const QString& executable, const QString&
     }
     if (!version.isValid() || !policy.isValid()) {
         runtime.status = SupportStatus::Unknown;
-        runtime.message = QStringLiteral("KetPlus could not read the %1 version, so it runs "
+        runtime.message = QStringLiteral("FaifoCode could not read the %1 version, so it runs "
                                          "without a compatibility check.")
                               .arg(policy.name);
         return runtime;
@@ -210,12 +210,12 @@ Runtime evaluate(const Policy& policy, const QString& executable, const QString&
     if (compare(version, policy.minimum) < 0) {
         runtime.status = SupportStatus::Outdated;
         runtime.message =
-            QStringLiteral("%1 %2 is older than the oldest version KetPlus supports (%3). "
+            QStringLiteral("%1 %2 is older than the oldest version FaifoCode supports (%3). "
                            "Update it with `%4`, then send the message again.")
                 .arg(policy.name, runtime.version, runtime.minimum, runtime.updateCommand);
     } else if (policy.newestTested.isValid() && compare(version, policy.newestTested) > 0) {
         runtime.status = SupportStatus::Newer;
-        runtime.message = QStringLiteral("%1 %2 is newer than the newest version KetPlus has "
+        runtime.message = QStringLiteral("%1 %2 is newer than the newest version FaifoCode has "
                                          "been tested with (%3). It should work; some features "
                                          "may not.")
                               .arg(policy.name, runtime.version, runtime.newestTested);
