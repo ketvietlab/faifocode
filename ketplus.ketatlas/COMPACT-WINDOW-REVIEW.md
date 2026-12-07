@@ -30,7 +30,7 @@ Verification results are recorded below after browser and focused test checks. L
 
 ## Verified on 2026-10-08
 
-- KetPlus Browser, Chromium 154.0.8037.95: standalone screens checked at 360, 390, 768, 1024, 1280, 1440 and 1920 CSS pixels in both themes. Panel/footer bounds, horizontal overflow and mobile 44px compact-control targets were measured.
+- FaifoCode Browser, Chromium 154.0.8037.95: standalone screens checked at 360, 390, 768, 1024, 1280, 1440 and 1920 CSS pixels in both themes. Panel/footer bounds, horizontal overflow and mobile 44px compact-control targets were measured.
 - Invalid, error, conflict, offline, active turn, background task, loading, applying, read-only and unsupported states captured in both themes. The default, custom and recovery interactions were exercised on both platforms.
 - 1x and 2x raster checks. Mobile 200% text preview at 360/390; desktop uses a half-size CSS viewport at DPR 2 for a 200% equivalent layout check. Native browser zoom and native accessibility text scaling are not certified.
 - Keyboard Tab/Shift+Tab containment, arrow-key preset choice, Escape, Cancel preserving 272k, Apply saving 350k, Auto reset and Retry preserving 500k verified. New compact-control text colors meet 4.5:1 contrast in both themes.

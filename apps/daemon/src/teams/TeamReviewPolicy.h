@@ -60,6 +60,13 @@ struct Request final {
 [[nodiscard]] bool blocks(const Record& record);
 [[nodiscard]] bool deferrable(const Finding& finding);
 [[nodiscard]] bool leaderVerifiable(const Finding& finding);
+// A finding the owner's last review pass records instead of sending the task back: p2 or nit,
+// known behaviour or preference impact, no mandatory rule. Never p0/p1, unknown, a requirement
+// or a required check.
+[[nodiscard]] bool minor(const Finding& finding);
+// The record as the last allowed pass leaves it: every open minor finding is
+// `accepted_at_limit`. Nothing when it is legacy or another finding still blocks.
+[[nodiscard]] std::optional<Record> acceptedAtLimit(const Record& record);
 [[nodiscard]] QJsonObject toJson(const Record& record);
 [[nodiscard]] std::optional<Record> fromJson(const QJsonValue& value);
 // Input has no resolution fields. The daemon supplies reviewer, round and revision.

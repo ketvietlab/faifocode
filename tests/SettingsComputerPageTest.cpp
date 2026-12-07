@@ -1,6 +1,6 @@
 #include "app/SettingsComputerPage.h"
 #include "ComputerToolLaunch.h"
-#include "KetChoice.h"
+#include "FaifoChoice.h"
 
 #include <QAbstractButton>
 #include <QComboBox>
@@ -60,7 +60,7 @@ class SettingsComputerPageTest final : public QObject {
         auto* display = page.findChild<QComboBox*>(QStringLiteral("computerWorkDisplay"));
         QVERIFY(display);
         // The mock's layout: the switch is a choice, each setting a 200 px control.
-        QVERIFY(qobject_cast<ket::Choice*>(enabled));
+        QVERIFY(qobject_cast<faifo::Choice*>(enabled));
         QCOMPARE(display->width(), 200);
         QCOMPARE(denied->width(), 200);
         QCOMPARE(display->currentData().toString(), QStringLiteral("secondary"));

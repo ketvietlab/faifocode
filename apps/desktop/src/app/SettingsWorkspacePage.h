@@ -12,7 +12,7 @@ namespace ketplus {
 class SettingsDialog;
 
 // Pro's Settings: the shared page (core SettingsWorkspace) with Conversation width on
-// Typography and Pro's sections: Account & devices, Agent models, Teams, Runners, Browser,
+// Typography and Pro's sections: Account & devices, Teams, Runners, Browser,
 // Computer use, Providers, Archived, Storage and Updates.
 class SettingsWorkspacePage final : public SettingsWorkspace {
     Q_OBJECT
@@ -36,7 +36,6 @@ class SettingsWorkspacePage final : public SettingsWorkspace {
   signals:
     void accountDevicesRequested();
     void accountSignOutRequested();
-    void agentModelsRequested();
     // A provider setup guide's command, to type into a terminal without running it (#170).
     void typeInTerminalRequested(const QString& command);
 

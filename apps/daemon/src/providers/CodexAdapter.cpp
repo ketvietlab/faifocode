@@ -164,6 +164,9 @@ void CodexAdapter::call(const QString& method, const QJsonObject& params, Callba
         callback({}, QStringLiteral("Codex CLI was not found."));
         return;
     }
+    // Listing models is when an updated CLI matters: restart onto it first, once idle.
+    if (method == QStringLiteral("model/list"))
+        restartForUpdatedExecutable();
     if (!ready_) {
         queued_.append({method, params, std::move(callback)});
         ensureStarted();
@@ -282,6 +285,17 @@ void CodexAdapter::restartForBrowserSettings() {
     emit reloaded(QStringLiteral("browser_settings"));
 }
 
+bool CodexAdapter::restartForUpdatedExecutable() {
+    if (process_->state() == QProcess::NotRunning || !ready_ || !isIdle() ||
+        compat::ProviderVersionProbe::fingerprintOf(executable_.path()) == launchedExecutable_)
+        return false;
+    // The same planned stop as a browser settings reload; the next call launches the new CLI,
+    // which the version probe checks again because its fingerprint changed.
+    stop();
+    emit reloaded(QStringLiteral("executable_updated"));
+    return true;
+}
+
 void CodexAdapter::noteUnexpectedStop() {
     // A crash after a long healthy run is a fresh failure, not part of a crash loop.
     const bool stable = readySince_.isValid() && readySince_.elapsed() >= stableRunMs;
@@ -364,21 +378,28 @@ void CodexAdapter::ensureStarted() {
     process_->setNativeArguments(launch.nativeArguments);
 #endif
     reloader_->launched(browserArguments);
+    launchedExecutable_ = compat::ProviderVersionProbe::fingerprintOf(executable_.path());
     process_->start();
 }
 
 void CodexAdapter::initialize() {
+    // stop() waits for a process that is still starting, and that wait reports the start: a
+    // process being stopped is not initialized, or its failed handshake would read as a crash.
+    if (stopping_)
+        return;
     // A new process may be a different CLI build; what the old one lacked no longer applies.
     narrowing_.reset();
     sendCall(
         QStringLiteral("initialize"),
         {{QStringLiteral("clientInfo"),
           QJsonObject{{QStringLiteral("name"), QStringLiteral("ketplus-daemon")},
-                      {QStringLiteral("title"), QStringLiteral("KetPlus Daemon")},
+                      {QStringLiteral("title"), QStringLiteral("FaifoCode Daemon")},
                       {QStringLiteral("version"), QStringLiteral("0.1.0")}}},
          {QStringLiteral("capabilities"), QJsonObject{{QStringLiteral("experimentalApi"), true}}}},
         [this](const QJsonObject&, const QString& error) {
             starting_ = false;
+            if (!error.isEmpty() && stopping_)
+                return; // stop() failed the handshake: nothing stopped unexpectedly.
             if (!error.isEmpty()) {
                 const QString reason = QStringLiteral("Codex initialization failed: %1").arg(error);
                 noteUnexpectedStop();
@@ -400,9 +421,10 @@ void CodexAdapter::initialize() {
 
 void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Callback callback) {
     const quint64 id = nextRequestId_++;
-    if (method == QStringLiteral("turn/start")) {
+    if (method == QStringLiteral("turn/start") ||
+        method == QStringLiteral("thread/compact/start")) {
         // The turn is active from the request, not from turn/started: a reload between the
-        // response and that notification would kill the new turn.
+        // response and that notification would kill the new turn. A compaction is one too.
         const QString thread = params.value(QStringLiteral("threadId")).toString();
         activeTurns_.insert(thread);
         callback = [this, thread, callback = std::move(callback)](const QJsonObject& result,

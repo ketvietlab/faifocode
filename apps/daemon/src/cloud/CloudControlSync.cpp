@@ -1,3 +1,4 @@
+#include "SidebarRepository.h"
 #include "atlas/AtlasLiveRuntime.h"
 #include "cloud/CloudControlBatching.h"
 #include "cloud/CloudControlClient.h"
@@ -94,8 +95,9 @@ void CloudControlClient::heartbeat() {
         for (const auto& document : journal_->teamDocuments())
             teamPlacements.insert(
                 document.value(QStringLiteral("id")).toString(),
-                document.value(QStringLiteral("sidebar_repository"))
-                    .toString(document.value(QStringLiteral("repository")).toString()));
+                sidebarRepositoryKey(
+                    document.value(QStringLiteral("sidebar_repository"))
+                        .toString(document.value(QStringLiteral("repository")).toString())));
         for (auto it = teams.cbegin(); it != teams.cend(); ++it) {
             auto team = it.value();
             const auto placement =
@@ -103,9 +105,7 @@ void CloudControlClient::heartbeat() {
             if (placement != teamPlacements.cend()) {
                 team.insert(QStringLiteral("sidebarPlacementKnown"), true);
                 team.insert(QStringLiteral("sidebarRepositoryId"),
-                            placement->isEmpty()
-                                ? QString{}
-                                : cloud_control::opaquePathId("repository", *placement, salt));
+                            cloud_control::sidebarRepositoryId(*placement, salt));
                 team.insert(QStringLiteral("sidebarRepositoryLabel"),
                             QFileInfo(*placement).fileName());
             }
@@ -155,7 +155,8 @@ void CloudControlClient::heartbeat() {
 
 void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
                                               const qsizetype index,
-                                              const AccountFence& requestAccount) {
+                                              const AccountFence& requestAccount,
+                                              const std::optional<QJsonArray>& catalog) {
     const auto& machineId = requestAccount.machine;
     if (!accountCurrent(requestAccount)) {
         heartbeatInFlight_ = false;
@@ -173,17 +174,18 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         distributeKeys();
         return;
     }
+    // Reuse the first batch's catalog for every later batch in this heartbeat.
+    const QJsonArray worktrees = catalog ? *catalog : worktreeSnapshots();
     QJsonObject body{
         {QStringLiteral("machineId"), machineId},
         {QStringLiteral("controlProtocolVersion"), 2},
         // ADR 0116 §1: this daemon serves team commands and writes the `team` metadata.
-        {QStringLiteral("capabilities"),
-         QJsonArray{"transport.webrtc/1", "teams.remote/1", "session.prepare/1", "runner.relay/1"}},
+        {QStringLiteral("capabilities"), cloud_control::daemonCapabilities()},
         {QStringLiteral("localProtocolVersion"), 0},
         {QStringLiteral("daemonVersion"), QStringLiteral(KETPLUS_PRODUCT_VERSION)},
         {QStringLiteral("observedAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {QStringLiteral("sessions"), batches.at(index)},
-        {QStringLiteral("worktrees"), worktreeSnapshots()}};
+        {QStringLiteral("worktrees"), worktrees}};
     QJsonArray deletions;
     for (const auto& value : journal_->deletionWork(64, true)) {
         const auto work = value.toObject();
@@ -194,8 +196,8 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         body.insert("deletions", deletions);
     request("POST", QStringLiteral("/v2/daemon/heartbeat"), body, daemonToken_,
             {{QByteArray("X-KetPlus-Daemon-Version"), QByteArray(KETPLUS_PRODUCT_VERSION)}},
-            [this, batches, index, requestAccount](const int status, const QJsonValue& value,
-                                                   const QString& transportError) {
+            [this, batches, index, requestAccount,
+             worktrees](const int status, const QJsonValue& value, const QString& transportError) {
                 if (!accountCurrent(requestAccount)) {
                     heartbeatInFlight_ = false;
                     return;
@@ -223,7 +225,7 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
                         deletion.value("sessionGeneration").toInteger(),
                         deletion.value("operationId").toString());
                 }
-                sendHeartbeatBatches(batches, index + 1, requestAccount);
+                sendHeartbeatBatches(batches, index + 1, requestAccount, worktrees);
             });
 }
 
@@ -245,7 +247,8 @@ bool CloudControlClient::isLiveGeneration(const QString& sessionId, const qint64
 
 void CloudControlClient::uploadSessionEvents(const QString& sessionId, const qint64 generation,
                                              qint64 afterCursor) {
-    if (!isLiveGeneration(sessionId, generation))
+    // Also ends the chain of an upload that was in flight when forward-only began.
+    if (eventsForwardOnly() || !isLiveGeneration(sessionId, generation))
         return;
     const QString scope = uploadScope();
     const qint64 durable = journal_->cloudUploadCursor(scope, sessionId, generation);
@@ -253,7 +256,17 @@ void CloudControlClient::uploadSessionEvents(const QString& sessionId, const qin
         lastError_ = journal_->errorString();
         return;
     }
-    afterCursor = qMax(afterCursor, durable);
+    // The known cursor also counts the head forward-only was withdrawn at; it is read from the
+    // credential store only when this process has not cached it yet.
+    {
+        const QString key = QStringLiteral("%1:%2").arg(sessionId).arg(generation);
+        const auto known = knownUploadedCursors_.constFind(key);
+        const qint64 cached =
+            known != knownUploadedCursors_.cend() ? *known : uploadedCursor(sessionId, generation);
+        if (cached < 0)
+            return;
+        afterCursor = std::max({afterCursor, durable, cached});
+    }
     const QString uploadKey = QStringLiteral("%1:%2").arg(sessionId).arg(generation);
     if (eventUploadsInFlight_.contains(uploadKey))
         return;
@@ -445,19 +458,27 @@ void CloudControlClient::uploadSessionEvents(const QString& sessionId, const qin
                     eventUploadLimits_.insert(uploadKey, limit * 2);
             }
             if (accepted > 0) {
-                knownUploadedCursors_.insert(uploadKey, accepted);
-                QString storageError;
+                // The cursor this process knows, cached so a chunk does not read the credential
+                // store. An upload in flight across forward-only must not move it back behind the
+                // head it was advanced to.
+                const auto known = knownUploadedCursors_.constFind(uploadKey);
+                const qint64 previous = known != knownUploadedCursors_.cend()
+                                            ? *known
+                                            : uploadedCursor(sessionId, generation);
+                knownUploadedCursors_.insert(uploadKey, qMax(previous, accepted));
+                // The journal's scoped upload progress is the durable record of what the relay
+                // accepted; the credential store is not written here. Each credential write
+                // rewrites the whole macOS Keychain item, and every such SecItemUpdate leaves a
+                // 112 KB region behind in Security.framework, so an accepted batch per event
+                // grew the daemon by gigabytes over a day.
                 if (!journal_->acknowledgeCloudEventUpload(scope, sessionId, generation, cloud,
                                                            accepted) ||
-                    !storeString(
-                        QStringLiteral("uploaded-cursor-%1-%2").arg(sessionId).arg(generation),
-                        QString::number(accepted), &storageError) ||
                     !journal_->acknowledgeCursor(QStringLiteral("cloud-control-v2"), sessionId,
                                                  generation, accepted) ||
                     !journal_->pruneAcknowledgedCloudEvents()) {
                     registeredCloudCursors_.remove(uploadKey);
                     knownUploadedCursors_.remove(uploadKey);
-                    lastError_ = storageError.isEmpty() ? journal_->errorString() : storageError;
+                    lastError_ = journal_->errorString();
                     return;
                 }
                 uploadSessionEvents(sessionId, generation, accepted);

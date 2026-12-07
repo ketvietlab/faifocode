@@ -1,7 +1,7 @@
 #include "runners/RunnerDialogText.h"
 
-#include "KetAppearance.h"
-#include "KetRecipes.h"
+#include "FaifoAppearance.h"
+#include "FaifoRecipes.h"
 
 #include <QLabel>
 #include <QWidget>
@@ -12,8 +12,8 @@ namespace {
 const char* const roleProperty = "runnerTextRole";
 
 void paint(QWidget* root) {
-    const ket::Appearance& appearance = ket::Appearance::instance();
-    const ket::FieldRowRecipe recipe = ket::fieldRowRecipe(appearance.theme());
+    const faifo::Appearance& appearance = faifo::Appearance::instance();
+    const faifo::FieldRowRecipe recipe = faifo::fieldRowRecipe(appearance.theme());
     for (QLabel* label : root->findChildren<QLabel*>()) {
         const QVariant value = label->property(roleProperty);
         if (!value.isValid())
@@ -51,9 +51,9 @@ QLabel* make(const QString& text, const Role role, QWidget* parent) {
 
 void follow(QWidget* root) {
     paint(root);
-    ket::Appearance& appearance = ket::Appearance::instance();
-    QObject::connect(&appearance, &ket::Appearance::themeChanged, root, [root] { paint(root); });
-    QObject::connect(&appearance, &ket::Appearance::zoomChanged, root, [root] { paint(root); });
+    faifo::Appearance& appearance = faifo::Appearance::instance();
+    QObject::connect(&appearance, &faifo::Appearance::themeChanged, root, [root] { paint(root); });
+    QObject::connect(&appearance, &faifo::Appearance::zoomChanged, root, [root] { paint(root); });
 }
 
 } // namespace ketplus::runners::dialog_text

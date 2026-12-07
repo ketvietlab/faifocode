@@ -144,28 +144,25 @@ inline constexpr WorkbenchMapping workbenchMappings[] = {
      "diff.removed",
      {"diffEditor.removedTextBackground", "diffEditor.removedLineBackground"}},
 };
-struct ScopeMapping {
-    const char* scope;
+struct RoleScope {
     const char* role;
+    const char* scope;
 };
-// Specific prefixes precede broader prefixes. Only single dotted scope atoms.
-inline constexpr ScopeMapping scopeMappings[] = {
-    {"keyword.operator", "operator"},
-    {"constant.numeric", "number"},
-    {"entity.name.type", "type"},
-    {"entity.name.class", "type"},
-    {"support.type", "type"},
-    {"support.class", "type"},
-    {"entity.name.function", "function"},
-    {"support.function", "function"},
-    {"entity.other.attribute-name", "attribute"},
-    {"meta.annotation", "attribute"},
-    {"storage.type", "type"},
-    {"keyword", "keyword"},
-    {"storage.modifier", "keyword"},
-    {"string", "string"},
-    {"comment", "comment"},
-    {"variable", "variable"},
-    {"constant", "constant"},
+// The TextMate scope VS Code's TypeScript grammar gives a typical token of each role. A
+// role's colour and font style come from the theme rules that would style that token.
+inline constexpr RoleScope roleScopes[] = {
+    {"keyword", "keyword.control.flow.ts"},
+    {"declaration", "storage.type.ts"},
+    {"string", "string.quoted.double.ts"},
+    {"number", "constant.numeric.decimal.ts"},
+    {"type", "entity.name.type.class.ts"},
+    {"comment", "comment.line.double-slash.ts"},
+    {"attribute", "entity.other.attribute-name.tsx"},
+    {"function", "entity.name.function.ts"},
+    {"variable", "variable.other.readwrite.ts"},
+    {"property", "variable.other.property.ts"},
+    {"parameter", "variable.parameter.ts"},
+    {"constant", "variable.other.constant.ts"},
+    {"operator", "keyword.operator.arithmetic.ts"},
 };
 } // namespace ketplus::vscode_detail

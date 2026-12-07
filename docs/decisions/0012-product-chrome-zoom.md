@@ -44,8 +44,8 @@ drafts. Native captures supplement the offscreen suite without model calls.
 
 The public Lite/Pro repository now owns the shared mapping in
 `core/src/ui/InterfaceZoom.h`. `ThemeManager` publishes interface pixels / 14 to
-`ket::Appearance`, so kit Widgets and `KetTheme.zoom` follow the same setting.
-The geometry adapter delegates rounding to `ket::Appearance::scale`; Pro keeps
+`faifo::Appearance`, so kit Widgets and `FaifoTheme.zoom` follow the same setting.
+The geometry adapter delegates rounding to `faifo::Appearance::scale`; Pro keeps
 its named sizes and Lite keeps its existing numeric input. The legacy TypeScale
 roles remain until their consumers migrate to kit recipes. This bridge does not
 change editor/terminal text zoom or remove the remaining metric ladder.

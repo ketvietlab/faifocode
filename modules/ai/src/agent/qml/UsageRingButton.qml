@@ -1,7 +1,7 @@
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
-Kit.KetUsageRing {
+Kit.FaifoUsageRing {
     id: ring
     objectName: "usageLimitsButton"
     property real progress: 0

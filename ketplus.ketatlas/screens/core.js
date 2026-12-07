@@ -98,7 +98,7 @@ const K = (window.K = {
     },
     template(name, slots) {
         let markup = window.ATLAS_DESIGN_SYSTEM.templates[name];
-        // KétPlus is not a KetSuite app: its shell has no application switcher rail.
+        // FaifoCode is not a KetSuite app: its shell has no application switcher rail.
         if (name === "shell")
             markup = markup.replace(/<nav data-ui="app-switcher"[\s\S]*?<\/nav>/, "");
         return markup.replace(

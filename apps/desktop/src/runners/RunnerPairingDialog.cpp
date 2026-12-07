@@ -1,9 +1,9 @@
 #include "runners/RunnerPairingDialog.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetTextField.h"
-#include "KetToast.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoTextField.h"
+#include "FaifoToast.h"
 #include "runners/RunnerDialogText.h"
 #include "runners/RunnerMessages.h"
 
@@ -43,7 +43,7 @@ RunnerPairingDialog::RunnerPairingDialog(Requester requester, QWidget* anchor,
                                          QObject* parent)
     : QObject(parent), requester_(std::move(requester)), runnerId_(runnerId),
       newRunner_(runnerId.isEmpty()) {
-    dialog_ = new ket::Dialog(
+    dialog_ = new faifo::Dialog(
         newRunner_ ? tr("Add a runner") : tr("Pair %1 with this computer").arg(runnerName), anchor);
     dialog_->setObjectName(QStringLiteral("runnerPairingDialog"));
     dialog_->setCardWidth(480);
@@ -70,21 +70,22 @@ RunnerPairingDialog::RunnerPairingDialog(Requester requester, QWidget* anchor,
     command_->setObjectName(QStringLiteral("runnerPairingCommand"));
     command_->setFont(QFont(QStringLiteral("monospace")));
     commandRow->addWidget(command_, 1);
-    copyCommand_ = new ket::Button(tr("Copy command"), ket::ButtonVariant::Secondary, tokenBox_);
-    copyCommand_->setControlSize(ket::ControlSize::Small);
+    copyCommand_ =
+        new faifo::Button(tr("Copy command"), faifo::ButtonVariant::Secondary, tokenBox_);
+    copyCommand_->setControlSize(faifo::ControlSize::Small);
     copyCommand_->setObjectName(QStringLiteral("runnerCopyCommand"));
     commandRow->addWidget(copyCommand_);
     tokenLayout->addLayout(commandRow);
     auto* tokenRow = new QHBoxLayout;
-    token_ = new ket::TextField(tokenBox_);
+    token_ = new faifo::TextField(tokenBox_);
     token_->setObjectName(QStringLiteral("runnerPairingToken"));
     token_->setEchoMode(QLineEdit::Password);
     token_->setReadOnly(true);
     token_->setContextMenuPolicy(Qt::NoContextMenu);
     token_->setAccessibleName(tr("Pairing token, hidden"));
     tokenRow->addWidget(token_, 1);
-    copyToken_ = new ket::Button(tr("Copy token"), ket::ButtonVariant::Secondary, tokenBox_);
-    copyToken_->setControlSize(ket::ControlSize::Small);
+    copyToken_ = new faifo::Button(tr("Copy token"), faifo::ButtonVariant::Secondary, tokenBox_);
+    copyToken_->setControlSize(faifo::ControlSize::Small);
     copyToken_->setObjectName(QStringLiteral("runnerCopyToken"));
     copyToken_->setEnabled(false);
     tokenRow->addWidget(copyToken_);
@@ -125,12 +126,12 @@ RunnerPairingDialog::RunnerPairingDialog(Requester requester, QWidget* anchor,
     dialog_->setBody(body);
     dialog_text::follow(body);
 
-    check_ = dialog_->addButton(tr("Check again"), ket::ButtonVariant::Ghost);
+    check_ = dialog_->addButton(tr("Check again"), faifo::ButtonVariant::Ghost);
     check_->setObjectName(QStringLiteral("runnerPairingCheck"));
     check_->hide();
-    reject_ = dialog_->addButton(tr("Cancel"), ket::ButtonVariant::Secondary);
+    reject_ = dialog_->addButton(tr("Cancel"), faifo::ButtonVariant::Secondary);
     reject_->setObjectName(QStringLiteral("runnerPairingReject"));
-    approve_ = dialog_->addButton(tr("Approve"), ket::ButtonVariant::Primary);
+    approve_ = dialog_->addButton(tr("Approve"), faifo::ButtonVariant::Primary);
     approve_->setObjectName(QStringLiteral("runnerPairingApprove"));
     approve_->setAccessibleName(tr("Approve the runner"));
     approve_->hide();
@@ -138,20 +139,20 @@ RunnerPairingDialog::RunnerPairingDialog(Requester requester, QWidget* anchor,
 
     expiry_.setSingleShot(true);
     connect(&expiry_, &QTimer::timeout, this, &RunnerPairingDialog::expire);
-    connect(check_, &ket::Button::clicked, this, &RunnerPairingDialog::readStatus);
-    connect(reject_, &ket::Button::clicked, this, &RunnerPairingDialog::rejectClicked);
-    connect(approve_, &ket::Button::clicked, this, &RunnerPairingDialog::approveClicked);
-    connect(copyToken_, &ket::Button::clicked, this, [this] {
+    connect(check_, &faifo::Button::clicked, this, &RunnerPairingDialog::readStatus);
+    connect(reject_, &faifo::Button::clicked, this, &RunnerPairingDialog::rejectClicked);
+    connect(approve_, &faifo::Button::clicked, this, &RunnerPairingDialog::approveClicked);
+    connect(copyToken_, &faifo::Button::clicked, this, [this] {
         if (token_->text().isEmpty())
             return;
         QGuiApplication::clipboard()->setText(token_->text());
-        ket::Toast::showMessage(dialog_, tr("Token copied"));
+        faifo::Toast::showMessage(dialog_, tr("Token copied"));
     });
-    connect(copyCommand_, &ket::Button::clicked, this, [this] {
+    connect(copyCommand_, &faifo::Button::clicked, this, [this] {
         QGuiApplication::clipboard()->setText(nodeCommand(newRunner_));
-        ket::Toast::showMessage(dialog_, tr("Command copied"));
+        faifo::Toast::showMessage(dialog_, tr("Command copied"));
     });
-    connect(dialog_, &ket::Dialog::finished, this, &RunnerPairingDialog::onDialogFinished);
+    connect(dialog_, &faifo::Dialog::finished, this, &RunnerPairingDialog::onDialogFinished);
 }
 
 RunnerPairingDialog::~RunnerPairingDialog() {

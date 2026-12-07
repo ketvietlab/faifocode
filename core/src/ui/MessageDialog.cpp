@@ -1,7 +1,7 @@
 #include "ui/MessageDialog.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetTextField.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoTextField.h"
 #include <QEventLoop>
 #include <QIntValidator>
 #include <QLabel>
@@ -15,7 +15,7 @@ QMessageBox::StandardButton choose(QWidget* parent, const QString& title, const 
     Q_ASSERT(parent);
     if (!parent)
         return QMessageBox::Cancel;
-    QPointer<ket::Dialog> dialog = new ket::Dialog(title, parent);
+    QPointer<faifo::Dialog> dialog = new faifo::Dialog(title, parent);
     dialog->setObjectName(QStringLiteral("messageDialog"));
     auto* body = new QLabel(text, dialog);
     body->setTextFormat(Qt::PlainText);
@@ -26,9 +26,9 @@ QMessageBox::StandardButton choose(QWidget* parent, const QString& title, const 
     auto result = QMessageBox::Cancel;
     for (const auto& choice : choices) {
         auto* button = dialog->addButton(
-            choice.text, choice.destructive              ? ket::ButtonVariant::Danger
-                         : choice.value == defaultButton ? ket::ButtonVariant::Primary
-                                                         : ket::ButtonVariant::Secondary);
+            choice.text, choice.destructive              ? faifo::ButtonVariant::Danger
+                         : choice.value == defaultButton ? faifo::ButtonVariant::Primary
+                                                         : faifo::ButtonVariant::Secondary);
         button->setProperty("standardButton", int(choice.value));
         QObject::connect(button, &QAbstractButton::clicked, &loop, [&, value = choice.value] {
             result = value;
@@ -41,7 +41,7 @@ QMessageBox::StandardButton choose(QWidget* parent, const QString& title, const 
             QObject::connect(enter, &QShortcut::activated, button, &QAbstractButton::click);
         }
     }
-    QObject::connect(dialog, &ket::Dialog::finished, &loop, &QEventLoop::quit);
+    QObject::connect(dialog, &faifo::Dialog::finished, &loop, &QEventLoop::quit);
     QObject::connect(dialog, &QObject::destroyed, &loop, &QEventLoop::quit);
     dialog->open();
     loop.exec();
@@ -72,14 +72,14 @@ std::optional<int> number(QWidget* parent, const QString& title, const QString& 
     Q_ASSERT(parent);
     if (!parent)
         return std::nullopt;
-    QPointer<ket::Dialog> dialog = new ket::Dialog(title, parent);
+    QPointer<faifo::Dialog> dialog = new faifo::Dialog(title, parent);
     dialog->setObjectName(QStringLiteral("numberDialog"));
     auto* body = new QWidget(dialog);
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
     auto* caption = new QLabel(label, body);
     caption->setTextFormat(Qt::PlainText);
-    auto* field = new ket::TextField(body);
+    auto* field = new faifo::TextField(body);
     field->setObjectName(QStringLiteral("numberField"));
     field->setAccessibleName(label);
     field->setValidator(new QIntValidator(minimum, maximum, field));
@@ -91,7 +91,7 @@ std::optional<int> number(QWidget* parent, const QString& title, const QString& 
     QEventLoop loop;
     std::optional<int> result;
     auto* cancel = dialog->addButton(QObject::tr("Cancel"));
-    auto* accept = dialog->addButton(acceptText, ket::ButtonVariant::Primary);
+    auto* accept = dialog->addButton(acceptText, faifo::ButtonVariant::Primary);
     const auto submit = [&] {
         bool ok = false;
         const int chosen = field->text().toInt(&ok);
@@ -109,8 +109,8 @@ std::optional<int> number(QWidget* parent, const QString& title, const QString& 
         QObject::connect(enter, &QShortcut::activated, &loop,
                          [cancel, accept] { (cancel->hasFocus() ? cancel : accept)->click(); });
     }
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    QObject::connect(dialog, &ket::Dialog::finished, &loop, &QEventLoop::quit);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    QObject::connect(dialog, &faifo::Dialog::finished, &loop, &QEventLoop::quit);
     QObject::connect(dialog, &QObject::destroyed, &loop, &QEventLoop::quit);
     dialog->open();
     field->setFocus();

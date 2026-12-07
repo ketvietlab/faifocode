@@ -1,4 +1,4 @@
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeCreator.h"
@@ -41,16 +41,7 @@ void MainWindow::hideUtilityWorkspaces() {
         teamPage_->deleteLater();
         teamPage_.clear();
     }
-    if (settingsWorkspace_ != nullptr) {
-        auto* page = settingsWorkspace_;
-        settingsWorkspace_ = nullptr;
-        settingsDialog_ = nullptr;
-        page->hide();
-        page->deleteLater();
-    }
-    if (settingsWorkspaceMode_)
-        theme_.cancelPreview();
-    settingsWorkspaceMode_ = false;
+    setSettingsWorkspaceVisible(false);
 }
 
 QString MainWindow::worktreeRemovalBlocker(const QString& target) const {
@@ -69,8 +60,12 @@ QString MainWindow::worktreeRemovalBlocker(const QString& target) const {
         }
     }
     // A conversation can run in a checkout other than the one it was started in.
-    if (agentManager_->runningCheckoutPaths().contains(target))
-        reasons.append(tr("an agent is running in it"));
+    for (const auto& checkout : agentManager_->runningCheckoutPaths()) {
+        if (contains(checkout)) {
+            reasons.append(tr("an agent is running in it"));
+            break;
+        }
+    }
     return reasons.join(QStringLiteral("; "));
 }
 
@@ -79,7 +74,10 @@ void MainWindow::showAgentWorktreeContextMenu(const QString& path) {
 }
 
 void MainWindow::showWorktreeMenu(const QString& path, const QPoint& globalPosition) {
-    const auto target = QFileInfo(path).canonicalFilePath();
+    const QFileInfo candidate(path);
+    if (!candidate.isAbsolute() || candidate.isSymLink())
+        return;
+    const auto target = candidate.canonicalFilePath();
     bool known = false;
     for (const auto& tree : worktrees_)
         if (!tree.bare && !tree.prunable && QFileInfo(tree.path).canonicalFilePath() == target)
@@ -152,8 +150,8 @@ void MainWindow::showWorktreeMenu(const QString& path, const QPoint& globalPosit
     const auto confirmation = QMessageBox::warning(
         this, tr("Delete worktree"),
         tr("Permanently delete this linked worktree directory?\n%1\n\nThe branch and archived "
-           "conversation history will be kept. Git will refuse dirty, untracked, or locked "
-           "worktrees.")
+           "conversation history will be kept. Worktrees in use or with uncommitted changes, "
+           "untracked files, or unpushed commits are kept.")
             .arg(QDir::toNativeSeparators(target)),
         QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel);
     if (confirmation != QMessageBox::Ok)
@@ -281,7 +279,7 @@ void MainWindow::createConversationWorktree(const QString& repository, const qin
     auto* form = new AgentWorktreeDialog(repository, nullptr,
                                          AgentWorktreeDialog::Purpose::Worktree, primary);
     form->useForThisConversation();
-    connect(form->present(this), &ket::Dialog::accepted, this,
+    connect(form->present(this), &faifo::Dialog::accepted, this,
             [this, form, agentPath, conversation, revision, primary] {
                 // The reader can open another conversation while the card is open.
                 if (agentWorkspace_->activePath() != agentPath ||

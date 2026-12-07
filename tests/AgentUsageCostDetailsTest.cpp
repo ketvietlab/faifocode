@@ -1,5 +1,5 @@
 #include "AgentWorkspaceViewTest.h"
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 #include "ui/Theme.h"
 
@@ -98,7 +98,7 @@ void AgentWorkspaceViewTest::runtimeUsageFoldsCostDetails_data() {
 // "Cost details" row; the context window and plan limits stay in view.
 void AgentWorkspaceViewTest::runtimeUsageFoldsCostDetails() {
     QFETCH(qreal, zoom);
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const qreal previousZoom = appearance.zoom();
     appearance.setZoom(zoom);
     const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });

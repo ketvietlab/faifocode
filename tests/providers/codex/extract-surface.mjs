@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Reduces `codex app-server generate-json-schema --experimental` output to the protocol surface
-// KetPlus checks (ADR 0015): every method with the field paths of its params and response.
+// FaifoCode checks (ADR 0015): every method with the field paths of its params and response.
 //
 //   codex app-server generate-json-schema --experimental --out /tmp/codex-schema
 //   node tests/providers/codex/extract-surface.mjs /tmp/codex-schema <version> \

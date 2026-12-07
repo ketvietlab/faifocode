@@ -149,14 +149,14 @@ class AcpAdapter : public ProviderAdapter {
     QHash<QString, QJsonArray> permissionOptionsByRequest_;
     QHash<QString, QString> permissionBySession_;
     QSet<QString> startingSessions_;
-    // Sessions given the KetPlus browser server, with the file that signals their turn ends.
+    // Sessions given the FaifoCode browser server, with the file that signals their turn ends.
     QHash<QString, QString> browserSessions_;
     // ADR 0027: each conversation's ketplus_agents server and routing as SessionHost supplied
     // them, and the sessions whose ACP session received that server.
     QHash<QString, QJsonObject> agentServers_;
     QHash<QString, QString> agentInstructions_;
     QSet<QString> agentSessions_;
-    // Sessions given the KetPlus Computer server (ADR 0030).
+    // Sessions given the FaifoComputer server (ADR 0030).
     QSet<QString> computerSessions_;
     quint64 nextRequestId_{1};
     quint64 nextTurnNumber_{1};

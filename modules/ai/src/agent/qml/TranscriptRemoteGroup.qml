@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 import QtQuick.Controls.Basic as Basic
 
 Column {
@@ -19,7 +19,7 @@ Column {
         try { return JSON.parse(value || "{}"); } catch (_) { return {}; }
     }
     readonly property var groupItems: details.groupItems || []
-    spacing: KetTheme.px(8, KetTheme.zoom)
+    spacing: FaifoTheme.px(8, FaifoTheme.zoom)
 
     onGroupItemsChanged: syncSteps()
     Component.onCompleted: syncSteps()
@@ -104,17 +104,17 @@ Column {
         // Reading the next page of an open group leaves its shown steps in place.
         visible: (!!root.details.loading && steps.count === 0) || !!root.details.error
         text: root.details.error || "Loading activity details…"
-        color: root.details.error ? KetTheme.t.danger : KetTheme.t.textMuted
-        font.family: KetTheme.fontFamily
-        font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+        color: root.details.error ? FaifoTheme.t.danger : FaifoTheme.t.textMuted
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
         wrapMode: Text.Wrap
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
-    Kit.KetButton {
+    Kit.FaifoButton {
         visible: !!root.details.error
         text: "Retry"
-        controlSize: Kit.KetTheme.ControlSize.Small
+        controlSize: Kit.FaifoTheme.ControlSize.Small
         Accessible.name: "Retry loading activity group"
         onClicked: root.view.runAnchoredMutation(() => {
             root.view.messageModel.setGroupExpanded(root.groupKey, false);

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=ketPlus Pro
+Name=FaifoCode Pro
 GenericName=AI Code Workspace
 Comment=Agent Workspace, editor and Git in one app
 Exec=KetPlus %F

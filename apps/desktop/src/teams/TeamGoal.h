@@ -1,6 +1,6 @@
 #pragma once
 
-#include "KetTextArea.h"
+#include "FaifoTextArea.h"
 
 #include <QObject>
 #include <QPointer>
@@ -11,14 +11,14 @@
 
 class QWidget;
 
-namespace ket {
+namespace faifo {
 class ExpandableText;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
 // ADR 0114: a team's goal. It is the leader's main input, so it is a multi-line kit field
-// (ket::TextArea) with `@agent/<number>` mentions of the conversations on this computer; the
+// (faifo::TextArea) with `@agent/<number>` mentions of the conversations on this computer; the
 // leader may ask them for context.
 namespace team_goal {
 
@@ -41,8 +41,8 @@ using ConversationDirectory = std::function<QVariantList()>;
 inline constexpr int foldedLines = 3;
 // The team page's goal: folded after foldedLines, line breaks kept, its mentions links named
 // after their conversations, and numbers `directory` does not hold marked.
-[[nodiscard]] ket::ExpandableText* foldedGoal(const QString& goal, const QVariantList& directory,
-                                              QWidget* parent);
+[[nodiscard]] faifo::ExpandableText* foldedGoal(const QString& goal, const QVariantList& directory,
+                                                QWidget* parent);
 // The numbers `text` mentions that `directory` does not hold, each once, in order.
 [[nodiscard]] QStringList unknownMentions(const QString& text, const QVariantList& directory);
 // What the form says about them, or about a goal above the limit; empty when it can be sent.
@@ -50,7 +50,7 @@ inline constexpr int foldedLines = 3;
 
 } // namespace team_goal
 
-// Sets a ket::TextArea up as a team's goal: its lines, limit and placeholder, `@` completion
+// Sets a faifo::TextArea up as a team's goal: its lines, limit and placeholder, `@` completion
 // from the conversation directory, and unknown numbers marked as the user types. Typing a
 // plain `@` where a mention can start completes it to `@agent/`, since the goal mentions only
 // conversations.
@@ -58,9 +58,9 @@ class TeamGoalEditor final : public QObject {
     Q_OBJECT
 
   public:
-    TeamGoalEditor(ket::TextArea* field, team_goal::ConversationDirectory directory);
+    TeamGoalEditor(faifo::TextArea* field, team_goal::ConversationDirectory directory);
 
-    [[nodiscard]] ket::TextArea* field() const { return field_; }
+    [[nodiscard]] faifo::TextArea* field() const { return field_; }
     [[nodiscard]] QStringList unknownMentions() const { return unknown_; }
     // The form's message for the goal as it is now; empty when it can be sent.
     [[nodiscard]] QString problem() const;
@@ -73,7 +73,7 @@ class TeamGoalEditor final : public QObject {
     void refresh();
     void completeMention(int position);
 
-    QPointer<ket::TextArea> field_;
+    QPointer<faifo::TextArea> field_;
     team_goal::ConversationDirectory directory_;
     QStringList unknown_;
     QString problem_;

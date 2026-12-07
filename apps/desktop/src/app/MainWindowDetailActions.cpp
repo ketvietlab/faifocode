@@ -1,18 +1,65 @@
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoRecipes.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
+#include "ui/Theme.h"
 
 #include <QHBoxLayout>
 #include <QMenu>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QToolButton>
 
 namespace ketplus {
+namespace {
+
+void styleTabScrollButton(QToolButton& button) {
+    const auto& appearance = faifo::Appearance::instance();
+    const auto theme = appearance.theme();
+    const auto rest = faifo::iconButtonRecipe(faifo::ControlSize::Small, {}, theme);
+    const auto hover = faifo::iconButtonRecipe(faifo::ControlSize::Small, {.hovered = true}, theme);
+    const auto pressed =
+        faifo::iconButtonRecipe(faifo::ControlSize::Small, {.pressed = true}, theme);
+    const auto disabled =
+        faifo::iconButtonRecipe(faifo::ControlSize::Small, {.enabled = false}, theme);
+    auto disabledInk = disabled.text;
+    disabledInk.setAlphaF(disabledInk.alphaF() * disabled.opacity);
+
+    // QTabBar lays out these buttons itself. The application button padding consumes
+    // their content rect, so keep the Qt scrolling behavior and apply the kit recipe.
+    button.setStyleSheet(
+        QStringLiteral("QToolButton { min-height: 0; padding: 0; border: 0; border-radius: %1px; "
+                       "background: transparent; color: %2; }"
+                       "QToolButton:hover { background: %3; }"
+                       "QToolButton:pressed { background: %4; }"
+                       "QToolButton:disabled { background: transparent; color: %5; }")
+            .arg(qRound(appearance.scaled(rest.radius)))
+            .arg(rest.text.name(QColor::HexArgb), hover.background.name(QColor::HexArgb),
+                 pressed.background.name(QColor::HexArgb), disabledInk.name(QColor::HexArgb)));
+}
+
+} // namespace
 
 // The mock's DetailsPane actions beside its tabs: Open content (the openers the header hides
 // while the pane is open), Open tabs and Hide content pane.
 void MainWindow::installAgentDetailActions() {
+    auto* tabBar = agentDetailTabs_->tabBar();
+    tabBar->setUsesScrollButtons(true);
+    const auto configureScroller = [this, tabBar](const QString& name, const QString& label) {
+        // These are the two scrolling controls owned by QTabBar.
+        if (auto* button = tabBar->findChild<QToolButton*>(name, Qt::FindDirectChildrenOnly)) {
+            button->setToolTip(label);
+            button->setAccessibleName(label);
+            styleTabScrollButton(*button);
+            connect(&theme_, &ThemeManager::themeChanged, button,
+                    [button] { styleTabScrollButton(*button); });
+        }
+    };
+    configureScroller(QStringLiteral("ScrollLeftButton"), tr("Scroll to earlier tabs"));
+    configureScroller(QStringLiteral("ScrollRightButton"), tr("Scroll to later tabs"));
+
     auto* actions = new QWidget(agentDetailTabs_);
     actions->setObjectName(QStringLiteral("agentDetailActions"));
     auto* layout = new QHBoxLayout(actions);
@@ -20,8 +67,8 @@ void MainWindow::installAgentDetailActions() {
     layout->setSpacing(0);
     const auto button = [actions, layout](const char16_t* icon, const QString& text,
                                           const QString& name) {
-        auto* action =
-            new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(icon)), text, actions);
+        auto* action = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(icon)),
+                                             text, actions);
         action->setObjectName(name);
         layout->addWidget(action);
         return action;
@@ -61,6 +108,9 @@ void MainWindow::installAgentDetailActions() {
 }
 
 void MainWindow::hideAgentDetailPane() {
+    // The Editor and Git views always show their content: hiding it goes back to the chat.
+    if (conversationView() != conversation_view::View::Chat)
+        showConversationView(conversation_view::View::Chat);
     agentDetailPaneHidden_ = true;
     updateAgentDetailTabs();
     if (agentWorkspace_ != nullptr)

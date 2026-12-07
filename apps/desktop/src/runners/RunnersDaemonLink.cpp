@@ -15,7 +15,7 @@ Requester daemonRequester(remote::DaemonClient* daemon) {
                const QString& type, const QJsonObject& payload, Reply reply) {
         if (!daemon || !daemon->isReady()) {
             reply({}, QCoreApplication::translate("SettingsRunnersPage",
-                                                  "KetPlus Daemon is not running."));
+                                                  "FaifoCode Daemon is not running."));
             return;
         }
         daemon->call(type, payload, {}, -1, std::move(reply));

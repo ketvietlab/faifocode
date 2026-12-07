@@ -31,7 +31,7 @@ enum CaptureError: Error, CustomStringConvertible {
 }
 
 /// Captures only the windows of applications granted to the conversation. Every
-/// other app, KetPlus, this agent's panels and the menu bar stay out of the image.
+/// other app, FaifoCode, this agent's panels and the menu bar stay out of the image.
 enum ScreenCapture {
     /// `region` is display-local points (top-left origin); nil captures the display.
     static func capture(including granted: Set<String>, region: CGRect? = nil,

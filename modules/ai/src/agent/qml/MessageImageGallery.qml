@@ -1,4 +1,4 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
@@ -17,9 +17,9 @@ Grid {
     readonly property int tileCount: visibleCount + (remainingCount > 0 ? 1 : 0)
     signal expanded()
     property bool largePreview: false
-    readonly property real thumbnailSide: KetTheme.px(largePreview ? 360 : 120, KetTheme.zoom)
-    readonly property real thumbnailHeight: KetTheme.px(largePreview ? 225 : 78, KetTheme.zoom)
-    readonly property real gap: KetTheme.px(8, KetTheme.zoom)
+    readonly property real thumbnailSide: FaifoTheme.px(largePreview ? 360 : 120, FaifoTheme.zoom)
+    readonly property real thumbnailHeight: FaifoTheme.px(largePreview ? 225 : 78, FaifoTheme.zoom)
+    readonly property real gap: FaifoTheme.px(8, FaifoTheme.zoom)
     readonly property real preferredWidth: tileCount * thumbnailSide + Math.max(0, tileCount - 1) * gap
 
     signal imageClicked(url source)
@@ -55,10 +55,10 @@ Grid {
                      || root.showUnavailable
             width: root.cellSide
             height: root.cellHeight
-            radius: KetTheme.px(8, KetTheme.zoom)
-            color: KetTheme.t.interactiveBg
+            radius: FaifoTheme.px(8, FaifoTheme.zoom)
+            color: FaifoTheme.t.interactiveBg
             border.width: 1
-            border.color: imageHover.hovered || activeFocus ? KetTheme.t.colorFocus : KetTheme.t.panelBorder
+            border.color: imageHover.hovered || activeFocus ? FaifoTheme.t.colorFocus : FaifoTheme.t.panelBorder
             clip: true
 
             Image {
@@ -78,13 +78,13 @@ Grid {
 
             Text {
                 anchors.centerIn: parent
-                width: parent.width - KetTheme.px(8, KetTheme.zoom)
+                width: parent.width - FaifoTheme.px(8, FaifoTheme.zoom)
                 visible: root.showUnavailable && attachmentImage.status === Image.Error
                 objectName: "messageAttachmentUnavailable"
                 text: root.unavailableText
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -115,17 +115,17 @@ Grid {
         }
         contentItem: Text {
             text: moreButton.text
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
-            radius: KetTheme.px(8, KetTheme.zoom)
-            color: moreButton.hovered ? KetTheme.t.interactiveHover : KetTheme.t.interactiveBg
+            radius: FaifoTheme.px(8, FaifoTheme.zoom)
+            color: moreButton.hovered ? FaifoTheme.t.interactiveHover : FaifoTheme.t.interactiveBg
             border.width: 1
-            border.color: moreButton.activeFocus ? KetTheme.t.colorFocus : KetTheme.t.panelBorder
+            border.color: moreButton.activeFocus ? FaifoTheme.t.colorFocus : FaifoTheme.t.panelBorder
         }
     }
 

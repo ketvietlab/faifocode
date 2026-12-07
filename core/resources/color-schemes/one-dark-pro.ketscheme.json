@@ -18,9 +18,9 @@
         "author": "Binaryify",
         "importReport": {
             "counts": {
-                "approximated": 144,
+                "approximated": 23,
                 "mapped": 43,
-                "skipped": 461
+                "skipped": 637
             },
             "path": "docs/theme-import-reports/one-dark-pro.json"
         },
@@ -94,7 +94,7 @@
     "syntax": {
         "attribute": {
             "bold": false,
-            "fg": "#56B6C2",
+            "fg": "#D19A66",
             "italic": true,
             "underline": false
         },
@@ -105,30 +105,63 @@
             "underline": false
         },
         "constant": {
-            "fg": "#98C379"
+            "bold": false,
+            "fg": "#E5C07B",
+            "italic": false,
+            "underline": false
+        },
+        "declaration": {
+            "bold": false,
+            "fg": "#C678DD",
+            "italic": false,
+            "underline": false
         },
         "function": {
-            "fg": "#E5C07B"
+            "bold": false,
+            "fg": "#61AFEF",
+            "italic": false,
+            "underline": false
         },
         "keyword": {
-            "fg": "#56B6C2"
+            "bold": false,
+            "fg": "#C678DD",
+            "italic": false,
+            "underline": false
         },
         "number": {
-            "fg": "#C678DD"
+            "bold": false,
+            "fg": "#D19A66",
+            "italic": false,
+            "underline": false
         },
         "operator": {
-            "fg": "#C678DD"
+            "bold": false,
+            "fg": "#56B6C2",
+            "italic": false,
+            "underline": false
+        },
+        "property": {
+            "bold": false,
+            "fg": "#E06C75",
+            "italic": false,
+            "underline": false
         },
         "string": {
-            "fg": "#E06C75"
+            "bold": false,
+            "fg": "#98C379",
+            "italic": false,
+            "underline": false
         },
         "type": {
-            "fg": "#61AFEF"
+            "bold": false,
+            "fg": "#E5C07B",
+            "italic": false,
+            "underline": false
         },
         "variable": {
             "bold": false,
             "fg": "#E06C75",
-            "italic": true,
+            "italic": false,
             "underline": false
         }
     },

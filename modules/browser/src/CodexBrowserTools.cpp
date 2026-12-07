@@ -409,7 +409,7 @@ Prerequisites detectPrerequisites(const Settings& settings, const QString& searc
     result.browserAppPath = settings.browserAppPath.isEmpty() ? detectBrowserAppPath(searchStart)
                                                               : settings.browserAppPath;
     if (result.browserAppPath.isEmpty() || !QFileInfo::exists(mcpScript(result.browserAppPath))) {
-        result.reason = QStringLiteral("Browser app not found. Browser tools need a KetPlus "
+        result.reason = QStringLiteral("Browser app not found. Browser tools need a FaifoCode "
                                        "source checkout with apps/browser.");
         return result;
     }
