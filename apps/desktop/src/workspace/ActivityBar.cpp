@@ -48,6 +48,31 @@ class MachineSelect final : public QComboBox {
   public:
     using QComboBox::QComboBox;
 
+    // Wide enough that the closed picker shows each listed machine's state whole; the
+    // machine name after it may elide.
+    QSize minimumSizeHint() const override {
+        QSize hint = QComboBox::minimumSizeHint();
+        int state = 0;
+        for (int i = 0; i < count(); ++i) {
+            const QString closed = itemData(i, Qt::UserRole + 1).toString();
+            if (!closed.isEmpty())
+                state = qMax(state, fontMetrics().horizontalAdvance(
+                                        closed.section(QStringLiteral(" · "), 0, 0)));
+        }
+        if (state == 0)
+            return hint;
+        QStyleOptionComboBox option;
+        initStyleOption(&option);
+        constexpr int probe = 1000;
+        option.rect = QRect(0, 0, probe, qMax(height(), 1));
+        const int edit =
+            style()
+                ->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this)
+                .width();
+        hint.setWidth(qMax(hint.width(), state + probe - edit));
+        return hint;
+    }
+
   protected:
     void paintEvent(QPaintEvent*) override {
         QStylePainter painter(this);
@@ -243,6 +268,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
             emit machineRequested(machineSelect_->itemData(index).toString());
     });
     machineLayout->addWidget(machineSelect_, 1);
+    machineSelect_->installEventFilter(this);
     // The mock's chevron beside the machine name opens the machine list.
     auto* machineChooser =
         new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"chevron-down")),
@@ -458,6 +484,9 @@ bool ActivityBar::eventFilter(QObject* watched, QEvent* event) {
             refreshWidth();
         }
     }
+    if (watched == machineSelect_ &&
+        (event->type() == QEvent::Resize || event->type() == QEvent::FontChange))
+        refreshWidth();
     if ((watched == identityButton_ || watched == identityName_) &&
         (event->type() == QEvent::Resize || event->type() == QEvent::FontChange ||
          event->type() == QEvent::StyleChange))
@@ -484,7 +513,13 @@ void ActivityBar::refreshWidth() {
     // Nor so narrow that the FaifoCode lockup is squeezed: the brand row's minimum counts.
     brandLockup_->setMinimumWidth(brandLockup_->sizeHint().width());
     const int content = layout() ? layout()->minimumSize().width() : 0;
-    setFixedWidth(qMax(qMax(preferred, band), content));
+    // Nor so narrow that the machine picker clips a machine's state. The picker sits in a scroll
+    // area, so its minimum does not reach this layout: everything beside it keeps a fixed width.
+    // It is measured once shown and laid out; its resizes bring the bar back here.
+    const int picker = machineSelect_->isVisible() ? width() - machineSelect_->width() +
+                                                         machineSelect_->minimumSizeHint().width()
+                                                   : 0;
+    setFixedWidth(qMax(qMax(preferred, band), qMax(content, picker)));
     syncShownWidth();
 }
 
@@ -543,6 +578,7 @@ void ActivityBar::setMachines(const QStringList& ids, const QStringList& names,
     }
     const int selected = machineSelect_->findData(selectedId);
     machineSelect_->setCurrentIndex(selected >= 0 ? selected : 0);
+    refreshWidth();
 }
 
 void ActivityBar::setRemoteMachineSelected(const bool selected) {

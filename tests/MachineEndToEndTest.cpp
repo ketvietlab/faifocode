@@ -234,6 +234,8 @@ class MachineEndToEndTest final : public QObject {
             const QRect text = picker->style()->subControlRect(
                 QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, picker);
             QVERIFY(picker->fontMetrics().horizontalAdvance(stateLabel) <= text.width());
+            // The default width holds or widens just enough for the state.
+            QVERIFY(bar.width() >= ActivityBar::kWidth);
             QVERIFY(picker->geometry().right() < bar.width());
             QVERIFY(picker->parentWidget()->rect().contains(picker->geometry()));
             if (state == LinuxMachine::State::Reconnecting) {
