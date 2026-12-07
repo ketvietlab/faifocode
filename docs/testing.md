@@ -537,7 +537,9 @@ Team leader checkout changes run `ketplus_team_leader_checkout_tests`,
 `ketplus_team_protocol_tests`, `ketplus_team_repository_tests`,
 `ketplus_team_reply_tests`, and the Agent Workspace View suite. The reply
 fixture checks that slow Git does not block team outbox delivery. The checkout
-fixture uses local Git repositories and fake providers. It checks branch and
+fixture uses local Git repositories and fake providers. It checks the leader's
+own `team/<id>/leader` branch and worktree, that a dirty or busy user checkout of the
+integration branch holds neither the leader nor an assignment up, branch and
 repository changes, a local IPC leader turn waiting for slow checkout preparation
 while other commands get replies, checkout refusal privacy, preservation of
 local work, retry of queued messages, and cleanup of daemon-created checkouts.

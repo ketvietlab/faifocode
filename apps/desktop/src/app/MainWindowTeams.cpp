@@ -162,6 +162,10 @@ void MainWindow::updateTeamRoles() {
                         {QStringLiteral("role"), role},
                         {QStringLiteral("integration_branch"),
                          role == QStringLiteral("leader") ? integration : QString{}},
+                        {QStringLiteral("leader_branch"),
+                         role == QStringLiteral("leader") && !integration.isEmpty()
+                             ? team.value(QStringLiteral("leader_branch")).toString()
+                             : QString{}},
                         {QStringLiteral("label"), team_roles::label(role)},
                         {QStringLiteral("color"), team_roles::color(role).name()}});
             }
