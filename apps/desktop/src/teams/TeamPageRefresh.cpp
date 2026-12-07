@@ -107,8 +107,8 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
         // T-14: the routing advisory and each task's decision and review details.
         return QJsonObject{
             {L("last_routing_decision"), team.value(L("last_routing_decision"))},
-            {L("tasks"), tasks(team, {L("id"), L("routing_decision"), L("review_findings"),
-                                      L("review_block"), L("round")})},
+            {L("tasks"), tasks(team, {L("id"), L("title"), L("state"), L("routing_decision"),
+                                      L("review_findings"), L("review_block")})},
             {L("members"), team.value(L("members"))}};
     case Section::Tasks:
         return QJsonObject{
