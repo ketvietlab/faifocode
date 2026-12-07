@@ -460,7 +460,10 @@ instructions, Claude through a system-prompt append, and Cursor through a separa
 ACP context block. The user prompt, attachments and daemon journal are unchanged.
 The existing large provider transports receive only a call to this shared policy;
 policy text and composition live in the browser module. See ADR 0013 for limits.
-The policy allows computer use only for Safari (which the Chromium-only
+The policy sends a web project with its own end-to-end setup (Playwright, Cypress,
+Puppeteer or similar) to those tests first, and `ketplus_browser` covers projects
+without one and what tests do not (looking at a page, special interaction,
+screenshots, visual comparison). The policy allows computer use only for Safari (which the Chromium-only
 `ketplus_browser` cannot drive) and for native apps that are not browsers; see
 ADR 0014.
 

@@ -1,6 +1,6 @@
 ---
 name: ketplus-browser
-description: Drive, inspect and visually compare web pages through the FaifoCode canonical browser API (apps/browser, protocol browser.v0) instead of raw Playwright or ad-hoc screenshots. Use this whenever a task needs a real browser on a local or allowed URL — opening a dev server page, clicking or filling a form, checking what a UI actually renders, capturing screenshot evidence, verifying a UI change, or comparing a candidate page against a reference/Atlas design (pixel-perfect or visual-regression checks, sidebar exclusion) — even if the user never names the browser API. Also use it when writing scripts, tests or integrations that call browser.v0 over MCP (browser_* tools) or JSON-RPC.
+description: Drive, inspect and visually compare web pages through the FaifoCode canonical browser API (apps/browser, protocol browser.v0) instead of raw Playwright or ad-hoc screenshots; a project with its own end-to-end test setup is checked with those tests first. Use this whenever a task needs a real browser on a local or allowed URL — opening a dev server page, clicking or filling a form, checking what a UI actually renders, capturing screenshot evidence, verifying a UI change, or comparing a candidate page against a reference/Atlas design (pixel-perfect or visual-regression checks, sidebar exclusion) — even if the user never names the browser API. Also use it when writing scripts, tests or integrations that call browser.v0 over MCP (browser_* tools) or JSON-RPC.
 ---
 
 # FaifoCode browser API
@@ -15,10 +15,17 @@ host, a script, or `npm run compare`.
 
 ## Browser routing inside FaifoCode
 
-Use the host-supplied `ketplus_browser` MCP tools for real-browser tasks without
-waiting for an explicit skill mention. Do not search for a provider-native
-browser, another browser MCP, raw Playwright/Puppeteer, or computer use on
-another browser. If the tools are absent, disabled, fail, or cannot support the
+To check a web project's behaviour, prefer the project's own end-to-end or
+browser tests. When the repository already has such a setup (Playwright,
+Cypress, Puppeteer or similar, with its configuration or scripts), write and run
+tests with the project's own runner and scripts.
+
+Use the host-supplied `ketplus_browser` MCP tools, without waiting for an
+explicit skill mention, when the project has no such setup or for what its tests
+do not cover: looking at a page while you work, a one-off or special
+interaction, screenshots or visual comparison as evidence. Apart from the
+project's own tests, do not search for a provider-native browser, another
+browser MCP, raw Playwright/Puppeteer, or computer use on another browser. If the tools are absent, disabled, fail, or cannot support the
 task, report the limitation instead of switching tools or starting an ad-hoc
 browser script. Host origin denials must never be bypassed, including through
 another browser.
