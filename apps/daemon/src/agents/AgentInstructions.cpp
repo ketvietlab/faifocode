@@ -50,7 +50,22 @@ QString toolInstructions() {
                "on, call request_user_decision with a one-line summary just before that answer; "
                "FaifoCode then shows the conversation as Waiting for you.\n"
                "[/KetPlus agent messaging]") +
-           QStringLiteral("\n\n") + agent_mcp::background_tools::instructions();
+           QStringLiteral("\n\n") + agent_mcp::background_tools::instructions() +
+           QStringLiteral("\n\n") + commandInstructions();
+}
+
+QString commandInstructions() {
+    return QStringLiteral(
+        "[FaifoCode commands]\n"
+        "The user reads every command you run in the transcript, so write a command for a "
+        "reader. Put each step on its own line instead of joining steps with ; or && on one "
+        "line, and break a long pipeline or argument list over several lines with a trailing "
+        "backslash. Above each block of related steps, put a short # comment that says what "
+        "the block does and why. Give variables plain names (DB, CONTEXT, SCRATCH) instead of "
+        "single letters. Comments go only on their own lines between steps: never inside a "
+        "quoted string or a heredoc, and never after a trailing backslash, so they never "
+        "change what runs. A short single command needs no comment.\n"
+        "[/FaifoCode commands]");
 }
 
 // ADR 0114. The daemon refuses what a role may not do; this text only explains it.

@@ -11,8 +11,11 @@ namespace ketplus::daemon::agent_messaging {
 
 // "4821" from "4821", "#4821" or "@agent/4821", trimmed; other text unchanged.
 [[nodiscard]] QString bareNumber(const QString& reference);
-// Host policy for the injected ketplus_agents tools.
+// Host policy for the injected ketplus_agents tools, followed by commandInstructions().
 [[nodiscard]] QString toolInstructions();
+// How every conversation writes the shell commands it runs: the user reads them in the
+// transcript, so each step goes on its own line under a comment that says what it does.
+[[nodiscard]] QString commandInstructions();
 // ADR 0114: conversation-specific team settings. The developer lane is a name.
 struct TeamRoleContext final {
     QString team;

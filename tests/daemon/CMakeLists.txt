@@ -409,6 +409,7 @@ ketplus_add_daemon_test(ketplus_team_context_reset_tests TeamContextResetTest.cp
 ketplus_add_daemon_test(ketplus_idle_compaction_tests IdleCompactionTest.cpp)
 # T-56: a team's language, its Updates, decisions and digests in it.
 ketplus_add_daemon_test(ketplus_team_language_tests TeamLanguageTest.cpp)
+ketplus_add_daemon_test(ketplus_agent_instructions_tests AgentInstructionsTest.cpp)
 ketplus_add_daemon_test(ketplus_team_merge_tests TeamMergeTest.cpp)
 # ADR 0118: done by a merged pull request or by the leader.
 ketplus_add_daemon_test(ketplus_team_done_tests TeamDoneTest.cpp)
