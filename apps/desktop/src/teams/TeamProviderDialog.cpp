@@ -420,27 +420,22 @@ faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
             const int content = form->hasHeightForWidth() && width > 0 ? form->heightForWidth(width)
                                                                        : form->sizeHint().height();
             // The body is exactly as tall as its content, so it shrinks when the results replace
-            // the taller form, up to what the window leaves beside the card's header, footer and
-            // margins at this zoom; past that it scrolls.
+            // the taller form, up to what the window leaves beside the card's margins, its
+            // header, the body's padding and its footer at this zoom; past that it scrolls.
+            // Those are read from where the card placed them, as size hints lag a change.
+            const faifo::Appearance& appearance = faifo::Appearance::instance();
+            const faifo::DialogRecipe recipe = dialog->recipe();
             QWidget* card = dialog->card();
-            // The layout keeps the height it measured before the body last changed until it
-            // runs again; measure afresh.
-            card->layout()->invalidate();
-            const int wanted = card->layout()->hasHeightForWidth()
-                                   ? card->layout()->totalHeightForWidth(card->width())
-                                   : card->sizeHint().height();
-            // The body's share of that height is what the card's layout takes from it: its size
-            // hint within its own bounds, which may not be laid out yet.
-            const int body = qBound(scroll->minimumHeight(), scroll->sizeHint().height(),
-                                    scroll->maximumHeight());
-            const int chrome = wanted - body;
-            const int margin =
-                qRound(faifo::Appearance::instance().scaled(dialog->recipe().margin));
-            const int room = dialog->parentWidget()->height() - 2 * margin - chrome;
+            int footer = 0;
+            for (QWidget* child : card->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+                if (!child->isAncestorOf(scroll) && child->isVisible() &&
+                    child->findChild<faifo::Button*>())
+                    footer = child->sizeHint().height();
+            const int above = scroll->mapTo(card, QPoint(0, 0)).y();
+            const int room = dialog->parentWidget()->height() -
+                             2 * qRound(appearance.scaled(recipe.margin)) - above -
+                             qRound(appearance.scaled(recipe.bodyPadding)) - footer;
             scroll->setFixedHeight(qMax(team_page::px(120), qMin(content, room)));
-            qWarning() << "DBG fit content" << content << "wanted" << wanted << "body" << body
-                       << "chrome" << chrome << "room" << room << "card" << card->size()
-                       << "window" << dialog->parentWidget()->height() << "margin" << margin;
         });
     };
     auto* cancel = dialog->addButton(tr("Cancel"));
