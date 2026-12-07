@@ -68,7 +68,10 @@ class AgentBackgroundToolsTest final : public QObject {
         }
         for (const auto operation : {"start", "list", "get", "stop", "output"})
             QVERIFY(names.contains(QStringLiteral("background_task_") + operation));
-        QCOMPARE(names.size(), 11);
+        for (const auto operation : {"create", "list", "cancel"})
+            QVERIFY(names.contains(QStringLiteral("schedule_") + operation));
+        // Messaging and work report, five managed background tools and three schedule tools.
+        QCOMPARE(names.size(), 14);
         QVERIFY(!names.contains("background_task_resolve_cleanup"));
         const auto instructions = agent_messaging::toolInstructions();
         QVERIFY(instructions.contains("background_task_start"));
