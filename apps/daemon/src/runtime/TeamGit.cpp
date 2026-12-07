@@ -94,9 +94,20 @@ IntegrationFetch fetchIntegration(const teams::Team& team) {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     // An ssh remote asks for no passphrase and no host key: it fails at once instead.
-    if (!environment.contains(QStringLiteral("GIT_SSH_COMMAND")))
-        environment.insert(QStringLiteral("GIT_SSH_COMMAND"),
-                           QStringLiteral("ssh -o BatchMode=yes"));
+    // GIT_SSH_COMMAND outranks the repository's core.sshCommand, so the command the user
+    // configured (often `ssh -i <key>` for a second account) is kept and only made
+    // non-interactive. Without it, the fetch authenticated with the default key and the host
+    // answered as if the repository did not exist.
+    if (!environment.contains(QStringLiteral("GIT_SSH_COMMAND"))) {
+        const QString configured =
+            output(team.repository, {QStringLiteral("config"), QStringLiteral("core.sshCommand")})
+                .value_or(QString{})
+                .trimmed();
+        if (!configured.isEmpty() || !environment.contains(QStringLiteral("GIT_SSH")))
+            environment.insert(QStringLiteral("GIT_SSH_COMMAND"),
+                               (configured.isEmpty() ? QStringLiteral("ssh") : configured) +
+                                   QStringLiteral(" -o BatchMode=yes"));
+    }
     process.setProcessEnvironment(environment);
     process.start(
         QStringLiteral("git"),
