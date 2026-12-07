@@ -31,6 +31,14 @@ keychain round trip on every event a daemon uploaded. Before it uses a cached
 record, the store asks the backend whether the OS store is accessible without
 decrypting anything (the keychain's lock state, the Secret Service collection's
 `Locked` property), so a locked store still refuses a running process.
+Key material is also held above the store: a `CloudCrypto` keeps the private and session
+keys it has read or created in memory, because sealing a backlog read the whole record twice
+per event on the daemon's only thread until clients timed out. Within one enrollment and
+workspace a key never changes under its account, so this cache only skips reads. The daemon
+client clears it whenever keys can be removed or replaced: sign-in, sign-out, enrollment,
+workspace adoption, transport or device revocation, and pruning of deleted conversations.
+The keys stay in the process's memory for longer than one operation; they were already
+readable by that process.
 A cooperating writer that encounters the held lock receives a retryable error;
 a successful later operation sees its committed changes.
 

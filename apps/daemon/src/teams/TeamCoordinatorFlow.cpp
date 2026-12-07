@@ -288,9 +288,15 @@ void TeamCoordinator::notePointError(const qint64 teamId, const TeamMessage& mes
     if (!stored || !stored->task(message.taskId))
         return;
     const Team before = *stored;
+    const bool reviewer = message.kind == QStringLiteral("review") &&
+                          stored->task(message.taskId)->owner != message.toSession;
     addHistory(*stored->task(message.taskId), QStringLiteral("daemon"), QStringLiteral("worktree"),
-               say(stored->language,
-                   QT_TRANSLATE_NOOP("Team", "The owner's conversation was not moved to %1: %2"))
+               (reviewer ? say(stored->language,
+                               QT_TRANSLATE_NOOP("Team", "The reviewer's conversation was not "
+                                                         "moved to %1: %2"))
+                         : say(stored->language,
+                               QT_TRANSLATE_NOOP("Team", "The owner's conversation was not moved "
+                                                         "to %1: %2")))
                    .arg(message.pointAt, error));
     (void)commit(*stored, before, QStringLiteral("daemon"), {});
 }
