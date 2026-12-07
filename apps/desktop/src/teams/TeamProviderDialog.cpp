@@ -196,6 +196,16 @@ TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team
     describe();
 }
 
+QSize TeamProviderForm::sizeHint() const {
+    QSize hint = QWidget::sizeHint();
+    if (parentWidget())
+        hint.setWidth(qMax(hint.width(), parentWidget()->width()));
+    hint.setHeight(heightForWidth(hint.width()));
+    return hint;
+}
+
+QSize TeamProviderForm::minimumSizeHint() const { return {QWidget::minimumSizeHint().width(), 0}; }
+
 QStringList TeamProviderForm::chosen() const {
     QStringList result;
     for (const QString& session : order_)

@@ -338,15 +338,11 @@ class TeamProviderDialogTest final : public QObject {
         const int margin = qRound(faifo::Appearance::instance().scaled(dialog->recipe().margin));
         QTRY_COMPARE(card->height(), qMin(wanted(), window.height() - 2 * margin));
         QVERIFY(card->geometry().bottom() < window.height());
-        qWarning() << "DBG viewport" << scroll->viewport()->size() << "form" << form->size()
-                   << "hfw" << natural(form) << "min" << form->minimumSizeHint()
-                   << "minsize" << form->minimumSize() << "hint" << form->sizeHint()
-                   << "bar" << scroll->verticalScrollBar()->maximum()
-                   << "results" << dialog->findChild<QWidget*>("teamProviderResults")->size()
-                   << dialog->findChild<QWidget*>("teamProviderResults")->minimumSizeHint();
         // A scroll bar only when the results do not fit.
         QVERIFY(natural(form) > scroll->viewport()->height() ||
                 !scroll->verticalScrollBar()->isVisible());
+        // When they scroll, they scroll to their end and no further.
+        QCOMPARE(form->height(), qMax(scroll->viewport()->height(), natural(form)));
         if (const QByteArray shots = qgetenv("KETPLUS_TEAM_PROVIDER_SHOTS"); !shots.isEmpty())
             window.grab().save(QString::fromLocal8Bit(shots) +
                                QStringLiteral("/%1-%2.png")
