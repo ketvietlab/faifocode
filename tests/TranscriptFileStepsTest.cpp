@@ -1,4 +1,6 @@
 #include "AgentWorkspaceViewTest.h"
+
+#include "FaifoAppearance.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
@@ -65,8 +67,11 @@ void AgentWorkspaceViewTest::fileStepsOpenTheirDiffInline() {
     view.resetMessages(
         {fileEdit("single", {change("/worktree/README.md", "update", "@@ -1 +1 @@\n-old\n+new\n")}),
          fileEdit("several",
-                  {change("/worktree/src/Edited.cpp", "update", "@@ -1 +1,2 @@\n-a\n+b\n+c\n"),
-                   change("/worktree/src/New.h", "add", "first\nsecond\n"),
+                  {change("/worktree/src/Edited.cpp", "update",
+                          "@@ -1 +1,2 @@\n-int count = 0;\n+int count = 1; // first run\n"
+                          "+return \"done\";\n"),
+                   change("/worktree/src/New.h", "add",
+                          "#pragma once\nstruct First { bool ready = true; };\n"),
                    change("/worktree/src/Long.txt", "add", longFile.join('\n')),
                    change("/worktree/src/Old.cpp", "delete")})},
         "inline-diffs");
@@ -100,6 +105,10 @@ void AgentWorkspaceViewTest::fileStepsOpenTheirDiffInline() {
     QList<QQuickItem*> diffs;
     QTRY_VERIFY((diffs = visibleItems(root, "transcriptFileDiff")).size() == 1);
     QCOMPARE(lineKinds(diffs.at(0)), (QStringList{"hunk", "remove", "add", "add"}));
+    // The code is coloured in the language its file name gives, one entry per line.
+    auto* editedLines = findVisualItem(diffs.at(0), "transcriptFileDiffLines");
+    QCOMPARE(editedLines->property("language").toString(), QStringLiteral("cpp"));
+    QCOMPARE(editedLines->property("highlighted").toList().size(), 4);
     QTRY_VERIFY(diffs.at(0)->mapToItem(root, QPointF()).y() >=
                 steps.at(0)->mapToItem(root, QPointF(0, steps.at(0)->height())).y());
     // The open diff pushes the next file down instead of drawing over it.
@@ -112,11 +121,34 @@ void AgentWorkspaceViewTest::fileStepsOpenTheirDiffInline() {
     QVERIFY(QMetaObject::invokeMethod(steps.at(1), "clicked"));
     QTRY_VERIFY((diffs = visibleItems(root, "transcriptFileDiff")).size() == 2);
     QCOMPARE(lineKinds(diffs.at(1)), (QStringList{"add", "add"}));
+    QCOMPARE(
+        findVisualItem(diffs.at(1), "transcriptFileDiffLines")->property("language").toString(),
+        QStringLiteral("h"));
+    // KETPLUS_FILE_DIFF_CAPTURE=<prefix> saves both open diffs in light and dark.
+    if (const QString capture = qEnvironmentVariable("KETPLUS_FILE_DIFF_CAPTURE");
+        !capture.isEmpty()) {
+        auto& appearance = faifo::Appearance::instance();
+        const auto previous = appearance.mode();
+        for (const auto& [mode, name] : {std::pair{faifo::Appearance::Mode::Light, "light"},
+                                         std::pair{faifo::Appearance::Mode::Dark, "dark"}}) {
+            appearance.setMode(mode);
+            view.applyTheme(ketplus::currentThemePalette());
+            QTest::qWait(200);
+            QVERIFY(view.quickView()->grabWindow().save(capture + "-" + name + ".png"));
+        }
+        appearance.setMode(previous);
+        view.applyTheme(ketplus::currentThemePalette());
+    }
 
     // A long diff stops at its bound and offers the full diff in the viewer.
     QVERIFY(QMetaObject::invokeMethod(steps.at(2), "clicked"));
     QTRY_VERIFY((diffs = visibleItems(root, "transcriptFileDiff")).size() == 3);
     QCOMPARE(lineKinds(diffs.at(2)).size(), 400);
+    // A plain-text file has no language the kit colours.
+    QVERIFY(findVisualItem(diffs.at(2), "transcriptFileDiffLines")
+                ->property("highlighted")
+                .toList()
+                .isEmpty());
     auto* more = findVisualItem(diffs.at(2), "transcriptFullDiff");
     QVERIFY(more && more->isVisible());
     QCOMPARE(more->property("text").toString(),

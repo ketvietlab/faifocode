@@ -20,7 +20,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | Lexilla | `3e6f317eed854bc312b4c4453206189d381c7ae7` | `Lexilla.txt` |
 | libvterm | `9d6d2112335080312ef8c36667fa717ded4f7daf` | `libvterm-MIT.txt` |
 | miniz | 3.1.2 (`77d0dce8627735138c51770d1799a1ef48f2117d`) — https://github.com/richgel999/miniz | `miniz-MIT.txt` |
-| FaifoQt | `e3553e68c7e807de5b5d250fc13625b7e7771d0a` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
+| FaifoQt | `baf6e1a8a5219c9e65a26076dce6705d58bbab31` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
 | Faifo Design tokens (in FaifoQt) | 0.4.0 — https://github.com/ketvietlab/faifo-design | `Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
 | FaifoTerm app icon (`core/assets/brand/ketplus-terminal.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `Porto-Faifo-OFL-1.1.txt` (licence text) |

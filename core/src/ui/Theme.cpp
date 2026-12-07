@@ -676,6 +676,8 @@ ThemeManager::ThemeManager(QApplication& application, QObject* parent, QString s
     // the stylesheet below styles the rest. The profile goes first: the style reads it.
     auto profile = faifo::Profile::ketPlus();
     profile.codePixels = 14;
+    // Inline and viewer diffs read one pixel smaller than code blocks.
+    profile.diffPixels = 13;
     profile.conversationNumberPixels = 14;
     profile.usageRingSize = 15;
     profile.usageRingStroke = 2;
