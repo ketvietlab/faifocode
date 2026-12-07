@@ -585,9 +585,7 @@ class CloudPrivacyTest final : public QObject {
         QCOMPARE(c.transport.bodies.size(), 1);
         const QJsonArray sent = c.outgoing();
         QCOMPARE(sent.last().toObject().value("cursor").toInteger(), highest);
-        QCOMPARE(r03::credentials.value(
-                     "dev.ketplus.daemon.control/uploaded-cursor-session-synthetic-1"),
-                 QByteArray::number(highest));
+        QCOMPARE(Access::uploadedCursor(*c.client, "session-synthetic"), highest);
         QCOMPARE(c.journal.sessions().first().lastCursor, highest);
         QCOMPARE(Access::error(*c.client), QString("cloud_event_ack_beyond_upload"));
     }
@@ -776,10 +774,14 @@ class CloudPrivacyTest final : public QObject {
                  "subsequent ACK and reopen");
     }
 
-    void durableReceiptRecoversAfterCredentialFailureAndRestart() {
+    // Upload progress lives in the journal. On macOS every credential write rewrites the whole
+    // Keychain item and Security.framework leaks a 112 KB region per SecItemUpdate, so neither an
+    // accepted batch nor a restart may write the credential store.
+    void acceptedUploadsAndRestartDoNotRewriteCredentials() {
         QTemporaryDir dir;
         const auto path = dir.filePath("receipt-restart.sqlite");
-        const QString cursorAccount = "uploaded-cursor-session-synthetic-1";
+        const QString cursorAccount =
+            "dev.ketplus.daemon.control/uploaded-cursor-session-synthetic-1";
         {
             Context c(path);
             c.item("completed");
@@ -788,23 +790,33 @@ class CloudPrivacyTest final : public QObject {
             c.transport.response =
                 R"({"acceptedThrough":[{"sessionId":"session-synthetic","sessionGeneration":1,"cursor":1}]})";
             Access::uploadAll(*c.client);
-            r03::failWritesTo = cursorAccount;
             QTRY_VERIFY(Access::idle(*c.client));
-            QVERIFY(!Access::error(*c.client).isEmpty());
-            QVERIFY(!r03::credentials.contains("dev.ketplus.daemon.control/" + cursorAccount));
+            QVERIFY2(Access::error(*c.client).isEmpty(), qPrintable(Access::error(*c.client)));
+            const int rewrites = r03::rewrites;
+            c.item("failed");
+            c.transport.response =
+                R"({"acceptedThrough":[{"sessionId":"session-synthetic","sessionGeneration":1,"cursor":2}]})";
+            Access::uploadAll(*c.client);
+            QTRY_VERIFY(Access::idle(*c.client));
+            QVERIFY2(Access::error(*c.client).isEmpty(), qPrintable(Access::error(*c.client)));
+            QCOMPARE(c.transport.bodies.size(), 2);
+            QCOMPARE(r03::rewrites, rewrites);
+            QVERIFY(!r03::credentials.contains(cursorAccount));
+            QCOMPARE(Access::uploadedCursor(*c.client), 2);
             // A crash/reopen may reclaim cache, but must not force new ciphertext
             // for an event the relay already accepted.
             QVERIFY(c.journal.pruneAcknowledgedCloudEvents());
             QVERIFY(c.journal.cloudEvent("session-synthetic", 1, 1).isEmpty());
         }
-        r03::failWritesTo.clear();
+        const int rewrites = r03::rewrites;
         Context restarted(path);
         restarted.start();
         Access::uploadAll(*restarted.client);
         QTRY_VERIFY(Access::idle(*restarted.client));
         QVERIFY(restarted.transport.bodies.isEmpty());
-        QCOMPARE(r03::credentials.value("dev.ketplus.daemon.control/" + cursorAccount),
-                 QByteArray("1"));
+        QCOMPARE(r03::rewrites, rewrites);
+        QVERIFY(!r03::credentials.contains(cursorAccount));
+        QCOMPARE(Access::uploadedCursor(*restarted.client), 2);
     }
 
     void freshCryptoFailureAndMissingScopeDoNotUpload() {

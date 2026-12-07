@@ -466,19 +466,19 @@ void CloudControlClient::uploadSessionEvents(const QString& sessionId, const qin
                                             ? *known
                                             : uploadedCursor(sessionId, generation);
                 knownUploadedCursors_.insert(uploadKey, qMax(previous, accepted));
-                QString storageError;
+                // The journal's scoped upload progress is the durable record of what the relay
+                // accepted; the credential store is not written here. Each credential write
+                // rewrites the whole macOS Keychain item, and every such SecItemUpdate leaves a
+                // 112 KB region behind in Security.framework, so an accepted batch per event
+                // grew the daemon by gigabytes over a day.
                 if (!journal_->acknowledgeCloudEventUpload(scope, sessionId, generation, cloud,
                                                            accepted) ||
-                    (accepted > previous &&
-                     !storeString(
-                         QStringLiteral("uploaded-cursor-%1-%2").arg(sessionId).arg(generation),
-                         QString::number(accepted), &storageError)) ||
                     !journal_->acknowledgeCursor(QStringLiteral("cloud-control-v2"), sessionId,
                                                  generation, accepted) ||
                     !journal_->pruneAcknowledgedCloudEvents()) {
                     registeredCloudCursors_.remove(uploadKey);
                     knownUploadedCursors_.remove(uploadKey);
-                    lastError_ = storageError.isEmpty() ? journal_->errorString() : storageError;
+                    lastError_ = journal_->errorString();
                     return;
                 }
                 uploadSessionEvents(sessionId, generation, accepted);
