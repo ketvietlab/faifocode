@@ -33,10 +33,11 @@ conversation as if they were work of their own.
   (`session.worktree.switch`, ADR 0105). The editor's Git > Switch Worktree menu
   still lists the linked worktrees.
 - A worktree can be removed with its conversation, from the worktree menu, or
-  outside KetPlus. The desktop delete actions and daemon team cleanup refuse
-  main checkouts, dirty checkouts (including ignored files and index flags
-  that suppress change detection), and HEAD commits absent from the local
-  remote-tracking refs. They check for processes using the checkout or its
+  outside KetPlus. The desktop delete actions, repository removal and daemon team
+  cleanup refuse main checkouts, dirty checkouts (including index flags that
+  suppress change detection), and HEAD commits absent from the local
+  remote-tracking refs. The desktop and repository removal also keep a checkout
+  with ignored files; a team's task cleanup removes ignored build output with it. They check for processes using the checkout or its
   descendants immediately before Git removes it without force. Linux sees the
   cwd data exposed by procfs. macOS uses the current user's visible cwd entries.
   Windows relies on the operating system refusing to remove a process's cwd.
