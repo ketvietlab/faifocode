@@ -162,7 +162,9 @@ QTabWidget* MainWindow::ensureAgentDetailTabs() {
     agentDetailPane_->setMinimumWidth(240);
     workspaceSplit_->addWidget(agentDetailPane_);
     connect(workspaceSplit_, &QSplitter::splitterMoved, this, [this] {
-        if (agentDetailPane_ == nullptr || !agentDetailPane_->isVisible())
+        // The share is the Chat view's; Editor and Git lay their columns out themselves.
+        if (agentDetailPane_ == nullptr || !agentDetailPane_->isVisible() ||
+            conversationViewShown_ != conversation_view::View::Chat)
             return;
         const int total = agentDetailPane_->width() + agentWorkspace_->width();
         if (total > 0)
@@ -302,13 +304,19 @@ void MainWindow::updateAgentDetailTabs() {
     }
     const bool hasTabs =
         agentDetailTabs_->count() > 0 && !compactConversationWindow_ && !agentDetailPaneHidden_;
-    agentDetailPane_->setVisible(agentWorkspaceMode_ && hasTabs);
+    // The Editor and Git views keep their middle, even without a tab.
+    const bool sideView =
+        agentWorkspaceMode_ && conversationViewShown_ != conversation_view::View::Chat;
+    const bool shown = agentWorkspaceMode_ && (hasTabs || sideView);
+    agentDetailPane_->setVisible(shown);
     if (agentWorkspace_ != nullptr)
-        agentWorkspace_->setDetailsOpen(agentWorkspaceMode_ && hasTabs);
+        agentWorkspace_->setDetailsOpen(shown);
     // Laid out only when the pane appears or leaves: switching or refreshing its tabs keeps the
     // width the user dragged to. It opens at 45% of the workspace, the transcript at 55%.
-    const bool shown = agentWorkspaceMode_ && hasTabs;
-    if (agentWorkspaceMode_ && agentWorkspace_ != nullptr && shown != agentDetailPaneShown_) {
+    if (sideView) {
+        layoutConversationView();
+    } else if (agentWorkspaceMode_ && agentWorkspace_ != nullptr &&
+               shown != agentDetailPaneShown_) {
         QList<int> sizes(workspaceSplit_->count(), 0);
         const int width = qMax(800, workspaceSplit_->width());
         const int detail = hasTabs ? qRound(width * agentDetailPaneShare_) : 0;
@@ -415,9 +423,8 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
 void MainWindow::typeInTerminal(const QString& command) {
     // Beside the conversation in Agent Workspace, below the page elsewhere. The command is typed,
     // never run: the user presses Return.
-    // Settings covers the workspace, so the terminal opens beside the conversation instead.
-    if (settingsWorkspaceMode_)
-        setAgentWorkspaceVisible(true);
+    // Settings covers the window, so it closes first.
+    setSettingsWorkspaceVisible(false);
     TerminalPanel* panel = nullptr;
     if (agentWorkspaceMode_) {
         panel = openAgentTerminalTab();

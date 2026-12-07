@@ -27,17 +27,25 @@
 namespace ketplus::daemon::executor {
 #ifdef Q_OS_LINUX
 namespace {
-bool writeMap(const char* path, const QByteArray& data) {
+constexpr auto namespaceRequirement = "user/mount/PID/cgroup namespaces are required";
+int isolationFailure(const char* reason, const char* stage, const char* operation,
+                     int error = errno) {
+    dprintf(STDERR_FILENO, "containment_unavailable: %s [stage=%s op=%s] (errno=%d)\n", reason,
+            stage, operation, error);
+    return 125;
+}
+int writeMap(const char* path, const QByteArray& data, const char* stage) {
     const int fd = open(path, O_WRONLY | O_CLOEXEC);
     if (fd < 0)
-        return false;
-    const bool success = write(fd, data.constData(), size_t(data.size())) == data.size();
+        return isolationFailure(namespaceRequirement, stage, "open");
+    const auto written = write(fd, data.constData(), size_t(data.size()));
+    // Closing the descriptor must not replace the failure's errno. A short
+    // write has no guaranteed errno, so diagnose it as EIO deterministically.
+    const int writeError = written < 0 ? errno : EIO;
     close(fd);
-    return success;
-}
-int isolationFailure(const char* reason) {
-    dprintf(STDERR_FILENO, "containment_unavailable: %s (errno=%d)\n", reason, errno);
-    return 125;
+    return written == data.size()
+               ? 0
+               : isolationFailure(namespaceRequirement, stage, "write", writeError);
 }
 void closeAuthorityDescriptors() {
 #ifdef SYS_close_range
@@ -192,14 +200,22 @@ const char* applyJobMounts(const JobMounts& mounts) {
 // A user and mount namespace below the one that made the mounts: the kernel locks every mount
 // copied into it, so the command, root in the new namespace, cannot unmount what covers a hidden
 // directory or make it writable again, nor from any namespace it creates later.
-const char* lockJobMounts(const JobMounts& mounts) {
-    if (unshare(CLONE_NEWUSER | CLONE_NEWNS) != 0 || !writeMap("/proc/self/setgroups", "deny") ||
-        !writeMap("/proc/self/uid_map", "0 0 1") || !writeMap("/proc/self/gid_map", "0 0 1"))
-        return "a locking user and mount namespace is required";
+// 0, or the exit status after the failing step was reported.
+int lockJobMounts(const JobMounts& mounts) {
+    if (unshare(CLONE_NEWUSER | CLONE_NEWNS) != 0)
+        return isolationFailure("a locking user and mount namespace is required", "lock_namespace",
+                                "unshare");
+    if (const int failed = writeMap("/proc/self/setgroups", "deny", "lock_setgroups"))
+        return failed;
+    if (const int failed = writeMap("/proc/self/uid_map", "0 0 1", "lock_uid_map"))
+        return failed;
+    if (const int failed = writeMap("/proc/self/gid_map", "0 0 1", "lock_gid_map"))
+        return failed;
     // The working directory is entered again through the new mounts.
     if (chdir(mounts.cwd.constData()) != 0)
-        return "the working directory is not reachable through the mounts";
-    return nullptr;
+        return isolationFailure("the working directory is not reachable through the mounts",
+                                "lock_cwd", "chdir");
+    return 0;
 }
 
 // Seen from inside, as a probe: the hidden directory is empty and cannot be uncovered, the
@@ -252,20 +268,28 @@ int linuxIsolationLaunch(const QJsonObject& execution, bool probe) {
     JobMounts mounts;
     if (withMounts) {
         if (const char* invalid = readJobMounts(execution, &mounts))
-            return isolationFailure(invalid);
+            return isolationFailure(invalid, "job_mounts", "validate", EINVAL);
     }
     const auto uid = getuid(), gid = getgid();
-    if (uid == 0 || unshare(CLONE_NEWUSER) != 0 || !writeMap("/proc/self/setgroups", "deny") ||
-        !writeMap("/proc/self/uid_map", "0 " + QByteArray::number(uid) + " 1") ||
-        !writeMap("/proc/self/gid_map", "0 " + QByteArray::number(gid) + " 1") ||
-        unshare(CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWCGROUP) != 0 ||
-        mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) != 0)
-        return isolationFailure("user/mount/PID/cgroup namespaces are required");
+    if (uid == 0)
+        return isolationFailure("a non-root daemon user is required", "caller_uid",
+                                "require_non_root", EPERM);
+    if (unshare(CLONE_NEWUSER) != 0)
+        return isolationFailure(namespaceRequirement, "user_namespace", "unshare");
+    if (writeMap("/proc/self/setgroups", "deny", "setgroups") != 0 ||
+        writeMap("/proc/self/uid_map", "0 " + QByteArray::number(uid) + " 1", "uid_map") != 0 ||
+        writeMap("/proc/self/gid_map", "0 " + QByteArray::number(gid) + " 1", "gid_map") != 0)
+        return 125;
+    if (unshare(CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWCGROUP) != 0)
+        return isolationFailure(namespaceRequirement, "mount_pid_cgroup_namespaces", "unshare");
+    if (mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) != 0)
+        return isolationFailure(namespaceRequirement, "mount_propagation", "mount");
     if (withMounts && !openJobMounts(&mounts))
-        return isolationFailure("the workspace and tmp directories must open");
+        return isolationFailure("the workspace and tmp directories must open", "job_mounts",
+                                "open");
     const pid_t init = fork();
     if (init < 0)
-        return isolationFailure("namespace init fork failed");
+        return isolationFailure("namespace init fork failed", "namespace_init", "fork");
     if (init > 0) {
         if (withMounts) {
             close(mounts.workspaceFd);
@@ -281,25 +305,27 @@ int linuxIsolationLaunch(const QJsonObject& execution, bool probe) {
         return waited < 0 ? 125 : WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     }
     if (mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, nullptr) != 0)
-        _exit(isolationFailure("an isolated proc mount is required"));
+        _exit(isolationFailure("an isolated proc mount is required", "proc_mount", "mount"));
     char mountpoint[] = "/tmp/ketplus-cgroup-view-XXXXXX";
     if (!mkdtemp(mountpoint))
-        _exit(isolationFailure("a private cgroup view directory is required"));
+        _exit(isolationFailure("a private cgroup view directory is required", "cgroup_directory",
+                               "mkdtemp"));
     if (mount("none", mountpoint, "cgroup2", 0, nullptr) != 0)
-        _exit(isolationFailure("a namespace-rooted cgroup mount is required"));
+        _exit(isolationFailure("a namespace-rooted cgroup mount is required", "cgroup_mount",
+                               "mount"));
     if (mount(mountpoint, "/sys/fs/cgroup", nullptr, MS_BIND, nullptr) != 0)
-        _exit(isolationFailure("an isolated cgroup view is required"));
+        _exit(isolationFailure("an isolated cgroup view is required", "cgroup_bind", "mount"));
     umount2(mountpoint, MNT_DETACH);
     rmdir(mountpoint);
     if (withMounts) {
         if (const char* failed = applyJobMounts(mounts))
-            _exit(isolationFailure(failed));
-        if (const char* failed = lockJobMounts(mounts))
-            _exit(isolationFailure(failed));
+            _exit(isolationFailure(failed, "job_mounts", "mount"));
+        if (const int failed = lockJobMounts(mounts))
+            _exit(failed);
     }
     closeAuthorityDescriptors();
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
-        _exit(isolationFailure("no_new_privs failed"));
+        _exit(isolationFailure("no_new_privs failed", "no_new_privs", "prctl"));
     if (probe) {
         const int fd = open("/proc/self/cgroup", O_RDONLY | O_CLOEXEC);
         char content[128]{};

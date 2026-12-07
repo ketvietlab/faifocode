@@ -16,6 +16,9 @@ class CloudPrivacyTestAccess {
         client.workspaceId_ = workspace;
     }
     static transport::RemotePeers& peers(CloudControlClient& client) { return *client.peers_; }
+    static transport::PushSignals& pushSignals(CloudControlClient& client) {
+        return *client.pushSignals_;
+    }
     static transport::EventPage peerEvents(CloudControlClient& client, const QString& id,
                                            qint64 gen, qint64 cursor) {
         return client.peerEvents(id, gen, cursor);
@@ -52,6 +55,9 @@ class CloudPrivacyTestAccess {
     }
     // Starts an upload for every session behind, as each journaled event does.
     static void uploadAll(CloudControlClient& client) { client.uploadEvents(); }
+    static void signOut(CloudControlClient& client, CloudControlClient::LocalCallback callback) {
+        client.signOut(std::move(callback));
+    }
     // Ends every wait after a failed upload, as if its time had passed.
     static void expireUploadBackoff(CloudControlClient& client) {
         for (auto& backoff : client.eventUploadBackoff_)
@@ -76,6 +82,10 @@ class CloudPrivacyTestAccess {
         return client.knownUploadedCursors_.value(key, -1);
     }
     static void publishHeartbeat(CloudControlClient& client) { client.heartbeat(); }
+    static void startIdleTimers(CloudControlClient& client) {
+        client.syncTimer_.start();
+        client.commandTimer_.start();
+    }
     // Sends one heartbeat batch per entry, as the heartbeat timer does after its snapshot.
     static void heartbeat(CloudControlClient& client, const QList<QJsonArray>& batches) {
         client.heartbeatInFlight_ = true;
@@ -172,6 +182,18 @@ class CloudPrivacyTestAccess {
     // Reads the capabilities of a heartbeat answer, as an accepted heartbeat does.
     static void heartbeatAnswer(CloudControlClient& client, const QJsonObject& answer) {
         client.negotiatePeerTransport(answer);
+    }
+    static bool eventsForwardOnly(CloudControlClient& client) { return client.eventsForwardOnly(); }
+    // A journaled event announced by the host: releases retention for its own session only.
+    static void noteEvent(CloudControlClient& client, qint64 cursor,
+                          const QString& session = "session-synthetic", qint64 generation = 1) {
+        client.noteForwardOnlyEvent(session, generation, cursor);
+    }
+    static void forgetForwardOnly(CloudControlClient& client) { client.eventsForwardOnly_.reset(); }
+    static qint64 uploadedCursor(CloudControlClient& client,
+                                 const QString& session = "session-synthetic",
+                                 qint64 generation = 1) {
+        return client.uploadedCursor(session, generation);
     }
     static void senderKeys(CloudControlClient& client, const QString& sender, int version,
                            std::function<void(const QJsonObject&, const QString&)> callback) {

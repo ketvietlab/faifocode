@@ -8,14 +8,14 @@
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
 
-#include "KetAppearance.h"
-#include "KetAvatar.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetEmptyState.h"
-#include "KetFieldRow.h"
-#include "KetRecipes.h"
-#include "KetSegmentedControl.h"
+#include "FaifoAppearance.h"
+#include "FaifoAvatar.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoEmptyState.h"
+#include "FaifoFieldRow.h"
+#include "FaifoRecipes.h"
+#include "FaifoSegmentedControl.h"
 
 #include <QAccessible>
 #include <QJsonArray>
@@ -49,7 +49,7 @@ class RemoteControlTestAccess {
   public:
     static void signIn(ControlV2Client& client) {
         client.credential_.insert(QStringLiteral("deviceId"), QStringLiteral("test-desktop"));
-        // A ketPlus Pro session: the Relay is entitled (AccountEntitlements.h).
+        // A FaifoCode Pro session: the Relay is entitled (AccountEntitlements.h).
         client.credential_.insert(QStringLiteral("entitlements"),
                                   QJsonArray{QStringLiteral("ketplus.relay")});
     }
@@ -81,7 +81,7 @@ class RemoteControlViewTest final : public QObject {
 // The view reads the account, host pins and daemon socket under the daemon's data directory.
 // A temporary one keeps a signed-in Mac's own account and daemon out of these tests.
 namespace {
-// The application's theme, as main() has it: the palette and stylesheet follow ket::Appearance.
+// The application's theme, as main() has it: the palette and stylesheet follow faifo::Appearance.
 ThemeManager* appTheme = nullptr;
 } // namespace
 
@@ -416,8 +416,8 @@ void RemoteControlViewTest::sectionsFollowTheMock() {
                                    {QStringLiteral("username"), QStringLiteral("minh")}}}});
     QCOMPARE(text("remoteAccountName"), QStringLiteral("Minh Tran"));
     QCOMPARE(accounts.constLast().at(0).toString(), QStringLiteral("Minh Tran")); // the sidebar
-    QCOMPARE(text("remoteAccountMeta"), QStringLiteral("minh · ketPlus Pro"));
-    QCOMPARE(view.findChild<ket::Avatar*>(QStringLiteral("remoteAccountAvatar"))->initials(),
+    QCOMPARE(text("remoteAccountMeta"), QStringLiteral("minh · FaifoCode Pro"));
+    QCOMPARE(view.findChild<faifo::Avatar*>(QStringLiteral("remoteAccountAvatar"))->initials(),
              QStringLiteral("MT"));
     // A name that looks like markup is shown as typed.
     view.applyStatus({{QStringLiteral("configured"), true},
@@ -436,7 +436,7 @@ void RemoteControlViewTest::sectionsFollowTheMock() {
                        QJsonObject{{QStringLiteral("display_name"), QStringLiteral("Stale")}}}});
     QCOMPARE(accounts.constLast().at(0).toString(), QString());
     view.applyStatus({{QStringLiteral("configured"), true}});
-    QVERIFY(view.findChild<ket::Avatar*>(QStringLiteral("remoteAccountAvatar"))->isHidden());
+    QVERIFY(view.findChild<faifo::Avatar*>(QStringLiteral("remoteAccountAvatar"))->isHidden());
     for (auto* label : view.findChildren<QLabel*>())
         QVERIFY2(!label->text().contains(QStringLiteral("example.test")),
                  qPrintable(label->text()));
@@ -461,12 +461,12 @@ void RemoteControlViewTest::linuxPairingStaysReachableWithoutThePhoneRelay() {
     QTRY_VERIFY(connectButton() && connectButton()->isVisible());
     QTest::mouseClick(connectButton(), Qt::LeftButton);
     // The card covers the window it opened in, as the mock's modal does (#422).
-    auto* pairing = view.findChild<ket::Dialog*>(QStringLiteral("linuxPairingDialog"));
+    auto* pairing = view.findChild<faifo::Dialog*>(QStringLiteral("linuxPairingDialog"));
     QVERIFY(pairing && pairing->isOpen());
     QCOMPARE(pairing->parentWidget(), view.window());
     QCOMPARE(pairing->title(), QStringLiteral("Connect a Linux machine"));
     // The link field sits in the kit's field row, as the mock's dialog.
-    auto* pairingRow = pairing->findChild<ket::FieldRow*>(QStringLiteral("linuxPairingRow"));
+    auto* pairingRow = pairing->findChild<faifo::FieldRow*>(QStringLiteral("linuxPairingRow"));
     QVERIFY(pairingRow);
     QCOMPARE(pairingRow->control()->objectName(), QStringLiteral("linuxPairingLink"));
     // The feedback line takes no room until there is something to say.
@@ -480,7 +480,7 @@ void RemoteControlViewTest::linuxPairingStaysReachableWithoutThePhoneRelay() {
     QVERIFY(!pairingFeedback->isHidden());
     QVERIFY(pairingFeedback->text().contains(QStringLiteral("pairing link")));
     pairing->reject();
-    QTRY_VERIFY(!view.findChild<ket::Dialog*>(QStringLiteral("linuxPairingDialog")));
+    QTRY_VERIFY(!view.findChild<faifo::Dialog*>(QStringLiteral("linuxPairingDialog")));
 
     // Linked but offline: phones wait for the relay, Linux pairing does not.
     view.applyStatus({{QStringLiteral("configured"), true},
@@ -506,8 +506,8 @@ void RemoteControlViewTest::linuxPairingStaysReachableWithoutThePhoneRelay() {
 }
 
 void RemoteControlViewTest::linuxMachineIconsFollowTheTheme() {
-    auto& appearance = ket::Appearance::instance();
-    appearance.setMode(ket::Appearance::Mode::Light);
+    auto& appearance = faifo::Appearance::instance();
+    appearance.setMode(faifo::Appearance::Mode::Light);
     LinuxMachinesSection section;
     section.resize(640, 320);
     section.show();
@@ -535,11 +535,11 @@ void RemoteControlViewTest::linuxMachineIconsFollowTheTheme() {
     const QColor light = iconInk();
     QVERIFY(light.isValid());
     QVERIFY2(light.lightness() < 128, qPrintable(light.name()));
-    appearance.setMode(ket::Appearance::Mode::Dark);
+    appearance.setMode(faifo::Appearance::Mode::Dark);
     const QColor dark = iconInk();
     QVERIFY(dark.isValid());
     QVERIFY2(dark.lightness() > 128, qPrintable(dark.name()));
-    appearance.setMode(ket::Appearance::Mode::Light);
+    appearance.setMode(faifo::Appearance::Mode::Light);
 }
 
 void RemoteControlViewTest::opensOnSignInPrompt() {
@@ -665,7 +665,7 @@ void RemoteControlViewTest::signInFormIsAnExplicitSecondaryFlow() {
     auto* signInPrompt =
         view.findChild<QAbstractButton*>(QStringLiteral("remoteSignInPromptButton"));
     auto* signIn = window.findChild<QAbstractButton*>(QStringLiteral("remoteSignInButton"));
-    auto* dialog = window.findChild<ket::Dialog*>(QStringLiteral("remoteSignInDialog"));
+    auto* dialog = window.findChild<faifo::Dialog*>(QStringLiteral("remoteSignInDialog"));
     QVERIFY(signInPrompt);
     QVERIFY(signIn);
     QVERIFY(dialog);
@@ -690,9 +690,9 @@ void RemoteControlViewTest::signInFormIsAnExplicitSecondaryFlow() {
         if (candidate->text() == QStringLiteral("Sign in"))
             signInTitle = candidate;
     QVERIFY(signInTitle);
-    const auto recipe = ket::dialogRecipe(ket::Appearance::instance().theme());
+    const auto recipe = faifo::dialogRecipe(faifo::Appearance::instance().theme());
     QCOMPARE(QFontInfo(signInTitle->font()).pixelSize(),
-             qRound(ket::Appearance::instance().scaled(recipe.titlePixels)));
+             qRound(faifo::Appearance::instance().scaled(recipe.titlePixels)));
     QCOMPARE(int(signInTitle->font().weight()), int(recipe.titleWeight));
     captureWindow(view, QStringLiteral("sign-in"));
     // The page and its cards change theme together, both ways.
@@ -705,7 +705,7 @@ void RemoteControlViewTest::signInFormIsAnExplicitSecondaryFlow() {
     QCOMPARE(view.styleSheet(), lightSheet);
     appTheme->cancelPreview();
     QCOMPARE(signIn->text(), QStringLiteral("Continue in browser"));
-    // The password is typed only on the tenant's own sign-in page, never into KetPlus.
+    // The password is typed only on the tenant's own sign-in page, never into FaifoCode.
     QVERIFY(dialog->findChildren<QLineEdit*>().isEmpty());
     QTest::mouseClick(back, Qt::LeftButton);
     QVERIFY(signInPrompt->isVisible());
@@ -724,7 +724,7 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     auto* prompt = view.findChild<QAbstractButton*>(QStringLiteral("remoteSignInPromptButton"));
     auto* signIn = view.findChild<QAbstractButton*>(QStringLiteral("remoteSignInButton"));
     auto* add = view.findChild<QAbstractButton*>(QStringLiteral("remotePairButton"));
-    auto* dialog = view.findChild<ket::Dialog*>(QStringLiteral("remotePairingDialog"));
+    auto* dialog = view.findChild<faifo::Dialog*>(QStringLiteral("remotePairingDialog"));
     auto* qr = view.findChild<QLabel*>(QStringLiteral("remotePairingQr"));
     auto* close = view.findChild<QAbstractButton*>(QStringLiteral("remotePairingCloseButton"));
     auto* pairTitle = view.findChild<QLabel*>(QStringLiteral("remotePairingState"));
@@ -770,7 +770,7 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     auto* overview = view.findChild<QWidget*>(QStringLiteral("remoteConnectionOverview"));
     QVERIFY(overview && overview->isVisible());
     // The mock's empty Phones & tablets, with the way to start pairing.
-    auto* emptyDevices = view.findChild<ket::EmptyState*>(QStringLiteral("remoteDevicesEmpty"));
+    auto* emptyDevices = view.findChild<faifo::EmptyState*>(QStringLiteral("remoteDevicesEmpty"));
     QVERIFY(emptyDevices && emptyDevices->isVisible());
     QCOMPARE(emptyDevices->title(), QStringLiteral("No phone paired"));
     QVERIFY(emptyDevices->action() && emptyDevices->action()->isEnabled());
@@ -842,7 +842,7 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
         view.resize(1280 - 240, 900);
         auto* linuxModel = view.linuxMachines_->model();
         view.linuxMachines_->beginPairing();
-        if (auto* connect = view.findChild<ket::Dialog*>(QStringLiteral("linuxPairingDialog"))) {
+        if (auto* connect = view.findChild<faifo::Dialog*>(QStringLiteral("linuxPairingDialog"))) {
             connect->findChild<QLineEdit*>(QStringLiteral("linuxSshHost"))
                 ->setText(QStringLiteral("build-node-03"));
             connect->findChild<QAbstractButton*>(QStringLiteral("linuxSshConnect"))->click();
@@ -851,18 +851,18 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
                 QStringLiteral("SHA256:Zx9yW8vU7tS6rQ5pO4nM3lK2jI1hG0fE9dC8bA7"));
             captureWindow(view, QStringLiteral("linux-hostkey"));
             auto* modes =
-                connect->findChild<ket::SegmentedControl*>(QStringLiteral("linuxConnectMode"));
+                connect->findChild<faifo::SegmentedControl*>(QStringLiteral("linuxConnectMode"));
             modes->setCurrentIndex(1);
             emit modes->currentChanged(1);
             captureWindow(view, QStringLiteral("linux-relay"));
             connect->reject();
-            QTRY_VERIFY(!view.findChild<ket::Dialog*>(QStringLiteral("linuxPairingDialog")));
+            QTRY_VERIFY(!view.findChild<faifo::Dialog*>(QStringLiteral("linuxPairingDialog")));
         }
         for (auto* row : view.findChildren<QFrame*>(QStringLiteral("linuxMachineRow")))
             if (row->property("machineId").toString() == QStringLiteral("build-node-01"))
                 row->findChild<QAbstractButton*>(QStringLiteral("linuxMachineDetails"))->click();
         if (auto* details =
-                view.findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"))) {
+                view.findChild<faifo::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"))) {
             captureWindow(view, QStringLiteral("linux-details"));
             details->reject();
         }
@@ -926,13 +926,13 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
                     if (row->property("machineId").toString() == id)
                         row->findChild<QAbstractButton*>(QStringLiteral("linuxMachineDetails"))
                             ->click();
-                if (auto* details =
-                        view.findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog"))) {
+                if (auto* details = view.findChild<faifo::Dialog*>(
+                        QStringLiteral("linuxMachineDetailsDialog"))) {
                     QTest::qWait(100); // the card settles its height
                     captureWindow(view, name);
                     details->reject();
-                    QTRY_VERIFY(
-                        !view.findChild<ket::Dialog*>(QStringLiteral("linuxMachineDetailsDialog")));
+                    QTRY_VERIFY(!view.findChild<faifo::Dialog*>(
+                        QStringLiteral("linuxMachineDetailsDialog")));
                 }
             }
             view.resize(1280 - 240, 900);

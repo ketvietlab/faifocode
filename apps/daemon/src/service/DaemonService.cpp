@@ -119,12 +119,16 @@ DaemonService::~DaemonService() {
     if (cursor_) {
         cursor_->stop();
     }
+    if (copilot_) {
+        copilot_->stop();
+    }
     ipc_.reset();
     if (host_)
         host_->setRemoteJobs(nullptr);
     remoteJobs_.reset();
     cloud_.reset();
     host_.reset();
+    copilot_.reset();
     cursor_.reset();
     claude_.reset();
     adapter_.reset();
@@ -170,7 +174,7 @@ bool DaemonService::start() {
     // closing.
     journalLock_ = std::make_unique<QLockFile>(configuration_.statePath + QStringLiteral(".lock"));
     if (!journalLock_->tryLock(5'000)) {
-        error_ = QStringLiteral("Another KetPlus Daemon uses this journal.");
+        error_ = QStringLiteral("Another FaifoCode Daemon uses this journal.");
         journalLock_.reset();
         return false;
     }

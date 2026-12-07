@@ -5,7 +5,7 @@
 
 class QLabel;
 
-namespace ket {
+namespace faifo {
 class Button;
 }
 
@@ -45,7 +45,7 @@ class ProviderSetupCard final : public QFrame {
 
     QVariantMap guide_;
     QString primaryAction_;
-    ket::Button* primary_{nullptr};
+    faifo::Button* primary_{nullptr};
     QLabel* still_{nullptr};
     QString primaryText_;
 };

@@ -1,0 +1,90 @@
+#include "agent/AgentWorkspaceView.h"
+#include "app/MainWindow.h"
+#include "ui/MacTitleBar.h"
+#include "ui/TitleBand.h"
+#include "workspace/ActivityBar.h"
+
+#include <QAction>
+#include <QSettings>
+#include <QStatusBar>
+#include <QWindow>
+
+namespace ketplus {
+namespace {
+const auto kSidebarOpenSetting = QStringLiteral("sidebar/open");
+} // namespace
+
+void MainWindow::setupWindowChrome() {
+    if (mac_title_bar::supported()) {
+        // As in the mock: no title bar. The sidebar's band, the band over the other screens and
+        // the conversation header take its place, so the content starts at the top edge.
+        setWindowFlags(windowFlags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
+        setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+        TitleBand::setWindowButtonsRight(mac_title_bar::windowButtonsRight());
+        winId();
+        mac_title_bar::placeWindowButtons(windowHandle(), TitleBand::kHeight);
+    }
+    sidebarOpen_ = QSettings().value(kSidebarOpenSetting, true).toBool();
+    for (TitleBand* band : {activityBar_->titleBand(), productBand_})
+        connect(band, &TitleBand::sidebarToggleClicked, sidebarAction_, &QAction::trigger);
+    applySidebarVisibility();
+}
+
+void MainWindow::setSidebarOpen(const bool open) {
+    if (open == sidebarOpen_)
+        return;
+    sidebarOpen_ = open;
+    QSettings().setValue(kSidebarOpenSetting, open);
+    applySidebarVisibility();
+}
+
+bool MainWindow::sidebarShown() const {
+    return sidebarOpen_ && !compactConversationWindow_ && !distractionFree_;
+}
+
+void MainWindow::applySidebarVisibility() {
+    const bool shown = sidebarShown();
+    // The compact window and distraction-free mode hide the sidebar on their own; the toggle
+    // has nothing to show there.
+    const bool toggleAvailable = !compactConversationWindow_ && !distractionFree_;
+    // In full screen macOS hides the window buttons, and the toggle moves to where they were.
+    const bool buttonsShown = !isFullScreen();
+    activityBar_->setVisible(shown);
+    activityBar_->titleBand()->setSidebarOpen(sidebarOpen_);
+    activityBar_->titleBand()->setWindowButtonsShown(buttonsShown);
+    if (productBand_ != nullptr) {
+        productBand_->setSidebarOpen(sidebarOpen_);
+        productBand_->setWindowButtonsShown(buttonsShown);
+        productBand_->setVisible(!shown && toggleAvailable && !agentWorkspaceMode_);
+    }
+    if (sidebarAction_ != nullptr) {
+        sidebarAction_->setText(sidebarOpen_ ? tr("Hide Sidebar") : tr("Show Sidebar"));
+        sidebarAction_->setEnabled(toggleAvailable);
+    }
+    statusBar()->setContentsMargins(shown ? activityBar_->width() : 0, 0, 0, 0);
+    // With the sidebar hidden the conversation sits at the window's left edge, under the window
+    // buttons, and its header draws the toggle after them.
+    if (agentWorkspace_ != nullptr) {
+        const qreal buttonsRight = TitleBand::windowButtonsRight();
+        agentWorkspace_->setTitleBand(
+            {{QStringLiteral("leading"), !shown},
+             {QStringLiteral("buttonsRight"), buttonsShown ? buttonsRight : 0},
+             {QStringLiteral("toggle"), toggleAvailable},
+             {QStringLiteral("sidebarOpen"), sidebarOpen_},
+             {QStringLiteral("movable"), buttonsRight > 0}});
+    }
+}
+
+void MainWindow::titleBandRequested(const QString& action) {
+    if (action == QStringLiteral("toggle-sidebar")) {
+        if (sidebarAction_ != nullptr && sidebarAction_->isEnabled())
+            sidebarAction_->trigger();
+    } else if (action == QStringLiteral("move")) {
+        if (QWindow* handle = windowHandle())
+            handle->startSystemMove();
+    } else if (action == QStringLiteral("double-click")) {
+        mac_title_bar::doubleClicked(windowHandle());
+    }
+}
+
+} // namespace ketplus

@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "id": "builtin-light",
-  "name": "KétPlus Light",
+  "name": "FaifoCode Light",
   "kind": "light",
   "extends": "builtin-light",
   "ui": {
     "chrome": {
-      "appBackground": "#F7F5F5",
-      "pageBackground": "#F7F5F5",
-      "panelBackground": "#FFFFFF",
-      "panelSubtle": "#F7F5F5",
-      "surfaceRaised": "#FBFAFA",
+      "appBackground": "#F0EEEE",
+      "pageBackground": "#F0EEEE",
+      "panelBackground": "#FAF9F9",
+      "panelSubtle": "#F4F2F2",
+      "surfaceRaised": "#FCFBFB",
       "surfaceHover": "#F1EFF0",
       "textMain": "#24262A",
       "textSecondary": "#5A5C5E",
@@ -40,7 +40,7 @@
       "border": "#E9E7E8"
     },
     "list": {
-      "hover": "#F7F5F5",
+      "hover": "#F3F1F1",
       "selection": "#EFEDEE",
       "fg": "#24262A",
       "selectionFg": "#24262A"
@@ -50,8 +50,8 @@
     },
     "tab": {
       "activeFg": "#1238DB",
-      "activeBg": "#FFFFFF",
-      "inactiveBg": "#F7F5F5",
+      "activeBg": "#FAF9F9",
+      "inactiveBg": "#F4F2F2",
       "inactiveFg": "#717373"
     },
     "button": {
@@ -62,18 +62,24 @@
     }
   },
   "editor": {
-    "bg": "#FFFFFF",
+    "bg": "#FAF9F9",
     "fg": "#24262A",
     "selection": "#DDE6FF",
     "selectionFg": "#24262A",
     "caret": "#365FD6",
     "lineHighlight": "#EDF2FF34",
-    "gutterBg": "#F7F5F5",
+    "gutterBg": "#F4F2F2",
     "gutterFg": "#717373"
   },
   "syntax": {
     "keyword": {
       "fg": "#1238DB",
+      "bold": false,
+      "italic": false,
+      "underline": false
+    },
+    "declaration": {
+      "fg": "#7A4BAD",
       "bold": false,
       "italic": false,
       "underline": false
@@ -120,6 +126,18 @@
       "italic": false,
       "underline": false
     },
+    "property": {
+      "fg": "#24262A",
+      "bold": false,
+      "italic": false,
+      "underline": false
+    },
+    "parameter": {
+      "fg": "#24262A",
+      "bold": false,
+      "italic": false,
+      "underline": false
+    },
     "constant": {
       "fg": "#8B5C12",
       "bold": false,
@@ -134,7 +152,7 @@
     }
   },
   "terminal": {
-    "bg": "#F7F5F5",
+    "bg": "#F4F2F2",
     "fg": "#24262A",
     "cursor": "#365FD6",
     "selection": "#DDE6FF",
@@ -161,8 +179,8 @@
   },
   "metadata": {
     "sourceApp": "KetPlus",
-    "sourceFile": "ket-tokens.json",
+    "sourceFile": "faifo-tokens.json",
     "license": "MIT",
-    "sourceVersion": "0.1.44"
+    "sourceVersion": "0.4.0"
   }
 }

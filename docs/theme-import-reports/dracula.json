@@ -1,8 +1,8 @@
 {
     "counts": {
-        "approximated": 53,
+        "approximated": 23,
         "mapped": 47,
-        "skipped": 334
+        "skipped": 386
     },
     "diagnostics": [
     ],
@@ -1281,237 +1281,1395 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/0/scope/emphasis",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/1/scope/strong",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/2/scope/header",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/3/scope/meta.diff",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/3/scope/meta.diff.header",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/4/scope/markup.inserted",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/5/scope/markup.deleted",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/6/scope/markup.changed",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/7/scope/invalid",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/8/scope/invalid.deprecated",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/9/scope/entity.name.filename",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/10/scope/markup.error",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/11/scope/markup.underline",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/12/scope/markup.bold",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/13/scope/markup.heading",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/14/scope/markup.italic",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/15/scope/beginning.punctuation.definition.list.markdown",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/15/scope/beginning.punctuation.definition.quote.markdown",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/15/scope/punctuation.definition.link.restructuredtext",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/16/scope/markup.inline.raw",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/16/scope/markup.raw.restructuredtext",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/17/scope/markup.underline.link",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/17/scope/markup.underline.link.image",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/18/scope/meta.link.reference.def.restructuredtext",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/18/scope/punctuation.definition.directive.restructuredtext",
             "targetPath": ""
         },
         {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/18",
-            "targetPath": "syntax.string"
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/18/scope/string.other.link.description",
+            "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/18/scope/string.other.link.title",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/19/scope/entity.name.directive.restructuredtext",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/19/scope/markup.quote",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/20/scope/meta.separator.markdown",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/21/scope/fenced_code.block.language",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/21/scope/markup.raw.inner.restructuredtext",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "extension/theme/dracula.json/tokenColors/21/scope/markup.fenced_code.block.markdown punctuation.definition.markdown",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "No shared role's representative scope matches",
             "sourcePath": "extension/theme/dracula.json/tokenColors/22/scope/punctuation.definition.constant.restructuredtext",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "extension/theme/dracula.json/tokenColors/23/scope/markup.heading.markdown punctuation.definition.string.begin",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "extension/theme/dracula.json/tokenColors/23/scope/markup.heading.markdown punctuation.definition.string.end",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "extension/theme/dracula.json/tokenColors/24/scope/meta.paragraph.markdown punctuation.definition.string.begin",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "extension/theme/dracula.json/tokenColors/24/scope/meta.paragraph.markdown punctuation.definition.string.end",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "extension/theme/dracula.json/tokenColors/25/scope/markup.quote.markdown meta.paragraph.markdown punctuation.definition.string.begin",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
             "sourcePath": "extension/theme/dracula.json/tokenColors/25/scope/markup.quote.markdown meta.paragraph.markdown punctuation.definition.string.end",
             "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/26/scope/entity.name.class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/27/scope/keyword.expressions-and-types.swift",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/27/scope/keyword.other.this",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/27/scope/variable.language",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/27/scope/variable.language punctuation.definition.variable.php",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/27/scope/variable.other.readwrite.instance.ruby",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/27/scope/variable.parameter.function.language.special",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/28/scope/entity.other.inherited-class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/29/scope/punctuation.definition.comment",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/29/scope/unused.comment",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/29/scope/wildcard.comment",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/30/scope/comment keyword.codetag.notation",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/30/scope/comment.block.documentation keyword",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/30/scope/comment.block.documentation storage.type.class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/31/scope/comment.block.documentation entity.name.type",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/32/scope/comment.block.documentation entity.name.type punctuation.definition.bracket",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/33/scope/comment.block.documentation variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/35/scope/constant.character.escape",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/35/scope/constant.character.string.escape",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/35/scope/constant.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/36/scope/entity.name.tag",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/37/scope/entity.other.attribute-name.parent-selector",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.function-call.object",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.function-call.php",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.function-call.static",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.method-call.java meta.method",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.method.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/support.function.any-method.lua",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/keyword.operator.function.infix",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/entity.name.variable.parameter",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/meta.at-rule.function variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/meta.at-rule.mixin variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/meta.function.arguments variable.other.php",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/meta.selectionset.graphql meta.arguments.graphql variable.arguments.graphql",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/variable.parameter",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/41/scope/meta.decorator variable.other.readwrite",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/41/scope/meta.decorator variable.other.property",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/42/scope/meta.decorator variable.other.object",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/43/scope/punctuation.definition.keyword",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/44/scope/keyword.control.new",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/44/scope/keyword.operator.new",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/45/scope/meta.selector",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/46/scope/support",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/47/scope/support.function.magic",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/47/scope/support.variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/47/scope/variable.other.predefined",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/48/scope/support.function",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/48/scope/support.type.property-name",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/constant.other.symbol.hashkey punctuation.definition.constant.ruby",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/entity.other.attribute-name.placeholder punctuation",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/entity.other.attribute-name.pseudo-class punctuation",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/entity.other.attribute-name.pseudo-element punctuation",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/meta.group.double.toml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/meta.group.toml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/meta.object-binding-pattern-variable punctuation.destructuring",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.colon.graphql",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.definition.block.scalar.folded.yaml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.definition.block.scalar.literal.yaml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.definition.block.sequence.item.yaml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.definition.entity.other.inherited-class",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.function.swift",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.dictionary.key-value",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.hash",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.inheritance",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.key-value",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.key-value.mapping.yaml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.namespace",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.pointer-access",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.slice",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/string.unquoted.heredoc punctuation.definition.string",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/support.other.chomping-indicator.yaml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.annotation",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/keyword.operator.other.powershell",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/keyword.other.statement-separator.powershell",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/meta.brace.round",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/meta.function-call punctuation",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.arguments.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.arguments.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.entity.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.entity.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.tag.cs",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.type.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.type.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.section.scope.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.section.scope.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.terminator.expression.php",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/storage.type.generic.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/string.template meta.brace",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/string.template punctuation.accessor",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/meta.string-contents.quoted.double punctuation.definition.variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.interpolation.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.interpolation.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.template-expression.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.template-expression.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.coffee",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.end source.php",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.end source.ruby",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.variable.makefile",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/52/scope/entity.name.function.target.makefile",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/52/scope/entity.name.section.toml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/52/scope/entity.name.tag.yaml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/52/scope/variable.other.key.toml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/53/scope/constant.other.date",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/53/scope/constant.other.timestamp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/54/scope/variable.other.alias.yaml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/55/scope/meta.implementation storage.type.objc",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/55/scope/meta.interface-or-protocol storage.type.objc",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/55/scope/source.groovy storage.type.def",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/keyword.primitive-datatypes.swift",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/keyword.type.cs",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/meta.protocol-list.objc",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/meta.return-type.objc",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/source.go storage.type",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/source.groovy storage.type",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/source.java storage.type",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/source.powershell entity.other.attribute-name",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.class.std.rust",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.type.attribute.swift",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.type.c",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.type.core.rust",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.type.cs",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.type.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.type.objc",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.type.php",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.type.haskell",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.type.ocaml",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/57/scope/entity.name.type.type-parameter",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/57/scope/meta.indexer.mappedtype.declaration entity.name.type",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/57/scope/meta.type.parameters entity.name.type",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/58/scope/storage.modifier",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/59/scope/string.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/59/scope/constant.other.character-class.set.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/59/scope/constant.character.escape.backslash.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/60/scope/punctuation.definition.group.capture.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/61/scope/string.regexp punctuation.definition.string.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/61/scope/string.regexp punctuation.definition.string.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/62/scope/punctuation.definition.character-class.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/63/scope/punctuation.definition.group.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/64/scope/punctuation.definition.group.assertion.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/64/scope/keyword.operator.negation.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/65/scope/meta.assertion.look-ahead.regexp",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/67/scope/punctuation.definition.string.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/67/scope/punctuation.definition.string.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/68/scope/punctuation.support.type.property-name.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/68/scope/punctuation.support.type.property-name.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/69/scope/string.quoted.docstring.multi",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/69/scope/string.quoted.docstring.multi.python punctuation.definition.string.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/69/scope/string.quoted.docstring.multi.python punctuation.definition.string.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/69/scope/string.quoted.docstring.multi.python constant.character.escape",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/70/scope/constant.other.key.perl",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/70/scope/support.variable.property",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/70/scope/variable.other.constant.js",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/70/scope/variable.other.constant.tsx",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/71/scope/meta.import variable.other.readwrite",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/71/scope/meta.variable.assignment.destructured.object.coffee variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/72/scope/meta.import variable.other.readwrite.alias",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/72/scope/meta.export variable.other.readwrite.alias",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/72/scope/meta.variable.assignment.destructured.object.coffee variable variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/73/scope/meta.selectionset.graphql variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/74/scope/meta.selectionset.graphql meta.arguments variable",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/75/scope/entity.name.fragment.graphql",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/75/scope/variable.fragment.graphql",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/constant.other.symbol.hashkey.ruby",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/keyword.operator.dereference.java",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/keyword.operator.navigation.groovy",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/meta.scope.for-loop.shell punctuation.definition.string.begin",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/meta.scope.for-loop.shell punctuation.definition.string.end",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/meta.scope.for-loop.shell string",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/storage.modifier.import",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.section.embedded.begin.tsx",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.section.embedded.end.tsx",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.section.embedded.begin.jsx",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.section.embedded.end.jsx",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.separator.list.comma.css",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/constant.language.empty-list.haskell",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported selector; only single dotted scopes are matched, without a scope stack",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/77/scope/source.shell variable.other",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/78/scope/support.constant",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/79/scope/meta.scope.prerequisites.makefile",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/80/scope/meta.attribute-selector.scss",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/81/scope/punctuation.definition.attribute-selector.end.bracket.square.scss",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/81/scope/punctuation.definition.attribute-selector.begin.bracket.square.scss",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/82/scope/meta.preprocessor.haskell",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/83/scope/log.error",
+            "targetPath": ""
+        },
+        {
+            "disposition": "skipped",
+            "reason": "No shared role's representative scope matches",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/84/scope/log.warning",
+            "targetPath": ""
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for keyword.control.flow.ts; later rules win ties",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/43",
+            "targetPath": "syntax.keyword"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for storage.type.ts; later rules win ties",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/55",
+            "targetPath": "syntax.declaration"
+        },
+        {
+            "disposition": "skipped",
+            "reason": "Unsupported font effect (including strikethrough) omitted",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/55/fontStyle/regular",
+            "targetPath": ""
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for string.quoted.double.ts; later rules win ties",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/66",
+            "targetPath": "syntax.string"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for constant.numeric.decimal.ts; later rules win ties",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/34",
+            "targetPath": "syntax.number"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for entity.name.type.class.ts; later rules win ties",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/26",
+            "targetPath": "syntax.type"
         },
         {
             "disposition": "skipped",
@@ -1521,1071 +2679,45 @@
         },
         {
             "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/26",
-            "targetPath": "syntax.type"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/27/scope/variable.language punctuation.definition.variable.php",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/27",
-            "targetPath": "syntax.keyword"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/27",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/28/scope/entity.other.inherited-class",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/29/scope/punctuation.definition.comment",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/29/scope/unused.comment",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/29/scope/wildcard.comment",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
+            "reason": "Most specific rule for comment.line.double-slash.ts; later rules win ties",
             "sourcePath": "extension/theme/dracula.json/tokenColors/29",
             "targetPath": "syntax.comment"
         },
         {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/30/scope/comment keyword.codetag.notation",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/30/scope/comment.block.documentation keyword",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/30/scope/comment.block.documentation storage.type.class",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/31/scope/comment.block.documentation entity.name.type",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/32/scope/comment.block.documentation entity.name.type punctuation.definition.bracket",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/33/scope/comment.block.documentation variable",
-            "targetPath": ""
-        },
-        {
             "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/34",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/34",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/35",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/36/scope/entity.name.tag",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/37",
-            "targetPath": "syntax.attribute"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
+            "reason": "Most specific rule for entity.other.attribute-name.tsx; later rules win ties",
             "sourcePath": "extension/theme/dracula.json/tokenColors/38",
             "targetPath": "syntax.attribute"
         },
         {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.function-call.object",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.function-call.php",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.function-call.static",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.method-call.java meta.method",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/39/scope/meta.method.groovy",
-            "targetPath": ""
-        },
-        {
             "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
+            "reason": "Most specific rule for entity.name.function.ts; later rules win ties",
             "sourcePath": "extension/theme/dracula.json/tokenColors/39",
             "targetPath": "syntax.function"
         },
         {
             "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/39",
-            "targetPath": "syntax.operator"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/entity.name.variable.parameter",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/meta.at-rule.function variable",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/meta.at-rule.mixin variable",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/meta.function.arguments variable.other.php",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/40/scope/meta.selectionset.graphql meta.arguments.graphql variable.arguments.graphql",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/40",
+            "reason": "Most specific rule for variable.other.readwrite.ts; later rules win ties",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/70",
             "targetPath": "syntax.variable"
         },
         {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/41/scope/meta.decorator variable.other.readwrite",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/41/scope/meta.decorator variable.other.property",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/42/scope/meta.decorator variable.other.object",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/43/scope/punctuation.definition.keyword",
-            "targetPath": ""
+            "disposition": "approximated",
+            "reason": "Most specific rule for variable.other.property.ts; later rules win ties",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/70",
+            "targetPath": "syntax.property"
         },
         {
             "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
+            "reason": "Most specific rule for variable.other.constant.ts; later rules win ties",
+            "sourcePath": "extension/theme/dracula.json/tokenColors/70",
+            "targetPath": "syntax.constant"
+        },
+        {
+            "disposition": "approximated",
+            "reason": "Most specific rule for keyword.operator.arithmetic.ts; later rules win ties",
             "sourcePath": "extension/theme/dracula.json/tokenColors/43",
-            "targetPath": "syntax.keyword"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/44",
-            "targetPath": "syntax.keyword"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/44",
             "targetPath": "syntax.operator"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/45/scope/meta.selector",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/46/scope/support",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/47/scope/support.variable",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported font effect (including strikethrough) omitted",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/47/fontStyle/regular",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/47",
-            "targetPath": "syntax.function"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported font effect (including strikethrough) omitted",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/47/fontStyle/regular",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/47",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported font effect (including strikethrough) omitted",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/48/fontStyle/regular",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/48",
-            "targetPath": "syntax.function"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported font effect (including strikethrough) omitted",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/48/fontStyle/regular",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/48",
-            "targetPath": "syntax.type"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/constant.other.symbol.hashkey punctuation.definition.constant.ruby",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/entity.other.attribute-name.placeholder punctuation",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/entity.other.attribute-name.pseudo-class punctuation",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/entity.other.attribute-name.pseudo-element punctuation",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/meta.group.double.toml",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/meta.group.toml",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/meta.object-binding-pattern-variable punctuation.destructuring",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.colon.graphql",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.definition.block.scalar.folded.yaml",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.definition.block.scalar.literal.yaml",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.definition.block.sequence.item.yaml",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.definition.entity.other.inherited-class",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.function.swift",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.dictionary.key-value",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.hash",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.inheritance",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.key-value",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.key-value.mapping.yaml",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.namespace",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.pointer-access",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.slice",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/string.unquoted.heredoc punctuation.definition.string",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/support.other.chomping-indicator.yaml",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/49/scope/punctuation.separator.annotation",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/meta.brace.round",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/meta.function-call punctuation",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.arguments.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.arguments.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.entity.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.entity.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.tag.cs",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.type.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.definition.type.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.section.scope.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.section.scope.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/punctuation.terminator.expression.php",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/string.template meta.brace",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50/scope/string.template punctuation.accessor",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50",
-            "targetPath": "syntax.operator"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50",
-            "targetPath": "syntax.keyword"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/50",
-            "targetPath": "syntax.type"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/meta.string-contents.quoted.double punctuation.definition.variable",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.interpolation.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.interpolation.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.template-expression.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.template-expression.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.coffee",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.end source.php",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.section.embedded.end source.ruby",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/51/scope/punctuation.definition.variable.makefile",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/52/scope/entity.name.section.toml",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/52/scope/entity.name.tag.yaml",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/52",
-            "targetPath": "syntax.function"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/52",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/53",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/54",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/55/scope/storage",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/55/scope/meta.implementation storage.type.objc",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/55/scope/meta.interface-or-protocol storage.type.objc",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/55/scope/source.groovy storage.type.def",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/meta.protocol-list.objc",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/meta.return-type.objc",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/source.go storage.type",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/source.groovy storage.type",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/source.java storage.type",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/source.powershell entity.other.attribute-name",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/56/scope/storage.class.std.rust",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/56",
-            "targetPath": "syntax.type"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/56",
-            "targetPath": "syntax.keyword"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/57/scope/meta.indexer.mappedtype.declaration entity.name.type",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/57/scope/meta.type.parameters entity.name.type",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/57",
-            "targetPath": "syntax.type"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/58",
-            "targetPath": "syntax.keyword"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/59",
-            "targetPath": "syntax.string"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/59",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/60/scope/punctuation.definition.group.capture.regexp",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/61/scope/string.regexp punctuation.definition.string.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/61/scope/string.regexp punctuation.definition.string.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/62/scope/punctuation.definition.character-class.regexp",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/63/scope/punctuation.definition.group.regexp",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/64/scope/punctuation.definition.group.assertion.regexp",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/64",
-            "targetPath": "syntax.operator"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/65/scope/meta.assertion.look-ahead.regexp",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/66",
-            "targetPath": "syntax.string"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/67/scope/punctuation.definition.string.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/67/scope/punctuation.definition.string.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/68/scope/punctuation.support.type.property-name.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/68/scope/punctuation.support.type.property-name.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/69/scope/string.quoted.docstring.multi.python punctuation.definition.string.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/69/scope/string.quoted.docstring.multi.python punctuation.definition.string.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/69/scope/string.quoted.docstring.multi.python constant.character.escape",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/69",
-            "targetPath": "syntax.string"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/70/scope/support.variable.property",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/70",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/70",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/71/scope/meta.import variable.other.readwrite",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/71/scope/meta.variable.assignment.destructured.object.coffee variable",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/72/scope/meta.import variable.other.readwrite.alias",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/72/scope/meta.export variable.other.readwrite.alias",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/72/scope/meta.variable.assignment.destructured.object.coffee variable variable",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/73/scope/meta.selectionset.graphql variable",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/74/scope/meta.selectionset.graphql meta.arguments variable",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/75/scope/entity.name.fragment.graphql",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/75",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/meta.scope.for-loop.shell punctuation.definition.string.begin",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/meta.scope.for-loop.shell punctuation.definition.string.end",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/meta.scope.for-loop.shell string",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.section.embedded.begin.tsx",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.section.embedded.end.tsx",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.section.embedded.begin.jsx",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.section.embedded.end.jsx",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76/scope/punctuation.separator.list.comma.css",
-            "targetPath": ""
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76",
-            "targetPath": "syntax.constant"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76",
-            "targetPath": "syntax.operator"
-        },
-        {
-            "disposition": "approximated",
-            "reason": "Scope collapsed to a shared Lexilla role; later explicit fields win without a TextMate scope stack",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/76",
-            "targetPath": "syntax.keyword"
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/77/scope/source.shell variable.other",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/78/scope/support.constant",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/79/scope/meta.scope.prerequisites.makefile",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/80/scope/meta.attribute-selector.scss",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/81/scope/punctuation.definition.attribute-selector.end.bracket.square.scss",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/81/scope/punctuation.definition.attribute-selector.begin.bracket.square.scss",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/82/scope/meta.preprocessor.haskell",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/83/scope/log.error",
-            "targetPath": ""
-        },
-        {
-            "disposition": "skipped",
-            "reason": "Unsupported selector; only documented single dotted scope prefixes are recognized",
-            "sourcePath": "extension/theme/dracula.json/tokenColors/84/scope/log.warning",
-            "targetPath": ""
         },
         {
             "disposition": "mapped",
@@ -2595,7 +2727,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "Lexilla uses shared roles, not TextMate scope stacks; rule order is parent first then child, later explicit fields override",
+            "reason": "Each shared role takes the most specific rule for one representative TextMate scope; no scope stack or grammar is evaluated",
             "sourcePath": "extension/theme/dracula.json",
             "targetPath": "syntax"
         },

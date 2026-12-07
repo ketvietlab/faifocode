@@ -1,7 +1,7 @@
 #include "remote/LinuxDaemonInstallCard.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoTokens.h"
 #include "remote/LinuxMachineModel.h"
 #include <QCoreApplication>
 #include <QLabel>
@@ -27,24 +27,25 @@ QWidget* makeLinuxDaemonInstallCard(LinuxMachineModel* model, std::shared_ptr<QS
     const auto applyText = [copy] {
         auto palette = copy->palette();
         palette.setColor(QPalette::WindowText,
-                         ket::Tokens::color(u"text-main", ket::Appearance::instance().theme()));
+                         faifo::Tokens::color(u"text-main", faifo::Appearance::instance().theme()));
         copy->setPalette(palette);
     };
-    QObject::connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, copy, applyText);
+    QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, copy,
+                     applyText);
     applyText();
     layout->addWidget(copy);
     auto* review =
-        new ket::Button(tr("Review signed install / upgrade"), ket::ButtonVariant::Ghost, card);
+        new faifo::Button(tr("Review signed install / upgrade"), faifo::ButtonVariant::Ghost, card);
     review->setObjectName("linuxDaemonReviewInstall");
-    auto* start = new ket::Button(tr("Start managed daemon"), ket::ButtonVariant::Ghost, card);
+    auto* start = new faifo::Button(tr("Start managed daemon"), faifo::ButtonVariant::Ghost, card);
     start->setObjectName("linuxDaemonStart");
     auto* uninstall =
-        new ket::Button(tr("Uninstall managed daemon…"), ket::ButtonVariant::Ghost, card);
+        new faifo::Button(tr("Uninstall managed daemon…"), faifo::ButtonVariant::Ghost, card);
     uninstall->setObjectName("linuxDaemonUninstall");
     auto* confirm =
-        new ket::Button(tr("Confirm daemon changes"), ket::ButtonVariant::Primary, card);
+        new faifo::Button(tr("Confirm daemon changes"), faifo::ButtonVariant::Primary, card);
     confirm->setObjectName("linuxDaemonConfirm");
-    auto* decline = new ket::Button(tr("Decline"), ket::ButtonVariant::Ghost, card);
+    auto* decline = new faifo::Button(tr("Decline"), faifo::ButtonVariant::Ghost, card);
     decline->setObjectName("linuxDaemonDecline");
     for (auto* button : {review, start, uninstall, confirm, decline})
         layout->addWidget(button);
@@ -92,7 +93,7 @@ QWidget* makeLinuxDaemonInstallCard(LinuxMachineModel* model, std::shared_ptr<QS
                               ? tr("No daemon connection yet. Review the signed release metadata "
                                    "before installing. No remote files change until you confirm.")
                               : tr("Install unavailable: no trusted release channel. Nothing will "
-                                   "be downloaded. An existing ketPlus-managed installation can "
+                                   "be downloaded. An existing FaifoCode-managed installation can "
                                    "still be started or uninstalled."));
             review->setEnabled(configured);
             start->setEnabled(true);

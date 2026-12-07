@@ -1,5 +1,5 @@
 #include "AgentWorkspaceViewTest.h"
-#include "KetProfile.h"
+#include "FaifoProfile.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentTranscriptWindowBudget.h"
@@ -523,10 +523,10 @@ void AgentWorkspaceViewTest::transcriptModelDeduplicatesPagesAndBoundsPayloads()
 }
 
 void AgentWorkspaceViewTest::presentationGroupingIsDerivedAndDeterministic() {
-    const QString handoff =
-        QStringLiteral("# Context\nMany instructions and previous results.\n"
-                       "User request: Thực hiện harden mock UI của KétPlus Desktop, sử dụng Atlas\n"
-                       "<ketplus_response_preferences>More instructions");
+    const QString handoff = QStringLiteral(
+        "# Context\nMany instructions and previous results.\n"
+        "User request: Thực hiện harden mock UI của FaifoCode Desktop, sử dụng Atlas\n"
+        "<ketplus_response_preferences>More instructions");
     const QString suggested = ketplus::agent_message::firstLine(handoff);
     QVERIFY(suggested.startsWith(QStringLiteral("Thực hiện harden mock UI")));
     QVERIFY(suggested.size() <= 56);
@@ -795,7 +795,7 @@ void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
     model.reset({readRow, searchRow});
     // The two steps read as one line; each keeps its exact command when expanded.
     QCOMPARE(model.get(0).value("groupSummary").toString(),
-             QStringLiteral("Explored a file, searched code"));
+             QStringLiteral("Read a file, searched code"));
     model.setGroupExpanded(model.get(0).value("groupKey").toString(), true);
     QCOMPARE(model.get(0).value("command").toString(), read.value("command").toString());
     QCOMPARE(model.get(1).value("command").toString(), search.value("command").toString());
@@ -1770,8 +1770,8 @@ void AgentWorkspaceViewTest::keepsSteeringDrafts() {
     }
     auto* attachGlyph = root->findChild<QQuickItem*>("attachGlyph");
     QVERIFY(attachGlyph);
-    QCOMPARE(attachGlyph->size(), QSizeF(ket::Profile::current().composerAttachIconSize,
-                                         ket::Profile::current().composerAttachIconSize));
+    QCOMPARE(attachGlyph->size(), QSizeF(faifo::Profile::current().composerAttachIconSize,
+                                         faifo::Profile::current().composerAttachIconSize));
     QSignalSpy configuration(&view,
                              &ketplus::AgentWorkspaceView::conversationConfigurationRequested);
     view.updateConversationConfiguration("next-model", "high", "read-only");

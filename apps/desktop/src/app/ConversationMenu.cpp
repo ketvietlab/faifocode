@@ -1,7 +1,7 @@
 #include "app/ConversationMenu.h"
 
-#include "KetIcons.h"
-#include "KetStyle.h"
+#include "FaifoIcons.h"
+#include "FaifoStyle.h"
 
 #include <QAction>
 #include <QCoreApplication>
@@ -15,7 +15,7 @@ ConversationMenuActions addConversationMenuActions(QMenu& menu, const bool forka
         return QCoreApplication::translate("ConversationMenu", text);
     };
     const auto entry = [&menu](const QString& text, QStringView icon, const char* name) {
-        auto* action = menu.addAction(ket::Icons::icon(icon), text);
+        auto* action = menu.addAction(faifo::Icons::icon(icon), text);
         action->setObjectName(QLatin1String(name));
         return action;
     };
@@ -25,7 +25,7 @@ ConversationMenuActions addConversationMenuActions(QMenu& menu, const bool forka
     actions.fork->setEnabled(forkable);
     actions.changeWorktree =
         entry(tr("Change worktree…"), u"branch", "changeConversationWorktreeAction");
-    // The reference other conversations use to message this one; ket::Style draws the text
+    // The reference other conversations use to message this one; faifo::Style draws the text
     // after the tab as the item's shortcut.
     actions.copyReference = entry(tr("Copy reference") + QLatin1Char('\t') + reference, u"copy",
                                   "copyConversationReferenceAction");
@@ -33,10 +33,10 @@ ConversationMenuActions addConversationMenuActions(QMenu& menu, const bool forka
     menu.addSeparator();
     actions.archive = entry(tr("Archive"), u"archive", "archiveConversationAction");
     actions.remove = entry(tr("Delete…"), u"trash", "deleteConversationAction");
-    actions.remove->setProperty(ket::Style::kDangerProperty, true);
+    actions.remove->setProperty(faifo::Style::kDangerProperty, true);
     actions.remove->setEnabled(!running);
     if (running)
-        actions.remove->setProperty(ket::Style::kDescriptionProperty,
+        actions.remove->setProperty(faifo::Style::kDescriptionProperty,
                                     tr("Stop the conversation before deleting it."));
     return actions;
 }

@@ -28,8 +28,9 @@ class AgentWorkspaceViewTest final : public QObject {
     void apiKeyUsageShowsCostDetailsOpen();
     void usageLimitsFollowConversationProvider();
     void backgroundTaskBar();
-    void managedTaskCleanupRequiresUserConfirmation();
+    void managedTaskNeverShowsCleanupToTheUser();
     void managedTaskOutputFencesRequestsAndKeepsCursors();
+    void managedTaskWaitIsShown();
     void managedTaskOutputRetriesAfterReadError();
     void managedTaskStatesRender_data();
     void managedTaskStatesRender();
@@ -54,6 +55,8 @@ class AgentWorkspaceViewTest final : public QObject {
     void claudeEditOpensItsDiffInline();
     void sentAgentMessageReadsAsTheMockNote();
     void incomingAgentCardsClampAndExpand();
+    void backgroundTaskWakesRenderAsNotices();
+    void backgroundTaskWakesSeparateAnswers();
     void internalStepsAreNotDrawn();
     void agentCardEvidence();
     void teamMessagesReadAsTheirBlocks();
@@ -207,11 +210,10 @@ class AgentWorkspaceViewTest final : public QObject {
     void contextMenuFollowsDesignSystem();
     void conversationMenusOfferFork();
     void hiddenConversationReferenceTakesNoKeyFocus();
-    void reviewerPickerFollowsTheActiveConversation();
     void agentMentionsCompleteConversations();
-    void teamMemberHeaderShowsItsRoleInsteadOfReviewer();
-    void reviewerLabelCollapsesBeforeTheTitleSqueezes_data();
-    void reviewerLabelCollapsesBeforeTheTitleSqueezes();
+    void teamMemberHeaderHasNoRole();
+    void headerKeepsTitleAndBranchOnly_data();
+    void headerKeepsTitleAndBranchOnly();
     void selectsModelsInUnifiedPicker();
     void restoresStoredConversationModelInsteadOfCatalogDefault();
     void prefetchesModelsWhenAgentBecomesAvailable();

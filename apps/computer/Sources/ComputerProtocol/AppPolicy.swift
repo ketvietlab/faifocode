@@ -20,14 +20,14 @@ public enum ActionKind: Sendable {
 }
 
 public enum AppPolicy {
-    /// Every app this repository builds: KétPlus Pro, KétPlus (Lite) and KetPlus Terminal. Each
+    /// Every app this repository builds: FaifoCode Pro, FaifoCode (Lite) and FaifoTerm. Each
     /// runs a shell, and Pro could approve its own grants, so all are blocked.
     public static let ketPlusBundleIdentifiers: Set<String> = [
         "dev.ketplus.editor", "com.ketsuite.ketplus.cm", "com.ketsuite.ketplus.terminal",
         AgentPaths.bundleIdentifier,
     ]
 
-    /// Credentials, passwords and KetPlus itself (the agent must not approve its own grants).
+    /// Credentials, passwords and FaifoCode itself (the agent must not approve its own grants).
     static let blocked: Set<String> = [
         "com.apple.keychainaccess", "com.apple.Passwords",
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
@@ -78,7 +78,7 @@ public enum AppPolicy {
         if let text = elevated[bundleIdentifier] { return text }
         switch tier(for: bundleIdentifier) {
         case .clickOnly: return "Terminal or IDE: clicks only, no typing (typing would equal shell access)."
-        case .viewOnly: return "Browser: view only. Chromium work uses the KetPlus browser."
+        case .viewOnly: return "Browser: view only. Chromium work uses the FaifoCode browser."
         default: return nil
         }
     }

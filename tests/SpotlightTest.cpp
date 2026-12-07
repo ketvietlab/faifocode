@@ -1,4 +1,4 @@
-#include "KetCommandPalette.h"
+#include "FaifoCommandPalette.h"
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
 #include "ui/Theme.h"

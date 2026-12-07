@@ -17,6 +17,13 @@ using namespace ketplus::browser_tools;
 
 namespace {
 
+// The program a runtime starts: Windows executables are recognised by their extension.
+#ifdef Q_OS_WIN
+constexpr auto nodeRelativePath = "bin/node.exe";
+#else
+constexpr auto nodeRelativePath = "bin/node";
+#endif
+
 void writeFile(const QString& path, const QByteArray& bytes = {},
                const QFileDevice::Permissions permissions = {}) {
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -28,19 +35,12 @@ void writeFile(const QString& path, const QByteArray& bytes = {},
         QVERIFY(file.setPermissions(permissions));
 }
 
-// Windows only treats a file with an executable suffix as executable.
-#if defined(Q_OS_WIN)
-const QString nodeRelative = QStringLiteral("bin/node.exe");
-#else
-const QString nodeRelative = QStringLiteral("bin/node");
-#endif
-
 QJsonObject validManifest() {
     return QJsonObject{
         {QStringLiteral("name"), QStringLiteral("ketplus-browser")},
         {QStringLiteral("version"), QStringLiteral("0.1.0")},
         {QStringLiteral("nodeVersion"), QStringLiteral("v24.21.0")},
-        {QStringLiteral("node"), nodeRelative},
+        {QStringLiteral("node"), QString::fromLatin1(nodeRelativePath)},
         {QStringLiteral("protocols"), QJsonArray{QStringLiteral("browser.v0")}},
         {QStringLiteral("entrypoints"),
          QJsonObject{{QStringLiteral("mcp"), QStringLiteral("src/mcp.mjs")},
@@ -64,9 +64,15 @@ struct FakeBundle final {
 
     void create(const QJsonObject& manifest = validManifest(), const bool executableNode = true) {
         QDir().mkpath(macos());
-        writeFile(runtime() + QLatin1Char('/') + nodeRelative, "#!/bin/sh\n",
+#ifdef Q_OS_WIN
+        // No permission bits to withhold: a program without a runnable name is simply absent.
+        if (executableNode)
+            writeFile(runtime() + QLatin1Char('/') + QLatin1String(nodeRelativePath), "MZ");
+#else
+        writeFile(runtime() + QLatin1Char('/') + QLatin1String(nodeRelativePath), "#!/bin/sh\n",
                   executableNode ? QFileDevice::ReadOwner | QFileDevice::ExeOwner
                                  : QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+#endif
         writeFile(runtime() + QStringLiteral("/src/mcp.mjs"));
         writeFile(runtime() + QStringLiteral("/src/cli.mjs"));
         writeFile(runtime() + QStringLiteral("/.claude/skills/ketplus-browser/SKILL.md"));
@@ -92,7 +98,8 @@ class BundledBrowserRuntimeTest final : public QObject {
             const auto runtime = findBundledBrowserRuntime(appDir);
             QVERIFY2(runtime.has_value(), qPrintable(appDir));
             QCOMPARE(runtime->rootDir, canonicalRoot);
-            QCOMPARE(runtime->nodePath, canonicalRoot + QLatin1Char('/') + nodeRelative);
+            QCOMPARE(runtime->nodePath,
+                     canonicalRoot + QLatin1Char('/') + QLatin1String(nodeRelativePath));
             QCOMPARE(runtime->mcpEntry, canonicalRoot + QStringLiteral("/src/mcp.mjs"));
             QCOMPARE(runtime->jsonRpcEntry, canonicalRoot + QStringLiteral("/src/cli.mjs"));
             QCOMPARE(runtime->skillFile,
@@ -130,14 +137,12 @@ class BundledBrowserRuntimeTest final : public QObject {
     }
 
     void rejectsInvalidRuntimes() {
-#if !defined(Q_OS_WIN) // a .exe is executable whatever its mode bits
         {
             FakeBundle bundle;
             bundle.create(validManifest(), false);
             QVERIFY(
                 !loadBundledBrowserRuntime(bundle.runtime()).has_value()); // node not executable
         }
-#endif
         const auto rejects = [](const std::function<void(QJsonObject&)>& mutate) {
             FakeBundle bundle;
             bundle.create();
@@ -165,7 +170,9 @@ class BundledBrowserRuntimeTest final : public QObject {
                             {QStringLiteral("jsonrpc"), QStringLiteral("src/cli.mjs")}};
         }));
 
-#if !defined(Q_OS_WIN) // QFile::link makes a .lnk shortcut on Windows, not a symbolic link
+#ifndef Q_OS_WIN
+        // (Windows: QFile::link makes a shell .lnk file, which is not a link the file system
+        // follows, so there is no escape to reject.)
         {
             // A symlinked entrypoint that resolves outside the runtime root is rejected.
             FakeBundle bundle;
@@ -213,12 +220,12 @@ class BundledBrowserRuntimeTest final : public QObject {
             provider.resolve(QLatin1String(browserToolId), QLatin1String(mcpStdioProtocol));
         QVERIFY(launch.has_value());
         const QString root = QFileInfo(bundle.runtime()).canonicalFilePath();
-        QCOMPARE(launch->command, root + QLatin1Char('/') + nodeRelative);
+        QCOMPARE(launch->command, root + QLatin1Char('/') + QLatin1String(nodeRelativePath));
         QCOMPARE(launch->args, QStringList{root + QStringLiteral("/src/mcp.mjs")});
         QCOMPARE(launch->workingDirectory, root);
         QCOMPARE(launch->env.value(QStringLiteral("KETPLUS_BROWSER_CACHE")), cacheDir);
         QVERIFY(QFileInfo(cacheDir).isDir());
-#if !defined(Q_OS_WIN) // Windows reports group and other bits from the ACL, not from a mode
+#ifndef Q_OS_WIN // Windows has no group/other permission bits to report.
         QCOMPARE(QFile::permissions(cacheDir) &
                      (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
                       QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther),
@@ -293,16 +300,16 @@ class BundledBrowserRuntimeTest final : public QObject {
         writeFile(skills + QStringLiteral("/ket-atlas/SKILL.md"), "---\n");
         // A stale directory from an older bundle must not restore the old invocation name.
         writeFile(skills + QStringLiteral("/ketatlas/SKILL.md"), "---\n");
-        // Not shipped by KetPlus, and a link out of the bundle is not a shipped skill.
+        // Not shipped by FaifoCode, and a link out of the bundle is not a shipped skill.
         writeFile(skills + QStringLiteral("/other/SKILL.md"), "---\n");
-#if !defined(Q_OS_WIN) // QFile::link makes a .lnk shortcut on Windows, not a symbolic link
+#ifndef Q_OS_WIN // QFile::link makes a shell .lnk on Windows, not a link out of the bundle.
         QTemporaryDir outside;
         writeFile(outside.filePath(QStringLiteral("SKILL.md")), "---\n");
         QVERIFY(QDir().mkpath(skills + QStringLiteral("/enterprise-grade")));
         QVERIFY(QFile::link(outside.filePath(QStringLiteral("SKILL.md")),
                             skills + QStringLiteral("/enterprise-grade/SKILL.md")));
-#endif
 
+#endif
         for (const QString& appDir : {bundle.macos(), bundle.helpers()}) {
             const auto found = bundledSkills(appDir);
             QCOMPARE(found.size(), 2);
@@ -320,6 +327,28 @@ class BundledBrowserRuntimeTest final : public QObject {
         QVERIFY(text.contains(QStringLiteral("has not named or supplied a design system")));
         QVERIFY(!text.contains(QStringLiteral("enterprise-grade")));
         QVERIFY(!text.contains(QStringLiteral("/other/")));
+    }
+
+    void bundledSkillInstructionsFollowTeamRole() {
+        using ketplus::agent_skills::BundledSkill;
+        using ketplus::agent_skills::defaultSkillInstructions;
+        const QList<BundledSkill> skills{
+            {QStringLiteral("ket-atlas"), QStringLiteral("/fixture/atlas/SKILL.md")},
+            {QStringLiteral("enterprise-grade"), QStringLiteral("/fixture/enterprise/SKILL.md")},
+            {QStringLiteral("ket-design-system"), QStringLiteral("/fixture/design/SKILL.md")},
+        };
+        for (const QStringView role : {QStringView{}, QStringView(u"leader"),
+                                       QStringView(u"developer"), QStringView(u"reviewer")}) {
+            const QString instructions = defaultSkillInstructions(skills, role);
+            const bool expectUi = role.isEmpty() || role == u"leader";
+            QCOMPARE(instructions.contains(QStringLiteral("/fixture/atlas/SKILL.md")), expectUi);
+            QCOMPARE(instructions.isEmpty(), !expectUi);
+            QCOMPARE(instructions.contains(QStringLiteral("enterprise-grade")), expectUi);
+            QCOMPARE(instructions.contains(QStringLiteral("ket-design-system")), expectUi);
+            QCOMPARE(instructions.contains(QStringLiteral("/fixture/enterprise/SKILL.md")),
+                     expectUi);
+            QCOMPARE(instructions.contains(QStringLiteral("/fixture/design/SKILL.md")), expectUi);
+        }
     }
 
     void defaultCacheDirIsUnderKetPlusData() {

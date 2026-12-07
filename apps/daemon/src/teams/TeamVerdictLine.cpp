@@ -125,6 +125,9 @@ QString text(const Verdict& verdict) {
                say(verdict.language, QT_TRANSLATE_NOOP("Team", "no findings. Ready to merge."));
     line += say(verdict.language, QT_TRANSLATE_NOOP("Team", "findings (%1)."))
                 .arg(counts(count(verdict.reply), verdict.language));
+    if (verdict.ready)
+        return line + say(verdict.language,
+                          QT_TRANSLATE_NOOP("Team", " None of them blocks: ready to merge."));
     line += verdict.atLimit
                 ? say(verdict.language,
                       QT_TRANSLATE_NOOP("Team", " The round limit is reached: you decide."))

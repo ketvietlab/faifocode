@@ -1,11 +1,11 @@
 #include "remote/LinuxMachineRow.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetIcons.h"
-#include "KetProfile.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoIcons.h"
+#include "FaifoProfile.h"
+#include "FaifoTokens.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -28,10 +28,10 @@ bool hostAway(const LinuxMachine& machine) {
     return LinuxMachineModel::hostAway(machine, QDateTime::currentDateTimeUtc());
 }
 
-// What the route cannot do right now, for the row and Details: the Relay without ketPlus Pro.
+// What the route cannot do right now, for the row and Details: the Relay without FaifoCode Pro.
 QString unavailableText(const LinuxMachine& machine) {
     return machine.connectable ? QString()
-                               : tr("The ketPlus Relay is part of ketPlus Pro. Upgrade your "
+                               : tr("The FaifoCode Relay is part of FaifoCode Pro. Upgrade your "
                                     "KetSuite account to use this route; SSH stays free.");
 }
 
@@ -129,7 +129,7 @@ QString linuxMachineBadgeText(const LinuxMachine& machine, const bool backendsAt
 
 QFrame* makeLinuxMachineRow(const LinuxMachine& machine, LinuxMachineModel* model,
                             QWidget* parent) {
-    const auto theme = ket::Appearance::instance().theme();
+    const auto theme = faifo::Appearance::instance().theme();
     auto* row = new QFrame(parent);
     row->setObjectName(QStringLiteral("linuxMachineRow"));
     row->setProperty("remoteRole", QStringLiteral("deviceRow"));
@@ -144,9 +144,9 @@ QFrame* makeLinuxMachineRow(const LinuxMachine& machine, LinuxMachineModel* mode
     auto* iconLayout = new QVBoxLayout(iconSurface);
     iconLayout->setContentsMargins(10, 10, 10, 10);
     auto* icon = new QLabel(iconSurface);
-    icon->setPixmap(ket::Icons::pixmap(ket::Icons::codeForLucide(u"terminal"), 18,
-                                       row->devicePixelRatioF(),
-                                       ket::Tokens::color(u"text-secondary", theme)));
+    icon->setPixmap(faifo::Icons::pixmap(faifo::Icons::codeForLucide(u"terminal"), 18,
+                                         row->devicePixelRatioF(),
+                                         faifo::Tokens::color(u"text-secondary", theme)));
     iconLayout->addWidget(icon, 0, Qt::AlignCenter);
     layout->addWidget(iconSurface, 0, Qt::AlignVCenter);
 
@@ -213,7 +213,7 @@ QFrame* makeLinuxMachineRow(const LinuxMachine& machine, LinuxMachineModel* mode
     copy->addStretch(1);
     layout->addLayout(copy, 1);
 
-    auto* details = new ket::Button(tr("Details"), ket::ButtonVariant::Ghost, row);
+    auto* details = new faifo::Button(tr("Details"), faifo::ButtonVariant::Ghost, row);
     details->setObjectName(QStringLiteral("linuxMachineDetails"));
     details->setProperty("remoteTertiary", true);
     const QPointer<LinuxMachineModel> guard(model);
@@ -224,7 +224,7 @@ QFrame* makeLinuxMachineRow(const LinuxMachine& machine, LinuxMachineModel* mode
     });
     layout->addWidget(details, 0, Qt::AlignVCenter);
     if (live && !machine.sshFailure.isEmpty()) {
-        auto* useSsh = new ket::Button(tr("Use SSH"), ket::ButtonVariant::Ghost, row);
+        auto* useSsh = new faifo::Button(tr("Use SSH"), faifo::ButtonVariant::Ghost, row);
         useSsh->setObjectName(QStringLiteral("linuxMachineUseSsh"));
         QObject::connect(useSsh, &QAbstractButton::clicked, row, [guard, id] {
             if (guard)
@@ -236,8 +236,8 @@ QFrame* makeLinuxMachineRow(const LinuxMachine& machine, LinuxMachineModel* mode
     if (!live || (!offersConnect(machine) && !offersDisconnect(machine)))
         return row;
     const bool connect = offersConnect(machine);
-    auto* toggle =
-        new ket::Button(connect ? tr("Connect") : tr("Disconnect"), ket::ButtonVariant::Ghost, row);
+    auto* toggle = new faifo::Button(connect ? tr("Connect") : tr("Disconnect"),
+                                     faifo::ButtonVariant::Ghost, row);
     toggle->setObjectName(QStringLiteral("linuxMachineToggle"));
     if (const auto wait = waitText(machine); connect && !wait.isEmpty())
         toggle->setToolTip(wait);
@@ -255,11 +255,11 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
     if (!initial)
         return;
     const LinuxMachine machine = *initial;
-    auto* dialog = new ket::Dialog(machine.name, anchor);
+    auto* dialog = new faifo::Dialog(machine.name, anchor);
     dialog->setObjectName(QStringLiteral("linuxMachineDetailsDialog"));
     // Wider than the mock's 500 px: the whole SHA256 key must show to be compared.
     dialog->setCardWidth(580);
-    QObject::connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new QWidget;
     auto* form = new QFormLayout(body);
     form->setContentsMargins(QMargins());
@@ -277,7 +277,7 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
     auto* route = value("linuxDetailsRoute");
     route->setText(machine.route == LinuxMachine::Route::Ssh
                        ? tr("SSH, with your SSH keys and known_hosts")
-                       : tr("ketPlus Relay, end-to-end encrypted"));
+                       : tr("FaifoCode Relay, end-to-end encrypted"));
     form->addRow(tr("Route"), route);
     auto* state = value("linuxDetailsState");
     form->addRow(tr("State"), state);
@@ -293,7 +293,7 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
     auto* fingerprint = value("linuxDetailsFingerprint");
     const QFont plain = fingerprint->font();
     QFont mono = plain;
-    if (const QString family = ket::Profile::current().monoFamily(); !family.isEmpty())
+    if (const QString family = faifo::Profile::current().monoFamily(); !family.isEmpty())
         mono.setFamily(family);
     mono.setStyleHint(QFont::Monospace);
     mono.setPixelSize(13); // the mock's 13 px, so a SHA256 key fits the card on one line
@@ -314,11 +314,11 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
     error->setProperty("remoteTone", QStringLiteral("danger"));
     form->addRow(error);
     dialog->setBody(body);
-    auto* close = dialog->addButton(tr("Close"), ket::ButtonVariant::Ghost);
-    QObject::connect(close, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
+    auto* close = dialog->addButton(tr("Close"), faifo::ButtonVariant::Ghost);
+    QObject::connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
     const QPointer<LinuxMachineModel> guard(model);
     if (machine.route == LinuxMachine::Route::Ssh && model->backendsAttached()) {
-        auto* manage = dialog->addButton(tr("Manage daemon…"), ket::ButtonVariant::Ghost);
+        auto* manage = dialog->addButton(tr("Manage daemon…"), faifo::ButtonVariant::Ghost);
         manage->setObjectName(QStringLiteral("linuxDetailsManageDaemon"));
         QObject::connect(manage, &QAbstractButton::clicked, dialog, [guard, machine, dialog] {
             if (guard)
@@ -326,15 +326,15 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
             dialog->accept();
         });
     }
-    ket::Button* disconnect = nullptr;
-    ket::Button* connect = nullptr;
-    ket::Button* forget = nullptr;
-    ket::Button* trust = nullptr;
+    faifo::Button* disconnect = nullptr;
+    faifo::Button* connect = nullptr;
+    faifo::Button* forget = nullptr;
+    faifo::Button* trust = nullptr;
     // Nothing would carry out these before the backends are attached.
     if (model->backendsAttached()) {
-        // Only an SSH machine is ketPlus's own to remove; a Relay pairing is ended on the host.
+        // Only an SSH machine is FaifoCode's own to remove; a Relay pairing is ended on the host.
         if (machine.route == LinuxMachine::Route::Ssh || !machine.sshTarget.isEmpty()) {
-            auto* remove = dialog->addButton(tr("Remove"), ket::ButtonVariant::Ghost);
+            auto* remove = dialog->addButton(tr("Remove"), faifo::ButtonVariant::Ghost);
             remove->setObjectName(QStringLiteral("linuxDetailsRemove"));
             QObject::connect(remove, &QAbstractButton::clicked, dialog, [guard, id, dialog] {
                 if (guard)
@@ -364,7 +364,7 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
                 guard->requestDisconnect(id);
             dialog->accept();
         });
-        connect = dialog->addButton(tr("Connect"), ket::ButtonVariant::Primary);
+        connect = dialog->addButton(tr("Connect"), faifo::ButtonVariant::Primary);
         connect->setObjectName(QStringLiteral("linuxDetailsConnect"));
         QObject::connect(connect, &QAbstractButton::clicked, dialog, [guard, id, dialog] {
             if (guard)

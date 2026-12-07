@@ -141,7 +141,7 @@ QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
 
-// ketplus T-78: a journal grouped before KetPlus's agents tools left the transcript holds them
+// ketplus T-78: a journal grouped before FaifoCode's agents tools left the transcript holds them
 // in its groups' counts. Each session where one joined a group is grouped again, once, by the
 // bounded passes after open (ADR 0097); canonical and replay events are not changed.
 bool regroupInternalSteps(QSqlDatabase& database, QString* error) {
@@ -515,6 +515,21 @@ bool LocalJournal::updateActivityGroups(const QString& session, qint64 generatio
 }
 
 QJsonObject LocalJournal::activitySummaryEvent(const QJsonObject& event) const {
+    return activitySummaryEvent(event, nullptr);
+}
+
+QJsonArray LocalJournal::activitySummaryEvents(const QJsonArray& events) const {
+    // Every event keeps its cursor envelope. Its group's current summary is the same
+    // throughout this page, including when an event carries a departed group's summary.
+    ActivitySummaryCache summaries;
+    QJsonArray projected;
+    for (const auto& event : events)
+        projected.append(activitySummaryEvent(event.toObject(), &summaries));
+    return projected;
+}
+
+QJsonObject LocalJournal::activitySummaryEvent(const QJsonObject& event,
+                                               ActivitySummaryCache* summaries) const {
     const auto type = event.value("event_type").toString();
     // A turn's end says what retention trimmed from it, which its summary rows cannot show.
     if (type == "turn.completed") {
@@ -544,16 +559,32 @@ QJsonObject LocalJournal::activitySummaryEvent(const QJsonObject& event) const {
                                    event.value("session_generation").toInteger(), &pending) ||
         pending)
         return event;
-    if (!evicted)
-        return activityGroupSummary(event, group);
+    if (evicted && type != "item.completed")
+        return event;
+    QJsonObject summary;
+    if (summaries) {
+        const QPair key{QPair{event.value("session_id").toString(),
+                              event.value("session_generation").toInteger()},
+                        group};
+        auto cached = summaries->constFind(key);
+        if (cached == summaries->cend())
+            cached = summaries->insert(key, activityGroupSummaryPayload(event, group));
+        summary = *cached;
+    } else {
+        summary = activityGroupSummaryPayload(event, group);
+    }
+    auto projected = event;
+    if (!evicted) {
+        if (summary.isEmpty())
+            return event;
+        projected.insert("event_type", "activity.group.summary");
+        projected.insert("payload", summary);
+        return projected;
+    }
     // An item that left its group when it completed comes as itself, carrying the group's
     // summary without it, so a live client refreshes that group's line in the same event.
-    if (type != "item.completed")
-        return event;
-    auto projected = event;
     auto carried = payload;
-    carried.insert("left_activity_group",
-                   activityGroupSummary(event, group).value("payload").toObject());
+    carried.insert("left_activity_group", summary.isEmpty() ? payload : summary);
     projected.insert("payload", carried);
     return projected;
 }
@@ -572,7 +603,8 @@ std::pair<qint64, bool> LocalJournal::activityMembership(const QJsonObject& even
     return {member.value(0).toLongLong(), member.value(1).toString() == kEvictedFamily};
 }
 
-QJsonObject LocalJournal::activityGroupSummary(const QJsonObject& event, qint64 group) const {
+QJsonObject LocalJournal::activityGroupSummaryPayload(const QJsonObject& event,
+                                                      qint64 group) const {
     QSqlQuery summary(database_);
     // Families in the order the group first used them, as a local group words its steps.
     summary.prepare(
@@ -584,7 +616,7 @@ QJsonObject LocalJournal::activityGroupSummary(const QJsonObject& event, qint64 
     summary.addBindValue(event.value("session_generation").toInteger());
     summary.addBindValue(group);
     if (!summary.exec())
-        return event;
+        return {};
     QJsonArray families;
     int count = 0, running = 0, failed = 0;
     qint64 watermark = 0;
@@ -652,25 +684,20 @@ QJsonObject LocalJournal::activityGroupSummary(const QJsonObject& event, qint64 
     QJsonArray listed;
     for (qsizetype i = 0; i < files.size() && i < kSummaryFileLimit; ++i)
         listed.append(files.at(i));
-    auto projected = event;
-    projected.insert("event_type", "activity.group.summary");
-    projected.insert("payload", QJsonObject{{"group_id", QString::number(group)},
-                                            {"item_id", "activity-group:" + QString::number(group)},
-                                            {"count", count},
-                                            {"running_count", running},
-                                            {"failed_count", failed},
-                                            {"revision", watermark},
-                                            {"last_change_cursor", watermark},
-                                            {"membership_cursor", membership},
-                                            {"families", families},
-                                            {"files", listed},
-                                            {"files_total", int(files.size())}});
-    if (const auto latest = activityGroupLatest(event, group); !latest.isEmpty()) {
-        auto payload = projected.value("payload").toObject();
+    QJsonObject payload{{"group_id", QString::number(group)},
+                        {"item_id", "activity-group:" + QString::number(group)},
+                        {"count", count},
+                        {"running_count", running},
+                        {"failed_count", failed},
+                        {"revision", watermark},
+                        {"last_change_cursor", watermark},
+                        {"membership_cursor", membership},
+                        {"families", families},
+                        {"files", listed},
+                        {"files_total", int(files.size())}};
+    if (const auto latest = activityGroupLatest(event, group); !latest.isEmpty())
         payload.insert("latest", latest);
-        projected.insert("payload", payload);
-    }
-    return projected;
+    return payload;
 }
 
 QJsonObject LocalJournal::activityGroupPage(const QString& session, qint64 generation,

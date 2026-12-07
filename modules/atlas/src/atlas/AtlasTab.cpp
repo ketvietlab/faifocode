@@ -1,14 +1,14 @@
 #include "atlas/AtlasTab.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetTextField.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoTextField.h"
+#include "FaifoTokens.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/SymbolIcon.h"
 
 #include "ui/TypeScale.h"
 
-#include "KetIcons.h"
+#include "FaifoIcons.h"
 #include <QApplication>
 #include <QDir>
 #include <QEvent>
@@ -42,7 +42,7 @@ namespace ketplus {
 namespace {
 const QString ketAtlasPackage = QStringLiteral("ketatlas@0.6.1");
 
-// Két Symbol names for the Atlas library.
+// Symbol names for the Atlas library.
 constexpr auto networkIcon = "network";
 constexpr auto folderIcon = "folder";
 
@@ -67,9 +67,9 @@ class SymbolLabel final : public QLabel {
 
 QString atlasStyle(const QPalette& palette, const int zoomPercent) {
     const bool dark = palette.color(QPalette::Window).lightness() < 128;
-    const auto theme = dark ? ket::Theme::Dark : ket::Theme::Light;
+    const auto theme = dark ? faifo::Theme::Dark : faifo::Theme::Light;
     const auto color = [theme](QStringView name) {
-        return ket::Tokens::color(name, theme).name(QColor::HexArgb);
+        return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
     };
     const QString page = color(u"page-bg");
     const QString panel = color(u"panel-bg");
@@ -124,10 +124,10 @@ class AtlasCard final : public QStyledItemDelegate {
     void paint(QPainter* p, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override {
         p->save();
-        const auto& appearance = ket::Appearance::instance();
+        const auto& appearance = faifo::Appearance::instance();
         const qreal zoom = appearance.zoom();
         const auto color = [&appearance](QStringView name) {
-            return ket::Tokens::color(name, appearance.theme());
+            return faifo::Tokens::color(name, appearance.theme());
         };
         p->translate(option.rect.topLeft());
         p->scale(zoom, zoom);
@@ -175,15 +175,15 @@ class AtlasCard final : public QStyledItemDelegate {
 } // namespace
 
 AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
-    : QWidget(parent), index_(index), process_(this), search_(new ket::TextField(this)),
+    : QWidget(parent), index_(index), process_(this), search_(new faifo::TextField(this)),
       grid_(new QListWidget(this)), count_(new QLabel(this)), scope_(new QLabel(this)),
       empty_(new QLabel(this)), status_(new QLabel(this)), installCommand_(new QLabel(this)),
       lastValidNotice_(new QLabel(this)),
-      retry_(new ket::Button(tr("Retry"), ket::ButtonVariant::Secondary, this)),
-      locate_(new ket::Button(tr("Locate KetAtlas CLI"), ket::ButtonVariant::Secondary, this)),
-      install_(new ket::Button(tr("Install KetAtlas"), ket::ButtonVariant::Secondary, this)),
+      retry_(new faifo::Button(tr("Retry"), faifo::ButtonVariant::Secondary, this)),
+      locate_(new faifo::Button(tr("Locate KetAtlas CLI"), faifo::ButtonVariant::Secondary, this)),
+      install_(new faifo::Button(tr("Install KetAtlas"), faifo::ButtonVariant::Secondary, this)),
       chooseAnother_(
-          new ket::Button(tr("Choose another Atlas"), ket::ButtonVariant::Secondary, this)),
+          new faifo::Button(tr("Choose another Atlas"), faifo::ButtonVariant::Secondary, this)),
       pages_(new QStackedWidget(this)), picker_(new QWidget(this)), messagePage_(new QWidget(this)),
       thumbnails_(this) {
     setObjectName("atlasTab");
@@ -230,9 +230,9 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     scopeRow->addStretch(1);
     headingCopy->addLayout(scopeRow);
     pageHeader->addLayout(headingCopy, 1);
-    auto* create = new ket::Button(tr("Create Atlas"), ket::ButtonVariant::Primary, picker_);
+    auto* create = new faifo::Button(tr("Create Atlas"), faifo::ButtonVariant::Primary, picker_);
     create->setObjectName(QStringLiteral("atlasCreateButton"));
-    create->setIcon(ket::Icons::icon(ket::Icons::codeForLucide(u"plus")));
+    create->setIcon(faifo::Icons::icon(faifo::Icons::codeForLucide(u"plus")));
     pageHeader->addWidget(create);
     pickerLayout->addLayout(pageHeader);
     chrome_geometry::addSpacing(pickerLayout, 27);
@@ -250,16 +250,16 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     auto* switcherLayout = new QHBoxLayout(switcher);
     chrome_geometry::margins(switcherLayout, 3, 3, 3, 3);
     chrome_geometry::spacing(switcherLayout, 3);
-    auto* gridMode = new ket::IconButton(
-        ket::Icons::icon(ket::Icons::codeForLucide(u"layout-grid")), tr("Grid view"), switcher);
+    auto* gridMode = new faifo::IconButton(
+        faifo::Icons::icon(faifo::Icons::codeForLucide(u"layout-grid")), tr("Grid view"), switcher);
     gridMode->setObjectName(QStringLiteral("atlasGridModeButton"));
     gridMode->setToolTip(tr("Grid view"));
     gridMode->setAccessibleName(tr("Grid view"));
     gridMode->setCheckable(true);
     gridMode->setChecked(true);
     gridMode->setProperty("atlasViewToggle", true);
-    auto* listMode = new ket::IconButton(
-        ket::Icons::icon(ket::Icons::codeForLucide(u"list-filter")), tr("List view"), switcher);
+    auto* listMode = new faifo::IconButton(
+        faifo::Icons::icon(faifo::Icons::codeForLucide(u"list-filter")), tr("List view"), switcher);
     listMode->setObjectName(QStringLiteral("atlasListModeButton"));
     listMode->setToolTip(tr("List view"));
     listMode->setAccessibleName(tr("List view"));
@@ -301,7 +301,7 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     chrome_geometry::maximumWidth(empty_, 390);
     emptyLayout->addWidget(empty_);
     auto* emptyCreate =
-        new ket::Button(tr("Create your first Atlas"), ket::ButtonVariant::Primary, emptyPanel);
+        new faifo::Button(tr("Create your first Atlas"), faifo::ButtonVariant::Primary, emptyPanel);
     emptyCreate->setObjectName(QStringLiteral("atlasEmptyCreateButton"));
     connect(emptyCreate, &QAbstractButton::clicked, this, &AtlasTab::creationRequested);
     emptyLayout->addWidget(emptyCreate, 0, Qt::AlignHCenter);
@@ -594,7 +594,7 @@ void AtlasTab::returnToLibrary() {
 void AtlasTab::resizeEvent(QResizeEvent* event) {
     if (event)
         QWidget::resizeEvent(event);
-    const qreal zoom = ket::Appearance::instance().zoom();
+    const qreal zoom = faifo::Appearance::instance().zoom();
     const auto px = [zoom](int value) { return qRound(value * zoom); };
     const int available = qMax(px(180), grid_->viewport()->width() - px(8));
     const int columns = available >= px(570) ? 3 : available >= px(380) ? 2 : 1;

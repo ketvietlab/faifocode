@@ -1,9 +1,9 @@
 #include "remote/RemoteActivitySection.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetTextField.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoTextField.h"
+#include "FaifoTokens.h"
 
 #include "DaemonClient.h"
 #include "ui/ChromeGeometry.h"
@@ -143,7 +143,7 @@ QLabel* label(const QString& text, const char* role, QWidget* parent = nullptr) 
     return value;
 }
 
-// Draws a Két Symbol in the label's style-sheet colour.
+// Draws a symbol icon in the label's style-sheet colour.
 class GlyphLabel final : public QLabel {
   public:
     GlyphLabel(QByteArray body, QWidget* parent = nullptr)
@@ -267,9 +267,10 @@ class ActivityRow final : public QFrame {
         if (property("remoteFirst").toBool())
             return;
         QPainter painter(this);
-        const qreal inset = ket::Appearance::instance().scaled(18);
-        painter.fillRect(QRectF(inset, 0, width() - 2 * inset, 1),
-                         ket::Tokens::color(u"panel-border", ket::Appearance::instance().theme()));
+        const qreal inset = faifo::Appearance::instance().scaled(18);
+        painter.fillRect(
+            QRectF(inset, 0, width() - 2 * inset, 1),
+            faifo::Tokens::color(u"panel-border", faifo::Appearance::instance().theme()));
     }
     void resizeEvent(QResizeEvent* event) override {
         QFrame::resizeEvent(event);
@@ -377,8 +378,9 @@ RemoteActivitySection::RemoteActivitySection(remote::DaemonClient* daemon, QWidg
                        "trustNote");
     note->setWordWrap(true);
     footer->addWidget(note, 1);
-    auto* showAll = new ket::Button(QStringLiteral("Show all"), ket::ButtonVariant::Ghost, this);
-    showAll->setControlSize(ket::ControlSize::Small);
+    auto* showAll =
+        new faifo::Button(QStringLiteral("Show all"), faifo::ButtonVariant::Ghost, this);
+    showAll->setControlSize(faifo::ControlSize::Small);
     showAll_ = showAll;
     showAll_->setObjectName(QStringLiteral("remoteActivityShowAll"));
     showAll_->setProperty("remoteTertiary", true);
@@ -507,7 +509,8 @@ void RemoteActivitySection::runDialog(const QString& title, const QString& devic
     auto* headerLayout = new QHBoxLayout(header);
     chrome_geometry::margins(headerLayout, 22, 14, 14, 14);
     headerLayout->addWidget(label(title, "modalTitle"), 1);
-    auto* close = new ket::IconButton(ket::Icons::icon(u"close"), QStringLiteral("Close"), header);
+    auto* close =
+        new faifo::IconButton(faifo::Icons::icon(u"close"), QStringLiteral("Close"), header);
     close->setProperty("remoteTertiary", true);
     close->setAccessibleName(QStringLiteral("Close"));
     close->setIcon(QIcon(
@@ -554,8 +557,8 @@ void RemoteActivitySection::runDialog(const QString& title, const QString& devic
     actions->addStretch();
     bool revoking = false;
     if (revoke) {
-        auto* revokeButton =
-            new ket::Button(QStringLiteral("Revoke access"), ket::ButtonVariant::Danger, footer);
+        auto* revokeButton = new faifo::Button(QStringLiteral("Revoke access"),
+                                               faifo::ButtonVariant::Danger, footer);
         revokeButton->setObjectName(QStringLiteral("remoteActivityRevoke"));
         revokeButton->setProperty("remoteDanger", true);
         connect(revokeButton, &QAbstractButton::clicked, &dialog, [&dialog, &revoking] {
@@ -564,7 +567,7 @@ void RemoteActivitySection::runDialog(const QString& title, const QString& devic
         });
         actions->addWidget(revokeButton);
     }
-    auto* done = new ket::Button(QStringLiteral("Close"), ket::ButtonVariant::Primary, footer);
+    auto* done = new faifo::Button(QStringLiteral("Close"), faifo::ButtonVariant::Primary, footer);
     done->setObjectName(QStringLiteral("remoteActivityClose"));
     done->setProperty("remotePrimary", true);
     connect(done, &QAbstractButton::clicked, &dialog, &QDialog::accept);

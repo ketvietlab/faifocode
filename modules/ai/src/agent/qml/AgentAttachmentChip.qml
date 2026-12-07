@@ -1,15 +1,15 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket as Kit
+import Faifo as Kit
 
 Rectangle {
     id: attachmentChip
     required property var workspace
     required property var imagePreview
     readonly property var root: workspace
-    readonly property var recipe: Kit.KetTheme.attachmentChipRecipe(Kit.KetTheme.dark, Kit.KetTheme.zoom, attachmentChipHover.hovered)
+    readonly property var recipe: Kit.FaifoTheme.attachmentChipRecipe(Kit.FaifoTheme.dark, Kit.FaifoTheme.zoom, attachmentChipHover.hovered)
     objectName: "composerAttachmentChip"
     required property var modelData
     required property int index
@@ -18,7 +18,7 @@ Rectangle {
     radius: recipe.radius
     color: recipe.background
     border.width: modelData.image && attachmentChipHover.hovered ? 1 : 0
-    border.color: KetTheme.t.colorFocus
+    border.color: FaifoTheme.t.colorFocus
     Accessible.role: modelData.image ? Accessible.Button : Accessible.StaticText
     Accessible.name: modelData.image ? "Preview " + (modelData.name || "image") : (modelData.name || "Attachment")
     Accessible.onPressAction: attachmentChip.previewAttachment()
@@ -58,15 +58,15 @@ Rectangle {
             id: removeAttachmentButton
             objectName: "removeAttachmentButton"
             z: 2
-            contentItem: Kit.KetIcon {
-                name: Kit.KetTheme.iconForLucide("x")
+            contentItem: Kit.FaifoIcon {
+                name: Kit.FaifoTheme.iconForLucide("x")
                 box: attachmentChip.recipe.iconSize
                 color: attachmentChip.recipe.text
             }
-            Layout.preferredWidth: KetTheme.px(24, KetTheme.zoom)
-            Layout.preferredHeight: KetTheme.px(24, KetTheme.zoom)
+            Layout.preferredWidth: FaifoTheme.px(24, FaifoTheme.zoom)
+            Layout.preferredHeight: FaifoTheme.px(24, FaifoTheme.zoom)
             onClicked: agentHost.removeAttachment(index)
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "ketToolTip"
                 visible: removeAttachmentButton.hovered
                 text: "Remove attachment"
@@ -83,7 +83,7 @@ Rectangle {
         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: attachmentChip.previewAttachment()
     }
-    KetToolTip {
+    FaifoToolTip {
         objectName: "ketToolTip"
         visible: modelData.image && attachmentChipHover.hovered && !removeAttachmentButton.hovered
         text: "Click to preview"

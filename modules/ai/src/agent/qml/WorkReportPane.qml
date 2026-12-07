@@ -1,4 +1,4 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
@@ -17,9 +17,9 @@ Rectangle {
         ledgerCard.openItem = ""
     }
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
-    color: KetTheme.t.panelBg
+    color: FaifoTheme.t.panelBg
 
     Basic.ScrollView {
         id: scroll
@@ -51,8 +51,8 @@ Rectangle {
                 text: reportHost.loading ? qsTr("Loading the work report…")
                     : reportHost.message.length > 0 ? reportHost.message
                     : qsTr("No work report yet. A report appears after the agent's turn ends.")
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: pane.px(13)
             }
         }

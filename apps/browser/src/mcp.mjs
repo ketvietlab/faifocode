@@ -75,7 +75,7 @@ const TOOLS = [
   ["browser_inspect", "browser.inspect", "Read named fields (attributes, scroll, value, bounds, text, computedStyle:<property>) of elements matched by a CSS selector, including <html>, or of one node of the latest snapshot. Read-only; it does not invalidate the snapshot."],
   ["browser_capture", "browser.capture", "Capture the current viewport as PNG evidence. Return an image block and the original local PNG path; copy the file before closing the session to retain or reuse it.", (result) => ({ captureId: result.captureId })],
   ["visual_compare", "visual.compare", "Compare two observations using semantic, accessibility, geometry, style and PNG evidence. Each capture must come from the same page state as its snapshot.", (result) => result.raster?.diffId && { diffId: result.raster.diffId }],
-  ["visual_compare_native", "visual.compare.native", "Compare a browser capture with a user-owned native-app PNG in the private KetPlus capture directory. Raster only; viewport, scale and theme must match.", (result) => result.raster?.diffId && { diffId: result.raster.diffId }],
+  ["visual_compare_native", "visual.compare.native", "Compare a browser capture with a user-owned native-app PNG in the private FaifoCode capture directory. Raster only; viewport, scale and theme must match.", (result) => result.raster?.diffId && { diffId: result.raster.diffId }],
   ["browser_close_session", "browser.session.close", "Close a browser context and delete its evidence."],
 ];
 
