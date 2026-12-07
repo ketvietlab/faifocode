@@ -300,11 +300,14 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     }
     team.revision = before.revision + 1;
     team.changedAt = nowIso();
+    // A commit that changes what a Ready task was accepted for withdraws that acceptance.
+    QList<Update> committedUpdates = updates;
+    refreshAcceptances(team, committedUpdates);
     rebalanceReviewQueues(team);
     stampChanges(team, before);
     bool actionable = false;
     QList<TeamUpdateRecord> records;
-    for (const Update& update : updates) {
+    for (const Update& update : committedUpdates) {
         const bool wakesLeader = !atomicUpdates && update.actionable &&
                                  (team.quiescedReason.isEmpty() || !routine(update));
         actionable = actionable || wakesLeader;
