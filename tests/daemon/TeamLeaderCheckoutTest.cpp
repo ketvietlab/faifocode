@@ -588,6 +588,72 @@ class TeamLeaderCheckoutTest final : public QObject {
 #endif
     }
 
+    // A teammate's message that waited for the leader's checkout is delivered as soon as the
+    // checkout is ready. The broker's retries back off to a minute while the checkout counts
+    // as ready for ten seconds, so a slow fetch made every retry miss it and the leader woke
+    // only with the user's next message.
+    void aMessageWaitingForTheLeadersCheckoutGoesWhenItIsReady() {
+#ifdef Q_OS_WIN
+        QSKIP("The fixture wraps Git with a POSIX shell script.");
+#else
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        seedRepository(repo);
+        const QString gitPath = QStandardPaths::findExecutable("git");
+        QVERIFY(!gitPath.isEmpty());
+        QFile wrapper(fixture.directory.filePath("git"));
+        QVERIFY(wrapper.open(QIODevice::WriteOnly));
+        wrapper.write(
+            "#!/bin/sh\n"
+            "for argument in \"$@\"; do\n"
+            "  if [ \"$argument\" = fetch ]; then\n"
+            "    : > \"$KETPLUS_TEST_FETCH_GATE.started\"\n"
+            "    while [ ! -e \"$KETPLUS_TEST_FETCH_GATE.release\" ]; do sleep 0.1; done\n"
+            "    break\n"
+            "  fi\n"
+            "done\n"
+            "exec \"$KETPLUS_TEST_REAL_GIT\" \"$@\"\n");
+        wrapper.close();
+        QVERIFY(wrapper.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const QString gate = fixture.directory.filePath("fetch");
+        const QByteArray oldPath = qgetenv("PATH");
+        qputenv("PATH", fixture.directory.path().toUtf8() + ':' + oldPath);
+        qputenv("KETPLUS_TEST_FETCH_GATE", gate.toUtf8());
+        qputenv("KETPLUS_TEST_REAL_GIT", gitPath.toUtf8());
+        QFile release(gate + ".release");
+        const auto restore = qScopeGuard([&] {
+            if (!release.exists())
+                release.open(QIODevice::WriteOnly);
+            qputenv("PATH", oldPath);
+            qunsetenv("KETPLUS_TEST_FETCH_GATE");
+            qunsetenv("KETPLUS_TEST_REAL_GIT");
+        });
+        const auto created = create(fixture, repo);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        QTRY_VERIFY(QFileInfo::exists(gate + ".started"));
+        const QString leader = leaderOf(created);
+        const auto developer =
+            created.value("team").toObject().value("members").toArray().at(1).toObject();
+        const auto sent = fixture.agents(developer.value("session_id").toString(), "agents.send",
+                                         {{"to", "leader"}, {"text", "The cart is ready."}});
+        QVERIFY2(sent.value("ok").toBool(), qPrintable(text(sent)));
+        // Past the broker's first two retries (2 s, then 4 s later): its next is 8 s away.
+        QTest::qWait(7000);
+        QCOMPARE(fixture.journal->agentMessagesTo(leader, 1, {"queued"}).size(), 1);
+        QCOMPARE(fixture.count(leader, "user.message"), 0);
+
+        QVERIFY(release.open(QIODevice::WriteOnly));
+        release.close();
+        QElapsedTimer elapsed;
+        elapsed.start();
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "user.message"), 1, 4000);
+        QVERIFY2(elapsed.elapsed() < 4000, "The message waited for the broker's next retry.");
+        QCOMPARE(fixture.journal->agentMessagesTo(leader, 1, {"delivered"}).size(), 1);
+        QCOMPARE(branch(executionOf(fixture, leader).worktreePath), leaderBranchOf(created));
+#endif
+    }
+
     void theLeaderFollowsBranchAndRepositoryChanges() {
         Fixture fixture;
         QVERIFY(fixture.open());
