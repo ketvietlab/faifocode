@@ -60,6 +60,13 @@ class TeamProviderForm final : public QWidget {
     [[nodiscard]] bool showsResults() const { return showsResults_; }
     [[nodiscard]] QString error() const { return error_; }
 
+    // Wrapped lines are as tall as their width makes them: the height comes from heightForWidth,
+    // not from each line's narrowest wrap, so the scroll area never leaves the content taller
+    // than the viewport it fits in.
+    [[nodiscard]] QSize minimumSizeHint() const override {
+        return {QWidget::minimumSizeHint().width(), 0};
+    }
+
     static faifo::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team,
                                   const QVariantList& models);
 
