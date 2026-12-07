@@ -19,6 +19,7 @@
 #include <QApplication>
 #include <QJsonArray>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QtTest>
