@@ -36,11 +36,12 @@ Loader {
         property var taskIds: []
         property bool extraContent: false
         property bool expandBody: true
+        property bool warns: false
         width: parent ? parent.width : 0
         implicitHeight: cardColumn.implicitHeight + host.px(20)
         radius: host.px(6)
         color: FaifoTheme.t.panelBgSubtle
-        border.color: FaifoTheme.t.panelBorder
+        border.color: warns ? FaifoTheme.t.warningBorder : FaifoTheme.t.panelBorder
         Column {
             id: cardColumn
             x: host.px(14)
@@ -188,6 +189,12 @@ Loader {
                 id: teamCard
                 incoming: true
                 label: "From " + host.block.team
+                // The stall watchdog's cards say what they are while collapsed; a stopped team warns.
+                readonly property bool watchdog: host.block.kind === "nudge" || host.block.kind === "stall"
+                details: watchdog ? (host.block.kind === "stall" ? "Team stopped: " : "Nudge: ")
+                                    + [host.block.task, host.block.title].filter(part => !!part).join(" ") : ""
+                warns: host.block.kind === "stall"
+                iconColor: warns ? FaifoTheme.t.warning : FaifoTheme.t.accentText
                 message: host.block.text || host.block.title || host.block.kind
                 taskIds: [host.block.task].concat((host.block.groups || []).map(group => group.task)).filter((id, index, all) => id && all.indexOf(id) === index)
                 extraContent: true
