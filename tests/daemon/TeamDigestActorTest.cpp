@@ -187,14 +187,18 @@ class TeamDigestActorTest final : public QObject {
         QVERIFY(!body.contains("older updates"));
     }
 
+    // The leader no longer closes a task itself (ADR 0134). The user's closing of the last task
+    // reaches the leader; once it is digested the team quiesces, and the next real update opens it.
     void completingTheTeamKeepsUpdatesForTheNextDigest() {
         const QString id = newTask("Cart", "dev1");
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
-        const int turns = team().automaticTurns;
         QVERIFY(teams_->moveTask(team_, id, state::done, "user", "Finished.", {}, true).ok());
         leaderTurnEnds();
+        const QString closing = digestTo("lead");
+        QVERIFY2(closing.contains("[needs you]"), qPrintable(closing));
+        host_.messages.clear();
+        leaderTurnEnds();
         QVERIFY(host_.of("digest").isEmpty());
-        QCOMPARE(team().automaticTurns, turns);
         QCOMPARE(teams_->teamJson(team()).value("quiesced_reason").toString(), "tasks_done");
 
         const QString other = newTask("Billing", "dev2");
@@ -204,9 +208,8 @@ class TeamDigestActorTest final : public QObject {
         QVERIFY(teams_->moveTask(team_, other, state::blocked, "dev2", "Which region?").ok());
         leaderTurnEnds();
         const QString body = digestTo("lead");
-        QVERIFY(body.contains("Every task is done"));
-        QVERIFY(body.contains("[needs you]"));
-        QVERIFY(body.contains("Which region?"));
+        QVERIFY2(body.contains("[needs you]"), qPrintable(body));
+        QVERIFY2(body.contains("Which region?"), qPrintable(body));
     }
 
     void developerMergeConflictReopensAQuiescedTeamOnce() {
@@ -260,10 +263,13 @@ class TeamDigestActorTest final : public QObject {
         QCOMPARE(team().automaticTurns, turnsBeforeConflict + 1);
     }
 
+    // A user's closing is no routine completion: the team quiesces once the leader has read it.
     void manualClosureStaysActionableInTheJournalWhenTheTeamQuiesces() {
         const QString id = newTask("Cart", "dev1");
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
         QVERIFY(teams_->moveTask(team_, id, state::done, "user", "Closed by hand.", {}, true).ok());
+        QVERIFY(team().quiescedReason.isEmpty());
+        settle();
         QCOMPARE(team().quiescedReason, "tasks_done");
         const auto updates = journal_->teamUpdates(team_, true, 100);
         const auto closure = std::find_if(updates.cbegin(), updates.cend(), [&](const auto& entry) {
@@ -440,6 +446,8 @@ class TeamDigestActorTest final : public QObject {
         QVERIFY(teams_->moveTask(team_, first, state::inReview, "dev1").ok());
         finishReview(*teams_, "rev", "Verdict: no findings", true);
         QCOMPARE(team().task(first)->state, state::ready);
+        if (what == "merge")
+            QCOMPARE(team().task(team().tasks.last().id)->state, state::ready);
         settle();
         host_.merged.insert(first);
         QVERIFY(
@@ -447,6 +455,8 @@ class TeamDigestActorTest final : public QObject {
                 ->closeTask(team_, first, team().task(first)->headCommit, "Merged by hand.", "lead")
                 .ok());
         QTRY_COMPARE(team().task(first)->state, state::done);
+        if (what == "merge")
+            QCOMPARE(team().task(team().tasks.last().id)->state, state::ready);
         leaderTurnEnds();
         const QString body = digestTo("lead");
         QVERIFY2(!body.isEmpty(), "The daemon's consequence of a leader command starts a digest.");
