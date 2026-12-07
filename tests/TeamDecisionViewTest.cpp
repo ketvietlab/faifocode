@@ -115,6 +115,59 @@ class TeamDecisionViewTest final : public QObject {
         QVERIFY(label(view, "teamDecisionChecks").contains("not included"));
         QVERIFY(view.findChildren<QAbstractButton*>().isEmpty());
     }
+    // The page's trail lists open tasks with something to decide or read, not every task a
+    // reviewer once saw: a done task and a review round alone are no reason.
+    void theTrailListsOpenTasksWithSomethingToRead() {
+        auto routed = task();
+        QVERIFY(TeamDecisionView::onTrail(routed));
+        auto done = routed;
+        done.insert("state", "done");
+        QVERIFY(!TeamDecisionView::onTrail(done));
+        const QJsonObject reviewedOnce{
+            {"id", "T-2"}, {"title", "Reviewed once"}, {"state", "in_progress"}, {"round", 1}};
+        QVERIFY(TeamDecisionView::hasDetails(reviewedOnce));
+        QVERIFY(!TeamDecisionView::onTrail(reviewedOnce));
+        auto withFindings = reviewedOnce;
+        withFindings.insert("review_findings", QJsonObject{{"version", 1},
+                                                           {"summary_only", true},
+                                                           {"legacy", false},
+                                                           {"finding_total", 2}});
+        QVERIFY(TeamDecisionView::onTrail(withFindings));
+        auto blocked = reviewedOnce;
+        blocked.insert("review_block", "round_limit");
+        QVERIFY(TeamDecisionView::onTrail(blocked));
+
+        // A team whose reviewed tasks are all done or have nothing to read shows no trail.
+        auto quiet = team();
+        quiet.insert("tasks", QJsonArray{done, reviewedOnce});
+        TeamDirectory teams;
+        teams.setTransport(
+            [&](const QString& type, const QJsonObject&, TeamDirectory::Reply reply) {
+                if (type == "team.list")
+                    reply({{"ok", true}, {"teams", QJsonArray{quiet}}}, {});
+                else if (type == "team.get")
+                    reply({{"ok", true}, {"team", quiet}, {"updates", QJsonArray{}}}, {});
+                else
+                    reply({{"ok", true}}, {});
+            });
+        teams.setAvailable(true);
+        TeamPage page(&teams, "7", {});
+        page.resize(850, 650);
+        page.show();
+        QTRY_COMPARE(label(page, "teamPageName"), QStringLiteral("Synthetic team"));
+        QCoreApplication::processEvents();
+        QVERIFY(!page.findChild<faifo::Button*>("teamDecisionTaskOpen"));
+        QVERIFY(!page.findChild<QWidget*>("teamDecisionTrailPanel"));
+
+        // The open task with findings is listed with its title and what there is to read.
+        quiet.insert("tasks", QJsonArray{done, reviewedOnce, withFindings});
+        quiet.insert("revision", 2);
+        teams.applyEvent("team.changed", {{"team", quiet}});
+        QTRY_COMPARE(page.findChildren<faifo::Button*>("teamDecisionTaskOpen").size(), 1);
+        QCOMPARE(label(page, "teamDecisionTaskTitle"), QStringLiteral("T-2 · Reviewed once"));
+        QCOMPARE(label(page, "teamDecisionTaskSummary"),
+                 QStringLiteral("2 reviewer findings to read"));
+    }
     void missingUnknownAndChangedRecordsDoNotImplyPass() {
         QVERIFY(!TeamDecisionView::hasDetails({}));
         auto t = task();

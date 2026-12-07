@@ -30,6 +30,16 @@ bool TeamDecisionView::hasDetails(const QJsonObject& task) {
            !task.value("review_block").toString().isEmpty() || task.value("round").toInt() > 0;
 }
 
+bool TeamDecisionView::onTrail(const QJsonObject& task) {
+    if (task.value("state").toString() == "done")
+        return false;
+    if (task.contains("routing_decision") || !task.value("review_block").toString().isEmpty())
+        return true;
+    const auto record = task.value("review_findings").toObject();
+    return !record.value("findings").toArray().isEmpty() ||
+           record.value("finding_total").toInt() > 0;
+}
+
 QString TeamDecisionView::actorName(const QJsonObject& team, const QJsonValue& actor) {
     if (actor.isObject()) {
         // Paired history uses the host's public actor shape rather than a session identifier.
