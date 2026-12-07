@@ -206,9 +206,9 @@ class MachineEndToEndTest final : public QObject {
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
         ActivityBar bar;
         bar.applyPalette(theme.palette(), 100);
-        bar.resize(240, 760);
+        bar.resize(ActivityBar::kWidth, 760);
         bar.show();
-        QCOMPARE(bar.width(), 240);
+        QCOMPARE(bar.width(), ActivityBar::kWidth);
         auto* picker = machinePicker(&bar);
         QVERIFY(picker);
         for (auto state : {LinuxMachine::State::Connected, LinuxMachine::State::Connecting,

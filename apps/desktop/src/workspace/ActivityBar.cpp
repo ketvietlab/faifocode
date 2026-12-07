@@ -481,7 +481,10 @@ void ActivityBar::refreshWidth() {
     const qreal zoom = faifo::Appearance::instance().zoom();
     const int band = qRound(titleBand_->toggleRight() + faifo::Appearance::scale(8 + 10, zoom)) +
                      destinationSwitch_->sizeHint().width();
-    setFixedWidth(qMax(preferred, band));
+    // Nor so narrow that the FaifoCode lockup is squeezed: the brand row's minimum counts.
+    brandLockup_->setMinimumWidth(brandLockup_->sizeHint().width());
+    const int content = layout() ? layout()->minimumSize().width() : 0;
+    setFixedWidth(qMax(qMax(preferred, band), content));
     syncShownWidth();
 }
 

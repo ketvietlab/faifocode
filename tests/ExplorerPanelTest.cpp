@@ -328,15 +328,19 @@ void ExplorerPanelTest::switchesActivityModes() {
     window.resize(1200, 700);
     auto* hosted = new ketplus::ActivityBar(&window);
     hosted->setSidebarWidth(ketplus::ActivityBar::kWidth);
+    // 15% less, but never narrower than the sidebar's own content (the FaifoCode lockup).
+    const int narrowWidth =
+        qMax(qRound(ketplus::ActivityBar::kWidth * ketplus::ActivityBar::kNarrowFactor),
+             hosted->layout()->minimumSize().width());
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QTRY_COMPARE(hosted->width(), 204);
+    QTRY_COMPARE(hosted->width(), narrowWidth);
     QCOMPARE(hosted->widthFactor(), ketplus::ActivityBar::kNarrowFactor);
     window.resize(ketplus::ActivityBar::kWideWindow, 700);
     QTRY_COMPARE(hosted->width(), ketplus::ActivityBar::kWidth);
     QCOMPARE(hosted->sidebarWidth(), ketplus::ActivityBar::kWidth);
     window.resize(1200, 700);
-    QTRY_COMPARE(hosted->width(), 204);
+    QTRY_COMPARE(hosted->width(), narrowWidth);
     // Never so narrow that the switch runs under the toggle.
     hosted->setSidebarWidth(ketplus::ActivityBar::kMinWidth);
     auto* toggle = hosted->titleBand()->sidebarToggle();
