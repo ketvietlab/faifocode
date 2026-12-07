@@ -6,10 +6,10 @@
 #include <QWidget>
 #include <functional>
 
-namespace ket {
+namespace faifo {
 class Dialog;
 class Select;
-} // namespace ket
+} // namespace faifo
 class QLabel;
 
 namespace ketplus {
@@ -44,7 +44,7 @@ struct Defaults final {
 [[nodiscard]] Defaults defaults(const QVariantList& models);
 // A new reviewer starts on Claude, which keeps a review read-only (ADR 0067).
 inline constexpr char reviewerProvider[] = "claude";
-// ketplus#295: Codex reviews only with Full access; KetPlus checks the branch after each review.
+// ketplus#295: Codex reviews only with Full access; FaifoCode checks the branch after each review.
 inline constexpr char fullAccessReviewerProvider[] = "codex";
 } // namespace team_agents
 
@@ -64,24 +64,24 @@ class TeamAgentChooser final : public QWidget {
                      AgentChoice choice = AgentChoice::member, QWidget* parent = nullptr);
 
     [[nodiscard]] TeamAgent agent() const;
-    [[nodiscard]] ket::Select* providers() const { return providers_; }
-    [[nodiscard]] ket::Select* modelSelect() const { return models_; }
+    [[nodiscard]] faifo::Select* providers() const { return providers_; }
+    [[nodiscard]] faifo::Select* modelSelect() const { return models_; }
     // Whether any provider offered can be chosen.
     [[nodiscard]] bool hasChoice() const;
 
     // Opens the chooser in a dialog over `anchor`; `chosen` runs on Use.
-    static ket::Dialog* present(QWidget* anchor, const QString& role, const QVariantList& models,
-                                const TeamAgent& current, AgentChoice choice,
-                                std::function<void(const TeamAgent&)> chosen);
+    static faifo::Dialog* present(QWidget* anchor, const QString& role, const QVariantList& models,
+                                  const TeamAgent& current, AgentChoice choice,
+                                  std::function<void(const TeamAgent&)> chosen);
 
   private:
     void fillModels(const QString& model);
     void fillEfforts(const QString& effort);
 
     QVariantList entries_;
-    ket::Select* providers_;
-    ket::Select* models_;
-    ket::Select* efforts_;
+    faifo::Select* providers_;
+    faifo::Select* models_;
+    faifo::Select* efforts_;
 };
 
 } // namespace ketplus

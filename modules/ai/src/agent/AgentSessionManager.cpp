@@ -240,12 +240,11 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
             emit restoreStateChanged(false);
         }
     });
-    // A reviewer or work report read sent before the daemon listed its sessions is answered
+    // A work report read sent before the daemon listed its sessions is answered
     // "unknown session".
     connect(server_, &CodexAppServer::restoreStateChanged, this, [this](const bool restoring) {
         if (restoring)
             return;
-        retryReviewerReads();
         for (const QString& path : std::exchange(workReportReadsToRetry_, {}))
             readWorkReport(path);
     });
@@ -359,7 +358,7 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
         if (session->archived) {
             continue;
         }
-        const QVariantMap conversation{
+        QVariantMap conversation{
             {QStringLiteral("id"), session->id},
             {QStringLiteral("executionPath"),
              session->executionPath.isEmpty() ? session->path : session->executionPath},
@@ -389,6 +388,7 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
             {QStringLiteral("listed"), session->listed || session->ownsWorktree},
             {QStringLiteral("forkable"), isForkable(session)},
             {QStringLiteral("active"), session == active}};
+        conversation.insert(session->backgroundJobSummary);
         result.append(conversation);
     }
     return result;
@@ -804,7 +804,7 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
                 "an explicit Markdown link to each resulting `<slug>.ketatlas/atlas.json`. Do not "
                 "ask "
                 "the user to choose filenames or implementation details when a safe, reasonable "
-                "choice can be inferred. When KetPlus lists the ket-atlas default skill, follow "
+                "choice can be inferred. When FaifoCode lists the ket-atlas default skill, follow "
                 "it.%1\nUser request:\n%2")
                 .arg(preferredContext, value);
     }
@@ -1699,6 +1699,8 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
         session->backgroundTaskMetadataReads.clear();
         session->backgroundTasks.clear();
         session->backgroundTaskProjection.clear();
+        session->daemonJobSummaryKnown = false;
+        session->daemonJobSummary.clear();
     }
     session->daemonGeneration = generation;
     if (!discovered)

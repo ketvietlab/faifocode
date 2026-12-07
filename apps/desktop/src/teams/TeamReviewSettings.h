@@ -9,12 +9,12 @@
 #include <QString>
 #include <QWidget>
 
-namespace ket {
+namespace faifo {
 class Dialog;
 class FieldRow;
 class Radio;
 class Select;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -52,16 +52,16 @@ class TeamReviewFields final : public QWidget {
     void updateHelp();
 
     QString note_;
-    ket::Select* rounds_;
-    ket::Radio* board_;
-    ket::Radio* pullRequest_;
-    ket::FieldRow* roundsRow_;
-    ket::FieldRow* placeRow_;
+    faifo::Select* rounds_;
+    faifo::Radio* board_;
+    faifo::Radio* pullRequest_;
+    faifo::FieldRow* roundsRow_;
+    faifo::FieldRow* placeRow_;
 };
 
 // The team's Review settings: sends team.update with the rounds and the place, and shows the
 // daemon's refusal in its words; closes once the daemon took the change.
-[[nodiscard]] ket::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams,
-                                              const QJsonObject& team);
+[[nodiscard]] faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams,
+                                                const QJsonObject& team);
 
 } // namespace ketplus

@@ -166,7 +166,8 @@ QList<AgentConversation> SessionHost::agentConversations() const {
 }
 
 QString SessionHost::startAgentTurn(const QString& sessionId, const qint64 generation,
-                                    const QString& providerText, const QJsonObject& origin) {
+                                    const QString& providerText, const QJsonObject& origin,
+                                    QString* errorCode) {
     const auto it = sessions_.constFind(sessionId);
     if (it == sessions_.cend() || it->stored.generation != generation)
         return QStringLiteral("The conversation no longer exists.");
@@ -177,6 +178,8 @@ QString SessionHost::startAgentTurn(const QString& sessionId, const qint64 gener
                        {QStringLiteral("display_text"), displayText(origin)},
                        {QStringLiteral("expected_context_revision"), it->stored.contextRevision}}),
                   true, origin);
+    if (errorCode)
+        *errorCode = result.value(QStringLiteral("error_code")).toString();
     return result.value(QStringLiteral("ok")).toBool()
                ? QString{}
                : result.value(QStringLiteral("error_message")).toString();
@@ -190,7 +193,7 @@ QString SessionHost::startReviewerConversation(const Session& working, const QSt
         journal_->conversationNumber(working.stored.id, working.stored.generation);
     const QString prompt =
         QStringLiteral(
-            "KetPlus made this conversation the reviewer of #%1 \"%2\" in %3. After each "
+            "FaifoCode made this conversation the reviewer of #%1 \"%2\" in %3. After each "
             "turn it finishes, you will receive that turn's changes to review. Reviews "
             "are read-only: you cannot edit files, run commands that change anything, "
             "push, merge or approve. Reply \"Ready.\" now.")
@@ -262,14 +265,12 @@ std::optional<agent_tools::Launch> SessionHost::agentLaunch(const QString& sessi
 QString SessionHost::agentInstructions(const Session& session) const {
     if (agentSocket_.isEmpty() || agentExecutable_.isEmpty())
         return {};
-    const QString number =
-        journal_->conversationNumber(session.stored.id, session.stored.generation);
-    if (number.isEmpty())
-        return {};
-    // ADR 0114: a member also gets its role's instructions, current at every turn.
-    const QString team = teamInstructionsFor(session.stored.id);
-    return team.isEmpty() ? agent_messaging::toolInstructions(number)
-                          : agent_messaging::toolInstructions(number) + QLatin1Char('\n') + team;
+    const auto* team = teams_ ? teams_->teamOf(session.stored.id) : nullptr;
+    QString instructions = agent_messaging::toolInstructions();
+    if (team)
+        instructions += QLatin1Char('\n') +
+                        agent_messaging::teamInstructions(team->member(session.stored.id)->role);
+    return instructions;
 }
 
 void SessionHost::addAgentContext(Session& session, const QString& userText, QJsonArray& input,

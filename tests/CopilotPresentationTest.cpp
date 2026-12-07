@@ -1,5 +1,5 @@
-#include "KetAppearance.h"
-#include "KetSelect.h"
+#include "FaifoAppearance.h"
+#include "FaifoSelect.h"
 #include "ModelProviderSelectProbe.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -69,7 +69,7 @@ class CopilotPresentationTest final : public QObject {
                  install);
         QVERIFY(missing.value("reason").toString().contains("machine running the daemon"));
         const auto signedOut = provider_setup::copilotGuide(runtime("signed_out"), {}, platform);
-        QVERIFY(!signedOut.value("blocking").toBool()); // Credentials can change outside KetPlus.
+        QVERIFY(!signedOut.value("blocking").toBool()); // Credentials can change outside FaifoCode.
         QCOMPARE(signedOut.value("steps").toList().first().toMap().value("command").toString(),
                  QStringLiteral("copilot login"));
         QVERIFY(provider_setup::guide(runtime("ready")).isEmpty());
@@ -170,9 +170,9 @@ class CopilotPresentationTest final : public QObject {
     void providerPicker() {
         QFETCH(int, width);
         QFETCH(double, zoom);
-        ket::Appearance::instance().setMode(width == 1200 ? ket::Appearance::Mode::Dark
-                                                          : ket::Appearance::Mode::Light);
-        ket::Appearance::instance().setZoom(zoom);
+        faifo::Appearance::instance().setMode(width == 1200 ? faifo::Appearance::Mode::Dark
+                                                            : faifo::Appearance::Mode::Light);
+        faifo::Appearance::instance().setZoom(zoom);
         AgentWorkspaceView view;
         view.applyTheme(currentThemePalette());
         view.setAgentAvailable(true);

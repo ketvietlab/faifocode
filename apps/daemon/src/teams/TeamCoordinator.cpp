@@ -41,6 +41,7 @@ void stampChanges(Team& team, const Team& before) {
                           one.contextReset,
                           one.contextResetTurns,
                           one.contextResetIdleMinutes,
+                          one.contextResetTokens,
                           one.executionPolicy};
     };
     team.settingsRevision =
@@ -70,7 +71,10 @@ void stampChanges(Team& team, const Team& before) {
 } // namespace
 
 TeamCoordinator::TeamCoordinator(LocalJournal* journal, TeamHostPort* host, QObject* parent)
-    : QObject(parent), journal_(journal), host_(host) {}
+    : QObject(parent), journal_(journal), host_(host) {
+    if (host_)
+        host_->coordinatorCreated(this);
+}
 
 TeamCoordinator::~TeamCoordinator() = default;
 
@@ -94,12 +98,17 @@ void TeamCoordinator::load() {
             teamBySession_.insert(member.sessionId, team.id);
         teams_.insert(team.id, std::move(team));
     }
-    // A review whose diff was being read when the daemon stopped is still queued: nothing was
-    // stored for it. It starts now, not at the team's next change.
+    // Resume queued work and rebalance teams saved before idle slots took queued reviews.
     const QList<qint64> ids = teams_.keys();
-    for (const qint64 id : ids)
-        if (const Team* team = this->team(id); team && team->reviewsWaiting())
-            pumpReviews(id);
+    for (const qint64 id : ids) {
+        Team* team = mutableTeam(id);
+        if (!team || !team->reviewsWaiting())
+            continue;
+        const Team before = *team;
+        if (rebalanceReviewQueues(*team) && !commit(*team, before, QStringLiteral("daemon"), {}))
+            continue; // commit() already pumped the saved queues.
+        pumpReviews(id);
+    }
     // ADR 0118: work merged while the daemon was stopped is reconciled now.
     for (const qint64 id : ids)
         checkPullRequests(id);
@@ -169,6 +178,7 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
         members.append(entry);
     }
     json.insert(QStringLiteral("members"), members);
+    json.insert(QStringLiteral("leader_integration_branch"), host_->leaderIntegrationBranch(team));
     json.remove(QStringLiteral("next_task"));
     json.remove(QStringLiteral("next_decision"));
     // ADR 0115: a summary. History, held messages and old decisions grow with time; clients
@@ -243,18 +253,67 @@ std::optional<Candidate> TeamCoordinator::candidate(const QString& sessionId) co
                      .teamId = current ? current->id : 0};
 }
 
+QString TeamCoordinator::quiescenceReason(const Team& team) {
+    if (team.tasks.isEmpty() || team.openDecisions() != 0)
+        return {};
+    bool waiting = false;
+    for (const Task& task : team.tasks) {
+        if (task.state == state::done)
+            continue;
+        if (task.state != state::blocked || task.externalWaitQuestion.isEmpty() ||
+            task.externalWaitQuestion != task.question)
+            return {};
+        waiting = true;
+    }
+    return waiting ? QStringLiteral("waiting_for_external_event") : QStringLiteral("tasks_done");
+}
+
 std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
-                                                 const QString& actor,
-                                                 const QList<Update>& updates) {
+                                                 const QString& actor, const QList<Update>& updates,
+                                                 const bool atomicUpdates) {
     // Preserve the last persisted placement of legacy teams before execution scope changes.
     // A caller cannot relocate an already known sidebar placement through settings updates.
     team.sidebarRepository = before.sidebarRepository.value_or(before.repository);
+    const auto routine = [](const Update& update) {
+        return update.kind == QStringLiteral("idle_developer") ||
+               update.kind == QStringLiteral("goal_reached") ||
+               (update.kind == QStringLiteral("state") &&
+                update.data.value(QStringLiteral("to")).toString() == state::done &&
+                update.data.value(QStringLiteral("completion")).toString() ==
+                    QStringLiteral("merged"));
+    };
+    if (!updates.isEmpty()) {
+        const Member* leader = team.memberWithRole(role::leader);
+        const bool needsLeader =
+            std::any_of(updates.cbegin(), updates.cend(), [&](const Update& update) {
+                const QString& source = update.actor.isEmpty() ? actor : update.actor;
+                return update.actionable && !routine(update) &&
+                       (!leader || source != leader->sessionId);
+            });
+        team.quiescedReason = needsLeader || atomicUpdates ? QString{} : quiescenceReason(team);
+    }
     team.revision = before.revision + 1;
     team.changedAt = nowIso();
+    rebalanceReviewQueues(team);
     stampChanges(team, before);
+    bool actionable = false;
+    QList<TeamUpdateRecord> records;
+    for (const Update& update : updates) {
+        const bool wakesLeader = !atomicUpdates && update.actionable &&
+                                 (team.quiescedReason.isEmpty() || !routine(update));
+        actionable = actionable || wakesLeader;
+        records.append({.teamId = team.id,
+                        .at = team.changedAt,
+                        .actor = update.actor.isEmpty() ? actor : update.actor,
+                        .kind = update.kind,
+                        .taskId = update.taskId,
+                        .text = boundedText(update.text),
+                        .data = boundedData(update.data),
+                        .actionable = wakesLeader});
+    }
     QString error;
-    if (!journal_->saveTeam(team.id, before.revision, toJson(team), team.memberSessions(),
-                            &error)) {
+    if (!journal_->saveTeam(team.id, before.revision, toJson(team), team.memberSessions(), &error,
+                            atomicUpdates ? records : QList<TeamUpdateRecord>{})) {
         team = before;
         return journalError(error);
     }
@@ -263,18 +322,9 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
         teamBySession_.remove(session);
     for (const QString& session : team.memberSessions())
         teamBySession_.insert(session, team.id);
-    bool actionable = false;
-    for (const Update& update : updates) {
-        actionable = actionable || update.actionable;
-        (void)journal_->appendTeamUpdate({.teamId = team.id,
-                                          .at = team.changedAt,
-                                          .actor = update.actor.isEmpty() ? actor : update.actor,
-                                          .kind = update.kind,
-                                          .taskId = update.taskId,
-                                          .text = boundedText(update.text),
-                                          .data = boundedData(update.data),
-                                          .actionable = update.actionable});
-    }
+    if (!atomicUpdates)
+        for (const auto& record : records)
+            (void)journal_->appendTeamUpdate(record);
     emit teamChanged(directoryJson(team));
     if (actionable)
         scheduleDigest(team.id);
@@ -390,6 +440,8 @@ TeamResult TeamCoordinator::create(Team draft, const QString& actor) {
                      .arg(draft.name)
                      .arg(draft.members.size())});
     emit teamChanged(directoryJson(draft));
+    if (const Member* leader = draft.memberWithRole(role::leader))
+        emit leaderIntegrationChanged(leader->sessionId);
     startLeader(draft.id);
     return {.teamId = draft.id};
 }
@@ -554,6 +606,10 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     const bool resumed = before.paused && !team->paused;
     if (auto failed = commit(*team, before, actor, updates))
         return {.error = failed};
+    if (before.repository != team->repository ||
+        before.integrationBranch != team->integrationBranch)
+        if (const Member* leader = team->memberWithRole(role::leader))
+            emit leaderIntegrationChanged(leader->sessionId);
     if (resumed) {
         releaseHeld(teamId);
         if (const Team* current = this->team(teamId)) {

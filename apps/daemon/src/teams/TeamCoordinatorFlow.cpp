@@ -42,7 +42,22 @@ bool needsLeader(const TeamUpdateRecord& update, const QString& leaderSession) {
     return update.actionable && (leaderSession.isEmpty() || update.actor != leaderSession);
 }
 
+// The most a digest costs the leader's context (ADR 0114 §11 as amended): update lines and bytes.
+constexpr qsizetype maximumDigestLines = 40;
+constexpr qsizetype maximumDigestBytes = 8192;
+// Room kept for the heading, the closing line and the summary of what was left out.
+constexpr qsizetype digestFixedBytes = 1024;
+
+struct DigestLine {
+    QString key;
+    QString text;
+    bool needsLeader = false;
+    bool kept = false;
+};
+
 // Every update since the last digest, grouped by task, the ones that need the leader marked.
+// At most maximumDigestLines lines and maximumDigestBytes: the lines that need the leader are
+// kept first, newest first, then the newest of the rest; what is left out is counted in one line.
 QString digestText(const Team& team, const QList<TeamUpdateRecord>& updates,
                    const QString& leaderSession) {
     // T-39: a member's wait replaces its earlier one, so only the latest wait of each member is
@@ -51,14 +66,11 @@ QString digestText(const Team& team, const QList<TeamUpdateRecord>& updates,
     for (const TeamUpdateRecord& update : updates)
         if (update.kind == QStringLiteral("wait"))
             latestWait.insert(update.actor, update.id);
-    QStringList order;
-    QHash<QString, QStringList> lines;
+    QList<DigestLine> all;
     for (const TeamUpdateRecord& update : updates) {
         if (update.kind == QStringLiteral("wait") && latestWait.value(update.actor) != update.id)
             continue;
         const QString key = update.taskId;
-        if (!lines.contains(key))
-            order.append(key);
         QString text = update.text;
         if (update.kind == QStringLiteral("risk_route")) {
             if (const auto decision = risk::fromJson(update.data)) {
@@ -72,19 +84,65 @@ QString digestText(const Team& team, const QList<TeamUpdateRecord>& updates,
                              task ? task->state : QStringLiteral("team"));
             }
         }
-        lines[key].append(QStringLiteral("%1 %2").arg(needsLeader(update, leaderSession)
-                                                          ? QStringLiteral("- [needs you]")
-                                                          : QStringLiteral("-"),
-                                                      text.left(400)));
+        const bool needs = needsLeader(update, leaderSession);
+        all.append(
+            {.key = key,
+             .text = QStringLiteral("%1 %2").arg(
+                 needs ? QStringLiteral("- [needs you]") : QStringLiteral("-"), text.left(400)),
+             .needsLeader = needs});
+    }
+    // Two passes, newest first: the lines that need the leader, then the others.
+    qsizetype count = 0;
+    qsizetype bytes = digestFixedBytes;
+    QSet<QString> headed;
+    for (const bool needing : {true, false}) {
+        for (qsizetype index = all.size() - 1; index >= 0; --index) {
+            DigestLine& entry = all[index];
+            if (entry.needsLeader != needing)
+                continue;
+            // A task heading costs its bytes once, with the first line kept under it.
+            const qsizetype cost =
+                entry.text.toUtf8().size() + 1 + (headed.contains(entry.key) ? 0 : 200);
+            if (count >= maximumDigestLines || bytes + cost > maximumDigestBytes)
+                continue;
+            entry.kept = true;
+            ++count;
+            bytes += cost;
+            headed.insert(entry.key);
+        }
+    }
+    QStringList order;
+    QHash<QString, QStringList> lines;
+    QStringList leftOut;
+    qsizetype omitted = 0;
+    for (const DigestLine& entry : all) {
+        if (!entry.kept) {
+            ++omitted;
+            if (!entry.key.isEmpty() && !leftOut.contains(entry.key))
+                leftOut << entry.key;
+            continue;
+        }
+        if (!lines.contains(entry.key))
+            order.append(entry.key);
+        lines[entry.key].append(entry.text);
     }
     QStringList text{
         QStringLiteral("Team %1: what changed since your last digest.").arg(team.name)};
+    if (omitted > 0)
+        text << QStringLiteral("%1 older updates%2 are not listed; read them with team_tasks.")
+                    .arg(omitted)
+                    .arg(leftOut.isEmpty()
+                             ? QString{}
+                             : QStringLiteral(" on tasks %1")
+                                   .arg(leftOut.mid(0, 12).join(QStringLiteral(", ")) +
+                                        (leftOut.size() > 12 ? QStringLiteral(", …") : QString{})));
     for (const QString& key : order) {
         const Task* task = key.isEmpty() ? nullptr : team.task(key);
         text << QString{}
              << (key.isEmpty() ? QStringLiteral("Team")
-                 : task ? QStringLiteral("%1 \"%2\" (%3)").arg(task->id, task->title, task->state)
-                        : key);
+                 : task        ? QStringLiteral("%1 \"%2\" (%3)")
+                                     .arg(task->id, task->title.left(160), task->state)
+                               : key);
         text << lines.value(key);
     }
     text << QString{}
@@ -124,7 +182,8 @@ void TeamCoordinator::wake(const Team& snapshot, const TeamMessage& sent) {
             qWarning("Unable to hold the team's %s.", qUtf8Printable(message.kind));
         return;
     }
-    ++team->automaticTurns;
+    // The budget counts the turns that start, when the broker delivers the batch (takeMemberTurn),
+    // not the messages queued here.
     if (!deferSending_) {
         if (commit(*team, before, QStringLiteral("daemon"), {}))
             return;
@@ -196,6 +255,18 @@ void TeamCoordinator::send(const qint64 teamId, const TeamMessage& message) {
     if (const QString error = host_->postTeamMessage(message); !error.isEmpty())
         qWarning("Unable to send the team's %s to %s: %s", qUtf8Printable(message.kind),
                  qUtf8Printable(message.toSession), qUtf8Printable(error));
+    else
+        noteDelivered(teamId, message);
+}
+
+// T-12: a turn the leader was actually sent, not one only queued, held or dropped.
+void TeamCoordinator::noteDelivered(const qint64 teamId, const TeamMessage& message) {
+    if (message.kind == QStringLiteral("wait"))
+        return;
+    const Team* current = team(teamId);
+    const Member* leader = current ? current->memberWithRole(role::leader) : nullptr;
+    if (leader && leader->sessionId == message.toSession)
+        ++leaderWakes_[teamId];
 }
 
 void TeamCoordinator::forgetRelocations(const qint64 teamId, const QString& sessionId) {
@@ -217,9 +288,15 @@ void TeamCoordinator::notePointError(const qint64 teamId, const TeamMessage& mes
     if (!stored || !stored->task(message.taskId))
         return;
     const Team before = *stored;
+    const bool reviewer = message.kind == QStringLiteral("review") &&
+                          stored->task(message.taskId)->owner != message.toSession;
     addHistory(*stored->task(message.taskId), QStringLiteral("daemon"), QStringLiteral("worktree"),
-               say(stored->language,
-                   QT_TRANSLATE_NOOP("Team", "The owner's conversation was not moved to %1: %2"))
+               (reviewer ? say(stored->language,
+                               QT_TRANSLATE_NOOP("Team", "The reviewer's conversation was not "
+                                                         "moved to %1: %2"))
+                         : say(stored->language,
+                               QT_TRANSLATE_NOOP("Team", "The owner's conversation was not moved "
+                                                         "to %1: %2")))
                    .arg(message.pointAt, error));
     (void)commit(*stored, before, QStringLiteral("daemon"), {});
 }
@@ -240,11 +317,42 @@ void TeamCoordinator::sendFromOutbox() {
         return;
     QList<qint64> ids = teams_.keys();
     std::sort(ids.begin(), ids.end());
+    // A quiet mark whose member has nothing left in any outbox (the member or its team was
+    // removed) is void: its hold is released so the member is not left held.
+    for (const QString& session : outboxQuiet_.keys()) {
+        const bool waiting =
+            std::any_of(teams_.cbegin(), teams_.cend(), [&](const Team& candidate) {
+                return std::any_of(candidate.outbox.cbegin(), candidate.outbox.cend(),
+                                   [&](const QJsonValue& value) {
+                                       return heldMessage(candidate, value.toObject()).toSession ==
+                                              session;
+                                   });
+            });
+        if (!waiting && outboxQuiet_.remove(session))
+            host_->holdTeamDelivery(session, false);
+    }
     for (const qint64 id : std::as_const(ids)) {
         const Team* team = this->team(id);
         if (!team || team->outbox.isEmpty())
             continue;
-        const QJsonObject entry = team->outbox.first().toObject();
+        QJsonObject entry;
+        QSet<QString> waiting;
+        bool found = false;
+        for (const QJsonValue& value : team->outbox) {
+            entry = value.toObject();
+            const QString session = heldMessage(*team, entry).toSession;
+            // The order of one member's messages is kept: nothing passes a held one.
+            if (waiting.contains(session))
+                continue;
+            if (holdForQuiet(*team, entry)) {
+                waiting.insert(session);
+                continue;
+            }
+            found = true;
+            break;
+        }
+        if (!found)
+            continue;
         const TeamMessage message = heldMessage(*team, entry);
         // A member that left meanwhile receives nothing of the team's.
         if (!stillDelivers(id, message)) {
@@ -300,6 +408,42 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
     return current && current->member(message.toSession) && !host_->teamMessagePosted(message.id);
 }
 
+// ADR 0114 §2: a member that is not the leader, idle, with more than one message waiting in the
+// outbox, receives them as one turn: the first waits one quiet period for the rest to arrive,
+// then the whole burst is posted with the member's delivery held, so a single turn serves it.
+// A member's only message, or a busy member's, is never delayed.
+bool TeamCoordinator::holdForQuiet(const Team& team, const QJsonObject& entry) {
+    const TeamMessage message = heldMessage(team, entry);
+    const QString& session = message.toSession;
+    const auto member = team.member(session);
+    if (!member || member->role == role::leader)
+        return false;
+    if (const auto it = outboxQuiet_.constFind(session); it != outboxQuiet_.cend()) {
+        // Released: the burst is posted without waiting again.
+        if (QDateTime::currentDateTimeUtc() >= *it)
+            return false;
+        return true;
+    }
+    qsizetype count = 0;
+    for (const QJsonValue& value : team.outbox)
+        if (heldMessage(team, value.toObject()).toSession == session)
+            ++count;
+    const auto conversation = host_->teamConversation(session);
+    if (count < 2 || !conversation || !conversation->idle)
+        return false;
+    const QDateTime until = QDateTime::currentDateTimeUtc().addMSecs(quietPeriod_);
+    outboxQuiet_.insert(session, until);
+    host_->holdTeamDelivery(session, true);
+    // The timer is the release. A coarse timer may fire before `until`; a pass that then still
+    // found the burst held would leave it in the outbox with nothing to send it later.
+    QTimer::singleShot(quietPeriod_, this, [this, session] {
+        if (const auto held = outboxQuiet_.find(session); held != outboxQuiet_.end())
+            *held = QDateTime::currentDateTimeUtc();
+        scheduleOutbox();
+    });
+    return true;
+}
+
 // Sent first, then forgotten: a stop between the two finds the message queued and only
 // forgets it.
 void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& entry,
@@ -309,16 +453,27 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
         if (const QString error = host_->postTeamMessage(message); !error.isEmpty())
             qWarning("Unable to send the team's %s to %s: %s", qUtf8Printable(message.kind),
                      qUtf8Printable(message.toSession), qUtf8Printable(error));
+        else
+            noteDelivered(teamId, message);
     }
     Team* current = mutableTeam(teamId);
     if (current) {
         const Team before = *current;
+        const QString session = heldMessage(before, entry).toSession;
         for (qsizetype index = 0; index < current->outbox.size(); ++index)
             if (current->outbox.at(index).toObject().value(QStringLiteral("id")) ==
                 entry.value(QStringLiteral("id"))) {
                 current->outbox.removeAt(index);
                 break;
             }
+        // The member's burst is over with its last entry: its delivery is released (see
+        // holdForQuiet), so one turn serves what was posted.
+        const bool more = std::any_of(
+            current->outbox.cbegin(), current->outbox.cend(), [&](const QJsonValue& value) {
+                return heldMessage(*current, value.toObject()).toSession == session;
+            });
+        if (!more && outboxQuiet_.remove(session))
+            host_->holdTeamDelivery(session, false);
         // A journal that refuses keeps the entry; the next start sends what is left.
         if (commit(*current, before, QStringLiteral("daemon"), {})) {
             qWarning("Unable to forget a sent team message.");
@@ -379,11 +534,11 @@ void TeamCoordinator::scheduleDigest(const qint64 teamId) {
     timer->start(quietPeriod_);
 }
 
-void TeamCoordinator::sendDigest(const qint64 teamId) {
+std::optional<TeamMessage> TeamCoordinator::dueDigest(const qint64 teamId, qint64* lastUpdate) {
     const Team* team = this->team(teamId);
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
-    if (!leader || team->paused)
-        return;
+    if (!leader || team->paused || !team->quiescedReason.isEmpty())
+        return std::nullopt;
     const QList<TeamUpdateRecord> updates = updateRecords(teamId, true, 500);
     // A wait is shown, but it is never the reason for a digest (T-39): a digest that would only
     // repeat waits, the leader's own or a developer's, is not sent and starts no turn. The
@@ -395,15 +550,69 @@ void TeamCoordinator::sendDigest(const qint64 teamId) {
             return needsLeader(update, leader->sessionId) && update.kind != QStringLiteral("wait");
         });
     if (!actionable)
+        return std::nullopt;
+    *lastUpdate = updates.last().id;
+    return TeamMessage{.teamId = team->id,
+                       .teamName = team->name,
+                       .toSession = leader->sessionId,
+                       .kind = QStringLiteral("digest"),
+                       .body = digestText(*team, updates, leader->sessionId)};
+}
+
+void TeamCoordinator::sendDigest(const qint64 teamId) {
+    qint64 lastUpdate = 0;
+    const auto digest = dueDigest(teamId, &lastUpdate);
+    const Team* team = digest ? this->team(teamId) : nullptr;
+    if (!team)
         return;
+    digestRead(teamId, lastUpdate);
+    wake(*team, *digest);
+}
+
+void TeamCoordinator::digestRead(const qint64 teamId, const qint64 lastUpdate) {
     if (QTimer* timer = digestTimers_.value(teamId))
         timer->stop();
-    (void)journal_->markTeamUpdatesDigested(teamId, updates.last().id);
-    wake(*team, {.teamId = team->id,
-                 .teamName = team->name,
-                 .toSession = leader->sessionId,
-                 .kind = QStringLiteral("digest"),
-                 .body = digestText(*team, updates, leader->sessionId)});
+    (void)journal_->markTeamUpdatesDigested(teamId, lastUpdate);
+}
+
+QString TeamCoordinator::postDigestForTurn(const QString& sessionId) {
+    const Team* team = teamOf(sessionId);
+    const Member* member = team ? team->member(sessionId) : nullptr;
+    if (!member || member->role != role::leader)
+        return {};
+    const qint64 teamId = team->id;
+    qint64 lastUpdate = 0;
+    auto digest = dueDigest(teamId, &lastUpdate);
+    if (!digest)
+        return {};
+    // Posted, not queued in the outbox: the turn that is starting takes it now. It starts no
+    // turn of its own, so it is no leader wake a developer's wait would count (noteDelivered).
+    digest->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (const QString error = host_->postTeamMessage(*digest); !error.isEmpty()) {
+        // Nothing is marked read: the timer or the end of this turn sends the digest instead.
+        qWarning("Unable to add the team's digest to its leader's turn: %s", qUtf8Printable(error));
+        return {};
+    }
+    // Only a stored digest reads its updates. A daemon that stops between the two sends them
+    // once more, which a leader can ignore; the other order could lose a question for good.
+    digestRead(teamId, lastUpdate);
+    return digest->id;
+}
+
+void TeamCoordinator::userMessageReceived(const QString& sessionId) {
+    const Team* team = teamOf(sessionId);
+    const Member* member = team ? team->member(sessionId) : nullptr;
+    if (member && member->role == role::leader)
+        unquiesce(team->id);
+}
+
+void TeamCoordinator::unquiesce(const qint64 teamId) {
+    Team* team = mutableTeam(teamId);
+    if (!team || team->quiescedReason.isEmpty())
+        return;
+    const Team before = *team;
+    team->quiescedReason.clear();
+    (void)commit(*team, before, QStringLiteral("daemon"), {});
 }
 
 void TeamCoordinator::memberTurnEnded(const QString& sessionId,
@@ -435,6 +644,7 @@ void TeamCoordinator::memberTurnEnded(const QString& sessionId,
     } else if (stoppedByUser == false) {
         stalls_[teamId].stopped.remove(sessionId);
     }
+    forgetEndedWait(sessionId);
     // The turn is over: a conversation that could not leave a handed-over worktree can now,
     // before the next message to it starts a turn (the outbox waits for this switch).
     settleRelocations(teamId, sessionId, {});
@@ -443,6 +653,14 @@ void TeamCoordinator::memberTurnEnded(const QString& sessionId,
     if (memberRole == role::leader) {
         askFirstPlanAgain(teamId);
         sendDigest(teamId);
+        if (Team* current = mutableTeam(teamId); current && current->quiescedReason.isEmpty()) {
+            const QString reason = quiescenceReason(*current);
+            if (!reason.isEmpty()) {
+                const Team before = *current;
+                current->quiescedReason = reason;
+                (void)commit(*current, before, QStringLiteral("daemon"), {});
+            }
+        }
     }
 }
 

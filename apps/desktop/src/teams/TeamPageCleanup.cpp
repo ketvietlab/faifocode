@@ -2,9 +2,9 @@
 // page shows what the daemon says in team.storage.get's `cleanup`: the worktrees it holds are
 // locked, a line says it is running, and a summary stays when it ends, until the user closes it
 // or the next run. Nothing is kept here: a page opened again reads the same from the daemon.
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
@@ -41,12 +41,12 @@ bool TeamPage::hasCleanupSummary() const {
 
 // A worktree the daemon holds for a cleanup, "queued" or "removing": its button waits, with a
 // word and a still icon, and says which in its accessible name.
-void TeamPage::lockRemoval(ket::Button* remove, const QString& taskId, const QString& removal) {
+void TeamPage::lockRemoval(faifo::Button* remove, const QString& taskId, const QString& removal) {
     if (removal.isEmpty())
         return;
     const bool removing = removal == QStringLiteral("removing");
     remove->setText(removing ? tr("Removing…") : tr("Queued"));
-    remove->setIcon(ket::Icons::icon(removing ? u"trash" : u"clock"));
+    remove->setIcon(faifo::Icons::icon(removing ? u"trash" : u"clock"));
     remove->setAccessibleName(removing ? tr("The worktree of %1 is being removed").arg(taskId)
                                        : tr("The worktree of %1 waits to be removed").arg(taskId));
     remove->setEnabled(false);
@@ -59,8 +59,8 @@ void TeamPage::buildCleanupSummary() {
                                     .value(QStringLiteral("active"))
                                     .toArray()
                                     .size();
-        auto* running = new ket::Banner(
-            ket::BannerTone::Info,
+        auto* running = new faifo::Banner(
+            faifo::BannerTone::Info,
             count == 1 ? tr("Removing 1 worktree in the background")
                        : tr("Removing %1 worktrees in the background").arg(count),
             tr("Each one goes through the same checks. A summary stays here when the last one "
@@ -104,8 +104,8 @@ void TeamPage::buildCleanupSummary() {
         title += QLatin1Char(' ') + (kept == 1 ? tr("Kept 1 with its reason.")
                                                : tr("Kept %1 with their reasons.").arg(kept));
     auto* summary =
-        new ket::Banner(lines.isEmpty() ? ket::BannerTone::Info : ket::BannerTone::Warning, title,
-                        lines.join(QLatin1Char('\n')), column_);
+        new faifo::Banner(lines.isEmpty() ? faifo::BannerTone::Info : faifo::BannerTone::Warning,
+                          title, lines.join(QLatin1Char('\n')), column_);
     summary->setObjectName(QStringLiteral("teamDoneWorktreesSummary"));
     const qint64 run = last.value(QStringLiteral("run")).toInteger();
     auto* close = summary->setAction(tr("Dismiss"));

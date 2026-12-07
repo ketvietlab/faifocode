@@ -19,7 +19,7 @@
         "author": "JetBrains s.r.o.",
         "importReport": {
             "counts": {
-                "approximated": 12,
+                "approximated": 11,
                 "mapped": 41,
                 "skipped": 1341
             },
@@ -128,6 +128,12 @@
             "italic": false,
             "underline": false
         },
+        "property": {
+            "bold": false,
+            "fg": "#9876AA",
+            "italic": false,
+            "underline": false
+        },
         "string": {
             "bold": false,
             "fg": "#6A8759",
@@ -137,12 +143,6 @@
         "type": {
             "bold": false,
             "fg": "#769AA5",
-            "italic": false,
-            "underline": false
-        },
-        "variable": {
-            "bold": false,
-            "fg": "#9876AA",
             "italic": false,
             "underline": false
         }

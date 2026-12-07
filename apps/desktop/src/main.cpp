@@ -8,6 +8,7 @@
 #include "update/AppUpdater.h"
 
 #include "KetPlusProductVersion.h"
+#include "ToolLocations.h"
 
 #include <QAction>
 #include <QApplication>
@@ -36,13 +37,17 @@ int main(int argc, char* argv[]) {
     const auto settingsName = QStringLiteral("KetPlus");
     if (const auto error = ketplus::configureQaSettingsIsolation(settingsName, settingsName);
         !error.isEmpty()) {
-        std::fprintf(stderr, "KetPlus QA settings isolation failed: %s\n", qPrintable(error));
+        std::fprintf(stderr, "FaifoCode QA settings isolation failed: %s\n", qPrintable(error));
         return 1;
     }
 
 #ifdef Q_OS_MACOS
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
 #endif
+    // Started from the Finder or a desktop launcher, PATH lacks where a terminal finds the
+    // provider CLIs (Homebrew, nvm and other Node version managers). The daemon it starts
+    // inherits it.
+    ketplus::tool_locations::addToolDirectoriesToPath();
     QtWebView::initialize();
     ketplus::applyApplicationAttributes();
     QApplication app(argc, argv);
@@ -73,9 +78,9 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 #endif
-    // The name keeps the settings location of existing installs; users see ketPlus Pro.
+    // The name keeps the settings location of existing installs; users see FaifoCode Pro.
     QCoreApplication::setApplicationName(settingsName);
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("ketPlus Pro"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode Pro"));
     QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_PRODUCT_VERSION));
     QCoreApplication::setOrganizationName(settingsName);
     // Matches packaging/linux/ketplus-pro.desktop, so Wayland compositors use its name and icon.
@@ -168,7 +173,7 @@ int main(int argc, char* argv[]) {
     QObject::connect(&repositories, &ketplus::RepositoryRouter::activationFailed, &app,
                      [](const QString& message) {
                          QMessageBox::warning(QApplication::activeWindow(),
-                                              QStringLiteral("KetPlus Spotlight"), message);
+                                              QStringLiteral("FaifoCode Spotlight"), message);
                      });
 
     auto* window = createWindow();

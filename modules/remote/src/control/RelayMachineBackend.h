@@ -16,7 +16,7 @@ class RelayFrameLink;
 // A Relay event, once opened, in the local daemon's session.event shape.
 QJsonObject relayLocalEvent(const QJsonObject& relay);
 
-// ADR 0119 "Relay": one paired Linux machine reached through the KetPlus Relay (Control v2).
+// ADR 0119 "Relay": one paired Linux machine reached through the FaifoCode Relay (Control v2).
 // Reads come from ControlV2Client's host-verified projection and transcript windows. Writes are
 // encrypted Control v2 commands kept in a durable CommandOutbox: each envelope is persisted
 // before it is sent, only that ciphertext is ever retried, and a host-signed result is verified

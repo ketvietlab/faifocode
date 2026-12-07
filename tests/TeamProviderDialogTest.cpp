@@ -2,14 +2,14 @@
 // stays without Full access or moves with it, the request sent, each member's result and a refusal,
 // against a fake daemon. Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamProviderDialog.h"
-#include "KetAppearance.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetSelect.h"
-#include "KetToggle.h"
+#include "FaifoAppearance.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoSelect.h"
+#include "FaifoToggle.h"
 #include "teams/TeamAgentDialog.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
@@ -99,7 +99,7 @@ class TeamProviderDialogTest final : public QObject {
         form.resize(520, form.sizeHint().height());
         form.show();
         QVERIFY(QTest::qWaitForWindowExposed(&form));
-        ket::Select* providers = form.chooser()->providers();
+        faifo::Select* providers = form.chooser()->providers();
         QStringList labels;
         for (int index = 0; index < providers->count(); ++index)
             labels.append(providers->itemText(index));
@@ -135,7 +135,7 @@ class TeamProviderDialogTest final : public QObject {
         QCOMPARE(payload.value("model").toString(), QStringLiteral("opus"));
         QCOMPARE(payload.value("effort").toString(), QStringLiteral("medium"));
         QVERIFY(!payload.contains("members"));
-        auto* summary = form.findChild<ket::Banner*>("teamProviderSummary");
+        auto* summary = form.findChild<faifo::Banner*>("teamProviderSummary");
         QVERIFY(summary->message().contains("The one running now switches"));
     }
 
@@ -160,18 +160,18 @@ class TeamProviderDialogTest final : public QObject {
     // acknowledged as Create does, and the reviewer moves too.
     void aCodexReviewerNeedsFullAccess() {
         TeamProviderForm form(teams_.get(), codexTeam(), models);
-        auto* access = form.findChild<ket::Banner*>("teamProviderAccess");
+        auto* access = form.findChild<faifo::Banner*>("teamProviderAccess");
         form.show();
         QVERIFY(QTest::qWaitForWindowExposed(&form));
         QVERIFY(!access->isVisible());
         QVERIFY(!form.grantAccess()->isVisible());
-        ket::Select* providers = form.chooser()->providers();
+        faifo::Select* providers = form.chooser()->providers();
         providers->setCurrentIndex(providers->findData("codex"));
         QVERIFY(form.reviewerNeedsAccess());
         QVERIFY(access->isVisible());
         QVERIFY(form.grantAccess()->isVisible());
         QVERIFY(!form.grantAccess()->isChecked());
-        QVERIFY(form.findChild<ket::Banner*>("teamProviderSummary")
+        QVERIFY(form.findChild<faifo::Banner*>("teamProviderSummary")
                     ->message()
                     .contains("The reviewer stays on its provider."));
         QCOMPARE(form.payload().value("members").toArray(),
@@ -233,7 +233,7 @@ class TeamProviderDialogTest final : public QObject {
         QCOMPARE(line("dev1"), QStringLiteral("Switches to Claude at its next turn"));
         QCOMPARE(line("dev2"), QStringLiteral("Switches to Claude when its current turn ends"));
         QCOMPARE(line("rev"), QStringLiteral("Not switched: It moved to another worktree."));
-        QVERIFY(form.findChild<ket::Banner*>("teamProviderDone")->title().contains("2 members"));
+        QVERIFY(form.findChild<faifo::Banner*>("teamProviderDone")->title().contains("2 members"));
     }
 
     // A refusal of the whole change stays in the form with the daemon's reason.
@@ -266,14 +266,15 @@ class TeamProviderDialogTest final : public QObject {
         QFETCH(qreal, zoom);
         ThemeManager theme(*qApp);
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
-        ket::Appearance::instance().setZoom(zoom);
+        faifo::Appearance::instance().setZoom(zoom);
         QWidget window;
         window.resize(1024, 640);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ket::Dialog* dialog = TeamProviderForm::present(&window, teams_.get(), codexTeam(), models);
+        faifo::Dialog* dialog =
+            TeamProviderForm::present(&window, teams_.get(), codexTeam(), models);
         auto* form = dialog->findChild<TeamProviderForm*>();
-        auto* send = dialog->findChild<ket::Button*>("teamProviderSwitch");
+        auto* send = dialog->findChild<faifo::Button*>("teamProviderSwitch");
         QCOMPARE(send->text(), QStringLiteral("Switch all 4 members"));
         form->member("lead")->setChecked(false);
         QCOMPARE(send->text(), QStringLiteral("Switch 3 members"));
@@ -287,7 +288,7 @@ class TeamProviderDialogTest final : public QObject {
         QTest::mouseClick(send, Qt::LeftButton);
         QVERIFY(form->showsResults());
         QVERIFY(!send->isVisible());
-        ket::Appearance::instance().setZoom(1.0);
+        faifo::Appearance::instance().setZoom(1.0);
         dialog->reject();
     }
 };

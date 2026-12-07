@@ -1,9 +1,9 @@
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetDialog.h"
-#include "KetSegmentedControl.h"
-#include "KetSelect.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoDialog.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSelect.h"
+#include "FaifoTokens.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPage.h"
@@ -21,20 +21,20 @@ namespace {
 using team_page::px;
 using team_page::Text;
 
-ket::BadgeTone stateTone(const QString& state) {
+faifo::BadgeTone stateTone(const QString& state) {
     if (state == QStringLiteral("in_progress"))
-        return ket::BadgeTone::Accent;
+        return faifo::BadgeTone::Accent;
     if (state == QStringLiteral("in_review"))
-        return ket::BadgeTone::Info;
+        return faifo::BadgeTone::Info;
     if (state == QStringLiteral("blocked"))
-        return ket::BadgeTone::Warning;
+        return faifo::BadgeTone::Warning;
     if (state == QStringLiteral("ready") || state == QStringLiteral("done"))
-        return ket::BadgeTone::Success;
-    return ket::BadgeTone::Neutral;
+        return faifo::BadgeTone::Success;
+    return faifo::BadgeTone::Neutral;
 }
 
 QString hex(const QStringView token) {
-    return ket::Tokens::color(token, ket::Appearance::instance().theme()).name(QColor::HexArgb);
+    return faifo::Tokens::color(token, faifo::Appearance::instance().theme()).name(QColor::HexArgb);
 }
 
 } // namespace
@@ -58,16 +58,16 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     // Both are made inside the column: a widget without a parent that is shown becomes a
     // window of its own for a moment (T-6, finding A3).
     QWidget* filter = nullptr;
-    auto* segments = new ket::SegmentedControl(labels, column_);
+    auto* segments = new faifo::SegmentedControl(labels, column_);
     segmentedWidth_ = segments->sizeHint().width();
     segmented_ = filterFits();
     if (segmented_) {
         segments->setCurrentIndex(current);
-        connect(segments, &ket::SegmentedControl::currentChanged, this, choose);
+        connect(segments, &faifo::SegmentedControl::currentChanged, this, choose);
         filter = segments;
     } else {
         delete segments;
-        auto* select = new ket::Select(column_);
+        auto* select = new faifo::Select(column_);
         select->addItems(labels);
         select->setCurrentIndex(current);
         connect(select, &QComboBox::activated, this, choose);
@@ -184,7 +184,7 @@ void TeamPage::fillTasks() {
         auto* line = new QHBoxLayout(cell);
         line->setContentsMargins(px(8), 0, px(8), 0);
         line->setSpacing(px(6));
-        line->addWidget(new ket::Badge(team_states::label(stateId), stateTone(stateId), cell));
+        line->addWidget(new faifo::Badge(team_states::label(stateId), stateTone(stateId), cell));
         line->addStretch();
         stateWidth = qMax(stateWidth, cell->sizeHint().width());
         tasks_->setCellWidget(row, team_page::TaskRows::kStateColumn, cell);
@@ -203,14 +203,14 @@ void TeamPage::fillTasks() {
 void TeamPage::setTaskFilter(const QString& state) {
     filter_ = state;
     const int index = state.isEmpty() ? 0 : team_states::all().indexOf(state) + 1;
-    if (auto* segments = column_->findChild<ket::SegmentedControl*>("teamTaskFilter"))
+    if (auto* segments = column_->findChild<faifo::SegmentedControl*>("teamTaskFilter"))
         segments->setCurrentIndex(index);
-    if (auto* select = column_->findChild<ket::Select*>("teamTaskFilter"))
+    if (auto* select = column_->findChild<faifo::Select*>("teamTaskFilter"))
         select->setCurrentIndex(index);
     fillTasks();
 }
 
-ket::Dialog* TeamPage::openTask(const QString& taskId) {
+faifo::Dialog* TeamPage::openTask(const QString& taskId) {
     auto* dialog = TeamTaskDialog::present(this, teams_, teamId_, taskId);
     if (auto* body = dialog->findChild<TeamTaskDialog*>())
         connect(body, &TeamTaskDialog::ownerRequested, this, &TeamPage::conversationRequested);

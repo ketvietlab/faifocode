@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 pragma Singleton
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock.Native
 
 // Deterministic sample data for every screen. Nothing here talks to a daemon, Git or a
@@ -61,49 +61,49 @@ QtObject {
         {
             name: "cinder-trail",
             conversations: [
-                { number: "4821", title: "Release handoff", status: KetTheme.ConversationStatus.Completed,
+                { number: "4821", title: "Release handoff", status: FaifoTheme.ConversationStatus.Completed,
                   canReview: true, worktree: "release/1.4", transcript: "turn-report", hasPlan: true, provider: "Codex",
                   providerId: "codex", model: "GPT-5.6 Luna", effort: "Medium" },
-                { number: "2035", title: "Trail picker focus", status: KetTheme.ConversationStatus.Completed,
+                { number: "2035", title: "Trail picker focus", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "develop", transcript: "activity", provider: "Cursor",
                   providerId: "cursor", model: "Composer 2", effort: "Default" },
                 // A finished turn and a running one, both closed by the work report (Fixtures.turnReport).
-                { number: "8213", title: "Verify trail picker", status: KetTheme.ConversationStatus.Completed,
+                { number: "8213", title: "Verify trail picker", status: FaifoTheme.ConversationStatus.Completed,
                   unread: true, worktree: "develop", transcript: "report", provider: "Codex",
                   providerId: "codex", model: "GPT-5.6 Sol", effort: "Medium" },
-                { number: "8215", title: "Offline settings", status: KetTheme.ConversationStatus.Working,
+                { number: "8215", title: "Offline settings", status: FaifoTheme.ConversationStatus.Working,
                   worktree: "develop", transcript: "report-running", provider: "Claude",
                   providerId: "claude", model: "Opus 5.5", effort: "Medium" },
-                { number: "9410", title: "Profile cold start", status: KetTheme.ConversationStatus.Working,
+                { number: "9410", title: "Profile cold start", status: FaifoTheme.ConversationStatus.Working,
                   canReview: true, worktree: "develop", transcript: "running" },
-                { number: "3372", title: "Atlas Builder", status: KetTheme.ConversationStatus.Completed,
+                { number: "3372", title: "Atlas Builder", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "develop", transcript: "atlas" },
-                { number: "3366", title: "Offline onboarding", status: KetTheme.ConversationStatus.NeedsInput,
+                { number: "3366", title: "Offline onboarding", status: FaifoTheme.ConversationStatus.NeedsInput,
                   canReview: true, worktree: "feat/offline-onboarding", transcript: "question" },
-                { number: "4822", title: "Prepare the hotfix", status: KetTheme.ConversationStatus.NeedsInput,
+                { number: "4822", title: "Prepare the hotfix", status: FaifoTheme.ConversationStatus.NeedsInput,
                   canReview: true, worktree: "fix/hotfix", transcript: "short", hasPlan: true,
                   provider: "Codex", providerId: "codex", model: "GPT-5.6 Luna", effort: "Medium" },
-                { number: "9079", title: "Check this worktree", status: KetTheme.ConversationStatus.Completed,
+                { number: "9079", title: "Check this worktree", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "feat/offline-onboarding", transcript: "short" },
                 // The turn finished with a request for approval: "Waiting for you", not Completed.
-                { number: "7542", title: "Check this worktree", status: KetTheme.ConversationStatus.AwaitingReply,
+                { number: "7542", title: "Check this worktree", status: FaifoTheme.ConversationStatus.AwaitingReply,
                   worktree: "fix/trail-picker", transcript: "short" },
                 // The reviewer of the Release 1.4 team (Fixtures.teams). A reviewer runs on Claude.
-                { number: "4583", title: "Picker review", status: KetTheme.ConversationStatus.Working,
+                { number: "4583", title: "Picker review", status: FaifoTheme.ConversationStatus.Working,
                   canReview: true, worktree: "fix/trail-picker", transcript: "running",
                   provider: "Claude", providerId: "claude", model: "Opus 5.5", effort: "High" },
-                { number: "6120", title: "Profile the editor startup", status: KetTheme.ConversationStatus.Error,
+                { number: "6120", title: "Profile the editor startup", status: FaifoTheme.ConversationStatus.Error,
                   worktree: "develop", transcript: "error" },
                 // A turn the provider ended: the guide in the transcript (workspace/setup-expired…).
-                { number: "7310", title: "Speed up the cold start", status: KetTheme.ConversationStatus.Error,
+                { number: "7310", title: "Speed up the cold start", status: FaifoTheme.ConversationStatus.Error,
                   worktree: "develop", transcript: "setup", setup: "expired",
                   provider: "Claude", providerId: "claude", model: "Opus 5.5", effort: "Medium" },
-                { number: "5904", title: "Draft release notes", status: KetTheme.ConversationStatus.Stopped,
+                { number: "5904", title: "Draft release notes", status: FaifoTheme.ConversationStatus.Stopped,
                   worktree: "develop", transcript: "short" },
                 // The rest of the Docs refresh team (teams).
-                { number: "5911", title: "Rewrite the build guide", status: KetTheme.ConversationStatus.Completed,
+                { number: "5911", title: "Rewrite the build guide", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "docs/1.4", transcript: "short" },
-                { number: "5923", title: "Review the user guide", status: KetTheme.ConversationStatus.Completed,
+                { number: "5923", title: "Review the user guide", status: FaifoTheme.ConversationStatus.Completed,
                   canReview: true, worktree: "docs/1.4", transcript: "short",
                   provider: "Claude", providerId: "claude", model: "Opus 5.5", effort: "High" }
             ]
@@ -111,23 +111,23 @@ QtObject {
         {
             name: "cinder-trail-lab",
             conversations: [
-                { number: "7992", title: "Trail picker focus", status: KetTheme.ConversationStatus.Completed,
+                { number: "7992", title: "Trail picker focus", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "main", transcript: "activity" },
-                { number: "8503", title: "Profile cold start", status: KetTheme.ConversationStatus.Working,
+                { number: "8503", title: "Profile cold start", status: FaifoTheme.ConversationStatus.Working,
                   canReview: true, worktree: "main", transcript: "running" },
                 // Every content type of one provider's journal (workspace/claude, codex, cursor).
-                { number: "6120", title: "Fix the choppy sidebar spinner", status: KetTheme.ConversationStatus.Completed,
+                { number: "6120", title: "Fix the choppy sidebar spinner", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "main", transcript: "claude", provider: "Claude",
                   providerId: "claude", model: "Opus 5.5", effort: "Medium" },
-                { number: "6188", title: "Journal size warning", status: KetTheme.ConversationStatus.Stopped,
+                { number: "6188", title: "Journal size warning", status: FaifoTheme.ConversationStatus.Stopped,
                   worktree: "feat/journal-storage", transcript: "codex", provider: "Codex",
                   providerId: "codex", model: "GPT-5.6 Luna", effort: "Medium" },
-                { number: "6203", title: "Trace an offline sync failure", status: KetTheme.ConversationStatus.Error,
+                { number: "6203", title: "Trace an offline sync failure", status: FaifoTheme.ConversationStatus.Error,
                   worktree: "main", transcript: "cursor", provider: "Cursor",
                   providerId: "cursor", model: "Composer 2", effort: "Default" },
-                { number: "1187", title: "Offline note prompts", status: KetTheme.ConversationStatus.Completed,
+                { number: "1187", title: "Offline note prompts", status: FaifoTheme.ConversationStatus.Completed,
                   worktree: "develop", transcript: "short" },
-                { number: "1204", title: "Pair a field phone", status: KetTheme.ConversationStatus.NotStarted,
+                { number: "1204", title: "Pair a field phone", status: FaifoTheme.ConversationStatus.NotStarted,
                   worktree: "develop", transcript: "welcome" }
             ]
         }
@@ -168,7 +168,7 @@ QtObject {
     readonly property var efforts: ["Light", "Medium", "High", "Extra high", "Maximum"]
     readonly property var permissions: ["Workspace", "Read only", "Full access"]
 
-    // The composer's Mode menu, as KetPlus desktop lists it; keys 1–3 choose.
+    // The composer's Mode menu, as FaifoCode desktop lists it; keys 1–3 choose.
     readonly property var permissionModes: [
         { label: "Read only", icon: "lock", elevated: false,
           description: "Inspect files; stays in plan mode" },
@@ -240,6 +240,42 @@ QtObject {
           diff: "@@ -30,3 +30,3 @@ PickerTests::restoresCachedTrails\n     const auto trails = store.cachedTrails();\n-    QVERIFY(!trails.empty());\n+    QCOMPARE(trails.size(), 3);\n }\n" }
     ]
 
+    // Every file with fixture content, by name, for the editor and the content pane.
+    readonly property var sources: ({
+        "TrailList.qml": trailList,
+        "TrailRow.qml": trailRow,
+        "TrailStore.h": trailStoreHeader,
+        "TrailStore.cpp": trailStoreSource,
+        "offline-tests.cpp": offlineTests,
+        "CMakeLists.txt": cmakeLists,
+        "README.md": readme,
+        "release-checklist.md": releaseChecklist,
+        "design-system.md": designSystem
+    })
+
+    // The worktree's Git status for Source Control: the agent's changes above, more edits,
+    // new and deleted files, and the staged files. `status` is M by default.
+    readonly property var gitChanges: changedFiles.concat([
+        { name: "TrailStore.cpp", path: "src/trails", added: 14, removed: 3,
+          diff: "@@ -63,9 +63,20 @@ void TrailStore::refreshIndexAsync()\n void TrailStore::applyRefresh(std::vector<Trail> trails) {\n+    // Keep the offline mark of trails whose tiles are already stored.\n+    for (Trail& fresh : trails) {\n+        const auto cached = std::find_if(trails_.cbegin(), trails_.cend(),\n+                                         [&fresh](const Trail& t) { return t.id == fresh.id; });\n+        if (cached != trails_.cend())\n+            fresh.offline = fresh.offline || cached->offline;\n+    }\n     trails_ = std::move(trails);\n" },
+        { name: "TrailIndex.cpp", path: "src/trails", status: "U", added: 58, removed: 0,
+          diff: "@@ -0,0 +1,6 @@\n+// SPDX-License-Identifier: MPL-2.0\n+#include \"TrailIndex.h\"\n+\n+namespace cinder {\n+\n+std::vector<Trail> TrailIndex::readCached() const { return load(cachePath()); }\n" },
+        { name: "TrailIndex.h", path: "src/trails", status: "U", added: 31, removed: 0,
+          diff: "@@ -0,0 +1,4 @@\n+// SPDX-License-Identifier: MPL-2.0\n+#pragma once\n+\n+class TrailIndex;\n" },
+        { name: "SyncQueue.cpp", path: "src/sync", added: 6, removed: 2,
+          diff: "@@ -40,6 +40,10 @@ void SyncQueue::flush()\n-    if (!online_)\n-        return;\n+    if (!online_) {\n+        emit waiting(pending_.size());\n+        return;\n+    }\n" },
+        { name: "README.md", path: "", added: 9, removed: 1,
+          diff: "@@ -12,3 +12,11 @@ Build\n-Qt 6.6 or later is required.\n+Qt 6.8 or later with Quick, Positioning and Sql is required.\n+\n+## Offline use\n" },
+        { name: "seed_dataset.py", path: "tools", status: "D", added: 0, removed: 42,
+          diff: "@@ -1,4 +0,0 @@\n-#!/usr/bin/env python3\n-\"\"\"Seed the old trail dataset.\"\"\"\n-import json\n-import sys\n" }
+    ])
+    readonly property var gitStaged: stagedFiles.concat([
+        { name: "ember-ridge.gpx", path: "tests/fixtures", status: "A", added: 120, removed: 0,
+          diff: "@@ -0,0 +1,3 @@\n+<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n+<gpx version=\"1.1\" creator=\"Cinder Trail\">\n+  <trk><name>Ember Ridge Loop</name>\n" },
+        { name: "Dependencies.cmake", path: "cmake", added: 2, removed: 2,
+          diff: "@@ -3,4 +3,4 @@\n-find_package(Qt6 6.6 REQUIRED)\n+find_package(Qt6 6.8 REQUIRED)\n" }
+    ])
+
     readonly property string sampleDiff:
         "@@ -14,5 +14,8 @@ TrailList.qml\n"
         + "     TrailFilter {\n         id: filter\n         width: parent.width\n"
@@ -250,41 +286,558 @@ QtObject {
         + "+        }\n"
         + "     }\n"
 
-    // Files & Editor.
+    // The explorer (a conversation's Editor view, and the editor in FaifoCode): the worktree's
+    // folders and files in tree order. `path` is a file's folder; `status` its Git change.
     readonly property var explorer: [
         { name: "cinder-trail", folder: true, depth: 0, open: true, root: true },
-        { name: "src", folder: true, depth: 1, open: true },
-        { name: "trails", folder: true, depth: 2, open: true },
-        { name: "TrailList.qml", depth: 3, status: "M", path: "src/trails" },
-        { name: "TrailRow.qml", depth: 3, status: "M", path: "src/trails" },
+        { name: ".github", folder: true, depth: 1, open: false },
+        { name: "workflows", folder: true, depth: 2, open: false },
+        { name: "ci.yml", depth: 3, path: ".github/workflows" },
+        { name: "release.yml", depth: 3, path: ".github/workflows" },
+        { name: "assets", folder: true, depth: 1, open: false },
+        { name: "icons", folder: true, depth: 2, open: false },
+        { name: "trail.svg", depth: 3, path: "assets/icons" },
+        { name: "note.svg", depth: 3, path: "assets/icons" },
+        { name: "offline.svg", depth: 3, path: "assets/icons" },
+        { name: "maps", folder: true, depth: 2, open: false },
+        { name: "ember-ridge.mbtiles", depth: 3, path: "assets/maps" },
+        { name: "build", folder: true, depth: 1, open: false, ignored: true },
+        { name: "cmake", folder: true, depth: 1, open: false },
+        { name: "Dependencies.cmake", depth: 2, path: "cmake" },
+        { name: "Packaging.cmake", depth: 2, path: "cmake" },
+        { name: "Warnings.cmake", depth: 2, path: "cmake" },
         { name: "docs", folder: true, depth: 1, open: true },
-        { name: "release-checklist.md", depth: 2, status: "M", path: "docs" },
+        { name: "decisions", folder: true, depth: 2, open: false },
+        { name: "0001-offline-first.md", depth: 3, path: "docs/decisions" },
+        { name: "0002-trail-index.md", depth: 3, path: "docs/decisions" },
         { name: "architecture.md", depth: 2, path: "docs" },
         { name: "design-system.md", depth: 2, path: "docs" },
         { name: "licensing.md", depth: 2, path: "docs" },
+        { name: "release-checklist.md", depth: 2, status: "M", path: "docs" },
+        { name: "src", folder: true, depth: 1, open: true },
+        { name: "app", folder: true, depth: 2, open: false },
+        { name: "Application.cpp", depth: 3, path: "src/app" },
+        { name: "Application.h", depth: 3, path: "src/app" },
+        { name: "main.cpp", depth: 3, path: "src/app" },
+        { name: "journal", folder: true, depth: 2, open: false },
+        { name: "FieldNote.cpp", depth: 3, path: "src/journal" },
+        { name: "FieldNote.h", depth: 3, path: "src/journal" },
+        { name: "JournalStore.cpp", depth: 3, path: "src/journal" },
+        { name: "JournalStore.h", depth: 3, path: "src/journal" },
+        { name: "sync", folder: true, depth: 2, open: false },
+        { name: "SyncQueue.cpp", depth: 3, status: "M", path: "src/sync" },
+        { name: "SyncQueue.h", depth: 3, path: "src/sync" },
+        { name: "trails", folder: true, depth: 2, open: true },
+        { name: "TrailFilter.qml", depth: 3, path: "src/trails" },
+        { name: "TrailIndex.cpp", depth: 3, status: "U", path: "src/trails" },
+        { name: "TrailIndex.h", depth: 3, status: "U", path: "src/trails" },
+        { name: "TrailList.qml", depth: 3, status: "M", path: "src/trails" },
+        { name: "TrailRow.qml", depth: 3, status: "M", path: "src/trails" },
+        { name: "TrailStore.cpp", depth: 3, status: "M", path: "src/trails" },
+        { name: "TrailStore.h", depth: 3, path: "src/trails" },
+        { name: "ui", folder: true, depth: 2, open: false },
+        { name: "MapView.qml", depth: 3, path: "src/ui" },
+        { name: "Theme.qml", depth: 3, path: "src/ui" },
+        { name: "Toolbar.qml", depth: 3, path: "src/ui" },
         { name: "tests", folder: true, depth: 1, open: true },
-        { name: "offline-tests.cpp", depth: 2, path: "tests" },
-        { name: "README.md", depth: 1, path: "" },
-        { name: "CMakeLists.txt", depth: 1, path: "" }
+        { name: "fixtures", folder: true, depth: 2, open: false },
+        { name: "ember-ridge.gpx", depth: 3, status: "A", path: "tests/fixtures" },
+        { name: "trails.json", depth: 3, path: "tests/fixtures" },
+        { name: "CMakeLists.txt", depth: 2, path: "tests" },
+        { name: "offline-tests.cpp", depth: 2, status: "M", path: "tests" },
+        { name: "picker-tests.cpp", depth: 2, path: "tests" },
+        { name: "tools", folder: true, depth: 1, open: false },
+        { name: "import_gpx.py", depth: 2, path: "tools" },
+        { name: ".clang-format", depth: 1, path: "" },
+        { name: ".gitignore", depth: 1, path: "" },
+        { name: "CMakeLists.txt", depth: 1, path: "" },
+        { name: "CMakePresets.json", depth: 1, path: "" },
+        { name: "LICENSE", depth: 1, path: "" },
+        { name: "README.md", depth: 1, status: "M", path: "" }
     ]
 
-    readonly property string trailList:
-        "import QtQuick\nimport QtQuick.Controls\n\nItem {\n"
-        + "    id: picker\n\n    required property var trailStore\n"
-        + "    signal trailOpened(string trailId)\n\n"
-        + "    Column {\n        anchors.fill: parent\n        spacing: 8\n\n"
-        + "        TrailFilter {\n            id: filter\n            width: parent.width\n"
-        + "            onAccepted: {\n                trailList.currentIndex = 0\n"
-        + "                trailList.forceActiveFocus()\n            }\n        }\n\n"
-        + "        ListView {\n            id: trailList\n            width: parent.width\n"
-        + "            model: picker.trailStore.filter(filter.text)\n"
-        + "            delegate: TrailRow {\n                width: ListView.view.width\n"
-        + "                onActivated: picker.trailOpened(trailId)\n            }\n        }\n    }\n}\n"
+    // Worktree files the editor opens with their content. Template strings keep them readable.
+    readonly property string trailList: `// SPDX-License-Identifier: MPL-2.0
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import CinderTrail
 
-    readonly property string trailRow:
-        "import QtQuick\nimport QtQuick.Controls\n\n"
-        + "ItemDelegate {\n    required property string trailId\n    required property string title\n"
-        + "    text: title\n    activeFocusOnTab: visible && enabled\n    Accessible.name: title\n}\n"
+// The trail picker: a filter field above the saved trails. Arrow keys move through the
+// list, Return opens the highlighted trail, and the list keeps working offline from the
+// cached index while a refresh runs in the background.
+Item {
+    id: picker
+
+    required property var trailStore
+    property string emptyText: qsTr("No saved trails match")
+    readonly property int count: trailList.count
+
+    signal trailOpened(string trailId)
+    signal refreshRequested()
+
+    function openCurrent() {
+        if (trailList.currentIndex < 0)
+            return
+        const trail = trailList.model[trailList.currentIndex]
+        picker.trailOpened(trail.id)
+    }
+
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_F5) {
+            picker.refreshRequested()
+            event.accepted = true
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 8
+
+        TrailFilter {
+            id: filter
+            Layout.fillWidth: true
+            placeholderText: qsTr("Filter trails")
+            onAccepted: {
+                trailList.currentIndex = 0
+                trailList.forceActiveFocus()
+            }
+            Keys.onDownPressed: trailList.forceActiveFocus()
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: picker.trailStore.refreshing
+            spacing: 6
+
+            BusyIndicator {
+                running: parent.visible
+                Layout.preferredWidth: 16
+                Layout.preferredHeight: 16
+            }
+            Label {
+                text: qsTr("Updating the trail index…")
+                color: palette.placeholderText
+                Layout.fillWidth: true
+            }
+        }
+
+        ListView {
+            id: trailList
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            focus: true
+            keyNavigationWraps: false
+            highlightMoveDuration: 0
+            model: picker.trailStore.filter(filter.text)
+            section.property: "region"
+            section.criteria: ViewSection.FullString
+
+            section.delegate: Label {
+                required property string section
+                width: ListView.view.width
+                topPadding: 12
+                bottomPadding: 4
+                text: section
+                font.bold: true
+                color: palette.placeholderText
+            }
+
+            delegate: TrailRow {
+                required property int index
+                width: ListView.view.width
+                highlighted: ListView.isCurrentItem
+                onActivated: picker.trailOpened(trailId)
+                onPressAndHold: contextMenu.popup()
+            }
+
+            Keys.onReturnPressed: picker.openCurrent()
+            Keys.onEnterPressed: picker.openCurrent()
+            Keys.onUpPressed: event => {
+                if (currentIndex === 0)
+                    filter.forceActiveFocus()
+                else
+                    event.accepted = false
+            }
+
+            Label {
+                anchors.centerIn: parent
+                visible: trailList.count === 0 && !picker.trailStore.refreshing
+                text: picker.emptyText
+                color: palette.placeholderText
+            }
+
+            ScrollBar.vertical: ScrollBar {}
+        }
+    }
+
+    Menu {
+        id: contextMenu
+        MenuItem { text: qsTr("Open"); onTriggered: picker.openCurrent() }
+        MenuItem { text: qsTr("Refresh index"); onTriggered: picker.refreshRequested() }
+    }
+}
+`
+
+    readonly property string trailRow: `// SPDX-License-Identifier: MPL-2.0
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// One saved trail: its name, the distance and climb, and a mark when its map tiles are
+// stored for offline use.
+ItemDelegate {
+    id: row
+
+    required property string trailId
+    required property string title
+    required property real distanceKm
+    required property int climbMetres
+    required property bool offline
+
+    signal activated()
+
+    text: title
+    activeFocusOnTab: visible && enabled
+    Accessible.name: title
+    Accessible.description: summary.text
+    onClicked: row.activated()
+
+    contentItem: RowLayout {
+        spacing: 10
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            Label {
+                Layout.fillWidth: true
+                text: row.title
+                elide: Text.ElideRight
+                font.weight: row.highlighted ? Font.DemiBold : Font.Normal
+            }
+            Label {
+                id: summary
+                Layout.fillWidth: true
+                text: qsTr("%1 km · %2 m climb")
+                          .arg(row.distanceKm.toLocaleString(Qt.locale(), "f", 1))
+                          .arg(row.climbMetres)
+                color: palette.placeholderText
+                font.pixelSize: 12
+            }
+        }
+
+        Label {
+            visible: row.offline
+            text: qsTr("Offline")
+            color: palette.highlight
+            font.pixelSize: 11
+        }
+    }
+}
+`
+
+    readonly property string trailStoreHeader: `// SPDX-License-Identifier: MPL-2.0
+#pragma once
+
+#include "TrailIndex.h"
+
+#include <QFutureWatcher>
+#include <QObject>
+#include <QVariantList>
+
+#include <memory>
+#include <vector>
+
+namespace cinder {
+
+struct Trail {
+    QString id;
+    QString title;
+    QString region;
+    double distanceKm = 0;
+    int climbMetres = 0;
+    bool offline = false;
+};
+
+// The saved trails: read from the cached index at once, then refreshed in the background.
+// Filtering never waits for the refresh.
+class TrailStore final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool refreshing READ isRefreshing NOTIFY refreshingChanged)
+
+  public:
+    explicit TrailStore(std::unique_ptr<TrailIndex> index, QObject* parent = nullptr);
+    ~TrailStore() override;
+
+    [[nodiscard]] std::vector<Trail> cachedTrails() const;
+    [[nodiscard]] bool isRefreshing() const { return refreshing_; }
+
+    Q_INVOKABLE QVariantList filter(const QString& text) const;
+    Q_INVOKABLE void refreshIndexAsync();
+
+  signals:
+    void refreshingChanged();
+    void trailsChanged();
+    void refreshFailed(const QString& reason);
+
+  private:
+    void applyRefresh(std::vector<Trail> trails);
+
+    std::unique_ptr<TrailIndex> index_;
+    std::vector<Trail> trails_;
+    QFutureWatcher<std::vector<Trail>> refresh_;
+    bool refreshing_ = false;
+};
+
+} // namespace cinder
+`
+
+    readonly property string trailStoreSource: `// SPDX-License-Identifier: MPL-2.0
+#include "TrailStore.h"
+
+#include <QtConcurrent>
+
+#include <algorithm>
+
+namespace cinder {
+namespace {
+
+bool matches(const Trail& trail, const QString& text) {
+    if (text.isEmpty())
+        return true;
+    return trail.title.contains(text, Qt::CaseInsensitive) ||
+           trail.region.contains(text, Qt::CaseInsensitive);
+}
+
+QVariantMap toVariant(const Trail& trail) {
+    return {{QStringLiteral("trailId"), trail.id},
+            {QStringLiteral("title"), trail.title},
+            {QStringLiteral("region"), trail.region},
+            {QStringLiteral("distanceKm"), trail.distanceKm},
+            {QStringLiteral("climbMetres"), trail.climbMetres},
+            {QStringLiteral("offline"), trail.offline}};
+}
+
+} // namespace
+
+TrailStore::TrailStore(std::unique_ptr<TrailIndex> index, QObject* parent)
+    : QObject(parent), index_(std::move(index)), trails_(index_->readCached()) {
+    connect(&refresh_, &QFutureWatcher<std::vector<Trail>>::finished, this, [this] {
+        refreshing_ = false;
+        emit refreshingChanged();
+        if (refresh_.future().isValid() && refresh_.future().resultCount() > 0) {
+            applyRefresh(refresh_.result());
+        } else {
+            emit refreshFailed(tr("The trail index could not be refreshed."));
+        }
+    });
+}
+
+TrailStore::~TrailStore() {
+    refresh_.cancel();
+    refresh_.waitForFinished();
+}
+
+std::vector<Trail> TrailStore::cachedTrails() const { return trails_; }
+
+QVariantList TrailStore::filter(const QString& text) const {
+    QVariantList result;
+    for (const Trail& trail : trails_) {
+        if (matches(trail, text.trimmed()))
+            result.append(toVariant(trail));
+    }
+    return result;
+}
+
+void TrailStore::refreshIndexAsync() {
+    if (refreshing_)
+        return;
+    refreshing_ = true;
+    emit refreshingChanged();
+    TrailIndex* index = index_.get();
+    refresh_.setFuture(QtConcurrent::run([index] { return index->readFresh(); }));
+}
+
+void TrailStore::applyRefresh(std::vector<Trail> trails) {
+    // Keep the offline mark of trails whose tiles are already stored.
+    for (Trail& fresh : trails) {
+        const auto cached = std::find_if(trails_.cbegin(), trails_.cend(),
+                                         [&fresh](const Trail& t) { return t.id == fresh.id; });
+        if (cached != trails_.cend())
+            fresh.offline = fresh.offline || cached->offline;
+    }
+    std::sort(trails.begin(), trails.end(), [](const Trail& a, const Trail& b) {
+        return a.region == b.region ? a.title < b.title : a.region < b.region;
+    });
+    trails_ = std::move(trails);
+    index_->writeCached(trails_);
+    emit trailsChanged();
+}
+
+} // namespace cinder
+`
+
+    readonly property string offlineTests: `// SPDX-License-Identifier: MPL-2.0
+#include "journal/JournalStore.h"
+#include "trails/TrailStore.h"
+
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace cinder;
+
+namespace {
+
+class FakeIndex final : public TrailIndex {
+  public:
+    std::vector<Trail> cached;
+    std::vector<Trail> fresh;
+    bool online = false;
+
+    std::vector<Trail> readCached() const override { return cached; }
+    std::vector<Trail> readFresh() const override {
+        if (!online)
+            throw IndexUnavailable();
+        return fresh;
+    }
+    void writeCached(const std::vector<Trail>& trails) override { cached = trails; }
+};
+
+std::vector<Trail> sampleTrails() {
+    return {{"ember", "Ember Ridge Loop", "North", 12.4, 610, true},
+            {"ash", "Ash Creek", "North", 6.1, 180, false},
+            {"basalt", "Basalt Steps", "South", 9.8, 420, true}};
+}
+
+} // namespace
+
+class PickerTests final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void restoresCachedTrails() {
+        auto index = std::make_unique<FakeIndex>();
+        index->cached = sampleTrails();
+        TrailStore store(std::move(index));
+        const auto trails = store.cachedTrails();
+        QCOMPARE(trails.size(), 3);
+    }
+
+    void filtersWithoutWaitingForTheRefresh() {
+        auto index = std::make_unique<FakeIndex>();
+        index->cached = sampleTrails();
+        TrailStore store(std::move(index));
+        store.refreshIndexAsync();
+        QVERIFY(store.isRefreshing());
+        QCOMPARE(store.filter(QStringLiteral("ridge")).size(), 1);
+    }
+
+    void keepsCachedTrailsWhenOffline() {
+        auto index = std::make_unique<FakeIndex>();
+        index->cached = sampleTrails();
+        TrailStore store(std::move(index));
+        QSignalSpy failed(&store, &TrailStore::refreshFailed);
+        store.refreshIndexAsync();
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(store.cachedTrails().size(), 3);
+    }
+
+    void savesAFieldNoteOffline() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        JournalStore journal(directory.path());
+        const auto note = journal.add(QStringLiteral("ember"), QStringLiteral("Snow above 1800 m"));
+        QVERIFY(note.has_value());
+
+        JournalStore reopened(directory.path());
+        QCOMPARE(reopened.notesFor(QStringLiteral("ember")).size(), 1);
+    }
+};
+
+QTEST_GUILESS_MAIN(PickerTests)
+#include "offline-tests.moc"
+`
+
+    readonly property string cmakeLists: `cmake_minimum_required(VERSION 3.24)
+project(CinderTrail VERSION 1.4.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+include(cmake/Dependencies.cmake)
+include(cmake/Warnings.cmake)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Concurrent Core Gui Positioning Qml Quick QuickControls2 Sql)
+qt_standard_project_setup(REQUIRES 6.8)
+
+qt_add_executable(cinder_trail
+    src/app/main.cpp
+    src/app/Application.cpp
+    src/journal/FieldNote.cpp
+    src/journal/JournalStore.cpp
+    src/sync/SyncQueue.cpp
+    src/trails/TrailIndex.cpp
+    src/trails/TrailStore.cpp
+)
+
+qt_add_qml_module(cinder_trail
+    URI CinderTrail
+    QML_FILES
+        src/trails/TrailFilter.qml
+        src/trails/TrailList.qml
+        src/trails/TrailRow.qml
+        src/ui/MapView.qml
+        src/ui/Theme.qml
+        src/ui/Toolbar.qml
+)
+
+target_include_directories(cinder_trail PRIVATE src)
+target_link_libraries(cinder_trail PRIVATE
+    Qt6::Concurrent Qt6::Positioning Qt6::Quick Qt6::QuickControls2 Qt6::Sql)
+cinder_trail_warnings(cinder_trail)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
+
+include(cmake/Packaging.cmake)
+`
+
+    readonly property string readme: `# Cinder Trail
+
+Cinder Trail is a field journal for hikers: pick a saved trail, follow it on the map, and
+write field notes that stay on the device until the network is back.
+
+## Build
+
+\`\`\`sh
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev
+\`\`\`
+
+Qt 6.8 or later with Quick, Positioning and Sql is required.
+
+## Offline use
+
+Trails whose map tiles are stored show **Offline** in the picker. Notes written offline go
+to a local queue and are sent in order when the device reconnects. See
+\`docs/decisions/0001-offline-first.md\`.
+
+## Layout
+
+| Folder | Contents |
+| --- | --- |
+| \`src/trails\` | The trail picker, index and store |
+| \`src/journal\` | Field notes and their storage |
+| \`src/sync\` | The queue that sends notes when online |
+| \`tests\` | Unit tests and the GPX fixtures |
+`
 
     readonly property string releaseChecklist:
         "# Cinder Trail 1.4 · release checklist\n\n"
@@ -301,13 +854,13 @@ QtObject {
 
     readonly property string designSystem:
         "# Design system\n\nKetPlus uses **Két Design System** through the Két Qt kit.\n\n"
-        + "- Colours come only from tokens.\n- Product metrics live in `ket::Profile`.\n"
+        + "- Colours come only from tokens.\n- Product metrics live in `faifo::Profile`.\n"
         + "- Every component has a Qt Widgets and a Qt Quick twin.\n\n"
         + "## Code samples\n\nSyntax colours follow the fence's language.\n\n"
         + "```qml\n// A row in the worktree list.\nItem {\n    id: row\n    property bool selected: false\n"
         + "    height: 32\n    Text { text: qsTr(\"Agent working\"); color: theme.success }\n}\n```\n\n"
         + "```cpp\n#include <QString>\n\n/* Profile overrides\n   for the mock. */\n"
-        + "ket::Profile profile = ket::Profile::ketPlus();\nprofile.codePixels = 14;\n"
+        + "faifo::Profile profile = faifo::Profile::ketPlus();\nprofile.codePixels = 14;\n"
         + "if (profile.monoFamily().isEmpty())\n    return 1;\n```\n\n"
         + "```sh\n# Build and capture the mock.\ncmake --build build/mock --parallel 8\n"
         + "KetPlusMock --screen=editor --state=markdown --dark --screenshot=\"$OUT/md.png\"\n```\n\n"
@@ -336,13 +889,14 @@ QtObject {
 
     // Quick search (Spotlight).
     readonly property var spotlightGroups: [
+        // A file opens in the current conversation's Editor view.
         { title: "Files", items: [
             { id: "file:rail", title: "TrailList.qml", detail: "src/trails",
-              iconName: "file-code", screen: "editor" },
+              iconName: "file-code", screen: "workspace" },
             { id: "file:worktree", title: "TrailRow.qml", detail: "src/trails",
-              iconName: "file-code", screen: "editor" },
+              iconName: "file-code", screen: "workspace" },
             { id: "file:readme", title: "README.md", detail: "cinder-trail", iconName: "file",
-              screen: "editor" }] },
+              screen: "workspace" }] },
         { title: "Conversations", items: [
             { id: "chat:2035", title: "Trail picker focus", detail: "@agent/2035 · cinder-trail",
               iconName: "bot", screen: "workspace" },
@@ -361,12 +915,81 @@ QtObject {
     // Background tasks above the composer.
     readonly property var backgroundTasks: [
         { title: "Profile the trail index", meta: "cinder-build · 2m 14s", kindIcon: "terminal", current: true,
-          status: KetTheme.TaskStatus.Running },
+          status: FaifoTheme.TaskStatus.Running },
         { title: "Review the picker diff", meta: "@agent/4583 · completed in 48s", kindIcon: "bot",
-          status: KetTheme.TaskStatus.Completed },
+          status: FaifoTheme.TaskStatus.Completed },
         { title: "Offline smoke test", meta: "Waiting for the field dataset", kindIcon: "terminal",
-          status: KetTheme.TaskStatus.Failed }
+          status: FaifoTheme.TaskStatus.Failed }
     ]
+
+    // ADR 0127 §7a: @agent/8213 ended its turn on a managed job it still owns. Each
+    // workspace/job-* state is one moment of that job; the sidebar row, the
+    // turn's last line and the task bar read it (Main.jobFor), with the kit's WaitingOnTask
+    // and TaskNeedsAttention statuses.
+    readonly property string jobOwner: "8213"
+    readonly property string jobTitle: "Large library picker check"
+    readonly property var jobStates: ({
+        "job-running": {
+            status: FaifoTheme.ConversationStatus.WaitingOnTask, label: "Waiting on job", tone: FaifoTheme.BadgeTone.Info,
+            hint: "Waiting on 1 background job\n" + jobTitle + " · running 3m 14s",
+            line: "waiting on 1 background job · running 3m 14s", action: "Show job",
+            tasks: [{ title: jobTitle, meta: "Shell · 3m 14s · @agent/8213 wakes when it ends",
+                      kindIcon: "terminal", current: true, status: FaifoTheme.TaskStatus.Running }],
+            detail: { id: jobId, state: "Running", tone: FaifoTheme.BadgeTone.Accent, command: jobCommand,
+                facts: [["Started", "3m 14s ago by @agent/8213"], ["Timeout", "30m · stops in 26m 46s"],
+                        ["Cleanup", "Process group · contained"], ["When it ends", "@agent/8213 wakes and gets its result"]],
+                output: jobOutput + "\nRUN    scrollToLastTrail (200 trails)", footer: "Output read · refreshes every 2 s", actions: ["Stop task"] } },
+        "job-queued": {
+            status: FaifoTheme.ConversationStatus.WaitingOnTask, label: "Waiting on job", tone: FaifoTheme.BadgeTone.Info,
+            hint: "1 background job queued\n" + jobTitle + " · 4 of 4 slots held",
+            line: "1 background job queued · 4 of 4 slots held", action: "Show job",
+            tasks: [{ title: jobTitle, meta: "Queued 2m 05s · 4 of 4 slots held · @agent/8213 was told",
+                      kindIcon: "terminal", current: true, status: FaifoTheme.TaskStatus.Running }],
+            detail: { id: jobId, state: "Queued", tone: FaifoTheme.BadgeTone.Info, command: jobCommand,
+                facts: [["Queued", "2m 05s ago by @agent/8213 · not started"],
+                        ["Why", "Its root holds all 4 execution slots; it starts when one ends"],
+                        ["Slots held by", "Profile the trail index (running 12m) · Offline smoke test (running 9m) · "
+                                          + "Index the bundled dataset (running 7m) · Measure the first frame (stopping)"],
+                        ["Timeout", "30m from creation · 27m 55s left"],
+                        ["Agent", "@agent/8213 was told it is still queued, and why"]],
+                output: "", footer: "Starts when a slot frees", actions: ["Stop task"] } },
+        // Only the user can acknowledge cleanup, so this one waits for the user.
+        "job-attention": {
+            status: FaifoTheme.ConversationStatus.TaskNeedsAttention, label: "Needs attention", tone: FaifoTheme.BadgeTone.Warning,
+            hint: "1 background job needs attention\n" + jobTitle + " · cleanup unverified",
+            line: "1 background job needs attention · cleanup unverified", action: "Show job",
+            tasks: [{ title: jobTitle, meta: "Cleanup unverified · check its processes, then acknowledge",
+                      kindIcon: "terminal", current: true, status: FaifoTheme.TaskStatus.Stopping }],
+            detail: { id: jobId, state: "Needs attention", tone: FaifoTheme.BadgeTone.Warning, command: jobCommand,
+                banner: { title: "Cleanup unverified",
+                          message: "The job stopped, but FaifoCode could not verify that its processes ended. "
+                                   + "Check for ctest and trail_picker_large, then acknowledge. Only you can do this." },
+                facts: [["Ended", "Root exit code 0 · cleanup remains unverified"],
+                        ["Limits", "Still holds 1 of 4 slots until cleanup is acknowledged"],
+                        ["Agent", "@agent/8213 was told and will not start it again"]],
+                output: jobOutput + "\nPASS   scrollToLastTrail (200 trails)       455 ms\n100% tests passed, 0 tests failed out of 1",
+                footer: "Output read", actions: ["Retry cleanup", "I checked it"] } },
+        // The job ended and woke its owner: the wake turn is an ordinary running turn.
+        "job-woke": {
+            status: FaifoTheme.ConversationStatus.Working, label: "Working", tone: FaifoTheme.BadgeTone.Accent,
+            hint: "Working\nWoken by " + jobTitle + " · completed in 6m 40s",
+            line: "waited 6m 40s on 1 background job", action: "",
+            tasks: [{ title: jobTitle, meta: "Completed in 6m 40s · follow-up delivered",
+                      kindIcon: "terminal", status: FaifoTheme.TaskStatus.Completed }],
+            detail: { id: jobId, state: "Completed", tone: FaifoTheme.BadgeTone.Success, command: jobCommand,
+                facts: [["Ended", "Completed in 6m 40s · exit code 0"],
+                        ["Cleanup", "Process group · verified"],
+                        ["Follow-up", "Delivered: woke @agent/8213"]],
+                output: jobOutput + "\nPASS   scrollToLastTrail (200 trails)       455 ms\n100% tests passed, 0 tests failed out of 1",
+                footer: "Output read", actions: ["Dismiss"] } }
+    })
+    readonly property string jobId: "bt-7f3a2c"
+    readonly property string jobCommand: "ctest --test-dir build -R trail_picker_large --output-on-failure"
+    readonly property string jobOutput: "Test project /workspace/cinder-trail/build\n"
+        + "    Start 42: trail_picker_large\n"
+        + "Loading 200 trails from fixtures/large-library.json\n"
+        + "PASS   filterKeepsFocus (200 trails)        412 ms\n"
+        + "PASS   openSelectedTrail (200 trails)       388 ms"
 
     // Atlas builder.
     readonly property var atlasFlows: [
@@ -398,7 +1021,7 @@ QtObject {
     readonly property string atlasSummary: atlasFlows.reduce((total, flow) => total + flow.nodes.length, 0)
                                            + " screens · " + atlasFlows.length + " flows"
 
-    // KetPlus Terminal sample output (mockups/terminal/demo/demo.sh): spans of [text, role],
+    // FaifoTerm sample output (mockups/terminal/demo/demo.sh): spans of [text, role],
     // where the role names a token colour; "" is text-main.
     readonly property var terminalLines: [
         [["$ ", "muted"], ["git status --short --branch", ""]],
@@ -419,7 +1042,7 @@ QtObject {
     // Settings → Providers when nothing needs the user. A provider with a setup state
     // (providerSetup) shows that state's badge, rows and guide instead.
     readonly property var providerStatus: [
-        { id: "codex", name: "Codex CLI", note: "Codex CLI 0.162.1 is newer than the newest version KetPlus has been tested with (0.154.0). It should work; some features may not.",
+        { id: "codex", name: "Codex CLI", note: "Codex CLI 0.162.1 is newer than the newest version FaifoCode has been tested with (0.154.0). It should work; some features may not.",
           badge: "Newer than tested", tone: "warning",
           rows: [["Version", "0.162.1"], ["Supported", "0.142.1 or newer · tested up to 0.154.0"],
                  ["Location", "~/.local/bin/codex"], ["Update with", "npm install -g @openai/codex@latest"]] },
@@ -436,13 +1059,13 @@ QtObject {
     // provider_unavailable, Claude's credential source ("none") and the provider's own text in
     // runtime.error (error, quoted as the provider wrote it). The commands are the daemon's
     // (CursorAdapter, the compatibility manifest) and the providers' documented ones. In the app,
-    // Type in Terminal types a command for the user to run with Return; KetPlus never runs it.
+    // Type in Terminal types a command for the user to run with Return; FaifoCode never runs it.
     // Codex and Cursor sign-ins stay with their CLIs; only the optional Anthropic API key is
-    // saved by KetPlus (Keychain, Settings → Providers). Here Type in Terminal only shows a toast.
+    // saved by FaifoCode (Keychain, Settings → Providers). Here Type in Terminal only shows a toast.
     //   limits: rows for the Context & limits popover while this state lasts.
     //   blocking: the provider cannot start a turn, so the guide sits above the composer;
     //   otherwise a turn ended with it and the guide closes that turn in the transcript.
-    //   source: who wrote `error` when it is not the provider (KetPlus's own messages).
+    //   source: who wrote `error` when it is not the provider (FaifoCode's own messages).
     //   summary: the reason as Settings → Providers says it, outside any turn.
     //   transient: about one model at one moment, so Settings does not flag the provider.
     //   topic: the failed conversation's title, when it is not "Speed up the cold start".
@@ -451,7 +1074,7 @@ QtObject {
         "cli-missing": {
             provider: "cursor", name: "Cursor", model: "Composer 2", blocking: true, tone: "danger",
             badge: "Not installed", title: "Cursor CLI isn't installed",
-            reason: "KetPlus runs Cursor through the Cursor CLI on this Mac and couldn't find it. The Cursor app alone is not enough.",
+            reason: "FaifoCode runs Cursor through the Cursor CLI on this Mac and couldn't find it. The Cursor app alone is not enough.",
             error: "Cursor CLI was not found.", source: "KetPlus",
             steps: [
                 { text: "Install the Cursor CLI in a terminal.", command: "curl https://cursor.com/install -fsS | bash" },
@@ -459,14 +1082,14 @@ QtObject {
                 { text: "Check again. Your message stays in the composer." }
             ],
             primary: "Check again", secondary: "Use Codex instead", secondaryAction: "switch:codex",
-            still: "Still not found. Run agent --version in a terminal: if it fails there too, the install didn't finish. If it works there, quit and reopen KetPlus so it sees the new location.",
+            still: "Still not found. Run agent --version in a terminal: if it fails there too, the install didn't finish. If it works there, quit and reopen FaifoCode so it sees the new location.",
             ready: "Cursor CLI 2026.9.18 is ready",
             rows: [["Supported", "2026.6.25 or newer · tested up to 2026.9.18"], ["Looked for", "agent and cursor-agent on PATH"]]
         },
         "cli-outdated": {
             provider: "codex", name: "Codex", model: "GPT-5.6 Luna", blocking: true, tone: "danger",
             badge: "Update needed", title: "Codex CLI 0.139.0 is too old",
-            reason: "KetPlus needs Codex CLI 0.142.1 or newer to talk to it. Updating keeps your Codex sign-in and settings.",
+            reason: "FaifoCode needs Codex CLI 0.142.1 or newer to talk to it. Updating keeps your Codex sign-in and settings.",
             steps: [
                 { text: "Update the Codex CLI in a terminal.", command: "npm install -g @openai/codex@latest" },
                 { text: "Installed it with Homebrew? Use this instead.", command: "brew upgrade codex" },
@@ -479,7 +1102,7 @@ QtObject {
         "signed-out": {
             provider: "codex", name: "Codex", model: "GPT-5.6 Luna", blocking: true, tone: "danger",
             badge: "Not signed in", title: "Codex CLI isn't signed in",
-            reason: "Codex is installed but has no account on this Mac. KetPlus uses the CLI's own sign-in and does not store Codex credentials.",
+            reason: "Codex is installed but has no account on this Mac. FaifoCode uses the CLI's own sign-in and does not store Codex credentials.",
             steps: [
                 { text: "Sign in in a terminal. A browser window opens for your ChatGPT account.", command: "codex login" },
                 { text: "Using an OpenAI API key instead? Pass it on standard input.", command: "printenv OPENAI_API_KEY | codex login --with-api-key" },
@@ -492,7 +1115,7 @@ QtObject {
         "claude-signed-out": {
             provider: "claude", name: "Claude", model: "Opus 5.5", blocking: true, tone: "danger",
             badge: "Not signed in", title: "Claude needs a sign-in",
-            reason: "Claude runs from the Agent SDK bundled with KetPlus. It can use your Claude subscription, signed in through Claude Code, or your own Anthropic API key.",
+            reason: "Claude runs from the Agent SDK bundled with FaifoCode. It can use your Claude subscription, signed in through Claude Code, or your own Anthropic API key.",
             steps: [
                 { text: "Subscription: install Claude Code if you don't have it.", command: "curl -fsSL https://claude.ai/install.sh | bash" },
                 { text: "Start it, type /login and finish in the browser.", command: "claude" },
@@ -504,12 +1127,12 @@ QtObject {
         },
         "sidecar-missing": {
             provider: "claude", name: "Claude", model: "Opus 5.5", blocking: true, tone: "danger",
-            badge: "Damaged install", title: "KetPlus can't find its Claude runtime",
-            reason: "The Claude Agent SDK that ships inside KetPlus is missing, often after an interrupted update. Your conversations are safe.",
+            badge: "Damaged install", title: "FaifoCode can't find its Claude runtime",
+            reason: "The Claude Agent SDK that ships inside FaifoCode is missing, often after an interrupted update. Your conversations are safe.",
             error: "Claude Agent SDK sidecar was not found.", source: "KetPlus",
             steps: [
-                { text: "Install the latest KetPlus over this copy from Settings › Updates, or download it again." },
-                { text: "Reopen KetPlus. Nothing else needs to change." }
+                { text: "Install the latest FaifoCode over this copy from Settings › Updates, or download it again." },
+                { text: "Reopen FaifoCode. Nothing else needs to change." }
             ],
             primary: "Check for updates", primaryAction: "settings/updates",
             secondary: "Use Codex instead", secondaryAction: "switch:codex",
@@ -524,7 +1147,7 @@ QtObject {
             error: "Failed to authenticate: OAuth session expired and could not be refreshed",
             steps: [
                 { text: "Sign in again: start Claude Code in a terminal, type /login and finish in the browser.", command: "claude" },
-                { text: "Retry. KetPlus sends your last message again.", turn: true }
+                { text: "Retry. FaifoCode sends your last message again.", turn: true }
             ],
             primary: "Retry", secondary: "Use an API key", secondaryAction: "settings/providers",
             prompt: "Find what makes the first window take four seconds on a cold start.",
@@ -533,7 +1156,7 @@ QtObject {
         "key-rejected": {
             provider: "claude", name: "Claude", model: "Opus 5.5", blocking: false, tone: "danger",
             badge: "Key rejected", title: "Anthropic rejected your API key",
-            reason: "KetPlus is set to use your Anthropic API key, and Anthropic refused it. The key may have been revoked, or its organization disabled.",
+            reason: "FaifoCode is set to use your Anthropic API key, and Anthropic refused it. The key may have been revoked, or its organization disabled.",
             summary: "Anthropic refuses the saved API key, so Claude turns fail. The key may have been revoked, or its organization disabled.",
             error: "Anthropic rejected this API key.", source: "KetPlus",
             steps: [

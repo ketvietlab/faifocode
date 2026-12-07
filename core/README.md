@@ -1,15 +1,15 @@
-# KétPlus editor core
+# FaifoCode editor core
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ketplus-lockup-dark.png">
-    <img src="assets/brand/ketplus-lockup-light.png" alt="ketPlus" height="72">
+    <img src="assets/brand/ketplus-lockup-light.png" alt="FaifoCode" height="72">
   </picture>
 </p>
 
 `core/` is the fast, lightweight, cross-platform editor shared by both editions
-(ADR 0029). Built alone it is **KétPlus**, the Lite edition and the default
-editor on Lampion; KétPlus Pro adds its own modules on top. It was released as
+(ADR 0029). Built alone it is **FaifoCode** (formerly FaifoCode), the Lite edition and the default
+editor on Lampion; FaifoCode Pro adds its own modules on top. It was released as
 KetPlus CM until version 0.3.6.
 
 The first milestone deliberately stays small: reliable file editing, tabs,
@@ -24,7 +24,7 @@ UTF-8, syntax lexing, and a native desktop experience without a browser runtime.
 - CMake
 
 Scintilla, Lexilla, and libvterm are fetched automatically at configure time and
-pinned to known revisions. KÉT Sans and KÉT Sans Mono are bundled for the
+pinned to known revisions. Porto Faifo Sans and Porto Faifo Mono are bundled for the
 application chrome and source text.
 
 ## Prerequisites
@@ -68,18 +68,18 @@ build\\lite-dev\\core\\KetPlusCM.exe        # Windows
 ### Standalone terminal for macOS
 
 macOS builds `KetPlus Terminal.app` by default alongside the editor; Finder, the
-Dock and the menu bar show it as KétPlus Terminal (ADR 0029), while the file name,
-bundle identifier and settings stay. Its icon is the Két Symbol drawing
-`assets/brand/ketplus-terminal.svg` (CC BY 4.0); `assets/icons/generate-terminal-icon.sh`
+Dock and the menu bar show it as FaifoTerm (ADR 0029), while the file name,
+bundle identifier and settings stay. Its icon is the drawing
+`assets/brand/ketplus-terminal.svg` (SIL OFL 1.1); `assets/icons/generate-terminal-icon.sh`
 renders the `.icns` and window icon from it. It is a
 small native terminal app backed by the same PTY, libvterm core, and bounded
 scrollback as the embedded panel, with tabs, multiple windows, copy/paste,
 search, clear/restart, zoom, full screen, and system/light/dark appearance.
-The window is drawn by the Két Qt kit (`ket::Style`, KétPlus profile): document
+The window is drawn by the Két Qt kit (`faifo::Style`, FaifoCode profile): document
 tabs with New tab, Find, Clear scrollback and Restart beside them, Két toasts for
 status messages, and terminal colours from Két DS tokens. It keeps the
 `appearance/theme` preference, and `terminal/fontFamily` overrides the profile's
-monospace family (KÉT Sans Mono when installed, then the platform's).
+monospace family (Porto Faifo Mono when installed, then the platform's).
 
 - `Cmd+T` opens a tab; `Cmd+W` closes the active tab.
 - `Cmd+Shift+[` / `Cmd+Shift+]` or `Ctrl+Shift+Tab` / `Ctrl+Tab` switch tabs.
@@ -109,7 +109,7 @@ Signing and notarization still belong to the downstream distribution pipeline.
 macOS does not expose one system-wide "default terminal" setting. The bundle
 registers as an alternate handler for `public.shell-script`, so it can be chosen
 from Finder with **Open With > Other…**, followed by **Change All…** in Get Info.
-Apps with their own terminal preference still need `KetPlus Terminal` selected
+Apps with their own terminal preference still need `FaifoTerm` selected
 inside that app.
 
 ## Use as a CMake dependency
@@ -203,7 +203,7 @@ Performance baselines and the repeatable Release-mode benchmark suite live in
 
 ## License
 
-KetPlus CM is licensed under the Mozilla Public License 2.0. The full KetPlus
+KetPlus CM is licensed under the Mozilla Public License 2.0. The full FaifoCode
 desktop product, AI features, account and entitlement code, KetRouter
 integration, remote sessions, and daemon are developed separately and are not
 covered by this repository's license.

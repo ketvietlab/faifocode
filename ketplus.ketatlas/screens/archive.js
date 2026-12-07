@@ -72,7 +72,7 @@ K.resourceDialog = () => {
     const blocker = K.deletionBlocker(target);
     return K.modal(
         `Delete ${target.kind}?`,
-        `<p><b>${K.escape(name)}</b></p><p>${target.kind === "worktree" ? "Remove the linked worktree folder. Its branch is retained. Conversations are archived with their original ownership; they are not deleted." : "Permanently remove this conversation from KetPlus after deletion is acknowledged. Provider-owned history is not deleted by this action."}</p>${blocker ? K.notice("Deletion unavailable", blocker) : '<p class="error-text">This is not Archive. Deleted content cannot be restored from Settings.</p><label for="delete-confirmation">Type DELETE to confirm</label><input id="delete-confirmation" autocomplete="off" placeholder="DELETE">'}${failure}`,
+        `<p><b>${K.escape(name)}</b></p><p>${target.kind === "worktree" ? "Remove the linked worktree folder. Its branch is retained. Conversations are archived with their original ownership; they are not deleted." : "Permanently remove this conversation from FaifoCode after deletion is acknowledged. Provider-owned history is not deleted by this action."}</p>${blocker ? K.notice("Deletion unavailable", blocker) : '<p class="error-text">This is not Archive. Deleted content cannot be restored from Settings.</p><label for="delete-confirmation">Type DELETE to confirm</label><input id="delete-confirmation" autocomplete="off" placeholder="DELETE">'}${failure}`,
         `${K.button("Cancel", "close-dialog")}${K.button(pending ? "Deleting…" : "Delete", "delete-confirm", "trash-2", "danger", blocker || pending ? "disabled" : "")}`,
     );
 };

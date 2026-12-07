@@ -1,7 +1,7 @@
 #include "preview/MermaidDiagramDialog.h"
 
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
 #include <QGraphicsPixmapItem>
 #include <QGraphicsScene>
 #include <QGraphicsSvgItem>
@@ -119,19 +119,20 @@ MermaidDiagramDialog::MermaidDiagramDialog(const QString& svgPath, const ThemePa
 
     auto* hint = new QLabel(QStringLiteral("Pinch or scroll to zoom • Drag to pan"), this);
     hint->setProperty("kvRole", QStringLiteral("previewHint"));
-    auto* zoomOutButton = new ket::IconButton(
-        ket::Icons::icon(ket::Icons::codeForLucide(u"zoom-out")), tr("Zoom out"), this);
+    auto* zoomOutButton = new faifo::IconButton(
+        faifo::Icons::icon(faifo::Icons::codeForLucide(u"zoom-out")), tr("Zoom out"), this);
     zoomOutButton->setObjectName(QStringLiteral("mermaidZoomOut"));
     zoomOutButton->setToolTip(QStringLiteral("Zoom out"));
-    auto* zoomInButton = new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"plus")),
-                                             tr("Zoom in"), this);
+    auto* zoomInButton = new faifo::IconButton(
+        faifo::Icons::icon(faifo::Icons::codeForLucide(u"plus")), tr("Zoom in"), this);
     zoomInButton->setObjectName(QStringLiteral("mermaidZoomIn"));
     zoomInButton->setToolTip(QStringLiteral("Zoom in"));
-    auto* fitButton = new ket::Button(QStringLiteral("Fit"), ket::ButtonVariant::Secondary, this);
+    auto* fitButton =
+        new faifo::Button(QStringLiteral("Fit"), faifo::ButtonVariant::Secondary, this);
     auto* actualSizeButton =
-        new ket::Button(QStringLiteral("100%"), ket::ButtonVariant::Secondary, this);
+        new faifo::Button(QStringLiteral("100%"), faifo::ButtonVariant::Secondary, this);
     auto* closeButton =
-        new ket::Button(QStringLiteral("Close"), ket::ButtonVariant::Secondary, this);
+        new faifo::Button(QStringLiteral("Close"), faifo::ButtonVariant::Secondary, this);
     auto* view = new MermaidDiagramView(svgPath, palette, this);
 
     auto* toolbar = new QHBoxLayout;

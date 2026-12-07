@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agents/AgentBroker.h"
+#include "agents/AgentInstructions.h"
 #include "agents/AgentMutationOrigin.h"
 #include "agents/AgentToolLaunch.h"
 #include "runtime/JournalStorageJobs.h"
@@ -40,6 +41,9 @@ class CodexAdapter;
 class CursorAdapter;
 class ProviderAdapter;
 class ManagedTaskBridge;
+namespace team_git {
+struct Checkout;
+}
 namespace runner::entry {
 class RemoteJobPort;
 }
@@ -60,6 +64,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
     void setClockForTest(std::function<QDateTime()> clock) { clock_ = std::move(clock); }
+    // ADR 0139: starts every idle compaction that is due by clock_(); its timer calls it.
+    void runDueIdleCompactions();
     // ADR 0110: the provider's credential changed, so its reported failures no longer apply.
     void forgetProviderFailure(const QString& provider) { readiness_.forget(provider); }
 
@@ -179,6 +185,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool interruptPending{false};
         // A client's Stop is ending this turn, so its interrupted end says so.
         bool stopRequested{false};
+        // Who asked for that Stop when it was not a client: "leader" (ADR 0114 §11).
+        QString stoppedBy;
         // #125: this turn's last answer, and whether the agent asked the user to decide.
         QString lastAnswerText;
         bool decisionRequested{false};
@@ -216,14 +224,28 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // with the team's briefing; kept, like handoffFrom, until the provider takes a turn.
         QString contextResetNote;
         // T-10: what this daemon saw of the native thread: when its last turn ended and the
-        // context size its last usage.context named (-1: none since the thread began). Not
-        // stored: a thread this daemon has not seen work is never judged to have a cold cache.
+        // context size its last usage.context named (-1: none since the thread began). Kept
+        // in memory; a daemon that has not seen the thread work yet reads both from the
+        // journal once, before the first turn its team starts (restoreThreadActivity).
         QDateTime lastTurnEnded;
         qint64 contextTokens{-1};
-        // Set when the running turn called a KetPlus browser tool; its end closes the sessions.
+        bool threadActivityRestored{false};
+        // ADR 0139: the lifetime ("1h" or "5m") of the cache Claude's last writing request
+        // wrote; when the resting thread compacts (invalid: it does not); whether the turn that
+        // runs is that compaction, and whether the last one was.
+        QString cacheTtl;
+        QDateTime idleCompactionDue;
+        bool compactingIdle{false};
+        bool lastTurnCompacted{false};
+        // The conversation was read up to its last event when the compaction started, so the
+        // compaction's own events are marked read too.
+        bool compactionFromSeen{false};
+        // Set when the running turn called a FaifoCode browser tool; its end closes the sessions.
         bool browserUsedThisTurn{false};
         // Last `provider.runtime` warning journaled for this session in this daemon.
         QString noticedRuntime;
+        QString leaderCheckoutWarning;
+        QDeadlineTimer leaderCheckoutReady{0};
         // `provider.protocol_error` rows already journaled, keyed by method and missing fields.
         QSet<QString> reportedProtocolErrors;
         // An assistant.delta or command.output_delta not journaled yet; its `delta` grows until
@@ -256,6 +278,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     JournalStorageJobs& storageJobs();
     std::unique_ptr<JournalStorageJobs> storageJobs_;
     QJsonObject workspaceCatalog(const QString& type, const QJsonObject& payload);
+    void workspaceRepositoryRemoval(const QString& type, const QJsonObject& payload,
+                                    CommandCallback done);
+    QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
+                                               const QString& confirmedPlan,
+                                               QList<team_git::Checkout>& checkouts);
+    void removeWorkspaceWorktrees(const QString& repository, QList<team_git::Checkout> checkouts,
+                                  QJsonObject result, CommandCallback done);
+    [[nodiscard]] bool workspaceWorktreeRemovalPending(const QString& path) const;
+    [[nodiscard]] bool restoreRemovedWorkspace(const QString& repository, const QString& worktree);
+    void restoreWorkspaceForConversation(const StoredSession& session);
     [[nodiscard]] QJsonObject eventsAfter(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject transcriptPage(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject activityGroupPage(const QJsonObject& request) const;
@@ -263,6 +295,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
   public:
     [[nodiscard]] QJsonObject activitySummaryEvent(const QJsonObject& event) const {
         return journal_->activitySummaryEvent(event);
+    }
+    [[nodiscard]] QJsonArray activitySummaryEvents(const QJsonArray& events) const {
+        return journal_->activitySummaryEvents(events);
     }
 
   private:
@@ -274,6 +309,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject ephemeralRead(const QJsonObject& request);
     // session.media.read for a caller that can wait: the preview is made off the main thread.
     void mediaReadDeferred(const QJsonObject& request, CommandCallback done);
+    void recordedFileReadDeferred(const QJsonObject& request, CommandCallback done);
     [[nodiscard]] QJsonObject pendingApprovals(const QJsonObject& request) const;
     // A local client may hand the provider images by path; a remote one (the phone) stages them
     // as attachments first, since it cannot see the Mac's files and must not name them.
@@ -339,6 +375,17 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // The checkouts recordWorktreeActivity matches a tool call's paths against, read from
     // Git's files so a provider event never waits for a git process.
     WorktreePathCache worktreePaths_;
+    [[nodiscard]] QString leaderIntegrationBranch(const teams::Team& team) const override;
+    [[nodiscard]] const teams::Team* leaderIntegrationTeam(const QString& sessionId) const;
+    [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
+    void refreshLeaderIntegrationCheckout(const QString& sessionId);
+    [[nodiscard]] QSet<QString> busyIntegrationCheckouts() const;
+    void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
+                                 CommandCallback done);
+    void noteLeaderCheckoutResult(Session& session, const QString& notice);
+    void cleanUnusedLeaderCheckouts();
+    QHash<QString, QList<CommandCallback>> leaderCheckoutWaiters_;
+    QSet<QString> unusedLeaderCheckouts_;
     [[nodiscard]] QJsonObject switchWorktree(const QJsonObject& request);
     // What git says about a switch's target; read on any thread.
     struct WorktreeFacts final {
@@ -382,6 +429,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject steer(const QJsonObject& request, CommandCallback outcome = {},
                                     bool localClient = true, const QJsonObject& agentOrigin = {});
     [[nodiscard]] QJsonObject interrupt(const QJsonObject& request);
+    // ADR 0114 §11 (SessionHostTeamInterrupt.cpp): team_member_interrupt of the leader.
+    [[nodiscard]] QJsonObject teamMemberInterrupt(const QString& leaderSession,
+                                                  const QJsonObject& payload);
     // A turn.completed payload; it takes the session's pending Stop and carries the work report
     // the turn ended with (ADR 0106).
     [[nodiscard]] QJsonObject turnCompletion(Session& session, const QString& status);
@@ -409,6 +459,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool onTeam(const QString& sessionId) const override;
     [[nodiscard]] bool teamLimitsMessage(const AgentMessageRecord& message) const override;
     QString takeTeamTurn(const QString& sessionId) override;
+    QStringList teamMessagesForTurn(const QString& sessionId) override;
     std::optional<teams::TaskWorktree>
     createTaskWorktree(const teams::Team& team, const teams::Task& task, QString* error) override;
     [[nodiscard]] teams::RepositoryCheck
@@ -423,6 +474,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                   teams::TaskQuestion question, teams::TaskFactsDone done) override;
     void askPullRequests(const teams::Team& team, const QStringList& urls,
                          teams::PullRequestsDone done) override;
+    void askPullRequestLinks(const teams::Team& team, const QList<teams::Task>& tasks,
+                             teams::PullRequestLinksDone done) override;
     void askPostReviewComment(const teams::Team& team, const teams::Task& task, const QString& body,
                               teams::ReviewCommentDone done) override;
     void askDiff(const teams::Team& team, const teams::Task& task,
@@ -478,9 +531,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     teams::RoutingEvidence routingEvidence_;
     QHash<QString, QJsonObject> routingReplies_;
     int routingVerifications_{0};
-    [[nodiscard]] QString teamInstructionsFor(const QString& sessionId) const;
+    [[nodiscard]] agent_messaging::TeamRoleContext teamContextFor(const QString& sessionId) const;
     void noteInConversation(const QString& sessionId, const QJsonObject& note) override;
     void releaseTeamHeldMessages(const QStringList& sessionIds) override;
+    void holdTeamDelivery(const QString& sessionId, bool hold) override;
     [[nodiscard]] QString repositoryOf(const QString& worktreePath) const;
     [[nodiscard]] bool repositoryKnown(const QString& worktreePath) const;
     void noteRepository(const QString& worktreePath, const QString& repository) const;
@@ -589,7 +643,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void beginAcpTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
                       const QJsonObject& options);
     void handleProviderNotification(const QString& method, const QJsonObject& params);
-    // ADR 0015 §5: false when a Codex notification must not be handled. Methods KetPlus does
+    // ADR 0015 §5: false when a Codex notification must not be handled. Methods FaifoCode does
     // not act on are counted; known ones missing a required field journal
     // `provider.protocol_error` instead of being read as empty values.
     [[nodiscard]] bool acceptProviderNotification(Session* session, const QString& method,
@@ -608,7 +662,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void routeProviderResponse(const QJsonValue& requestId, const QJsonObject& result);
     void routeProviderError(const QJsonValue& requestId, const QString& code,
                             const QString& message);
-    // Answers a provider request KetPlus cannot handle with a refusal and journals
+    // Answers a provider request FaifoCode cannot handle with a refusal and journals
     // `provider.request_declined` so the transcript explains the refusal.
     void declineProviderRequest(Session& session, const QJsonValue& requestId,
                                 const QString& method, const QString& reason,
@@ -667,7 +721,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     agentConversation(const QString& sessionId) const override;
     [[nodiscard]] QList<AgentConversation> agentConversations() const override;
     QString startAgentTurn(const QString& sessionId, qint64 generation, const QString& providerText,
-                           const QJsonObject& origin) override;
+                           const QJsonObject& origin, QString* errorCode = nullptr) override;
+    bool prepareAgentTurnCheckout(const QString& sessionId) override;
     QString steerAgentTurn(const QString& sessionId, qint64 generation, const QString& providerText,
                            const QJsonObject& origin) override;
     [[nodiscard]] qint64 agentTurnSequence(const QString& sessionId) const override;
@@ -731,6 +786,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // (TeamCoordinator::planContextReset); sets contextResetNote when it does. A failure keeps
     // the current thread and the turn runs on it.
     void resetTeamContext(Session& session, const QString& taskHint);
+    // What the journal knows of the session's current thread, read once per daemon run: a
+    // restart must not make a large cold context look warm (LocalJournal::threadActivity).
+    void restoreThreadActivity(Session& session);
+    // ADR 0139 (SessionHostIdleCompaction.cpp): the next time a resting thread compacts.
+    void scheduleIdleCompaction(Session& session);
+    void armIdleCompactionTimer();
+    // Starts the compaction as a turn of its own; false, with the reason logged, when refused.
+    bool startIdleCompaction(Session& session);
+    [[nodiscard]] QJsonObject agentOptions(const QString& type, const QJsonObject& payload);
+    QTimer idleCompactionTimer_;
     // T-10: the clock the cold-cache reason reads; tests set a fake one.
     std::function<QDateTime()> clock_{[] { return QDateTime::currentDateTimeUtc(); }};
     // T-1: the task a team message names, kept by the message's id until the turn it is
@@ -783,8 +848,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     mutable QHash<QString, BranchNames> branchNames_;
     // One thread for what a team's own checks ask git, in the order they were asked.
     QThreadPool teamGit_;
-    // T-23: a done worktree's removal, apart from teamGit_, so deleting several gigabytes holds
-    // no worktree, switch, merge check or review diff of any team behind it. One at a time.
+    // Worktree deletions for teams and repository removal. Kept apart from Git checks so a
+    // large deletion does not block worktree switches, merge checks or review diffs.
     QThreadPool teamWorktreeRemovals_;
     // T-93: one thread for the branch listings, apart from teamGit_ so a listing never holds
     // a worktree, a switch or a merge check behind it.
@@ -795,6 +860,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // session.worktrees listings, apart from the team's git so a picker never waits on a team.
     static constexpr int worktreeListingThreads = 2;
     QThreadPool worktreeListingReads_;
+    QSet<QString> workspaceRepositoryOperations_;
+    QSet<QString> workspaceWorktreesBeingRemoved_;
+    // Scan worktrees for repository removal without holding the session host or team Git queues.
+    QThreadPool workspaceRepositoryGit_;
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{
         std::make_shared<std::atomic_bool>(false)};
 };

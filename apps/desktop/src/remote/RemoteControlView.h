@@ -12,11 +12,11 @@ class QStackedWidget;
 class QTimer;
 class QEvent;
 class QVBoxLayout;
-namespace ket {
+namespace faifo {
 class Avatar;
 class Dialog;
 class EmptyState;
-} // namespace ket
+} // namespace faifo
 namespace ketplus {
 class LinuxMachinesSection;
 class RemoteActivitySection;
@@ -55,7 +55,7 @@ class RemoteControlView final : public QWidget {
     void applyStatus(const QJsonObject& status);
     void refreshDevices();
     void renderDevices(const QJsonArray& devices);
-    [[nodiscard]] ket::EmptyState* devicesEmptyState();
+    [[nodiscard]] faifo::EmptyState* devicesEmptyState();
     void signIn();
     void cancelSignIn();
     void resetSignInButton();
@@ -93,19 +93,19 @@ class RemoteControlView final : public QWidget {
     QLabel* signInNotice_{nullptr};
     QVBoxLayout* devicesLayout_{nullptr};
     QLabel* deviceCount_{nullptr};
-    ket::EmptyState* devicesEmpty_{nullptr};
+    faifo::EmptyState* devicesEmpty_{nullptr};
     QLabel* overviewDescription_{nullptr};
     QLabel* overviewStatus_{nullptr};
     QAbstractButton* pairButton_{nullptr};
     QAbstractButton* signOutButton_{nullptr};
-    ket::Avatar* accountAvatar_{nullptr};
+    faifo::Avatar* accountAvatar_{nullptr};
     QLabel* accountName_{nullptr};
     QLabel* accountMeta_{nullptr};
     bool signOutRequested_{false};
     // In-window cards (#422) hosting pages built as the mock's modal. They are children of
     // the window, so the view styles, zooms and deletes them itself.
-    QPointer<ket::Dialog> pairingDialog_;
-    QPointer<ket::Dialog> signInDialog_;
+    QPointer<faifo::Dialog> pairingDialog_;
+    QPointer<faifo::Dialog> signInDialog_;
     QWidget* pageHeader_{nullptr};
     QWidget* pairingPanel_{nullptr};
     QWidget* pairingScanSection_{nullptr};

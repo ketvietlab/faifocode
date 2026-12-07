@@ -1,5 +1,5 @@
-#include "KetAppearance.h"
-#include "KetDialog.h"
+#include "FaifoAppearance.h"
+#include "FaifoDialog.h"
 #include "KetPlusProductVersion.h"
 #include "SshFixture.h"
 #include "remote/LinuxConnectDialog.h"
@@ -335,7 +335,7 @@ class SshInstallUiTest final : public QObject {
             auto* host = dialog->findChild<QLineEdit*>("linuxSshHost");
             host->setText("fixture");
             button(dialog, "linuxSshConnect")->click();
-            return QPointer<ket::Dialog>(dialog);
+            return QPointer<faifo::Dialog>(dialog);
         };
         auto decline = open();
         QTRY_COMPARE_WITH_TIMEOUT(offered.size(), 1, patience);
@@ -361,8 +361,9 @@ class SshInstallUiTest final : public QObject {
         const auto evidence = qEnvironmentVariable("KETPLUS_T51_QA_EVIDENCE");
         if (!evidence.isEmpty()) {
             QDir().mkpath(evidence);
-            for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark}) {
-                ket::Appearance::instance().setMode(mode);
+            for (const auto mode :
+                 {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+                faifo::Appearance::instance().setMode(mode);
                 QTest::qWait(100);
                 const auto* label = install->findChild<QLabel*>("linuxDaemonInstallDescription");
                 QVERIFY(label);
@@ -387,12 +388,12 @@ class SshInstallUiTest final : public QObject {
                 QVERIFY((std::max(foreground, surface) + .05) /
                             (std::min(foreground, surface) + .05) >=
                         4.5);
-                const auto filename = mode == ket::Appearance::Mode::Dark
+                const auto filename = mode == faifo::Appearance::Mode::Dark
                                           ? "install-consent-dark.png"
                                           : "install-consent-light.png";
                 QVERIFY(capture.save(QDir(evidence).filePath(filename)));
             }
-            ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+            faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
         }
         button(install, "linuxDaemonConfirm")->click();
         QTRY_COMPARE_WITH_TIMEOUT(connected.size(), 1, 120000);
@@ -431,14 +432,14 @@ class SshInstallUiTest final : public QObject {
         QCOMPARE(connected.size(), 2);
         QCOMPARE(server.requests, requestsBeforeStart);
 
-        QPointer<ket::Dialog> uninstall;
+        QPointer<faifo::Dialog> uninstall;
         connect(&model, &LinuxMachineModel::daemonManagementPrompted, this,
                 [&](const QString& host) {
                     if (host == "fixture")
                         uninstall = open(true);
                 });
         showLinuxMachineDetails(model.machines().first().id, &model, &anchor);
-        auto* details = anchor.findChild<ket::Dialog*>("linuxMachineDetailsDialog");
+        auto* details = anchor.findChild<faifo::Dialog*>("linuxMachineDetailsDialog");
         QVERIFY(details);
         auto* manage = button(details, "linuxDetailsManageDaemon");
         QVERIFY(manage);

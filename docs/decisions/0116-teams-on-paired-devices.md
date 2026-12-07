@@ -282,9 +282,10 @@ objects carries a local path or a tag.
 
 `sidebar_repository_id` is additive display metadata in the existing encrypted answer,
 not command authority or task scope. New clients group by it when present; an absent
-field retains the legacy repository fallback. The summary carries the same optional
-field. Moving execution repositories does not rewrite a known origin; older clients
-can ignore the field. No origin path is exposed and the contract stays version 1.
+field retains the legacy repository fallback. If resolving that fallback changes its
+identity, the host supplies the resolved display id explicitly. The summary carries
+the same optional field. Moving execution repositories preserves a known origin.
+Older clients can ignore the field. No origin path is exposed and the contract stays version 1.
 See [sidebar origin placement](2026-11-17-sidebar-origin-placement.md).
 
 At most 100 entries are returned, followed by `teams_total`.

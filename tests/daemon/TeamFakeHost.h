@@ -17,7 +17,10 @@ namespace team_test {
 using namespace ketplus::daemon::teams;
 
 class FakeHost final : public TeamHostPort {
+    TeamCoordinator* coordinator_{nullptr};
+
   public:
+    bool countPostedTurns{true};
     std::optional<TeamConversation> teamConversation(const QString& sessionId) const override {
         const auto it = conversations.constFind(sessionId);
         return it == conversations.cend() ? std::nullopt : std::optional(it.value());
@@ -102,13 +105,26 @@ class FakeHost final : public TeamHostPort {
         (void)team;
         return merged.contains(task.id);
     }
+    void coordinatorCreated(TeamCoordinator* coordinator) override { coordinator_ = coordinator; }
+    // Without a broker, each posted message starts one turn, which the budget counts when it
+    // starts (ADR 0114 §2).
     QString postTeamMessage(const TeamMessage& message) override {
+        if (!postError.isEmpty())
+            return postError;
         messages.append(message);
+        if (coordinator_ && countPostedTurns)
+            (void)coordinator_->takeMemberTurn(message.toSession);
         return {};
     }
+    // Set: no message is stored, as when the journal refuses the write.
+    QString postError;
     void noteInConversation(const QString& sessionId, const QJsonObject& note) override {
         notes.append({sessionId, note});
     }
+    void holdTeamDelivery(const QString& sessionId, const bool hold) override {
+        holds.append({sessionId, hold});
+    }
+    QList<std::pair<QString, bool>> holds;
     void releaseTeamHeldMessages(const QStringList& sessionIds) override {
         released.append(sessionIds);
     }
@@ -174,6 +190,18 @@ class FakeHost final : public TeamHostPort {
             held.append([done, facts] { done(facts); });
         else
             done(facts);
+    }
+    // T-3: the pull request each branch has on the remote, by branch; none when absent.
+    void askPullRequestLinks(const Team& team, const QList<Task>& tasks,
+                             PullRequestLinksDone done) override {
+        (void)team;
+        QHash<QString, QString> links;
+        for (const Task& task : tasks) {
+            linkAsks.append(task.id);
+            if (branchPullRequests.contains(task.branch))
+                links.insert(task.id, branchPullRequests.value(task.branch));
+        }
+        done(links);
     }
     // T-40: a review on the pull request posts its findings there; the comment gets a link
     // unless `commentError` is set. Held like git with `holdAnswers`.
@@ -251,6 +279,8 @@ class FakeHost final : public TeamHostPort {
     QSet<QString> unreadableHeads;
     QHash<QString, PullRequestFact> pullRequests;
     QList<QStringList> pullRequestAsks;
+    QHash<QString, QString> branchPullRequests;
+    QStringList linkAsks;
     QSet<QString> dirty;
     QSet<QString> unreadable;
     QSet<QString> hangingPullRequests;

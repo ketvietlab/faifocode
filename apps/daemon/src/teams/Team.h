@@ -45,6 +45,11 @@ inline constexpr const char* leaderMergesSource =
     QT_TRANSLATE_NOOP("Team", "Let the leader merge this one");
 inline const QString leaderMergesChoice = QString::fromLatin1(leaderMergesSource);
 
+namespace decision_kind {
+// A counted review pass beyond the team's Max review passes: the first choice allows it.
+inline const QString reviewPass = QStringLiteral("review_pass");
+} // namespace decision_kind
+
 // The choices of the "stalled" decision the watchdog raises (ADR 0114 §8).
 inline constexpr const char* wakeLeaderSource = QT_TRANSLATE_NOOP("Team", "Wake the leader again");
 inline constexpr const char* pauseTeamSource = QT_TRANSLATE_NOOP("Team", "Pause the team");
@@ -113,6 +118,8 @@ namespace context_reset {
 inline const QString taskAndThreshold = QStringLiteral("task_and_threshold");
 inline const QString threshold = QStringLiteral("threshold");
 inline const QString never = QStringLiteral("never");
+inline constexpr int defaultContextTokens = 150000;
+inline constexpr int maximumContextTokens = 10000000;
 inline constexpr int defaultTurns = 12;
 inline constexpr int minimumTurns = 4;
 inline constexpr int maximumTurns = 100;
@@ -213,6 +220,7 @@ struct Task final {
     QString state{state::todo};
     // The state a blocked task returns to when its question is answered.
     QString resumeState;
+    QString externalWaitQuestion;
     QString question;
     // Protocol reason, never inferred from the localized question.
     QString reviewBlock;
@@ -243,6 +251,10 @@ struct Task final {
     // change of the team's settings applies to tasks that enter review afterwards. The place
     // is the board for a task without a pull request. Zero and empty: never reviewed.
     int roundLimit{0};
+    // The team's Max review passes when this pass started: the reviewer was told it, so the
+    // verdict of the pass is read against it whatever the setting is by then. Zero: never
+    // reviewed, or reviewed by an earlier build.
+    int passLimit{0};
     // One explicit leader arbitration may authorize one further content round at this head.
     int arbitratedRound{0};
     QString arbitrationHead;
@@ -263,7 +275,8 @@ struct Task final {
 
 struct Decision final {
     QString id;
-    // "question" (the leader), "first_plan", "budget", "merge", "empty_role", "stalled".
+    // "question" (the leader), "first_plan", "budget", "merge", "empty_role", "stalled",
+    // "review_pass" (a review pass beyond the team's limit).
     QString kind{QStringLiteral("question")};
     QString question;
     QString context;
@@ -325,12 +338,14 @@ struct Team final {
     bool leaderWritesRequirements{true};
     bool paused{false};
     QString pausedReason;
+    QString quiescedReason;
     int maxRounds{defaultReviewRounds};
     QString reviewPlace{place::board};
     int turnBudget{defaultTurnBudget};
     int automaticTurns{0};
     QString contextReset{context_reset::taskAndThreshold};
     int contextResetTurns{context_reset::defaultTurns};
+    int contextResetTokens{context_reset::defaultContextTokens};
     int contextResetIdleMinutes{context_reset::defaultIdleMinutes};
     // T-1: each member's current context, by session id. Bookkeeping, not a setting.
     QHash<QString, ContextMark> contexts;

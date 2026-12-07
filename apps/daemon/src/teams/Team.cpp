@@ -57,6 +57,7 @@ Task taskFromJson(const QJsonObject& json) {
                               .met = value.toObject().value(QStringLiteral("met")).toBool()});
     task.owner = json.value(QStringLiteral("owner")).toString();
     task.state = json.value(QStringLiteral("state")).toString(state::todo);
+    task.externalWaitQuestion = json.value(QStringLiteral("external_wait_question")).toString();
     task.resumeState = json.value(QStringLiteral("resume_state")).toString();
     task.question = json.value(QStringLiteral("question")).toString();
     task.reviewBlock = json.value(QStringLiteral("review_block")).toString();
@@ -85,6 +86,7 @@ Task taskFromJson(const QJsonObject& json) {
     task.reviewer = json.value(QStringLiteral("reviewer")).toString();
     task.missingVerdicts = json.value(QStringLiteral("missing_verdicts")).toInt();
     task.roundLimit = json.value(QStringLiteral("round_limit")).toInt();
+    task.passLimit = json.value(QStringLiteral("pass_limit")).toInt();
     const auto arbitration = json.value(QStringLiteral("arbitrated_round"));
     const QString arbitrationHead = json.value(QStringLiteral("arbitration_head")).toString();
     if (arbitration.isDouble() && arbitration.toInt() > 0 && arbitration.toInt() <= 1000000 &&
@@ -351,6 +353,7 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
                      {QStringLiteral("reviewer"), task.reviewer},
                      {QStringLiteral("missing_verdicts"), task.missingVerdicts},
                      {QStringLiteral("round_limit"), task.roundLimit},
+                     {QStringLiteral("pass_limit"), task.passLimit},
                      {QStringLiteral("review_place"), task.reviewPlace},
                      {QStringLiteral("review_comment"), task.reviewComment},
                      {QStringLiteral("assignment_held"), task.assignmentHeld},
@@ -376,6 +379,8 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
         json.insert(QStringLiteral("branch_slug"), task.branchSlug);
     }
     if (withHistory) {
+        if (!task.externalWaitQuestion.isEmpty())
+            json.insert(QStringLiteral("external_wait_question"), task.externalWaitQuestion);
         QJsonArray history;
         for (const HistoryEntry& entry : task.history)
             history.append(toJson(entry));
@@ -450,12 +455,15 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("leader_writes_requirements"), team.leaderWritesRequirements},
         {QStringLiteral("paused"), team.paused},
         {QStringLiteral("paused_reason"), team.pausedReason},
+        {QStringLiteral("quiesced"), !team.quiescedReason.isEmpty()},
+        {QStringLiteral("quiesced_reason"), team.quiescedReason},
         {QStringLiteral("max_rounds"), team.maxRounds},
         {QStringLiteral("review_place"), team.reviewPlace},
         {QStringLiteral("turn_budget"), team.turnBudget},
         {QStringLiteral("automatic_turns"), team.automaticTurns},
         {QStringLiteral("context_reset"), team.contextReset},
         {QStringLiteral("context_reset_turns"), team.contextResetTurns},
+        {QStringLiteral("context_reset_tokens"), team.contextResetTokens},
         {QStringLiteral("context_reset_idle_minutes"), team.contextResetIdleMinutes},
         {QStringLiteral("contexts"), contexts},
         {QStringLiteral("plan_approved"), team.planApproved},
@@ -510,6 +518,7 @@ Team teamFromJson(const QJsonObject& json) {
     team.leaderWritesRequirements =
         json.value(QStringLiteral("leader_writes_requirements")).toBool(true);
     team.paused = json.value(QStringLiteral("paused")).toBool();
+    team.quiescedReason = json.value(QStringLiteral("quiesced_reason")).toString();
     team.pausedReason = json.value(QStringLiteral("paused_reason")).toString();
     // T-10: "shared_paths" and each member's "paths" of an older document are dropped.
     // A saved value outside one to five is not a team's choice; it reads as the default.
@@ -531,6 +540,10 @@ Team teamFromJson(const QJsonObject& json) {
                                                  resetTurns <= context_reset::maximumTurns)
                                  ? resetTurns
                                  : context_reset::defaultTurns;
+    const int resetTokens = json.value(QStringLiteral("context_reset_tokens"))
+                                .toInt(context_reset::defaultContextTokens);
+    if (resetTokens >= 0 && resetTokens <= context_reset::maximumContextTokens)
+        team.contextResetTokens = resetTokens;
     const int idleMinutes = json.value(QStringLiteral("context_reset_idle_minutes"))
                                 .toInt(context_reset::defaultIdleMinutes);
     team.contextResetIdleMinutes =

@@ -4,12 +4,12 @@
 
 #include "ui/Theme.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetNavItem.h"
-#include "KetSegmentedControl.h"
-#include "KetThemeCard.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoNavItem.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoThemeCard.h"
 #include "app/PixelSelect.h"
 #include "app/SettingsFontNames.h"
 #include <QAbstractButton>
@@ -120,7 +120,7 @@ void SettingsDialog::initialize(const AppearanceSettings& settings) {
     auto* actions = new QHBoxLayout(buttons_);
     actions->setContentsMargins(0, 0, 0, 0);
     // Every change applies as it is made (Jay, 2026-11-10), so the row holds only the reset.
-    resetButton_ = new ket::Button(tr("Restore defaults"), ket::ButtonVariant::Ghost, buttons_);
+    resetButton_ = new faifo::Button(tr("Restore defaults"), faifo::ButtonVariant::Ghost, buttons_);
     resetButton_->setProperty("kvRole", QStringLiteral("settingsReset"));
     resetButton_->setObjectName(QStringLiteral("settingsResetButton"));
     actions->addWidget(resetButton_);
@@ -169,9 +169,9 @@ void SettingsDialog::initialize(const AppearanceSettings& settings) {
 void SettingsDialog::addNavigationPage(const QString& id, const QString& title, QWidget* page) {
     auto* item = new QListWidgetItem(title, navigation_);
     item->setData(Qt::UserRole, id);
-    auto* row = new ket::NavItem(
+    auto* row = new faifo::NavItem(
         title,
-        ket::Icons::codeForLucide(id == QStringLiteral("appearance") ? u"palette" : u"settings"),
+        faifo::Icons::codeForLucide(id == QStringLiteral("appearance") ? u"palette" : u"settings"),
         navigation_);
     item->setSizeHint(row->sizeHint());
     navigation_->setItemWidget(item, row);
@@ -186,7 +186,7 @@ void SettingsDialog::addNavigationPage(const QString& id, const QString& title, 
     });
     // QListWidget deletes items immediately but defers deleting their widgets. A zoom
     // signal can arrive in that interval while Pro rebuilds its extension pages.
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, row,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, row,
             [navigation, row, index] {
                 if (navigation && index.isValid())
                     navigation->item(index.row())->setSizeHint(row->sizeHint());

@@ -1,8 +1,8 @@
 #include "app/SettingsTeamsPage.h"
 
-#include "KetAppearance.h"
-#include "KetRecipes.h"
-#include "KetTextField.h"
+#include "FaifoAppearance.h"
+#include "FaifoRecipes.h"
+#include "FaifoTextField.h"
 #include "app/SettingsRows.h"
 #include "teams/TeamTurnBudget.h"
 
@@ -59,7 +59,7 @@ SettingsTeamsPage::SettingsTeamsPage(Requester requester, QWidget* parent)
                                 QStringLiteral("settingsWorkspaceHelp"), this));
     layout->addStretch(1);
     paintError();
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &SettingsTeamsPage::paintError);
     connect(field_, &QLineEdit::editingFinished, this, &SettingsTeamsPage::save);
     connect(field_, &QLineEdit::textEdited, this, [this] {
@@ -142,7 +142,7 @@ void SettingsTeamsPage::showError(const QString& message) {
 void SettingsTeamsPage::paintError() {
     QPalette palette = error_->palette();
     palette.setColor(QPalette::WindowText,
-                     ket::fieldRowRecipe(ket::Appearance::instance().theme()).error);
+                     faifo::fieldRowRecipe(faifo::Appearance::instance().theme()).error);
     error_->setPalette(palette);
 }
 

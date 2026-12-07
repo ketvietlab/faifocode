@@ -91,7 +91,7 @@ def main():
                 # generate_appcast adds prefixed elements to the existing RSS root.
                 root = ET.Element("rss", {"version": "2.0", "xmlns:sparkle": SPARKLE_NAMESPACE})
                 node = ET.SubElement(root, "channel")
-                ET.SubElement(node, "title").text = "ketPlus Pro"
+                ET.SubElement(node, "title").text = "FaifoCode Pro"
                 ET.SubElement(node, "{" + NAMESPACE + "}releaseChannel").text = args.channel
                 ET.SubElement(node, "{" + NAMESPACE + "}architecture").text = args.arch
                 ET.SubElement(node, "{" + NAMESPACE + "}releaseMode").text = args.mode

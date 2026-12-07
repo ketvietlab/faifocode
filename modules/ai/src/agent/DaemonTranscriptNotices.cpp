@@ -133,6 +133,9 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
             title = "Settings changed";
         if (!data.contains("changed"))
             detail = model;
+    } else if (type == "conversation.checkout_blocked") {
+        title = "Integration checkout blocked";
+        detail = data.value("reason").toString();
     } else if (type == "conversation.context_changed") {
         // The journal carries the branch and the folder's name, never the machine path.
         // Journals from before they were recorded only know that the worktree changed.

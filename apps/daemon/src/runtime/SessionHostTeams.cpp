@@ -3,6 +3,7 @@
 
 #include "agents/AgentInstructions.h"
 #include "protocol/DaemonProtocol.h"
+#include "runtime/ManagedTaskBridge.h"
 #include "runtime/TeamGit.h"
 
 #include <QDir>
@@ -134,16 +135,19 @@ SessionHost::teamConversation(const QString& sessionId) const {
     if (it == sessions_.cend())
         return std::nullopt;
     const AgentConversation agent = agentConversationOf(*it);
-    return teams::TeamConversation{.sessionId = sessionId,
-                                   .generation = it->stored.generation,
-                                   .number = agent.number,
-                                   .title = it->stored.title,
-                                   .provider = it->stored.adapter,
-                                   .model = it->stored.model,
-                                   .effort = it->stored.effort,
-                                   .worktree = it->stored.worktreePath,
-                                   .executionPolicy = it->stored.executionPolicy,
-                                   .idle = agent.idle};
+    return teams::TeamConversation{
+        .sessionId = sessionId,
+        .generation = it->stored.generation,
+        .number = agent.number,
+        .title = it->stored.title,
+        .provider = it->stored.adapter,
+        .model = it->stored.model,
+        .effort = it->stored.effort,
+        .worktree = it->stored.worktreePath,
+        .executionPolicy = it->stored.executionPolicy,
+        .idle = agent.idle,
+        .backgroundJobs =
+            managedTasks_ && managedTasks_->ownsLiveJobs({sessionId, it->stored.generation, {}})};
 }
 
 std::optional<teams::TeamConversation>
@@ -199,6 +203,16 @@ void SessionHost::startTeams() {
     // T-28: a team command is answered before the git and the messages it sets off.
     teams_->setDeferSending(true);
     loadTeams();
+    connect(teams_, &teams::TeamCoordinator::leaderIntegrationChanged, this,
+            &SessionHost::refreshLeaderIntegrationCheckout);
+    auto* integrationSync = new QTimer(this);
+    integrationSync->setObjectName(QStringLiteral("teamIntegrationSync"));
+    connect(integrationSync, &QTimer::timeout, this, [this] {
+        for (const auto* team : teams_->teams())
+            if (const auto* leader = team->memberWithRole(teams::role::leader))
+                refreshLeaderIntegrationCheckout(leader->sessionId);
+    });
+    integrationSync->start(60000);
     connect(teams_, &teams::TeamCoordinator::teamChanged, this, [this](const QJsonObject& team) {
         // T-1: a member that left its team keeps no task for a wake.
         teamWakeTasks_.removeIf([this](const auto& entry) {

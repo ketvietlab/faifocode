@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcessEnvironment>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -111,6 +112,91 @@ class ToolLocationsTest final : public QObject {
         qputenv("ProgramFiles", previousProgramFiles);
         qputenv("ProgramFiles(x86)", previousProgramFilesX86);
         QVERIFY(!command);
+    }
+#endif
+
+#if !defined(Q_OS_WIN)
+    void nodeVersionManagersBinDirectoriesAreFound() {
+        QTemporaryDir home;
+        const QDir root(home.path());
+        for (const char* version : {"v20.1.0", "v24.14.1", "v24.9.0", "v26.13.1"})
+            QVERIFY(root.mkpath(
+                QStringLiteral(".nvm/versions/node/%1/bin").arg(QLatin1String(version))));
+        // The default alias names a major version; the newest 24 is v24.14.1, not v24.9.0.
+        QVERIFY(write(root.filePath(QStringLiteral(".nvm/alias/default")), "24\n"));
+        QVERIFY(root.mkpath(QStringLiteral(".volta/bin")));
+        QVERIFY(root.mkpath(QStringLiteral("npm-prefix/bin")));
+        QVERIFY(
+            write(root.filePath(QStringLiteral(".npmrc")), "color=false\nprefix = ~/npm-prefix\n"));
+        QVERIFY(root.mkpath(QStringLiteral(".local/share/fnm/aliases/default/bin")));
+        QVERIFY(
+            root.mkpath(QStringLiteral(".local/share/fnm/node-versions/v22.0.0/installation/bin")));
+
+        const auto bin = [&](const QString& relative) {
+            return QDir::cleanPath(root.filePath(relative));
+        };
+        const QStringList expected{
+            bin(QStringLiteral(".nvm/versions/node/v24.14.1/bin")),
+            bin(QStringLiteral(".local/share/fnm/aliases/default/bin")),
+            bin(QStringLiteral(".volta/bin")),
+            bin(QStringLiteral("npm-prefix/bin")),
+            bin(QStringLiteral(".nvm/versions/node/v26.13.1/bin")),
+            bin(QStringLiteral(".nvm/versions/node/v24.9.0/bin")),
+            bin(QStringLiteral(".nvm/versions/node/v20.1.0/bin")),
+            bin(QStringLiteral(".local/share/fnm/node-versions/v22.0.0/installation/bin"))};
+        QCOMPARE(tools::nodeToolDirectories(home.path(), QProcessEnvironment()), expected);
+    }
+
+    void nvmAliasesAreFollowed() {
+        QTemporaryDir home;
+        const QDir root(home.path());
+        for (const char* version : {"v22.11.0", "v24.14.1"})
+            QVERIFY(root.mkpath(
+                QStringLiteral("nvm/versions/node/%1/bin").arg(QLatin1String(version))));
+        QVERIFY(write(root.filePath(QStringLiteral("nvm/alias/default")), "lts/*"));
+        QVERIFY(write(root.filePath(QStringLiteral("nvm/alias/lts/*")), "lts/jod"));
+        QVERIFY(write(root.filePath(QStringLiteral("nvm/alias/lts/jod")), "v22.11.0"));
+        QProcessEnvironment environment;
+        environment.insert(QStringLiteral("NVM_DIR"), root.filePath(QStringLiteral("nvm")));
+        const QStringList directories = tools::nodeToolDirectories(home.path(), environment);
+        QVERIFY(!directories.isEmpty());
+        QCOMPARE(directories.first(),
+                 QDir::cleanPath(root.filePath(QStringLiteral("nvm/versions/node/v22.11.0/bin"))));
+
+        // An alias that leaves the alias directory is ignored; every version stays listed.
+        QVERIFY(write(root.filePath(QStringLiteral("nvm/alias/default")), "../../etc"));
+        QCOMPARE(tools::nodeToolDirectories(home.path(), environment).size(), 2);
+    }
+
+    void pathGainsTheToolDirectoriesOnce() {
+        QTemporaryDir home;
+        const QDir root(home.path());
+        QVERIFY(root.mkpath(QStringLiteral(".nvm/versions/node/v24.14.1/bin")));
+        QVERIFY(root.mkpath(QStringLiteral(".nvm/versions/node/v26.13.1/bin")));
+        QVERIFY(write(root.filePath(QStringLiteral(".nvm/alias/default")), "v24.14.1"));
+        QVERIFY(root.mkpath(QStringLiteral(".local/bin")));
+        const QString nvmDefault =
+            QDir::cleanPath(root.filePath(QStringLiteral(".nvm/versions/node/v24.14.1/bin")));
+        const QString newest =
+            QDir::cleanPath(root.filePath(QStringLiteral(".nvm/versions/node/v26.13.1/bin")));
+        const QString local = QDir::cleanPath(root.filePath(QStringLiteral(".local/bin")));
+
+        const QString path = tools::pathWithToolDirectories(QStringLiteral("/usr/bin:/bin"),
+                                                            home.path(), QProcessEnvironment());
+        const QStringList entries = path.split(QLatin1Char(':'));
+        QCOMPARE(entries.mid(0, 4), (QStringList{QStringLiteral("/usr/bin"), QStringLiteral("/bin"),
+                                                 nvmDefault, local}));
+        QCOMPARE(entries.last(), newest);
+        // The default Node version comes before the others, so `env node` runs it.
+        QVERIFY(entries.indexOf(nvmDefault) < entries.indexOf(newest));
+        // Applying it again changes nothing, and an entry already there keeps its place.
+        QCOMPARE(tools::pathWithToolDirectories(path, home.path(), QProcessEnvironment()), path);
+        const QString first = newest + QStringLiteral(":/usr/bin");
+        const QStringList kept =
+            tools::pathWithToolDirectories(first, home.path(), QProcessEnvironment())
+                .split(QLatin1Char(':'));
+        QCOMPARE(kept.first(), newest);
+        QCOMPARE(kept.count(newest), 1);
     }
 #endif
 

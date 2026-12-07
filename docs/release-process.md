@@ -64,8 +64,8 @@ Each edition keeps its own version:
 
 | Edition | Version source | Tag |
 | --- | --- | --- |
-| KétPlus (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
-| KétPlus Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
+| FaifoCode (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
+| FaifoCode Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
 
 Tags up to `cm-v0.3.6` are KetPlus CM releases from before the merge (ADR 0029)
 and stay as they are. To release:
@@ -80,7 +80,7 @@ and stay as they are. To release:
 ```sh
 git switch main
 git merge --ff-only develop
-git tag -a pro-v0.1.52 -m "KétPlus Pro 0.1.52"
+git tag -a pro-v0.1.52 -m "FaifoCode Pro 0.1.52"
 git push origin main pro-v0.1.52
 git switch develop
 ```
@@ -124,6 +124,9 @@ source recorded in Qt's SBOM, and includes the texts of the licenses that SBOM d
 (`LicenseRef-*`). Texts of standard SPDX identifiers (MIT, Zlib, BSD, ...) are not in the Qt
 installation and are not copied here: supplying them is left to the legal review before a public
 Windows release.
+The Pro package carries the browser runtime with the pinned `node.exe`; its Node.js and npm
+licenses are in `share\licenses\ketplus\browser-runtime`. The runtime's `node.exe` and the
+`.exe`/`.dll` files in `node_modules` are signed with the others before publication.
 
 A production desktop release additionally requires:
 

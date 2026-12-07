@@ -1,6 +1,6 @@
 #pragma once
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include <QSplitter>
 #include <QWidget>
@@ -17,7 +17,9 @@ class NavigationPanelWidth final {
     static constexpr int defaultWidth = 288;
 
     // The pixels to open a column at, at the interface zoom.
-    [[nodiscard]] int shown() const { return qRound(ket::Appearance::instance().scaled(logical_)); }
+    [[nodiscard]] int shown() const {
+        return qRound(faifo::Appearance::instance().scaled(logical_));
+    }
 
     // The user dragged `panel`'s handle: its width, as the splitter now has it, is the one for
     // both columns. A hidden panel, or one the splitter does not hold, changes nothing.
@@ -25,7 +27,7 @@ class NavigationPanelWidth final {
         if (splitter == nullptr || panel == nullptr || !panel->isVisible())
             return;
         const int index = splitter->indexOf(panel);
-        const qreal unit = ket::Appearance::instance().scaled(1.0);
+        const qreal unit = faifo::Appearance::instance().scaled(1.0);
         if (index < 0 || unit <= 0)
             return;
         const int width = splitter->sizes().value(index);

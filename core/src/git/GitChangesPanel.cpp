@@ -1,12 +1,13 @@
 #include "git/GitChangesPanel.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetChrome.h"
-#include "KetControlRecipes.h"
-#include "KetIcon.h"
-#include "KetIcons.h"
-#include "KetSurfaceRecipes.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoChrome.h"
+#include "FaifoControlRecipes.h"
+#include "FaifoIcon.h"
+#include "FaifoIcons.h"
+#include "FaifoSurfaceRecipes.h"
+#include "ui/MessageDialog.h"
 #include "ui/Theme.h"
 #include "workspace/TreeRowColumns.h"
 #include <QAbstractItemView>
@@ -23,11 +24,17 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QScrollBar>
+#include <QSet>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStyledItemDelegate>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <functional>
+#include <utility>
+#include <vector>
 
 namespace ketplus {
 namespace {
@@ -36,6 +43,38 @@ constexpr int pathRole = Qt::UserRole;
 constexpr int diffModeRole = Qt::UserRole + 1;
 constexpr int subtitleRole = Qt::UserRole + 2;
 constexpr int countRole = Qt::UserRole + 3;
+constexpr int untrackedRole = Qt::UserRole + 4;
+constexpr int kindRole = Qt::UserRole + 5;
+constexpr int depthRole = Qt::UserRole + 6;
+constexpr int folderKeyRole = Qt::UserRole + 7;
+
+// A group header ("Changes"), a folder from the changed paths, or a changed file.
+enum class RowKind { Group, Folder, File };
+
+RowKind rowKind(const QModelIndex& index) {
+    return index.parent().isValid()
+               ? static_cast<RowKind>(index.siblingAtColumn(0).data(kindRole).toInt())
+               : RowKind::Group;
+}
+
+bool isFile(const QTreeWidgetItem* item) {
+    return item != nullptr && item->parent() != nullptr &&
+           static_cast<RowKind>(item->data(0, kindRole).toInt()) == RowKind::File;
+}
+
+bool isFolder(const QTreeWidgetItem* item) {
+    return item != nullptr && item->parent() != nullptr &&
+           static_cast<RowKind>(item->data(0, kindRole).toInt()) == RowKind::Folder;
+}
+
+// Visits every row under the groups, depth first.
+template <typename Visit> void forEachRow(QTreeWidgetItem* parent, Visit&& visit) {
+    for (int child = 0; child < parent->childCount(); ++child) {
+        auto* item = parent->child(child);
+        visit(item);
+        forEachRow(item, visit);
+    }
+}
 
 // The kit row recipes rendered over the Git item model keep keyboard selection and
 // refresh identity without allocating a FileRow widget for every changed file.
@@ -43,25 +82,30 @@ class SourceControlDelegate final : public QStyledItemDelegate {
   public:
     using QStyledItemDelegate::QStyledItemDelegate;
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const override {
-        auto& a = ket::Appearance::instance();
-        const qreal height = index.parent().isValid()
-                                 ? ket::fileRowRecipe(false, {}, a.theme()).height
-                                 : ket::groupHeaderRecipe(false, {}, a.theme()).height;
+        auto& a = faifo::Appearance::instance();
+        const auto kind = rowKind(index);
+        const auto file = faifo::fileRowRecipe(false, {}, a.theme());
+        const qreal height = kind == RowKind::Group
+                                 ? faifo::groupHeaderRecipe(false, {}, a.theme()).height
+                             : kind == RowKind::Folder ? file.folderHeight
+                                                       : file.height;
         return {0, qRound(a.scaled(height))};
     }
     void paint(QPainter* p, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override {
-        auto& a = ket::Appearance::instance();
+        auto& a = faifo::Appearance::instance();
         const auto px = [&a](qreal n) { return qRound(a.scaled(n)); };
-        const bool group = !index.parent().isValid();
-        if (group && index.column() != 0)
+        const auto kind = rowKind(index);
+        const bool group = kind == RowKind::Group;
+        const bool folder = kind == RowKind::Folder;
+        if ((group || folder) && index.column() != 0)
             return;
         const bool selected = option.state.testFlag(QStyle::State_Selected);
-        const auto r = ket::fileRowRecipe(selected,
-                                          {option.state.testFlag(QStyle::State_MouseOver), false,
-                                           true, option.state.testFlag(QStyle::State_HasFocus)},
-                                          a.theme());
-        const auto g = ket::groupHeaderRecipe(false, {}, a.theme());
+        const auto r = faifo::fileRowRecipe(selected,
+                                            {option.state.testFlag(QStyle::State_MouseOver), false,
+                                             true, option.state.testFlag(QStyle::State_HasFocus)},
+                                            a.theme());
+        const auto g = faifo::groupHeaderRecipe(false, {}, a.theme());
         p->save();
         p->setClipRect(option.rect);
         p->fillRect(option.rect, r.background);
@@ -74,24 +118,49 @@ class SourceControlDelegate final : public QStyledItemDelegate {
                                               int(GitDiffMode::Staged)
                                           ? QStringLiteral("positive")
                                           : QStringLiteral("warning"),
-                                      a.theme() == ket::Theme::Dark));
+                                      a.theme() == faifo::Theme::Dark));
             p->drawText(option.rect, Qt::AlignCenter, index.data().toString());
         } else {
             const int icon = px(group ? g.iconSize : r.iconSize);
-            // A file's icon sits under its group's title: the chevron's width in.
-            const auto columns = tree_rows::sourceControlColumns(r, g, px);
-            const int iconX = group ? columns.groupChevron : columns.fileIcon;
-            const int textX = group ? columns.groupText : columns.fileText;
-            const QString code = ket::Icons::codeForLucide(
-                group ? (option.state.testFlag(QStyle::State_Open) ? u"chevron-down"
-                                                                   : u"chevron-right")
-                      : u"file");
-            p->drawPixmap(option.rect.left() + iconX, option.rect.center().y() - icon / 2,
-                          ket::Icons::pixmap(code, icon, p->device()->devicePixelRatioF(),
-                                             group ? g.text : r.text));
-            const QString title =
-                index.data().toString() +
-                (group ? QStringLiteral("  %1").arg(index.data(countRole).toInt()) : QString{});
+            const qreal ratio = p->device()->devicePixelRatioF();
+            const bool open = option.state.testFlag(QStyle::State_Open);
+            const int left = option.rect.left();
+            const int centre = option.rect.center().y();
+            int textX = 0;
+            QString title = index.data().toString();
+            if (group) {
+                const auto columns = tree_rows::sourceControlColumns(r, g, px);
+                p->drawPixmap(left + columns.groupChevron, centre - icon / 2,
+                              faifo::Icons::pixmap(faifo::Icons::codeForLucide(
+                                                       open ? u"chevron-down" : u"chevron-right"),
+                                                   icon, ratio, g.text));
+                textX = columns.groupText;
+                title += QStringLiteral("  %1").arg(index.data(countRole).toInt());
+            } else {
+                // Folders and files as in the Explorer: a file keeps the folder's chevron slot
+                // free, and each ancestor folder leaves a faint guide.
+                const int depth = index.siblingAtColumn(0).data(depthRole).toInt();
+                const auto columns = tree_rows::explorerColumns(r, depth, px);
+                const QColor guide = tree_rows::indentGuideColor(a.theme());
+                for (int level = 0; level < depth; ++level)
+                    p->fillRect(QRect(left + tree_rows::indentGuide(r, level, px),
+                                      option.rect.top(), 1, option.rect.height()),
+                                guide);
+                if (folder) {
+                    const int chevron = px(r.chevronSize);
+                    p->drawPixmap(
+                        left + columns.chevron, centre - chevron / 2,
+                        faifo::Icons::pixmap(
+                            faifo::Icons::codeForLucide(open ? u"chevron-down" : u"chevron-right"),
+                            chevron, ratio, r.text));
+                }
+                const QString code = faifo::Icons::codeForLucide(!folder ? u"file"
+                                                                 : open  ? u"folder-open"
+                                                                         : u"folder");
+                p->drawPixmap(left + columns.icon, centre - icon / 2,
+                              faifo::Icons::pixmap(code, icon, ratio, r.text));
+                textX = columns.text;
+            }
             const QRect text = option.rect.adjusted(textX, 0, -px(r.spacing), 0);
             p->setPen(group ? g.text : r.text);
             p->drawText(text, Qt::AlignLeft | Qt::AlignVCenter,
@@ -118,11 +187,38 @@ QString statusLabel(const GitFileStatus& status, const GitDiffMode mode) {
     return QString(code);
 }
 
-QString displayPath(const GitFileStatus& status) {
-    if (!status.originalPath.isEmpty()) {
-        return QStringLiteral("%1  ←  %2").arg(status.path, status.originalPath);
+// A renamed file names where it came from beside its new name.
+QString fileLabel(const GitFileStatus& status) {
+    const QString name = QFileInfo(status.path).fileName();
+    return status.originalPath.isEmpty()
+               ? name
+               : QStringLiteral("%1  ←  %2").arg(name, status.originalPath);
+}
+
+// The changed paths of one group as folders: a folder with a single subfolder and no files
+// of its own folds into "src / agent / qml", as in the mock.
+struct FolderNode final {
+    std::vector<std::pair<QString, FolderNode>> folders;
+    QVector<const GitFileStatus*> files;
+
+    FolderNode& folder(const QString& name) {
+        for (auto& [existing, node] : folders)
+            if (existing == name)
+                return node;
+        return folders.emplace_back(name, FolderNode{}).second;
     }
-    return status.path;
+};
+
+FolderNode folderTree(const QVector<const GitFileStatus*>& files) {
+    FolderNode root;
+    for (const auto* status : files) {
+        FolderNode* node = &root;
+        const QStringList parts = status->path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        for (qsizetype part = 0; part + 1 < parts.size(); ++part)
+            node = &node->folder(parts.at(part));
+        node->files.append(status);
+    }
+    return root;
 }
 
 } // namespace
@@ -141,18 +237,18 @@ GitChangesPanel::GitChangesPanel(QWidget* parent)
     branchLabel_->setProperty("kvRole", QStringLiteral("gitRepositoryBranch"));
     branchLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
-    auto* header = new ket::PaneHeader(tr("SOURCE CONTROL"), {}, this);
+    auto* header = new faifo::PaneHeader(tr("SOURCE CONTROL"), {}, this);
     header->setObjectName(QStringLiteral("sourceControlHeader"));
     auto* refreshButton =
-        new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"refresh-cw")),
-                            tr("Refresh Git status"), header);
+        new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")),
+                              tr("Refresh Git status"), header);
     header->actions()->addWidget(refreshButton);
 
     auto* repositoryLayout = new QHBoxLayout(repositorySummary_);
     repositoryLayout->setContentsMargins(14, 10, 14, 19);
     repositoryLayout->setSpacing(8);
     repositoryLayout->addWidget(
-        new ket::Icon(ket::Icons::codeForLucide(u"folder"), 18, repositorySummary_), 0,
+        new faifo::Icon(faifo::Icons::codeForLucide(u"folder"), 18, repositorySummary_), 0,
         Qt::AlignTop);
     auto* repositoryText = new QVBoxLayout;
     repositoryText->setContentsMargins(0, 0, 0, 0);
@@ -178,9 +274,9 @@ GitChangesPanel::GitChangesPanel(QWidget* parent)
     tree_->header()->setStretchLastSection(false);
     tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     tree_->header()->setSectionResizeMode(1, QHeaderView::Fixed);
-    tree_->header()->resizeSection(1, qRound(ket::Appearance::instance().scaled(32)));
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, tree_, [this] {
-        tree_->header()->resizeSection(1, qRound(ket::Appearance::instance().scaled(32)));
+    tree_->header()->resizeSection(1, qRound(faifo::Appearance::instance().scaled(32)));
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, tree_, [this] {
+        tree_->header()->resizeSection(1, qRound(faifo::Appearance::instance().scaled(32)));
         tree_->doItemsLayout();
     });
 
@@ -198,11 +294,20 @@ GitChangesPanel::GitChangesPanel(QWidget* parent)
 
     connect(refreshButton, &QAbstractButton::clicked, this, &GitChangesPanel::refreshRequested);
     connect(tree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) {
-        if (item != nullptr && item->parent() == nullptr) {
+        if (item != nullptr && !isFile(item)) {
             item->setExpanded(!item->isExpanded());
             return;
         }
         requestItemDiff(item);
+    });
+    // A folder the user closed stays closed when Git refreshes the list.
+    connect(tree_, &QTreeWidget::itemCollapsed, this, [this](QTreeWidgetItem* item) {
+        if (isFolder(item))
+            collapsedFolders_.insert(item->data(0, folderKeyRole).toString());
+    });
+    connect(tree_, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem* item) {
+        if (isFolder(item))
+            collapsedFolders_.remove(item->data(0, folderKeyRole).toString());
     });
     connect(tree_, &QTreeWidget::itemActivated, this,
             [this](QTreeWidgetItem* item) { openItem(item); });
@@ -218,7 +323,7 @@ void GitChangesPanel::setSnapshot(const GitSnapshot& snapshot) {
     updateCommitEnabled();
     // Refreshes run on every save and Git change; keep the user's place in the list.
     const QTreeWidgetItem* previous = tree_->currentItem();
-    const bool hadFile = previous != nullptr && previous->parent() != nullptr;
+    const bool hadFile = isFile(previous);
     const QString selectedPath = hadFile ? previous->data(0, pathRole).toString() : QString{};
     const int selectedMode = hadFile ? previous->data(0, diffModeRole).toInt() : -1;
     const int scrollPosition = tree_->verticalScrollBar()->value();
@@ -260,30 +365,40 @@ void GitChangesPanel::setSnapshot(const GitSnapshot& snapshot) {
     addGroup(QStringLiteral("Changes"), unstaged, GitDiffMode::Unstaged, snapshot.repositoryRoot);
     addGroup(QStringLiteral("Staged Changes"), staged, GitDiffMode::Staged,
              snapshot.repositoryRoot);
-    tree_->expandAll();
+    // Opening rows emits itemExpanded, which must not forget the folders the user closed.
+    const QSet<QString> collapsed = collapsedFolders_;
+    {
+        const QSignalBlocker blocker(tree_);
+        tree_->expandAll();
+        for (int group = 0; group < tree_->topLevelItemCount(); ++group)
+            forEachRow(tree_->topLevelItem(group), [&collapsed](QTreeWidgetItem* item) {
+                if (isFolder(item) && collapsed.contains(item->data(0, folderKeyRole).toString()))
+                    item->setExpanded(false);
+            });
+    }
     pages_->setCurrentWidget(tree_);
     if (hadFile) {
-        for (int group = 0; group < tree_->topLevelItemCount(); ++group) {
-            auto* parent = tree_->topLevelItem(group);
-            for (int child = 0; child < parent->childCount(); ++child) {
-                auto* item = parent->child(child);
-                if (item->data(0, pathRole).toString() == selectedPath &&
-                    item->data(0, diffModeRole).toInt() == selectedMode) {
+        for (int group = 0; group < tree_->topLevelItemCount(); ++group)
+            forEachRow(tree_->topLevelItem(group), [&](QTreeWidgetItem* item) {
+                if (isFile(item) && item->data(0, pathRole).toString() == selectedPath &&
+                    item->data(0, diffModeRole).toInt() == selectedMode)
                     tree_->setCurrentItem(item);
-                }
-            }
-        }
+            });
     }
     tree_->verticalScrollBar()->setValue(scrollPosition);
 }
 
 void GitChangesPanel::focusChanges() {
     tree_->setFocus();
-    if ((tree_->currentItem() == nullptr || tree_->currentItem()->parent() == nullptr) &&
-        tree_->topLevelItemCount() > 0) {
-        auto* group = tree_->topLevelItem(0);
-        if (group->childCount() > 0) {
-            tree_->setCurrentItem(group->child(0));
+    if (isFile(tree_->currentItem()))
+        return;
+    // The first file in reading order, opening its folders if the user closed them.
+    for (QTreeWidgetItemIterator it(tree_); *it != nullptr; ++it) {
+        if (isFile(*it)) {
+            for (auto* parent = (*it)->parent(); parent != nullptr; parent = parent->parent())
+                parent->setExpanded(true);
+            tree_->setCurrentItem(*it);
+            return;
         }
     }
 }
@@ -301,49 +416,104 @@ void GitChangesPanel::addGroup(const QString& title, const QVector<const GitFile
     group->setFlags(Qt::ItemIsEnabled);
     group->setSizeHint(0, QSize(0, 40));
 
-    for (const auto* status : files) {
-        auto* item = new QTreeWidgetItem(group);
-        const QString absolutePath = QDir(repositoryRoot).filePath(status->path);
-        const QFileInfo relativePath(displayPath(*status));
-        item->setText(0, relativePath.fileName());
-        item->setData(0, subtitleRole,
-                      relativePath.path() == QStringLiteral(".") ? QString{} : relativePath.path());
-        item->setText(1, statusLabel(*status, mode));
+    const QString groupKey = QString::number(static_cast<int>(mode));
+    const auto addFile = [&](QTreeWidgetItem* parent, const GitFileStatus& status,
+                             const int depth) {
+        auto* item = new QTreeWidgetItem(parent);
+        const QString absolutePath = QDir(repositoryRoot).filePath(status.path);
+        const QString folder = QFileInfo(status.path).path();
+        item->setText(0, fileLabel(status));
+        item->setData(0, subtitleRole, folder == QStringLiteral(".") ? QString{} : folder);
+        item->setText(1, statusLabel(status, mode));
         item->setTextAlignment(1, Qt::AlignCenter);
+        item->setData(0, kindRole, static_cast<int>(RowKind::File));
+        item->setData(0, depthRole, depth);
         item->setData(0, pathRole, absolutePath);
         item->setData(0, diffModeRole, static_cast<int>(mode));
+        item->setData(0, untrackedRole, status.untracked);
         item->setToolTip(0, absolutePath);
         item->setToolTip(1, mode == GitDiffMode::Staged ? QStringLiteral("Staged change")
                                                         : QStringLiteral("Working tree change"));
-        item->setSizeHint(0, QSize(0, 52));
-    }
+    };
+    std::function<void(QTreeWidgetItem*, FolderNode&, int, const QString&)> addFolder =
+        [&](QTreeWidgetItem* parent, FolderNode& node, const int depth, const QString& path) {
+            std::sort(node.folders.begin(), node.folders.end(),
+                      [](const auto& left, const auto& right) {
+                          return QString::compare(left.first, right.first, Qt::CaseInsensitive) < 0;
+                      });
+            for (auto& [name, child] : node.folders) {
+                QString label = name;
+                QString childPath = path.isEmpty() ? name : path + QLatin1Char('/') + name;
+                FolderNode* folded = &child;
+                while (folded->files.isEmpty() && folded->folders.size() == 1) {
+                    auto& only = folded->folders.front();
+                    label += QStringLiteral(" / ") + only.first;
+                    childPath += QLatin1Char('/') + only.first;
+                    folded = &only.second;
+                }
+                auto* item = new QTreeWidgetItem(parent);
+                item->setText(0, label);
+                item->setFirstColumnSpanned(true);
+                item->setFlags(Qt::ItemIsEnabled);
+                item->setData(0, kindRole, static_cast<int>(RowKind::Folder));
+                item->setData(0, depthRole, depth);
+                item->setData(0, folderKeyRole, groupKey + QLatin1Char(':') + childPath);
+                item->setToolTip(0, childPath);
+                addFolder(item, *folded, depth + 1, childPath);
+            }
+            for (const auto* status : node.files)
+                addFile(parent, *status, depth);
+        };
+    FolderNode root = folderTree(files);
+    addFolder(group, root, 0, {});
 }
 
 void GitChangesPanel::showContextMenu(const QPoint& position) {
     auto* item = tree_->itemAt(position);
-    if (item == nullptr || item->parent() == nullptr) {
+    if (!isFile(item)) {
         return;
     }
     tree_->setCurrentItem(item);
 
     const QString path = item->data(0, pathRole).toString();
-    QMenu menu(this);
+    const auto mode = static_cast<GitDiffMode>(item->data(0, diffModeRole).toInt());
+    // The nested menu event loop can deliver a refresh that deletes the item.
+    QMenu menu;
     auto* diffAction = menu.addAction(QStringLiteral("View Diff"));
-    connect(diffAction, &QAction::triggered, this, [this, item] { requestItemDiff(item); });
+    connect(diffAction, &QAction::triggered, this,
+            [this, path, mode] { emit diffRequested(path, mode); });
     auto* openAction = menu.addAction(QStringLiteral("Open File"));
     openAction->setEnabled(QFileInfo::exists(path));
-    connect(openAction, &QAction::triggered, this, [this, item] { openItem(item); });
-    auto* stageAction = menu.addAction(
-        item->data(0, diffModeRole).toInt() == int(GitDiffMode::Staged) ? tr("Unstage File")
-                                                                        : tr("Stage File"));
+    connect(openAction, &QAction::triggered, this, [this, path] {
+        if (QFileInfo::exists(path))
+            emit fileOpenRequested(path);
+    });
+    auto* stageAction =
+        menu.addAction(mode == GitDiffMode::Staged ? tr("Unstage File") : tr("Stage File"));
     stageAction->setEnabled(!mutationRunning_);
-    const bool staged = item->data(0, diffModeRole).toInt() == int(GitDiffMode::Staged);
-    connect(stageAction, &QAction::triggered, this, [this, path, staged] {
-        if (staged)
+    connect(stageAction, &QAction::triggered, this, [this, path, mode] {
+        if (mode == GitDiffMode::Staged)
             emit unstageRequested(path);
         else
             emit stageRequested(path);
     });
+    if (mode != GitDiffMode::Staged) {
+        const bool untracked = item->data(0, untrackedRole).toBool();
+        auto* discardAction = menu.addAction(tr("Discard Changes"));
+        discardAction->setEnabled(!mutationRunning_);
+        connect(discardAction, &QAction::triggered, this, [this, path, untracked] {
+            // A new file goes to the Trash; a tracked one returns to its staged or committed
+            // text, which nothing can undo.
+            const QString name = QFileInfo(path).fileName();
+            const auto answer = message_dialog::warning(
+                this, tr("Discard Changes"),
+                untracked ? tr("Move the new file %1 to the Trash?").arg(name)
+                          : tr("Discard the changes to %1? This can't be undone.").arg(name),
+                QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+            if (answer == QMessageBox::Discard)
+                emit discardRequested(path);
+        });
+    }
     menu.addSeparator();
     auto* copyPathAction = menu.addAction(QStringLiteral("Copy Path"));
     connect(copyPathAction, &QAction::triggered, this,
@@ -352,7 +522,7 @@ void GitChangesPanel::showContextMenu(const QPoint& position) {
 }
 
 void GitChangesPanel::requestItemDiff(QTreeWidgetItem* item) {
-    if (item == nullptr || item->parent() == nullptr) {
+    if (!isFile(item)) {
         return;
     }
     emit diffRequested(item->data(0, pathRole).toString(),
@@ -360,7 +530,7 @@ void GitChangesPanel::requestItemDiff(QTreeWidgetItem* item) {
 }
 
 void GitChangesPanel::openItem(QTreeWidgetItem* item) {
-    if (item == nullptr || item->parent() == nullptr) {
+    if (!isFile(item)) {
         return;
     }
     const QString path = item->data(0, pathRole).toString();

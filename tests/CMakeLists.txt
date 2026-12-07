@@ -65,8 +65,12 @@ target_link_libraries(ketplus_atlas_workspace_tests PRIVATE
     ketplus_desktop_shell
 )
 
+ketplus_add_gui_test(ketplus_conversation_views_tests ConversationViewsTest.cpp)
+target_link_libraries(ketplus_conversation_views_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 ketplus_add_gui_test(ketplus_desktop_zoom_tests DesktopZoomTest.cpp)
 target_link_libraries(ketplus_desktop_zoom_tests PRIVATE Qt6::Test ketplus_desktop_shell)
+ketplus_add_gui_test(ketplus_window_chrome_tests WindowChromeTest.cpp)
+target_link_libraries(ketplus_window_chrome_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 ketplus_add_gui_test(ketplus_settings_storage_page_tests SettingsStoragePageTest.cpp)
 target_link_libraries(ketplus_settings_storage_page_tests PRIVATE Qt6::Test ketplus_desktop_shell)
 ketplus_add_gui_test(ketplus_settings_teams_page_tests SettingsTeamsPageTest.cpp)
@@ -117,7 +121,6 @@ ketplus_add_gui_test(ketplus_agent_tests
     AgentWorkspaceSessionTest.cpp
     AgentWorkspaceMissingWorktreeTest.cpp
     AgentConversationForkMenuTest.cpp
-    AgentReviewerPickerTest.cpp
     AgentTeamHeaderTest.cpp
     AgentWorkspaceViewTest.cpp
     AgentWorkspaceViewTest.h
@@ -232,7 +235,12 @@ target_link_libraries(ketplus_settings_integration_tests PRIVATE
 
 ketplus_add_gui_test(ketplus_editor_features_tests MainWindowEditorFeaturesTest.cpp)
 ketplus_add_gui_test(ketplus_transcript_file_opening_tests TranscriptFileOpeningTest.cpp)
-target_link_libraries(ketplus_transcript_file_opening_tests PRIVATE Qt6::Test ketplus_desktop_shell)
+target_link_libraries(ketplus_transcript_file_opening_tests PRIVATE
+    Qt6::Test ketplus_desktop_shell)
+target_compile_definitions(ketplus_transcript_file_opening_tests PRIVATE
+    KETPLUS_TEST_DAEMON="$<TARGET_FILE:ketplus_fixture_daemon>"
+    "$<$<TARGET_EXISTS:ketplus_script_launcher>:KETPLUS_SCRIPT_LAUNCHER=\"$<TARGET_FILE:ketplus_script_launcher>\">")
+add_dependencies(ketplus_transcript_file_opening_tests ketplus_fixture_daemon)
 target_link_libraries(ketplus_editor_features_tests PRIVATE
     Qt6::Test
     ketplus_desktop_shell

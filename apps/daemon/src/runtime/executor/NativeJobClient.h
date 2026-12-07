@@ -34,7 +34,11 @@ class NativeJobClient final : public QObject {
     void send(const QJsonObject& message);
     void tick();
     void recoverLostSupervisor();
+    void channelClosed();
+    bool supervisorGone(const QJsonObject& record);
     void reportLost(bool stopped, const QString& issue);
+    // A supervisor that left neither a receipt nor a control socket: no workload exists.
+    void reportNeverStarted();
     QString executable_;
     QString directory_;
     QString taskId_;
@@ -53,6 +57,7 @@ class NativeJobClient final : public QObject {
     Event event_;
     qint64 remainingTimeout_{0};
     qint64 lastConnectionAttempt_{-1000};
+    qint64 connectedAt_{0};
     qint64 lastMessage_{0};
     qint64 recoveryStarted_{-1};
     qint64 lastRecoveryAttempt_{-1000};
@@ -65,5 +70,6 @@ class NativeJobClient final : public QObject {
     QString recoveryIssue_;
     bool recoveryStopped_{false};
     bool recoveryReported_{false};
+    bool recoveryVerified_{false};
 };
 } // namespace ketplus::daemon::executor

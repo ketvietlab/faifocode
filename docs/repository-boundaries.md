@@ -3,7 +3,7 @@
 ## Ownership decision
 
 This repository is public under MPL 2.0 and builds two editions (ADR 0029):
-KétPlus (`KETPLUS_EDITION=lite`, the editor alone) and KétPlus Pro (`pro`).
+FaifoCode (`KETPLUS_EDITION=lite`, the editor alone) and FaifoCode Pro (`pro`).
 Place code according to which edition needs it:
 
 | Capability | Location | Edition |
@@ -16,7 +16,7 @@ Place code according to which edition needs it:
 | Local IPC, Qt Control v2 remote-client backend, device keys and credentials (`ketplus_control_crypto`) | `modules/remote` | Pro |
 | Canonical browser server (browser.v0) | `apps/browser` | Pro; bundled as a separate helper process, never linked |
 | Provider browser-tool launch settings and runtime discovery | `modules/browser` | Pro; Qt Core only |
-| KetPlus Computer: macOS screen capture, accessibility and input for agents (ADR 0030) | `apps/computer` | Pro; a separately signed Swift app nested in `Contents/Helpers`, never linked |
+| FaifoComputer: macOS screen capture, accessibility and input for agents (ADR 0030) | `apps/computer` | Pro; a separately signed Swift app nested in `Contents/Helpers`, never linked |
 | Computer use settings, conversation tokens and MCP launch for providers | `modules/computer` | Pro; Qt Core only |
 | Tool lookup (node, npm, Git) and starting npm-installed CLIs, with Windows `.cmd` shims resolved to `node <script>` | `modules/tools` | Pro; Qt Core only |
 

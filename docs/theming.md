@@ -7,7 +7,7 @@ integration sections below remain proposals.
 
 ## Goals and boundaries
 
-Install VS Code color themes into KetPlus and apply them consistently to native
+Install VS Code color themes into FaifoCode and apply them consistently to native
 widgets, QML chat, Scintilla editors, terminals, diffs, and previews. A theme
 changes colors and supported token font styles, not application geometry, UI
 fonts, shortcuts, or behavior.
@@ -36,7 +36,7 @@ Preserve these consumers while migrating them; do not replace the editor or
 recreate the chat view as part of theme support.
 
 Imported themes reach Két Widgets and QML through the generic runtime color
-API merged in ket-qt #57. Geometry, profile metrics and zoom stay outside that
+API merged in faifo-qt #57. Geometry, profile metrics and zoom stay outside that
 color override. The canonical adapter maps existing kit tokens; recipe roles
 without a distinct token retain their shared semantics. See
 [color-schemes.md](color-schemes.md) for the implemented API and limits, and
@@ -78,6 +78,8 @@ local IDs independent of their original filesystem location.
 `ThemePalette` remains a temporary compatibility projection for old consumers.
 New consumers use component-specific tokens: editor keywords must no longer be
 coupled to UI accent, and strings must not be coupled to success indicators.
+The Pro detail pane's tab scroll buttons resolve their icon-button recipe from
+the active kit appearance, including when previewing an imported theme.
 
 ## Supported input
 
@@ -94,7 +96,7 @@ First release:
   eight-digit ARGB string convention.
 
 Theme input infrastructure is exported as `KetPlusCM::theme_io`, with
-`ui/theme/io/ThemeInput.h` in namespace `ket::theme::io`. `parseJsonc` uses a
+`ui/theme/io/ThemeInput.h` in namespace `faifo::theme::io`. `parseJsonc` uses a
 string/escape-aware tokenizer to replace comments and trailing commas with spaces,
 then delegates JSON grammar validation to Qt. It preserves offsets and reports
 line/column errors. No regex stripping is used.
@@ -141,7 +143,7 @@ fallbacks with diagnostics rather than leaving controls unstyled.
 
 Example workbench mappings:
 
-| KetPlus token group | VS Code color IDs |
+| FaifoCode token group | VS Code color IDs |
 | --- | --- |
 | Editor | `editor.background`, `editor.foreground`, `editor.selectionBackground` |
 | Sidebar | `sideBar.background`, `sideBar.foreground`, `sideBar.border` |
@@ -154,7 +156,7 @@ Example workbench mappings:
 
 Maintain this mapping as an explicit, testable table with per-token fallback
 chains. It is not a promise to implement every VS Code view or color ID. Chat
-uses KetPlus semantic tokens derived from editor/panel/list colors where there is
+uses FaifoCode semantic tokens derived from editor/panel/list colors where there is
 no equivalent component. Keep foreground/background selection pairs together.
 
 Retain alpha for QML/native APIs that support it; otherwise composite against the
@@ -175,7 +177,7 @@ all function/type/variable contexts, so syntax colors are an approximation even
 when a selector parses successfully. Keep the raw rules for future improvements.
 
 Store `semanticTokenColors` and `semanticHighlighting`, but mark them inactive
-until KetPlus has a semantic-token producer and rendering path. Do not pretend
+until FaifoCode has a semantic-token producer and rendering path. Do not pretend
 that mapping Lexilla styles implements semantic highlighting. Full TextMate
 compatibility is a separate tokenizer/editor project, not an install prerequisite.
 

@@ -1,4 +1,4 @@
-# KetPlus Daemon architecture
+# FaifoCode Daemon architecture
 
 Status: local ownership and outbound Control API v2 transport are implemented;
 staging deployment and production operations remain pending.
@@ -10,7 +10,7 @@ remote UI is deferred; the local socket is not exposed over TCP.
 
 ## Role
 
-KetPlus Daemon is the closed-source local control plane for managed remote
+FaifoCode Daemon is the closed-source local control plane for managed remote
 sessions. It lives in `apps/daemon` in this repository and runs independently
 from the desktop UI. The initial implementation uses C++20 with non-GUI Qt
 Core/Network/Sql facilities so it can reuse the private toolchain without
@@ -22,7 +22,7 @@ The target daemon owns:
 - worktree/session association and resumable session metadata;
 - local capability enforcement for filesystem, terminal, and process actions;
 - device identity and secure credential storage integration;
-- authenticated local IPC with KetPlus Desktop;
+- authenticated local IPC with FaifoCode Desktop;
 - an outbound authenticated connection to the hosted service;
 - bounded buffering, reconnect, heartbeats, and session cleanup.
 
@@ -37,7 +37,7 @@ The explicit economic context harness (ADR 0021) accepts
 `payload.options.compactWindow` on `session.start_turn`, including existing
 sessions that resume a native thread. It is an integer request from 100,000 to
 1,000,000 tokens; omission inherits the journaled request, and `null` removes
-KetPlus's override. Idle `session.configuration.apply` also accepts it with the
+FaifoCode's override. Idle `session.configuration.apply` also accepts it with the
 usual revision fences. Invalid values fail before turn creation; Cursor rejects
 non-null windows. Minor-1 negotiation advertises `session.compact_window/1`.
 
@@ -61,6 +61,17 @@ model change. Events from older daemons omit it and read as a neutral
 "Settings changed".
 Automatic cache/payer selection remains planned, and native auto-compaction
 timing remains provider-owned; see [ADR 0021](decisions/0021-economic-compact-window.md).
+
+Idle compaction ([ADR 0139](decisions/0139-idle-compaction.md)): a resting Claude
+conversation whose last request wrote a 1-hour cache compacts 54 minutes after its last turn
+ended, and a Codex one after 27 minutes (an estimate), when its context is at least 200,000
+tokens and it is still idle. Team developers and reviewers are never compacted. The
+compaction is a turn with `agent_origin.compaction = "idle"`: Claude runs `/compact`, Codex
+`thread/compact/start`. Its events carry `compaction: "idle"` and raise no push signal.
+Claude's `turn.completed` reports `cache_ttl`. Local IPC `agent.options.read`/`apply` reads
+and sets the daemon's on-by-default choice with a revision fence; control v2 refuses them.
+Scheduled compactions are not journaled, so a restarted daemon schedules again at each
+conversation's next turn end.
 
 An opt-in local worktree-context protocol keeps conversation identity stable when
 switching between idle Codex turns. Context history and switch events are durable;
@@ -137,6 +148,9 @@ storage operations) fail with "check the result before retrying"; requests that 
 still waiting are sent after the reconnect. It keeps at most sixteen requests in flight and sends the rest
 as answers arrive; identical reads (`session.list`, `session.pending_approvals`,
 provider and remote status queries) waiting to be sent are merged into one.
+Desktop expires transcript window and large-event requests after ten seconds,
+including time spent queued or reconnecting. An expired request releases its slot
+and any late response is ignored. The transcript can then show its Retry control.
 Reconnects back off from 100 ms to 5 s, and the backoff resets only after a
 connection has stayed up for five seconds. Closing Desktop leaves active turns under daemon ownership.
 While connected, an event for an unknown session schedules a coalesced `session.list`
@@ -703,7 +717,7 @@ Protocol code should be transport-independent. The desktop and daemon may link
 ```text
 mobile app
   -> hosted gateway
-     -> KetPlus Control API
+     -> FaifoCode Control API
      -> the hosted service
         -> outbound daemon connection
            -> local capability check
@@ -734,7 +748,7 @@ The identity key signs UTF-8 compact JSON `["ketplus",2,"daemon-challenge",id,ma
 
 Production packages compile the service address into the desktop and daemon (`KETPLUS_PRODUCTION_RELEASE=ON`); developer builds use a configurable default. The service answers `/v2/...` at the root of its host. A base URL may still carry a path: every request and the message socket append their path to that base (`cloud/ControlEndpoint.h`); resolving an absolute path against it would drop it.
 
-KetPlus never asks for a password. Signing a Mac in is a browser handoff (RFC 8252 with PKCE S256, `cloud/CloudControlSignIn.cpp`):
+FaifoCode never asks for a password. Signing a Mac in is a browser handoff (RFC 8252 with PKCE S256, `cloud/CloudControlSignIn.cpp`):
 
 1. `remote.sign_in` listens on a random `127.0.0.1` port (`BrowserSignIn`), starts a handoff with the installation ID, the loopback redirect, a random `state` and the code challenge, and answers with the service's authorization URL. The daemon refuses a page on another host than its service.
 2. The desktop opens that page in the system browser, where the viewer signs in and approves.
@@ -791,6 +805,20 @@ differs from macOS/Linux:
 - **Not available.** Managed background process jobs (`ketplus_job_executor`, cgroup/process
   group supervision) are POSIX-only. On Windows `ManagedTaskRuntime` refuses a `process` task with
   `containment_unavailable`; `NativeJobUnsupported.cpp` only lets the daemon link.
+
+## Background job cleanup
+
+The daemon owns the cleanup of every managed background job and never hands it to the user
+([ADR 0127 §4a](decisions/0127-daemon-background-tasks.md#4a-daemon-owned-cleanup)). When
+an executor result leaves processes unconfirmed, `ManagedTaskRuntime` moves the job to
+`stopping` and, for a bounded window (30 seconds, per daemon start), lets the executor
+client probe the job's process group and signal the identities it re-verified (SIGTERM,
+then SIGKILL). A job always ends at its real state: `verified` with
+`process_group_empty` when the group is confirmed empty, otherwise `best_effort_complete`
+with the gap in `managed_job_diagnostics` and the daemon log. The slot is released on the
+terminal transition; a process the daemon cannot identify is never signalled. A record
+an earlier daemon left in `needs_attention` ends as `interrupted` when the registry opens.
+The protocol has no cleanup command and no `needs_attention` state.
 
 ## Lifecycle
 
@@ -913,7 +941,35 @@ these boundaries without starting a real viewer or renderer.
 
 `AtlasLiveTunnel` multiplexes bounded byte streams to registered loopback viewer/renderer ports over a persistent authenticated WebSocket. Each attachment gets a new random key/channel; AES-GCM frames bind channel, direction and exact sequence. The phone uses matching loopback origins and an ephemeral HttpOnly cookie for its native bridge. HTTP, streaming bodies, renderer WebSockets and SSE remain ordinary protocols inside the encrypted byte streams. The hosted service forwards ciphertext and rechecks grants periodically; it cannot see resource bodies. There is no automatic write replay.
 
-`session.resource.resolve` resolves only resource references recorded in an exact event. It returns an opaque source scope and current content revision, never a historical content snapshot or inferred legacy provenance. For agent messages, it also validates inline Markdown file destinations in that exact event. Relative destinations remain bound to the recorded execution context; absolute destinations may identify another existing Git checkout. Switching the current worktree does not rewrite a link’s source. Messages without a recorded context revision remain unverified.
+`session.resource.resolve` resolves an event in the requested conversation generation.
+In-worktree references, including inline Markdown destinations, remain bound to the
+event's recorded execution context. Switching worktrees leaves that origin intact.
+
+An absolute path outside that context can resolve when the same conversation has a
+retained, successfully completed structured tool event recording a read or edit
+of that exact path. A Markdown link, an incomplete or failed tool call, another
+conversation's history, and events inherited by a fork confer no file access.
+The file can live in a plain directory. The daemon records canonical paths
+when tool items complete and looks them up by conversation, generation and path,
+without rereading tool output. Existing journals index retained events once on
+upgrade. On macOS, the fixed system aliases under `/tmp` and `/var` resolve to
+their matching paths under `/private`. The daemon rejects traversal and other
+symlinks, opens the canonical regular file read-only without following links,
+and applies the existing secret and Git ignore rules when reading.
+
+Local desktop requests a bounded UTF-8 preview through `session.resource.read`
+with the session, generation and absolute `path`. For a supported local viewer
+type, desktop can send `viewer: true` to receive a private temporary copy
+(`viewer_copy`, up to 128 MiB). Desktop confirms before handing that copy to
+the default app. The daemon removes the copy after ten minutes or on shutdown.
+On the paired transport, a successful
+external resolution returns `read_only: true`, the file name in `path`, the
+original selector in `source_path`, and the opaque IDs and current revision of
+the event's recorded worktree. Use those fields and `event_cursor` to request
+`workspace.files.file` with `resource_context_revision`,
+`resource_event_cursor` and `resource_source_path`. The daemon rechecks the
+source and scope on the read. This authorization does not permit tree, search,
+diff, sibling reads or writes; it does not register another workspace.
 
 ## Activity summary transport
 
@@ -922,7 +978,11 @@ Minor-1 advertises `transcript.activity_groups/1`. Desktop opts in through
 transcript reads then send summary-only group payloads. `session.activity_group_page`
 reads details only for an opened group, with the existing session/generation
 checks, a consistent SQLite snapshot, exclusive delta cursor and projection
-revision. `raw_activity_details` is an explicit local read option used for
+revision. A grouped transcript page reuses each group's current summary across
+its events while preserving their original cursors. Desktop asks for at most
+16 events in the first details page and uses the default limit for later pages.
+An unanswered details request shows an error and Retry after 15 seconds.
+`raw_activity_details` is an explicit local read option used for
 conversation export. Sometimes an MCP step that joined a group completes with images. It
 then leaves the group, and its completion carries the group's new summary as
 `left_activity_group`. Hosted service/mobile remain on the legacy projection. See
@@ -937,6 +997,35 @@ session are not published: its events read ungrouped and its group pages answer
 ([ADR 0097](decisions/0097-activity-backfill-after-open.md)).
 
 ## Permanent deletion propagation and provider cleanup
+
+The local IPC capability `workspace.repository_remove/1` lets Desktop remove a
+repository from Agent Workspace. `workspace.repository.preview {path}` names an
+absolute main checkout and returns the conversation and team counts,
+`remove_worktrees`, `keep_worktrees` with reasons, and a `plan` fingerprint.
+`workspace.repository.remove {path, plan}` rebuilds that plan on the daemon. A
+changed plan requires fresh confirmation. An active team, turn, or nonterminal
+managed job in scope blocks both operations. Preview and apply use the sidebar
+origin as ownership, including the removed teams' conversations. Other
+repositories' conversations and teams retain their worktrees.
+
+Git scans run on a dedicated worker and checkout deletion uses the existing
+worktree removal pool. After the scan,
+the host rechecks live activity and confirmed ownership before mutating metadata.
+It uses the normal session and team deletion paths, deleting conversations before
+teams to preserve ownership if a conversation cannot be deleted. A partial
+deletion reports the completed counts and asks for a new preview. The host then
+unregisters the checkout paths and records the removed repository durably. It
+reserves linked worktrees marked for deletion until the Git worker reports back.
+Each eligible worktree is removed without force. The reply includes actual
+`removed_worktrees`, any `keep_worktrees`, and a `warning` for a prune failure.
+
+`workspace.list` returns `removed_repositories` alongside the registered workspaces.
+`workspace.repository.changed {path, removed}` informs connected Desktop windows
+about removals and restores. An explicit folder open can send
+`workspace.repository.restore {path}`, or an administrator can use
+`workspace.register`, to enroll a checkout again. Creating a new conversation in
+the repository also restores it, including through the CLI or a paired client.
+A remembered workspace on startup leaves the removal in place.
 
 An idle `session.delete` transaction removes the session and its per-generation
 state, one bounded batch of bulky history and writes a generation tombstone and
@@ -1060,9 +1149,8 @@ provider sandbox with writes limited to `review-scratch/<session id>` and the
 temporary directories, and a `PreToolUse` hook that refuses changes to the work. Review requests never join a
 user turn. The verdict line of the reply, whether it is the final answer or an
 `agents_send` reply, decides whether the working agent starts a fix turn or the
-reply is only recorded. `session.reviewer.get/set` are local Desktop operations;
-Desktop calls them as `reviewer/get` and `reviewer/set` through `CodexAppServer`
-and resolves the picker's conversation numbers to session ids itself.
+reply is only recorded. `session.reviewer.get/set` are local IPC operations; Desktop
+no longer calls them, since agent teams review instead.
 
 Providers launch `ketplus_daemon --mcp-agents` with the endpoint's absolute path
 and the token. `daemon.hello` with `agent_token` authenticates an agents-only

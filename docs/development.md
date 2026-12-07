@@ -5,7 +5,7 @@
 Requirements are CMake 3.24+, Ninja, a C++20 compiler, and Qt 6.11+ with
 Core5Compat, Svg, SvgWidgets, Concurrent, Qml, Quick, QuickControls2, WebView,
 Widgets, and Test. Python 3 runs deterministic signing/provider fixture tests.
-`dev` builds KétPlus Pro; `lite-dev` builds KétPlus, the editor in `core/`
+`dev` builds FaifoCode Pro; `lite-dev` builds FaifoCode, the editor in `core/`
 alone (ADR 0029):
 
 ```sh
@@ -23,6 +23,13 @@ export QT_ROOT="$(brew --prefix qt)"
 
 Use `CMakeUserPresets.json` for machine-specific settings. It is ignored and
 must not be committed.
+
+For C/C++ Go to Definition, FaifoCode can use an installed `clangd` available on
+the app's `PATH`. Configure the desired CMake preset to generate
+`compile_commands.json`. The editor looks beside the source and up to the
+workspace root, then under `build/` and its immediate subdirectories. To choose a
+specific preset when several exist, put a copy or link to its database at the
+workspace root. Each linked Git worktree uses its own database.
 
 ## Windows
 
@@ -124,9 +131,23 @@ On the Pro tree it also starts `KetPlus.exe` with `QT_QPA_PLATFORM=offscreen` an
 still be running after a few seconds; a missing Qt DLL or plugin shows as an early exit. That
 proves the libraries load, not that the window looks right.
 
-Not done yet: code signing, an installer (NSIS/WiX), the bundled browser runtime and a bundled
-Node for the Claude sidecar (the daemon needs `node` on `PATH` for Claude sessions), and a check
-of the Pro window on a real Windows desktop.
+The Pro package (`release` preset, `KETPLUS_BUNDLE_BROWSER_RUNTIME` default ON for Release) also
+installs the browser runtime in `lib\ketplus\ketplus-browser`, where `KetPlus.exe` finds it
+(ADR 0009): the pinned `node.exe` (win32-x64 zip, sha256 in `apps/browser/runtime/node-runtime.json`),
+the `apps/browser` production dependencies and the skill, staged by
+`apps/browser/scripts/package-runtime.mjs` (`packaging/windows/BrowserRuntime.cmake`). Staging needs
+a build-host `node` 22+ on `PATH` (or `-DKETPLUS_NODE_EXECUTABLE=<node.exe>`) and network for the
+Node archive and the npm packages; `-DKETPLUS_BROWSER_RUNTIME_DIR=<staged dir>` installs a runtime
+staged earlier, `-DKETPLUS_NODE_CACHE=<dir>` supplies the Node archive, and
+`-DKETPLUS_BUNDLE_BROWSER_RUNTIME=OFF` leaves the runtime out. No browser is bundled: the runtime
+drives the installed Google Chrome or Microsoft Edge, and otherwise downloads Chrome for Testing
+on first need or reports `BROWSER_UNAVAILABLE` with the reason. The runtime's notices are also
+installed in `share\licenses\ketplus\browser-runtime`, and `VerifyStagedTree` checks them by name
+and starts the bundled `node.exe` against the browser server.
+
+Not done yet: code signing, an installer (NSIS/WiX), a bundled Node for the Claude sidecar (the
+daemon needs `node` on `PATH` for Claude sessions; it could reuse the browser runtime's `node.exe`
+as on macOS), and a check of the Pro window on a real Windows desktop.
 
 ## Build presets
 
@@ -134,7 +155,7 @@ For the independent Linux server target, see
 [`linux-headless-daemon.md`](linux-headless-daemon.md). `daemon-dev` and
 `daemon-release` configure `KETPLUS_BUILD_DESKTOP=OFF`; their Qt dependency set
 excludes Widgets, QML and WebView; Linux additionally uses Qt DBus for Secret Service. Set the release Control URL explicitly before
-staging a complete install tree. The product and bundled daemon version is 0.1.50;
+staging a complete install tree. The product and bundled daemon version is 0.3.0;
 replacement bundles advance it so an older installed daemon can upgrade when its turns are idle.
 
 - `dev`: Debug Pro build with integration tests in `build/dev`.
@@ -226,14 +247,14 @@ side with `KetPlusMock --screen=connections`.
 
 ## Developer packages
 
-KétPlus, KétPlus Terminal and KétPlus Pro embed KÉT Sans 1.1 from the official
-`KETSans-1.100.zip` release, verified by SHA-256 in `core/cmake/KetFonts.cmake`, and
-KÉT Sans Mono 0.10.4 Medium from `core/assets/fonts` (no public release yet). Both are
-SIL OFL 1.1. Configure downloads the archive once; offline builds can set
-`-DKETPLUS_KET_SANS_ARCHIVE=/path/to/KETSans-1.100.zip` (the same hash is required).
-The fonts are compiled into Qt resources and registered at startup; their licences
-ship with the application notices. KÉT Sans is the interface default and KÉT Sans
-Mono Medium the code default in every edition.
+FaifoCode, FaifoTerm and FaifoCode Pro embed Porto Faifo Sans and Porto Faifo Mono
+1.1.1 from the official `PFSans-1.1.1.zip` and `PFMono-1.1.1.zip` releases, verified by
+SHA-256 in `core/cmake/BundledFonts.cmake`. Both are SIL OFL 1.1. Configure downloads the
+archives once; offline builds can set `-DKETPLUS_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.1.zip`
+and `-DKETPLUS_PORTO_FAIFO_MONO_ARCHIVE=/path/to/PFMono-1.1.1.zip` (the same hashes are
+required). The fonts are compiled into Qt resources and registered at startup; their licence
+ships with the application notices. Porto Faifo Sans is the interface default and Porto
+Faifo Mono the code default in every edition.
 
 The macOS package contains one `KetPlus.app`; its per-user daemon is embedded at
 `Contents/Helpers/ketplus_daemon`. Codex CLI and Cursor CLI remain external
@@ -314,6 +335,39 @@ layout check rejects broken or absolute links inside the sidecar.
 The sidecar pins Claude Agent SDK 0.3.322 in both package metadata and the lockfile.
 The model picker uses the SDK's live model catalog, including Sonnet 5.5; changing
 only a UI label does not upgrade the provider runtime.
+
+Claude Team queries pass a names-only `skills` allowlist to the SDK. It includes
+project skills in `.claude/skills/<name>/SKILL.md` at the workspace root and
+under its subdirectories, the repository development skills, and
+`ketplus-browser`. The scan skips hidden directories such as `.git`, dependency
+trees named `node_modules`, output directories named `build` or starting with
+`build-`, and directories named `dist`, `target`, `out`, `vendor`,
+`DerivedData`, or `venv`. It visits directories breadth-first up to eight levels
+below the root and checks at most 4,096 workspace directories, including the
+root. It skips symlinked subdirectories and supports a linked `.claude` at the
+workspace root. The sidecar caches project skill names by working directory
+for the life of the process. A new sidecar process picks up changes to the
+workspace's skill directories.
+
+Only Claude Team leaders receive `enterprise-grade` and `ket-design-system`
+in the SDK allowlist. Across providers, the host includes bundled default skill
+instructions for leaders and ordinary conversations.
+The bundled browser instructions remain available and reference the browser
+skill file directly.
+Ordinary conversations retain default discovery.
+
+The SDK may still advertise filtered skills in its slash-command inventory.
+The pinned SDK loopback test verifies that the model-facing Skill tool accepts
+a listed skill and rejects an unlisted one. The SDK still controls skill source
+discovery, so adding a nested skill name to the allowlist preserves eligibility
+when Claude discovers it. Normal filesystem permissions govern direct reads.
+
+Keep `settingSources` at the SDK default (user, project and local) to preserve
+filesystem permission settings and memory. The `plugins` option adds local
+plugins to the launch and does not serve as a filter for discovered skills.
+Plugin hooks and other plugin capabilities remain under Claude Code settings.
+The skill allowlist is a context filter. Treat filesystem and tool permissions
+as the security boundary.
 
 ### In-app updates (macOS)
 
@@ -436,7 +490,7 @@ npm test
 
 Run `npm start` for its raw newline-delimited JSON-RPC surface or
 `npm run start:mcp` for an Agent-facing MCP server. Neither command starts or
-changes KetPlus. The host origin ceiling is set with
+changes FaifoCode. The host origin ceiling is set with
 `KETPLUS_BROWSER_ALLOWED_ORIGINS` and defaults to loopback.
 
 ## Keep a compatible running daemon

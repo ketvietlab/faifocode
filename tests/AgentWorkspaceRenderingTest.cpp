@@ -1,10 +1,10 @@
 #include "AgentWorkspaceViewTest.h"
-#include "KetAppearance.h"
-#include "KetConversationRecipes.h"
-#include "KetProfile.h"
-#include "KetRecipes.h"
-#include "KetRichRecipes.h"
-#include "KetSyntax.h"
+#include "FaifoAppearance.h"
+#include "FaifoConversationRecipes.h"
+#include "FaifoProfile.h"
+#include "FaifoRecipes.h"
+#include "FaifoRichRecipes.h"
+#include "FaifoSyntax.h"
 #include "ModelProviderSelectProbe.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -256,7 +256,7 @@ void AgentWorkspaceViewTest::selectsModelsInUnifiedPicker() {
     QVERIFY(select->mapToItem(nullptr, QPointF(select->width(), 0)).x() <= root->width() + 1);
     QVERIFY(capture(".narrow"));
     view.resize(1000, 740);
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     const auto light = ketplus::currentThemePalette();
     view.applyTheme(light);
     QTest::qWait(100);
@@ -399,10 +399,8 @@ void AgentWorkspaceViewTest::worktreeHeaderKeepsLabelVisible() {
     view.show();
     auto* root = view.quickView()->rootObject();
     QVERIFY(root);
-    // Agent references read @agent/NNNN, as in the mock and the sidebar.
-    auto* number = root->findChild<QQuickItem*>("conversationNumber");
-    QVERIFY(number);
-    QTRY_COMPARE(number->property("text").toString(), QStringLiteral("@agent/4821"));
+    // The sidebar shows the @agent number; the header does not repeat it.
+    QVERIFY(!root->findChild<QQuickItem*>("conversationNumber"));
     auto* label = root->findChild<QQuickItem*>("workspaceScopeLabel");
     auto* chip = root->findChild<QQuickItem*>("workspaceScopeChip");
     QVERIFY(label && chip);
@@ -416,39 +414,57 @@ void AgentWorkspaceViewTest::worktreeHeaderKeepsLabelVisible() {
     view.setExecutionBranch("fix/short");
     QTRY_VERIFY(label->property("text").toString().endsWith("fix/short"));
     QTRY_VERIFY(label->width() > 40);
-    // Narrower still, as the mock: the worktree keeps its icon, then the number leaves.
+    // Narrower still, as the mock: the worktree keeps its icon.
     QTRY_VERIFY(qAbs(chip->width() - chip->implicitWidth()) < 1); // settled on the short branch
     const qreal fullChip = chip->width();
-    QVERIFY(number->isVisible());
     int iconOnlyAt = 0;
-    int numberGoneAt = 0;
     for (int width = 900; width >= 420; width -= 10) {
         view.resize(width, 700);
         QTest::qWait(20);
         if (iconOnlyAt == 0 && !label->isVisible())
             iconOnlyAt = width;
-        if (numberGoneAt == 0 && !number->isVisible())
-            numberGoneAt = width;
     }
     QVERIFY2(iconOnlyAt > 0, "the worktree never gave up its label");
-    QVERIFY2(numberGoneAt > 0, "the number never left");
-    QVERIFY2(iconOnlyAt > numberGoneAt, "the worktree gives way before the number");
     QVERIFY(chip->isVisible());
     QVERIFY(chip->width() < fullChip && chip->width() >= 30);
     view.resize(1200, 700);
-    QTRY_VERIFY(label->isVisible() && number->isVisible());
+    QTRY_VERIFY(label->isVisible());
     QTRY_COMPARE(chip->width(), fullChip);
     const auto capture = qEnvironmentVariable("KETPLUS_HEADER_CAPTURE");
     if (!capture.isEmpty()) {
         QTest::qWait(100);
         QVERIFY(view.quickView()->grabWindow().save(capture));
     }
+
+    auto* header = root->findChild<QQuickItem*>("agentWorkspaceHeader");
+    auto* title = root->findChild<QQuickItem*>("conversationTitle");
+    QVERIFY(header && title);
+    auto& appearance = faifo::Appearance::instance();
+    const auto previousMode = appearance.mode();
+    const auto previousZoom = appearance.zoom();
+    const auto restoreAppearance = qScopeGuard([&] {
+        appearance.setMode(previousMode);
+        appearance.setZoom(previousZoom);
+    });
+    const auto titleGap = [&] {
+        return chip->mapToItem(header, QPointF()).x() -
+               title->mapToItem(header, QPointF(title->width(), 0)).x();
+    };
+    for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
+                            faifo::Appearance::Mode::System}) {
+        appearance.setMode(mode);
+        for (const qreal zoom : {0.9, 1.0, 1.1, 1.25}) {
+            appearance.setZoom(zoom);
+            QTRY_VERIFY(qAbs(titleGap() - qRound(8 * zoom)) <= 1);
+            QVERIFY(!findVisualItem(header, "conversationStatusBadge"));
+        }
+    }
 }
 
 void AgentWorkspaceViewTest::permissionMenuFitsSmallZoomedWorkspace() {
     // Wrapped mode descriptions make the menu taller than a short, zoomed workspace.
-    ket::Appearance::instance().setZoom(1.5);
-    const auto restoreZoom = qScopeGuard([] { ket::Appearance::instance().setZoom(1.0); });
+    faifo::Appearance::instance().setZoom(1.5);
+    const auto restoreZoom = qScopeGuard([] { faifo::Appearance::instance().setZoom(1.0); });
     ketplus::AgentWorkspaceView view;
     view.applyTheme(testPalette(), 21);
     view.setAgentAvailable(true);
@@ -567,7 +583,7 @@ void AgentWorkspaceViewTest::welcomeScrollsToEveryStarter() {
     QFETCH(QSize, size);
     QFETCH(qreal, zoom);
     QFETCH(bool, paired);
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const qreal previousZoom = appearance.zoom();
     appearance.setZoom(zoom);
     const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });
@@ -628,10 +644,10 @@ void AgentWorkspaceViewTest::welcomeScrollsToEveryStarter() {
 }
 
 void AgentWorkspaceViewTest::composerPreview() {
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const auto previousMode = appearance.mode();
     const auto restoreAppearance = qScopeGuard([&] { appearance.setMode(previousMode); });
-    appearance.setMode(ket::Appearance::Mode::Dark);
+    appearance.setMode(faifo::Appearance::Mode::Dark);
     ketplus::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
@@ -662,7 +678,7 @@ void AgentWorkspaceViewTest::composerPreview() {
     auto* identity = root->findChild<QQuickItem*>("productIdentity");
     auto* workspaceHeader = root->findChild<QQuickItem*>("agentWorkspaceHeader");
     auto* conversationTitle = root->findChild<QQuickItem*>("conversationTitle");
-    auto* conversationStatus = root->findChild<QQuickItem*>("conversationStatusBadge");
+    auto* scopeChip = root->findChild<QQuickItem*>("workspaceScopeChip");
     QVERIFY(composer);
     QVERIFY(prompt);
     QVERIFY(sidebar);
@@ -676,7 +692,8 @@ void AgentWorkspaceViewTest::composerPreview() {
     QVERIFY(identity);
     QVERIFY(workspaceHeader);
     QVERIFY(conversationTitle);
-    QVERIFY(conversationStatus);
+    QVERIFY(scopeChip);
+    QVERIFY(!findVisualItem(workspaceHeader, "conversationStatusBadge"));
     QVERIFY(sidebar->width() >= 188.0 && sidebar->width() <= 320.0);
     QCOMPARE(productNavigationLayout->height(), productNavigationLayout->implicitHeight());
     QVERIFY(productNavigationLayout->mapToItem(sidebar, QPointF()).y() >= 0.0);
@@ -687,15 +704,15 @@ void AgentWorkspaceViewTest::composerPreview() {
                 sidebar->height() + 1.0);
     const auto titleRight =
         conversationTitle->mapToItem(workspaceHeader, QPointF(conversationTitle->width(), 0));
-    const auto statusLeft = conversationStatus->mapToItem(workspaceHeader, QPointF(0, 0));
-    QVERIFY(qAbs(statusLeft.x() - titleRight.x() - 8.0) < 1.0);
+    const auto scopeLeft = scopeChip->mapToItem(workspaceHeader, QPointF(0, 0));
+    QVERIFY(qAbs(scopeLeft.x() - titleRight.x() - 8.0) < 1.0);
     QSignalSpy productNavigation(&view, &ketplus::AgentWorkspaceView::productNavigationRequested);
     QVERIFY(QMetaObject::invokeMethod(quickSearch, "clicked"));
     QCOMPARE(productNavigation.count(), 1);
     QCOMPARE(productNavigation.constFirst().constFirst().toString(), QStringLiteral("search"));
     view.resize(1200, 900);
     QTRY_COMPARE(brand->height(), 67.0);
-    QTRY_COMPARE(composer->width(), 760.0 - 2 * ket::Profile::current().composerRingWidth);
+    QTRY_COMPARE(composer->width(), 760.0 - 2 * faifo::Profile::current().composerRingWidth);
     QTRY_VERIFY(identity->mapToItem(sidebar, QPointF(0, identity->height())).y() <=
                 sidebar->height() + 1.0);
     auto* suggestion = findVisualItem(root, QStringLiteral("workspaceSuggestion"));
@@ -927,15 +944,15 @@ void AgentWorkspaceViewTest::tooltipsFollowDesignSystem() {
     auto* tooltip = attachButton->findChild<QObject*>(QStringLiteral("ketToolTip"));
     QVERIFY(tooltip);
 
-    const auto recipe = ket::tooltipRecipe(ket::Appearance::instance().theme());
-    const auto zoom = ket::Appearance::instance().zoom();
+    const auto recipe = faifo::tooltipRecipe(faifo::Appearance::instance().theme());
+    const auto zoom = faifo::Appearance::instance().zoom();
     auto* background = qvariant_cast<QObject*>(tooltip->property("background"));
     auto* contentItem = qvariant_cast<QObject*>(tooltip->property("contentItem"));
     QVERIFY(background);
     QVERIFY(contentItem);
     QCOMPARE(background->property("color").value<QColor>(), recipe.background);
     QCOMPARE(background->property("radius").toDouble(),
-             ket::Appearance::scale(recipe.radius, zoom));
+             faifo::Appearance::scale(recipe.radius, zoom));
     QCOMPARE(contentItem->property("color").value<QColor>(), recipe.text);
 
     tooltip->setProperty("visible", true);
@@ -970,26 +987,26 @@ void AgentWorkspaceViewTest::contextMenuFollowsDesignSystem() {
         (conversationRow = findVisualItem(root, QStringLiteral("conversationRow_conversation"))));
     auto* menu = qvariant_cast<QObject*>(conversationRow->property("contextMenu"));
     QVERIFY(menu);
-    const auto menuRecipe = ket::menuRecipe(ket::Appearance::instance().theme());
-    const auto zoom = ket::Appearance::instance().zoom();
+    const auto menuRecipe = faifo::menuRecipe(faifo::Appearance::instance().theme());
+    const auto zoom = faifo::Appearance::instance().zoom();
     QCOMPARE(menu->property("padding").toDouble(),
-             ket::Appearance::scale(menuRecipe.padding, zoom));
+             faifo::Appearance::scale(menuRecipe.padding, zoom));
     auto* renameItem = qvariant_cast<QObject*>(conversationRow->property("renameMenuItem"));
     QVERIFY(renameItem);
     auto* itemBackground = qvariant_cast<QObject*>(renameItem->property("background"));
     QVERIFY(itemBackground);
-    const auto itemRecipe = ket::menuItemRecipe(false, true, ket::MenuItemTone::Normal,
-                                                ket::Appearance::instance().theme());
+    const auto itemRecipe = faifo::menuItemRecipe(false, true, faifo::MenuItemTone::Normal,
+                                                  faifo::Appearance::instance().theme());
     QCOMPARE(itemBackground->property("radius").toDouble(),
-             ket::Appearance::scale(itemRecipe.radius, zoom));
+             faifo::Appearance::scale(itemRecipe.radius, zoom));
     QVERIFY(renameItem->property("implicitHeight").toDouble() >=
-            ket::Appearance::scale(itemRecipe.height, zoom));
+            faifo::Appearance::scale(itemRecipe.height, zoom));
     QVERIFY(QMetaObject::invokeMethod(menu, "open"));
     QTRY_VERIFY(menu->property("visible").toBool());
     menu->setProperty("currentIndex", 0);
     QTRY_VERIFY(renameItem->property("highlighted").toBool());
-    const auto selected = ket::menuItemRecipe(true, true, ket::MenuItemTone::Normal,
-                                              ket::Appearance::instance().theme());
+    const auto selected = faifo::menuItemRecipe(true, true, faifo::MenuItemTone::Normal,
+                                                faifo::Appearance::instance().theme());
     QTRY_COMPARE(itemBackground->property("color").value<QColor>(), selected.background);
     auto* worktree = menu->findChild<QObject*>("changeConversationWorktreeMenuItem");
     QVERIFY(worktree);
@@ -1055,7 +1072,7 @@ void AgentWorkspaceViewTest::copiesConversationTranscript() {
                      {QStringLiteral("filePath"), QString()}},
          QVariantMap{{QStringLiteral("kind"), QStringLiteral("assistant")},
                      {QStringLiteral("body"), QStringLiteral("Done")},
-                     {QStringLiteral("meta"), QStringLiteral("KetPlus Agent")},
+                     {QStringLiteral("meta"), QStringLiteral("FaifoCode Agent")},
                      {QStringLiteral("filePath"), QString()}},
          QVariantMap{
              {QStringLiteral("kind"), QStringLiteral("file")},
@@ -1087,7 +1104,7 @@ void AgentWorkspaceViewTest::copiesConversationTranscript() {
     view.copyText(transcript.toString());
     QCOMPARE(QGuiApplication::clipboard()->text(),
              QStringLiteral(
-                 "You:\nAdd copy support\n\nKetPlus "
+                 "You:\nAdd copy support\n\nFaifoCode "
                  "Agent:\nDone\n\nChanged files:\nsrc/agent/AgentWorkspaceView.cpp\nsrc/agent/"
                  "qml/AgentWorkspace.qml"));
 }
@@ -1366,13 +1383,13 @@ void AgentWorkspaceViewTest::composerFormattingSettles() {
         for (auto block = document->begin(); block.isValid(); block = block.next()) {
             QCOMPARE(block.blockFormat().lineHeightType(), QTextBlockFormat::FixedHeight);
             QCOMPARE(block.blockFormat().lineHeight(),
-                     qFloor(size * ket::Profile::current().composerLineHeight));
+                     qFloor(size * faifo::Profile::current().composerLineHeight));
         }
     };
 
     prompt->setProperty("text", QStringLiteral("First line\nSecond line"));
     QTRY_COMPARE(document->lastBlock().blockFormat().lineHeight(),
-                 qFloor(pixelSize * ket::Profile::current().composerLineHeight));
+                 qFloor(pixelSize * faifo::Profile::current().composerLineHeight));
     verifyHeight(pixelSize);
     QSignalSpy documentChanges(document, &QTextDocument::contentsChanged);
     QSignalSpy textChanges(prompt, SIGNAL(textChanged()));
@@ -1407,7 +1424,7 @@ void AgentWorkspaceViewTest::composerFormattingSettles() {
     cursor.movePosition(QTextCursor::End);
     cursor.insertText(QStringLiteral("\nThird line"));
     QTRY_COMPARE(document->lastBlock().blockFormat().lineHeight(),
-                 qFloor(pixelSize * ket::Profile::current().composerLineHeight));
+                 qFloor(pixelSize * faifo::Profile::current().composerLineHeight));
     verifyHeight(pixelSize);
     document->undo();
     QTRY_COMPARE(document->toPlainText(), QStringLiteral("First line\nSecond line"));
@@ -1416,7 +1433,7 @@ void AgentWorkspaceViewTest::composerFormattingSettles() {
     font.setPixelSize(static_cast<int>(pixelSize) + 2);
     prompt->setProperty("font", font);
     QTRY_COMPARE(document->firstBlock().blockFormat().lineHeight(),
-                 qFloor(font.pixelSize() * ket::Profile::current().composerLineHeight));
+                 qFloor(font.pixelSize() * faifo::Profile::current().composerLineHeight));
     verifyHeight(font.pixelSize());
     documentChanges.clear();
     textChanges.clear();
@@ -1451,11 +1468,11 @@ void AgentWorkspaceViewTest::formatsStreamingText() {
     QVERIFY(quickDocument);
     auto* document = quickDocument->textDocument();
     const qreal lineHeight = body->property("font").value<QFont>().pixelSize() *
-                             ket::Profile::current().readingLineHeight;
+                             faifo::Profile::current().readingLineHeight;
     QTRY_COMPARE(document->firstBlock().blockFormat().lineHeight(), lineHeight);
     QCOMPARE(document->firstBlock().blockFormat().lineHeightType(), QTextBlockFormat::FixedHeight);
     QCOMPARE(document->firstBlock().blockFormat().bottomMargin(),
-             ket::Profile::current().markdownParagraphSpacing);
+             faifo::Profile::current().markdownParagraphSpacing);
     QCOMPARE(document->toPlainText(), QStringLiteral("First paragraph.\nSecond bold paragraph."));
     QVERIFY(body->property("selectByMouse").toBool());
     message["body"] = "First paragraph.\n\nSecond **bold** paragraph.\n\nStreaming addition.";
@@ -1463,7 +1480,7 @@ void AgentWorkspaceViewTest::formatsStreamingText() {
     QTRY_VERIFY(document->toPlainText().endsWith("Streaming addition."));
     QTRY_COMPARE(document->lastBlock().blockFormat().lineHeight(), lineHeight);
     QCOMPARE(document->lastBlock().blockFormat().bottomMargin(),
-             ket::Profile::current().markdownParagraphSpacing);
+             faifo::Profile::current().markdownParagraphSpacing);
 
     message["body"] = "Intro.\n\n## Heading\n\nParagraph.\n\n- First\n- Second\n\nLast.";
     view.updateMessage(0, message);
@@ -1473,16 +1490,17 @@ void AgentWorkspaceViewTest::formatsStreamingText() {
     const QTextBlock paragraph = heading.next();
     const QTextBlock firstListItem = paragraph.next();
     const QTextBlock secondListItem = firstListItem.next();
-    QCOMPARE(intro.blockFormat().bottomMargin(), ket::Profile::current().markdownParagraphSpacing);
-    QCOMPARE(heading.blockFormat().topMargin(), ket::Profile::current().markdownParagraphSpacing);
+    QCOMPARE(intro.blockFormat().bottomMargin(),
+             faifo::Profile::current().markdownParagraphSpacing);
+    QCOMPARE(heading.blockFormat().topMargin(), faifo::Profile::current().markdownParagraphSpacing);
     QCOMPARE(heading.blockFormat().bottomMargin(),
-             ket::Profile::current().markdownHeadingSpacingAfter);
+             faifo::Profile::current().markdownHeadingSpacingAfter);
     QCOMPARE(paragraph.blockFormat().bottomMargin(),
-             ket::Profile::current().markdownParagraphSpacing);
+             faifo::Profile::current().markdownParagraphSpacing);
     QCOMPARE(firstListItem.blockFormat().bottomMargin(),
-             ket::Profile::current().markdownListItemGap);
+             faifo::Profile::current().markdownListItemGap);
     QCOMPARE(secondListItem.blockFormat().bottomMargin(),
-             ket::Profile::current().markdownParagraphSpacing);
+             faifo::Profile::current().markdownParagraphSpacing);
 
     message["body"] = "| Name | State |\n| --- | --- |\n| Desktop | Ready |";
     view.updateMessage(0, message);
@@ -1493,12 +1511,12 @@ void AgentWorkspaceViewTest::formatsStreamingText() {
         }
         return QColor{};
     };
-    QTRY_COMPARE(tableBorderColor(), ket::markdownRecipe(ket::Theme::Dark).tableBorder);
+    QTRY_COMPARE(tableBorderColor(), faifo::markdownRecipe(faifo::Theme::Dark).tableBorder);
 
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     const auto lightPalette = ketplus::currentThemePalette();
     view.applyTheme(lightPalette);
-    QTRY_COMPARE(tableBorderColor(), ket::markdownRecipe(ket::Theme::Light).tableBorder);
+    QTRY_COMPARE(tableBorderColor(), faifo::markdownRecipe(faifo::Theme::Light).tableBorder);
 
     QTemporaryDir images;
     QImage sample(600, 200, QImage::Format_RGB32);
@@ -1724,15 +1742,15 @@ void AgentWorkspaceViewTest::conversationColumnFollowsConfiguredWidth() {
         auto* body = findVisualItem(root, "messageBody");
         return body ? body->width() : -1.0;
     };
-    const qreal zoom = ket::Appearance::instance().zoom();
+    const qreal zoom = faifo::Appearance::instance().zoom();
     const qreal defaultWidth = bodyWidth();
     QVERIFY(defaultWidth > 0);
     // As in the mock, the answer and the composer share the whole reading column.
     const qreal column = ketplus::AgentWorkspaceView::defaultConversationWidth * zoom;
     QVERIFY2(qAbs(defaultWidth - column) <= 1.0,
              qPrintable(QStringLiteral("answer %1, column %2").arg(defaultWidth).arg(column)));
-    // The composer's focus ring surrounds its card inside the column, as in ket's KetComposer.
-    const qreal ring = ket::Appearance::scale(ket::Profile::current().composerRingWidth, zoom);
+    // The composer's focus ring surrounds its card inside the column, as in ket's FaifoComposer.
+    const qreal ring = faifo::Appearance::scale(faifo::Profile::current().composerRingWidth, zoom);
     QCOMPARE(composer->width() + 2 * ring, std::round(column));
     auto* body = findVisualItem(root, "messageBody");
     QVERIFY(qAbs(body->mapToItem(root, QPointF()).x() -
@@ -1789,7 +1807,7 @@ void AgentWorkspaceViewTest::markdownHeadingsAndInlineCodeStayNearBodySize() {
         return block.begin().fragment().charFormat();
     };
     auto block = document->firstBlock();
-    const auto recipe = ket::markdownRecipe(ket::Theme::Dark);
+    const auto recipe = faifo::markdownRecipe(faifo::Theme::Dark);
     const QList<qreal> headingSizes{recipe.heading1Pixels, recipe.heading2Pixels,
                                     recipe.heading3Pixels};
     for (int level = 1; level <= 3; ++level, block = block.next()) {
@@ -1892,15 +1910,15 @@ void AgentWorkspaceViewTest::compactCodeBlocks_data() {
 void AgentWorkspaceViewTest::compactCodeBlocks() {
     QFETCH(int, width);
     QFETCH(bool, dark);
-    const auto previousMode = ket::Appearance::instance().mode();
+    const auto previousMode = faifo::Appearance::instance().mode();
     const auto restoreMode =
-        qScopeGuard([previousMode] { ket::Appearance::instance().setMode(previousMode); });
-    ket::Appearance::instance().setMode(dark ? ket::Appearance::Mode::Dark
-                                             : ket::Appearance::Mode::Light);
+        qScopeGuard([previousMode] { faifo::Appearance::instance().setMode(previousMode); });
+    faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                               : faifo::Appearance::Mode::Light);
     ketplus::AgentWorkspaceView view;
     auto palette = testPalette();
     if (!dark) {
-        ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
         palette = ketplus::currentThemePalette();
     }
     view.applyTheme(palette);
@@ -1934,14 +1952,14 @@ void AgentWorkspaceViewTest::compactCodeBlocks() {
     // follow the body rather than a fixed pixel size.
     const int bodyPixels = body->property("font").value<QFont>().pixelSize();
     QVERIFY(bodyPixels > 0);
-    QCOMPARE(codeFont, qRound(ket::Profile::current().codePixels));
+    QCOMPARE(codeFont, qRound(faifo::Profile::current().codePixels));
     QTRY_VERIFY(!code.layout()->formats().isEmpty());
     QCOMPARE(code.layout()->formats().first().format.foreground().color(),
-             ket::syntaxRecipe(dark ? ket::Theme::Dark : ket::Theme::Light).comment);
+             faifo::syntaxRecipe(dark ? faifo::Theme::Dark : faifo::Theme::Light).comment);
     QCOMPARE(document->firstBlock().blockFormat().lineHeight(),
-             bodyPixels * ket::Profile::current().readingLineHeight);
+             bodyPixels * faifo::Profile::current().readingLineHeight);
     QCOMPARE(code.blockFormat().lineHeight(),
-             std::floor(codeFont * ket::Profile::current().codeLineHeight));
+             std::floor(codeFont * faifo::Profile::current().codeLineHeight));
     QCOMPARE(code.next().blockFormat().bottomMargin(), 0.0);
     const auto height = body->height();
     view.formatMessageDocument(quickDocument, bodyPixels, body->width());
@@ -1976,7 +1994,7 @@ void AgentWorkspaceViewTest::compactCodeBlocks() {
                     first.value("y").toDouble() + first.value("height").toDouble() / 2));
         const auto scale = image.devicePixelRatio();
         QCOMPARE(image.pixelColor(qRound(origin.x() * scale), qRound(origin.y() * scale)),
-                 ket::codeBlockRecipe(ket::Appearance::instance().theme()).background);
+                 faifo::codeBlockRecipe(faifo::Appearance::instance().theme()).background);
     }
     message["body"] = "```sh\nfirst line\n";
     view.updateMessage(0, message);
@@ -1986,14 +2004,14 @@ void AgentWorkspaceViewTest::compactCodeBlocks() {
     QVERIFY(standaloneFrame);
     // Both themes use the kit recipe, including its panel-subtle fill.
     const QColor frameColor = standaloneFrame->property("color").value<QColor>();
-    QCOMPARE(frameColor, ket::codeBlockRecipe(ket::Appearance::instance().theme()).background);
+    QCOMPARE(frameColor, faifo::codeBlockRecipe(faifo::Appearance::instance().theme()).background);
     QVERIFY(standaloneFrame->y() >= 0);
     QVERIFY(standaloneFrame->y() + standaloneFrame->height() <= body->height() + 1);
     message["body"] = "```sh\nfirst line\nsecond line\n```\n\nDone.";
     view.updateMessage(0, message);
     QTRY_COMPARE(view.messageCodeBlocks(quickDocument).size(), 1);
     QTRY_COMPARE(document->lastBlock().blockFormat().lineHeight(),
-                 bodyPixels * ket::Profile::current().readingLineHeight);
+                 bodyPixels * faifo::Profile::current().readingLineHeight);
     message["body"] = "Inline `code` stays in its paragraph.";
     view.updateMessage(0, message);
     QTRY_VERIFY(view.messageCodeBlocks(quickDocument).isEmpty());
@@ -2177,9 +2195,9 @@ void AgentWorkspaceViewTest::pastesImagesAndOpensIndividualFiles() {
     auto* tooltipLabel = qvariant_cast<QObject*>(fileTooltip->property("contentItem"));
     QVERIFY(tooltipBackground && tooltipLabel);
     QCOMPARE(tooltipBackground->property("color").value<QColor>(),
-             ket::tooltipRecipe(ket::Appearance::instance().theme()).background);
+             faifo::tooltipRecipe(faifo::Appearance::instance().theme()).background);
     QCOMPARE(tooltipLabel->property("color").value<QColor>(),
-             ket::tooltipRecipe(ket::Appearance::instance().theme()).text);
+             faifo::tooltipRecipe(faifo::Appearance::instance().theme()).text);
     QTest::mouseClick(view.quickView(), Qt::RightButton, Qt::NoModifier,
                       rows.constFirst()->mapToScene(QPointF(30, 12)).toPoint());
     auto* contextMenu = rows.constFirst()->findChild<QObject*>("changedFileContextMenu");
@@ -2259,9 +2277,9 @@ void AgentWorkspaceViewTest::userBubbleFitsShortTextAndWrapsLongText() {
     QVERIFY(quickDocument);
     QTRY_COMPARE(quickDocument->textDocument()->begin().layout()->lineCount(), 1);
     QCOMPARE(shortBody->property("color").value<QColor>(),
-             ket::userMessageRecipe(ket::Theme::Dark).text);
+             faifo::userMessageRecipe(faifo::Theme::Dark).text);
     QCOMPARE(surface->property("color").value<QColor>(),
-             ket::userMessageRecipe(ket::Theme::Dark).background);
+             faifo::userMessageRecipe(faifo::Theme::Dark).background);
     const auto capture = qEnvironmentVariable("KETPLUS_USER_BUBBLE_CAPTURE");
     if (!capture.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
@@ -2296,7 +2314,7 @@ void AgentWorkspaceViewTest::userBubbleFitsShortTextAndWrapsLongText() {
     QVERIFY(composer);
     const auto font = prompt->property("font").value<QFont>();
     QTRY_COMPARE(composer->textDocument()->begin().blockFormat().lineHeight(),
-                 qFloor(font.pixelSize() * ket::Profile::current().composerLineHeight));
+                 qFloor(font.pixelSize() * faifo::Profile::current().composerLineHeight));
     auto* document = composer->textDocument();
     document->clearUndoRedoStacks();
     QTextCursor edit(document);
@@ -2478,7 +2496,7 @@ void AgentWorkspaceViewTest::imageViewerOpensTheRowsImages() {
     QVERIFY(!view.window()->windowState().testFlag(Qt::WindowFullScreen));
     // A narrow pane keeps every tool reachable: what does not fit moves into More.
     QVERIFY(viewer->property("overflowTools").toList().isEmpty());
-    ket::Appearance::instance().setZoom(1.5);
+    faifo::Appearance::instance().setZoom(1.5);
     view.resize(420, 700);
     QTRY_VERIFY(!viewer->property("overflowTools").toList().isEmpty());
     auto* more = qvariant_cast<QQuickItem*>(viewer->property("moreButton"));
@@ -2487,7 +2505,7 @@ void AgentWorkspaceViewTest::imageViewerOpensTheRowsImages() {
     QCOMPARE(viewer->property("shownToolCount").toInt() +
                  viewer->property("overflowTools").toList().size(),
              8);
-    ket::Appearance::instance().setZoom(1.0);
+    faifo::Appearance::instance().setZoom(1.0);
     QVERIFY(QMetaObject::invokeMethod(viewer, "close"));
 }
 
@@ -2535,7 +2553,7 @@ void AgentWorkspaceViewTest::transcriptDayDividersUseJournalDates() {
                        "zoomed-code");
     QQuickItem* body = nullptr;
     QTRY_VERIFY((body = findVisualItem(root, "messageBody")));
-    ket::Appearance::instance().setZoom(18.0 / 14);
+    faifo::Appearance::instance().setZoom(18.0 / 14);
     view.applyTheme(testPalette(), 18);
     QTest::qWait(50);
     auto* doc = qvariant_cast<QQuickTextDocument*>(body->property("textDocument"));
@@ -2546,7 +2564,7 @@ void AgentWorkspaceViewTest::transcriptDayDividersUseJournalDates() {
     view.formatMessageDocument(doc, pixels, body->width());
     QCOMPARE(doc->textDocument()->firstBlock().blockFormat(), before);
     QCOMPARE(before.leftMargin(),
-             ket::Appearance::scale(ket::Profile::current().codePadding, 18.0 / 14));
+             faifo::Appearance::scale(faifo::Profile::current().codePadding, 18.0 / 14));
     QCOMPARE(doc->textDocument()->toPlainText(), QString("return 42;"));
 }
 
@@ -2661,7 +2679,7 @@ void AgentWorkspaceViewTest::transcriptNoticesUseRuntimeState() {
     // A failure reads as the kit's danger banner: its symbol and text colour, spanning the
     // reading column like the turn end beside it.
     const auto danger =
-        ket::bannerRecipe(ket::BannerTone::Danger, ket::Appearance::instance().theme());
+        faifo::bannerRecipe(faifo::BannerTone::Danger, faifo::Appearance::instance().theme());
     const auto failedNotice = [](const auto& self, QQuickItem* item) -> QQuickItem* {
         if (!item->isVisible())
             return nullptr;
@@ -2912,8 +2930,8 @@ void AgentWorkspaceViewTest::markdownTableAfterCodeKeepsHeaderCells() {
             if (auto* candidate = qobject_cast<QTextTable*>(frame))
                 table = candidate;
         QVERIFY(table);
-        const auto recipe = ket::markdownRecipe(ket::Theme::Dark);
-        ketplus::styleTranscriptTables(&document, recipe, 1, ket::Profile::current().codePadding);
+        const auto recipe = faifo::markdownRecipe(faifo::Theme::Dark);
+        ketplus::styleTranscriptTables(&document, recipe, 1, faifo::Profile::current().codePadding);
         const auto normalized = document.toPlainText();
         QCOMPARE(table->rows(), 2);
         QCOMPARE(table->columns(), 2);
@@ -2931,7 +2949,7 @@ void AgentWorkspaceViewTest::markdownTableAfterCodeKeepsHeaderCells() {
         QCOMPARE(table->cellAt(1, 0).firstCursorPosition().block().text(), QString("Conversation"));
         ketplus::styleTranscriptTables(
             &document, recipe, 1.25,
-            ket::Appearance::scale(ket::Profile::current().codePadding, 1.25));
+            faifo::Appearance::scale(faifo::Profile::current().codePadding, 1.25));
         QCOMPARE(document.toPlainText(), normalized);
         QCOMPARE(table->cellAt(0, 0).firstCursorPosition().block().text(), header);
     }

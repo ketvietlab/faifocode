@@ -124,8 +124,64 @@ QString linkedWorktreeIdentity(const QString& worktree) {
     return directory + QLatin1Char('|') + QString::number(created.toMSecsSinceEpoch());
 }
 
+QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored) {
+    const bool keepIgnored = ignored == IgnoredFiles::Keep;
+    // Listing ignored files can take long in a large build directory.
+    const int timeoutMs = keepIgnored ? 15000 : 30000;
+    QStringList statusArguments{QStringLiteral("status"),
+                                QStringLiteral("--porcelain=v1"),
+                                QStringLiteral("-z"),
+                                QStringLiteral("--no-renames"),
+                                QStringLiteral("--untracked-files=all"),
+                                QStringLiteral("--ignore-submodules=none")};
+    if (keepIgnored)
+        statusArguments.append(QStringLiteral("--ignored=matching"));
+    const auto status = runGit(path, statusArguments, timeoutMs);
+    if (!status.error.isEmpty())
+        return QStringLiteral("The worktree could not be read: %1").arg(status.error);
+    const auto entries = status.output.split('\0');
+    qsizetype changed = 0;
+    for (const auto& entry : entries) {
+        if (entry.startsWith("!! "))
+            return QStringLiteral("The worktree contains ignored files.");
+        if (!entry.isEmpty())
+            ++changed;
+    }
+    if (changed > 0)
+        return QStringLiteral("The worktree has uncommitted or untracked changes (%1). Commit or "
+                              "discard them, then remove it again.")
+            .arg(changed == 1 ? QStringLiteral("1 file") : QStringLiteral("%1 files").arg(changed));
+
+    const auto index = runGit(
+        path, {QStringLiteral("ls-files"), QStringLiteral("-v"), QStringLiteral("-z")}, timeoutMs);
+    if (!index.error.isEmpty())
+        return QStringLiteral("The worktree index could not be read: %1").arg(index.error);
+    for (const auto& entry : index.output.split('\0')) {
+        if (!entry.isEmpty() &&
+            (entry.front() == 'S' || (entry.front() >= 'a' && entry.front() <= 'z')))
+            return QStringLiteral("The worktree index excludes files from change detection.");
+    }
+
+    const auto unpushed =
+        runGit(path,
+               {QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("HEAD"),
+                QStringLiteral("--not"), QStringLiteral("--remotes"), QStringLiteral("--")},
+               timeoutMs);
+    bool validCount = false;
+    const auto commits = unpushed.output.trimmed().toULongLong(&validCount);
+    if (!unpushed.error.isEmpty() || !validCount)
+        return QStringLiteral("Its commits could not be compared with the remote branches: %1")
+            .arg(unpushed.error);
+    if (commits != 0)
+        return QStringLiteral("The worktree has %1 on no remote branch. Push them, then remove it "
+                              "again.")
+            .arg(commits == 1 ? QStringLiteral("1 commit")
+                              : QStringLiteral("%1 commits").arg(commits));
+    return processBlocker(path);
+}
+
 QString removeLinkedWorktree(const QString& repository, const QString& worktree,
-                             const QString& expectedIdentity) {
+                             const QString& expectedIdentity, const IgnoredFiles ignored) {
     const QFileInfo candidate(worktree);
     const QString path = candidate.canonicalFilePath();
     const QFileInfo source(repository);
@@ -174,43 +230,8 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
         worktreeCommon.output != sourceCommon.output)
         return QStringLiteral("The path no longer belongs to the selected repository.");
 
-    const auto index =
-        runGit(path, {QStringLiteral("ls-files"), QStringLiteral("-v"), QStringLiteral("-z")});
-    if (!index.error.isEmpty())
-        return QStringLiteral("The worktree index could not be read: %1").arg(index.error);
-    for (const auto& entry : index.output.split('\0')) {
-        if (!entry.isEmpty() &&
-            (entry.front() == 'S' || (entry.front() >= 'a' && entry.front() <= 'z')))
-            return QStringLiteral("The worktree index excludes files from change detection.");
-    }
-
-    const auto status = runGit(
-        path, {QStringLiteral("status"), QStringLiteral("--porcelain=v1"), QStringLiteral("-z"),
-               QStringLiteral("--no-renames"), QStringLiteral("--untracked-files=all"),
-               QStringLiteral("--ignored=matching"), QStringLiteral("--ignore-submodules=none")});
-    if (!status.error.isEmpty())
-        return QStringLiteral("The worktree could not be read: %1").arg(status.error);
-    if (const auto changed = status.output.count('\0'); changed > 0)
-        return QStringLiteral("The worktree has uncommitted or untracked changes (%1), which "
-                              "can include ignored files.")
-            .arg(changed == 1 ? QStringLiteral("1 file") : QStringLiteral("%1 files").arg(changed));
-
-    const auto unpushed =
-        runGit(path, {QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("HEAD"),
-                      QStringLiteral("--not"), QStringLiteral("--remotes"), QStringLiteral("--")});
-    bool validCount = false;
-    const auto commits = unpushed.output.trimmed().toULongLong(&validCount);
-    if (!unpushed.error.isEmpty() || !validCount)
-        return QStringLiteral("Its commits could not be compared with the remote branches: %1")
-            .arg(unpushed.error);
-    if (commits != 0)
-        return QStringLiteral("The worktree has %1 on no remote branch. Push them, then remove it "
-                              "again.")
-            .arg(commits == 1 ? QStringLiteral("1 commit")
-                              : QStringLiteral("%1 commits").arg(commits));
-
-    if (const auto blocker = processBlocker(path); !blocker.isEmpty())
-        return blocker;
+    if (const auto refusal = linkedWorktreeRefusal(path, ignored); !refusal.isEmpty())
+        return refusal;
     if (!expectedIdentity.isEmpty() && linkedWorktreeIdentity(worktree) != expectedIdentity)
         return QStringLiteral("The worktree changed since it was selected.");
     const auto removed = runGit(root,

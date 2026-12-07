@@ -39,6 +39,7 @@ std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Sess
     // The fresh thread has no history yet: nothing is cold about it.
     session.lastTurnEnded = {};
     session.contextTokens = -1;
+    session.threadActivityRestored = true;
     return undo;
 }
 
@@ -80,10 +81,25 @@ void SessionHost::forgetTeamWakeTasks(const QJsonObject& agentOrigin) {
         teamWakeTasks_.remove(entry.toObject().value(QStringLiteral("message_id")).toString());
 }
 
+void SessionHost::restoreThreadActivity(Session& session) {
+    if (session.threadActivityRestored)
+        return;
+    session.threadActivityRestored = true;
+    // What this daemon saw itself is newer than anything the journal can add.
+    if (session.lastTurnEnded.isValid() && session.contextTokens >= 0)
+        return;
+    const auto stored = journal_->threadActivity(session.stored.id, session.stored.generation);
+    if (!session.lastTurnEnded.isValid())
+        session.lastTurnEnded = QDateTime::fromString(stored.lastTurnEndedAt, Qt::ISODateWithMs);
+    if (session.contextTokens < 0)
+        session.contextTokens = stored.contextTokens;
+}
+
 void SessionHost::resetTeamContext(Session& session, const QString& hint) {
     const QString sessionId = session.stored.id;
     if (!teams_)
         return;
+    restoreThreadActivity(session);
     const auto plan = teams_->planContextReset(sessionId, hint, session.stored.threadId,
                                                session.stored.currentTurnSequence,
                                                {.lastTurnEnded = session.lastTurnEnded,

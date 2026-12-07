@@ -634,12 +634,17 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
                                                         {"payload", decoded.object()}},
                                                        "cloud-control-v2");
                     const auto root = result.take("worktree_path").toString();
+                    const bool externalFile = !result.take("external_file").toString().isEmpty();
                     if (!result.value("ok").toBool()) {
                         acknowledgeCommand(command, result);
                         return;
                     }
                     result.insert("source_path", decoded.object().value("path"));
-                    const auto source = sourceContext(root, ensurePathIdSalt());
+                    if (externalFile)
+                        result.insert("read_only", true);
+                    const auto source = sourceContext(
+                        root, ensurePathIdSalt(),
+                        externalFile ? journal_->worktreeRepositories().value(root) : QString{});
                     result.insert("repository_id", source.value("repositoryId"));
                     result.insert("worktree_id", source.value("worktreeId"));
                     result.insert("branch", source.value("branch"));

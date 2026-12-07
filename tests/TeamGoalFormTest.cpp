@@ -1,17 +1,17 @@
 // ADR 0114: the goal of New team is a multi-line kit field with `@agent/` mentions of the
 // conversations on this computer, and the team page folds a long goal. Against a fake daemon.
 // Run with QT_QPA_PLATFORM=offscreen.
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetExpandableText.h"
-#include "KetFieldRow.h"
-#include "KetMentionPicker.h"
-#include "KetMentionTokens.h"
-#include "KetProfile.h"
-#include "KetStyle.h"
-#include "KetTextArea.h"
-#include "KetTextField.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoExpandableText.h"
+#include "FaifoFieldRow.h"
+#include "FaifoMentionPicker.h"
+#include "FaifoMentionTokens.h"
+#include "FaifoProfile.h"
+#include "FaifoStyle.h"
+#include "FaifoTextArea.h"
+#include "FaifoTextField.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamGoal.h"
@@ -78,8 +78,8 @@ class TeamGoalFormTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
-        ket::Profile::setCurrent(ket::Profile::ketPlus());
+        faifo::Style::install(*qApp);
+        faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     }
 
     void init() {
@@ -96,7 +96,7 @@ class TeamGoalFormTest final : public QObject {
 
     void theGoalShowsSixLinesAndGrowsThenScrolls() {
         const auto made = form();
-        ket::TextArea* goal = made->goalField();
+        faifo::TextArea* goal = made->goalField();
         QVERIFY(goal->visibleLines() >= 6);
         QVERIFY(!goal->placeholderText().contains("One sentence"));
         QVERIFY(goal->placeholderText().contains("@"));
@@ -131,7 +131,7 @@ class TeamGoalFormTest final : public QObject {
         window.show();
         window.activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(&window));
-        ket::Dialog* dialog =
+        faifo::Dialog* dialog =
             NewTeamForm::present(&window, teams_.get(), "/repo", models, {}, directory);
         auto* made = dialog->findChild<NewTeamForm*>();
         made->nameField()->setText("Shop");
@@ -143,7 +143,7 @@ class TeamGoalFormTest final : public QObject {
 
     void typingAtOffersConversationsAndAMentionIsOneToken() {
         const auto made = form();
-        ket::TextArea* goal = made->goalField();
+        faifo::TextArea* goal = made->goalField();
         QTextEdit* editor = goal->editor();
         editor->setFocus();
         type(editor, "Ask @");
@@ -241,11 +241,11 @@ class TeamGoalFormTest final : public QObject {
         window.show();
         window.activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(&window));
-        ket::Dialog* dialog =
+        faifo::Dialog* dialog =
             NewTeamForm::present(&window, teams_.get(), "/repo", models, {}, directory);
         auto* made = dialog->findChild<NewTeamForm*>();
         made->nameField()->setText("Onboarding rework");
-        ket::TextArea* goal = made->goalField();
+        faifo::TextArea* goal = made->goalField();
         goal->setText(QStringLiteral(
             "Make the first run explain itself: a new user should reach a first answer without "
             "reading the guide.\n\nContext: the welcome tour was cut in 1.3 and support tickets "
@@ -266,8 +266,8 @@ class TeamGoalFormTest final : public QObject {
         QVERIFY(inside(dialog->card()));
         QVERIFY(inside(goal));
         QVERIFY(inside(goal->mentionPicker()));
-        const ket::Button* create = nullptr;
-        for (const ket::Button* button : dialog->findChildren<ket::Button*>())
+        const faifo::Button* create = nullptr;
+        for (const faifo::Button* button : dialog->findChildren<faifo::Button*>())
             if (button->isVisible() && button->text().startsWith(QStringLiteral("Create")))
                 create = button;
         QVERIFY(create);
@@ -290,7 +290,7 @@ class TeamGoalFormTest final : public QObject {
                                             "Line three.\nLine four.\nLine five.");
         QWidget page;
         page.resize(480, 400);
-        ket::ExpandableText* text = team_goal::foldedGoal(goal, directory(), &page);
+        faifo::ExpandableText* text = team_goal::foldedGoal(goal, directory(), &page);
         text->setGeometry(0, 0, 480, 300);
         page.show();
         page.activateWindow();
@@ -300,7 +300,7 @@ class TeamGoalFormTest final : public QObject {
         QCOMPARE(text->visibleLineCount(), team_goal::foldedLines);
         text->setExpanded(true);
         QCOMPARE(text->visibleLineCount(), 5);
-        QSignalSpy opened(text, &ket::ExpandableText::mentionActivated);
+        QSignalSpy opened(text, &faifo::ExpandableText::mentionActivated);
         text->setFocus();
         QTest::keyClick(text, Qt::Key_Return);
         QCOMPARE(opened.size(), 1);

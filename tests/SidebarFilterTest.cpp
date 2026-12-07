@@ -1,7 +1,7 @@
 // Synthetic Qt fixture; settings and paths are isolated from the installed application.
-#include "KetAppearance.h"
-#include "KetSidebarTree.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoSidebarTree.h"
+#include "FaifoStyle.h"
 #include "app/MainWindow.h"
 #include "app/SpotlightDialog.h"
 #include "ui/InterfaceZoom.h"
@@ -59,7 +59,7 @@ QStringList shownGroups(const SidebarRepositoryList& list) {
 }
 QStringList shownRows(const SidebarRepositoryList& list) {
     QStringList ids;
-    for (auto* row : list.findChildren<ket::SidebarRow*>("productConversationButton"))
+    for (auto* row : list.findChildren<faifo::SidebarRow*>("productConversationButton"))
         if (row->isVisible())
             ids << row->property("conversationId").toString();
     return ids;
@@ -70,7 +70,7 @@ QStringList verticalLayoutProblems(const SidebarRepositoryList& list) {
         containers.append(group);
     for (auto* folder : list.findChildren<QWidget*>("productTeamFolder"))
         containers.append(folder);
-    for (auto* guide : list.findChildren<ket::SidebarTreeGuide*>())
+    for (auto* guide : list.findChildren<faifo::SidebarTreeGuide*>())
         containers.append(guide);
     QStringList problems;
     for (const auto* container : containers) {
@@ -109,7 +109,7 @@ class SidebarFilterTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
     }
     void init() {
         settings_ = std::make_unique<QTemporaryDir>();
@@ -118,8 +118,8 @@ class SidebarFilterTest final : public QObject {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_->path());
         QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, settings_->path());
         QLocale::setDefault(QLocale("en_US"));
-        ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
-        ket::Appearance::instance().setZoom(1.0);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+        faifo::Appearance::instance().setZoom(1.0);
     }
     void cleanup() { QLocale::setDefault(originalLocale_); }
     void titleMatchKeepsParentsAndBypassesPreviewAndFold() {
@@ -196,7 +196,7 @@ class SidebarFilterTest final : public QObject {
         input->clear();
         QCOMPARE(shownGroups(*sidebar.repositoryList()),
                  (QStringList{"/synthetic/alpha", "/synthetic/tools/beta", "/synthetic/empty"}));
-        auto* selected = sidebar.findChild<ket::SidebarRow*>("productConversationButton");
+        auto* selected = sidebar.findChild<faifo::SidebarRow*>("productConversationButton");
         QVERIFY(selected && selected->property("selectedConversation").toBool());
         QCOMPARE(selected->property("conversationId").toString(), QString("active"));
         QVERIFY(selected->isChecked());
@@ -214,12 +214,12 @@ class SidebarFilterTest final : public QObject {
                                                             : "Conversation " + QString::number(i));
         list.setRepositories(data);
         list.show();
-        QCOMPARE(list.findChildren<ket::SidebarRow*>("productConversationButton").size(), 6);
+        QCOMPARE(list.findChildren<faifo::SidebarRow*>("productConversationButton").size(), 6);
         list.setFilterText("deep history");
         QCOMPARE(shownRows(list), QStringList{"2499"});
-        QCOMPARE(list.findChildren<ket::SidebarRow*>("productConversationButton").size(), 1);
-        QPointer<ket::SidebarRow> kept =
-            list.findChild<ket::SidebarRow*>("productConversationButton");
+        QCOMPARE(list.findChildren<faifo::SidebarRow*>("productConversationButton").size(), 1);
+        QPointer<faifo::SidebarRow> kept =
+            list.findChild<faifo::SidebarRow*>("productConversationButton");
         auto hidden = data[1].conversations[100].toMap();
         hidden["title"] = "Unrelated title changed";
         data[1].conversations[100] = hidden;
@@ -227,7 +227,7 @@ class SidebarFilterTest final : public QObject {
         QVERIFY(kept);
         QCOMPARE(shownRows(list), QStringList{"2499"});
         list.setFilterText({});
-        QCOMPARE(list.findChildren<ket::SidebarRow*>("productConversationButton").size(), 6);
+        QCOMPARE(list.findChildren<faifo::SidebarRow*>("productConversationButton").size(), 6);
         QCOMPARE(shownGroups(list).size(), 3);
     }
     void filteredGroupsUseOnlyVisibleRowHeight_data() {
@@ -273,11 +273,12 @@ class SidebarFilterTest final : public QObject {
             for (auto* group : list->findChildren<QWidget*>("productRepositoryGroup")) {
                 if (!group->isVisible())
                     continue;
-                auto* header =
-                    group->findChild<ket::SidebarRepositoryHeader*>("productRepositoryGroupButton");
-                auto* held = group->findChild<ket::SidebarTreeGuide*>("productRepositoryHeld");
+                auto* header = group->findChild<faifo::SidebarRepositoryHeader*>(
+                    "productRepositoryGroupButton");
+                auto* held = group->findChild<faifo::SidebarTreeGuide*>("productRepositoryHeld");
                 QVERIFY(header && held);
-                const auto rows = held->findChildren<ket::SidebarRow*>("productConversationButton");
+                const auto rows =
+                    held->findChildren<faifo::SidebarRow*>("productConversationButton");
                 int bottom = header->mapTo(list, QPoint(0, header->height())).y();
                 for (auto* row : rows) {
                     if (!row->isVisible())
@@ -334,11 +335,11 @@ class SidebarFilterTest final : public QObject {
         }
     }
     void teamGuidesStayPackedThroughUpdatesFoldsResizeAndLiveAppearance() {
-        const auto previousMode = ket::Appearance::instance().mode();
-        const auto previousZoom = ket::Appearance::instance().zoom();
+        const auto previousMode = faifo::Appearance::instance().mode();
+        const auto previousZoom = faifo::Appearance::instance().zoom();
         const auto restore = qScopeGuard([&] {
-            ket::Appearance::instance().setMode(previousMode);
-            ket::Appearance::instance().setZoom(previousZoom);
+            faifo::Appearance::instance().setMode(previousMode);
+            faifo::Appearance::instance().setZoom(previousZoom);
         });
         ThemeManager theme(*qApp);
         for (const bool remote : {false, true}) {
@@ -352,11 +353,11 @@ class SidebarFilterTest final : public QObject {
             auto* list = sidebar.repositoryList();
             QSignalSpy activated(&sidebar, &ActivityBar::conversationRequested);
             QSignalSpy navigated(&sidebar, &ActivityBar::repositoryActivationRequested);
-            for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark,
-                                    ket::Appearance::Mode::System}) {
-                ket::Appearance::instance().setMode(mode);
+            for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
+                                    faifo::Appearance::Mode::System}) {
+                faifo::Appearance::instance().setMode(mode);
                 for (const int zoom : InterfaceZoomMetrics::steps()) {
-                    ket::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(zoom));
+                    faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(zoom));
                     sidebar.applyPalette(theme.palette(), zoom);
                     for (const auto& query :
                          {QStringLiteral("Needle"), QStringLiteral("Other work"),
@@ -372,7 +373,7 @@ class SidebarFilterTest final : public QObject {
                             const QString capture =
                                 qEnvironmentVariable("KETPLUS_SIDEBAR_LAYOUT_CAPTURE");
                             if (!capture.isEmpty() && !remote &&
-                                mode == ket::Appearance::Mode::Dark && zoom == 125 &&
+                                mode == faifo::Appearance::Mode::Dark && zoom == 125 &&
                                 query == "Needle" && width == 240) {
                                 QVERIFY(QDir().mkpath(capture));
                                 QVERIFY(sidebar.grab().save(capture + "/team-dark-125.png"));
@@ -383,7 +384,7 @@ class SidebarFilterTest final : public QObject {
                     auto* group = list->findChild<QWidget*>("productTeamFolder")
                                       ->parentWidget()
                                       ->parentWidget();
-                    auto* header = group->findChild<ket::SidebarRepositoryHeader*>(
+                    auto* header = group->findChild<faifo::SidebarRepositoryHeader*>(
                         "productRepositoryGroupButton");
                     for (int toggle = 0; toggle < 2; ++toggle) {
                         header->click();
@@ -392,7 +393,7 @@ class SidebarFilterTest final : public QObject {
                         QVERIFY2(problems.isEmpty(), qPrintable(problems.join(';')));
                     }
                     auto* branch =
-                        group->findChild<ket::SidebarTeamBranch*>("productTeamFolderHeader");
+                        group->findChild<faifo::SidebarTeamBranch*>("productTeamFolderHeader");
                     for (int toggle = 0; toggle < 2; ++toggle) {
                         branch->foldButton()->click();
                         QTest::qWait(10);

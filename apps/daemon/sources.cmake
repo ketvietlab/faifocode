@@ -12,6 +12,7 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/atlas/AtlasTunnelCodec.cpp
     ../../modules/atlas/src/workspace/AtlasIndex.cpp
     src/runtime/SessionHostWorkspaceCatalog.cpp
+    src/runtime/SessionHostWorkspaceRemoval.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
     src/service/WindowsShutdown.cpp
@@ -31,6 +32,7 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/storage/BackgroundTaskTransitions.cpp
     src/storage/BackgroundTaskDelivery.cpp
     src/storage/BackgroundTaskWakeQueue.cpp
+    src/storage/BackgroundTaskNotices.cpp
     src/storage/BackgroundTaskQuota.cpp
     src/storage/BackgroundTaskList.cpp
     src/storage/BackgroundTaskFingerprint.cpp
@@ -52,6 +54,8 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskSpec.cpp
     src/runtime/ManagedTaskBridge.cpp
     src/runtime/ManagedTaskPermissions.cpp
+    src/runtime/BackgroundTaskSummary.cpp
+    src/runtime/BackgroundTaskSummary.h
     src/runtime/ManagedTaskChildren.cpp
     src/runtime/ManagedTaskChildOutput.cpp
     src/runtime/ManagedTaskWake.cpp
@@ -180,6 +184,8 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/runtime/ApprovalBroker.h
     src/runtime/CompactWindowPolicy.cpp
     src/runtime/CompactWindowPolicy.h
+    src/runtime/IdleCompaction.cpp
+    src/runtime/IdleCompaction.h
     src/runtime/CodexItems.cpp
     src/runtime/CodexItems.h
     src/runtime/ProviderCatalogCache.cpp
@@ -238,8 +244,10 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorGit.cpp
     src/teams/TeamCoordinatorStall.cpp
     src/teams/TeamCoordinatorCleanup.cpp
+    src/teams/TeamCoordinatorDelete.cpp
     src/teams/TeamCoordinatorStorage.cpp
     src/teams/TeamCoordinatorWaits.cpp
+    src/teams/TeamCoordinatorInterrupt.cpp
     src/teams/TeamCoordinatorMerges.cpp
     src/teams/TeamCoordinatorProviders.cpp
     src/teams/TeamCoordinatorSettings.cpp
@@ -267,14 +275,18 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamsRemote.cpp
     src/runtime/SessionHostTeamStorage.cpp
     src/runtime/SessionHostTeamTasks.cpp
+    src/runtime/SessionHostLeaderCheckout.cpp
     src/runtime/TeamGit.cpp
+    src/runtime/TeamGitLeaderCheckout.cpp
     src/runtime/TeamGit.h
     src/runtime/TeamWorktreeRemoval.cpp
     src/runtime/TeamWorktreeRemoval.h
     src/runtime/TeamPullRequests.cpp
     src/runtime/TeamPullRequests.h
     src/runtime/SessionHostTeamAgents.cpp
+    src/runtime/SessionHostTeamInterrupt.cpp
     src/runtime/SessionHostContextReset.cpp
+    src/runtime/SessionHostIdleCompaction.cpp
     src/storage/LocalJournalAgentRelease.cpp
     src/runtime/SessionHostUsage.cpp
     src/runtime/SessionHostStorage.cpp
@@ -295,8 +307,10 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/runtime/SessionHostQuestions.cpp
     src/runtime/SessionHostTurns.cpp
     src/runtime/SessionHostTranscriptWindow.cpp
+    src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp
     src/workspace/WorkspaceExposure.cpp
+    src/workspace/ReadOnlyWorkspaceFileAccess.h
     src/workspace/ReadOnlyWorkspaceFiles.h
     src/workspace/WorkspaceExposure.h
     src/service/DaemonService.cpp
@@ -325,6 +339,7 @@ set(KETPLUS_DAEMON_CORE_SOURCES
     src/storage/JournalSizePolicy.cpp
     src/storage/LocalJournalSizePolicy.cpp
     src/storage/JournalStorageOptions.cpp
+    src/storage/LocalJournalAgentOptions.cpp
     src/storage/LocalJournalStorageOptions.cpp
     src/storage/JournalStorageReader.cpp
     src/storage/JournalRetentionPolicy.cpp

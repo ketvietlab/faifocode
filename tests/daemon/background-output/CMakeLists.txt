@@ -48,6 +48,7 @@ add_executable(ketplus_background_ledger_tests
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runner/jobs/RemoteJobLabels.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskDelivery.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskWakeQueue.cpp"
+    "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskNotices.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskQuota.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskList.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskFingerprint.cpp"
@@ -108,6 +109,7 @@ if(APPLE)
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runner/jobs/RemoteJobLabels.cpp"
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskDelivery.cpp"
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskWakeQueue.cpp"
+        "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskNotices.cpp"
         "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskFingerprint.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskRetention.cpp"
     "${KETPLUS_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskExecutors.cpp"
@@ -149,7 +151,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT TARGET ketplus_linux_job_executor_
     add_test(NAME ketplus_linux_job_executor_tests COMMAND ketplus_linux_job_executor_tests)
 endif()
 
-# Area label inside the KetPlus build (cmake/TestLabels.cmake); a standalone build has none.
+# Area label inside the FaifoCode build (cmake/TestLabels.cmake); a standalone build has none.
 if(COMMAND ketplus_label_tests)
     ketplus_label_tests(daemon)
 endif()

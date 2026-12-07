@@ -5,7 +5,7 @@
 #include "agent/ProviderRuntimeStatus.h"
 #include "agent/ProviderSetupGuide.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include <QJsonArray>
 #include <QQuickView>
@@ -75,7 +75,7 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
     if (const auto capture = qEnvironmentVariable("KETPLUS_SETUP_CAPTURE_DIR"); !capture.isEmpty())
         QVERIFY(view.quickView()->grabWindow().save(capture + "/composer-cli-missing.png"));
 
-    // Type in Terminal hands the command over; KetPlus never runs it.
+    // Type in Terminal hands the command over; FaifoCode never runs it.
     QSignalSpy typed(&view, &ketplus::AgentWorkspaceView::typeInTerminalRequested);
     QVERIFY(
         QMetaObject::invokeMethod(shownItem(root, "agentProviderSetupTypeInTerminal"), "clicked"));
@@ -233,6 +233,27 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
                        "expired");
     QTRY_VERIFY(!shownItem(root, "transcriptProviderSetup"));
     QTRY_VERIFY(shownItem(root, "transcriptNoticeTitle"));
+
+    // A task wake starts a turn too and leaves the previous error as a regular notice.
+    auto rows = ketplus::agent_message::daemonWindowMessages({{"events", failed}});
+    view.resetMessages(rows, "expired-before-wake");
+    QTRY_VERIFY(shownItem(root, "transcriptProviderSetup"));
+    rows.append(ketplus::agent_message::backgroundTaskWakeNotice(
+        {{"kind", "background_task_completion"},
+         {"background_task_id", "job-1"},
+         {"text", "Background task job-1: completed"}},
+        "wake-1"));
+    view.resetMessages(rows, "expired-before-wake");
+    QTRY_VERIFY(!shownItem(root, "transcriptProviderSetup"));
+    QTRY_VERIFY(shownItem(root, "transcriptNoticeTitle"));
+
+    // If the wake itself fails, Retry must not resend an earlier user prompt.
+    auto wakeFailure = rows.at(1).toMap();
+    wakeFailure.insert("messageKey", "wake-failure");
+    rows.append(wakeFailure);
+    view.resetMessages(rows, "expired-during-wake");
+    QTRY_VERIFY(shownItem(root, "transcriptProviderSetup"));
+    QVERIFY(shownItem(root, "agentProviderSetupPrimary")->property("text").toString() != "Retry");
 }
 
 void AgentWorkspaceViewTest::claudeSignOutGuidesWithoutHoldingTheMessage() {
@@ -352,7 +373,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
                                                {"install_command",
                                                 "curl -fsSL https://claude.ai/install.sh | bash"},
                                                {"login_command", "claude"}}}}},
-        {"sidecar-missing", "KetPlus can't find its Claude runtime",
+        {"sidecar-missing", "FaifoCode can't find its Claude runtime",
          QJsonObject{{"provider", "claude"},
                      {"status", "missing"},
                      {"readiness", QJsonObject{{"state", "runtime_missing"}}}}},
@@ -379,7 +400,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
          "Cursor blocked this model for the Cursor Agent CLI account.",
          "The Cursor CLI account can't use Composer 2"},
     };
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     const auto originalMode = appearance.mode();
     const qreal originalZoom = appearance.zoom();
     const auto restore = qScopeGuard([&] {
@@ -397,7 +418,8 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
     };
     for (const bool dark : {false, true}) {
         for (const qreal zoom : {1.0, 1.25}) {
-            appearance.setMode(dark ? ket::Appearance::Mode::Dark : ket::Appearance::Mode::Light);
+            appearance.setMode(dark ? faifo::Appearance::Mode::Dark
+                                    : faifo::Appearance::Mode::Light);
             appearance.setZoom(zoom);
             const QString suffix =
                 QStringLiteral("-%1-%2.png").arg(dark ? "dark" : "light").arg(qRound(zoom * 100));

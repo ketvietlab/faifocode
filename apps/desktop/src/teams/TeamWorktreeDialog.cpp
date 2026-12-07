@@ -1,8 +1,8 @@
 #include "teams/TeamWorktreeDialog.h"
 
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetDialog.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
 
@@ -52,13 +52,13 @@ team_storage::Warning team_storage::warning(const QJsonObject& storage) {
                            .arg(gigabytes("warn_bytes"))};
 }
 
-ket::Dialog* teamWorktreeRemoval(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
-                                 const QJsonObject& entry, std::function<void()> accepted) {
+faifo::Dialog* teamWorktreeRemoval(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
+                                   const QJsonObject& entry, std::function<void()> accepted) {
     const QString taskId = entry.value(QStringLiteral("task_id")).toString();
-    auto* dialog = new ket::Dialog(tr("Remove the worktree of %1?").arg(taskId), anchor);
+    auto* dialog = new faifo::Dialog(tr("Remove the worktree of %1?").arg(taskId), anchor);
     dialog->setObjectName(QStringLiteral("teamWorktreeDialog"));
     // The kit's dialog hides when it finishes; this one is made for one removal.
-    QObject::connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new QWidget;
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -78,7 +78,7 @@ ket::Dialog* teamWorktreeRemoval(QWidget* anchor, TeamDirectory* teams, const QS
     path->setObjectName(QStringLiteral("teamWorktreePath"));
     path->setType(12, QFont::Normal, true);
     layout->addWidget(path);
-    auto* how = new Text(tr("ketPlus runs git worktree remove, without force, and then git "
+    auto* how = new Text(tr("FaifoCode runs git worktree remove, without force, and then git "
                             "worktree prune from the repository's main checkout. It refuses a "
                             "worktree with uncommitted or untracked changes or with commits on "
                             "no remote branch, the main checkout, and the folder of a "
@@ -88,28 +88,28 @@ ket::Dialog* teamWorktreeRemoval(QWidget* anchor, TeamDirectory* teams, const QS
     how->setTone(QStringLiteral("text-muted"));
     how->setType(12);
     layout->addWidget(how);
-    auto* refusal = new ket::Banner(ket::BannerTone::Danger, tr("Not removed"), {}, body);
+    auto* refusal = new faifo::Banner(faifo::BannerTone::Danger, tr("Not removed"), {}, body);
     refusal->setObjectName(QStringLiteral("teamWorktreeRefusal"));
     refusal->hide();
     layout->addWidget(refusal);
     // After a removal: a conversation that could not be moved out of the folder, in words.
-    auto* note = new ket::Banner(ket::BannerTone::Warning, tr("Removed, but a conversation stayed"),
-                                 {}, body);
+    auto* note = new faifo::Banner(faifo::BannerTone::Warning,
+                                   tr("Removed, but a conversation stayed"), {}, body);
     note->setObjectName(QStringLiteral("teamWorktreeNote"));
     note->hide();
     layout->addWidget(note);
     dialog->setBody(body);
     dialog->setCardWidth(500);
 
-    auto* cancel = dialog->addButton(tr("Cancel"), ket::ButtonVariant::Ghost);
+    auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
     cancel->setObjectName(QStringLiteral("teamWorktreeCancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* remove = dialog->addButton(tr("Remove worktree"), ket::ButtonVariant::Danger);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* remove = dialog->addButton(tr("Remove worktree"), faifo::ButtonVariant::Danger);
     remove->setObjectName(QStringLiteral("teamWorktreeRemove"));
     QObject::connect(remove, &QAbstractButton::clicked, dialog, [=] {
         // Sent once: a refusal changes nothing, so the same removal would be refused again.
         remove->setEnabled(false);
-        const QPointer<ket::Dialog> alive(dialog);
+        const QPointer<faifo::Dialog> alive(dialog);
         if (teams->cleanupAvailable()) {
             // T-23: answered at once; the removal runs in the daemon's background.
             teams->request(QStringLiteral("team.worktree.cleanup"),

@@ -96,7 +96,7 @@ chưa qua live/replay, privacy, tải lớn hoặc accessibility vẫn là 🟡.
 |---|---|
 | Full private / Agent test suite | 🟢 15/15 suites; Agent 67 passed, 0 failed, 1 live skip. Xem `evidence/2026-09-13-shell-renderers.md` |
 | Nhóm `agent|chat` | 🟢 3/3 suites passed |
-| Dev build | 🟢 Build và link KetPlus Desktop thành công |
+| Dev build | 🟢 Build và link FaifoCode Desktop thành công |
 | Whitespace validation | 🟢 `git diff --check` sạch tại lần kiểm gần nhất |
 | Cutover corpus/restart/remote/performance/DMG | 🔴 Chưa có bằng chứng đạt gate |
 

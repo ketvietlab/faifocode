@@ -7,9 +7,9 @@
 #include <QStringList>
 #include <QWidget>
 
-namespace ket {
+namespace faifo {
 class TextField;
-} // namespace ket
+} // namespace faifo
 class QVBoxLayout;
 
 namespace ketplus {
@@ -33,8 +33,8 @@ class TeamDeveloperRows final : public QWidget {
     [[nodiscard]] int count() const { return static_cast<int>(rows_.size()); }
     // Keeps the rows already there, edited or not, and names the ones added.
     void setCount(int count);
-    [[nodiscard]] ket::TextField* nameField(int row) const { return rows_.at(row).name; }
-    [[nodiscard]] ket::TextField* laneField(int row) const { return rows_.at(row).lane; }
+    [[nodiscard]] faifo::TextField* nameField(int row) const { return rows_.at(row).name; }
+    [[nodiscard]] faifo::TextField* laneField(int row) const { return rows_.at(row).lane; }
     // [{name, lane}], a lane left empty taking the developer's name.
     [[nodiscard]] QJsonArray developers() const;
     // What keeps the rows from being added, the fields concerned marked; empty when nothing.
@@ -43,8 +43,8 @@ class TeamDeveloperRows final : public QWidget {
   private:
     struct Row final {
         QWidget* widget;
-        ket::TextField* name;
-        ket::TextField* lane;
+        faifo::TextField* name;
+        faifo::TextField* lane;
     };
 
     QJsonObject team_;

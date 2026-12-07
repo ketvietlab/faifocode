@@ -1,0 +1,197 @@
+#include "app/MainWindow.h"
+
+#include "DaemonClient.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "app/ConversationRepository.h"
+#include "teams/TeamMenus.h"
+
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QLabel>
+#include <QPointer>
+#include <QScrollArea>
+#include <QSettings>
+#include <QStatusBar>
+
+#include <utility>
+
+namespace ketplus {
+namespace {
+
+constexpr auto feature = "workspace.repository_remove/1";
+constexpr auto removedKey = "agentWorkspace/removedRepositories";
+
+QStringList keptWorktrees(const QJsonObject& result) {
+    QStringList kept;
+    for (const auto value : result.value("keep_worktrees").toArray()) {
+        const auto item = value.toObject();
+        kept.append(item.value("path").toString() + QStringLiteral(" — ") +
+                    item.value("reason").toString());
+    }
+    return kept;
+}
+
+void setDetails(faifo::Dialog* dialog, const QString& text, const QString& name) {
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setMaximumHeight(qRound(faifo::Appearance::instance().scaled(250)));
+    auto* details = new QLabel(text);
+    details->setObjectName(name);
+    details->setTextFormat(Qt::PlainText);
+    details->setWordWrap(true);
+    scroll->setWidget(details);
+    dialog->setBody(scroll);
+}
+
+} // namespace
+
+void MainWindow::setupRepositoryRemoval() {
+    const auto cached = QSettings().value(removedKey).toStringList();
+    removedSidebarRepositories_ = QSet<QString>(cached.cbegin(), cached.cend());
+    auto* daemon = accountDaemon();
+    auto* list = activityBar_->repositoryList();
+    const QPointer<MainWindow> window(this);
+    const auto refresh = [window, daemon, list] {
+        const bool available = daemon->hasFeature(feature);
+        list->setRepositoryRemovalAvailable(available);
+        if (!available || !window)
+            return;
+        daemon->call("workspace.list", {}, {}, -1, [window](const auto& result, const auto& error) {
+            if (!window || !error.isEmpty())
+                return;
+            QSet<QString> removed;
+            for (const auto value : result.value("removed_repositories").toArray())
+                removed.insert(value.toString());
+            window->removedSidebarRepositories_ = std::move(removed);
+            QSettings().setValue(removedKey, window->removedSidebarRepositories_.values());
+            window->scheduleSidebarRefresh();
+        });
+        const auto opened = std::exchange(window->explicitlyOpenedRepositories_, {});
+        for (const auto& path : opened)
+            window->restoreSidebarRepository(path);
+    };
+    connect(daemon, &remote::DaemonClient::readyChanged, list, refresh);
+    connect(daemon, &remote::DaemonClient::noticeReceived, this,
+            [this](const QString& type, const QJsonObject& payload) {
+                if (type != "workspace.repository.changed")
+                    return;
+                const auto path = payload.value("path").toString();
+                if (payload.value("removed").toBool()) {
+                    removedSidebarRepositories_.insert(path);
+                    activityBar_->repositoryList()->setRepositoryPinned(path, false);
+                } else {
+                    removedSidebarRepositories_.remove(path);
+                }
+                QSettings().setValue(removedKey, removedSidebarRepositories_.values());
+                scheduleSidebarRefresh(true);
+            });
+    connect(list, &SidebarRepositoryList::repositoryRemovalRequested, this,
+            [this](const QString& path) {
+                afterMenuCloses(this, [this, path] { removeSidebarRepository(path); });
+            });
+    refresh();
+}
+
+void MainWindow::restoreSidebarRepository(const QString& path) {
+    const auto repository = conversationRepositoryRoot(path);
+    if (!isSidebarRepository(repository))
+        return;
+    auto* daemon = accountDaemon();
+    if (!daemon->isReady()) {
+        explicitlyOpenedRepositories_.insert(repository);
+        return;
+    }
+    if (daemon->hasFeature(feature))
+        daemon->call("workspace.repository.restore", {{"path", repository}}, {}, -1, {});
+}
+
+void MainWindow::removeSidebarRepository(const QString& path) {
+    auto* daemon = accountDaemon();
+    if (selectedMachineId_ != "local" || !daemon->hasFeature(feature) ||
+        pendingRepositoryRemovals_.contains(path))
+        return;
+    pendingRepositoryRemovals_.insert(path);
+    const QPointer<MainWindow> window(this);
+    daemon->call(
+        "workspace.repository.preview", {{"path", path}}, {}, -1,
+        [window, path](const QJsonObject& plan, const QString& error) {
+            if (!window)
+                return;
+            if (!error.isEmpty() || window->selectedMachineId_ != "local") {
+                window->pendingRepositoryRemovals_.remove(path);
+                if (!error.isEmpty())
+                    window->statusBar()->showMessage(error, 9000);
+                return;
+            }
+            QStringList worktrees;
+            for (const auto value : plan.value("remove_worktrees").toArray())
+                worktrees.append(value.toString());
+            const auto kept = keptWorktrees(plan);
+            const QString details =
+                tr("%1\n\nThis removes %2 conversation(s) and %3 team(s) from your workspace.")
+                    .arg(path)
+                    .arg(plan.value("conversation_count").toInteger())
+                    .arg(plan.value("team_count").toInteger()) +
+                tr("\n\nWorktrees to delete\n%1")
+                    .arg(worktrees.isEmpty() ? tr("None") : worktrees.join('\n')) +
+                tr("\n\nWorktrees to keep\n%1").arg(kept.isEmpty() ? tr("None") : kept.join('\n'));
+            auto* dialog = new faifo::Dialog(tr("Remove repository from workspace?"), window);
+            dialog->setObjectName(QStringLiteral("repositoryRemovalDialog"));
+            connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
+            dialog->setCardWidth(560);
+            setDetails(dialog, details, QStringLiteral("repositoryRemovalDetails"));
+            auto* cancel = dialog->addButton(tr("Cancel"));
+            cancel->setObjectName(QStringLiteral("repositoryRemovalCancel"));
+            connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+            auto* remove = dialog->addButton(tr("Remove repository"), faifo::ButtonVariant::Danger);
+            remove->setObjectName(QStringLiteral("repositoryRemovalConfirm"));
+            connect(remove, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
+            connect(dialog, &faifo::Dialog::rejected, window,
+                    [window, path] { window->pendingRepositoryRemovals_.remove(path); });
+            const auto token = plan.value("plan").toString();
+            connect(dialog, &faifo::Dialog::accepted, window, [window, path, token, kept] {
+                auto* daemon = window->accountDaemon();
+                if (!daemon->hasFeature(feature) || window->selectedMachineId_ != "local") {
+                    window->pendingRepositoryRemovals_.remove(path);
+                    window->statusBar()->showMessage(
+                        tr("Reconnect to the local daemon to remove the repository."), 9000);
+                    return;
+                }
+                daemon->call(
+                    "workspace.repository.remove", {{"path", path}, {"plan", token}}, {}, -1,
+                    [window, path, kept](const auto& result, const auto& error) {
+                        if (!window)
+                            return;
+                        window->pendingRepositoryRemovals_.remove(path);
+                        if (!error.isEmpty()) {
+                            window->statusBar()->showMessage(error, 9000);
+                            return;
+                        }
+                        const auto retained = keptWorktrees(result);
+                        const auto warning = result.value("warning").toString();
+                        if (retained == kept && warning.isEmpty()) {
+                            window->statusBar()->showMessage(
+                                tr("Repository removed from the workspace."), 5000);
+                            return;
+                        }
+                        auto* notice =
+                            new faifo::Dialog(tr("Repository removed from the workspace"), window);
+                        connect(notice, &faifo::Dialog::finished, notice, &QObject::deleteLater);
+                        setDetails(notice,
+                                   retained.join('\n') +
+                                       (warning.isEmpty() ? QString{} : '\n' + warning),
+                                   QStringLiteral("repositoryRemovalResult"));
+                        auto* close = notice->addButton(tr("Close"));
+                        connect(close, &QAbstractButton::clicked, notice, &faifo::Dialog::accept);
+                        notice->open();
+                    });
+            });
+            dialog->open();
+            cancel->setFocus(Qt::PopupFocusReason);
+        });
+}
+
+} // namespace ketplus

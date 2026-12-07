@@ -85,11 +85,12 @@ inline const QStringList editorKeys{QStringLiteral("bg"),        QStringLiteral(
                                     QStringLiteral("selection"), QStringLiteral("selectionFg"),
                                     QStringLiteral("caret"),     QStringLiteral("lineHighlight"),
                                     QStringLiteral("gutterBg"),  QStringLiteral("gutterFg")};
-inline const QStringList syntaxKeys{QStringLiteral("keyword"),  QStringLiteral("string"),
-                                    QStringLiteral("number"),   QStringLiteral("type"),
-                                    QStringLiteral("comment"),  QStringLiteral("attribute"),
-                                    QStringLiteral("function"), QStringLiteral("variable"),
-                                    QStringLiteral("constant"), QStringLiteral("operator")};
+inline const QStringList syntaxKeys{
+    QStringLiteral("keyword"),   QStringLiteral("declaration"), QStringLiteral("string"),
+    QStringLiteral("number"),    QStringLiteral("type"),        QStringLiteral("comment"),
+    QStringLiteral("attribute"), QStringLiteral("function"),    QStringLiteral("variable"),
+    QStringLiteral("property"),  QStringLiteral("constant"),    QStringLiteral("operator"),
+    QStringLiteral("parameter")};
 inline const QStringList terminalKeys{
     QStringLiteral("bg"),        QStringLiteral("fg"),     QStringLiteral("cursor"),
     QStringLiteral("selection"), QStringLiteral("ansi0"),  QStringLiteral("ansi1"),

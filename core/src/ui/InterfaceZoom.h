@@ -1,6 +1,6 @@
 #pragma once
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include <QList>
 #include <QtGlobal>
@@ -48,7 +48,7 @@ struct InterfaceZoomMetrics final {
     // Geometry has no text legibility floor: zero stays zero, hairlines stay one.
     [[nodiscard]] static double factor(const int percent) { return snap(percent) / 100.0; }
     [[nodiscard]] static int geometry(const int designedPixels, const int percent) {
-        return qRound(ket::Appearance::scale(designedPixels, factor(percent)));
+        return qRound(faifo::Appearance::scale(designedPixels, factor(percent)));
     }
 
     // Text alone has a minimum readable size.

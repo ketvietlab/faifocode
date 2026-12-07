@@ -49,7 +49,7 @@ async function fixture() {
   const directory = await mkdtemp(path.join(tmpdir(), 'kp-claude-origin-'));
   for (const name of ['index.mjs', 'authentication.mjs', 'transcript.mjs', 'input.mjs', 'tasks.mjs',
     'resume.mjs', 'session-delete.mjs', 'session-usage.mjs', 'review-guard.mjs',
-    'background-policy.mjs', 'process-barrier.mjs'])
+    'background-policy.mjs', 'process-barrier.mjs', 'compaction.mjs'])
     await copyFile(path.join(source, name), path.join(directory, name));
   const pkg = path.join(directory, 'node_modules/@anthropic-ai/claude-agent-sdk');
   await mkdir(pkg, { recursive: true });
