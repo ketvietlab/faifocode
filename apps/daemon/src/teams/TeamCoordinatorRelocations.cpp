@@ -71,7 +71,7 @@ void TeamCoordinator::conversationFree(const QString& sessionId) {
 void TeamCoordinator::settleRelocations(const qint64 teamId, const QString& sessionId,
                                         PointDone done) {
     whenConversationFree(sessionId, [this, teamId, sessionId, done = std::move(done)] {
-        settleStep(teamId, sessionId, [this, sessionId, done](const QString& waiting) {
+        settleStep(teamId, sessionId, [this, teamId, sessionId, done](const QString& waiting) {
             if (done)
                 done(waiting);
             conversationFree(sessionId);
