@@ -85,26 +85,11 @@ QString context(const Team& team, const Task& task) {
     for (auto& criterion : accepted.criteria)
         criterion.met = true;
     Team policy = team;
-    // A dependency binds the acceptance by what it is and the committed head the review
-    // assessed, not by its progress: its review, acceptance and history move on while it is
-    // finished, and whether it is done gates completion on its own (canFinish, offerMerges).
     for (const QString& id : task.dependsOn)
         if (Task* dependency = policy.task(id)) {
-            Task defined;
-            defined.id = dependency->id;
-            defined.title = dependency->title;
-            defined.description = dependency->description;
-            defined.lane = dependency->lane;
-            defined.dependsOn = dependency->dependsOn;
-            defined.criteria = dependency->criteria;
-            for (auto& criterion : defined.criteria)
-                criterion.met = false;
-            defined.repository = dependency->repository;
-            defined.integrationBranch = dependency->integrationBranch;
-            defined.branch = dependency->branch;
-            defined.baseCommit = dependency->baseCommit;
-            defined.headCommit = dependency->headCommit;
-            *dependency = std::move(defined);
+            dependency->state = state::todo;
+            dependency->mergeOffered = false;
+            dependency->leaderMayMerge = false;
         }
     policy.decisions.removeIf(
         [&](const Decision& d) { return d.kind == "merge" && d.taskId == task.id; });

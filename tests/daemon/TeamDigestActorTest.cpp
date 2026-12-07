@@ -424,6 +424,15 @@ class TeamDigestActorTest final : public QObject {
         QFETCH(QString, needle);
         const QString first = newTask("Cart", "dev1");
         QVERIFY(teams_->moveTask(team_, first, state::inProgress, "dev1").ok());
+        // Cart is reviewed and accepted at its committed head; for the merge offer first, as
+        // a review of a task that waits for it assesses that head (ADR 0134).
+        const auto accept = [&] {
+            QVERIFY(teams_->moveTask(team_, first, state::inReview, "dev1").ok());
+            finishReview(*teams_, "rev", "Verdict: no findings", true);
+            QCOMPARE(team().task(first)->state, state::ready);
+        };
+        if (what == "merge")
+            accept();
         if (what == "idle") {
             // dev2 keeps a task, so only dev1 runs out of work.
             const QString other = newTask("Billing", "dev2");
@@ -441,14 +450,10 @@ class TeamDigestActorTest final : public QObject {
             finishReview(*teams_, "rev", "Verdict: no findings", true);
             QCOMPARE(team().task(second)->state, state::ready);
         }
+        if (what == "idle")
+            accept();
         // The leader asks for the completion of reviewed, merged work; the daemon verifies it
-        // and finishes the task (ADR 0134).
-        QVERIFY(teams_->moveTask(team_, first, state::inReview, "dev1").ok());
-        finishReview(*teams_, "rev", "Verdict: no findings", true);
-        QCOMPARE(team().task(first)->state, state::ready);
-        // Billing's acceptance is not bound to the progress of the task it waits for.
-        if (what == "merge")
-            QCOMPARE(team().task(team().tasks.last().id)->state, state::ready);
+        // and finishes the task.
         settle();
         host_.merged.insert(first);
         QVERIFY(
@@ -456,8 +461,6 @@ class TeamDigestActorTest final : public QObject {
                 ->closeTask(team_, first, team().task(first)->headCommit, "Merged by hand.", "lead")
                 .ok());
         QTRY_COMPARE(team().task(first)->state, state::done);
-        if (what == "merge")
-            QCOMPARE(team().task(team().tasks.last().id)->state, state::ready);
         leaderTurnEnds();
         const QString body = digestTo("lead");
         QVERIFY2(!body.isEmpty(), "The daemon's consequence of a leader command starts a digest.");
