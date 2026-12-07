@@ -1661,6 +1661,12 @@ flag) is retired. Its guarantees are covered by:
   dialog, button or assurance line in the task bar, and a legacy record reads as an ended task.
 - `tests/daemon/background-task-contract.test.mjs` and its fixture carry the new contract.
 
+`ketplus_linux_probe_wait_tests` covers the containment probe's bounded wait for an
+emptied boundary without a cgroup: `populated 1` then `0` succeeds; still populated
+at the one-second deadline fails within the deadline plus a stated slack; an
+unreadable or unclear `cgroup.events` fails at once; a launcher that was not placed,
+exited nonzero or was killed fails without waiting.
+
 #### Background job runtime verification record
 
 On 2026-11-16, the T-2 runtime checkpoint passed the following checks without
