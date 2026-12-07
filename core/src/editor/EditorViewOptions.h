@@ -22,6 +22,15 @@ struct EditorViewOptions final {
     bool autoIndent{true};
     bool wordCompletion{true};
     bool highlightSelectionMatches{true};
+    // Before a manual save; an automatic save leaves the text as typed.
+    bool trimTrailingWhitespaceOnSave{false};
+    bool insertFinalNewline{false};
+    // Saves titled files a moment after the last edit.
+    bool autoSave{false};
+    // Quitting keeps unsaved tabs, untitled ones too, and reopens them with their changes.
+    bool hotExit{true};
+    // A file opened from the Explorer with one click replaces the last one until edited.
+    bool previewTabs{true};
     bool useTabs{false};
     int tabWidth{4};
     int zoom{0};

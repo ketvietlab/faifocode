@@ -94,6 +94,9 @@ class SshTunnelTest : public QObject {
     }
 
     void socketProbeResolvesLikeTheUserUnit() {
+#if defined(Q_OS_WIN)
+        QSKIP("Resolves the POSIX user-unit socket path of a Linux/macOS host.");
+#endif
         QTemporaryDir dir(QDir::tempPath() + "/kp-probe-XXXXXX");
         QDir().mkpath(dir.filePath("run"));
         QDir().mkpath(dir.filePath(".config/ketplus"));
@@ -588,7 +591,7 @@ class SshTunnelTest : public QObject {
         QVERIFY(QFile::remove(fixture.path("local.token")));
         tunnel.open();
         QTRY_COMPARE_WITH_TIMEOUT(tunnel.state(), SshTunnel::State::DaemonSocketMissing, patience);
-        QCOMPARE(tunnel.lastError(), "KetPlus daemon not installed or not initialised");
+        QCOMPARE(tunnel.lastError(), "FaifoCode daemon not installed or not initialised");
         QCOMPARE(fixture.daemonConnections.size(), 0);
         tunnel.close();
     }

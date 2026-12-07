@@ -1,7 +1,7 @@
 #include "editor/EditorWidget.h"
 
-#include "KetAppearance.h"
-#include "KetChrome.h"
+#include "FaifoAppearance.h"
+#include "FaifoChrome.h"
 
 #include <QDir>
 #include <QHBoxLayout>
@@ -11,9 +11,9 @@ namespace ketplus {
 
 void EditorWidget::setBreadcrumbPath(const QString& path) {
     if (!breadcrumb_) {
-        breadcrumb_ = new ket::Breadcrumb(this);
+        breadcrumb_ = new faifo::Breadcrumb(this);
         breadcrumb_->setObjectName(QStringLiteral("editorBreadcrumb"));
-        connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this,
+        connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
                 [this] { updateBreadcrumbGeometry(); });
     }
     breadcrumb_->setPath(QDir::fromNativeSeparators(path).split('/', Qt::SkipEmptyParts));

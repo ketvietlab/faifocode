@@ -1,5 +1,5 @@
-#include "KetAppearance.h"
-#include "KetToast.h"
+#include "FaifoAppearance.h"
+#include "FaifoToast.h"
 #include "agent/ToastAvoidanceOwner.h"
 #include "machine/MachineCatalog.h"
 #include "machine/MachineWorkspaceView.h"
@@ -48,9 +48,9 @@ class MachineWorkspaceToastTest final : public QObject {
         composer->setFixedHeight(48);
         window.resize(1000, 760);
         window.show();
-        ket::Toast toast(QStringLiteral("Synthetic status"), &window, ket::ToastTone::Neutral);
+        faifo::Toast toast(QStringLiteral("Synthetic status"), &window, faifo::ToastTone::Neutral);
         toast.popup(0);
-        const int gap = qRound(ket::Appearance::instance().scaled(toast.recipe().bottomOffset));
+        const int gap = qRound(faifo::Appearance::instance().scaled(toast.recipe().bottomOffset));
         const auto top = [&] { return composer->mapTo(&window, QPoint()).y(); };
         QTRY_COMPARE(toast.y(), top() - gap - toast.height());
         const int beforeGrowth = toast.y();
@@ -62,8 +62,8 @@ class MachineWorkspaceToastTest final : public QObject {
 
         QWidget baselineWindow;
         baselineWindow.resize(window.size());
-        ket::Toast baseline(QStringLiteral("Synthetic status"), &baselineWindow,
-                            ket::ToastTone::Neutral);
+        faifo::Toast baseline(QStringLiteral("Synthetic status"), &baselineWindow,
+                              faifo::ToastTone::Neutral);
         baseline.popup(0);
         // Default placement includes the kit's shadow margin; compare the real baseline.
         // The transcript-only AgentWorkspace nested in this view must not clear its owner.
@@ -81,14 +81,14 @@ class MachineWorkspaceToastTest final : public QObject {
         QObject otherOwner;
         window.setProperty(toast_avoidance::ownerProperty,
                            QVariant::fromValue<QObject*>(&otherOwner));
-        ket::Toast::setBottomAvoidance(&window, 80);
+        faifo::Toast::setBottomAvoidance(&window, 80);
         view->hide();
         QCOMPARE(window.property(toast_avoidance::ownerProperty).value<QObject*>(), &otherOwner);
         QCOMPARE(toast.y(), window.height() - 80 - gap - toast.height());
         delete view;
         QCOMPARE(toast.y(), window.height() - 80 - gap - toast.height());
         window.setProperty(toast_avoidance::ownerProperty, QVariant());
-        ket::Toast::setBottomAvoidance(&window, 0);
+        faifo::Toast::setBottomAvoidance(&window, 0);
     }
 };
 QTEST_MAIN(MachineWorkspaceToastTest)

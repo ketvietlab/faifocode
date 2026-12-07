@@ -61,6 +61,49 @@ QJsonObject actor(const QJsonObject& team, const QString& id) {
             {QStringLiteral("session_id"), id}};
 }
 
+// Audit actors may have left the team. Unknown identities are not attributed to the daemon
+// and their unrecognized strings (which may be legacy paths) do not cross the projection.
+QJsonObject auditActor(const QJsonObject& team, const QString& id) {
+    if (id == QStringLiteral("daemon") || id == QStringLiteral("user") ||
+        !member(team, id).isEmpty())
+        return actor(team, id);
+    return {{QStringLiteral("role"), QStringLiteral("unknown")}};
+}
+
+QJsonObject reviewMetadata(const QJsonObject& entry) {
+    const QString kind = entry.value(QStringLiteral("kind")).toString();
+    const QJsonObject data = entry.value(QStringLiteral("data")).toObject();
+    QJsonObject result;
+    if (kind == QStringLiteral("review") || kind == QStringLiteral("verdict") ||
+        kind == QStringLiteral("review_interrupted") || kind == QStringLiteral("review_tampered")) {
+        const auto round = data.value(QStringLiteral("round"));
+        if (round.isDouble() && round.toInt(-1) >= 1 && round.toInt() <= 1000000 &&
+            round.toDouble() == round.toInt())
+            result.insert(QStringLiteral("round"), round);
+    }
+    if (kind == QStringLiteral("review_interrupted") || kind == QStringLiteral("review_tampered")) {
+        if (data.value(QStringLiteral("content_round_counted")).isBool())
+            result.insert(QStringLiteral("content_round_counted"),
+                          data.value(QStringLiteral("content_round_counted")));
+        // Expose the availability classification, never paths or source snapshots.
+        for (const auto& value : data.value(QStringLiteral("changes")).toArray()) {
+            const auto change = value.toObject();
+            if (change.value(QStringLiteral("field")) == QStringLiteral("worktree") &&
+                (change.value(QStringLiteral("before")) == QStringLiteral("unreadable") ||
+                 change.value(QStringLiteral("after")) == QStringLiteral("unreadable")))
+                result.insert(QStringLiteral("source_unavailable"), true);
+        }
+    }
+    if (kind == QStringLiteral("state")) {
+        const QSet<QString> states{state::todo,  state::inProgress, state::inReview,
+                                   state::ready, state::blocked,    state::done};
+        for (const auto& key : {QStringLiteral("from"), QStringLiteral("to")})
+            if (states.contains(data.value(key).toString()))
+                result.insert(key, data.value(key));
+    }
+    return result;
+}
+
 QString memberState(const QJsonObject& entry, const QJsonObject& team) {
     if (!entry.value(QStringLiteral("idle")).toBool(true))
         return QStringLiteral("working");
@@ -102,10 +145,17 @@ QJsonObject phoneMember(const QJsonObject& entry, const QJsonObject& team) {
                      {QStringLiteral("effort"), entry.value(QStringLiteral("effort"))}}},
         {QStringLiteral("changed_revision"),
          team.value(QStringLiteral("members_revision")).toInteger()}};
-    if (role == role::developer) {
+    // T-10: a lane is only a name; `paths` is no longer sent (it was optional for phones).
+    if (role == role::developer)
         json.insert(QStringLiteral("lane"), entry.value(QStringLiteral("lane")).toString());
-        json.insert(QStringLiteral("paths"), entry.value(QStringLiteral("paths")).toArray());
-    }
+    // T-2: the agent the member moves to when its next turn starts.
+    if (const QJsonObject pending = entry.value(QStringLiteral("pending_switch")).toObject();
+        !pending.isEmpty())
+        json.insert(
+            QStringLiteral("pending_switch"),
+            QJsonObject{{QStringLiteral("provider"), pending.value(QStringLiteral("provider"))},
+                        {QStringLiteral("model"), pending.value(QStringLiteral("model"))},
+                        {QStringLiteral("effort"), pending.value(QStringLiteral("effort"))}});
     return json;
 }
 
@@ -119,31 +169,97 @@ QString openDecisionOf(const QJsonObject& team, const QString& taskId) {
     return {};
 }
 
-QJsonObject phoneTask(const QJsonObject& local, const QJsonObject& team, const Ids& ids) {
+QJsonObject phoneTask(const QJsonObject& local, const QJsonObject& team, const Ids& ids,
+                      const bool detail = false) {
     const QString worktree = local.value(QStringLiteral("worktree")).toString();
-    const QJsonArray outside = local.value(QStringLiteral("outside_lane")).toArray();
-    return {{QStringLiteral("id"), local.value(QStringLiteral("id"))},
-            {QStringLiteral("title"), cut(local.value(QStringLiteral("title")).toString(), 200)},
-            {QStringLiteral("state"), local.value(QStringLiteral("state"))},
-            {QStringLiteral("owner"), local.value(QStringLiteral("owner")).toString()},
-            {QStringLiteral("lane"), local.value(QStringLiteral("lane")).toString()},
-            {QStringLiteral("depends_on"), local.value(QStringLiteral("depends_on")).toArray()},
-            {QStringLiteral("criteria_total"),
-             local.value(QStringLiteral("criteria")).toArray().size()},
-            {QStringLiteral("criteria_met"), local.value(QStringLiteral("criteria_met")).toInt()},
-            {QStringLiteral("round"), local.value(QStringLiteral("round")).toInt()},
-            {QStringLiteral("pull_request"),
-             cut(local.value(QStringLiteral("pull_request")).toString(), 500)},
-            {QStringLiteral("branch"), local.value(QStringLiteral("branch")).toString()},
-            {QStringLiteral("worktree_id"),
-             worktree.isEmpty() || !ids.worktree ? QString{} : ids.worktree(worktree)},
-            {QStringLiteral("assignment_held"),
-             local.value(QStringLiteral("assignment_held")).toBool()},
-            {QStringLiteral("outside_lane_total"),
-             local.value(QStringLiteral("outside_lane_total")).toInt(int(outside.size()))},
-            {QStringLiteral("decision_id"),
-             openDecisionOf(team, local.value(QStringLiteral("id")).toString())},
-            {QStringLiteral("changed_revision"), local.value(QStringLiteral("changed_revision"))}};
+    QJsonObject result{
+        {QStringLiteral("id"), local.value(QStringLiteral("id"))},
+        {QStringLiteral("title"), cut(local.value(QStringLiteral("title")).toString(), 200)},
+        {QStringLiteral("state"), local.value(QStringLiteral("state"))},
+        {QStringLiteral("owner"), local.value(QStringLiteral("owner")).toString()},
+        {QStringLiteral("lane"), local.value(QStringLiteral("lane")).toString()},
+        {QStringLiteral("depends_on"), local.value(QStringLiteral("depends_on")).toArray()},
+        {QStringLiteral("criteria_total"),
+         local.value(QStringLiteral("criteria")).toArray().size()},
+        {QStringLiteral("criteria_met"), local.value(QStringLiteral("criteria_met")).toInt()},
+        {QStringLiteral("round"), local.value(QStringLiteral("round")).toInt()},
+        {QStringLiteral("pull_request"),
+         cut(local.value(QStringLiteral("pull_request")).toString(), 500)},
+        {QStringLiteral("branch"), local.value(QStringLiteral("branch")).toString()},
+        {QStringLiteral("worktree_id"),
+         worktree.isEmpty() || !ids.worktree ? QString{} : ids.worktree(worktree)},
+        {QStringLiteral("assignment_held"),
+         local.value(QStringLiteral("assignment_held")).toBool()},
+        // T-10: there is no check outside a lane any more. Phones that shipped before read
+        // this field as required, so it stays, always 0.
+        {QStringLiteral("outside_lane_total"), 0},
+        {QStringLiteral("decision_id"),
+         openDecisionOf(team, local.value(QStringLiteral("id")).toString())},
+        {QStringLiteral("changed_revision"), local.value(QStringLiteral("changed_revision"))}};
+    // Only the versioned audit model crosses the projection. It conveys no
+    // permission and does not replace the task's actual state/reviewer history.
+    if (const auto decision = risk::fromJson(local.value(QStringLiteral("routing_decision")))) {
+        result.insert(QStringLiteral("routing_decision"), risk::toJson(*decision));
+        result.insert(QStringLiteral("conclusion_source"), QStringLiteral("leader_policy"));
+        result.insert(QStringLiteral("routing_status"), QStringLiteral("historical"));
+    }
+    // Optional read-only audit details. Legacy records keep their existing shape.
+    const QString reviewer = local.value(QStringLiteral("reviewer")).toString();
+    if (!reviewer.isEmpty() && !member(team, reviewer).isEmpty())
+        result.insert(QStringLiteral("reviewer"), reviewer);
+    const QString head = local.value(QStringLiteral("head_commit")).toString();
+    if (review_policy::revision(head))
+        result.insert(QStringLiteral("head_commit"), head);
+    const QString block = local.value(QStringLiteral("review_block")).toString();
+    if (block == QStringLiteral("review_interrupted") ||
+        block == QStringLiteral("review_tampered") || block == QStringLiteral("round_limit") ||
+        block == QStringLiteral("no_verdict"))
+        result.insert(QStringLiteral("review_block"), block);
+    const auto limit = local.value(QStringLiteral("round_limit"));
+    if (limit.isDouble() && limit.toInt(-1) > 0 && limit.toInt() <= 1000000 &&
+        limit.toDouble() == limit.toInt())
+        result.insert(QStringLiteral("round_limit"), limit);
+    if (const auto findings =
+            review_policy::fromJson(local.value(QStringLiteral("review_findings")))) {
+        auto record = review_policy::toJson(*findings);
+        record.insert(QStringLiteral("reviewer"), auditActor(team, findings->reviewer));
+        if (!detail) {
+            // Findings can contain bounded but substantial evidence/closure text. Keep the
+            // directory-sized summary compact; the task sheet fetches the validated record.
+            record.remove(QStringLiteral("findings"));
+            record.insert(QStringLiteral("summary_only"), true);
+            record.insert(QStringLiteral("finding_total"), qsizetype(findings->findings.size()));
+            result.insert(QStringLiteral("review_findings"), record);
+            return result;
+        }
+        QJsonArray rows;
+        for (const auto& value : record.value(QStringLiteral("findings")).toArray()) {
+            auto row = value.toObject();
+            if (!row.value(QStringLiteral("actor")).toString().isEmpty())
+                row.insert(QStringLiteral("actor"),
+                           auditActor(team, row.value(QStringLiteral("actor")).toString()));
+            const QString owner = row.value(QStringLiteral("owner")).toString();
+            if (!owner.isEmpty() && !review_policy::code(owner) && member(team, owner).isEmpty())
+                row.insert(QStringLiteral("owner"),
+                           QJsonObject{{QStringLiteral("role"), QStringLiteral("unknown")}});
+            rows.append(row);
+        }
+        record.insert(QStringLiteral("findings"), rows);
+        result.insert(QStringLiteral("review_findings"), record);
+    } else if (local.contains(QStringLiteral("review_findings"))) {
+        // An unknown record is visibly unresolved, not silently treated as no findings.
+        result.insert(
+            QStringLiteral("review_findings"),
+            QJsonObject{
+                {QStringLiteral("version"), 1},
+                {QStringLiteral("legacy"), true},
+                {QStringLiteral("revision"), QString{}},
+                {QStringLiteral("reviewer"),
+                 QJsonObject{{QStringLiteral("role"), QStringLiteral("unknown")}}},
+                {QStringLiteral("round"), qMax(1, local.value(QStringLiteral("round")).toInt())},
+                {QStringLiteral("findings"), QJsonArray{}}});
+    }
+    return result;
 }
 
 QJsonObject phoneDecision(const QJsonObject& local, const QJsonObject& team) {
@@ -192,24 +308,6 @@ QJsonObject phoneDecision(const QJsonObject& local, const QJsonObject& team) {
         {QStringLiteral("changed_revision"), local.value(QStringLiteral("changed_revision"))}};
 }
 
-// The lane a repository path belongs to, and the developer whose lane it is.
-std::pair<QString, QJsonValue> laneOf(const QString& path, const QJsonObject& team) {
-    qsizetype best = -1;
-    std::pair<QString, QJsonValue> found{QString{}, QJsonValue::Null};
-    for (const QJsonValue& value : team.value(QStringLiteral("members")).toArray()) {
-        const QJsonObject entry = value.toObject();
-        for (const QJsonValue& prefix : entry.value(QStringLiteral("paths")).toArray()) {
-            const QString lanePath = prefix.toString();
-            if (lanePath.size() > best && rules::pathUnder(path, lanePath)) {
-                best = lanePath.size();
-                found = {entry.value(QStringLiteral("lane")).toString(),
-                         entry.value(QStringLiteral("number")).toString()};
-            }
-        }
-    }
-    return found;
-}
-
 qsizetype size(const QJsonObject& json) {
     return QJsonDocument(json).toJson(QJsonDocument::Compact).size();
 }
@@ -218,9 +316,10 @@ qsizetype size(const QJsonObject& json) {
 
 bool isWarning(const QJsonObject& update) {
     static const QSet<QString> kinds{
-        QStringLiteral("blocked"),       QStringLiteral("round_limit"),
-        QStringLiteral("outside_lane"),  QStringLiteral("merged_unreviewed"),
-        QStringLiteral("stalled"),       QStringLiteral("message_failed"),
+        QStringLiteral("blocked"), QStringLiteral("round_limit"),
+        // "outside_lane": only in Updates written before T-10 removed the lane check.
+        QStringLiteral("outside_lane"), QStringLiteral("merged_unreviewed"),
+        QStringLiteral("stalled"), QStringLiteral("message_failed"),
         QStringLiteral("merge_waiting"), QStringLiteral("review_tampered")};
     const QString kind = update.value(QStringLiteral("kind")).toString();
     return kinds.contains(kind) ||
@@ -238,18 +337,26 @@ std::optional<int> pullRequestNumber(const QString& pullRequest) {
 }
 
 QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids) {
+    // T-8: what each member does now, so Home shows a working team without its page. A
+    // member's state reads the team's tasks; a directory form without them (ADR 0115) still
+    // tells a running turn from an idle one.
     QJsonArray members;
+    int working = 0;
     for (const QJsonValue& value : team.value(QStringLiteral("members")).toArray()) {
         if (members.size() >= maximumMembers)
             break;
         const QJsonObject entry = value.toObject();
+        const QString state = memberState(entry, team);
+        working += state == QStringLiteral("working") ? 1 : 0;
         members.append(QJsonObject{
             {QStringLiteral("session_id"), entry.value(QStringLiteral("session_id"))},
             {QStringLiteral("number"), entry.value(QStringLiteral("number")).toString()},
-            {QStringLiteral("role"), entry.value(QStringLiteral("role"))}});
+            {QStringLiteral("role"), entry.value(QStringLiteral("role"))},
+            {QStringLiteral("state"), state},
+            {QStringLiteral("task"), entry.value(QStringLiteral("current_task")).toString()}});
     }
     const QString repository = team.value(QStringLiteral("repository")).toString();
-    QJsonObject entry{
+    QJsonObject json{
         {QStringLiteral("id"), team.value(QStringLiteral("id"))},
         {QStringLiteral("revision"), team.value(QStringLiteral("revision"))},
         {QStringLiteral("repository_id"), ids.repository ? ids.repository(repository) : QString{}},
@@ -261,17 +368,40 @@ QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids) {
          team.value(QStringLiteral("tasks_total"))
              .toInt(int(team.value(QStringLiteral("tasks")).toArray().size()))},
         {QStringLiteral("tasks_done"), team.value(QStringLiteral("tasks_done")).toInt()},
-        {QStringLiteral("members"), members}};
+        {QStringLiteral("members"), members},
+        {QStringLiteral("working"), working}};
+    const auto placement = team.value(QStringLiteral("sidebar_repository"));
+    if (ids.sidebarRepository) {
+        const auto id = ids.sidebarRepository(placement.toString(repository));
+        if (placement.isString() || id != json.value(QStringLiteral("repository_id")).toString())
+            json.insert(QStringLiteral("sidebar_repository_id"), id);
+    } else if (placement.isString()) {
+        const auto path = placement.toString();
+        json.insert(QStringLiteral("sidebar_repository_id"),
+                    !path.isEmpty() && ids.repository ? ids.repository(path) : QString{});
+    }
     if (team.contains(QStringLiteral("start_at")))
-        entry.insert(QStringLiteral("start_at"), team.value(QStringLiteral("start_at")));
+        json.insert(QStringLiteral("start_at"), team.value(QStringLiteral("start_at")));
     if (team.contains(QStringLiteral("status")))
-        entry.insert(QStringLiteral("status"), team.value(QStringLiteral("status")));
-    return entry;
+        json.insert(QStringLiteral("status"), team.value(QStringLiteral("status")));
+    return json;
 }
 
 QJsonObject summary(const QJsonObject& team, const Ids& ids) {
     QJsonObject json = directoryEntry(team, ids);
+    if (const auto decision = risk::fromJson(team.value(QStringLiteral("last_routing_decision")))) {
+        auto record = risk::toJson(*decision);
+        if (member(team, decision->actor).isEmpty() && !review_policy::code(decision->actor))
+            record.insert(QStringLiteral("actor"), QStringLiteral("unknown"));
+        for (const auto& key :
+             {QStringLiteral("scope_evidence"), QStringLiteral("rollback_evidence")})
+            if (!risk::evidenceId(record.value(key).toString()))
+                record.insert(key, QString{});
+        json.insert(QStringLiteral("last_routing_decision"), record);
+    }
     json.remove(QStringLiteral("members"));
+    // The summary's members carry their state themselves.
+    json.remove(QStringLiteral("working"));
     const int budget = team.value(QStringLiteral("turn_budget")).toInt();
     const int used = team.value(QStringLiteral("automatic_turns")).toInt();
     json.insert(QStringLiteral("goal"),
@@ -282,6 +412,7 @@ QJsonObject summary(const QJsonObject& team, const Ids& ids) {
     json.insert(QStringLiteral("leader_writes_requirements"),
                 team.value(QStringLiteral("leader_writes_requirements")).toBool(true));
     json.insert(QStringLiteral("execution_policy"), team.value(QStringLiteral("execution_policy")));
+    json.insert(QStringLiteral("provider"), team.value(QStringLiteral("provider")).toString());
     json.insert(QStringLiteral("language"), team.value(QStringLiteral("language")));
     json.insert(QStringLiteral("plan_approved"),
                 team.value(QStringLiteral("plan_approved")).toBool());
@@ -388,7 +519,7 @@ QJsonArray decisions(const QJsonArray& local, const QJsonObject& team) {
 }
 
 QJsonObject taskDetail(const QJsonObject& local, const QJsonObject& team, const Ids& ids) {
-    QJsonObject json = phoneTask(local, team, ids);
+    QJsonObject json = phoneTask(local, team, ids, true);
     json.insert(QStringLiteral("description"),
                 cutBytes(local.value(QStringLiteral("description")).toString(), 16 * 1024));
     QJsonArray criteria;
@@ -400,16 +531,8 @@ QJsonObject taskDetail(const QJsonObject& local, const QJsonObject& team, const 
                                     {QStringLiteral("met"), entry.value(QStringLiteral("met"))}});
     }
     json.insert(QStringLiteral("criteria"), criteria);
-    QJsonArray outside;
-    for (const QJsonValue& value : local.value(QStringLiteral("outside_lane")).toArray()) {
-        if (outside.size() >= summaryOutsidePaths)
-            break;
-        const auto [lane, owner] = laneOf(value.toString(), team);
-        outside.append(QJsonObject{{QStringLiteral("path"), value.toString()},
-                                   {QStringLiteral("lane"), lane},
-                                   {QStringLiteral("owner_number"), owner}});
-    }
-    json.insert(QStringLiteral("outside_lane"), outside);
+    // T-10: always empty; phones that shipped before read the field as required.
+    json.insert(QStringLiteral("outside_lane"), QJsonArray{});
     // The newest change to the criteria, from the whole history the page was read from.
     QString note;
     QJsonArray history;
@@ -421,11 +544,15 @@ QJsonObject taskDetail(const QJsonObject& local, const QJsonObject& team, const 
                            .arg(entry.value(QStringLiteral("at")).toString(),
                                 entry.value(QStringLiteral("text")).toString()),
                        500);
-        history.append(QJsonObject{
+        QJsonObject projected{
             {QStringLiteral("at"), entry.value(QStringLiteral("at"))},
             {QStringLiteral("actor"), actor(team, entry.value(QStringLiteral("actor")).toString())},
             {QStringLiteral("kind"), entry.value(QStringLiteral("kind"))},
-            {QStringLiteral("text"), cut(entry.value(QStringLiteral("text")).toString(), 2000)}});
+            {QStringLiteral("text"), cut(entry.value(QStringLiteral("text")).toString(), 2000)}};
+        const auto metadata = reviewMetadata(entry);
+        if (!metadata.isEmpty())
+            projected.insert(QStringLiteral("data"), metadata);
+        history.append(projected);
     }
     if (local.contains(QStringLiteral("criteria_note")))
         note = local.value(QStringLiteral("criteria_note")).toString();

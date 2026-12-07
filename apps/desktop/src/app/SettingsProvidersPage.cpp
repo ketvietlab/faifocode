@@ -1,9 +1,10 @@
 #include "app/SettingsProvidersPage.h"
-#include "KetBadge.h"
-#include "KetButton.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
 #include "agent/ProviderSetupGuide.h"
 #include "app/ProviderSetupCard.h"
 #include "app/SettingsClaudeAnalytics.h"
+#include "app/SettingsIdleCompaction.h"
 #include "app/SettingsRows.h"
 
 #include <QAbstractButton>
@@ -43,12 +44,12 @@ QString versionText(const QJsonObject& provider) {
     return version.isEmpty() ? SettingsProvidersPage::tr("Unknown") : version;
 }
 
-ket::BadgeTone statusTone(const QString& status) {
+faifo::BadgeTone statusTone(const QString& status) {
     if (status == QStringLiteral("supported") || status == QStringLiteral("bundled"))
-        return ket::BadgeTone::Success;
+        return faifo::BadgeTone::Success;
     if (status == QStringLiteral("outdated") || status == QStringLiteral("missing"))
-        return ket::BadgeTone::Danger;
-    return ket::BadgeTone::Warning;
+        return faifo::BadgeTone::Danger;
+    return faifo::BadgeTone::Warning;
 }
 
 } // namespace
@@ -65,7 +66,7 @@ SettingsProvidersPage::SettingsProvidersPage(Fetcher fetcher, QWidget* parent,
     layout->addSpacing(7);
     layout->addWidget(textLabel(tr("Codex and Cursor run from the CLIs installed on this "
                                    "computer; Claude runs from the Agent SDK bundled with "
-                                   "KetPlus. KetPlus supports CLI releases from about the last "
+                                   "FaifoCode. FaifoCode supports CLI releases from about the last "
                                    "three months."),
                                 QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(20);
@@ -74,8 +75,8 @@ SettingsProvidersPage::SettingsProvidersPage(Fetcher fetcher, QWidget* parent,
     statusRow->setSpacing(12);
     status_ = textLabel(tr("Checking provider versions…"), QStringLiteral("providersStatus"), this);
     statusRow->addWidget(status_);
-    auto* recheck = new ket::Button(tr("Check again"), ket::ButtonVariant::Secondary, this);
-    recheck->setControlSize(ket::ControlSize::Small);
+    auto* recheck = new faifo::Button(tr("Check again"), faifo::ButtonVariant::Secondary, this);
+    recheck->setControlSize(faifo::ControlSize::Small);
     recheck->setObjectName(QStringLiteral("providersRecheck"));
     statusRow->addWidget(recheck);
     statusRow->addStretch(1);
@@ -86,6 +87,10 @@ SettingsProvidersPage::SettingsProvidersPage(Fetcher fetcher, QWidget* parent,
     listLayout_->setContentsMargins(0, 0, 0, 0);
     listLayout_->setSpacing(20);
     layout->addWidget(list_);
+    layout->addSpacing(20);
+    layout->addWidget(settings_rows::divider(this));
+    layout->addSpacing(20);
+    layout->addWidget(new SettingsIdleCompaction(credentials, this));
     layout->addSpacing(20);
     layout->addWidget(settings_rows::divider(this));
     layout->addSpacing(20);
@@ -111,7 +116,7 @@ QString SettingsProvidersPage::statusText(const QString& status) {
 
 void SettingsProvidersPage::refresh(const bool recheck) {
     if (!fetcher_) {
-        apply({}, tr("The KetPlus daemon is not available."));
+        apply({}, tr("The FaifoCode daemon is not available."));
         return;
     }
     const quint64 generation = ++generation_;
@@ -166,12 +171,12 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
         heading->addWidget(textLabel(provider.value(QStringLiteral("name")).toString(),
                                      QStringLiteral("settingsWorkspaceSubheading"), card));
         const bool guided = !guide.isEmpty();
-        auto* badge = new ket::Badge(
+        auto* badge = new faifo::Badge(
             guided ? guide.value(QStringLiteral("badge")).toString() : statusText(status),
             !guided ? statusTone(status)
             : guide.value(QStringLiteral("tone")).toString() == QStringLiteral("danger")
-                ? ket::BadgeTone::Danger
-                : ket::BadgeTone::Warning,
+                ? faifo::BadgeTone::Danger
+                : faifo::BadgeTone::Warning,
             card);
         badge->setObjectName(QStringLiteral("providerRuntimeStatus"));
         badge->setProperty("providerStatus", status);

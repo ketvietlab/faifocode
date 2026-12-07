@@ -1,9 +1,5 @@
 #pragma once
 
-#include "KetButton.h"
-
-#include <QAbstractButton>
-
 #include <QFrame>
 #include <QLabel>
 #include <QLayout>
@@ -17,6 +13,7 @@ namespace ketplus::team_page {
 
 // Logical pixels at the kit's zoom.
 [[nodiscard]] int px(qreal logical);
+[[nodiscard]] QString shortDateTime(const QString& iso);
 
 // Text of the team page. A QLabel wraps at words only, so one long path or sentence makes the
 // whole page wider than its viewport. This one never asks for more width than it is given:
@@ -114,43 +111,6 @@ class Flow final : public QLayout {
     QList<QLayoutItem*> items_;
     int horizontalGap_;
     int verticalGap_;
-};
-
-// A decision's choice. A team writes its choices as sentences, so the label elides to the
-// width the card gives it and keeps the whole sentence as its tooltip.
-class ChoiceButton final : public ket::Button {
-    Q_OBJECT
-
-  public:
-    ChoiceButton(const QString& label, ket::ButtonVariant variant, QWidget* parent);
-
-    [[nodiscard]] QString label() const { return label_; }
-    [[nodiscard]] QSize sizeHint() const override { return full_; }
-    [[nodiscard]] QSize minimumSizeHint() const override;
-
-  protected:
-    void resizeEvent(QResizeEvent* event) override;
-
-  private:
-    QString label_;
-    QSize full_;
-};
-
-// A decision's choice written as a sentence: a row of its own, wrapped, the recommended one
-// marked in words. Short choices stay buttons (ChoiceButton).
-class ChoiceRow final : public QAbstractButton {
-    Q_OBJECT
-
-  public:
-    ChoiceRow(const QString& label, bool recommended, QWidget* parent);
-
-  protected:
-    void paintEvent(QPaintEvent* event) override;
-    void enterEvent(QEnterEvent* event) override;
-    void leaveEvent(QEvent* event) override;
-
-  private:
-    bool recommended_;
 };
 
 // Paints the task rows: a rule above each, the hovered and the current row marked, text elided.

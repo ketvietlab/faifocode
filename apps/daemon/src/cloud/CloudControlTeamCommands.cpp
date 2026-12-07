@@ -1,3 +1,4 @@
+#include "SidebarRepository.h"
 // ADR 0116: team commands from paired phones, sealed to this Mac and answered sealed to the
 // device that sent them. The rules are the session host's; this file only checks that the
 // command is for this Mac and its owner, and names repositories by their catalog ids.
@@ -98,17 +99,20 @@ void CloudControlClient::executeTeamCommand(const QJsonObject& command, const QJ
     ids.worktree = [salt](const QString& path) {
         return sourceContext(path, salt).value(QStringLiteral("worktreeId")).toString();
     };
+    ids.sidebarRepository = [salt](const QString& path) {
+        return cloud_control::sidebarRepositoryId(sidebarRepositoryKey(path), salt);
+    };
     const QJsonObject local{{QStringLiteral("protocol_version"), 0},
                             {QStringLiteral("message_id"), command.value(QStringLiteral("id"))},
                             {QStringLiteral("message_type"), kind},
                             {QStringLiteral("sent_at"), protocol::timestamp()},
                             {QStringLiteral("payload"), localPayload}};
-    const quint64 requestEpoch = accountEpoch_;
+    const auto requestAccount = accountFence();
     host_->remoteTeamCommand(local, ids,
-                             [guard = QPointer<CloudControlClient>(this), scoped, requestEpoch,
+                             [guard = QPointer<CloudControlClient>(this), scoped, requestAccount,
                               answer](const QJsonObject& result) {
                                  // Answered only while the Mac is still in that account.
-                                 if (guard && guard->accountEpoch_ == requestEpoch)
+                                 if (guard && guard->accountCurrent(requestAccount))
                                      answer(scoped, result);
                              });
 }

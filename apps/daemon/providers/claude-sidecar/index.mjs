@@ -4,16 +4,66 @@ import { deleteSessionCopies } from "./session-delete.mjs";
 import { authenticationOptions, authenticationChangedWhileBusy, redact } from "./authentication.mjs";
 import { ClaudeTranscript } from "./transcript.mjs";
 import { TurnInput, userMessage } from "./input.mjs";
+import { cacheTtlOf, compactionOutcome } from "./compaction.mjs";
+import { ProcessBarrier, refreshWithin } from "./process-barrier.mjs";
 import { BackgroundTasks } from "./tasks.mjs";
 import { ensureResumable } from "./resume.mjs";
 import { reviewDecision, reviewOptions, reviewProfile } from "./review-guard.mjs";
-import { open, readFile } from "node:fs/promises";
+import { backgroundDecision, backgroundOptions, teamDisallowedTools } from "./background-policy.mjs";
+import { open, readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { stdin as input, stdout, stderr } from "node:process";
 
 function emit(value) {
   stdout.write(`${JSON.stringify(redact(value))}\n`);
+}
+
+const leaderSkills = ["enterprise-grade", "ket-design-system"];
+const skippedSkillDirectories = new Set([
+  "node_modules", "build", "dist", "target", "out", "vendor", "DerivedData", "venv",
+]);
+const maxSkillScanDepth = 8;
+const maxSkillScanDirectories = 4096;
+const projectSkillCache = new Map();
+
+async function scanProjectSkillNames(cwd) {
+  const names = new Set();
+  const pending = [{ directory: cwd, depth: 0 }];
+  for (let index = 0; index < pending.length; index++) {
+    const { directory, depth } = pending[index];
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+    if (entries.some(entry => entry.name === ".claude" &&
+        (entry.isDirectory() || (depth === 0 && entry.isSymbolicLink())))) {
+      const skills = path.join(directory, ".claude", "skills");
+      const candidates = await readdir(skills).catch(() => []);
+      for (const name of candidates.sort()) {
+        const skill = await stat(path.join(skills, name, "SKILL.md")).catch(() => undefined);
+        if (skill?.isFile()) names.add(name);
+      }
+    }
+    if (depth === maxSkillScanDepth) continue;
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (pending.length === maxSkillScanDirectories) break;
+      if (entry.isDirectory() && !entry.name.startsWith(".") &&
+          !skippedSkillDirectories.has(entry.name) && !entry.name.startsWith("build-")) {
+        pending.push({ directory: path.join(directory, entry.name), depth: depth + 1 });
+      }
+    }
+  }
+  return [...names];
+}
+
+async function teamSkillNames(cwd, role) {
+  if (!projectSkillCache.has(cwd)) projectSkillCache.set(cwd, scanProjectSkillNames(cwd));
+  const projectNames = await projectSkillCache.get(cwd);
+  const names = ["ketplusdev", "ketvietdev", "ketplus-browser"];
+  if (role === "leader") names.push(...leaderSkills);
+  // The SDK accepts names only, so project names must obey the same role policy.
+  for (const name of projectNames) {
+    if (role === "leader" || !leaderSkills.includes(name)) names.push(name);
+  }
+  return [...new Set(names)];
 }
 
 function permissionMode(profile) {
@@ -43,7 +93,7 @@ function streamDelta(event) {
   return "";
 }
 
-// Thinking budget per KetPlus effort level; low answers without extended thinking.
+// Thinking budget per FaifoCode effort level; low answers without extended thinking.
 const thinkingTokens = { low: 0, medium: 8000, high: 32000, xhigh: 64000, max: 100000 };
 
 function fallbackCatalog() {
@@ -153,11 +203,16 @@ async function listSupportedModels() {
   }
 }
 
+// The models an account may use change with its plan (a lapsed or renewed subscription), and
+// the sidecar outlives such changes. A live list is reused only briefly; the built-in fallback,
+// served when listing failed, is never kept, so the next request asks the SDK again.
+const catalogFreshMs = 5 * 60 * 1000;
 let catalogCache = null;
+let catalogCachedAt = 0;
 let catalogPromise = null;
 
 async function catalog() {
-  if (catalogCache) return catalogCache;
+  if (catalogCache && Date.now() - catalogCachedAt < catalogFreshMs) return catalogCache;
   if (!catalogPromise) {
     catalogPromise = (async () => {
       const fallback = fallbackCatalog();
@@ -175,12 +230,14 @@ async function catalog() {
         for (const extra of fallback.data) {
           if (!seen.has(extra.model)) data.push(extra);
         }
-        return data.length > 0 ? { data } : fallback;
+        return data.length > 0 ? { data, live: true } : fallback;
       } catch {
         return fallback;
       }
-    })().then((result) => {
-      catalogCache = result;
+    })().then(({ live, ...result }) => {
+      catalogCache = live ? result : null;
+      catalogCachedAt = Date.now();
+      catalogPromise = null;
       return result;
     });
   }
@@ -418,18 +475,23 @@ function denyPendingPermissions(sessionId, message, interrupt = false) {
 
 // Starts a daemon turn on `run`. A turn the agent starts itself (it answers a
 // finished background task) has no request to reply to.
-function beginTurn(run, messageId) {
+function beginTurn(run, messageId, epoch = "", compact = false) {
   clearTimeout(run.idleTimer);
   const turnId = `claude-turn-${Date.now()}`;
   run.current = {
     turnId,
     interrupted: false,
     result: null,
+    // ADR 0139: the daemon's /compact; its result answers nothing, and how it ended counts.
+    compact,
+    compaction: "",
+    cacheTtl: "",
     transcript: new ClaudeTranscript(turnId, (type, payload) => emitEvent(run.sessionId, type, payload), run.cwd),
   };
   // Only an id the SDK issued is a thread; an empty one is filled in once it reports it.
   if (messageId !== undefined)
-    emit({ id: messageId, result: { turn: { id: turnId }, thread: { id: run.sdkSessionId } } });
+    emit({ id: messageId, result: { turn: { id: turnId }, thread: { id: run.sdkSessionId },
+      ...(epoch ? { managedTransportEpoch: epoch } : {}) } });
   // Every turn is started and completed exactly once, however early it ends.
   emitEvent(run.sessionId, "turn.started", { turn_id: turnId, thread_id: run.sdkSessionId });
   return run.current;
@@ -439,6 +501,8 @@ function completeTurn(run, failed = false) {
   const current = run.current;
   if (!current) return;
   run.current = null;
+  if (current.compact && !current.result && current.compaction === "success") current.result = {};
+  if (current.compact && current.compaction === "failed") failed = true;
   if (!current.interrupted && !failed && !current.result) {
     failed = true;
     emitEvent(run.sessionId, "runtime.error", {
@@ -450,6 +514,7 @@ function completeTurn(run, failed = false) {
   emitEvent(run.sessionId, "turn.completed", {
     status: current.interrupted ? "interrupted" : failed || current.result?.is_error ? "failed" : "completed",
     thread_id: run.sdkSessionId,
+    ...(current.cacheTtl ? { cache_ttl: current.cacheTtl } : {}),
   });
 }
 
@@ -489,7 +554,7 @@ async function runTurn(messageId, params) {
     return;
   }
   const existing = activeTurns.get(sessionId);
-  if (existing?.current) {
+  if (existing?.current || existing?.booting) {
     emit({ id: messageId, error: { message: "A Claude turn is already running in this conversation." } });
     return;
   }
@@ -513,6 +578,10 @@ async function runTurn(messageId, params) {
     // A different launch cannot reuse the query; its background tasks end with it.
     existing.release();
     await existing.done;
+    if (existing.transportFailed && !(await existing.barrier.drain())) {
+      emit({ id: messageId, error: { message: "mutation_refresh_unavailable: The previous Claude process did not exit." } });
+      return;
+    }
   }
   await startRun(messageId, params, prompt, images);
 }
@@ -549,7 +618,7 @@ async function continueRun(run, messageId, params, prompt, images) {
     return;
   }
   run.tasks.forgetEnded();
-  beginTurn(run, messageId);
+  beginTurn(run, messageId, "", params.compact === true);
   run.input.send(message);
 }
 
@@ -559,6 +628,8 @@ async function startRun(messageId, params, prompt, images) {
   const profile = reviewProfile(params);
   const mode = profile === "read" ? "plan" : profile === "verify" ? "default" : permissionMode(params.permission);
   const abortController = new AbortController();
+  const epoch = typeof params.managedTransportEpoch === "string" ? params.managedTransportEpoch : "";
+  const barrier = new ProcessBarrier();
   const stop = {};
   let release;
   const released = new Promise((resolve) => { release = () => resolve(stop); });
@@ -570,6 +641,8 @@ async function startRun(messageId, params, prompt, images) {
     cwd: params.cwd || process.cwd(),
     permissionMode: mode,
     query: null,
+    barrier,
+    booting: Boolean(epoch),
     input: null,
     abortController,
     sdkSessionId: params.resume || "",
@@ -581,7 +654,8 @@ async function startRun(messageId, params, prompt, images) {
     tasks: new BackgroundTasks((payload) => emitEvent(sessionId, "tasks.changed", payload)),
   };
   activeTurns.set(sessionId, run);
-  const current = beginTurn(run, messageId);
+  let current = epoch ? null : beginTurn(run, messageId, "", params.compact === true);
+  let acknowledged = !epoch;
   let grace = null;
 
   // Only the daemon supplies this map, rebuilt from local settings for every turn.
@@ -589,7 +663,7 @@ async function startRun(messageId, params, prompt, images) {
   const browserInjected = Object.hasOwn(mcpServers, "ketplus_browser");
   // ADR 0027: the daemon injects this conversation's agent messaging server.
   const agentsInjected = Object.hasOwn(mcpServers, "ketplus_agents");
-  // KetPlus Computer enforces per-app grants itself, so its tools need no prompt.
+  // FaifoComputer enforces per-app grants itself, so its tools need no prompt.
   const computerInjected = Object.hasOwn(mcpServers, "ketplus_computer");
   const reviewContext = { scratch: params.scratchDirectory || "", cwd: run.cwd, agentsInjected, browserInjected };
   const review = profile ? reviewOptions(profile, reviewContext) : null;
@@ -606,22 +680,32 @@ async function startRun(messageId, params, prompt, images) {
     run.authentication = { enabled: params.authentication?.enabled === true,
       budget_usd: params.authentication?.budget_usd || 0 };
     emitUsageEvent(sessionId, "usage.session", sessionUsage(run.authentication));
-    run.input = new TurnInput(await promptMessage(prompt, images));
+    const firstPrompt = await promptMessage(prompt, images);
+    run.input = new TurnInput(firstPrompt, Boolean(epoch));
     if (params.resume) await ensureResumable(params.resume, run.cwd).catch(() => false);
     const authentication = authenticationOptions(params.authentication);
+    const skills = ["leader", "developer", "reviewer"].includes(params.teamRole)
+      ? await teamSkillNames(run.cwd, params.teamRole) : undefined;
+    const teamRestrictions = teamDisallowedTools("claude", params.teamRole);
     const appended = [typeof params.browserInstructions === "string" ? params.browserInstructions : "",
       review?.instructions || ""].filter(Boolean).join("\n\n");
+    const background = backgroundOptions({ ...(authentication.env || process.env), ...review?.env },
+      review?.hooks, authentication.settings);
     const q = queryFn({
       prompt: run.input,
       options: {
         ...authentication,
-        // A verify review's caches live in its scratch directory (ADR 0067).
-        ...(review?.env ? { env: { ...(authentication.env || process.env), ...review.env } } : {}),
+        // Keep credentials and review caches while enforcing native background
+        // blocking for every query, including full-access and resumed sessions.
+        ...background,
+        disallowedTools: [...background.disallowedTools, ...teamRestrictions],
+        ...(epoch ? { spawnClaudeCodeProcess: barrier.spawn } : {}),
         cwd: run.cwd,
         mcpServers,
         // The daemon derives this from the same launch as mcpServers on every query,
         // including resume. Preserve Claude Code's system prompt and the user's input.
         ...(appended ? { systemPrompt: { type: "preset", preset: "claude_code", append: appended } } : {}),
+        ...(skills ? { skills } : {}),
         allowedTools: hostTools,
         model: params.model || "sonnet",
         // Per-launch CLI flag: do not replace the SDK's environment or model capacity.
@@ -631,7 +715,6 @@ async function startRun(messageId, params, prompt, images) {
         // A handoff transcript from another provider, readable without a permission prompt.
         ...(readable.length > 0 ? { additionalDirectories: readable } : {}),
         ...(review?.sandbox ? { sandbox: review.sandbox } : {}),
-        ...(review?.hooks ? { hooks: review.hooks } : {}),
         permissionMode: mode,
         allowDangerouslySkipPermissions: !profile && mode === "bypassPermissions",
         includePartialMessages: true,
@@ -639,6 +722,8 @@ async function startRun(messageId, params, prompt, images) {
         resume: params.resume || undefined,
         abortController,
         canUseTool: async (tool, toolInput) => {
+          const background = backgroundDecision(tool, toolInput);
+          if (background) return background;
           const requestId = `perm-${sessionId}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
           const input = toolInput && typeof toolInput === "object" ? toolInput : {};
           // Decided without a prompt, so nobody can grant a reviewer more than its profile.
@@ -673,6 +758,21 @@ async function startRun(messageId, params, prompt, images) {
       },
     });
     run.query = q;
+    if (epoch) {
+      const initialized = await refreshWithin(q.initializationResult());
+      if (!initialized.hook_on_failure_supported)
+        throw new Error("mutation_refresh_unavailable: Claude cannot enforce failing hooks.");
+      const refreshed = await refreshWithin(q.setMcpServers(mcpServers));
+      if (!barrier.spawned || !refreshed || Object.keys(refreshed.errors || {}).length)
+        throw new Error("mutation_refresh_unavailable: Claude MCP setup was not confirmed.");
+      const statuses = await refreshWithin(q.mcpServerStatus());
+      if (!statuses.some(server => server.name === "ketplus_agents" && server.status === "connected"))
+        throw new Error("mutation_refresh_unavailable: Claude agent MCP is not connected.");
+      run.booting = false;
+      current = beginTurn(run, messageId, epoch, params.compact === true);
+      acknowledged = true;
+      run.input.send(firstPrompt);
+    }
     if (current.interrupted) await q.interrupt?.();
 
     const messages = q[Symbol.asyncIterator]();
@@ -700,6 +800,11 @@ async function startRun(messageId, params, prompt, images) {
         emitEvent(sessionId, "thread.started", { thread_id: run.sdkSessionId });
       }
       if (run.tasks.accept(message) && run.lingering) settleIdle(run);
+      if (run.current) {
+        const ttl = cacheTtlOf(message);
+        if (ttl) run.current.cacheTtl = ttl;
+        if (run.current.compact) run.current.compaction = compactionOutcome(message) || run.current.compaction;
+      }
       if (message.type === "assistant" && message.message?.model === "<synthetic>" &&
           !message.isApiErrorMessage) continue;
       // Probe while the query is alive, then check the pending prompt again:
@@ -711,7 +816,7 @@ async function startRun(messageId, params, prompt, images) {
         }
         await emitUsage(sessionId, q);
       }
-      if (message.type === "result" && run.input.resultPending(message)) {
+      if (message.type === "result" && !run.current?.compact && run.input.resultPending(message)) {
         // Keep the initial prompt (or steer) alive across unrelated resume
         // results. Never publish their text as the answer to this user turn.
         if (!grace) grace = setTimeout(() => {
@@ -739,6 +844,8 @@ async function startRun(messageId, params, prompt, images) {
     }
     completeTurn(run);
   } catch (error) {
+    if (!acknowledged)
+      emit({ id: messageId, error: { message: "mutation_refresh_unavailable: Claude context setup failed." } });
     if (!run.current?.interrupted) {
       emitEvent(sessionId, "runtime.error", {
         message: error instanceof Error ? error.message : String(error),
@@ -756,8 +863,12 @@ async function startRun(messageId, params, prompt, images) {
     run.tasks.dispose();
     endedOutputs.set(sessionId, run.tasks);
     // Each query owns its MCP workers; never leave an old browser policy running.
-    try { run.query?.close?.(); } finally {
-      if (activeTurns.get(sessionId) === run) activeTurns.delete(sessionId);
+    try {
+      try { run.query?.close?.(); } catch { /* The actual-exit barrier still applies. */ }
+      if (epoch) run.transportFailed = !(await barrier.drain());
+    } finally {
+      run.booting = false;
+      if (!run.transportFailed && activeTurns.get(sessionId) === run) activeTurns.delete(sessionId);
       finished();
     }
   }

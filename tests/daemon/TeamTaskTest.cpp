@@ -2,6 +2,7 @@
 // real journal with a fake runtime; the protocol case uses a temporary Git repository and the
 // scripted fake providers. No real provider is started.
 #include "AgentTestFixture.h"
+#include "TestPaths.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QDir>
@@ -23,7 +24,8 @@ class FakeHost final : public TeamHostPort {
         return it == conversations.cend() ? std::nullopt : std::optional(it.value());
     }
     QString conversationRepository(const QString& sessionId) const override {
-        return conversations.contains(sessionId) ? QStringLiteral("/repo") : QString{};
+        return conversations.contains(sessionId) ? absoluteTestPath(QStringLiteral("repo"))
+                                                 : QString{};
     }
     std::optional<TaskWorktree> createTaskWorktree(const Team& team, const Task& task,
                                                    QString* error) override {
@@ -61,7 +63,7 @@ class FakeHost final : public TeamHostPort {
                                   .number = id,
                                   .title = id,
                                   .provider = provider,
-                                  .worktree = QStringLiteral("/repo"),
+                                  .worktree = absoluteTestPath(QStringLiteral("repo")),
                                   .idle = true});
     }
 
@@ -77,22 +79,14 @@ class FakeHost final : public TeamHostPort {
 
 Team standard(const bool leaderWrites = true) {
     Team team;
-    team.repository = QStringLiteral("/repo");
+    team.repository = absoluteTestPath(QStringLiteral("repo"));
     team.name = QStringLiteral("Checkout");
     team.integrationBranch = QStringLiteral("integration");
     team.leaderWritesRequirements = leaderWrites;
     team.planApproved = true;
     team.members = {{.sessionId = "lead", .role = role::leader, .name = "Lead"},
-                    {.sessionId = "dev1",
-                     .role = role::developer,
-                     .name = "Dev 1",
-                     .lane = "Web",
-                     .paths = {"web"}},
-                    {.sessionId = "dev2",
-                     .role = role::developer,
-                     .name = "Dev 2",
-                     .lane = "Api",
-                     .paths = {"api"}},
+                    {.sessionId = "dev1", .role = role::developer, .name = "Dev 1", .lane = "Web"},
+                    {.sessionId = "dev2", .role = role::developer, .name = "Dev 2", .lane = "Api"},
                     {.sessionId = "rev", .role = role::reviewer, .name = "Reviewer"}};
     return team;
 }
@@ -140,14 +134,20 @@ class TeamTaskTest final : public QObject {
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
     void init() {
+        // Windows cannot delete a database that is still open.
+        teams_.reset();
+        journal_.reset();
         QFile::remove(directory_.filePath("journal.sqlite3"));
         host_ = {};
         for (const QString& id : {"lead", "dev1", "dev2", "dev3"})
             host_.add(id);
         host_.add("rev", "claude");
         reopen();
-        team_ = teams_->create(standard(), "user").teamId;
-        QVERIFY(team_ > 0);
+        const auto created = teams_->create(standard(), "user");
+        team_ = created.teamId;
+        QVERIFY2(team_ > 0, created.error
+                                ? qPrintable(created.error->code + ": " + created.error->message)
+                                : "");
     }
 
     void idsAreNeverReusedAndOnlyTheLeaderOrTheUserCreates() {
@@ -225,8 +225,11 @@ class TeamTaskTest final : public QObject {
         QCOMPARE(
             teams_->moveTask(team_, id, state::inProgress, "dev1").error.value_or(TeamError{}).code,
             QStringLiteral("invalid_transition"));
-        QVERIFY(teams_->moveTask(team_, id, state::ready, "daemon").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::done, "daemon").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::ready, "daemon").error);
+        QVERIFY(teams_->moveTask(team_, id, state::done, "daemon").error);
+        QVERIFY(
+            teams_->moveTask(team_, id, state::done, "user", "Explicit fixture closure", {}, true)
+                .ok());
         QCOMPARE(teams_->moveTask(team_, id, state::todo, "lead").error.value_or(TeamError{}).code,
                  QStringLiteral("invalid_transition"));
         // The leader can take a task back to To do, which unassigns it.
@@ -239,7 +242,8 @@ class TeamTaskTest final : public QObject {
         int actionable = 0;
         for (const auto& update : journal_->teamUpdates(team_, true, 200))
             actionable += update.actionable ? 1 : 0;
-        QVERIFY(actionable >= 3);
+        QVERIFY(actionable >=
+                2); // Blocked + intentional user Done; a state assertion is not Ready.
     }
 
     void dependenciesMustBeDoneFirst() {
@@ -260,8 +264,10 @@ class TeamTaskTest final : public QObject {
         for (const QString& next : {state::inProgress})
             QVERIFY(teams_->moveTask(team_, first, next, "dev1").ok());
         QVERIFY(teams_->moveTask(team_, first, state::inReview, "dev1").ok());
-        QVERIFY(teams_->moveTask(team_, first, state::ready, "daemon").ok());
-        QVERIFY(teams_->moveTask(team_, first, state::done, "daemon").ok());
+        QVERIFY(
+            teams_
+                ->moveTask(team_, first, state::done, "user", "Explicit fixture closure", {}, true)
+                .ok());
         QVERIFY(teams_->moveTask(team_, second, state::inProgress, "dev2").ok());
     }
 
@@ -342,7 +348,7 @@ class TeamTaskTest final : public QObject {
         QCOMPARE(moved.state, state::inProgress);
         QCOMPARE(host_.pointed.value("dev2"), QStringLiteral("/wt/T-1"));
         // The previous owner leaves the worktree that is not its own any more.
-        QCOMPARE(host_.pointed.value("dev1"), QStringLiteral("/repo"));
+        QCOMPARE(host_.pointed.value("dev1"), absoluteTestPath(QStringLiteral("repo")));
         QCOMPARE(host_.messages.size(), 1);
         QVERIFY(host_.messages.first().body.contains("handed over"));
         QVERIFY(host_.messages.first().body.contains("History:"));
@@ -405,7 +411,8 @@ class TeamTaskTest final : public QObject {
 
         host_.busy.clear();
         teams_->memberTurnEnded("dev1");
-        QCOMPARE(host_.conversations.value("dev1").worktree, QStringLiteral("/repo"));
+        QCOMPARE(host_.conversations.value("dev1").worktree,
+                 absoluteTestPath(QStringLiteral("repo")));
         QVERIFY(teams_->team(team_)->relocations.isEmpty());
     }
 
@@ -431,7 +438,8 @@ class TeamTaskTest final : public QObject {
         QVERIFY(teams_->handoverTask(team_, id, "dev2", "Dev 2 knows the cart", "lead").ok());
         QVERIFY(teams_->handoverTask(team_, id, "dev1", "Dev 2 is away", "lead").ok());
         // Dev 2 was free and left at once; Dev 1 owns the task again and stays.
-        QCOMPARE(host_.conversations.value("dev2").worktree, QStringLiteral("/repo"));
+        QCOMPARE(host_.conversations.value("dev2").worktree,
+                 absoluteTestPath(QStringLiteral("repo")));
         host_.busy.clear();
         teams_->memberTurnEnded("dev1");
         QCOMPARE(host_.conversations.value("dev1").worktree, QStringLiteral("/wt/T-1"));

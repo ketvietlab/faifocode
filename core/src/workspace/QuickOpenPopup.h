@@ -7,7 +7,7 @@
 
 class QEvent;
 class QLineEdit;
-namespace ket {
+namespace faifo {
 class CommandPalette;
 }
 
@@ -49,7 +49,7 @@ class QuickOpenPopup final : public QFrame {
     void reposition();
 
     QLineEdit* queryEdit_{nullptr};
-    ket::CommandPalette* palette_{nullptr};
+    faifo::CommandPalette* palette_{nullptr};
     QString statusText_;
     QList<QuickOpenItem> items_;
     QList<qsizetype> visibleIndexes_;

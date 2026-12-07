@@ -42,7 +42,7 @@ class ProviderReadinessTest final : public QObject {
         QCOMPARE(state(readiness.compose(runtime("cursor", compat::SupportStatus::Missing),
                                          signedIn, 100)),
                  QStringLiteral("missing"));
-        // Claude ships inside KetPlus: a missing sidecar is a damaged install.
+        // Claude ships inside FaifoCode: a missing sidecar is a damaged install.
         const QJsonObject claude =
             readiness.compose(runtime("claude", compat::SupportStatus::Missing,
                                       QStringLiteral("Claude Agent SDK sidecar was not found.")),
@@ -159,9 +159,11 @@ class ProviderReadinessTest final : public QObject {
                         .toInteger();
         }
         QVERIFY(since > 5); // the time it was reported, not the time it was read
+#if !defined(Q_OS_WIN)      // Windows access is an ACL, not mode bits: see WindowsPlatformTest.
         QCOMPARE(QFile::permissions(path) & (QFileDevice::ReadGroup | QFileDevice::ReadOther |
                                              QFileDevice::WriteGroup | QFileDevice::WriteOther),
                  QFileDevice::Permissions{});
+#endif
         ProviderReadiness restarted(path);
         const QJsonObject result =
             restarted.compose(runtime("claude", compat::SupportStatus::Bundled), {}, 10);

@@ -1,6 +1,6 @@
 // Native, synthetic #126 workload. No provider, daemon, real journal or polling
 // probe is involved during the measured interval. See run-agent-idle.py.
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "ui/Theme.h"
@@ -162,10 +162,10 @@ int main(int argc, char** argv) {
         transcript.isEmpty() || transcript == "error" ? QStringLiteral("claude") : transcript;
     ketplus::ThemeManager theme(app);
     // Applied before the view exists, like a saved appearance, for app/mock captures.
-    auto& appearance = ket::Appearance::instance();
+    auto& appearance = faifo::Appearance::instance();
     if (themeName != "system")
-        appearance.setMode(themeName == "dark" ? ket::Appearance::Mode::Dark
-                                               : ket::Appearance::Mode::Light);
+        appearance.setMode(themeName == "dark" ? faifo::Appearance::Mode::Dark
+                                               : faifo::Appearance::Mode::Light);
     appearance.setZoom(zoom);
     ketplus::AgentWorkspaceView view;
     view.setWindowTitle("KétPlus idle CPU fixture");

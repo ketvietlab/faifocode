@@ -1,11 +1,11 @@
-# KetPlus architecture
+# FaifoCode architecture
 
 ## Boundaries
 
 Linux remote-host topology is specified in
 [`linux-headless-daemon.md`](linux-headless-daemon.md) and ADR 0022. The server
 runs the daemon independently; remote clients use the encrypted Control
-relay. `ketplus_remote_control` prepares a Qt client backend without changing
+hosted service. `ketplus_remote_control` prepares a Qt client backend without changing
 Desktop UI or its current local-daemon composition.
 
 ```text
@@ -16,7 +16,7 @@ Qt application shell
     -> document core
     -> workspace explorer
         -> QFileSystemModel (lazy directory loading, no content index)
-    -> Agent Workspace (lazy)
+    -> Agent Workspace (lazy pane; its sessions load at start for the sidebar)
         -> Qt Quick scene graph (Metal on macOS)
         -> virtualized chat transcript and repository/conversation sidebar
         -> per-worktree conversation registry
@@ -29,7 +29,7 @@ Qt application shell
         -> libvterm screen and keyboard model
         -> PTY process backend
             -> forkpty (macOS/Linux)
-            -> ConPTY (future Windows backend)
+            -> ConPTY (Windows 10 1809+)
     -> reusable settings shell from KetPlus CM
         -> shared appearance snapshot and built-in theme preview
         -> private pages remain consumer-owned through SettingsPage
@@ -55,9 +55,58 @@ Qt application shell
   See ADR 0004. Conversation-owned worktrees use a second desktop SQLite map
   (`conversation-worktrees.sqlite`) written at conversation create and turn
   completion; see ADR 0010. The daemon journal is not the source of that map.
-- `core/src/editor` adapts Scintilla to KetPlus concepts. Scintilla API calls must not
+- `core/src/editor` adapts Scintilla to FaifoCode concepts. Scintilla API calls must not
   leak into the application shell. Editor typography is normalized and persisted
   here, then shared with read-only diff views.
+- The Lite window's editing commands beyond Scintilla's own (block comments, indent and
+  outdent, copy and insert lines, save-time trim and final newline) live in
+  `editor/EditorWidgetEditing.cpp`. A file's indentation is read when it opens
+  (`editor/IndentationDetection`) and applies to that file until tabs or a tab width is
+  chosen in View › Indentation; the status bar shows which one is in effect. Closing the
+  Lite window records its folder, file tabs, active tab and carets in `QSettings`
+  (`session/*`), and a launch without a file or folder reopens them
+  (`app/MainWindowSession.cpp`). Auto Save saves titled files a second after the last
+  edit, as typed, and never asks where to save an untitled one. With hot exit on (the
+  default), closing writes every tab with unsaved changes, untitled ones too, to a
+  `backups` folder under the application data location instead of asking, and the next
+  launch reopens them with those changes, also when it was given files to open. A quit
+  deletes only the backup files the last saved session lists, so another process with
+  its own settings never removes them.
+- The gutter's change bars compare the buffer with the file's staged copy, which
+  `GitService::requestBaseContent` reads with `git show :<path>`; a new file counts as
+  all added, an ignored one or one outside the repository has none. The comparison
+  (`editor/LineChanges`) runs in the editor a moment after typing stops and is skipped
+  for large and hibernated files. The bars share the bookmark margin.
+- In the Lite window a single click in the Explorer opens a preview tab, which the next
+  preview replaces until the file is edited, its tab double-clicked or the file
+  double-clicked. The kit's tab bar has no italic title yet, so a preview tab looks like
+  any other.
+- Edit › Keymap lays the shortcuts of VS Code, Sublime Text or JetBrains over the Lite
+  menus (`app/Keymap`). Each preset lists only the commands whose keys differ, by menu
+  path, with macOS keys where that keymap differs; a command keeps its own keys unless
+  the preset gives them to another command. The choice is stored as `keymap/preset`.
+- Lite and Pro share a local clangd client in `core/src/editor` for C/C++ Go to
+  Definition. The client starts on demand when it can find clangd and a compilation
+  database, with the source file's own Git worktree as the language-server root.
+  It sends the source buffer and modified C/C++ buffers in that root over stdio,
+  uses UTF-16 positions, and discards cancelled responses and replies to changed
+  source buffers. The existing declaration index and text lookup remain available
+  when the language server is unavailable ([ADR 0135](decisions/0135-local-clangd-definition-navigation.md)).
+- Editor hover (`core/src/editor/EditorHover`) answers from the file itself: for
+  TypeScript and JavaScript the lexer keeps a tree-sitter tree of the buffer (FaifoCode
+  Syntax), whose locals resolve a name to its declaration, doc comment and type
+  annotation, and colour parameters apart from other locals. An imported name (or
+  `ns.member` of a namespace import) shows the declaration as written in the module
+  it comes from: `core/src/codeindex` resolves the specifier as the TypeScript
+  compiler does (relative paths, tsconfig `paths`, workspace and installed packages)
+  and reads the module's exports from a SQLite store keyed by the Git blob id of the
+  file's content (`DeclarationStore`, `<cache>/KetPlus/declarations.sqlite`). A file
+  whose content is not stored yet is parsed when a hover needs it, so the store never
+  goes stale, identical files in any worktree or commit are stored once, and nothing
+  runs in the background. No language server is started for hover. The card is the
+  Faifo kit's `HoverCard`
+  ([ADR 0137](decisions/0137-editor-hover-tree-sitter-locals.md),
+  [ADR 0138](decisions/0138-cross-file-hover-declaration-store.md)).
 - `core/src/core` owns documents and persistence. It must not depend on Qt Widgets.
   A `Document` remembers the size and SHA-256 of the bytes it last loaded or saved.
   Saving over a file that changed since then (an agent's edit, a branch switch) asks
@@ -72,10 +121,14 @@ Qt application shell
   `git ls-files --cached --others --exclude-standard`, so `.gitignore` decides what
   they cover; other folders are walked without hidden, dependency and build folders.
   Explorer renames retarget open tabs, and trashing closes clean tabs of that path.
+  Dragging an entry onto a folder moves it (Option or Ctrl copies), files dropped from
+  another application are copied in, and Copy, Cut and Paste use the system clipboard's
+  file URLs (`workspace/FileTransfer`); a moved entry retargets its tabs as a rename does.
   Search decodes files as the editor does. Replace All is off when results reached
-  the match limit.
+  the match limit. Its file globs match a name anywhere when they have no slash, and a
+  glob with a leading `!` leaves the files it matches out.
 - `modules/ai/src` owns the GPU-rendered Agent Workspace shell. QML consumes semantic
-  `KetTheme.t` tokens and kit recipes under the shared `ket::Appearance`; it does not own file persistence,
+  `FaifoTheme.t` tokens and kit recipes under the shared `faifo::Appearance`; it does not own file persistence,
   terminal processes, or editor state. `AgentSessionManager` owns the transcript
   and per-worktree lifecycle. Its `CodexAppServer` compatibility facade maps the
   existing UI lifecycle to the authenticated `DaemonClient`; only the daemon
@@ -86,27 +139,29 @@ Qt application shell
 - `core/src/git` owns read-only repository discovery, status/diff requests, porcelain
   parsing, and linked-worktree discovery. It never stages, commits, or changes
   the checkout. The Pro desktop shell separately owns the Agent Workspace's
-  narrowly scoped `git worktree add -b` and `git worktree remove` (force only
-  when the user opts in from conversation deletion of stored linked worktrees)
-  processes, including bounded output and a
-  timeout; this does not expand the public Git service's mutation surface.
+  narrowly scoped `git worktree add -b` process, including bounded output and a
+  timeout. Pro desktop and daemon use the same linked-worktree removal checks
+  before running `git worktree remove` and then `git worktree prune`. The public
+  Git service remains read-only.
 - `core/src/terminal` owns the embedded terminal surface, VT state, scrollback, and
-  process transport. `PtyProcess` isolates platform process creation from the
-  renderer so a ConPTY backend can be added without changing terminal UI code.
+  process transport. `PtyProcess` keeps one public API and delegates to a
+  `PtyBackend`: `PtyBackendPosix.cpp` (forkpty) or `PtyBackendWindows.cpp` (ConPTY, chosen by
+  CMake per platform). The Windows shell is `SHELL` if set, else pwsh, powershell, then cmd.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
-  live theme and typography controls as the non-modal, full-page Két settings
-  page that both editions show inside the window; the Pro
-  `SettingsWorkspacePage` derives from it and adds its own sections, while the hidden public host continues to own preview, validation,
-  reset, and save behavior. Both editions embed KÉT Sans and fall back to the
-  platform UI face. Agent Workspace uses `KetTheme.fontFamily`, `KetTheme.t` and
+  live theme and typography controls as the Két settings page. FaifoCode shows it as a
+  full page inside the window; the Pro `SettingsWorkspacePage` derives from it, adds its
+  own sections and opens as the body of a large `faifo::Dialog` over the window
+  (`SettingsWorkspace::showInDialog()`), while the hidden public host continues to own preview, validation,
+  reset, and save behavior. Both editions embed Porto Faifo Sans and fall back to the
+  platform UI face. Agent Workspace uses `FaifoTheme.fontFamily`, `FaifoTheme.t` and
   component recipe typography directly; it does not receive a host palette/type
   map. The host exposes only the configured editor mono family for transcript
   code and conversation numbers, and retains the HTML/Mermaid renderer palette.
   Shared Appearance theme/zoom changes reformat mounted documents and update QML
   without a per-view theme call. `TypeScale` remains a QWidget compatibility
   adapter to kit profile roles. Product geometry uses the same shared interface
-  zoom through `chrome_geometry` in Widgets and `KetTheme.px` in QML. Saved
+  zoom through `chrome_geometry` in Widgets and `FaifoTheme.px` in QML. Saved
   snapshots publish to all live MainWindow instances before theme signals and
   propagate to editor, diff, preview and Agent Workspace terminal surfaces
   without duplicating persistence code.
@@ -144,9 +199,18 @@ Qt application shell
   down (`AtlasProcess::toolSearchPaths`).
 - A conversation header opens an Atlas list in the Agent detail tabs. The sidebar
   has no Atlas destination. `ManagedAtlasViewers` launches KetAtlas 0.6.1 in
-  managed mode for explicit external-browser viewing, starts the declared native
-  renderer only when the bundle has `atlas.renderer.json`, tracks running viewers
-  across worktrees, and stops them on a browser close or KétPlus Stop command.
+  managed mode for explicit external-browser viewing. A renderer sidecar triggers
+  a per-launch permission dialog showing its resolved executable, arguments and
+  working directory; it never grants execution by its presence. Both desktop
+  entry points and the install retry use this shared gate. View static, Escape or
+  closing the dialog launches without the renderer; Stop cancels a pending launch.
+  Approval is not saved, and exact manifest/sidecar bytes and canonical paths are
+  checked again immediately before launch. See
+  [ADR 0128](decisions/0128-atlas-renderer-per-launch-consent.md).
+  Remote daemon viewers use static mode; their start/reattach requests have no
+  host-side renderer permission handoff and expose only the viewer origin.
+  The registry tracks running viewers
+  across worktrees, and stops them on a browser close or FaifoCode Stop command.
   Edit opens the existing in-app Atlas Builder in the current worktree.
 - Completed assistant messages can show compact Atlas result cards from explicit
   local Markdown links to `*.ketatlas/atlas.json`. The original message remains
@@ -224,6 +288,19 @@ tree); there is no option to leave it out, and the bundle check fails without it
 bundle and replaces the installed copies, so neither keeps files from the tree
 the bundle was last built with (#124), as for the browser runtime (#94).
 
+The daemon builds agent messaging instructions and team role guidance from
+fixed text. It puts conversation identity, team settings and the assignment
+briefing in the first provider turn. Codex and Claude receive the shared guidance in
+their instruction fields. ACP receives that guidance in a leading prompt
+block because it has no system instruction field. Tool availability and
+provider-generated context can still affect the provider's cache prefix.
+The initial message snapshots team settings. Each role uses `team_get` when
+it needs current settings. If a provider loses or replaces its history while
+the daemon still has a thread ID, that turn may lack the initial identity and
+team block. This can happen when ACP falls back to a new session after a
+failed history load. The daemon does not currently reinsert the block in this
+case.
+
 ACP providers share `providers/acp/AcpAdapter`: it owns stdio process lifetime,
 bounded JSON-RPC framing and response correlation, initialization, session
 creation/loading with host-supplied MCP servers, prompt/cancel, permission
@@ -234,6 +311,53 @@ the shared engine has no provider names or installation paths. MCP permission
 exemptions default to denied: only a concrete adapter can interpret its own
 trusted tool identity. Provider-specific client capability metadata and session
 mode identifiers are opt-in hooks.
+
+The daemon supplies the team role to the Claude sidecar on each turn. The
+sidecar excludes redundant native tools by role. The Claude developer launch
+includes the six frequently used agent MCP tools in the initial context through
+per-tool loading metadata. The remaining tools can still be discovered, and
+tool calls continue through the same daemon authorization checks.
+
+Managed background tools use the daemon registry (ADR 0127). The injected agent
+MCP read credential does not authorize start/stop: those operations require a
+separate, immutable per-turn capability bound to owner, generation, effective
+policy and transport epoch. Reviews receive no mutation grant. Accepted jobs
+retain their policy snapshot after the originating turn ends. The host revokes
+old authority before setup and grants new authority only for the exact refreshed
+epoch acknowledged by the adapter.
+
+Claude waits for the owned SDK subprocess's actual exit before recreating its
+query with the prior resume ID. Codex and ACP isolate managed conversations into
+dedicated provider processes so one conversation's refresh never restarts another.
+They confirm exit before loading the same history ID in the replacement process;
+load failure cannot fall back to new history. Deleting an idle conversation also
+releases only its owned transports, including prior provider handoffs, before
+removing the local record. The offline adapter fixtures and installed-provider
+history validation gaps are recorded in the
+[refresh evidence](decisions/0127-provider-origin-refresh-evidence.md).
+Cursor's installed `2026.11.11-043ef28` production-adapter probes verify completed
+synthetic history, same-ID replacement, old-context exit and inventory attributed
+to a fresh injected worker after load. Its implementation enables managed
+mutations using the same dedicated-process barrier and exact epoch ACK. Reviews,
+pending/missing ACKs and stale credentials still receive no mutation authority;
+registry reads retain their separate grants. Unverified adapters remain gated.
+Fixture or load-ACK success alone is not the native inventory evidence.
+Copilot's installed 1.0.112 production-adapter probe verifies completed synthetic
+history, same-ID replacement, MCP rotation and process exit with one authorized
+Auto turn. Its implementation enables managed mutations; each actual turn still
+requires successful history restoration and the exact new transport epoch ACK.
+
+On macOS and Linux, the desktop app and the daemon extend their own `PATH` at
+startup (`tool_locations::addToolDirectoriesToPath`, `modules/tools`): a process
+started from the Finder or a desktop launcher gets only the system directories,
+while users install provider CLIs with Homebrew or npm under a Node version
+manager. Missing directories are appended after the inherited ones: the default
+version's global bin of nvm (following `alias/default`) and fnm, Volta's bin and
+npm's `prefix` from `~/.npmrc`, then `~/.local/bin`, `/opt/homebrew/bin` and
+`/usr/local/bin`, then every other installed nvm or fnm version, newest first.
+Each provider's lookup therefore finds a CLI where a terminal would, and an npm
+CLI's `#!/usr/bin/env node` finds the default version's `node`. The daemon the
+desktop starts inherits that `PATH`.
 
 A Cursor adapter can run beside Codex and Claude when the user-installed
 Cursor CLI is available. Discovery uses `PATH`, `KETPLUS_CURSOR_AGENT`,
@@ -271,7 +395,7 @@ releases from the last three months, reviewed monthly.
 Each provider entry also carries `readiness` (ADR 0110). It says whether the
 provider can start a turn (`ready`, `missing`, `outdated`, `signed_out`, `expired`,
 `key_rejected`, `limit_reached`, `runtime_missing` or `unknown`) and gives the
-install, sign-in and update commands, which KetPlus shows but never runs.
+install, sign-in and update commands, which FaifoCode shows but never runs.
 Readiness comes from the version check, quota-free sign-in probes (Codex
 `account/read`, Cursor `cli-config.json`) and the states providers reported. Those
 are kept in the owner-only `provider-readiness.json` beside the journal.
@@ -343,7 +467,7 @@ ADR 0014.
 ## Computer use
 
 `apps/computer` builds `KetPlus Computer.app` (Swift), a separately signed app
-nested in `KetPlus.app/Contents/Helpers`. It is the only KetPlus process that
+nested in `KetPlus.app/Contents/Helpers`. It is the only FaifoCode process that
 captures the screen or posts input, so macOS attributes Screen Recording and
 Accessibility to it. It also enforces per-conversation app grants, app tiers,
 the control lease and the kill switch. Input runs in the background through the
@@ -366,9 +490,14 @@ an active turn. Claude supports selection between turns, with startup, shutdown,
 pending input and live background tasks fenced by the daemon. Its next SDK query
 resumes the same thread in the selected cwd, after copying the newest persisted
 project transcript there; returning to a former cwd must not restore stale history.
-The sidecar independently rejects a cwd change while its background tasks run.
+The sidecar independently rejects a cwd change while legacy native background
+tasks drain. New managed jobs use the daemon registry of ADR 0127 with immutable
+job cwd; the shared `ketplus_agents` MCP tools bind every provider to that API.
+Claude native background/subagent entry points are disabled through the pinned
+SDK settings, tool exclusions and deny hooks. Completion is delivered by the
+daemon's durable owner-wake boundary, not by keeping a Claude query alive.
 The existing `switch_supported` and `switch_available` fields drive both clients;
-no mobile binary or relay contract change is required. Cursor remains unsupported.
+no mobile binary or hosted service contract change is required. Cursor remains unsupported.
 
 The independent `ketplus_daemon` executable now owns local Codex, Claude, and
 Cursor adapters, normalized session events, approval arbitration, and a SQLite WAL replay
@@ -434,7 +563,14 @@ Explorer and Source Control render Két row recipes through Qt item delegates, r
 
 ### Pro sidebar presentation
 
-The native sidebar composes Két NavItem, GroupHeader, ConversationRow and UpdatePill controls; the standalone Agent Workspace uses their QML counterparts. Conversation selection, context actions, collapsed repositories and preview limits keep their existing session-manager routing. Rows draw no user tags and the sidebar has no tag filter (ADR 0117); a team member's row draws only its locked role tag. This UI does not infer a finished turn's approval intent. The `awaitingReply` projection has a distinct kit state when supplied.
+Sidebar placement is separate from mutable execution scope. Conversations retain the
+repository captured by their generation's first navigation record; teams retain their
+creation placement and keep member rows together when tasks use other repositories.
+Known no-repository is distinct from legacy unknown placement. Local and paired display
+metadata preserve this distinction without changing execution routing or authorization
+([decision](decisions/2026-11-17-sidebar-origin-placement.md)).
+
+The native sidebar composes Két SegmentedControl, GroupHeader, ConversationRow and UpdatePill controls; the standalone Agent Workspace uses their QML counterparts. Conversation selection, context actions, collapsed repositories and preview limits keep their existing session-manager routing. Rows draw no user tags and the sidebar has no tag filter (ADR 0117); a team member's role is in its row's hint and accessible description, not drawn, and the conversation header does not show it either. This UI does not infer a finished turn's approval intent. The `awaitingReply` projection has a distinct kit state when supplied.
 
 The sidebar reads the local daemon's `storage.size.read` capability through the existing CodexAppServer facade. The adapter accepts only read/apply operation names and requires a ready daemon advertising the exact operation. A visible window refreshes advisory status at most once a minute, with one in-flight request, a deadline and stale-response fencing. It shows the warning only from an authoritative successful response, hides stale status on disconnect, and links to Settings. This does not change retention policy or start a provider turn.
 
@@ -449,7 +585,19 @@ composition. It does not render a worktree rail; the execution picker owns
 checkout selection, and worktrees are created for a conversation (ADR 0111). The native shell retains
 its multi-repository grouping.
 
-Pro Quick search wraps the kit CommandPalette in a transparent native popup so it
+The native sidebar's kit text field filters the existing repository/conversation tree in place.
+It compares repository names/paths and conversation titles case-insensitively, without searching
+transcripts or requesting a search API. Repository matches retain the whole group; title matches
+retain their repository/team ancestors. The tree materializes matching history rows using its
+existing per-group diff; unmatched hidden history stays unbuilt. Filtering changes presentation,
+not projections, selection,
+pins, ordering or saved folds. The query is temporary window state and survives model updates.
+After visibility changes, native guide/folder/group layouts refresh from children to parents
+before the list measures its content height. Hidden rows and preview footers contribute no
+reserved height; extra viewport space stays outside the repository tree.
+Ctrl+Alt+K (Cmd+Option+K on macOS) focuses it; Ctrl+K remains an editor chord prefix.
+
+Global Spotlight (Ctrl+P, Cmd+P on macOS) wraps the kit CommandPalette in a transparent native popup so it
 stays above the embedded QQuickView. Product filtering retains ranked name/path
 matches and Atlas IDs; unavailable entries cannot activate and produce an explicit
 empty-state explanation when they are the only matches. Context menus use kit
@@ -460,6 +608,52 @@ presentation only: the same view, conversation and composer draft remain mounted
 It hides sidebar/details, restores prior geometry on exit and expands when opening
 a file detail. This is distinct from the provider context-token compactWindow in
 ADR 0021 and from Atlas Builder's restricted compactMode.
+
+On macOS (Qt 6.9 or later) the Pro window has no title bar, as in the Qt mock:
+`Qt::ExpandedClientAreaHint`, with `ui/MacTitleBar.mm` centring the window buttons in a
+44-point band at the top left and putting them back whenever AppKit lays them out again.
+`ui/TitleBand` is that band: the top of the sidebar, and, with the sidebar hidden, a band
+over every screen but the conversation, whose header takes its place
+(`AgentWorkspaceView.titleBand`). Dragging a band's or the header's empty space moves the
+window; a double-click does the System Settings title bar action. The sidebar toggle sits
+after the window buttons (at the top left elsewhere, and in full screen, where macOS hides
+the buttons) in whichever of them shows, so it stays put; View > Hide Sidebar and ⌃⌘S do the same (`MainWindowChrome.cpp`, remembered
+as `sidebar/open`). The compact window and distraction-free mode hide the sidebar without
+a toggle; the compact header then starts after the window buttons.
+
+The sidebar's band ends with an icon-only Agent Workspace | Connections switch
+(`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while
+files, changes or Settings show. The sidebar has no other destination rows: files and changes
+open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
+(`sidebar/width`, 240 by default) shows 15% narrower (204) while the window is under
+1600 points wide, and never so narrow that the switch runs under the toggle (`ActivityBar`).
+
+Each conversation opens as Chat, Editor or Git, as in the mock's `WorkspaceScreen`
+(`MainWindowConversationViews.cpp`). A Git | Editor | Chat switch (the kit's
+`FaifoSegmentedControl` with icons) leads the conversation header at `contentStart`, so the
+inset for the window buttons and the sidebar toggle still applies and switching views never
+moves it; View > Git View, Editor View and Chat View do the same. Chat keeps the transcript on
+the left of `workspaceSplit_` and the content pane beside it. Editor shows the explorer, the
+content tabs (the agent detail pane) and the conversation in a column on the right; Git shows
+the worktree's changes (`GitChangesPanel`), the content tabs with the selected change's diff,
+and the conversation. Both put the header across the window: `AgentWorkspaceView` hands the
+shell a second `QQuickView` on the same QML engine (`createHeaderBar`, the same `agentHost`)
+under the title band, and the header above the transcript hides while
+`AgentWorkspaceView.conversationView` is not `chat`. That bar is only as tall as the header, so
+its menus and tooltips open as `Popup.Window`. The view is kept per conversation (worktree path
+and conversation id) for the session; a new conversation keeps its view when it is numbered.
+The compact window and a remote machine's workspace always show Chat. A file from the
+explorer, Quick search or Source Control opens in the Editor view, Open file in Git goes there
+too, and Git > Source Control and the Changes tab's Open Source Control open the Git view (a
+folder without Git keeps the Source Control screen). Column widths come from
+`ConversationViewLayout`: below a 1600-point window the explorer or change list is 211 points,
+15% narrower; from 1600 it keeps 248 and the conversation beside Editor and Git takes 40% of
+the workspace, from 480 to 720 points. The content keeps at least 280 points: a narrow window
+drops the explorer first, then narrows the conversation to 240. The sidebar narrows at the same
+breakpoint (above). Widths the user drags the explorer or change list and the conversation to
+replace these defaults for the window (in points, so they follow the zoom), shared by Editor and
+Git: opening or switching files, switching conversations and resizing keep them, and a window too
+narrow for them narrows the conversation before it drops the explorer.
 
 Worktree and Connections presentation consumes kit buttons, inputs/selects,
 status badges and palette/profile values. The execution picker retains its
@@ -489,6 +683,6 @@ ThemeManager delegates canonical selection and snapshot preparation to
 `ThemeSchemeController` in `core/src/ui/theme/`. A revisioned selection store owns
 committed process-wide preferences; temporary previews never write it. User
 schemes are prepared on Qt Concurrent workers and generation-checked before one
-GUI-thread publication through ket-qt runtime color overrides. Consumers retain
+GUI-thread publication through faifo-qt runtime color overrides. Consumers retain
 their existing documents and terminal sessions. See `color-schemes.md` for the
 current API and integration limits.

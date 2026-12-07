@@ -3,6 +3,7 @@
 #include "agents/ReviewIntegrity.h"
 #include "storage/AgentMessageRecord.h"
 
+#include <QDateTime>
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
@@ -48,7 +49,10 @@ class AgentHostPort {
     // Starts a turn whose provider input is `providerText`; the journal records `origin` with
     // the user.message so clients show the agent message instead of user text. Returns an error.
     virtual QString startAgentTurn(const QString& sessionId, qint64 generation,
-                                   const QString& providerText, const QJsonObject& origin) = 0;
+                                   const QString& providerText, const QJsonObject& origin,
+                                   QString* errorCode = nullptr) = 0;
+    // While the leader's checkout is being prepared, leave its messages queued.
+    virtual bool prepareAgentTurnCheckout(const QString& sessionId) = 0;
     // Steers the running turn. Returns an error when the text was not handed to the provider.
     virtual QString steerAgentTurn(const QString& sessionId, qint64 generation,
                                    const QString& providerText, const QJsonObject& origin) = 0;
@@ -131,6 +135,12 @@ class AgentHostPort {
         (void)sessionId;
         return {};
     }
+    // Messages the receiver's team adds to a turn its teammates' messages are about to start
+    // (a leader's digest that is due), queued for the receiver now. Their ids.
+    virtual QStringList teamMessagesForTurn(const QString& sessionId) {
+        (void)sessionId;
+        return {};
+    }
     // #125: the turn's answer asks the user to approve or decide, so it ends as
     // "Waiting for you". Returns the tool's answer.
     virtual QJsonObject recordUserDecision(const QString& sessionId, qint64 generation,
@@ -180,6 +190,9 @@ class AgentBroker final : public QObject {
     void forget(const QString& sessionId);
     // Delivers messages that were queued while the daemon was not running.
     void resume();
+    // The leader's checkout is ready: what waited for it is delivered now. A retry on its own
+    // schedule could miss the short time the checkout counts as ready, again and again.
+    void checkoutReady(const QString& sessionId);
     // Called only by authenticated local UI IPC, never by the agents.* dispatcher.
     [[nodiscard]] QJsonObject heldMessages(const QString& sessionId, qint64 generation,
                                            const QStringList& ids) const;
@@ -194,9 +207,12 @@ class AgentBroker final : public QObject {
     // ADR 0114 §2: the team continued. Messages to these members that its pause, its budget
     // or an earlier build's loop guard held are delivered again, in order.
     void releaseTeamHeldMessages(const QStringList& sessionIds);
+    // Holds the delivery to a receiver until released; what is posted meanwhile starts one turn.
+    void holdDelivery(const QString& sessionId, bool hold);
     QString postTeamMessage(const QString& fromSession, const QString& fromTitle,
                             const QString& toSession, const QString& kind, const QString& body,
-                            bool expectReply, QString* messageId = nullptr, const QString& id = {});
+                            bool expectReply, QString* messageId = nullptr, const QString& id = {},
+                            bool urgent = false);
     // ADR 0067: a reviewer was assigned; the next finished turn is compared with this moment.
     void noteReviewerAssigned(const QString& sessionId);
     // ADR 0067: the reviewer's last "Verdict:" line says "no findings".
@@ -243,8 +259,11 @@ class AgentBroker final : public QObject {
     // Inserts a message and schedules its delivery. Returns an error message.
     QString post(AgentMessageRecord& message);
     void scheduleDelivery(const QString& sessionId);
+    void retryCheckoutDelivery(const QString& sessionId);
     void processDeliveries();
     void deliverTo(const QString& sessionId);
+    // ADR 0114 §11: an urgent message from a team leader to a member of its team; only it steers.
+    [[nodiscard]] bool leaderSteer(const AgentMessageRecord& message) const;
     // Tracks the tool calls of a running turn from its item events.
     void noteToolCall(const QString& sessionId, const QString& type, const QJsonObject& payload);
     void finishTurn(const QString& sessionId, qint64 generation, const QString& status);
@@ -254,6 +273,9 @@ class AgentBroker final : public QObject {
     void expireOverdue();
     // Keeps the oldest messages that fit one turn; one that never fits is marked failed.
     void keepOneTurn(QList<AgentMessageRecord>& messages);
+    // Counts the team turn `deliverable` starts (AgentHostPort::takeTeamTurn) and, when it may
+    // start, adds what the team wants read in the same turn (teamMessagesForTurn).
+    QString takeTeamTurn(const QString& sessionId, QList<AgentMessageRecord>& deliverable);
     void markState(AgentMessageRecord& message, const QString& state, const QString& reason = {});
     void notice(const AgentMessageRecord& message, const QString& state, const QString& reason);
     [[nodiscard]] static QJsonObject messageJson(const AgentMessageRecord& message);
@@ -291,6 +313,12 @@ class AgentBroker final : public QObject {
     QHash<QString, QString> tokenBySession_;
     QHash<QString, TurnOrigin> turns_;
     QSet<QString> pendingDeliveries_;
+    QHash<QString, QTimer*> checkoutRetries_;
+    // Receivers whose delivery the team coordinator holds while it posts a burst of messages,
+    // so that one turn serves them all (ADR 0114 §2).
+    // A hold that is never released (a team removed meanwhile) lapses after a few minutes.
+    QHash<QString, QDateTime> heldDeliveries_;
+    [[nodiscard]] bool deliveryHeld(const QString& sessionId) const;
     // T-39: receivers with an urgent message that could not steer yet; each of their events
     // tries again, so it steers at the first point the provider allows.
     QSet<QString> urgentWaiting_;

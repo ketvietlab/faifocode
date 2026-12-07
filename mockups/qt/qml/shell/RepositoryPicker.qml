@@ -2,12 +2,12 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 
 // Repository & worktree: choose where the conversation's next turn runs. The current turn
 // keeps its worktree; the choice applies from the next turn.
-KetDialog {
+FaifoDialog {
     id: picker
 
     required property var window
@@ -19,7 +19,7 @@ KetDialog {
     readonly property var current: repos[Math.min(repository, repos.length - 1)] || null
     readonly property var branches: current ? current.worktrees.filter(w => (w.branch + w.path).includes(branchQuery)) : []
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     title: "Repository & worktree"
     width: px(800)
@@ -34,10 +34,10 @@ KetDialog {
         Column {
             width: picker.px(222)
             spacing: picker.px(8)
-            KetTextField { width: parent.width; leadingIcon: "search"; placeholderText: "Search repositories…"; onTextChanged: picker.repoQuery = text }
+            FaifoTextField { width: parent.width; leadingIcon: "search"; placeholderText: "Search repositories…"; onTextChanged: picker.repoQuery = text }
             Repeater {
                 model: picker.repos
-                KetTreeItem {
+                FaifoTreeItem {
                     required property var modelData
                     required property int index
                     width: parent.width
@@ -52,15 +52,15 @@ KetDialog {
             }
         }
 
-        Rectangle { width: 1; height: parent.height; color: KetTheme.t.panelBorder }
+        Rectangle { width: 1; height: parent.height; color: FaifoTheme.t.panelBorder }
 
         Column {
             width: picker.availableWidth - picker.px(222) - 1 - 2 * picker.px(12)
             spacing: picker.px(8)
-            KetTextField { width: parent.width; leadingIcon: "search"; placeholderText: "Search branch or folder…"; onTextChanged: picker.branchQuery = text }
+            FaifoTextField { width: parent.width; leadingIcon: "search"; placeholderText: "Search branch or folder…"; onTextChanged: picker.branchQuery = text }
             Repeater {
                 model: picker.branches
-                KetTreeItem {
+                FaifoTreeItem {
                     required property var modelData
                     required property int index
                     width: parent.width
@@ -74,18 +74,18 @@ KetDialog {
             Text {
                 visible: picker.branches.length === 0
                 text: "No worktree matches."
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: picker.px(13)
             }
         }
     }
 
     actions: [
-        KetButton { text: "Create worktree…"; iconName: "plus"; variant: KetTheme.ButtonVariant.Ghost; onClicked: { picker.reject(); picker.window.createWorktreeDialog.open() } },
-        KetButton {
+        FaifoButton { text: "Create worktree…"; iconName: "plus"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: { picker.reject(); picker.window.createWorktreeDialog.open() } },
+        FaifoButton {
             text: "Use this repository"
-            variant: KetTheme.ButtonVariant.Primary
+            variant: FaifoTheme.ButtonVariant.Primary
             enabled: picker.branches.length > 0
             onClicked: {
                 const branch = picker.branches[Math.min(picker.worktree, picker.branches.length - 1)]

@@ -36,10 +36,8 @@ QJsonObject SessionHost::teamMembership(const QString& sessionId) const {
     QJsonObject json{{QStringLiteral("team_id"), QString::number(team->id)},
                      {QStringLiteral("name"), team->name},
                      {QStringLiteral("role"), member->role}};
-    if (member->role == teams::role::developer) {
+    if (member->role == teams::role::developer)
         json.insert(QStringLiteral("lane"), member->lane);
-        json.insert(QStringLiteral("paths"), QJsonArray::fromStringList(member->paths));
-    }
     for (const QString& role : {teams::role::leader, teams::role::reviewer})
         if (const QString number = teamRoleNumber(sessionId, role); !number.isEmpty())
             json.insert(role + QStringLiteral("_number"), number);
@@ -73,23 +71,20 @@ QString SessionHost::teamRoleNumber(const QString& sessionId, const QString& rol
     return member ? memberNumber(member->sessionId) : QString{};
 }
 
-QString SessionHost::teamInstructionsFor(const QString& sessionId) const {
+agent_messaging::TeamRoleContext SessionHost::teamContextFor(const QString& sessionId) const {
     const teams::Team* team = teams_ ? teams_->teamOf(sessionId) : nullptr;
     if (!team)
         return {};
     const teams::Member* member = team->member(sessionId);
-    return agent_messaging::teamInstructions(
-        {.team = team->name,
-         .goal = team->goal,
-         .role = member->role,
-         .lane = member->lane,
-         .paths = member->paths,
-         .sharedPaths = team->sharedPaths,
-         .mergePolicy = team->mergePolicy,
-         .integrationBranch =
-             team->integrationBranch.isEmpty() ? QStringLiteral("HEAD") : team->integrationBranch,
-         .leaderWritesRequirements = team->leaderWritesRequirements,
-         .language = team->language});
+    return {.team = team->name,
+            .goal = team->goal,
+            .role = member->role,
+            .lane = member->lane,
+            .mergePolicy = team->mergePolicy,
+            .integrationBranch = team->integrationBranch.isEmpty() ? QStringLiteral("HEAD")
+                                                                   : team->integrationBranch,
+            .leaderWritesRequirements = team->leaderWritesRequirements,
+            .language = team->language};
 }
 
 QString SessionHost::teamMemberByNumber(const teams::Team& team, const QString& number) const {
@@ -107,6 +102,10 @@ QString SessionHost::teamMemberByNumber(const teams::Team& team, const QString& 
 // review, the leader assigns a task or hands it over.
 void SessionHost::prepareTeamOperation(const QString& sessionId, const QString& operation,
                                        const QJsonObject& payload, std::function<void()> then) {
+    if (operation == QStringLiteral("team_task_route_verify")) {
+        prepareTeamRouting(sessionId, payload, std::move(then));
+        return;
+    }
     using Kind = teams::TeamCoordinator::TaskRequest::Kind;
     const teams::Team* team = teams_ ? teams_->teamOf(sessionId) : nullptr;
     const QString role = team ? team->member(sessionId)->role : QString{};
@@ -143,6 +142,9 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
     const qint64 teamId = team->id;
     const QString role = team->member(sessionId)->role;
     const QString taskId = payload.value(QStringLiteral("task_id")).toString();
+    if (operation == QStringLiteral("team_task_route_verify") ||
+        operation == QStringLiteral("team_task_route_decide"))
+        return teamRoutingOperation(sessionId, operation, payload);
     const auto answer = [&](const teams::TeamResult& result, const QString& id) {
         if (!result.ok())
             return refusal(result.error->code, result.error->message);
@@ -157,6 +159,7 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
         // Members read the team, not its bookkeeping.
         json.remove(QStringLiteral("tasks"));
         json.remove(QStringLiteral("decisions"));
+        json.remove(QStringLiteral("contexts"));
         return {{QStringLiteral("ok"), true},
                 {QStringLiteral("team"), json},
                 {QStringLiteral("you"), teamMembership(sessionId)}};
@@ -204,7 +207,10 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
             return onlyFor(QStringLiteral("the leader and developers"), operation);
         const int minutes = payload.value(QStringLiteral("minutes")).toInt();
         const auto result = teams_->wait(
-            teamId, sessionId, minutes, payload.value(QStringLiteral("reason")).toString(), taskId);
+            teamId, sessionId, minutes, payload.value(QStringLiteral("reason")).toString(), taskId,
+            payload.value(QStringLiteral("waiting_on")).isUndefined()
+                ? QStringLiteral("external")
+                : payload.value(QStringLiteral("waiting_on")).toString());
         if (!result.ok())
             return refusal(result.error->code, result.error->message);
         return {{QStringLiteral("ok"), true}, {QStringLiteral("wakes_in_minutes"), minutes}};
@@ -312,18 +318,8 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                            QStringLiteral("Give the reason for the lane change."));
         return answer(teams_->updateMember(
                           teamId, developer, payload.value(QStringLiteral("lane")).toString(),
-                          strings(payload.value(QStringLiteral("paths"))), sessionId,
-                          payload.value(QStringLiteral("reason")).toString()),
+                          sessionId, payload.value(QStringLiteral("reason")).toString()),
                       {});
-    }
-    if (operation == QStringLiteral("team_paths_allow")) {
-        if (payload.value(QStringLiteral("reason")).toString().trimmed().isEmpty())
-            return refusal(QStringLiteral("invalid_payload"),
-                           QStringLiteral("Give the reason the paths are allowed."));
-        return answer(
-            teams_->allowPaths(teamId, taskId, strings(payload.value(QStringLiteral("paths"))),
-                               payload.value(QStringLiteral("reason")).toString(), sessionId),
-            taskId);
     }
     if (operation == QStringLiteral("team_repository_set")) {
         // T-90 (ADR 0123): the leader names why, as for a lane change.
@@ -338,6 +334,8 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                            payload.value(QStringLiteral("integration_branch")).toString());
         return answer(teams_->update(teamId, changes, sessionId), {});
     }
+    if (operation == QStringLiteral("team_member_interrupt"))
+        return teamMemberInterrupt(sessionId, payload);
     return teamDecisionOperation(sessionId, operation, payload);
 }
 

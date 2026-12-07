@@ -1,6 +1,6 @@
 #include "workspace/QuickOpenPopup.h"
-#include "KetCommandPalette.h"
-#include "KetIcons.h"
+#include "FaifoCommandPalette.h"
+#include "FaifoIcons.h"
 #include "workspace/FuzzyMatcher.h"
 #include <QEvent>
 #include <QKeyEvent>
@@ -9,24 +9,25 @@
 
 namespace ketplus {
 QuickOpenPopup::QuickOpenPopup(QWidget* parent)
-    : QFrame(parent), palette_(new ket::CommandPalette(parent)) {
+    : QFrame(parent), palette_(new faifo::CommandPalette(parent)) {
     setAttribute(Qt::WA_NoSystemBackground);
     palette_->setParent(this);
     queryEdit_ = palette_->searchField();
     queryEdit_->setAccessibleName(tr("Quick open query"));
     queryEdit_->installEventFilter(this);
     parent->installEventFilter(this);
-    connect(palette_, &ket::CommandPalette::queryChanged, this, &QuickOpenPopup::refilter);
-    connect(palette_, &ket::CommandPalette::closed, this, [this] {
+    connect(palette_, &faifo::CommandPalette::queryChanged, this, &QuickOpenPopup::refilter);
+    connect(palette_, &faifo::CommandPalette::closed, this, [this] {
         hide();
         emit dismissed();
     });
-    connect(palette_, &ket::CommandPalette::activated, this, [this](const ket::CommandItem& item) {
-        bool valid = false;
-        const qsizetype index = item.id.toLongLong(&valid);
-        if (valid && index >= 0 && index < items_.size())
-            emit itemActivated(items_.at(index).data);
-    });
+    connect(palette_, &faifo::CommandPalette::activated, this,
+            [this](const faifo::CommandItem& item) {
+                bool valid = false;
+                const qsizetype index = item.id.toLongLong(&valid);
+                if (valid && index >= 0 && index < items_.size())
+                    emit itemActivated(items_.at(index).data);
+            });
     hide();
 }
 void QuickOpenPopup::open(const QString& placeholder, const QList<QuickOpenItem>& items) {
@@ -96,14 +97,14 @@ void QuickOpenPopup::refilter() {
     }
 
     visibleIndexes_.clear();
-    ket::CommandGroup group;
+    faifo::CommandGroup group;
     group.title = statusText_;
     const qsizetype count = qMin<qsizetype>(ranked.size(), maximumVisibleItems);
     for (qsizetype row = 0; row < count; ++row) {
         const auto index = ranked.at(row).index;
         const auto& item = items_.at(index);
-        group.items.append(
-            {QString::number(index), item.label, item.detail, ket::Icons::codeForLucide(u"file")});
+        group.items.append({QString::number(index), item.label, item.detail,
+                            faifo::Icons::codeForLucide(u"file")});
         visibleIndexes_.append(index);
     }
     palette_->setEmptyText(statusText_.isEmpty() ? tr("No results") : statusText_,
