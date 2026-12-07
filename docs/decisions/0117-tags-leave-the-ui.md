@@ -30,6 +30,9 @@ group the work. Jay decided that tags leave the UI and that the daemon stays as 
   conversation header (with its accessible description, opening the team, never
   editable) and the locked role tag of its row in the team's sidebar folder
   (ADR 0114). The sidebar draws only locked tags.
+  Update (2026-12-04): neither draws the role now. The header lost its role label
+  with the mock's per-conversation views, and the sidebar row carries the role only
+  in its hint and accessible description.
 - The daemon is unchanged. `session.tags/1`, `session.tags.set`, `tags.catalog/1`,
   `tags.catalog`, `tags.catalog.set`, the `tags.changed` push and the sealed `tags`
   in the phone metadata keep working and keep their tests. `DaemonClient` still

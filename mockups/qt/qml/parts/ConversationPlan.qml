@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
@@ -10,19 +10,19 @@ import KetPlusMock.Native
 Item {
     id: screen
     required property var window
-    function px(n) { return KetTheme.px(n, KetTheme.zoom) }
+    function px(n) { return FaifoTheme.px(n, FaifoTheme.zoom) }
     required property var run
     readonly property string stateLabel: ({ ready: "Ready", planning: "Planning", running: "Working", continuing: "Continuing",
         blocked: "Blocked", paused: "Stopped by you", limit: "Limit reached", complete: "Complete" })[run.status]
     component Label: Text {
-        color: KetTheme.t.textMain
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textMain
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: screen.px(13)
         wrapMode: Text.Wrap
     }
     component Surface: Rectangle {
-        color: KetTheme.t.panelBg
-        border.color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBg
+        border.color: FaifoTheme.t.panelBorder
         radius: screen.px(8)
     }
 
@@ -33,16 +33,16 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Label { text: run.planCreated ? "Plan v1" : "Automatic planning"; font.weight: Font.DemiBold }
-            KetBadge { visible: run.planCreated; text: run.completed + "/4 verified"; tone: run.completed === 4 ? KetTheme.BadgeTone.Success : KetTheme.BadgeTone.Neutral }
-            Label { visible: run.planCreated; text: "Follow-ups " + run.followUps + "/" + run.followUpLimit; color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
+            FaifoBadge { visible: run.planCreated; text: run.completed + "/4 verified"; tone: run.completed === 4 ? FaifoTheme.BadgeTone.Success : FaifoTheme.BadgeTone.Neutral }
+            Label { visible: run.planCreated; text: "Follow-ups " + run.followUps + "/" + run.followUpLimit; color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
             Item { Layout.fillWidth: true }
-            KetButton { visible: run.status === "ready"; text: "Send sample prompt"; iconName: "arrow-right"; onClicked: { run.presented = true; run.submitPrompt() } }
-            KetButton { visible: run.active; text: "Stop run"; iconName: "stop-circle"; variant: KetTheme.ButtonVariant.Ghost; onClicked: run.stop() }
-            KetButton { visible: run.status === "paused"; text: "Resume plan"; onClicked: run.resume() }
-            KetButton { visible: run.status === "blocked"; text: "Retry check"; onClicked: run.retryBlocker() }
-            KetButton { visible: run.status === "limit"; text: "Allow +1 follow-up"; onClicked: run.extendLimit() }
+            FaifoButton { visible: run.status === "ready"; text: "Send sample prompt"; iconName: "arrow-right"; onClicked: { run.presented = true; run.submitPrompt() } }
+            FaifoButton { visible: run.active; text: "Stop run"; iconName: "stop-circle"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: run.stop() }
+            FaifoButton { visible: run.status === "paused"; text: "Resume plan"; onClicked: run.resume() }
+            FaifoButton { visible: run.status === "blocked"; text: "Retry check"; onClicked: run.retryBlocker() }
+            FaifoButton { visible: run.status === "limit"; text: "Allow +1 follow-up"; onClicked: run.extendLimit() }
         }
-        KetBanner {
+        FaifoBanner {
             Layout.fillWidth: true
             title: run.status === "continuing" ? "Turn ended early. Continuing task " + (run.completed + 1) + " in this conversation."
                 : run.status === "blocked" ? "Tests blocked · repository owner must restore the fixture."
@@ -52,7 +52,7 @@ Item {
                 : run.status === "running" ? "Working on task " + (run.completed + 1) + ". Progress stays with this conversation."
                 : run.status === "planning" ? (run.contextRead ? "Repo context read. Creating a plan for this request." : "Multi-step work detected. Reading repo memory and relevant open issues.")
                 : "Send a request. The agent creates a plan when the work needs one."
-            tone: ["blocked", "limit"].includes(run.status) ? KetTheme.BannerTone.Warning : KetTheme.BannerTone.Info
+            tone: ["blocked", "limit"].includes(run.status) ? FaifoTheme.BannerTone.Warning : FaifoTheme.BannerTone.Info
         }
         Basic.ScrollView {
             id: scroll
@@ -65,7 +65,7 @@ Item {
                 spacing: screen.px(16)
                 Column {
                     width: parent.width
-                    KetActivityRow {
+                    FaifoActivityRow {
                         id: contextToggle
                         width: parent.width
                         text: run.contextRead ? "Repo context · AGENTS.md · docs/release.md · GitHub #241" : "Repo context · memory and open issues · " + (run.status === "ready" ? "not read yet" : "reading")
@@ -80,7 +80,7 @@ Item {
                             width: parent.width - x
                             text: modelData.title + " — " + (run.contextRead ? modelData.detail : "Pending read")
                             font.pixelSize: screen.px(12)
-                            color: KetTheme.t.textSecondary
+                            color: FaifoTheme.t.textSecondary
                             bottomPadding: screen.px(6)
                         }
                     }
@@ -108,7 +108,7 @@ Item {
                                 RowLayout {
                                     width: parent.width
                                     spacing: screen.px(12)
-                                    KetActivityRow {
+                                    FaifoActivityRow {
                                         id: taskToggle
                                         checked: task.index === 0 && Mock.initialPanel === "plan-evidence"
                                         Layout.fillWidth: true
@@ -119,13 +119,13 @@ Item {
                                     Label {
                                         Layout.preferredWidth: screen.px(100)
                                         text: task.modelData.owner
-                                        color: KetTheme.t.textMuted
+                                        color: FaifoTheme.t.textMuted
                                         font.pixelSize: screen.px(12)
                                     }
                                     Label {
                                         Layout.preferredWidth: screen.px(64)
                                         text: task.statusText
-                                        color: task.done ? KetTheme.t.success : KetTheme.t.textSecondary
+                                        color: task.done ? FaifoTheme.t.success : FaifoTheme.t.textSecondary
                                         font.pixelSize: screen.px(12)
                                     }
                                 }
@@ -136,11 +136,11 @@ Item {
                                     topPadding: screen.px(4)
                                     bottomPadding: screen.px(12)
                                     spacing: screen.px(4)
-                                    Label { width: parent.width; text: "Accept: " + task.modelData.criterion; color: KetTheme.t.textSecondary }
-                                    Label { width: parent.width; text: "Source: " + task.modelData.source; color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
-                                    Label { width: parent.width; text: task.done ? "Evidence: " + task.modelData.evidence : "Evidence pending"; color: task.done ? KetTheme.t.success : KetTheme.t.textMuted }
+                                    Label { width: parent.width; text: "Accept: " + task.modelData.criterion; color: FaifoTheme.t.textSecondary }
+                                    Label { width: parent.width; text: "Source: " + task.modelData.source; color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                                    Label { width: parent.width; text: task.done ? "Evidence: " + task.modelData.evidence : "Evidence pending"; color: task.done ? FaifoTheme.t.success : FaifoTheme.t.textMuted }
                                 }
-                                Rectangle { visible: task.index < 3; width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+                                Rectangle { visible: task.index < 3; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                             }
                         }
                     }
@@ -154,7 +154,7 @@ Item {
                         Column {
                             required property var modelData
                             width: parent.width
-                            KetActivityRow {
+                            FaifoActivityRow {
                                 id: eventToggle
                                 width: parent.width
                                 text: modelData.actor + " · " + modelData.title
@@ -168,7 +168,7 @@ Item {
                                 topPadding: screen.px(4)
                                 bottomPadding: screen.px(8)
                                 text: modelData.detail
-                                color: KetTheme.t.textSecondary
+                                color: FaifoTheme.t.textSecondary
                             }
                         }
                     }
@@ -177,8 +177,8 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
-            Label { text: "Preview"; color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
-            KetSelect {
+            Label { text: "Preview"; color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+            FaifoSelect {
                 Layout.preferredWidth: screen.px(145)
                 model: ["Before prompt", "Planning", "Working", "Early finish", "Blocked", "Stopped", "Limit reached", "Complete"]
                 currentIndex: ["ready", "planning", "running", "continuing", "blocked", "paused", "limit", "complete"].indexOf(run.status)
@@ -188,13 +188,13 @@ Item {
                     run.presented = true
                 }
             }
-            KetButton {
+            FaifoButton {
                 visible: (run.status === "continuing" || run.status === "planning") && !run.autoplay
-                text: "Play"; variant: KetTheme.ButtonVariant.Ghost
+                text: "Play"; variant: FaifoTheme.ButtonVariant.Ghost
                 onClicked: { run.presented = true; run.autoplay = true }
             }
             Item { Layout.fillWidth: true }
-            Label { text: "Concept · sample data"; color: KetTheme.t.textMuted; font.pixelSize: screen.px(12) }
+            Label { text: "Concept · sample data"; color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
         }
     }
 }

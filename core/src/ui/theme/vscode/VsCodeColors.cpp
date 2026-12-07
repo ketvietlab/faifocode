@@ -51,21 +51,22 @@ void mapWorkbench(const AuthoredColors& colors, ColorScheme& scheme, ImportRepor
                 continue;
             (scheme.*mapping.group).insert(QLatin1String(mapping.key), found->value);
             used.insert(QLatin1String(id));
-            report(out, i == 0 ? ImportDisposition::Mapped : ImportDisposition::Approximated,
-                   found->source, QLatin1String(mapping.target),
-                   i == 0
-                       ? QStringLiteral("Explicit workbench token mapping")
-                       : QStringLiteral(
-                             "First available fallback color used for nearest KetPlus component"));
+            report(
+                out, i == 0 ? ImportDisposition::Mapped : ImportDisposition::Approximated,
+                found->source, QLatin1String(mapping.target),
+                i == 0
+                    ? QStringLiteral("Explicit workbench token mapping")
+                    : QStringLiteral(
+                          "First available fallback color used for nearest FaifoCode component"));
             break;
         }
     }
     for (auto it = colors.cbegin(); it != colors.cend(); ++it)
         if (!used.contains(it.key()))
-            report(
-                out, ImportDisposition::Skipped, it->source, {},
-                known.contains(it.key())
-                    ? QStringLiteral("Higher-priority fallback supplied the target")
-                    : QStringLiteral("Workbench color ID has no corresponding KetPlus component"));
+            report(out, ImportDisposition::Skipped, it->source, {},
+                   known.contains(it.key())
+                       ? QStringLiteral("Higher-priority fallback supplied the target")
+                       : QStringLiteral(
+                             "Workbench color ID has no corresponding FaifoCode component"));
 }
 } // namespace ketplus::vscode_detail

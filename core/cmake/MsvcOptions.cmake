@@ -1,4 +1,4 @@
-# Compiler options every KetPlus target needs under MSVC. Included by core/CMakeLists.txt and, for
+# Compiler options every FaifoCode target needs under MSVC. Included by core/CMakeLists.txt and, for
 # Pro, by the top-level CMakeLists.txt before its subdirectories, so modules/ and apps/ get them
 # too. include_guard(DIRECTORY) makes the second include a no-op inside the same tree.
 include_guard(DIRECTORY)

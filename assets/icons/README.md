@@ -1,10 +1,11 @@
 # Application icon and brand sources
 
-The ketPlus mark (`assets/brand/ketplus-mark.png`, 1024 px) is the approved artwork
+The mark (`assets/brand/ketplus-mark.png`, 1024 px) is the approved artwork
 from `mockups/qt/assets/ketplus-mark-v2.png`, in the interface's accent blue. It is
-not licensed under MPL 2.0; all rights reserved. The wordmark is `ketPlus` in
-KÉT Sans Bold 700 (SIL OFL 1.1), with "Plus" and the framed Pro badge in the
-accent-text blue (`#1238DB` light, `#9EB5FF` dark).
+not licensed under MPL 2.0; all rights reserved. The wordmark is `FaifoCode` in
+Porto Faifo Sans Bold 700 (SIL OFL 1.1), with "Code" and the framed Pro badge in the
+accent-text blue (`#1238DB` light, `#9EB5FF` dark). The product was named FaifoCode until
+the display rename; the mark did not change.
 
 Lockup geometry, shared by `mockups/qt/qml/parts/BrandLockup.qml`,
 `modules/ai/src/agent/qml/BrandLockup.qml`, the widget `core/src/ui/BrandLockup.*`
@@ -17,8 +18,8 @@ Brand screen, inside the macOS icon grid (824 px tile on 1024 px). The icon has 
 "Pro"; the edition shows in the lockup only.
 
 Run `assets/icons/generate-app-icons.sh` on macOS (swiftc with AppKit/CoreText,
-`sips`, `iconutil`, Python 3). It downloads the pinned KÉT Sans release (or uses
-`KET_SANS_BOLD=/path/KETSans-Bold.ttf`) and writes:
+`sips`, `iconutil`, Python 3). It downloads the pinned Porto Faifo Sans release (or uses
+`WORDMARK_FONT=/path/PortoFaifoSans-Bold.ttf`) and writes:
 
 | Output | Lite (`core/`) | Pro |
 | --- | --- | --- |
@@ -35,9 +36,9 @@ The Linux desktop entries are `core/assets/linux/ketplus.desktop` and
 into `share/applications` and `share/icons/hicolor`. `core/` keeps its own copies
 because it builds without the Pro directories.
 
-KetPlus Terminal keeps its Két Symbol icon (`core/assets/brand/ketplus-terminal.svg`,
-CC BY 4.0, see `third_party/licenses/Ket-Symbol-CC-BY-4.0.txt`), exported by
+FaifoTerm keeps its own icon (`core/assets/brand/ketplus-terminal.svg`,
+SIL OFL 1.1, see `third_party/licenses/Porto-Faifo-OFL-1.1.txt`), exported by
 `core/assets/icons/generate-terminal-icon.sh`.
 
-Bundle identifiers, executable names and settings locations are unchanged; renaming
-them needs a migration.
+Bundle identifiers, executable names, file names and settings locations keep the
+ketplus names; renaming them needs a migration.

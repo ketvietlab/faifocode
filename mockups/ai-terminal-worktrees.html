@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KetPlus — Agent Workspaces</title>
+  <title>FaifoCode — Agent Workspaces</title>
   <style>
     :root {
       --app: #15181d;
@@ -307,7 +307,7 @@
 <body>
   <main class="app">
     <header class="titlebar">
-      <div class="traffic"><i></i><i></i><i></i><span class="brand"><img src="../assets/brand/ketplus-mark-light.svg" alt=""><span>KetPlus</span></span></div>
+      <div class="traffic"><i></i><i></i><i></i><span class="brand"><img src="../assets/brand/ketplus-mark-light.svg" alt=""><span>FaifoCode</span></span></div>
       <button class="workspace-switch" id="workspaceSwitch"><span class="branch-glyph">⑂</span><strong id="topWorkspace">feature/agent-sessions</strong><span class="keycap">⌘ K</span></button>
       <div class="window-actions"><button class="quiet-button">Layout</button><button class="quiet-button">•••</button></div>
     </header>
@@ -459,7 +459,7 @@
     };
 
     const shellSamples = {
-      feature: '<span class="muted">~/dev/ketplus-agent-sessions</span> <span class="prompt">feature/agent-sessions</span>\n$ cmake --build --preset dev\n[12/18] Building CXX object SessionRegistry.cpp.o\n[18/18] Linking CXX executable KetPlus\n<span class="ok">Build completed</span>\n$ ctest --preset dev\nTest #4: ketplus_terminal_tests ........ <span class="ok">Passed</span>\n$ <span class="cursor"></span>',
+      feature: '<span class="muted">~/dev/ketplus-agent-sessions</span> <span class="prompt">feature/agent-sessions</span>\n$ cmake --build --preset dev\n[12/18] Building CXX object SessionRegistry.cpp.o\n[18/18] Linking CXX executable FaifoCode\n<span class="ok">Build completed</span>\n$ ctest --preset dev\nTest #4: ketplus_terminal_tests ........ <span class="ok">Passed</span>\n$ <span class="cursor"></span>',
       main: '<span class="muted">~/dev/ketplus</span> <span class="prompt">main</span>\n$ ./tools/dev-server\nKetPlus preview bridge listening on <span class="ok">http://localhost:4173</span>\nWatching 46 source files…\n<span class="muted">This process stayed alive while you visited another worktree.</span>\n<span class="cursor"></span>',
       preview: '<span class="muted">~/dev/ketplus-preview</span> <span class="prompt">feature/preview</span>\n$ ctest --preset dev --repeat until-fail:10\n[==========] 42 of 58 checks passed\n[ RUN      ] MarkdownPreviewPaneTest.mermaidFallback\n<span class="cursor"></span>'
       ,agentLinks: '<span class="muted">~/dev/.codex/worktrees/ketplus/file-links</span> <span class="prompt">codex/file-links</span>\n$ git status --short\n M src/terminal/FileReferenceDetector.cpp\n$ <span class="cursor"></span>'
@@ -469,7 +469,7 @@
       feature: '<span class="muted">Ket Agent · feature/agent-sessions</span>\n\n<span class="prompt">›</span> Thiết kế session manager để đổi worktree mà terminal đang chạy không bị tắt.\n\nTôi sẽ tách vòng đời terminal khỏi sidebar. Mỗi terminal được pin vào một worktree và chỉ attach lại khi workspace đó active.\n\n<span class="ok">✓</span> Inspected  workspace switching\n<span class="ok">✓</span> Created    <button class="terminal-file-link" data-file="src/terminal/SessionRegistry.cpp" data-line="42">src/terminal/SessionRegistry.cpp:42</button>\n<span class="worktree-event"><span class="ok">✓</span> Worktree created · <button class="terminal-worktree-link" data-open-detected>codex/file-links</button><small>~/dev/.codex/worktrees/ketplus/file-links</small></span><span style="color:var(--yellow)">●</span> Running    terminal lifecycle tests\n\n<span class="prompt">›</span> <span class="cursor"></span>',
       main: '<span class="muted">Ket Agent · main</span>\n\n<span class="prompt">›</span> Kiểm tra benchmark sau khi merge preview.\n\n<span class="ok">✓</span> 5/5 test suites pass.\n<span class="ok">✓</span> Saved benchmark checkpoint.\n\n<span class="prompt">›</span> <span class="cursor"></span>',
       preview: '<span class="muted">Ket Agent · feature/preview</span>\n\nMarkdown preview tests vẫn đang chạy trong session này. Bạn có thể chuyển worktree mà không dừng tiến trình.\n\n<span style="color:var(--yellow)">●</span> Running  MarkdownPreviewPaneTest\n\n<span class="prompt">›</span> <span class="cursor"></span>',
-      agentLinks: '<span class="muted">Ket Agent · codex/file-links</span>\n\nWorktree này được KetPlus phát hiện từ Git metadata và gắn với agent session đã tạo ra nó.\n\n<span style="color:var(--yellow)">●</span> Implementing  path reference detection\n\n<span class="prompt">›</span> <span class="cursor"></span>'
+      agentLinks: '<span class="muted">Ket Agent · codex/file-links</span>\n\nWorktree này được FaifoCode phát hiện từ Git metadata và gắn với agent session đã tạo ra nó.\n\n<span style="color:var(--yellow)">●</span> Implementing  path reference detection\n\n<span class="prompt">›</span> <span class="cursor"></span>'
     };
 
     function renderCode(lines = codeSamples[state.active]) {

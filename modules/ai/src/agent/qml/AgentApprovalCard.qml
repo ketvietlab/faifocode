@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 // An approval as the mock draws it: while the agent waits, the kit question card with what it
 // asks to run in full; once decided or expired, one quiet note of how it ended.
@@ -50,10 +50,10 @@ Item {
     }
 
     // The settled note keeps the mock's block spacing from the activity around it.
-    readonly property real noteLead: KetTheme.px(12, KetTheme.zoom)
-    implicitHeight: open ? card.implicitHeight : note.implicitHeight + noteLead + KetTheme.px(8, KetTheme.zoom)
+    readonly property real noteLead: FaifoTheme.px(12, FaifoTheme.zoom)
+    implicitHeight: open ? card.implicitHeight : note.implicitHeight + noteLead + FaifoTheme.px(8, FaifoTheme.zoom)
 
-    Kit.KetQuestionCard {
+    Kit.FaifoQuestionCard {
         id: card
         objectName: "approvalPendingCard"
         width: parent.width
@@ -61,7 +61,7 @@ Item {
         label: "Approval needed · " + root.toolLabel
         // Without a reason, the command is the question; the code block below shows it.
         question: root.prompt.length > 0 ? root.prompt : "Allow the agent to continue?"
-        Kit.KetCodeBlock {
+        Kit.FaifoCodeBlock {
             objectName: "approvalCommand"
             visible: root.command.length > 0
             width: parent.width
@@ -69,18 +69,18 @@ Item {
             language: "sh"
         }
         footer: [
-            Kit.KetButton {
+            Kit.FaifoButton {
                 objectName: "approvalAcceptButton"
                 text: "Allow once"
-                variant: Kit.KetTheme.ButtonVariant.Primary
-                controlSize: Kit.KetTheme.ControlSize.Small
+                variant: Kit.FaifoTheme.ButtonVariant.Primary
+                controlSize: Kit.FaifoTheme.ControlSize.Small
                 onClicked: root.submit("Accept")
             },
-            Kit.KetButton {
+            Kit.FaifoButton {
                 objectName: "approvalDeclineButton"
                 text: "Deny"
-                variant: Kit.KetTheme.ButtonVariant.GhostDanger
-                controlSize: Kit.KetTheme.ControlSize.Small
+                variant: Kit.FaifoTheme.ButtonVariant.GhostDanger
+                controlSize: Kit.FaifoTheme.ControlSize.Small
                 onClicked: root.submit("Decline")
             }
         ]
@@ -94,37 +94,37 @@ Item {
         readonly property string label: root.outcome === "denied" ? "Denied" : root.outcome === "expired" ? "Approval expired" : root.outcome === "approved" ? "Approved" : "Approval closed"
         width: parent.width
         visible: !root.open
-        implicitHeight: noteRow.implicitHeight + KetTheme.px(20, KetTheme.zoom)
-        radius: KetTheme.px(6, KetTheme.zoom)
-        color: KetTheme.t.panelBgSubtle
-        border.color: KetTheme.t.panelBorder
+        implicitHeight: noteRow.implicitHeight + FaifoTheme.px(20, FaifoTheme.zoom)
+        radius: FaifoTheme.px(6, FaifoTheme.zoom)
+        color: FaifoTheme.t.panelBgSubtle
+        border.color: FaifoTheme.t.panelBorder
         Accessible.role: Accessible.StaticText
         Accessible.name: label + ". " + noteText.message
 
         Row {
             id: noteRow
-            x: KetTheme.px(14, KetTheme.zoom)
-            y: KetTheme.px(10, KetTheme.zoom)
+            x: FaifoTheme.px(14, FaifoTheme.zoom)
+            y: FaifoTheme.px(10, FaifoTheme.zoom)
             width: parent.width - 2 * x
-            spacing: KetTheme.px(8, KetTheme.zoom)
-            Kit.KetIcon {
+            spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+            Kit.FaifoIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: root.outcome === "denied" ? "close" : root.outcome === "expired" ? "clock" : "shield"
-                box: KetTheme.px(14, KetTheme.zoom)
-                color: root.outcome === "denied" ? KetTheme.t.danger : root.outcome === "approved" ? KetTheme.t.success : KetTheme.t.textMuted
+                box: FaifoTheme.px(14, FaifoTheme.zoom)
+                color: root.outcome === "denied" ? FaifoTheme.t.danger : root.outcome === "approved" ? FaifoTheme.t.success : FaifoTheme.t.textMuted
             }
             Text {
                 id: noteText
                 objectName: "approvalOutcomeText"
                 readonly property string message: root.toolLabel + (root.command.length > 0 ? " · " + root.command : "")
-                width: parent.width - KetTheme.px(22, KetTheme.zoom)
+                width: parent.width - FaifoTheme.px(22, FaifoTheme.zoom)
                 wrapMode: Text.Wrap
                 // The command is the agent's text, so it is escaped for StyledText.
                 text: "<b>" + note.label + "</b>&nbsp;&nbsp;" + message.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
                 textFormat: Text.StyledText
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
-                font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
             }
         }
     }

@@ -12,7 +12,7 @@ class QLineEdit;
 
 namespace ketplus {
 
-// Settings → Browser: KetPlus browser tools for agents (ADR 0008), on by default with all
+// Settings → Browser: FaifoCode browser tools for agents (ADR 0008), on by default with all
 // origins allowed. Values are written straight to the shared browser-tools.json; after each save
 // running Codex processes are told to reload (they restart when idle), so no app restart is needed.
 class SettingsBrowserPage final : public QWidget {

@@ -8,6 +8,7 @@
 
 #include "KetPlusBuildIdentity.h"
 #include "KetPlusProductVersion.h"
+#include "ToolLocations.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -25,36 +26,24 @@
 
 using namespace ketplus::daemon;
 
-namespace {
-
-void addBundledPluginPath() {
-#if defined(Q_OS_MACOS)
-    const QDir executableDirectory(QCoreApplication::applicationDirPath());
-    const QString pluginPath =
-        QDir(executableDirectory.filePath(QStringLiteral("../PlugIns"))).canonicalPath();
-    if (!pluginPath.isEmpty()) {
-        QCoreApplication::addLibraryPath(pluginPath);
-    }
-#endif
-}
-
-} // namespace
-
 int main(int argc, char* argv[]) {
 #if defined(Q_OS_UNIX)
     // Everything the daemon creates (journal, SQLite WAL/SHM, token, credentials, attachment
     // staging) holds transcripts or secrets. Owner-only from creation, not chmod afterwards.
     ::umask(077);
 #endif
+    // Started from the Finder or a desktop launcher, PATH lacks where a terminal finds the
+    // provider CLIs (Homebrew, nvm and other Node version managers).
+    ketplus::tool_locations::addToolDirectoriesToPath();
     DaemonApplication application(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("ketplus-daemon"));
     QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_PRODUCT_VERSION));
     QCoreApplication::setOrganizationDomain(QStringLiteral("ketsuite.com"));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
-    addBundledPluginPath();
+    DaemonApplication::addBundledPluginPath();
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("KetPlus local session daemon"));
+    parser.setApplicationDescription(QStringLiteral("FaifoCode local session daemon"));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOptions(
@@ -101,7 +90,8 @@ int main(int argc, char* argv[]) {
 
     if (parser.isSet(QStringLiteral("check-runtime"))) {
         if (!QSqlDatabase::isDriverAvailable(QStringLiteral("QSQLITE"))) {
-            QTextStream(stderr) << "KetPlus Daemon runtime check failed: QSQLITE is unavailable.\n";
+            QTextStream(stderr)
+                << "FaifoCode Daemon runtime check failed: QSQLITE is unavailable.\n";
             return 1;
         }
         QTextStream(stdout) << "ketplus-daemon runtime ok\n";
@@ -154,7 +144,8 @@ int main(int argc, char* argv[]) {
 #endif
     DaemonService service(std::move(configuration));
     if (!service.start()) {
-        QTextStream(stderr) << "KetPlus Daemon failed to start: " << service.errorString() << '\n';
+        QTextStream(stderr) << "FaifoCode Daemon failed to start: " << service.errorString()
+                            << '\n';
         return 1;
     }
     return application.exec();

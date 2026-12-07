@@ -39,7 +39,7 @@ class LinuxRelayLink : public QObject {
 // The Relay half of Connections (ADR 0119, docs/ssh-transport.md "Connections"). Every host the
 // Relay's worktree index lists has one LinuxRelayLink, and its live state, pending commands and
 // errors are written into the LinuxMachineModel's Relay row for that host. The links run only
-// while the signed-in account is entitled to the Relay (ketPlus Pro); otherwise every Relay row
+// while the signed-in account is entitled to the Relay (FaifoCode Pro); otherwise every Relay row
 // is Offline and offers no Connect. A host that is also reached over SSH is one machine with SSH
 // preferred: its Connect and Disconnect are the SSH backend's.
 class LinuxRelayMachines final : public QObject {

@@ -35,7 +35,8 @@ RepositoryLocation locateRepository(const QString& path) {
     environment.remove("GIT_WORK_TREE");
     environment.remove("GIT_COMMON_DIR");
     git.setProcessEnvironment(environment);
-    git.start("git", {"-C", canonical, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"});
+    git.start("git", {"-C", canonical, "rev-parse", "--path-format=absolute", "--git-common-dir",
+                      "--show-toplevel"});
     if (!git.waitForFinished(1500)) {
         git.kill();
         git.waitForFinished();
@@ -57,23 +58,26 @@ RepositoryLocation locateRepository(const QString& path) {
 }
 
 QString endpointForIdentity(const QString& identity) {
-    const auto key = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + ":" + identity;
-    return "ketplus-repo-v2-" + QString::fromLatin1(
-        QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex().left(32));
+    const auto key =
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + ":" + identity;
+    return "ketplus-repo-v2-" +
+           QString::fromLatin1(
+               QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex().left(32));
 }
 
-// A routing request is one short JSON line; anything longer is not a KetPlus client.
+// A routing request is one short JSON line; anything longer is not a FaifoCode client.
 constexpr qint64 maximumRequestBytes = 16 * 1024;
 // Longer than two Git lookups, shorter than the client's 5 s wait.
 constexpr int requestLifetimeMs = 4500;
 
 void raiseWindow(QWidget* window) {
-    if (window->isMinimized()) window->showNormal();
+    if (window->isMinimized())
+        window->showNormal();
     window->show();
     window->raise();
     window->activateWindow();
 }
-}
+} // namespace
 
 RepositoryRouter::RepositoryRouter(QObject* parent) : QObject(parent) {
     lookupPool_.setMaxThreadCount(2);
@@ -81,7 +85,8 @@ RepositoryRouter::RepositoryRouter(QObject* parent) : QObject(parent) {
 
 QString RepositoryRouter::canonicalPath(const QString& path) {
     const QFileInfo info(path);
-    return QDir::cleanPath(info.canonicalFilePath().isEmpty() ? info.absoluteFilePath() : info.canonicalFilePath());
+    return QDir::cleanPath(info.canonicalFilePath().isEmpty() ? info.absoluteFilePath()
+                                                              : info.canonicalFilePath());
 }
 
 QString RepositoryRouter::endpointName(const QString& path) {
@@ -92,12 +97,14 @@ QStringList RepositoryRouter::recentRepositories() {
     QSettings settings;
     settings.sync();
     QStringList result;
-    const auto paths = settings.value("spotlight/repositories").toStringList()
-                       + settings.value("workspace/recentFolders").toStringList();
+    const auto paths = settings.value("spotlight/repositories").toStringList() +
+                       settings.value("workspace/recentFolders").toStringList();
     for (const auto& path : paths) {
-        if (path.isEmpty()) continue;
+        if (path.isEmpty())
+            continue;
         const auto normalized = repositoryRoot(path);
-        if (!result.contains(normalized)) result.append(normalized);
+        if (!result.contains(normalized))
+            result.append(normalized);
     }
     return result;
 }
@@ -194,13 +201,16 @@ void RepositoryRouter::registerLocation(const QString& normalized, const QString
             delete servers_.take(it.key());
             windowPaths_.remove(it.key());
             it = windows_.erase(it);
-        } else ++it;
+        } else
+            ++it;
     }
     remember(worktree);
-    if (windows_.value(normalized) && windows_.value(normalized) != window) return;
+    if (windows_.value(normalized) && windows_.value(normalized) != window)
+        return;
     windows_.insert(normalized, window);
     windowPaths_.insert(normalized, worktree);
-    if (servers_.contains(normalized)) return;
+    if (servers_.contains(normalized))
+        return;
     auto* server = new QLocalServer(this);
     server->setSocketOptions(QLocalServer::UserAccessOption);
     const auto name = endpointForIdentity(normalized);
@@ -212,7 +222,10 @@ void RepositoryRouter::registerLocation(const QString& normalized, const QString
             return;
         }
         QLocalServer::removeServer(name);
-        if (!server->listen(name)) { delete server; return; }
+        if (!server->listen(name)) {
+            delete server;
+            return;
+        }
     }
     servers_.insert(normalized, server);
     connect(window, &QObject::destroyed, server, [this, normalized, server] {

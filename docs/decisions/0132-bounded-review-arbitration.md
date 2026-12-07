@@ -3,6 +3,12 @@
 Status: proposed; implemented and locally validated, awaiting independent review.
 Date: 2026-11-17
 
+Amended by [the 2026-11-30 decision](2026-11-30-owner-review-pass-limit.md): the leader's
+`request_review` grants a pass only below the team's Max review passes, a pass beyond it
+is the user's to allow, and at the last allowed pass a minor finding (`p2` or `nit`,
+behavior or preference impact, no mandatory rule) is stored as `accepted_at_limit` and
+does not block.
+
 ## Context
 
 A lost checkout is not evidence of a reviewer changing it. Counting infrastructure

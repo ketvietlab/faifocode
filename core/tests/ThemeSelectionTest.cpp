@@ -192,6 +192,22 @@ class ThemeSelectionTest : public QObject {
         QVERIFY(reopened.selection() == wanted);
         QCOMPARE(reopened.revision(), quint64(1));
     }
+    void replacedBuiltinsMoveToTheirSuccessor() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile file(dir.filePath("selection.json"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"schemaVersion":1,"revision":"3","followSystem":true,)"
+                   R"("schemeId":"builtin.vscode-dark-plus",)"
+                   R"("lightSchemeId":"builtin.vscode-light-plus",)"
+                   R"("darkSchemeId":"builtin.nord"})");
+        file.close();
+        ThemeSelectionStore store(dir.path());
+        QVERIFY(store.lastError().isEmpty());
+        QCOMPARE(store.selection().schemeId, QStringLiteral("builtin.vscode-dark-2026"));
+        QCOMPARE(store.selection().lightSchemeId, QStringLiteral("builtin.vscode-light-2026"));
+        QCOMPARE(store.selection().darkSchemeId, QStringLiteral("builtin.nord"));
+    }
     void newerAndOversizedConfigRemainProtected_data() {
         QTest::addColumn<QByteArray>("bytes");
         QTest::newRow("future-schema-invalid-fields") << QByteArray("{\"schemaVersion\":2}");

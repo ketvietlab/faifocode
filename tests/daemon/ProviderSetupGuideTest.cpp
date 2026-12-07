@@ -81,7 +81,7 @@ class ProviderSetupGuideTest final : public QObject {
         QVERIFY(!guide.value("steps").toList().isEmpty());
     }
 
-    // Only Claude's key lives in KetPlus; another provider's rejected key names that provider.
+    // Only Claude's key lives in FaifoCode; another provider's rejected key names that provider.
     void aRejectedKeyNamesItsProvider() {
         const QVariantMap claude =
             provider_setup::guide(provider("claude", {{"state", "key_rejected"}}, "bundled"));
@@ -100,7 +100,7 @@ class ProviderSetupGuideTest final : public QObject {
         }
     }
 
-    // `since` is when KetPlus first saw the failure, so the row says so, with the date.
+    // `since` is when FaifoCode first saw the failure, so the row says so, with the date.
     void anExpiredSignInSaysWhenItWasReported() {
         const qint64 since = QDateTime(QDate(2026, 11, 7), QTime(9, 12)).toSecsSinceEpoch();
         const QVariantMap guide = provider_setup::guide(

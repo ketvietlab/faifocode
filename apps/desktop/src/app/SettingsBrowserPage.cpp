@@ -1,8 +1,8 @@
 #include "app/SettingsBrowserPage.h"
-#include "KetButton.h"
-#include "KetChoice.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
 
 #include "ToolPackageRegistry.h"
 #include "app/SettingsRows.h"
@@ -85,7 +85,7 @@ SettingsBrowserPage::SettingsBrowserPage(QString settingsPath, QString searchSta
     status_->setMinimumWidth(1);
     status_->setToolTip(status_->text());
     runtimeRow->addWidget(status_);
-    auto* recheck = new ket::Button(tr("Check again"), ket::ButtonVariant::Secondary, this);
+    auto* recheck = new faifo::Button(tr("Check again"), faifo::ButtonVariant::Secondary, this);
     recheck->setObjectName(QStringLiteral("browserToolsRecheck"));
     runtimeRow->addWidget(recheck, 0, Qt::AlignVCenter);
     runtimeRow->addStretch(1);
@@ -93,9 +93,9 @@ SettingsBrowserPage::SettingsBrowserPage(QString settingsPath, QString searchSta
     layout->addSpacing(14);
 
     enabled_ =
-        new ket::Choice(tr("Let agents use a browser"),
-                        tr("Chromium in its own profile; pages, captures and visual comparison"),
-                        ket::ToggleKind::Checkbox, this);
+        new faifo::Choice(tr("Let agents use a browser"),
+                          tr("Chromium in its own profile; pages, captures and visual comparison"),
+                          faifo::ToggleKind::Checkbox, this);
     enabled_->setObjectName(QStringLiteral("browserToolsEnabled"));
     enabled_->setChecked(settings_.enabled);
     layout->addWidget(enabled_);
@@ -106,9 +106,9 @@ SettingsBrowserPage::SettingsBrowserPage(QString settingsPath, QString searchSta
     layout->addWidget(
         textLabel(tr("Websites"), QStringLiteral("settingsWorkspaceSubheading"), this));
     layout->addSpacing(14);
-    allOrigins_ = new ket::Choice(tr("All websites"), {}, ket::ToggleKind::Radio, this);
+    allOrigins_ = new faifo::Choice(tr("All websites"), {}, faifo::ToggleKind::Radio, this);
     allOrigins_->setObjectName(QStringLiteral("browserToolsAllOrigins"));
-    onlyOrigins_ = new ket::Choice(tr("Only these origins"), {}, ket::ToggleKind::Radio, this);
+    onlyOrigins_ = new faifo::Choice(tr("Only these origins"), {}, faifo::ToggleKind::Radio, this);
     onlyOrigins_->setObjectName(QStringLiteral("browserToolsOnlyOrigins"));
     auto* originMode = new QButtonGroup(this);
     originMode->addButton(allOrigins_);
@@ -119,12 +119,12 @@ SettingsBrowserPage::SettingsBrowserPage(QString settingsPath, QString searchSta
     layout->addWidget(onlyOrigins_);
     layout->addSpacing(14);
 
-    origins_ = new ket::TextField(this);
+    origins_ = new faifo::TextField(this);
     origins_->setText(isAllOrigins(settings_.allowedOrigins) ? QString()
                                                              : settings_.allowedOrigins);
     origins_->setObjectName(QStringLiteral("browserToolsOrigins"));
     origins_->setPlaceholderText(QStringLiteral("loopback, https://staging.example.com"));
-    appPath_ = new ket::TextField(this);
+    appPath_ = new faifo::TextField(this);
     appPath_->setText(settings_.browserAppPath);
     appPath_->setObjectName(QStringLiteral("browserToolsAppPath"));
     const QString detected = browser_tools::detectBrowserAppPath(searchStart_);

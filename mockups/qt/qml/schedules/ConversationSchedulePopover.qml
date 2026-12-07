@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import Ket
+import Faifo
 import "ScheduleRules.js" as Rules
 
-KetPopover {
+FaifoPopover {
     id: popup
     parent: Basic.Overlay.overlay
     property int mode: 0
@@ -20,7 +20,7 @@ KetPopover {
     readonly property string problem: mode === 0 ? "" : Rules.error(Object.assign({}, draft, { name: "Schedule", prompt: "First message" }))
     signal configured(var plan)
     title: "Schedule first message"
-    width: Math.min(KetTheme.px(480, KetTheme.zoom), parent ? parent.width - KetTheme.px(24, KetTheme.zoom) : KetTheme.px(480, KetTheme.zoom))
+    width: Math.min(FaifoTheme.px(480, FaifoTheme.zoom), parent ? parent.width - FaifoTheme.px(24, FaifoTheme.zoom) : FaifoTheme.px(480, FaifoTheme.zoom))
     function prepare(plan) {
         applied = plan
         // No applied draft always starts at Send now, regardless of the last preview.
@@ -38,8 +38,8 @@ KetPopover {
     onAnchorCornerChanged: if (visible) place()
     function place() {
         if (!anchorItem || !parent) return
-        x = Math.max(KetTheme.px(8, KetTheme.zoom), Math.min(parent.width - width - KetTheme.px(8, KetTheme.zoom), anchorCorner.x - width))
-        y = Math.max(KetTheme.px(8, KetTheme.zoom), anchorCorner.y - height - recipe.offset)
+        x = Math.max(FaifoTheme.px(8, FaifoTheme.zoom), Math.min(parent.width - width - FaifoTheme.px(8, FaifoTheme.zoom), anchorCorner.x - width))
+        y = Math.max(FaifoTheme.px(8, FaifoTheme.zoom), anchorCorner.y - height - recipe.offset)
     }
     function geometryVisible() { return visible && parent && x >= 0 && y >= 0 && x + width <= parent.width + 1 && y + height <= parent.height + 1 }
     function sendNowSelected() { return mode === 0 && !atFields.visible && !repeatSection.visible }
@@ -56,38 +56,38 @@ KetPopover {
     Flickable {
         id: scroll
         width: parent.width
-        height: Math.min(contentHeight, Math.max(KetTheme.px(180, KetTheme.zoom), (popup.parent ? popup.parent.height : 900) - KetTheme.px(210, KetTheme.zoom)))
+        height: Math.min(contentHeight, Math.max(FaifoTheme.px(180, FaifoTheme.zoom), (popup.parent ? popup.parent.height : 900) - FaifoTheme.px(210, FaifoTheme.zoom)))
         contentHeight: fields.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
         Basic.ScrollBar.vertical: Basic.ScrollBar {}
         Column {
             id: fields
-            width: scroll.width - KetTheme.px(12, KetTheme.zoom); spacing: KetTheme.px(10, KetTheme.zoom)
-            KetRadio { text: "Send now"; checked: popup.mode === 0; onClicked: popup.mode = 0 }
-            KetRadio { text: "At a time"; checked: popup.mode === 1; onClicked: popup.mode = 1 }
+            width: scroll.width - FaifoTheme.px(12, FaifoTheme.zoom); spacing: FaifoTheme.px(10, FaifoTheme.zoom)
+            FaifoRadio { text: "Send now"; checked: popup.mode === 0; onClicked: popup.mode = 0 }
+            FaifoRadio { text: "At a time"; checked: popup.mode === 1; onClicked: popup.mode = 1 }
             Column {
                 id: atFields
-                visible: popup.mode === 1; width: parent.width; spacing: KetTheme.px(8, KetTheme.zoom)
+                visible: popup.mode === 1; width: parent.width; spacing: FaifoTheme.px(8, FaifoTheme.zoom)
                 // Reuse the same date/time validation and presets as scheduled team start.
                 TeamStartFields { id: timeFields; width: parent.width; showStartChoice: false; startHint: "The first message will be sent at "; scheduled: true; tried: popup.tried }
             }
-            KetRadio { text: "Repeat"; checked: popup.mode === 2; onClicked: popup.mode = 2 }
+            FaifoRadio { text: "Repeat"; checked: popup.mode === 2; onClicked: popup.mode = 2 }
             Column {
                 id: repeatSection
-                width: parent.width; visible: popup.mode === 2; spacing: KetTheme.px(8, KetTheme.zoom)
+                width: parent.width; visible: popup.mode === 2; spacing: FaifoTheme.px(8, FaifoTheme.zoom)
                 ScheduleRepeatFields { id: repeatFields; width: parent.width; allowOff: false; selection: 1 }
-                KetCheckbox { id: newEachRun; text: "New conversation each run" }
+                FaifoCheckbox { id: newEachRun; text: "New conversation each run" }
             }
-            KetButton { visible: popup.mode > 0; text: popup.more ? "Less" : "More"; variant: KetTheme.ButtonVariant.Ghost; onClicked: popup.more = !popup.more }
+            FaifoButton { visible: popup.mode > 0; text: popup.more ? "Less" : "More"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: popup.more = !popup.more }
             Column {
-                width: parent.width; visible: popup.more && popup.mode > 0; spacing: KetTheme.px(8, KetTheme.zoom)
-                KetFieldRow { width: parent.width; label: "When busy"; KetSelect { id: busyPicker; width: parent.width; model: ["Queue until finished", "Skip this run"] } }
-                KetFieldRow { width: parent.width; label: "When missed"; KetSelect { id: missedPicker; width: parent.width; model: ["Catch up once when the computer wakes", "Skip"] } }
+                width: parent.width; visible: popup.more && popup.mode > 0; spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+                FaifoFieldRow { width: parent.width; label: "When busy"; FaifoSelect { id: busyPicker; width: parent.width; model: ["Queue until finished", "Skip this run"] } }
+                FaifoFieldRow { width: parent.width; label: "When missed"; FaifoSelect { id: missedPicker; width: parent.width; model: ["Catch up once when the computer wakes", "Skip"] } }
             }
-            ScheduleText { width: parent.width; visible: popup.tried && text !== ""; text: popup.problem; color: KetTheme.t.danger; Accessible.role: Accessible.AlertMessage }
+            ScheduleText { width: parent.width; visible: popup.tried && text !== ""; text: popup.problem; color: FaifoTheme.t.danger; Accessible.role: Accessible.AlertMessage }
         }
     }
     footer: [
-        KetButton { text: "Cancel"; variant: KetTheme.ButtonVariant.Ghost; onClicked: popup.close() },
-        KetButton { text: popup.mode === 0 ? "Use Send now" : "Set schedule"; variant: KetTheme.ButtonVariant.Primary; onClicked: popup.apply() }
+        FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: popup.close() },
+        FaifoButton { text: popup.mode === 0 ? "Use Send now" : "Set schedule"; variant: FaifoTheme.ButtonVariant.Primary; onClicked: popup.apply() }
     ]
 }

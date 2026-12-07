@@ -383,17 +383,23 @@ void CodexAdapter::ensureStarted() {
 }
 
 void CodexAdapter::initialize() {
+    // stop() waits for a process that is still starting, and that wait reports the start: a
+    // process being stopped is not initialized, or its failed handshake would read as a crash.
+    if (stopping_)
+        return;
     // A new process may be a different CLI build; what the old one lacked no longer applies.
     narrowing_.reset();
     sendCall(
         QStringLiteral("initialize"),
         {{QStringLiteral("clientInfo"),
           QJsonObject{{QStringLiteral("name"), QStringLiteral("ketplus-daemon")},
-                      {QStringLiteral("title"), QStringLiteral("KetPlus Daemon")},
+                      {QStringLiteral("title"), QStringLiteral("FaifoCode Daemon")},
                       {QStringLiteral("version"), QStringLiteral("0.1.0")}}},
          {QStringLiteral("capabilities"), QJsonObject{{QStringLiteral("experimentalApi"), true}}}},
         [this](const QJsonObject&, const QString& error) {
             starting_ = false;
+            if (!error.isEmpty() && stopping_)
+                return; // stop() failed the handshake: nothing stopped unexpectedly.
             if (!error.isEmpty()) {
                 const QString reason = QStringLiteral("Codex initialization failed: %1").arg(error);
                 noteUnexpectedStop();
@@ -415,9 +421,10 @@ void CodexAdapter::initialize() {
 
 void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Callback callback) {
     const quint64 id = nextRequestId_++;
-    if (method == QStringLiteral("turn/start")) {
+    if (method == QStringLiteral("turn/start") ||
+        method == QStringLiteral("thread/compact/start")) {
         // The turn is active from the request, not from turn/started: a reload between the
-        // response and that notification would kill the new turn.
+        // response and that notification would kill the new turn. A compaction is one too.
         const QString thread = params.value(QStringLiteral("threadId")).toString();
         activeTurns_.insert(thread);
         callback = [this, thread, callback = std::move(callback)](const QJsonObject& result,

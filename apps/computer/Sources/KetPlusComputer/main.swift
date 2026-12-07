@@ -1,7 +1,7 @@
 import AppKit
 import ComputerProtocol
 
-// KetPlus Computer: the only KetPlus process that captures the screen or posts
+// FaifoComputer: the only FaifoCode process that captures the screen or posts
 // input, so TCC attributes both grants to this bundle (ADR 0030).
 let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
@@ -26,7 +26,7 @@ let tools = MainActor.assumeIsolated {
 do {
     try AgentServer(paths: paths, tools: tools).start()
 } catch {
-    FileHandle.standardError.write(Data("KetPlus Computer could not start: \(error)\n".utf8))
+    FileHandle.standardError.write(Data("FaifoComputer could not start: \(error)\n".utf8))
     exit(1)
 }
 MainActor.assumeIsolated { tools.installKillSwitch() }

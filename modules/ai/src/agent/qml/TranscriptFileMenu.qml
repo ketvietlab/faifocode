@@ -1,4 +1,4 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
@@ -10,17 +10,17 @@ Basic.Menu {
     required property bool missing
 
     objectName: "changedFileContextMenu"
-    padding: KetTheme.px(5, KetTheme.zoom)
+    padding: FaifoTheme.px(5, FaifoTheme.zoom)
     margins: 8
-    font.family: KetTheme.fontFamily
-    font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+    font.family: FaifoTheme.fontFamily
+    font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
     background: Rectangle {
-        implicitWidth: KetTheme.px(190, KetTheme.zoom)
-        implicitHeight: KetTheme.px(112, KetTheme.zoom)
-        color: KetTheme.t.panelBg || KetTheme.t.surfaceRaised
-        border.color: KetTheme.t.borderStrong || KetTheme.t.panelBorder
+        implicitWidth: FaifoTheme.px(190, FaifoTheme.zoom)
+        implicitHeight: FaifoTheme.px(112, FaifoTheme.zoom)
+        color: FaifoTheme.t.panelBg || FaifoTheme.t.surfaceRaised
+        border.color: FaifoTheme.t.borderStrong || FaifoTheme.t.panelBorder
         border.width: 1
-        radius: KetTheme.px(7, KetTheme.zoom)
+        radius: FaifoTheme.px(7, FaifoTheme.zoom)
     }
     Basic.MenuItem {
         objectName: "copyChangedFilePathAction"

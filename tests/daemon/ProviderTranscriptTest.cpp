@@ -847,6 +847,27 @@ class ProviderTranscriptTest : public QObject {
         QCOMPARE(mergedAgentNote(queued, later).value("meta").toString(), meta);
     }
 
+    void backgroundTasksHaveDedicatedNotices() {
+        // Journal compatibility: an earlier daemon wrote this kind; it now reads as a plain
+        // ending and never mentions cleanup.
+        const auto attention =
+            agentMessageNotice({{"kind", "background_task_attention"},
+                                {"task_id", "job-42"},
+                                {"reason", "cleanup_unverified"},
+                                {"manual_guidance", "Inspect the recorded process."}},
+                               "n1");
+        QCOMPARE(attention.value("title").toString(), QStringLiteral("Background task"));
+        QCOMPARE(attention.value("summary").toString(),
+                 QStringLiteral("Background task job-42 was ended by FaifoCode."));
+        const auto wake = agentMessageNotice(
+            {{"kind", "background_wake_failed"}, {"task_id", "job-43"}, {"event_id", "wake"}},
+            "n3");
+        QCOMPARE(wake.value("title").toString(), QStringLiteral("Background task"));
+        QCOMPARE(wake.value("summary").toString(),
+                 QStringLiteral("Background task job-43 ended, but its follow-up turn could "
+                                "not start."));
+    }
+
     void agentMessageNoticesNameTheConversationAndDelivery() {
         QCOMPARE(agentMessageStateText({{"state", "sent"},
                                         {"kind", "request"},
