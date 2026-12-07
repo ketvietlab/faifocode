@@ -3,6 +3,7 @@
 // against a fake daemon. Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamProviderDialog.h"
 #include "FaifoAppearance.h"
+#include "FaifoBadge.h"
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoChoice.h"
@@ -234,6 +235,15 @@ class TeamProviderDialogTest final : public QObject {
         QCOMPARE(line("dev2"), QStringLiteral("Switches to Claude when its current turn ends"));
         QCOMPARE(line("rev"), QStringLiteral("Not switched: It moved to another worktree."));
         QVERIFY(form.findChild<faifo::Banner*>("teamProviderDone")->title().contains("2 members"));
+        const auto badge = [&](const QString& session) {
+            auto* row = form.findChild<QWidget*>("teamProviderResult_" + session);
+            return row ? row->findChild<faifo::Badge*>("teamProviderResultBadge")->text()
+                       : QString{};
+        };
+        QCOMPARE(badge("lead"), QStringLiteral("Unchanged"));
+        QCOMPARE(badge("dev1"), QStringLiteral("Next turn"));
+        QCOMPARE(badge("dev2"), QStringLiteral("After this turn"));
+        QCOMPARE(badge("rev"), QStringLiteral("Not switched"));
     }
 
     // A refusal of the whole change stays in the form with the daemon's reason.
@@ -285,9 +295,42 @@ class TeamProviderDialogTest final : public QObject {
         QCoreApplication::processEvents();
         QCOMPARE(send->text(), QStringLiteral("Switch 3 members"));
         QTRY_VERIFY(dialog->card()->geometry().bottom() < window.height());
+        daemon_.answers.insert(
+            "team.provider.set",
+            {{"ok", true},
+             {"results",
+              QJsonArray{
+                  QJsonObject{
+                      {"session_id", "dev1"}, {"status", "pending"}, {"applies", "next_turn"}},
+                  QJsonObject{
+                      {"session_id", "dev2"}, {"status", "pending"}, {"applies", "next_turn"}},
+                  QJsonObject{
+                      {"session_id", "rev"}, {"status", "pending"}, {"applies", "next_turn"}}}}});
         QTest::mouseClick(send, Qt::LeftButton);
         QVERIFY(form->showsResults());
         QVERIFY(!send->isVisible());
+        // The results take the height they need: the body shrinks from the taller form, so no
+        // line of the banner or of a member's row is pushed apart.
+        const auto natural = [](QWidget* widget) {
+            return widget->hasHeightForWidth() ? widget->heightForWidth(widget->width())
+                                               : widget->sizeHint().height();
+        };
+        auto* done = dialog->findChild<faifo::Banner*>("teamProviderDone");
+        QTRY_COMPARE(done->height(), natural(done));
+        const QList<QWidget*> rows = {dialog->findChild<QWidget*>("teamProviderResult_dev1"),
+                                      dialog->findChild<QWidget*>("teamProviderResult_dev2"),
+                                      dialog->findChild<QWidget*>("teamProviderResult_rev")};
+        for (QWidget* row : rows) {
+            QVERIFY(row);
+            QCOMPARE(row->height(), natural(row));
+        }
+        auto* scroll = dialog->findChild<QWidget*>("teamDialogScroll");
+        QTRY_VERIFY(scroll->height() <= natural(form) + 1);
+        if (const QByteArray shots = qgetenv("KETPLUS_TEAM_PROVIDER_SHOTS"); !shots.isEmpty())
+            window.grab().save(QString::fromLocal8Bit(shots) +
+                               QStringLiteral("/%1-%2.png")
+                                   .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"))
+                                   .arg(qRound(zoom * 100)));
         faifo::Appearance::instance().setZoom(1.0);
         dialog->reject();
     }

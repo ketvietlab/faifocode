@@ -2,6 +2,7 @@
 
 #include "agent/ProviderDisplay.h"
 
+#include "FaifoBadge.h"
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoChoice.h"
@@ -18,6 +19,7 @@
 
 #include <QAbstractButton>
 #include <QCoreApplication>
+#include <QHBoxLayout>
 #include <QPointer>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -92,6 +94,16 @@ QString team_provider::resultLine(const QJsonObject& result, const QString& prov
         return tr("Already on %1").arg(name);
     const QString reason = result.value(QStringLiteral("reason")).toString();
     return reason.isEmpty() ? tr("Not switched") : tr("Not switched: %1").arg(reason);
+}
+
+QString team_provider::resultBadge(const QJsonObject& result) {
+    const QString status = result.value(QStringLiteral("status")).toString();
+    if (status == QStringLiteral("pending"))
+        return result.value(QStringLiteral("applies")).toString() ==
+                       QStringLiteral("after_current_turn")
+                   ? tr("After this turn")
+                   : tr("Next turn");
+    return status == QStringLiteral("unchanged") ? tr("Unchanged") : tr("Not switched");
 }
 
 TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team,
@@ -175,6 +187,8 @@ TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team
     results_->setObjectName(QStringLiteral("teamProviderResults"));
     results_->hide();
     layout->addWidget(results_);
+    // Room the body has beyond the content stays below it, never between its lines.
+    layout->addStretch(1);
 
     connect(chooser_->providers(), &QComboBox::currentIndexChanged, this,
             &TeamProviderForm::describe);
@@ -298,7 +312,7 @@ void TeamProviderForm::showResults(const QJsonArray& results) {
     const QString& provider = sentProvider_;
     auto* layout = new QVBoxLayout(results_);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(team_page::px(10));
+    layout->setSpacing(team_page::px(16));
     int moving = 0;
     for (const QJsonValue& value : results)
         if (value.toObject().value(QStringLiteral("status")).toString() ==
@@ -313,33 +327,73 @@ void TeamProviderForm::showResults(const QJsonArray& results) {
         tr("Each one switches at its next turn; a running turn finishes first."), results_);
     banner->setObjectName(QStringLiteral("teamProviderDone"));
     layout->addWidget(banner);
+
+    // One panel row per member, as on the team page: who on the first line with what happens
+    // as a badge, then its number and the whole result.
+    auto* panel = new team_page::Panel(results_);
+    panel->setObjectName(QStringLiteral("teamProviderResultList"));
+    auto* rows = new QVBoxLayout(panel);
+    rows->setContentsMargins(1, 1, 1, 1);
+    rows->setSpacing(0);
     for (const QJsonValue& value : results) {
         const QJsonObject result = value.toObject();
         const QString session = result.value(QStringLiteral("session_id")).toString();
-        auto* row = new QWidget(results_);
-        row->setObjectName(QStringLiteral("teamProviderResult_") + session);
-        auto* lines = new QVBoxLayout(row);
-        lines->setContentsMargins(0, 0, 0, 0);
-        lines->setSpacing(team_page::px(2));
+        const QString status = result.value(QStringLiteral("status")).toString();
         QJsonObject member;
         for (const QJsonValue& entry : team_.value(QStringLiteral("members")).toArray())
             if (entry.toObject().value(QStringLiteral("session_id")).toString() == session)
                 member = entry.toObject();
+        auto* row = new team_page::Row(panel, rows->count() > 0);
+        row->setObjectName(QStringLiteral("teamProviderResult_") + session);
+        auto* lines = new QVBoxLayout(row);
+        lines->setContentsMargins(team_page::px(16), team_page::px(12), team_page::px(16),
+                                  team_page::px(12));
+        lines->setSpacing(team_page::px(4));
+
         auto* name =
             new team_page::Text(member.isEmpty() ? result.value(QStringLiteral("name")).toString()
-                                                 : memberTitle(member),
-                                row);
-        name->setType(13, QFont::Medium);
+                                                 : member.value(QStringLiteral("name")).toString(),
+                                row, team_page::Text::Fit::Elide);
+        name->setObjectName(QStringLiteral("teamProviderResultName"));
+        name->setType(14, QFont::Medium);
+        auto* badge =
+            new faifo::Badge(team_provider::resultBadge(result),
+                             status == QStringLiteral("skipped")     ? faifo::BadgeTone::Danger
+                             : status == QStringLiteral("unchanged") ? faifo::BadgeTone::Neutral
+                             : result.value(QStringLiteral("applies")).toString() ==
+                                     QStringLiteral("after_current_turn")
+                                 ? faifo::BadgeTone::Warning
+                                 : faifo::BadgeTone::Info,
+                             row);
+        badge->setObjectName(QStringLiteral("teamProviderResultBadge"));
+        auto* top = new QHBoxLayout;
+        top->setContentsMargins(0, 0, 0, 0);
+        top->setSpacing(team_page::px(12));
+        top->addWidget(name, 1);
+        top->addWidget(badge, 0, Qt::AlignVCenter);
+        lines->addLayout(top);
+
+        auto* detail = new QHBoxLayout;
+        detail->setContentsMargins(0, 0, 0, 0);
+        detail->setSpacing(team_page::px(8));
+        if (const QString number = member.value(QStringLiteral("number")).toString();
+            !number.isEmpty()) {
+            auto* reference =
+                new team_page::Text(QStringLiteral("#") + number, row, team_page::Text::Fit::Elide);
+            reference->setTone(QStringLiteral("text-muted"));
+            reference->setType(12, QFont::Medium, true);
+            detail->addWidget(reference, 0, Qt::AlignTop);
+        }
         auto* line = new team_page::Text(team_provider::resultLine(result, provider), row);
         line->setObjectName(QStringLiteral("teamProviderResultLine"));
         line->setType(12);
-        line->setTone(result.value(QStringLiteral("status")).toString() == QStringLiteral("skipped")
-                          ? QStringLiteral("danger")
-                          : QStringLiteral("text-secondary"));
-        lines->addWidget(name);
-        lines->addWidget(line);
-        layout->addWidget(row);
+        line->setTone(status == QStringLiteral("skipped") ? QStringLiteral("danger")
+                                                          : QStringLiteral("text-secondary"));
+        detail->addWidget(line, 1);
+        lines->addLayout(detail);
+        rows->addWidget(row);
     }
+    layout->addWidget(panel);
     fields_->hide();
     results_->show();
     showsResults_ = true;
@@ -358,7 +412,12 @@ faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
     dialog->setCardWidth(560);
     const auto fit = [scroll, form] {
         QTimer::singleShot(0, scroll, [scroll, form] {
-            scroll->setMinimumHeight(qMin(form->sizeHint().height(), scroll->maximumHeight()));
+            // Wrapped text is as tall as the width it gets: measure at the viewport's width, so
+            // the body shrinks to the results instead of keeping the taller form's height.
+            const int width = scroll->viewport()->width();
+            const int content = form->hasHeightForWidth() && width > 0 ? form->heightForWidth(width)
+                                                                       : form->sizeHint().height();
+            scroll->setMinimumHeight(qMin(content, scroll->maximumHeight()));
         });
     };
     auto* cancel = dialog->addButton(tr("Cancel"));

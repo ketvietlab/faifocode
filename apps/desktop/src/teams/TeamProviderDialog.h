@@ -97,6 +97,8 @@ namespace team_provider {
 [[nodiscard]] QString memberLine(const QJsonObject& member);
 // One member's result from team.provider.set, in words.
 [[nodiscard]] QString resultLine(const QJsonObject& result, const QString& provider);
+// The short state of a result for its badge: Next turn, After this turn, Unchanged or Not switched.
+[[nodiscard]] QString resultBadge(const QJsonObject& result);
 } // namespace team_provider
 
 } // namespace ketplus
