@@ -198,8 +198,8 @@ class RunnerDesktopTest final : public QObject {
     // Scenario 6, 180 s: the runner killed during a job and started again ends it at the Relay
     // once, as interrupted (runner_restarted), and never runs the command again. The desktop's
     // record, dispatched, does not follow the Relay: with no peer contact for 20 minutes (on the
-    // desktop's moved clock) it needs attention with an unverified clean-up, and the user's
-    // resolve_cleanup ends it interrupted (cleanup_acknowledged).
+    // desktop's moved clock) the daemon ends it interrupted (runner_unreachable) with an
+    // unverified clean-up, and asks the user nothing.
     void endsTheJobOfARestartedRunner() {
         const Limit limit(180'000);
         Rig rig;
@@ -235,16 +235,12 @@ class RunnerDesktopTest final : public QObject {
         QVERIFY(QTest::qWaitFor(
             [&] {
                 record = rig.desktop->record(task);
-                return record && record->state == state::needsAttention;
+                return record && record->state == state::interrupted;
             },
             60'000)); // also covers the desktop noticing the lost peer
-        QCOMPARE(record->reason, QStringLiteral("cleanup_unverified"));
+        // The daemon settles the job itself (ADR 0127): no cleanup is left for the user.
+        QCOMPARE(record->reason, QStringLiteral("runner_unreachable"));
         QCOMPARE(record->cleanupStatus, cleanup::unverified);
-        QCOMPARE(rig.desktop->resolveCleanup(task), QString());
-        record = rig.desktop->record(task);
-        QVERIFY(record);
-        QCOMPARE(record->state, state::interrupted);
-        QCOMPARE(record->reason, QStringLiteral("cleanup_acknowledged"));
 
         QCOMPARE(readTrace(rig, "runs"), QByteArray("run\n"));
         QCOMPARE(rig.relay.count("POST", "/finish"), 1);

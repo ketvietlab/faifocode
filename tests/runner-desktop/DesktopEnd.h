@@ -117,10 +117,8 @@ class DesktopEnd {
     // error code (or the step that did not happen) in `code`.
     QString submit(const QString& shell, const QString& cwd, const QStringList& runsOn,
                    qint64 timeoutMs, const QMap<QString, QString>& env, QString* code);
-    // session.task.stop and session.task.resolve_cleanup of the local user: the error code, or
-    // empty when the host took it.
+    // session.task.stop of the local user: the error code, or empty when the host took it.
     QString stop(const QString& taskId);
-    QString resolveCleanup(const QString& taskId);
     [[nodiscard]] std::optional<ketplus::daemon::runner::jobs::RemoteJobRecord>
     record(const QString& taskId) const;
     [[nodiscard]] QByteArray output(const QString& taskId) const;

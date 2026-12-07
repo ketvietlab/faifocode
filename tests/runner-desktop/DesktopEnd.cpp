@@ -415,15 +415,6 @@ QString DesktopEnd::stop(const QString& taskId) {
     return reply.value("ok").toBool() ? QString() : reply.value("error_code").toString();
 }
 
-QString DesktopEnd::resolveCleanup(const QString& taskId) {
-    const QJsonObject task =
-        command(QStringLiteral("session.task.get"), {{"task_id", taskId}}).value("task").toObject();
-    const QJsonObject reply =
-        command(QStringLiteral("session.task.resolve_cleanup"),
-                {{"task_id", taskId}, {"revision", task.value("revision").toInteger(-1)}});
-    return reply.value("ok").toBool() ? QString() : reply.value("error_code").toString();
-}
-
 std::optional<runner::jobs::RemoteJobRecord> DesktopEnd::record(const QString& taskId) const {
     return m_jobs->record(taskId);
 }
