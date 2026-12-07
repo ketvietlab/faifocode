@@ -18,8 +18,10 @@ if(WIN32)
 endif()
 set(KETPLUS_WINDOWS_SCRIPT_FIXTURE_TESTS
     ketplus_context_harness_tests
+    ketplus_idle_compaction_tests
     ketplus_provider_deletion_tests
     ketplus_daemon_worktree_context_tests
+    ketplus_daemon_worktree_activity_tests
     ketplus_daemon_claude_worktree_tests
     ketplus_daemon_lifecycle_tests
     ketplus_turn_acceptance_tests
@@ -27,6 +29,7 @@ set(KETPLUS_WINDOWS_SCRIPT_FIXTURE_TESTS
     ketplus_computer_tool_launch_tests
     ketplus_computer_provider_integration_tests
     ketplus_daemon_cursor_adapter_tests
+    ketplus_provider_skill_policy_tests
     ketplus_daemon_session_fork_tests
     ketplus_agent_messaging_tests
     ketplus_agent_urgent_delivery_tests
@@ -104,6 +107,11 @@ target_sources(ketplus_atlas_access_tests PRIVATE cloud-privacy/MemoryCredential
 ketplus_add_daemon_test(ketplus_remote_control_client_tests RemoteControlClientTest.cpp)
 target_sources(ketplus_remote_control_client_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 target_link_libraries(ketplus_remote_control_client_tests PRIVATE ketplus_remote_control)
+ketplus_add_daemon_test(ketplus_remote_event_feed_tests RelayEventFeedTest.cpp)
+ketplus_add_daemon_test(ketplus_remote_event_stream_tests RelayEventStreamTest.cpp)
+target_link_libraries(ketplus_remote_event_stream_tests PRIVATE ketplus_remote_control)
+target_sources(ketplus_remote_event_feed_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+target_link_libraries(ketplus_remote_event_feed_tests PRIVATE ketplus_remote_control)
 ketplus_add_daemon_test(ketplus_remote_control_projection_tests RemoteControlProjectionTest.cpp)
 target_sources(ketplus_remote_control_projection_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 target_link_libraries(ketplus_remote_control_projection_tests PRIVATE ketplus_remote_control)
@@ -152,6 +160,13 @@ target_compile_definitions(ketplus_copilot_cli_tests PRIVATE
     KETPLUS_TEST_DAEMON="$<TARGET_FILE:ketplus_fixture_daemon>")
 add_dependencies(ketplus_copilot_cli_tests ketplus_fixture_daemon)
 ketplus_add_daemon_test(ketplus_daemon_protocol_tests DaemonProtocolTest.cpp)
+if(APPLE)
+    # Each event delivery drains an autorelease pool; QCoreApplication on macOS never does.
+    ketplus_add_daemon_test(ketplus_daemon_autorelease_pool_tests DaemonAutoreleasePoolTest.cpp)
+    target_sources(ketplus_daemon_autorelease_pool_tests PRIVATE
+        AutoreleaseProbe.mm AutoreleaseProbe.h)
+    target_link_libraries(ketplus_daemon_autorelease_pool_tests PRIVATE "-framework Foundation")
+endif()
 ketplus_add_daemon_test(ketplus_schedule_rule_tests ScheduleRuleTest.cpp)
 ketplus_add_daemon_test(ketplus_schedule_protocol_tests ScheduleProtocolTest.cpp)
 ketplus_add_daemon_test(ketplus_schedule_runner_tests ScheduleRunnerTest.cpp)
@@ -159,6 +174,7 @@ ketplus_add_daemon_test(ketplus_daemon_media_preview_tests McpMediaPreviewTest.c
 ketplus_add_daemon_test(ketplus_context_harness_tests ContextHarnessTest.cpp)
 ketplus_add_daemon_test(ketplus_provider_deletion_tests ProviderDeletionTest.cpp)
 ketplus_add_daemon_test(ketplus_daemon_worktree_context_tests DaemonWorktreeContextTest.cpp)
+ketplus_add_daemon_test(ketplus_daemon_worktree_activity_tests DaemonWorktreeActivityTest.cpp)
 ketplus_add_daemon_test(ketplus_daemon_claude_worktree_tests ClaudeWorktreeTest.cpp)
 ketplus_add_daemon_test(ketplus_daemon_context_relay_tests WorktreeContextRelayTest.cpp)
 # Link in-memory credential symbols before the static core; never use the OS key store.
@@ -169,6 +185,27 @@ ketplus_add_daemon_test(ketplus_sender_key_cache_tests cloud-privacy/SenderKeyCa
 target_sources(ketplus_sender_key_cache_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 ketplus_add_daemon_test(ketplus_daemon_cloud_privacy_tests cloud-privacy/CloudPrivacyTest.cpp)
 target_sources(ketplus_daemon_cloud_privacy_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+ketplus_add_daemon_test(ketplus_heartbeat_worktree_catalog_tests cloud-privacy/HeartbeatWorktreeCatalogTest.cpp)
+target_sources(ketplus_heartbeat_worktree_catalog_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+ketplus_add_daemon_test(ketplus_daemon_forward_only_upload_tests cloud-privacy/ForwardOnlyUploadTest.cpp)
+target_sources(ketplus_daemon_forward_only_upload_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(heartbeat_snapshot_symbol _ZNK7ketplus6daemon18CloudControlClient17worktreeSnapshotsEv)
+    add_executable(ketplus_heartbeat_worktree_catalog_benchmark EXCLUDE_FROM_ALL
+        ../../benchmarks/HeartbeatWorktreeCatalogBenchmark.cpp
+        ../../benchmarks/HeartbeatCatalogCallTiming.cpp
+        cloud-privacy/MemoryCredentials.cpp)
+    target_include_directories(ketplus_heartbeat_worktree_catalog_benchmark PRIVATE
+        cloud-privacy)
+    target_link_libraries(ketplus_heartbeat_worktree_catalog_benchmark PRIVATE ketplus_daemon_core)
+    target_compile_definitions(ketplus_heartbeat_worktree_catalog_benchmark PRIVATE
+        KETPLUS_SNAPSHOT_SYMBOL="${heartbeat_snapshot_symbol}")
+    target_link_options(ketplus_heartbeat_worktree_catalog_benchmark PRIVATE
+        "LINKER:--wrap=${heartbeat_snapshot_symbol}")
+    ketplus_enable_warnings(ketplus_heartbeat_worktree_catalog_benchmark)
+endif()
+
 ketplus_add_daemon_test(ketplus_runner_relay_tests RunnerRelayTest.cpp)
 target_sources(ketplus_runner_relay_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 ketplus_add_daemon_test(ketplus_runner_pairing_daemon_tests RunnerPairingDaemonTest.cpp)
@@ -252,10 +289,6 @@ ketplus_add_daemon_test(ketplus_daemon_lifecycle_tests DaemonLifecycleTest.cpp)
 ketplus_add_daemon_test(ketplus_turn_acceptance_tests TurnAcceptanceTest.cpp)
 if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     ketplus_add_daemon_test(ketplus_managed_task_host_tests ManagedTaskHostTest.cpp)
-    ketplus_add_daemon_test(ketplus_managed_attention_recovery_tests ManagedTaskAttentionRecoveryTest.cpp)
-    if(APPLE)
-        add_dependencies(ketplus_managed_attention_recovery_tests ketplus_job_executor)
-    endif()
     ketplus_add_daemon_test(ketplus_managed_task_ipc_tests ManagedTaskIpcTest.cpp)
     ketplus_add_daemon_test(ketplus_managed_task_origin_host_tests ManagedTaskOriginHostTest.cpp)
     add_dependencies(ketplus_managed_task_host_tests ketplus_job_executor)
@@ -284,6 +317,15 @@ target_link_libraries(ketplus_desktop_start_retention_tests PRIVATE ketplus_ai)
     ketplus_add_daemon_test(ketplus_browser_provider_integration_tests BrowserProviderIntegrationTest.cpp)
     target_link_libraries(ketplus_browser_provider_integration_tests PRIVATE ketplus_ai)
 endif()
+ketplus_add_daemon_test(ketplus_provider_skill_policy_tests ProviderSkillPolicyTest.cpp)
+# Give only this executable a synthetic installed skill directory.
+set_target_properties(ketplus_provider_skill_policy_tests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/provider-skill-policy")
+foreach(skill IN ITEMS enterprise-grade ket-design-system ket-atlas)
+    file(GENERATE
+        OUTPUT "$<TARGET_FILE_DIR:ketplus_provider_skill_policy_tests>/agent-skills/${skill}/SKILL.md"
+        CONTENT "Synthetic bundled skill fixture.\n")
+endforeach()
 ketplus_add_daemon_test(ketplus_daemon_claude_adapter_tests ClaudeAdapterTest.cpp)
 ketplus_add_daemon_test(ketplus_computer_tool_launch_tests ComputerToolLaunchTest.cpp)
 qt_add_executable(ketplus_tool_locations_tests ToolLocationsTest.cpp)
@@ -326,6 +368,9 @@ ketplus_add_daemon_test(ketplus_team_review_policy_tests TeamReviewPolicyTest.cp
 ketplus_add_daemon_test(ketplus_team_finding_resolution_tests TeamFindingResolutionTest.cpp)
 ketplus_add_daemon_test(ketplus_team_finding_routing_tests TeamFindingRoutingTest.cpp)
 ketplus_add_daemon_test(ketplus_team_protocol_tests TeamProtocolTest.cpp)
+ketplus_add_daemon_test(ketplus_team_leader_checkout_tests TeamLeaderCheckoutTest.cpp)
+# T-2: team.provider.set through the provider handoff, against the fake providers.
+ketplus_add_daemon_test(ketplus_team_provider_switch_tests TeamProviderSwitchTest.cpp)
 ketplus_add_daemon_test(ketplus_team_task_tests TeamTaskTest.cpp)
 ketplus_add_daemon_test(ketplus_team_task_git_tests TeamTaskGitTest.cpp)
 ketplus_add_daemon_test(ketplus_team_agent_tools_tests TeamAgentToolsTest.cpp)
@@ -337,6 +382,7 @@ ketplus_add_daemon_test(ketplus_team_title_tests TeamTitleTest.cpp)
 ketplus_add_daemon_test(ketplus_team_reply_tests TeamReplyTest.cpp)
 ketplus_add_daemon_test(ketplus_team_stall_tests TeamStallTest.cpp)
 ketplus_add_daemon_test(ketplus_team_wait_tests TeamWaitTest.cpp)
+ketplus_add_daemon_test(ketplus_team_digest_actor_tests TeamDigestActorTest.cpp)
 ketplus_add_daemon_test(ketplus_team_review_tests TeamReviewTest.cpp)
 ketplus_add_daemon_test(ketplus_team_review_place_tests TeamReviewPlaceTest.cpp)
 ketplus_add_daemon_test(ketplus_team_verdict_tests TeamVerdictTest.cpp)
@@ -346,6 +392,10 @@ ketplus_add_daemon_test(ketplus_team_payload_tests TeamPayloadTest.cpp)
 ketplus_add_daemon_test(ketplus_team_decision_tests TeamDecisionTest.cpp)
 # ADR 0114, open point 2: the global automatic-turn budget and each team's own.
 ketplus_add_daemon_test(ketplus_team_budget_tests TeamBudgetTest.cpp)
+# T-1: a fresh native context for turns a team starts, and the briefing it begins with.
+ketplus_add_daemon_test(ketplus_team_context_reset_tests TeamContextResetTest.cpp)
+# ADR 0139: a resting conversation or leader compacts before its prompt cache expires.
+ketplus_add_daemon_test(ketplus_idle_compaction_tests IdleCompactionTest.cpp)
 # T-56: a team's language, its Updates, decisions and digests in it.
 ketplus_add_daemon_test(ketplus_team_language_tests TeamLanguageTest.cpp)
 ketplus_add_daemon_test(ketplus_team_merge_tests TeamMergeTest.cpp)
@@ -379,6 +429,7 @@ ketplus_add_daemon_test(ketplus_cursor_invocation_tests CursorInvocationTest.cpp
 ketplus_add_daemon_test(ketplus_windows_platform_tests WindowsPlatformTest.cpp)
 ketplus_add_daemon_test(ketplus_provider_framing_tests ProviderFramingTest.cpp)
 ketplus_add_daemon_test(ketplus_provider_malformed_frame_tests ProviderMalformedFrameTest.cpp)
+ketplus_add_daemon_test(ketplus_provider_stop_while_starting_tests ProviderStopWhileStartingTest.cpp)
 ketplus_add_daemon_test(ketplus_provider_stderr_flood_tests ProviderStderrFloodTest.cpp)
 ketplus_add_daemon_test(ketplus_provider_line_reader_tests ProviderLineReaderTest.cpp)
 ketplus_add_daemon_test(ketplus_credential_batch_tests cloud-privacy/CredentialBatchTest.cpp)
@@ -469,8 +520,6 @@ target_link_libraries(ketplus_desktop_transcript_navigation_tests PRIVATE ketplu
 ketplus_add_daemon_test(ketplus_desktop_session_discovery_tests DesktopSessionDiscoveryTest.cpp)
 target_sources(ketplus_desktop_session_discovery_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 target_link_libraries(ketplus_desktop_session_discovery_tests PRIVATE ketplus_ai)
-ketplus_add_daemon_test(ketplus_desktop_reviewer_tests DesktopReviewerTest.cpp)
-target_link_libraries(ketplus_desktop_reviewer_tests PRIVATE ketplus_ai)
 
 ketplus_add_daemon_test(ketplus_desktop_transcript_catchup_tests DesktopTranscriptCatchupTest.cpp)
 target_link_libraries(ketplus_desktop_transcript_catchup_tests PRIVATE ketplus_ai)
@@ -496,11 +545,13 @@ if(KETPLUS_SIDECAR_TEST_NODE)
         "${KETPLUS_SIDECAR_TESTS}/agent-tools.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/usage.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/compact-window.test.mjs"
+        "${KETPLUS_SIDECAR_TESTS}/idle-compaction.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/steer.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/fork.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/background-tasks.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/managed-background.test.mjs"
         "${KETPLUS_SIDECAR_TESTS}/model-catalog.test.mjs"
+        "${KETPLUS_SIDECAR_DAEMON_TESTS}/browser.test.mjs"
         "${KETPLUS_SIDECAR_DAEMON_TESTS}/review-guard.test.mjs"
         "${KETPLUS_SIDECAR_DAEMON_TESTS}/review-profile.test.mjs")
     if(WIN32)
@@ -533,6 +584,8 @@ ketplus_add_daemon_test(ketplus_codex_items_tests CodexItemsTest.cpp)
 ketplus_add_daemon_test(ketplus_daemon_peer_transport_tests PeerTransportTest.cpp)
 target_sources(ketplus_daemon_peer_transport_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 set_tests_properties(ketplus_daemon_peer_transport_tests PROPERTIES TIMEOUT 45)
+ketplus_add_daemon_test(ketplus_daemon_relay_peer_link_tests RelayPeerLinkTest.cpp)
+ketplus_add_daemon_test(ketplus_daemon_push_signal_tests PushSignalsTest.cpp)
 # ketplus_peer_link alone, without the session host: offerer against answerer over loopback.
 qt_add_executable(ketplus_peer_link_tests PeerLinkTest.cpp)
 ketplus_enable_warnings(ketplus_peer_link_tests)
@@ -559,6 +612,7 @@ endif()
 ketplus_add_daemon_test(ketplus_async_question_lifetime_tests AsyncQuestionLifetimeTest.cpp)
 
 ketplus_tests_offscreen()
+ketplus_label_tests(daemon)
 # #468: the daemon's team texts, read by the desktop's transcript blocks.
 ketplus_add_daemon_test(ketplus_team_transcript_contract_tests TeamTranscriptContractTest.cpp)
 target_sources(ketplus_team_transcript_contract_tests PRIVATE

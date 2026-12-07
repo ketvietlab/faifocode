@@ -1,4 +1,5 @@
 #include "runtime/executor/LinuxJobContainment.h"
+#include "runtime/executor/NativeJobLease.h"
 #include "runtime/executor/NativeJobSupervisor.h"
 
 #include <QCoreApplication>
@@ -126,8 +127,17 @@ void NativeJobSupervisor::refreshKnown() {
     for (const auto& identity : previous) {
         const auto current = inspect(identity.pid);
         if (!current || current->birth != identity.birth || current->zombie) {
-            if ((current && current->birth != identity.birth) ||
-                (!current && (kill(pid_t(identity.pid), 0) == 0 || errno != ESRCH))) {
+            // Uninspectable is only an alarm when the original may still be alive beyond our
+            // control. A vanished process, and a PID another user's process reuses (different
+            // birth), prove the original is gone; an unchanged birth under another user means it
+            // lives on with different rights and still blocks.
+            bool lost = current && current->birth != identity.birth;
+            if (!current) {
+                const auto seen = probe(identity.pid);
+                lost = originalMayBeAlive(identity, seen,
+                                          kill(pid_t(identity.pid), 0) == 0 || errno != ESRCH);
+            }
+            if (lost) {
                 cleanupError_ = true;
                 metadata_.insert("cleanup_issue", "process_identity_lost");
                 if (!current)
@@ -186,6 +196,28 @@ void NativeJobSupervisor::refreshKnown() {
         persist();
 }
 
+// Runs in the main loop, never in the handler: the sender may be inspected and logged here.
+void NativeJobSupervisor::recordStopSender() {
+    const auto stop = supervisorStopSignal();
+    if (stop.signal == 0)
+        return;
+    const QString name = stop.signal == SIGTERM  ? "SIGTERM"
+                         : stop.signal == SIGINT ? "SIGINT"
+                                                 : QString::number(stop.signal);
+    metadata_.insert("stop_signal", name);
+    metadata_.insert("stop_sender_pid", stop.senderPid);
+    metadata_.insert("stop_sender_uid", stop.senderUid);
+    QString detail;
+    if (stop.senderPid > 0) {
+        if (const auto sender = inspect(stop.senderPid)) {
+            metadata_.insert("stop_sender_birth", sender->birth);
+            detail = " birth " + sender->birth;
+        }
+    }
+    qInfo("Supervisor for job %s stopped by %s from pid %lld uid %lld%s.", qUtf8Printable(taskId_),
+          qUtf8Printable(name), stop.senderPid, stop.senderUid, qUtf8Printable(detail));
+}
+
 void NativeJobSupervisor::signalKnown(int signal) {
 #ifdef Q_OS_LINUX
     if (signal == SIGKILL) {
@@ -236,24 +268,21 @@ void NativeJobSupervisor::tick() {
             persist();
             send("update", metadata_);
         }
-        if (stopped && known_.isEmpty() && clock_.elapsed() - lastPulse_ >= 5000)
+        if (stopped && known_.isEmpty() && clock_.elapsed() - lastPulse_ >= NativeJobLeaseMs)
             QCoreApplication::quit();
         return;
     }
+    // Losing the daemon is a reason to stop, not evidence of a leak. Whether
+    // anything survived is decided by the OS: the process group (verifyGroupEmpty).
     if (supervisorStopRequested()) {
-        if (launchAttempted_) {
-            cleanupError_ = true;
-            metadata_.insert("cleanup_issue", "supervisor_termination_requested");
+        if (stopCause_.isEmpty()) {
+            stopCause_ = "supervisor_termination_requested";
+            recordStopSender();
         }
         requestStop("interrupted");
     }
-    if (clock_.elapsed() - lastPulse_ >= 5000) {
-        if (launchAttempted_) {
-            cleanupError_ = true;
-            metadata_.insert("cleanup_issue", "lease_expired");
-        }
+    if (leaseOrChannelExpired())
         requestStop("interrupted");
-    }
     if (deadline_ > 0 && clock_.elapsed() >= deadline_)
         requestStop("timed_out");
     if (stopping_ && clock_.elapsed() >= killAt_)
@@ -266,6 +295,23 @@ void NativeJobSupervisor::tick() {
     } else if (rootExited_ && known_.isEmpty()) {
         finish();
     }
+}
+
+bool NativeJobSupervisor::leaseOrChannelExpired() {
+    // A closed channel is noticed at once (channelLostAt_) but never stops the job: a
+    // restarted daemon reconnects to the live executor (ADR 0127). Only the lease,
+    // which a re-adopting daemon renews, bounds how long the supervisor waits.
+    if (!checkLease())
+        return false;
+    if (stopCause_.isEmpty())
+        stopCause_ = channelLostAt_ >= 0 ? "lease_expired_after_channel_closed" : "lease_expired";
+    return true;
+}
+
+bool NativeJobSupervisor::verifyGroupEmpty() {
+    if (!root_)
+        return !launchAttempted_ || !metadata_.value("root_started").toBool();
+    return inspectGroup(root_->group) == GroupState::Empty;
 }
 
 void NativeJobSupervisor::finish() {
@@ -286,12 +332,25 @@ void NativeJobSupervisor::finish() {
     // is the final fence; earlier lease/signal errors cannot weaken it.
     cleanupError_ = false;
 #endif
+#ifndef Q_OS_LINUX
+    if (!stopCause_.isEmpty()) {
+        metadata_.insert("stop_cause", stopCause_);
+        if (!cleanupError_ && !verifyGroupEmpty()) {
+            cleanupError_ = true;
+            metadata_.insert("cleanup_issue", "process_group_not_verified_empty");
+        }
+    }
+#endif
     finalized_ = true;
     const auto state = cleanupError_            ? "needs_attention"
                        : !stopReason_.isEmpty() ? stopReason_
                        : exitCode_ == 0         ? "completed"
                                                 : "failed";
     metadata_.insert("state", state);
+    if (cleanupError_ && stopReason_.isEmpty() && metadata_.value("root_started").toBool()) {
+        // What the command really did, for the daemon to keep when cleanup stays unverified.
+        metadata_.insert("result_state", exitCode_ == 0 ? "completed" : "failed");
+    }
     metadata_.insert("exit_code", exitCode_);
     metadata_.insert("executor_stopped",
                      process_.state() == QProcess::NotRunning && known_.isEmpty());
@@ -302,12 +361,16 @@ void NativeJobSupervisor::finish() {
 #ifdef Q_OS_LINUX
     metadata_.insert("cleanup_status", "verified");
     metadata_.insert("cleanup_pending", false);
-#endif
-    if (cleanupError_) {
-        metadata_.insert("reason", "cleanup_unverified");
-        metadata_.insert("manual_guidance", "Inspect the recorded process identities and "
-                                            "descendants, then resolve cleanup in the task UI.");
+#else
+    if (!cleanupError_ && !stopCause_.isEmpty() && metadata_.value("root_started").toBool()) {
+        // The daemon went away but the OS reports no live member in the job group.
+        metadata_.insert("cleanup_status", "verified");
+        metadata_.insert("cleanup_verification", "process_group_empty");
+        qInfo("Job cleanup verified by empty process group after %s.", qUtf8Printable(stopCause_));
     }
+#endif
+    if (cleanupError_)
+        metadata_.insert("reason", "cleanup_unverified"); // Executor receipt only; never shown.
     if (!persist()) {
 #ifdef Q_OS_LINUX
         finalized_ = false;

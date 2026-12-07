@@ -1,4 +1,5 @@
-#include "KetDialog.h"
+#include "FaifoDialog.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -44,7 +45,7 @@ class WorktreePickerTest : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(first);
         window.show();
-        window.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         QVERIFY(agent);
         const auto before = agent->activePath();
@@ -78,7 +79,7 @@ class WorktreePickerTest : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(a);
         window.show();
-        window.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         auto* manager = window.findChild<ketplus::AgentSessionManager*>();
         auto* server = manager->findChild<ketplus::CodexAppServer*>();
@@ -161,7 +162,7 @@ class WorktreePickerTest : public QObject {
         ketplus::MainWindow window(theme);
         window.openFolder(first);
         window.show();
-        window.findChild<QAbstractButton*>("agentWorkspaceActivityButton")->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
         auto* service = window.findChild<ketplus::GitService*>();
         QVERIFY(agent && service);
@@ -171,6 +172,11 @@ class WorktreePickerTest : public QObject {
         QSignalSpy routedDiff(&window, &ketplus::MainWindow::repositoryFileDiffRequested);
         QSignalSpy diffReady(service, &ketplus::GitService::diffReady);
         agent->fileDiffRequested(filePath);
+        QVERIFY(diffReady.isEmpty());
+        QCOMPARE(window.findChild<ketplus::ExplorerPanel*>()->rootPath(),
+                 QFileInfo(first).canonicalFilePath());
+        agent->setExecutionBranch({}, second);
+        agent->fileDiffRequested(QStringLiteral("example.txt"));
         QTRY_VERIFY(!diffReady.isEmpty());
         QVERIFY2(diffReady.last().last().toString().isEmpty(),
                  qPrintable(diffReady.last().last().toString()));
@@ -213,9 +219,9 @@ class WorktreePickerTest : public QObject {
                      {});
             },
             [&](const QString& path) { selected = path; }, "/repo/tree-0");
-        auto* dialog = parent.findChild<ket::Dialog*>("executionWorktreeDialog");
+        auto* dialog = parent.findChild<faifo::Dialog*>("executionWorktreeDialog");
         QVERIFY(dialog);
-        // The card pads its body, as the mock's KetDialog does.
+        // The card pads its body, as the mock's FaifoDialog does.
         QCOMPARE(dialog->body()->layout()->contentsMargins(), QMargins());
         auto* list = dialog->findChild<QListWidget*>("executionWorktreeList");
         QVERIFY(!list->isEnabled());

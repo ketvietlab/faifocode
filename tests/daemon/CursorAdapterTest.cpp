@@ -73,8 +73,8 @@ class CursorAdapterTest final : public QObject {
 
   private slots:
     void findsTheCliInstalledAfterStartup() {
-        // The daemon outlives a CLI install: Cursor's installer runs while KetPlus is open and
-        // the setup banner's Retry has to see it without restarting KetPlus.
+        // The daemon outlives a CLI install: Cursor's installer runs while FaifoCode is open and
+        // the setup banner's Retry has to see it without restarting FaifoCode.
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QByteArray oldPath = qgetenv("PATH");

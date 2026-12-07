@@ -1,9 +1,9 @@
 // A long-lived install lists thousands of conversations. The sidebar builds rows only for what it
 // shows and rebuilds only the repository that changed, so one new title does not rebuild every
 // row; the Tab order still follows the groups as shown. Offscreen, synthetic rows only.
-#include "KetAppearance.h"
-#include "KetSidebarTree.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoSidebarTree.h"
+#include "FaifoStyle.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <QPointer>
@@ -35,7 +35,7 @@ SidebarRepository repository(const QString& name, const int count) {
 
 QStringList rowTitles(QWidget* parent) {
     QStringList titles;
-    for (auto* row : parent->findChildren<ket::SidebarRow*>("productConversationButton"))
+    for (auto* row : parent->findChildren<faifo::SidebarRow*>("productConversationButton"))
         titles << row->text();
     return titles;
 }
@@ -55,12 +55,12 @@ class SidebarScaleTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
     }
 
     void init() {
         QSettings().remove(QStringLiteral("sidebar"));
-        ket::Appearance::instance().setZoom(1.0);
+        faifo::Appearance::instance().setZoom(1.0);
     }
 
     // Rows past the preview are not built until "Show N more", which adds them in order.
@@ -82,13 +82,13 @@ class SidebarScaleTest final : public QObject {
         for (int index = 0; index < 400; ++index)
             expected << QStringLiteral("Title alpha%1").arg(index);
         QStringList shown;
-        auto* held = group->findChild<ket::SidebarTreeGuide*>("productRepositoryHeld");
+        auto* held = group->findChild<faifo::SidebarTreeGuide*>("productRepositoryHeld");
         for (int part = 0; part < held->partsLayout()->count(); ++part)
             if (auto* row =
-                    qobject_cast<ket::SidebarRow*>(held->partsLayout()->itemAt(part)->widget()))
+                    qobject_cast<faifo::SidebarRow*>(held->partsLayout()->itemAt(part)->widget()))
                 shown << row->text();
         QCOMPARE(shown, expected);
-        for (auto* row : group->findChildren<ket::SidebarRow*>())
+        for (auto* row : group->findChildren<faifo::SidebarRow*>())
             QVERIFY(row->isVisibleTo(&list));
         QVERIFY(!more->isVisibleTo(&list));
     }
@@ -151,10 +151,10 @@ class SidebarScaleTest final : public QObject {
         QCOMPARE(children, (QStringList{"/work/alpha", "/work/beta", "/work/gamma"}));
 
         QStringList tabbed;
-        QWidget* first = list->findChildren<ket::SidebarRow*>().first();
+        QWidget* first = list->findChildren<faifo::SidebarRow*>().first();
         QWidget* widget = first;
         do {
-            if (auto* row = qobject_cast<ket::SidebarRow*>(widget))
+            if (auto* row = qobject_cast<faifo::SidebarRow*>(widget))
                 tabbed << row->text();
             widget = widget->nextInFocusChain();
         } while (widget != first);

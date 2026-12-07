@@ -195,6 +195,44 @@ class TeamReviewPolicyTest final : public QObject {
         QVERIFY(rows);
         QVERIFY(review_policy::blocks(rows->first()));
     }
+    // What the last allowed review pass keeps on the task instead of sending it back.
+    void onlyMinorFindingsAreAcceptedAtTheLimit() {
+        const auto record = [](QJsonObject f) {
+            const auto rows = review_policy::report(report(f));
+            return review_policy::Record{QString(40, 'a'), "rev", 2, false, *rows};
+        };
+        const auto accepted = review_policy::acceptedAtLimit(record(finding()));
+        QVERIFY(accepted);
+        QCOMPARE(accepted->findings.first().status, QStringLiteral("accepted_at_limit"));
+        QVERIFY(!review_policy::blocks(*accepted));
+        const auto stored = review_policy::fromJson(review_policy::toJson(*accepted));
+        QVERIFY(stored && !review_policy::blocks(*stored));
+        for (const QString& severity : {"p0", "p1", "unknown"})
+            QVERIFY(!review_policy::acceptedAtLimit(record(finding(severity))));
+        for (const QString& impact : {"requirement", "required_check", "unknown"}) {
+            auto f = finding();
+            f["impact"] = impact;
+            QVERIFY(!review_policy::acceptedAtLimit(record(f)));
+        }
+        auto mandatory = finding("nit");
+        mandatory["mandatory_rule"] = true;
+        QVERIFY(!review_policy::acceptedAtLimit(record(mandatory)));
+        // A legacy record and an empty one are never accepted.
+        auto legacy = record(finding());
+        legacy.legacy = true;
+        QVERIFY(!review_policy::acceptedAtLimit(legacy));
+        legacy.legacy = false;
+        legacy.findings.clear();
+        QVERIFY(!review_policy::acceptedAtLimit(legacy));
+        // The status cannot be stored on a finding it does not fit: the record fails closed.
+        QJsonObject forged = review_policy::toJson(*accepted);
+        QJsonArray rows = forged.value("findings").toArray();
+        QJsonObject row = rows.first().toObject();
+        row["severity"] = "p1";
+        rows[0] = row;
+        forged["findings"] = rows;
+        QVERIFY(!review_policy::fromJson(forged));
+    }
     void structuredFieldsAreRequiredAndResolutionIsServerOwned() {
         for (const QString& key : finding().keys()) {
             auto f = finding();

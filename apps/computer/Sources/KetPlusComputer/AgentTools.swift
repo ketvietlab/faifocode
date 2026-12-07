@@ -167,7 +167,7 @@ final class AgentTools {
             try control.acquire(conversation)
         } catch ControlState.Failure.locked {
             throw AgentFailure(code: "CONTROL_LOCKED",
-                               message: "Another KetPlus conversation is controlling this Mac. Try again later.")
+                               message: "Another FaifoCode conversation is controlling this Mac. Try again later.")
         }
         let names = control.grantedApps(conversation).compactMap { id in
             AppCatalog.running().first { $0.bundleIdentifier == id }?.name
@@ -374,7 +374,7 @@ final class AgentTools {
         if accessibility && !Permissions.accessibility { missing.append("Accessibility") }
         let names = missing.isEmpty ? "Screen Recording and Accessibility" : missing.joined(separator: " and ")
         return AgentFailure(code: "PERMISSION_REQUIRED",
-                            message: "macOS is asking the user to allow KetPlus Computer for \(names) "
+                            message: "macOS is asking the user to allow FaifoComputer for \(names) "
                                 + "(System Settings > Privacy & Security). Ask the user to allow it, then call request_access again.")
     }
 

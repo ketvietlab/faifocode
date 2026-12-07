@@ -1,4 +1,4 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
@@ -11,11 +11,11 @@ Rectangle {
     property bool rendered: false
     signal modeRequested(bool rendered)
 
-    implicitWidth: row.implicitWidth + 2 * KetTheme.px(2, KetTheme.zoom)
-    implicitHeight: KetTheme.px(24, KetTheme.zoom)
-    radius: KetTheme.px(5, KetTheme.zoom)
-    color: KetTheme.t.panelBgSubtle
-    border.color: KetTheme.t.panelBorder
+    implicitWidth: row.implicitWidth + 2 * FaifoTheme.px(2, FaifoTheme.zoom)
+    implicitHeight: FaifoTheme.px(24, FaifoTheme.zoom)
+    radius: FaifoTheme.px(5, FaifoTheme.zoom)
+    color: FaifoTheme.t.panelBgSubtle
+    border.color: FaifoTheme.t.panelBorder
     border.width: 1
 
     Row {
@@ -35,23 +35,23 @@ Rectangle {
                 readonly property bool current: control.rendered === modelData.rendered
                 objectName: modelData.rendered ? "mermaidSwitchDiagram" : "mermaidSwitchSource"
                 focusPolicy: Qt.TabFocus
-                implicitWidth: label.implicitWidth + 2 * KetTheme.px(8, KetTheme.zoom)
-                implicitHeight: control.height - 2 * KetTheme.px(2, KetTheme.zoom)
+                implicitWidth: label.implicitWidth + 2 * FaifoTheme.px(8, FaifoTheme.zoom)
+                implicitHeight: control.height - 2 * FaifoTheme.px(2, FaifoTheme.zoom)
                 checkable: false
                 contentItem: Text {
                     id: label
                     text: modelData.label
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-                    color: parent.current ? KetTheme.t.textMain : KetTheme.t.textSecondary
-                    font.family: KetTheme.fontFamily
-                    font.pixelSize: KetTheme.assistantMessageRecipe(KetTheme.dark, KetTheme.zoom).timePixels
+                    color: parent.current ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                     font.weight: parent.current ? Font.DemiBold : Font.Normal
                 }
                 background: Rectangle {
-                    radius: KetTheme.px(4, KetTheme.zoom)
-                    color: parent.current ? KetTheme.codeBlockRecipe(KetTheme.dark, KetTheme.zoom).background : parent.hovered ? KetTheme.t.surfaceHover : "transparent"
-                    border.color: parent.visualFocus ? KetTheme.t.colorFocus : "transparent"
+                    radius: FaifoTheme.px(4, FaifoTheme.zoom)
+                    color: parent.current ? FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom).background : parent.hovered ? FaifoTheme.t.surfaceHover : "transparent"
+                    border.color: parent.visualFocus ? FaifoTheme.t.colorFocus : "transparent"
                 }
                 onClicked: if (!current)
                     control.modeRequested(modelData.rendered)

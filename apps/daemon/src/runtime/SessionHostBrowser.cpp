@@ -16,7 +16,7 @@ void SessionHost::noteBrowserToolItem(Session& session, const QJsonObject& item)
 }
 
 void SessionHost::closeTurnBrowserSessions(Session& session) {
-    // Only the server KetPlus injected answers to this tool; a turn that never called it has
+    // Only the server FaifoCode injected answers to this tool; a turn that never called it has
     // nothing open, and calling would start an idle server just to close nothing.
     if (!std::exchange(session.browserUsedThisTurn, false) ||
         adapter_->launchedBrowserArguments(session.stored.threadId).isEmpty() ||

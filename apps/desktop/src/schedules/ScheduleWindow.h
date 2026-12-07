@@ -8,7 +8,7 @@ class QLabel;
 class QListWidget;
 class QStackedWidget;
 
-namespace ket {
+namespace faifo {
 class Badge;
 class Button;
 class Checkbox;
@@ -16,7 +16,7 @@ class EmptyState;
 class Select;
 class TextArea;
 class TextField;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -60,28 +60,28 @@ class ScheduleWindow final : public QWidget {
     bool rebuilding_{false};
 
     QLabel* banner_{nullptr};
-    ket::Badge* count_{nullptr};
-    ket::Select* filter_{nullptr};
-    ket::TextField* search_{nullptr};
+    faifo::Badge* count_{nullptr};
+    faifo::Select* filter_{nullptr};
+    faifo::TextField* search_{nullptr};
     QStackedWidget* stack_{nullptr};
-    ket::EmptyState* empty_{nullptr};
+    faifo::EmptyState* empty_{nullptr};
     QListWidget* list_{nullptr};
     QWidget* detail_{nullptr};
     QLabel* detailName_{nullptr};
-    ket::Checkbox* detailEnabled_{nullptr};
+    faifo::Checkbox* detailEnabled_{nullptr};
     QLabel* target_{nullptr};
     QLabel* repeat_{nullptr};
     QLabel* busy_{nullptr};
     QLabel* missed_{nullptr};
     QLabel* createdBy_{nullptr};
     QLabel* nextRun_{nullptr};
-    ket::TextArea* prompt_{nullptr};
+    faifo::TextArea* prompt_{nullptr};
     QWidget* history_{nullptr};
-    ket::Button* showMore_{nullptr};
-    ket::Button* runNowButton_{nullptr};
-    ket::Button* pause_{nullptr};
-    ket::Button* edit_{nullptr};
-    ket::Button* remove_{nullptr};
+    faifo::Button* showMore_{nullptr};
+    faifo::Button* runNowButton_{nullptr};
+    faifo::Button* pause_{nullptr};
+    faifo::Button* edit_{nullptr};
+    faifo::Button* remove_{nullptr};
     QPointer<ScheduleEditor> editor_;
 };
 

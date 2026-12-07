@@ -1,15 +1,28 @@
 #include "runtime/ManagedTaskRuntime.h"
+#include "runtime/executor/NativeJobLease.h"
 #include "storage/BackgroundTaskLedger.h"
 
+#include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QScopeGuard>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
+#include <cerrno>
+#include <csignal>
 
 using namespace ketplus::daemon;
+
+namespace ketplus::daemon {
+struct ManagedTaskRuntimeTestAccess {
+    static void observe(ManagedTaskRuntime& runtime, const QString& id, const QJsonObject& event) {
+        runtime.observeProcess(id, event);
+    }
+};
+} // namespace ketplus::daemon
 
 namespace {
 class Fixture final {
@@ -28,16 +41,21 @@ class Fixture final {
         // until after this fixture is destroyed through the test's scope below.
     }
     QString path() const { return QFileInfo(directory.path()).canonicalFilePath(); }
-    bool initialize(QString* error) {
+    bool initialize(QString* error,
+                    const QString& executor = QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH)) {
+        return openJournal(error) && startRuntime(error, executor);
+    }
+    bool openJournal(QString* error) {
         database.setDatabaseName(directory.filePath("journal.sqlite"));
         if (!database.open() || !ledger.initialize(error))
             return false;
         QSqlQuery query(database);
-        if (!query.exec("CREATE TABLE sessions(id TEXT PRIMARY KEY,generation INTEGER)") ||
-            !query.exec("INSERT INTO sessions VALUES('owner',1),('other',1)"))
-            return false;
-        runtime = std::make_unique<ManagedTaskRuntime>(ledger, path() + "/jobs",
-                                                       QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH));
+        return query.exec("CREATE TABLE sessions(id TEXT PRIMARY KEY,generation INTEGER)") &&
+               query.exec("INSERT INTO sessions VALUES('owner',1),('other',1)");
+    }
+    bool startRuntime(QString* error,
+                      const QString& executor = QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH)) {
+        runtime = std::make_unique<ManagedTaskRuntime>(ledger, path() + "/jobs", executor);
         runtime->setCallbacks(
             [this](const QJsonObject&) { ++updates; },
             [this](const QJsonObject&, const QJsonObject&) { ++permissionRequests; }, {}, {});
@@ -45,7 +63,7 @@ class Fixture final {
     }
     BackgroundTaskIntent intent(const QString& key = "start") const {
         return {{"owner", 1, "turn"}, key,   "process",        "Fixture",
-                key.toUtf8(),         10000, {{"cwd", path()}}};
+                key.toUtf8(),         60000, {{"cwd", path()}}};
     }
     QJsonObject start(const BackgroundTaskIntent& intent, const QJsonObject& execution) {
         QJsonObject reply;
@@ -235,6 +253,105 @@ class ManagedTaskRuntimeTest final : public QObject {
         QSqlDatabase::removeDatabase(connection);
     }
 
+    // A supervisor that dies before its first receipt (a bundle that cannot load QSQLITE did)
+    // launched nothing. The job fails and frees its slot instead of waiting for a user.
+    void supervisorThatNeverStartsFailsTheJobAndReleasesItsSlot() {
+        QString connection;
+        {
+            Fixture fixture;
+            connection = fixture.connection;
+            QString error;
+            QVERIFY2(fixture.initialize(&error, QStringLiteral("/usr/bin/false")),
+                     qPrintable(error));
+            const auto request = fixture.intent();
+            const auto reply = fixture.start(request, fixture.execution({"/usr/bin/true"}));
+            QVERIFY(reply.value("ok").toBool());
+            const auto id = reply.value("task").toObject().value("task_id").toString();
+            QTRY_COMPARE(fixture.permissionRequests, 1);
+            fixture.runtime->permissionResolved(id, true);
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "failed",
+                                      ketplus::daemon::executor::NativeJobLeaseMs + 5000);
+            const auto task = fixture.get(id);
+            QCOMPARE(task.value("reason"), "handshake_failed");
+            QCOMPARE(task.value("error"), "executor_never_started");
+            QCOMPARE(task.value("cleanup_status"), "not_required");
+            QCOMPARE(fixture.ledger.list(request.owner).value("active_count").toInt(), 0);
+        }
+        QSqlDatabase::removeDatabase(connection);
+    }
+
+    // A stop that lands before the client notices the dead supervisor moves the job to
+    // stopping. The never-started report must end it at that target, not leave it stopping.
+    void stopBeforeNeverStartedReportEndsAtItsTargetAndReleasesSlot() {
+        QString connection;
+        {
+            Fixture fixture;
+            connection = fixture.connection;
+            QString error;
+            QVERIFY2(fixture.initialize(&error, QStringLiteral("/usr/bin/false")),
+                     qPrintable(error));
+            const auto request = fixture.intent();
+            const auto reply = fixture.start(request, fixture.execution({"/usr/bin/true"}));
+            QVERIFY(reply.value("ok").toBool());
+            const auto id = reply.value("task").toObject().value("task_id").toString();
+            QTRY_COMPARE(fixture.permissionRequests, 1);
+            fixture.runtime->permissionResolved(id, true);
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "starting", 3000);
+            const auto stopped = fixture.runtime->stop(id, request.owner, false);
+            QVERIFY(stopped.value("ok").toBool());
+            QCOMPARE(fixture.get(id).value("state"), "stopping");
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "cancelled",
+                                      ketplus::daemon::executor::NativeJobLeaseMs + 5000);
+            const auto task = fixture.get(id);
+            QCOMPARE(task.value("error"), "executor_never_started");
+            QCOMPARE(task.value("cleanup_status"), "not_required");
+            QCOMPARE(fixture.ledger.list(request.owner).value("active_count").toInt(), 0);
+        }
+        QSqlDatabase::removeDatabase(connection);
+    }
+
+    // Journals written by earlier daemons hold such jobs in needs_attention with their slot; the
+    // registry ends them as interrupted when it opens.
+    void aRetiredAttentionJobEndsWhenTheRegistryOpensAndReleasesItsSlot() {
+        QString connection;
+        {
+            Fixture fixture;
+            connection = fixture.connection;
+            QString error;
+            QVERIFY2(fixture.openJournal(&error), qPrintable(error));
+            const auto request = fixture.intent();
+            const auto id =
+                fixture.ledger.create(request).value("task").toObject().value("task_id").toString();
+            BackgroundTaskChange approval;
+            approval.state = "queued";
+            approval.permissionApproved = true;
+            QVERIFY(fixture.ledger.change(id, 1, approval).value("ok").toBool());
+            const auto claimed = fixture.ledger.claimNext().value("task").toObject();
+            QCOMPARE(claimed.value("task_id").toString(), id);
+            const auto directory = fixture.path() + "/jobs/" + id;
+            QVERIFY(QDir().mkpath(directory));
+            QVERIFY(QFile::setPermissions(directory,
+                                          QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+            const auto registered = fixture.ledger.registerExecutor(
+                id, claimed.value("revision").toInteger(),
+                {{"directory", directory},
+                 {"executor_lease_identity", QUuid::createUuid().toString(QUuid::WithoutBraces)}});
+            QVERIFY(registered.value("ok").toBool());
+            QSqlQuery legacy(fixture.database);
+            QVERIFY(legacy.exec("UPDATE managed_jobs SET state='needs_attention',"
+                                "record=json_set(CAST(record AS TEXT),'$.state','needs_attention',"
+                                "'$.reason','cleanup_unverified')"));
+            QCOMPARE(fixture.ledger.list(request.owner).value("active_count").toInt(), 1);
+
+            QVERIFY2(fixture.ledger.initialize(&error), qPrintable(error));
+            QCOMPARE(fixture.get(id).value("state"), "interrupted");
+            QCOMPARE(fixture.get(id).value("reason"), "daemon_upgrade");
+            QVERIFY2(fixture.startRuntime(&error), qPrintable(error));
+            QCOMPARE(fixture.ledger.list(request.owner).value("active_count").toInt(), 0);
+        }
+        QSqlDatabase::removeDatabase(connection);
+    }
+
     void runtimeRestartReconnectsLiveSupervisorWithoutReplayingSideEffect() {
         QString connection;
         {
@@ -258,7 +375,7 @@ class ManagedTaskRuntimeTest final : public QObject {
                 {}, {});
             QVERIFY(fixture.runtime->initialize(&error));
             QTRY_VERIFY_WITH_TIMEOUT(fixture.get(id).value("state") == "completed" ||
-                                         fixture.get(id).value("state") == "needs_attention",
+                                         fixture.get(id).value("state") == "interrupted",
                                      6000);
             QFile receipt(fixture.path() + "/jobs/" + id + "/executor.json");
             QVERIFY(receipt.open(QIODevice::ReadOnly));
@@ -292,7 +409,7 @@ class ManagedTaskRuntimeTest final : public QObject {
             QCOMPARE(fixture.ledger.list(request.owner).value("active_count").toInt(), 0);
             fixture.runtime->permissionResolved(id, true);
             QTRY_VERIFY_WITH_TIMEOUT(fixture.get(id).value("state") == "completed" ||
-                                         fixture.get(id).value("state") == "needs_attention",
+                                         fixture.get(id).value("state") == "interrupted",
                                      10000);
             QVERIFY2(fixture.get(id).value("state") == "completed",
                      qPrintable(QString::fromUtf8(QJsonDocument(fixture.get(id)).toJson())));
@@ -339,6 +456,277 @@ class ManagedTaskRuntimeTest final : public QObject {
             QCOMPARE(fixture.get(nextId).value("state"), "cancelled");
             QCOMPARE(fixture.permissionRequests, 1);
             QVERIFY(!QFileInfo::exists(fixture.path() + "/jobs/" + nextId));
+        }
+        QSqlDatabase::removeDatabase(connection);
+    }
+
+    // ADR 0127 §7a: a job held behind its root's full slots tells its owner once, and why,
+    // well before its timeout; the notice is superseded when the job ends.
+    void aJobQueuedBehindFullRootSlotsNotifiesItsOwnerOnceBeforeItsTimeout() {
+        QString connection;
+        {
+            Fixture fixture;
+            connection = fixture.connection;
+            QString error;
+            QVERIFY(fixture.initialize(&error));
+            fixture.runtime->setCallbacks(
+                {},
+                [&](const QJsonObject& task, const QJsonObject&) {
+                    fixture.runtime->permissionResolved(task.value("task_id").toString(), true);
+                },
+                [&](const QJsonObject& task, const QJsonObject&) {
+                    const auto id = task.value("task_id").toString();
+                    const auto child = "child-" + id;
+                    QSqlQuery query(fixture.database);
+                    query.prepare("INSERT INTO sessions VALUES(?,1)");
+                    query.addBindValue(child);
+                    QVERIFY(query.exec());
+                    query.prepare("INSERT INTO managed_job_children VALUES(?,?,1)");
+                    query.addBindValue(id);
+                    query.addBindValue(child);
+                    QVERIFY(query.exec());
+                    BackgroundTaskChange running;
+                    running.state = "running";
+                    running.handshakeCommitted = true;
+                    running.executionIdentity = {{"child_session_id", child},
+                                                 {"child_generation", 1}};
+                    fixture.runtime->childChanged(id, running);
+                },
+                [](const QJsonObject&) {});
+            QStringList holders;
+            for (int i = 0; i < BackgroundTaskLedger::rootSlotLimit; ++i) {
+                auto request = fixture.intent("holder" + QString::number(i));
+                request.kind = "agent";
+                request.timeoutMs = 60000;
+                const auto id = fixture.start(request, {{"prompt", "Fake child"}})
+                                    .value("task")
+                                    .toObject()
+                                    .value("task_id")
+                                    .toString();
+                QTRY_COMPARE(fixture.get(id).value("state"), "running");
+                holders.append(id);
+            }
+            auto request = fixture.intent("queued");
+            request.kind = "agent";
+            request.timeoutMs = 3000;
+            const auto queued = fixture.start(request, {{"prompt", "Fake queued child"}})
+                                    .value("task")
+                                    .toObject()
+                                    .value("task_id")
+                                    .toString();
+            QTRY_VERIFY(fixture.get(queued).value("permission_approved").toBool());
+            QCOMPARE(fixture.get(queued).value("state"), "queued");
+            const auto notices = [&](const QString& status) {
+                QSqlQuery query(fixture.database);
+                query.prepare("SELECT count(*) FROM managed_job_notices WHERE task_id=? "
+                              "AND kind='queued' AND status=?");
+                query.addBindValue(queued);
+                query.addBindValue(status);
+                return query.exec() && query.next() ? query.value(0).toInt() : -1;
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(notices("pending"), 1, 2500);
+            // Still queued: the notice came before the timeout, not with it.
+            QCOMPARE(fixture.get(queued).value("state"), "queued");
+            const auto page = fixture.ledger.noticePage().value("events").toArray();
+            QCOMPARE(page.size(), 1);
+            const auto turn = page.first().toObject().value("turn_record").toObject();
+            QCOMPARE(turn.value("event"), "queued");
+            QCOMPARE(turn.value("queue_reason"), "root_slot_limit");
+            QCOMPARE(turn.value("slot_limit").toInt(), BackgroundTaskLedger::rootSlotLimit);
+            QStringList named;
+            for (const auto holder : turn.value("slot_holders").toArray())
+                named.append(holder.toObject().value("task_id").toString());
+            QCOMPARE(named, holders);
+            QVERIFY(fixture.ledger.noticeCurrent(turn));
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.get(queued).value("state"), "timed_out", 3000);
+            QCOMPARE(notices("pending"), 0);
+            QCOMPARE(notices("suppressed"), 1);
+            QVERIFY(!fixture.ledger.noticeCurrent(turn));
+        }
+        QSqlDatabase::removeDatabase(connection);
+    }
+#ifdef Q_OS_MACOS
+    // A lost supervisor whose job group is verified empty ends interrupted with verified
+    // cleanup, through the runtime's own event path (observeProcess) and with no
+    // executor_result_commit_failed. A member the supervisor recorded is stopped by the daemon's
+    // retry, by its verified identity. A live group member the daemon cannot identify is never
+    // signalled; after its bounded window the daemon ends the job anyway, keeps the gap in its
+    // diagnostics and leaves the member alone.
+    void lostSupervisorOutcomeFollowsTheJobGroup_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("group-empty") << "group-empty";
+        QTest::newRow("known-member-stopped-by-retry") << "known-member";
+        QTest::newRow("unidentified-member") << "unidentified-member";
+        QTest::newRow("restart-between-retries") << "restart-between-retries";
+    }
+
+    void lostSupervisorOutcomeFollowsTheJobGroup() {
+        QFETCH(QString, mode);
+        const bool survivor = mode != "group-empty";
+        const bool restartBetween = mode == "restart-between-retries";
+        const bool unidentified = mode == "unidentified-member" || restartBetween;
+        QString connection;
+        {
+            Fixture fixture;
+            connection = fixture.connection;
+            QString error;
+            QVERIFY(fixture.initialize(&error));
+            const auto script = survivor ? QStringLiteral("sleep 60 & echo $! > child; wait")
+                                         : QStringLiteral("exec sleep 60");
+            const auto started =
+                fixture.start(fixture.intent(), fixture.execution({"/bin/sh", "-c", script}));
+            const auto id = started.value("task").toObject().value("task_id").toString();
+            QTRY_COMPARE(fixture.permissionRequests, 1);
+            fixture.runtime->permissionResolved(id, true);
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "running", 6000);
+            if (survivor)
+                QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(fixture.path() + "/child"), 3000);
+            if (mode == "known-member") {
+                // The supervisor has recorded the member by identity before it is lost.
+                const auto recorded = [&] {
+                    QFile saved(fixture.path() + "/jobs/" + id + "/executor.json");
+                    if (!saved.open(QIODevice::ReadOnly))
+                        return false;
+                    const auto receipt = QJsonDocument::fromJson(saved.readAll()).object();
+                    return receipt.value("known_processes").toArray().size() > 1;
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(recorded(), 8000);
+            }
+            const auto identity = fixture.get(id).value("execution_identity").toObject();
+            const auto root = identity.value("root_identity").toObject();
+            const auto supervisor = identity.value("supervisor_identity").toObject();
+            QVERIFY(root.value("pid").toInteger() > 1);
+            QVERIFY(supervisor.value("pid").toInteger() > 1);
+            const auto group = root.value("process_group").toInteger();
+            const auto cleanup = qScopeGuard([&] { ::kill(-pid_t(group), SIGKILL); });
+            fixture.runtime.reset();
+            QCOMPARE(::kill(pid_t(supervisor.value("pid").toInteger()), SIGKILL), 0);
+            QCOMPARE(::kill(pid_t(root.value("pid").toInteger()), SIGKILL), 0);
+            if (unidentified) {
+                // The surviving member is absent from the persisted receipt, so recovery
+                // cannot signal it: only the group listing can reveal it.
+                const auto receiptPath = fixture.path() + "/jobs/" + id + "/executor.json";
+                QFile receipt(receiptPath);
+                QVERIFY(receipt.open(QIODevice::ReadOnly));
+                auto saved = QJsonDocument::fromJson(receipt.readAll()).object();
+                receipt.close();
+                saved.insert("known_processes", QJsonArray{});
+                QVERIFY(receipt.open(QIODevice::WriteOnly | QIODevice::Truncate));
+                receipt.write(QJsonDocument(saved).toJson());
+                receipt.close();
+            }
+            QVERIFY(fixture.startRuntime(&error));
+            fixture.runtime->setCleanupWindow(1500);
+            if (restartBetween) {
+                // The daemon goes away while it is still retrying: the next one starts the
+                // retries over from the persisted receipt, with the same outcome and the same
+                // restraint toward the member it cannot identify.
+                QTest::qWait(700);
+                QVERIFY(fixture.get(id).value("state").toString() != "interrupted");
+                fixture.runtime.reset();
+                QVERIFY(fixture.startRuntime(&error));
+                fixture.runtime->setCleanupWindow(1500);
+            }
+            if (unidentified) {
+                QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "interrupted",
+                                          executor::NativeJobLeaseMs + 15000);
+                const auto task = fixture.get(id);
+                QCOMPARE(task.value("cleanup_status"), "best_effort_complete");
+                QVERIFY(!task.contains("manual_guidance"));
+                QVERIFY(task.value("error").toString() != "executor_result_commit_failed");
+                QCOMPARE(task.value("slot_held").toBool(), false);
+                QSqlQuery diagnostics(fixture.database);
+                QVERIFY(diagnostics.exec("SELECT count(*) FROM managed_job_diagnostics WHERE "
+                                         "task_id='" +
+                                         id + "'"));
+                QVERIFY(diagnostics.next());
+                QCOMPARE(diagnostics.value(0).toInt(), 1);
+                // The daemon never signals a process it cannot identify.
+                QFile childFile(fixture.path() + "/child");
+                QVERIFY(childFile.open(QIODevice::ReadOnly));
+                const auto child = childFile.readAll().trimmed().toInt();
+                QVERIFY(child > 1);
+                QCOMPARE(::kill(pid_t(child), 0), 0);
+            } else {
+                QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "interrupted",
+                                          executor::NativeJobLeaseMs + 8000);
+                const auto task = fixture.get(id);
+                QCOMPARE(task.value("cleanup_status"), "verified");
+                QCOMPARE(task.value("cleanup_verification"), "process_group_empty");
+                QVERIFY(task.value("error").toString() != "executor_result_commit_failed");
+                QCOMPARE(fixture.get(id).value("slot_held").toBool(), false);
+                if (survivor) {
+                    // The retry signalled the member it had verified by identity.
+                    QFile childFile(fixture.path() + "/child");
+                    QVERIFY(childFile.open(QIODevice::ReadOnly));
+                    const auto child = pid_t(childFile.readAll().trimmed().toInt());
+                    QVERIFY(child > 1);
+                    QTRY_VERIFY_WITH_TIMEOUT(::kill(child, 0) != 0 && errno == ESRCH, 5000);
+                }
+            }
+        }
+        QSqlDatabase::removeDatabase(connection);
+    }
+#endif
+    // Exit 0 or a failure the executor reported is the job's outcome, whether or not cleanup
+    // could be verified: the gap goes to the diagnostics, the state does not change (ADR 0127
+    // 4a). Without a reported result the job is interrupted.
+    void anUnverifiedCleanupKeepsTheRealResult_data() {
+        QTest::addColumn<QString>("resultState");
+        QTest::addColumn<int>("exitCode");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("completed") << "completed" << 0 << "completed";
+        QTest::newRow("failed") << "failed" << 3 << "failed";
+        QTest::newRow("no-result") << "" << -1 << "interrupted";
+    }
+
+    void anUnverifiedCleanupKeepsTheRealResult() {
+        QFETCH(QString, resultState);
+        QFETCH(int, exitCode);
+        QFETCH(QString, expected);
+        QString connection;
+        {
+            Fixture fixture;
+            connection = fixture.connection;
+            QString error;
+            QVERIFY(fixture.initialize(&error));
+            const auto started =
+                fixture.start(fixture.intent(), fixture.execution({"/bin/sh", "-c", "sleep 60"}));
+            const auto id = started.value("task").toObject().value("task_id").toString();
+            QTRY_COMPARE(fixture.permissionRequests, 1);
+            fixture.runtime->permissionResolved(id, true);
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "running", 6000);
+            const auto group = fixture.get(id)
+                                   .value("execution_identity")
+                                   .toObject()
+                                   .value("root_identity")
+                                   .toObject()
+                                   .value("process_group")
+                                   .toInteger();
+            const auto cleanup = qScopeGuard([&] { ::kill(-pid_t(group), SIGKILL); });
+            fixture.runtime->setCleanupWindow(0);
+            QJsonObject receipt{{"event", "done"},
+                                {"state", "needs_attention"},
+                                {"cleanup_issue", "process_group_not_verified_empty"},
+                                {"root_started", true},
+                                {"exit_code", exitCode},
+                                {"executor_stopped", true}};
+            if (!resultState.isEmpty())
+                receipt.insert("result_state", resultState);
+            ManagedTaskRuntimeTestAccess::observe(*fixture.runtime, id, receipt);
+            const auto task = fixture.get(id);
+            QCOMPARE(task.value("state").toString(), expected);
+            QCOMPARE(task.value("cleanup_status"), "best_effort_complete");
+            QCOMPARE(task.value("slot_held").toBool(), false);
+            QVERIFY(!task.contains("manual_guidance"));
+            if (expected != "interrupted")
+                QCOMPARE(task.value("exit_code").toInt(-1), exitCode);
+            QSqlQuery diagnostics(fixture.database);
+            QVERIFY(diagnostics.exec("SELECT count(*) FROM managed_job_diagnostics WHERE "
+                                     "task_id='" +
+                                     id + "'"));
+            QVERIFY(diagnostics.next());
+            QCOMPARE(diagnostics.value(0).toInt(), 1);
         }
         QSqlDatabase::removeDatabase(connection);
     }

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-# One source tree, two editions. Lite is KétPlus, the editor alone (core/). Pro is KétPlus
+# One source tree, two editions. Lite is FaifoCode, the editor alone (core/). Pro is FaifoCode
 # Pro: the editor plus Agent Workspace, Atlas, the daemon and remote sessions. Pro on Linux
 # and Windows is not built yet, so those platforms default to Lite.
 if(APPLE)
@@ -9,12 +9,12 @@ else()
     set(ketplus_default_edition "lite")
 endif()
 set(KETPLUS_EDITION "${ketplus_default_edition}" CACHE STRING
-    "Edition to build: lite (KétPlus editor) or pro (KétPlus Pro)")
+    "Edition to build: lite (FaifoCode editor) or pro (FaifoCode Pro)")
 set_property(CACHE KETPLUS_EDITION PROPERTY STRINGS lite pro)
 if(NOT KETPLUS_EDITION MATCHES "^(lite|pro)$")
     message(FATAL_ERROR "KETPLUS_EDITION must be lite or pro; got '${KETPLUS_EDITION}'")
 endif()
-message(STATUS "KetPlus edition: ${KETPLUS_EDITION}")
+message(STATUS "FaifoCode edition: ${KETPLUS_EDITION}")
 
 if(KETPLUS_EDITION STREQUAL "lite")
     project(KetPlusLite LANGUAGES C CXX)
@@ -33,8 +33,8 @@ endif()
 
 project(
     KetPlus
-    VERSION 0.1.52
-    DESCRIPTION "The full KetPlus desktop product"
+    VERSION 0.3.0
+    DESCRIPTION "The full FaifoCode desktop product"
     LANGUAGES C CXX
 )
 
@@ -44,12 +44,12 @@ if(APPLE)
     enable_language(OBJCXX)
 endif()
 
-option(KETPLUS_BUILD_TESTS "Build KetPlus proprietary and integration tests" ON)
+option(KETPLUS_BUILD_TESTS "Build FaifoCode proprietary and integration tests" ON)
 option(KETPLUS_BUILD_DESKTOP "Build the Desktop UI and public CM integration" ON)
 option(KETPLUS_AUTO_UPGRADE_DAEMON "Replace an older idle daemon when an IPC client connects" ON)
-option(KETPLUS_BUILD_BENCHMARKS "Build KetPlus performance benchmarks" OFF)
+option(KETPLUS_BUILD_BENCHMARKS "Build FaifoCode performance benchmarks" OFF)
 option(KETPLUS_ENABLE_REMOTE_DEMO "Enable Debug-only synthetic remote-control data" OFF)
-# The relay (Control API) the daemon talks to: the standalone KétPlus runtime, which serves
+# The relay (Control API) the daemon talks to: the standalone FaifoCode runtime, which serves
 # /v2/... at the root of its own host. Only a Debug build with the remote demo reads
 # KETPLUS_CONTROL_URL from the environment, so a Release build meant for any other relay must
 # name it here. `ketplus_daemon --build-info` and the bundle check report the one compiled in.
@@ -64,7 +64,7 @@ if(NOT KETPLUS_CONTROL_URL MATCHES "^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-
         "KETPLUS_CONTROL_URL must be https://host[:port][/path], or http:// on loopback; "
         "got '${KETPLUS_CONTROL_URL}'")
 endif()
-message(STATUS "KetPlus daemon relay: ${KETPLUS_CONTROL_URL}")
+message(STATUS "FaifoCode daemon relay: ${KETPLUS_CONTROL_URL}")
 if(KETPLUS_BUILD_DESKTOP)
     include(cmake/Sparkle.cmake)
 endif()
@@ -97,6 +97,7 @@ endif()
 
 include(cmake/Warnings.cmake)
 include(cmake/OffscreenTests.cmake)
+include(cmake/TestLabels.cmake)
 
 set(KETPLUS_DAEMON_RELEASE_MANIFEST_URL
     "https://github.com/ketvietlab/ketplus/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json"
@@ -107,7 +108,7 @@ if(NOT KETPLUS_DAEMON_RELEASE_MANIFEST_URL STREQUAL "" AND
     message(FATAL_ERROR "Daemon release manifest must use the matching ketvietlab/ketplus GitHub release")
 endif()
 set(KETPLUS_DAEMON_RELEASE_PUBLIC_KEY "" CACHE STRING
-    "Pinned Ed25519 public key for ketPlus Linux release manifests (64 hex digits; empty disables installs)")
+    "Pinned Ed25519 public key for FaifoCode Linux release manifests (64 hex digits; empty disables installs)")
 if(NOT KETPLUS_DAEMON_RELEASE_PUBLIC_KEY STREQUAL "")
     string(LENGTH "${KETPLUS_DAEMON_RELEASE_PUBLIC_KEY}" key_length)
     if(NOT key_length EQUAL 64 OR NOT KETPLUS_DAEMON_RELEASE_PUBLIC_KEY MATCHES "^[0-9a-f]+$")
@@ -137,13 +138,13 @@ if(NOT WIN32)
 endif()
 
 if(KETPLUS_BUILD_DESKTOP)
-    set(KETQT_BUILD_QUICK ON CACHE BOOL "Build Két QML components for Pro" FORCE)
+    set(FAIFOQT_BUILD_QUICK ON CACHE BOOL "Build Két QML components for Pro" FORCE)
     set(KETPLUS_CM_BUILD_APP OFF CACHE BOOL "" FORCE)
     set(KETPLUS_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(KETPLUS_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
     add_subdirectory(core EXCLUDE_FROM_ALL)
 
-    # Private chrome typography (KET Sans, then platform fallbacks). Defined before modules/ai
+    # Private chrome typography (Porto Faifo Sans, then platform fallbacks). Defined before modules/ai
     # so Agent Workspace and the desktop shell resolve one family.
     add_library(ketplus_typography STATIC
         apps/desktop/src/ui/InterfaceFont.cpp
@@ -158,8 +159,8 @@ if(KETPLUS_BUILD_DESKTOP)
         "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/apps/desktop/src>"
     )
     ketplus_enable_warnings(ketplus_typography)
-    # KÉT Sans and KÉT Sans Mono from core (core/cmake/KetFonts.cmake); InterfaceFont loads them.
-    ketplus_cm_add_ket_fonts(ketplus_typography ketplus_ui_fonts)
+    # Porto Faifo Sans and Mono from core (core/cmake/BundledFonts.cmake); InterfaceFont loads them.
+    ketplus_cm_add_bundled_fonts(ketplus_typography ketplus_ui_fonts)
 
     add_subdirectory(modules/ai)
     add_subdirectory(modules/atlas)
@@ -190,6 +191,7 @@ if(KETPLUS_BUILD_TESTS)
             "-DKETPLUS_PRODUCTION_RELEASE=${KETPLUS_PRODUCTION_RELEASE}"
             -P "${PROJECT_SOURCE_DIR}/tests/packaging/DaemonControlBuildInfoTest.cmake")
     set_tests_properties(ketplus_daemon_control_build_info_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    ketplus_label_tests(packaging)
     find_package(Qt6 6.11 REQUIRED COMPONENTS Test)
     if(KETPLUS_BUILD_DESKTOP)
         add_subdirectory(tests)

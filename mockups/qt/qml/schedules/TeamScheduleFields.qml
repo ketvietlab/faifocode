@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 import "ScheduleRules.js" as Rules
 
 Column {
@@ -18,15 +18,15 @@ Column {
     function reset() { tried = false; start.reset(); repeat.reset(); order.text = Qt.binding(() => fields.goal) }
     function preset(tomorrow) { start.preset(tomorrow) }
     function previewRepeat() { repeat.selection = 1 }
-    spacing: KetTheme.px(12, KetTheme.zoom)
+    spacing: FaifoTheme.px(12, FaifoTheme.zoom)
     ScheduleText { text: "Schedule"; font.weight: Font.DemiBold }
     TeamStartFields { id: start; width: parent.width; tried: fields.tried }
     ScheduleRepeatFields { id: repeat; width: parent.width }
-    KetFieldRow {
+    FaifoFieldRow {
         width: parent.width; visible: fields.recurring; label: "Work order each run"; stacked: true
         help: "The leader receives this work order on every run."
         error: fields.tried && !order.text.trim() ? "Work order is required" : ""
-        KetTextArea { id: order; width: parent.width; text: fields.goal; minimumLines: 2; maximumLines: 4; Accessible.name: "Work order each run" }
+        FaifoTextArea { id: order; width: parent.width; text: fields.goal; minimumLines: 2; maximumLines: 4; Accessible.name: "Work order each run" }
     }
-    ScheduleText { visible: fields.tried && fields.problem !== ""; width: parent.width; text: fields.problem; color: KetTheme.t.danger }
+    ScheduleText { visible: fields.tried && fields.problem !== ""; width: parent.width; text: fields.problem; color: FaifoTheme.t.danger }
 }

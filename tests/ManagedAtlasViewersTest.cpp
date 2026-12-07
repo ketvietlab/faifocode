@@ -1,6 +1,6 @@
 #include "atlas/ManagedAtlasViewers.h"
-#include "KetButton.h"
-#include "KetDialog.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "atlas/AtlasRendererPermission.h"
 #include "ui/Theme.h"
 
@@ -52,8 +52,8 @@ class ManagedAtlasViewersTest final : public QObject {
         write(root_->filePath("sample.ketatlas/atlas.renderer.json"), contract());
         return ketplus::AtlasIndex::readManifest(path, root_->path());
     }
-    static ket::Dialog* pending(QWidget& window) {
-        for (auto* dialog : window.findChildren<ket::Dialog*>("atlasRendererPermission"))
+    static faifo::Dialog* pending(QWidget& window) {
+        for (auto* dialog : window.findChildren<faifo::Dialog*>("atlasRendererPermission"))
             if (dialog->isOpen())
                 return dialog;
         return nullptr;
@@ -130,7 +130,7 @@ class ManagedAtlasViewersTest final : public QObject {
             QVERIFY(label->text().contains(atlas.directory));
             QVERIFY(!label->text().contains("{port}"));
             viewers.open(atlas, &window);
-            QCOMPARE(window.findChildren<ket::Dialog*>("atlasRendererPermission").size(), 1);
+            QCOMPARE(window.findChildren<faifo::Dialog*>("atlasRendererPermission").size(), 1);
             if (action == "contract-change")
                 QVERIFY(write(sidecar, contract() + "\n"));
             if (action == "manifest-change")
@@ -164,7 +164,7 @@ class ManagedAtlasViewersTest final : public QObject {
             if (action == "escape")
                 QTest::keyClick(dialog, Qt::Key_Escape);
             else if (action.startsWith("return-")) {
-                auto* button = dialog->findChild<ket::Button*>(
+                auto* button = dialog->findChild<faifo::Button*>(
                     action == "return-run" ? "atlasRendererRun" : "atlasRendererStatic");
                 window.activateWindow();
                 QCoreApplication::processEvents();
@@ -175,8 +175,8 @@ class ManagedAtlasViewersTest final : public QObject {
                 dialog->reject();
             else
                 dialog
-                    ->findChild<ket::Button*>(action == "refuse" ? "atlasRendererStatic"
-                                                                 : "atlasRendererRun")
+                    ->findChild<faifo::Button*>(action == "refuse" ? "atlasRendererStatic"
+                                                                   : "atlasRendererRun")
                     ->click();
         }
         if (action == "bundle-link") {
@@ -212,7 +212,7 @@ class ManagedAtlasViewersTest final : public QObject {
                 viewers.open(atlas, &window);
                 auto* dialog = pending(window);
                 QVERIFY(dialog);
-                dialog->findChild<ket::Button*>("atlasRendererRun")->click();
+                dialog->findChild<faifo::Button*>("atlasRendererRun")->click();
                 QTRY_COMPARE(viewers.runningCount(), 1);
                 viewers.stop(atlas.path);
                 QTRY_VERIFY(viewers.viewers().isEmpty());
@@ -297,7 +297,7 @@ class ManagedAtlasViewersTest final : public QObject {
         QVERIFY(permission.present);
         QVERIFY(!permission.error.isEmpty());
         if (afterConsent)
-            pending(window)->findChild<ket::Button*>("atlasRendererRun")->click();
+            pending(window)->findChild<faifo::Button*>("atlasRendererRun")->click();
         else
             viewers.open(atlas, &window);
         QVERIFY(!pending(window));
@@ -424,7 +424,7 @@ class ManagedAtlasViewersTest final : public QObject {
                     window.resize(size);
                     QCoreApplication::processEvents();
                     QVERIFY(window.rect().contains(dialog->card()->geometry()));
-                    for (auto* button : dialog->findChildren<ket::Button*>()) {
+                    for (auto* button : dialog->findChildren<faifo::Button*>()) {
                         const auto position = button->mapTo(dialog->card(), QPoint{});
                         QVERIFY(dialog->card()->rect().contains(QRect(position, button->size())));
                         QVERIFY(button->isVisible());

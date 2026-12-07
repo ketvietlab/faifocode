@@ -1,9 +1,9 @@
 #include "teams/TeamTurnBudget.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetTextField.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoTextField.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
 
@@ -31,8 +31,8 @@ QString error(const QString& text, int* value) {
     return {};
 }
 
-ket::TextField* field(const QString& accessibleName, QWidget* parent) {
-    auto* edit = new ket::TextField(parent);
+faifo::TextField* field(const QString& accessibleName, QWidget* parent) {
+    auto* edit = new faifo::TextField(parent);
     edit->setAccessibleName(accessibleName);
     edit->setMaxLength(4);
     edit->setInputMethodHints(Qt::ImhDigitsOnly);
@@ -87,7 +87,7 @@ TeamTurnBudgetForm::TeamTurnBudgetForm(TeamDirectory* teams, const QJsonObject& 
                                   "counted")
                                    .arg(used);
     help += budgetPaused ? tr("; a budget that leaves turns resumes the team.") : tr(".");
-    row_ = new ket::FieldRow(tr("Automatic turns"), field_, help, this);
+    row_ = new faifo::FieldRow(tr("Automatic turns"), field_, help, this);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(row_);
@@ -137,9 +137,9 @@ void TeamTurnBudgetForm::submit(std::function<void()> saved) {
         });
 }
 
-ket::Dialog* TeamTurnBudgetForm::present(QWidget* anchor, TeamDirectory* teams,
-                                         const QJsonObject& team) {
-    auto* dialog = new ket::Dialog(
+faifo::Dialog* TeamTurnBudgetForm::present(QWidget* anchor, TeamDirectory* teams,
+                                           const QJsonObject& team) {
+    auto* dialog = new faifo::Dialog(
         tr("Automatic turns for %1").arg(team.value(QStringLiteral("name")).toString()), anchor);
     dialog->setObjectName(QStringLiteral("teamTurnBudgetDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -147,8 +147,8 @@ ket::Dialog* TeamTurnBudgetForm::present(QWidget* anchor, TeamDirectory* teams,
     dialog->setBody(form);
     dialog->setCardWidth(480);
     auto* cancel = dialog->addButton(tr("Cancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* save = dialog->addButton(tr("Save"), ket::ButtonVariant::Primary);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* save = dialog->addButton(tr("Save"), faifo::ButtonVariant::Primary);
     save->setObjectName(QStringLiteral("teamTurnBudgetSave"));
     teams->commands()->bind(save, TeamCommands::key(team.value(QStringLiteral("id")).toString(),
                                                     QStringLiteral("turn_budget")));

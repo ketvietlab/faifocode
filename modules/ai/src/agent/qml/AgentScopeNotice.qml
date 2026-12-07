@@ -1,9 +1,9 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 import QtQuick.Layouts
 
-Kit.KetBanner {
+Kit.FaifoBanner {
     id: notice
     required property var workspace
     readonly property var state: agentHost.presentationState
@@ -17,11 +17,11 @@ Kit.KetBanner {
     objectName: "agentScopeNotice"
     visible: shown
     Layout.fillWidth: true
-    Layout.leftMargin: Math.max(KetTheme.px(20, KetTheme.zoom), (parent.width - KetTheme.px(792, KetTheme.zoom)) / 2 + KetTheme.px(20, KetTheme.zoom))
+    Layout.leftMargin: Math.max(FaifoTheme.px(20, FaifoTheme.zoom), (parent.width - FaifoTheme.px(792, FaifoTheme.zoom)) / 2 + FaifoTheme.px(20, FaifoTheme.zoom))
     Layout.rightMargin: Layout.leftMargin
-    Layout.topMargin: shown ? KetTheme.px(12, KetTheme.zoom) : 0
+    Layout.topMargin: shown ? FaifoTheme.px(12, FaifoTheme.zoom) : 0
     Layout.preferredHeight: shown ? implicitHeight : 0
-    tone: historyFailed ? Kit.KetTheme.BannerTone.Danger : folderMissing ? Kit.KetTheme.BannerTone.Warning : Kit.KetTheme.BannerTone.Info
+    tone: historyFailed ? Kit.FaifoTheme.BannerTone.Danger : folderMissing ? Kit.FaifoTheme.BannerTone.Warning : Kit.FaifoTheme.BannerTone.Info
     message: detail
     actionText: folderMissing ? "Choose worktree" : ""
     onActionTriggered: agentHost.requestExecutionWorktree()

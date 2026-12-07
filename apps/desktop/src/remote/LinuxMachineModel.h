@@ -52,14 +52,14 @@ struct LinuxMachine final {
     // While the Relay stands in for SSH (ADR 0119 fallback): why SSH could not reach the host.
     // The row says it and offers Use SSH.
     QString sshFailure;
-    // A key mismatch whose old key ketPlus accepted itself: Details offers to forget it.
+    // A key mismatch whose old key FaifoCode accepted itself: Details offers to forget it.
     bool canForgetHostKey{false};
     // Relay: when the Linux host last reached the Relay. Connected means the Relay answers;
     // the host itself may be away (hostAway()).
     QDateTime hostLastSeen;
     // Relay: commands waiting in the outbox for the host; their outcome is still pending.
     int pendingCommands{0};
-    // False when the route cannot be used (the Relay without ketPlus Pro): no Connect offered.
+    // False when the route cannot be used (the Relay without FaifoCode Pro): no Connect offered.
     bool connectable{true};
 
     bool operator==(const LinuxMachine&) const = default;
@@ -108,7 +108,7 @@ class LinuxMachineModel : public QObject {
     [[nodiscard]] bool backendsAttached() const { return backendsAttached_; }
     void setBackendsAttached(bool attached);
 
-    // The Relay is a ketPlus Pro feature; the account service decides and this only mirrors it.
+    // The Relay is a FaifoCode Pro feature; the account service decides and this only mirrors it.
     // LinuxMachinesSection feeds it from the signed-in session's entitlements
     // (AccountEntitlements.h). Not entitled until then.
     [[nodiscard]] bool relayEntitled() const { return relayEntitled_; }
@@ -139,7 +139,7 @@ class LinuxMachineModel : public QObject {
     void requestDaemonManagement(const QString& host) { emit daemonManagementRequested(host); }
     void promptDaemonManagement(const QString& host) { emit daemonManagementPrompted(host); }
     void requestRemove(const QString& id) { emit removeRequested(id); }
-    // After a host key mismatch: forget the old key ketPlus accepted, then ask for the new one.
+    // After a host key mismatch: forget the old key FaifoCode accepted, then ask for the new one.
     void requestForgetHostKey(const QString& id) { emit forgetHostKeyRequested(id); }
     // After an identity change: trust the identity the daemon now names (ADR 0119 rotation).
     void requestTrustIdentity(const QString& id) { emit trustIdentityRequested(id); }
@@ -162,7 +162,7 @@ class LinuxMachineModel : public QObject {
     [[nodiscard]] static QString knownHostsName(const QString& destination);
     // A known_hosts name as one shell word, quoted when it is bracketed.
     [[nodiscard]] static QString knownHostsCommandWord(const QString& knownHostsName);
-    // The message for the machine's error, with the path ketPlus offers to fix it.
+    // The message for the machine's error, with the path FaifoCode offers to fix it.
     [[nodiscard]] static QString errorMessage(const LinuxMachine& machine);
     // A Relay host that has not refreshed its listing for this long is shown as away. The host
     // heartbeats every 15 s, so two minutes is several missed beats.

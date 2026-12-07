@@ -7,7 +7,7 @@ namespace ketplus::remote {
 
 // What the conversation's transcript never shows, decided once for the daemon, Desktop and
 // the phone (through the cloud projection's `transcript` marker):
-// - KetPlus's own agents server (`ketplus_agents`, `mcp__ketplus_agents__*` in Claude's
+// - FaifoCode's own agents server (`ketplus_agents`, `mcp__ketplus_agents__*` in Claude's
 //   naming): team plumbing such as agents_send, team_* and work_report. What it delivers shows
 //   through its own events: agent message cards, decision cards and the work report.
 // - `tasks.changed`, the provider's background task snapshot, which the task bar shows.
@@ -18,7 +18,7 @@ namespace transcript_visibility {
 inline constexpr auto markerKey = "transcript";
 inline constexpr auto hiddenMarker = "hidden";
 
-// A tool call item of KetPlus's agents server: Codex's `server` + `tool`, Claude's
+// A tool call item of FaifoCode's agents server: Codex's `server` + `tool`, Claude's
 // `mcp__server__tool`, or Cursor's `providerIdentifier` in the call's input.
 bool internalTool(const QJsonObject& item);
 // An event the transcript leaves out: a background task snapshot, or the lifecycle or output

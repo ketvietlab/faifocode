@@ -15,7 +15,7 @@ constexpr auto lineHeightKey = "editor/lineHeightPixels";
 
 EditorSettings EditorSettings::defaults() {
     return {
-        .fontFamily = QStringLiteral("KET Sans Mono"),
+        .fontFamily = QStringLiteral("Porto Faifo Mono"),
         .fontSizePixels = 14,
         .lineHeightPixels = 24,
     };
@@ -57,9 +57,11 @@ EditorSettings EditorSettings::normalized() const {
         value.fontFamily = defaults().fontFamily;
     } else {
         value.fontFamily = value.fontFamily.trimmed();
-        // Older UI-stack builds persisted the display spelling, not the registered family.
-        if (value.fontFamily == QStringLiteral("KÉT Sans Mono"))
-            value.fontFamily = QStringLiteral("KET Sans Mono");
+        // KÉT Sans Mono, the bundled code font before Porto Faifo Mono, under either spelling
+        // older builds saved, is no longer shipped.
+        if (value.fontFamily == QStringLiteral("KÉT Sans Mono") ||
+            value.fontFamily == QStringLiteral("KET Sans Mono"))
+            value.fontFamily = defaults().fontFamily;
     }
     value.fontSizePixels =
         qBound(minimumFontSizePixels, value.fontSizePixels, maximumFontSizePixels);
@@ -72,8 +74,6 @@ QFont EditorSettings::font() const {
     const auto value = normalized();
     QFont font(value.fontFamily);
     font.setPixelSize(value.fontSizePixels);
-    if (value.fontFamily == QStringLiteral("KET Sans Mono"))
-        font.setWeight(QFont::Medium);
     font.setStyleHint(QFont::Monospace);
     font.setFixedPitch(true);
     return font;

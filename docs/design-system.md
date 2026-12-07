@@ -1,8 +1,8 @@
 # Design system
 
-Két Design System is the visual source for KétPlus. Native applications consume
+Két Design System is the visual source for FaifoCode. Native applications consume
 its tokens, component recipes and product profile through the public Két Qt kit
-(`ketvietlab/ket-qt`), pinned in `core/cmake/Dependencies.cmake`. The interactive
+(`ketvietlab/faifo-qt`), pinned in `core/cmake/Dependencies.cmake`. The interactive
 design reference is `mockups/qt`; the older HTML Atlas is frozen
 ([ADR 0033](decisions/0033-qt-design-mock.md)). A mock demonstrates a design, not
 production implementation or backend support.
@@ -11,8 +11,8 @@ production implementation or backend support.
 
 | Concern | Owner |
 | --- | --- |
-| Semantic colours, control metrics and shared component drawing | Két Qt tokens, recipes and `ket::Profile` |
-| Light, dark, following the system and kit zoom | `ket::Appearance` |
+| Semantic colours, control metrics and shared component drawing | Két Qt tokens, recipes and `faifo::Profile` |
+| Light, dark, following the system and kit zoom | `faifo::Appearance` |
 | Shared settings, legacy palette/QSS adapter and zoom mapping | `core/src/ui` and `core/src/app` |
 | Pro shell layout and typography adapters | `apps/desktop/src/ui` |
 | Agent transcript and conversation composition | `modules/ai` |
@@ -25,16 +25,16 @@ needed by Lite and Pro belong in `core/`, with public include paths and exported
 
 ## Tokens, profile and style
 
-`ThemeManager` installs `ket::Profile::ketPlus()` before `ket::Style`. The style
+`ThemeManager` installs `faifo::Profile::ketPlus()` before `faifo::Style`. The style
 renders menus, tooltips, tab bars, select popups, progress bars and sliders; the
 legacy application stylesheet leaves those selectors to the kit. A size-only
 `QToolTip` rule prevents the base QWidget font rule from overriding the kit's
 scaled tooltip recipe. The application font overlay preserves that rule.
 
-Light, dark and system-following mode go through `ket::Appearance`. Existing
+Light, dark and system-following mode go through `faifo::Appearance`. Existing
 `ThemePalette` consumers receive a compatibility projection of Két tokens.
 Translucent colours are composited over the panel before entering legacy opaque
-QSS/HTML colour fields. Syntax roles come from `ket::syntaxRecipe`, independently
+QSS/HTML colour fields. Syntax roles come from `faifo::syntaxRecipe`, independently
 of chrome colours.
 
 Use semantic roles rather than local palette literals:
@@ -55,9 +55,9 @@ Status text or an icon must accompany colour.
 
 ## Fonts and zoom
 
-Both editions use bundled KÉT Sans, then the platform UI fallback. The Inter
+Both editions use bundled Porto Faifo Sans, then the platform UI fallback. The Inter
 download, Qt resources and product license entry have been removed.
-New editor/diff settings use KÉT Sans Mono Medium at 14 px; saved font and size
+New editor/diff settings use Porto Faifo Mono at 14 px; saved font and size
 choices are preserved. Empty terminal family settings use the profile's mono
 family. The product and mock share the profile overrides for code, conversation
 numbers, sidebar weights and the compact composer usage ring.
@@ -68,17 +68,17 @@ from 8 to 24; a named shortcut only changes the value when selected.
 The shared mapping is exported from `core/src/ui/InterfaceZoom.h`.
 
 `ThemeManager` applies application fonts and styles before publishing interface
-pixels / 14 to `ket::Appearance`, so Qt repolish cannot overwrite kit recipe fonts. Kit Widgets and QML `KetTheme.zoom` therefore receive
+pixels / 14 to `faifo::Appearance`, so Qt repolish cannot overwrite kit recipe fonts. Kit Widgets and QML `FaifoTheme.zoom` therefore receive
 the same zoom as the legacy product adapters. `ChromeGeometry` and `TypeScale`
 use the kit's rounding function through the shared mapping: zero and hairlines
 stay fixed; the legacy type adapter keeps its 8 pixel readability floor.
-Agent Workspace QML reads `KetTheme.t`, `KetTheme.fontFamily` and kit component
-recipe text sizes directly, and calls `KetTheme.px(value, KetTheme.zoom)`.
+Agent Workspace QML reads `FaifoTheme.t`, `FaifoTheme.fontFamily` and kit component
+recipe text sizes directly, and calls `FaifoTheme.px(value, FaifoTheme.zoom)`.
 Bundled fonts register before the first QML component reads the kit's constant
 font-family properties, including standalone and Atlas hosts.
 There is no host palette/type map or per-component token injection. The host
 exposes the persisted editor mono family separately; transcript rich-text
-formatting reads the same `ket::Appearance` theme and zoom as QML. Scaled values are
+formatting reads the same `faifo::Appearance` theme and zoom as QML. Scaled values are
 always recomputed from designed dimensions, never scaled a second time.
 
 `TypeScale` compatibility names resolve the current kit profile roles; they no
@@ -91,16 +91,19 @@ controls use kit fields/buttons and follow that zoom.
 
 ## Settings composition
 
-Appearance and Typography are separate sections. Theme choices use `ket::ThemeCard`
+Appearance and Typography are separate sections. Theme choices use `faifo::ThemeCard`
 directly, shared by the Lite dialog and Pro workspace. Pro reparents the same
 controls and retains the shared staged Save, Cancel and Reset behavior.
 
-Typography uses `ket::Select`, with a small `PixelSelect` adapter for bounded
+Typography uses `faifo::Select`, with a small `PixelSelect` adapter for bounded
 integer preferences. Every supported integer, including saved custom sizes,
 remains selectable; line heights clamp to their font size. The font menu loads
 fixed-pitch families on interaction and preserves a saved custom family.
-The registered code-font family is `KET Sans Mono`. The old display spelling
-`KÉT Sans Mono` normalizes to that family; unrelated user choices are preserved.
+The registered code-font family is `Porto Faifo Mono`. KÉT Sans Mono, the code font of
+older builds, is no longer shipped: a saved editor family under either of its spellings
+(`KET Sans Mono`, `KÉT Sans Mono`) normalizes to Porto Faifo Mono, and a saved terminal
+family under either spelling reads as unset, so the terminal uses the profile's monospace.
+Unrelated user choices are preserved.
 
 ## Live updates and persistence
 
@@ -121,11 +124,11 @@ The transcript remains a virtualized Qt Quick view; macOS uses Metal.
 ## Migration and verification
 
 The application still contains legacy QSS and TypeScale consumers. Product glyph
-renderers now resolve Két Symbols through the kit mapping (optical masters and
-light weight). Agent Workspace uses `KetIcon` directly; legacy icon identifiers
+renderers now resolve Porto Faifo Symbols through the kit mapping (optical masters and
+light weight). Agent Workspace uses `FaifoIcon` directly; legacy icon identifiers
 from activity/provider data are converted to symbol names at their consuming boundary.
 Pro links the static Ket QML module/plugin and its resources for offline loading.
-Tooltips use the kit's `KetToolTip` without a local type shadowing it. Working and
+Tooltips use the kit's `FaifoToolTip` without a local type shadowing it. Working and
 history-loading indicators use the kit clock, releasing holds when hidden,
 minimized, restoring history or when reduced motion is enabled. The kit clock keeps
 20 Hz behind another application too: a visible window there is still watched, and the
@@ -175,7 +178,7 @@ semantics. A caret-aligned placeholder follows document formatting without
 saving a draft on formatting-only changes. Empty running drafts show Stop;
 nonempty drafts or attachments show Send guidance in the same action position.
 Model/permission selection still uses the existing revisioned configuration path.
-The header draws no user tags (ADR 0117); a team member's role is a locked label.
+The header draws no user tags (ADR 0117) and no team role; a member's role is in its sidebar row's hint and accessible description.
 Unavailable metadata is not invented. Automatic reviewer orchestration remains a separate #120 dependency.
 
 ## Transcript composition
@@ -191,10 +194,10 @@ source/diagram geometry remain product responsibilities.
 User bubbles use UserMessageRecipe. Attachment previews are 120 × 78 logical
 pixels; generated images use a 360 × 225 preview, with fixed aspect geometry
 before decoding. A user's thumbnails sit above the bubble, right-aligned. Clicking
-one opens KetLightbox on the row's images with the mock's tools: zoom, rotate,
+one opens FaifoLightbox on the row's images with the mock's tools: zoom, rotate,
 copy, download, print and fullscreen. Captions are file names. The host copies
 the turned image, saves the original file to Downloads, prints through
-`ket::printImage` and turns the top-level window fullscreen. A Mermaid diagram
+`faifo::printImage` and turns the top-level window fullscreen. A Mermaid diagram
 opens in the same viewer, captioned "Mermaid diagram", as in the mock. The viewer
 is dark in both themes, so it shows the dark rendering; in a light theme it is
 requested on open, and until it is ready the light one sits on a white ground; an
@@ -208,7 +211,7 @@ invalid timestamps do not create invented dates. Labels read "Today",
 "Yesterday" or "Thursday, 24 September" (plus the year when it differs), use the
 viewer's local date and remain part of the row's measured height.
 
-Activity headers use KetActivityRow with product content for file-link versus
+Activity headers use FaifoActivityRow with product content for file-link versus
 expansion hit targets and multiline command summaries. Group headers consume
 ActivityGroupRecipe while the message model retains virtualized child ownership.
 ChangedFilesRecipe composes path/rename/removed-file context actions; the generic
@@ -229,16 +232,21 @@ restart, fork snapshot) stay neutral. Retryable errors show reconnecting without
 Older retained-output/diff/text markers stay visible. Unsupported queue actions
 are not shown; queued status follows the daemon state.
 
-KétPlus Pro shows its status bar only with the editor. Elsewhere (Agent Workspace,
-Worktrees, Settings) a status-bar message shows as the mock's app-wide `ket::Toast`
+FaifoCode Pro shows its status bar only with the editor. Elsewhere (Agent Workspace,
+Worktrees, Settings) a status-bar message shows as the mock's app-wide `faifo::Toast`
 instead (#164).
 
-Settings is a page of the window in both editions (#155): `core/src/app/SettingsWorkspace`
-draws the heading with its `ket::Kbd` shortcut, kit navigation, theme cards, accent
-swatch, segmented choices and form controls, and KétPlus shows it in place of the
-editor, with its activity-bar button selected and the status bar hidden. Pro's
-`SettingsWorkspacePage` adds conversation width, Browser, Computer use, Providers,
-Archived, Storage and Updates. The workspace reuses
+`core/src/app/SettingsWorkspace` draws Settings (#155): the heading with its
+`faifo::Kbd` shortcut, kit navigation, theme cards, accent swatch, segmented choices
+and form controls. FaifoCode shows it as a page in place of the editor, with its
+activity-bar button selected and the status bar hidden. Pro's `SettingsWorkspacePage`
+adds conversation width, Account & devices, Teams, Runners, Browser, Computer use,
+Providers, Archived, Storage and Updates, and Pro opens it as a large `faifo::Dialog`
+over the window (1120 × 780 at 100%, `setCardHeight()` so the card does not jump between
+sections): the dialog's header with its close button replaces the page heading, and
+the close button, Escape and a backdrop click close it, leaving the window as it was.
+Status-bar messages show as toasts while it is open. Models are chosen in the Agent
+Workspace's model picker; Settings has no page for them. The workspace reuses
 the core dialog's Restore defaults footer and Follow system control; every change
 applies at once (ADR 0103). Appearance has the mock's Interface zoom
 (90/100/110/125%) and Typography the Interface font size (13–16 px); the zoom
@@ -256,10 +264,14 @@ WebView; showing it reserves space rather than covering the map. The compact cha
 keeps its conversation and draft, and Back navigates to that conversation. The
 Atlas WebView's flows, map and preview implementation remain unchanged.
 
+The Pro Agent Workspace detail tab bar keeps Qt's native overflow scrolling.
+Its compact arrow buttons use the kit icon-button recipe for color and radius.
+Tooltips name both directions, and the adjacent Open tabs button lists every tab.
+
 Legacy symbol strings in transcript delegates are migration names resolved by
-`KetTheme.iconForLucide`; they do not refer to bundled SVG files. Product Lucide
+`FaifoTheme.iconForLucide`; they do not refer to bundled SVG files. Product Lucide
 assets and the unused image provider have been removed. `ChromeMetrics.js` is a
-compatibility forwarding call to `KetTheme.px`, not a second metric table. The
+compatibility forwarding call to `FaifoTheme.px`, not a second metric table. The
 unused local motion-clock wrapper has been removed; running indicators hold the
 kit's gated shared clock directly.
 
@@ -268,25 +280,25 @@ starts closed, also after opening a folder, and its activity-bar button or short
 toggles it (an open panel stays open when another folder opens); the activity bar
 marks the panel on screen with the selected nav fill and an accent rule; the
 Explorer pane header is EXPLORER with Refresh, the open folder is the tree's
-expanded root row, and rows follow `KetFileRow` (indent, chevron, open-folder icon,
+expanded root row, and rows follow `FaifoFileRow` (indent, chevron, open-folder icon,
 Git status). New File, New Folder and Collapse Folders are in the Explorer context
 menu. Editor tabs carry file icons, the tab strip ends with the terminal toggle, and
 the breadcrumb offers View diff while the open file has Git changes. The editor
 column holds the terminal below the editor. One status bar spans the window: messages
 and the Git branch on the left, then the document's state, Ln/Col, language,
 encoding and line endings. It composes
-`ket::StatusBar` and `StatusItem` inside a small QStatusBar host, so existing message
+`faifo::StatusBar` and `StatusItem` inside a small QStatusBar host, so existing message
 timeouts, format menus and visibility APIs stay intact while the kit paints/scales the
 bar. The host keeps the bar's height, and the menu buttons opt out of the app's
 `QToolButton` minimum height, so every entry is centred in the bar.
 `ketplus_lite_window_tests` builds the Lite window and checks this layout.
 
 Core confirmations, messages and number prompts (Go to Line) use `ui/MessageDialog`, a
-synchronous adapter over `ket::Dialog`; the KétPlus Terminal About box uses it too.
-Status-bar messages also show as a `ket::Toast`, inline failures use `ket::Banner`, and
-menus, context menus and tooltips are drawn by `ket::Style`. Core opens no `QMessageBox`
+synchronous adapter over `faifo::Dialog`; the FaifoTerm About box uses it too.
+Status-bar messages also show as a `faifo::Toast`, inline failures use `faifo::Banner`, and
+menus, context menus and tooltips are drawn by `faifo::Style`. Core opens no `QMessageBox`
 or `QInputDialog`; file pickers stay native. In Pro, the Repository & worktree picker
-(`setCardWidth(800)`, as the mock) and Rename conversation are `ket::Dialog` cards too;
+(`setCardWidth(800)`, as the mock) and Rename conversation are `faifo::Dialog` cards too;
 moving the remaining Pro dialogs is tracked in #422. Settings list delegates are transparent
 beneath their kit NavItems, preventing duplicate labels in unselected rows.
 

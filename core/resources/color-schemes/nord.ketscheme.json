@@ -19,9 +19,9 @@
         "author": "Arctic Ice Studio / Sven Greb",
         "importReport": {
             "counts": {
-                "approximated": 32,
+                "approximated": 18,
                 "mapped": 52,
-                "skipped": 425
+                "skipped": 442
             },
             "path": "docs/theme-import-reports/nord.json"
         },
@@ -62,38 +62,74 @@
     "schemaVersion": 1,
     "syntax": {
         "attribute": {
-            "fg": "#8FBCBB"
+            "bold": false,
+            "fg": "#8FBCBB",
+            "italic": false,
+            "underline": false
         },
         "comment": {
-            "fg": "#616E88"
+            "bold": false,
+            "fg": "#616E88",
+            "italic": false,
+            "underline": false
         },
         "constant": {
-            "bold": true,
+            "bold": false,
             "fg": "#D8DEE9",
             "italic": false,
             "underline": false
         },
+        "declaration": {
+            "bold": false,
+            "fg": "#81A1C1",
+            "italic": false,
+            "underline": false
+        },
         "function": {
-            "fg": "#81A1C1"
+            "bold": false,
+            "fg": "#88C0D0",
+            "italic": false,
+            "underline": false
         },
         "keyword": {
-            "fg": "#81A1C1"
+            "bold": false,
+            "fg": "#81A1C1",
+            "italic": false,
+            "underline": false
         },
         "number": {
-            "fg": "#B48EAD"
+            "bold": false,
+            "fg": "#B48EAD",
+            "italic": false,
+            "underline": false
         },
         "operator": {
-            "fg": "#81A1C1"
+            "bold": false,
+            "fg": "#81A1C1",
+            "italic": false,
+            "underline": false
+        },
+        "property": {
+            "bold": false,
+            "fg": "#D8DEE9",
+            "italic": false,
+            "underline": false
         },
         "string": {
-            "fg": "#EBCB8B"
+            "bold": false,
+            "fg": "#A3BE8C",
+            "italic": false,
+            "underline": false
         },
         "type": {
-            "fg": "#8FBCBB"
+            "bold": false,
+            "fg": "#8FBCBB",
+            "italic": false,
+            "underline": false
         },
         "variable": {
-            "bold": true,
-            "fg": "#8FBCBB",
+            "bold": false,
+            "fg": "#D8DEE9",
             "italic": false,
             "underline": false
         }

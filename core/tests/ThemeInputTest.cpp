@@ -9,7 +9,7 @@
 #include <sys/stat.h>
 #endif
 
-using namespace ket::theme::io;
+using namespace faifo::theme::io;
 namespace {
 bool write(const QString& path, const QByteArray& data) {
     QFile file(path);
@@ -250,8 +250,8 @@ class ThemeInputTest : public QObject {
         QCOMPARE(error.source, QStringLiteral("bad.json"));
     }
     void includeRootBoundaries() {
-        using ket::theme::io::detail::dosFinalPathToNative;
-        using ket::theme::io::detail::withTrailingSeparator;
+        using faifo::theme::io::detail::dosFinalPathToNative;
+        using faifo::theme::io::detail::withTrailingSeparator;
         // A drive or filesystem root already ends in a separator; an ordinary one does not.
         QCOMPARE(withTrailingSeparator(QStringLiteral("C:/"), '/'), QStringLiteral("C:/"));
         QCOMPARE(withTrailingSeparator(QStringLiteral("/"), '/'), QStringLiteral("/"));

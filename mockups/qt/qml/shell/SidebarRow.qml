@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import Ket
+import Faifo
 
 // A conversation in the sidebar tree (concept): one line, always. A state mark, the title,
 // the number. Nothing else is drawn in the list; the state in words, what started the turn
@@ -13,7 +13,7 @@ Basic.AbstractButton {
     id: control
 
     property string number
-    property int status: KetTheme.ConversationStatus.NotStarted
+    property int status: FaifoTheme.ConversationStatus.NotStarted
     // Finished since the user last opened it.
     property bool unread: false
     // What started the running turn, such as "from #8585".
@@ -21,13 +21,18 @@ Basic.AbstractButton {
     // A team member's role, and where the conversation works.
     property string role
     property string worktree
-    readonly property var recipe: KetTheme.conversationRowRecipe(
-        KetTheme.dark, KetTheme.zoom, checked, hovered, enabled, visualFocus)
-    readonly property var statusRecipe: KetTheme.conversationStatusRecipe(KetTheme.dark, status)
-    readonly property bool finished: status === KetTheme.ConversationStatus.Completed
-    readonly property string statusLabel: (finished && unread ? "Completed, unread"
-                                           : KetTheme.conversationStatusLabel(status))
-                                          + (detail ? " · " + detail : "")
+    readonly property var recipe: FaifoTheme.conversationRowRecipe(
+        FaifoTheme.dark, FaifoTheme.zoom, checked, hovered, enabled, visualFocus)
+    // A live managed job the conversation still owns (Main.jobFor, ADR 0127 §7a): its status
+    // and words replace Completed until the job ends.
+    property var job: null
+    readonly property int shownStatus: job ? job.status : status
+    readonly property var statusRecipe: FaifoTheme.conversationStatusRecipe(FaifoTheme.dark, shownStatus)
+    readonly property bool finished: shownStatus === FaifoTheme.ConversationStatus.Completed
+    readonly property string statusLabel: job ? job.hint
+                                          : (finished && unread ? "Completed, unread"
+                                             : FaifoTheme.conversationStatusLabel(status))
+                                            + (detail ? " · " + detail : "")
     // Everything the row does not draw, one fact a line.
     readonly property string hint: [role, statusLabel, worktree]
                                    .filter(line => line !== "").join("\n")
@@ -37,7 +42,7 @@ Basic.AbstractButton {
     readonly property real markLeft: indent + px(4)
     readonly property real textLeft: indent + px(24)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     checkable: true
     hoverEnabled: true
@@ -53,24 +58,24 @@ Basic.AbstractButton {
     property bool tipDismissed: false
     onHoveredChanged: if (!hovered) tipDismissed = false
     onPressedChanged: if (pressed) tipDismissed = true
-    KetToolTip {
+    FaifoToolTip {
         visible: control.hovered && !control.pressed && !control.tipDismissed
         delay: 900
         text: control.hint
     }
 
-    // A working mark turns once per spin period on KetTheme's stepped clock.
+    // A working mark turns once per spin period on FaifoTheme's stepped clock.
     readonly property bool spins: statusRecipe.spinning && visible
     property bool holdsClock: false
     function syncClock() {
         if (spins !== holdsClock) {
             holdsClock = spins
-            KetTheme.holdAnimationClock(spins)
+            FaifoTheme.holdAnimationClock(spins)
         }
     }
     onSpinsChanged: syncClock()
     Component.onCompleted: syncClock()
-    Component.onDestruction: if (holdsClock) KetTheme.holdAnimationClock(false)
+    Component.onDestruction: if (holdsClock) FaifoTheme.holdAnimationClock(false)
 
     contentItem: Item {
         // One column of marks down the list.
@@ -81,13 +86,13 @@ Basic.AbstractButton {
             width: control.px(14)
             height: width
 
-            KetIcon {
+            FaifoIcon {
                 anchors.centerIn: parent
                 visible: !(control.finished && control.unread)
                 name: control.statusRecipe.icon
                 box: control.px(14)
                 rotation: control.holdsClock
-                          ? 360 * (KetTheme.animationClock % control.statusRecipe.spinMs)
+                          ? 360 * (FaifoTheme.animationClock % control.statusRecipe.spinMs)
                             / control.statusRecipe.spinMs
                           : 0
                 color: control.statusRecipe.iconColor
@@ -98,7 +103,7 @@ Basic.AbstractButton {
                 width: control.px(8)
                 height: width
                 radius: width / 2
-                color: KetTheme.t.accentText
+                color: FaifoTheme.t.accentText
             }
         }
 
@@ -109,7 +114,7 @@ Basic.AbstractButton {
             anchors.verticalCenter: parent.verticalCenter
             text: "#" + control.number
             color: control.recipe.number
-            font.family: KetTheme.monoFontFamily
+            font.family: FaifoTheme.monoFontFamily
             font.pixelSize: control.px(11)
         }
 
@@ -120,7 +125,7 @@ Basic.AbstractButton {
             text: control.text
             elide: Text.ElideRight
             color: control.recipe.title
-            font.family: KetTheme.fontFamily
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: control.px(13)
             // The one emphasis in the list: finished and not read yet.
             font.weight: control.unread ? Font.DemiBold : Font.Normal

@@ -157,7 +157,7 @@ void ScheduleClient::absorb(const QString& type, const QJsonObject& payload,
 void ScheduleClient::request(const QString& type, const QJsonObject& payload, Reply reply) {
     if (!available_ || !transport_) {
         if (reply)
-            reply({}, QStringLiteral("Schedules need a KetPlus Daemon that supports them."));
+            reply({}, QStringLiteral("Schedules need a FaifoCode Daemon that supports them."));
         return;
     }
     const QPointer<ScheduleClient> alive(this);

@@ -1,8 +1,8 @@
 # Agent instructions
 
 These instructions apply to the entire public `ketplus` repository. It builds two
-editions from one source tree (ADR 0029): KétPlus (`KETPLUS_EDITION=lite`, the
-editor in `core/`) and KétPlus Pro (`pro`).
+editions from one source tree (ADR 0029): FaifoCode (`KETPLUS_EDITION=lite`, the
+editor in `core/`) and FaifoCode Pro (`pro`).
 
 ## Start here
 
@@ -78,8 +78,8 @@ The compatibility stylesheet in `core/src/ui/Theme.cpp` (`styleSheetFor`) and
 tokens. Do not grow either one. When a change touches a widget or screen that
 still takes colours or metrics from that stylesheet or from `ThemePalette`:
 
-1. Move that surface onto kit widgets, recipes, or `ket::Tokens` in the same
-   change. A component the kit lacks goes to ket-qt first; until it lands,
+1. Move that surface onto kit widgets, recipes, or `faifo::Tokens` in the same
+   change. A component the kit lacks goes to faifo-qt first; until it lands,
    leave the surface as is and say so on #402.
 2. Delete each selector and palette field that nothing reads anymore.
 3. Keep light, dark, follow system, and every zoom step switching live, and run
@@ -99,7 +99,7 @@ still takes colours or metrics from that stylesheet or from `ThemePalette`:
 - `apps/runner`: `ketplus-runner`, the process on a Linux build node: state directory,
   registration, pairing, access tokens, heartbeat, and `run`, which takes jobs and runs them.
 - `apps/browser`: bundled browser runtime, a separate helper process.
-- `apps/computer`: KetPlus Computer, the separately signed macOS app for agent
+- `apps/computer`: FaifoComputer, the separately signed macOS app for agent
   computer use (Swift Package; ADR 0030-0032).
 - `modules/ai`: provider transport and Agent Workspace.
 - `modules/atlas`: Atlas process, WebView, and code index.

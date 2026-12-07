@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
@@ -14,15 +14,15 @@ Item {
     property string source
     // Source by default, as in the app; --open=mermaid starts on the diagram for screenshots.
     property bool rendered: Mock.initialPanel === "mermaid"
-    readonly property string diagram: Fixtures.mermaidImage(source, KetTheme.dark)
-    readonly property var recipe: KetTheme.codeBlockRecipe(KetTheme.dark, KetTheme.zoom)
+    readonly property string diagram: Fixtures.mermaidImage(source, FaifoTheme.dark)
+    readonly property var recipe: FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     implicitHeight: rendered && diagram !== "" ? frame.height + 2 * recipe.margin
                                                : code.implicitHeight
 
-    KetCodeBlock {
+    FaifoCodeBlock {
         id: code
         visible: !block.rendered || block.diagram === ""
         width: parent.width

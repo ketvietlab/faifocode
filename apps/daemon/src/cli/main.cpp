@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("ketplusctl");
     QCommandLineParser parser;
-    parser.setApplicationDescription("Manage a running KetPlus daemon without a Desktop UI.");
+    parser.setApplicationDescription("Manage a running FaifoCode daemon without a Desktop UI.");
     parser.addHelpOption();
     parser.addOptions({{"socket", "Local socket path.", "path"},
                        {"token-file", "Owner-only local token file.", "path"},

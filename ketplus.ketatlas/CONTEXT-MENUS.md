@@ -100,7 +100,7 @@ points and command contracts, not a replacement editor implementation.
 The deterministic suite includes real DOM `contextmenu` events, menu precedence,
 cross-repository archive identity, disabled actions, keyboard focus, missing-file
 gates, staged diff routing, invalid-name/retry and unsaved-close cancellation.
-KetPlus browser MCP checks rendered menus and Shift+F10/keyboard activation; its
+FaifoCode browser MCP checks rendered menus and Shift+F10/keyboard activation; its
 click API does not expose a right mouse button. Pointer right-click dispatch is
 therefore covered by DOM tests, not claimed as a real-browser mouse test.
 

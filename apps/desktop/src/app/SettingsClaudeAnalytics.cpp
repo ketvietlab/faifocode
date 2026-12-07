@@ -1,6 +1,6 @@
 #include "app/SettingsClaudeAnalytics.h"
-#include "KetButton.h"
-#include "KetTextField.h"
+#include "FaifoButton.h"
+#include "FaifoTextField.h"
 #include "app/SettingsRows.h"
 #include <QAbstractButton>
 #include <QHBoxLayout>
@@ -33,7 +33,7 @@ SettingsClaudeAnalytics::SettingsClaudeAnalytics(SettingsClaudeCredentials::Requ
                                "your inference key. Reports include all organization products "
                                "and keys."),
                             "settingsWorkspaceHelp"));
-    key_ = new ket::TextField(this);
+    key_ = new faifo::TextField(this);
     key_->setObjectName("claudeAdminKey");
     key_->setEchoMode(QLineEdit::Password);
     key_->setMaxLength(512);
@@ -44,12 +44,13 @@ SettingsClaudeAnalytics::SettingsClaudeAnalytics(SettingsClaudeCredentials::Requ
     auto* buttons = new QHBoxLayout(actions);
     buttons->setContentsMargins(0, 0, 0, 0);
     buttons->setSpacing(8);
-    save_ = new ket::Button(tr("Save Admin key"), ket::ButtonVariant::Secondary, actions);
+    save_ = new faifo::Button(tr("Save Admin key"), faifo::ButtonVariant::Secondary, actions);
     save_->setObjectName("claudeAdminSave");
-    remove_ = new ket::Button(tr("Remove Admin key…"), ket::ButtonVariant::GhostDanger, actions);
+    remove_ =
+        new faifo::Button(tr("Remove Admin key…"), faifo::ButtonVariant::GhostDanger, actions);
     remove_->setObjectName("claudeAdminRemove");
     refresh_ =
-        new ket::Button(tr("Refresh organization usage"), ket::ButtonVariant::Ghost, actions);
+        new faifo::Button(tr("Refresh organization usage"), faifo::ButtonVariant::Ghost, actions);
     refresh_->setObjectName("claudeAdminRefresh");
     for (QWidget* button : {save_, remove_, refresh_})
         buttons->addWidget(button);

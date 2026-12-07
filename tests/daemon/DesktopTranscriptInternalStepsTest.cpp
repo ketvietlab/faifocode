@@ -2,7 +2,7 @@
 
 #include <QStandardPaths>
 
-// T-78: KetPlus's own agents tools (mcp__ketplus_agents__*) and the background task snapshot
+// T-78: FaifoCode's own agents tools (mcp__ketplus_agents__*) and the background task snapshot
 // (tasks.changed) never show as transcript rows, from a history window or live. Another
 // server's tool, an incoming agent message card and the agent's words still do.
 class DesktopTranscriptInternalStepsTest final : public QObject {

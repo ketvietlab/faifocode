@@ -1,8 +1,8 @@
 #include "ui/BrandLockup.h"
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 #include "ui/AboutDialog.h"
-#include "ui/KetFonts.h"
+#include "ui/BundledFonts.h"
 
 #include <QFontInfo>
 #include <QLabel>
@@ -19,7 +19,7 @@ class BrandLockupTest : public QObject {
         Q_INIT_RESOURCE(ketplus_brand_lockup_fonts);
         Q_INIT_RESOURCE(ketplus_brand_lockup_fonts_mono);
         Q_INIT_RESOURCE(ketplus_brand_lockup_mark);
-        QVERIFY(ketplus::registerKetFonts().contains(QStringLiteral("KET Sans")));
+        QVERIFY(ketplus::registerBundledFonts().contains(QStringLiteral("Porto Faifo Sans")));
     }
 
     void geometryFollowsTheApprovedRatios_data() {
@@ -30,19 +30,19 @@ class BrandLockupTest : public QObject {
     }
     void geometryFollowsTheApprovedRatios() {
         QFETCH(qreal, zoom);
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         appearance.setZoom(zoom);
         BrandLockup lockup(BrandLockup::Edition::Pro);
         lockup.setWordSize(17);
         lockup.resize(lockup.sizeHint());
-        const qreal word = ket::Appearance::scale(17, zoom);
+        const qreal word = faifo::Appearance::scale(17, zoom);
         QCOMPARE(lockup.scaledWordSize(), word);
         QCOMPARE(lockup.markRect().width(), word * 1.45);
         QCOMPARE(lockup.markRect().height(), word * 1.45);
         QVERIFY(qAbs(lockup.wordRect().left() - lockup.markRect().right() -
                      lockup.markRect().width() * 0.12) < 0.001);
         const QFontInfo info(lockup.wordFont());
-        QCOMPARE(info.family(), QStringLiteral("KET Sans"));
+        QCOMPARE(info.family(), QStringLiteral("Porto Faifo Sans"));
         QCOMPARE(info.weight(), int(QFont::Bold));
         // The badge sits after the wordmark, inside the widget, centred on the x-height.
         const QRectF badge = lockup.badgeRect();
@@ -59,19 +59,19 @@ class BrandLockupTest : public QObject {
         BrandLockup pro(BrandLockup::Edition::Pro);
         QVERIFY(lite.badgeRect().isNull());
         QVERIFY(lite.sizeHint().width() < pro.sizeHint().width());
-        QCOMPARE(lite.accessibleName(), QStringLiteral("ketPlus"));
-        QCOMPARE(pro.accessibleName(), QStringLiteral("ketPlus Pro"));
+        QCOMPARE(lite.accessibleName(), QStringLiteral("FaifoCode"));
+        QCOMPARE(pro.accessibleName(), QStringLiteral("FaifoCode Pro"));
     }
 
     void coloursFollowTheTheme() {
-        auto& appearance = ket::Appearance::instance();
+        auto& appearance = faifo::Appearance::instance();
         BrandLockup lockup(BrandLockup::Edition::Pro);
-        for (const auto mode : {ket::Appearance::Mode::Light, ket::Appearance::Mode::Dark}) {
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
             appearance.setMode(mode);
-            QCOMPARE(lockup.brandColor(), ket::Tokens::color(u"accent-text", appearance.theme()));
-            QCOMPARE(lockup.textColor(), ket::Tokens::color(u"text-main", appearance.theme()));
+            QCOMPARE(lockup.brandColor(), faifo::Tokens::color(u"accent-text", appearance.theme()));
+            QCOMPARE(lockup.textColor(), faifo::Tokens::color(u"text-main", appearance.theme()));
         }
-        appearance.setMode(ket::Appearance::Mode::Light);
+        appearance.setMode(faifo::Appearance::Mode::Light);
     }
 
     void rendersTheMarkAndWordmark() {
