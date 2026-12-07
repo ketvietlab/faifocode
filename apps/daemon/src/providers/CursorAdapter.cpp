@@ -1,4 +1,6 @@
 #include "providers/CursorAdapter.h"
+#include "platform/ProcessTree.h"
+#include "providers/WindowsScriptLaunch.h"
 #include "providers/compat/ProviderVersionProbe.h"
 #include <QDate>
 #include <QDateTime>
@@ -10,6 +12,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimer>
+#include <algorithm>
 #include <utility>
 
 namespace ketplus::daemon {
@@ -23,33 +26,65 @@ QString pinnedSpawnModel(const QString& model) {
     return trimmed;
 }
 
-bool isPlanLimitPrefix(const QString& text) {
-    const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty())
-        return false;
-    if (CursorAdapter::looksLikePlanLimit(trimmed))
-        return true;
-    return QStringLiteral("upgrade your plan to continue").startsWith(trimmed, Qt::CaseInsensitive);
+// Model ids reach a command line (and, for a `.cmd` wrapper, cmd.exe): only the characters
+// Cursor's own ids use are accepted.
+bool safeModelId(const QString& model) {
+    static const QRegularExpression expression(
+        QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$"));
+    return expression.match(model).hasMatch();
 }
 
+QString assistantRefusalText(const QString& text) {
+    QString trimmed = text.trimmed();
+    const QString prefix = QStringLiteral("ActionRequiredError:");
+    if (trimmed.startsWith(prefix, Qt::CaseInsensitive))
+        trimmed = trimmed.mid(prefix.size()).trimmed();
+    return trimmed;
+}
+
+bool isAssistantRefusal(const QString& text) {
+    // Assistant prose can quote billing messages. Broad substring matching is
+    // appropriate for an explicit error, but must not fail a normal answer.
+    static const QRegularExpression lead(
+        QStringLiteral("^(?:upgrade your plan\\b|named models unavailable\\b|"
+                       "free plans can only use auto\\b|switch to auto or upgrade\\b|"
+                       "(?:your (?:team|organization|account) has|you have) reached "
+                       "(?:its|your) usage limit\\b|usage limit (?:reached|exceeded)\\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    return lead.match(assistantRefusalText(text)).hasMatch();
+}
+
+bool isPlanLimitPrefix(const QString& text) {
+    const QString raw = text.trimmed();
+    if (!raw.isEmpty() &&
+        QStringLiteral("ActionRequiredError:").startsWith(raw, Qt::CaseInsensitive))
+        return true;
+    const QString trimmed = assistantRefusalText(text);
+    if (trimmed.isEmpty())
+        return false;
+    if (isAssistantRefusal(trimmed))
+        return true;
+    static const QStringList leads{QStringLiteral("upgrade your plan"),
+                                   QStringLiteral("named models unavailable"),
+                                   QStringLiteral("free plans can only use auto"),
+                                   QStringLiteral("switch to auto or upgrade"),
+                                   QStringLiteral("your team has reached its usage limit"),
+                                   QStringLiteral("your organization has reached its usage limit"),
+                                   QStringLiteral("your account has reached its usage limit"),
+                                   QStringLiteral("you have reached your usage limit"),
+                                   QStringLiteral("usage limit reached"),
+                                   QStringLiteral("usage limit exceeded")};
+    return std::any_of(leads.cbegin(), leads.cend(), [&trimmed](const QString& lead) {
+        return lead.startsWith(trimmed, Qt::CaseInsensitive);
+    });
+}
+
+// Script wrappers (`.cmd`, `.bat`, `.ps1`) are launched, and their arguments quoted or refused,
+// by scriptLaunch(); an unsafe command surfaces as `error` before anything starts.
 CursorAdapter::ProcessInvocation wrapExecutable(const QString& executable,
                                                 const QStringList& arguments) {
-#if defined(Q_OS_WIN)
-    const QString suffix = QFileInfo(executable).suffix().toLower();
-    if (suffix == QStringLiteral("cmd") || suffix == QStringLiteral("bat")) {
-        QStringList wrapped{QStringLiteral("/c"), QDir::toNativeSeparators(executable)};
-        wrapped.append(arguments);
-        return {QStringLiteral("cmd.exe"), wrapped};
-    }
-    if (suffix == QStringLiteral("ps1")) {
-        QStringList wrapped{QStringLiteral("-NoProfile"), QStringLiteral("-ExecutionPolicy"),
-                            QStringLiteral("Bypass"), QStringLiteral("-File"),
-                            QDir::toNativeSeparators(executable)};
-        wrapped.append(arguments);
-        return {QStringLiteral("powershell.exe"), wrapped};
-    }
-#endif
-    return {executable, arguments};
+    const ScriptLaunch launch = scriptLaunchForHost(executable, arguments);
+    return {launch.program, launch.arguments, launch.nativeArguments, launch.error};
 }
 
 bool looksRunnable(const QFileInfo& info) {
@@ -72,8 +107,8 @@ CursorAdapter::CursorAdapter(const QString& executable, QObject* parent)
         compat::policy(QStringLiteral("cursor")),
         [](const QString& executable) {
             const ProcessInvocation invocation = versionInvocation(executable);
-            return compat::ProviderVersionProbe::Invocation{invocation.program,
-                                                            invocation.arguments};
+            return compat::ProviderVersionProbe::Invocation{
+                invocation.program, invocation.arguments, invocation.nativeArguments};
         },
         this);
     catalogTimer_ = new QTimer(this);
@@ -120,11 +155,11 @@ QString CursorAdapter::notAuthenticatedMessage() {
     return QStringLiteral(
                "Cursor CLI is not signed in. In PowerShell, run:\n\n%1\n\nIf that command is not "
                "found:\n\n& \"$env:LOCALAPPDATA\\cursor-agent\\agent.cmd\" login\n\nThen send "
-               "again. KetPlus does not store Cursor credentials.")
+               "again. FaifoCode does not store Cursor credentials.")
         .arg(loginCommand());
 #else
     return QStringLiteral("Cursor CLI is not signed in. In a terminal, run:\n\n%1\n\nThen send "
-                          "again. KetPlus does not store Cursor credentials.")
+                          "again. FaifoCode does not store Cursor credentials.")
         .arg(loginCommand());
 #endif
 }
@@ -220,6 +255,12 @@ CursorAdapter::ProcessInvocation CursorAdapter::processInvocation(const QString&
                                                                   const QString& model) {
     QStringList arguments;
     const QString pinned = pinnedSpawnModel(model);
+    if (!pinned.isEmpty() && !safeModelId(pinned))
+        return {{},
+                {},
+                {},
+                QStringLiteral("The Cursor model id contains characters that cannot be passed to "
+                               "the CLI safely.")};
     if (!pinned.isEmpty())
         arguments << QStringLiteral("--model") << pinned;
     arguments << QStringLiteral("acp");
@@ -274,6 +315,8 @@ bool CursorAdapter::supports(const QString& capability) const {
 }
 
 void CursorAdapter::call(const QString& method, const QJsonObject& params, Callback callback) {
+    if (routeIsolatedCall(method, params, callback))
+        return;
     if (!isAvailable()) {
         callback({}, missingExecutableMessage());
         return;
@@ -312,6 +355,13 @@ void CursorAdapter::call(const QString& method, const QJsonObject& params, Callb
     AcpAdapter::call(method, params, std::move(callback));
 }
 
+AcpAdapter* CursorAdapter::createSessionWorker() {
+    auto* worker = new CursorAdapter(executable());
+    worker->cachedCatalog_ = cachedCatalog_;
+    worker->catalogFetchedAt_ = catalogFetchedAt_;
+    return worker;
+}
+
 void CursorAdapter::configurationCatalog(Callback callback) {
     listCliModels([callback = std::move(callback)](const QJsonObject& result,
                                                    const QString& providerError) {
@@ -337,7 +387,7 @@ void CursorAdapter::restartUnpinned() {
     stopping_ = true;
     process_->terminate();
     if (!process_->waitForFinished(500)) {
-        process_->kill();
+        killProcessTree(process_);
         process_->waitForFinished(500);
     }
     // The finished handler settles the state and forgets the ACP sessions; the next turn loads
@@ -352,6 +402,9 @@ void CursorAdapter::configureProcess() {
     pendingSpawnModel_.clear();
     process_->setProgram(invocation.program);
     process_->setArguments(invocation.arguments);
+#if defined(Q_OS_WIN)
+    process_->setNativeArguments(invocation.nativeArguments);
+#endif
 }
 
 bool CursorAdapter::looksLikeAuthError(const QString& message) {
@@ -384,6 +437,14 @@ QString CursorAdapter::findExecutable() {
 }
 
 void CursorAdapter::checkLaunch(std::function<void(const QString&)> done) {
+    // The command that would start must be one that can be passed safely (an unsafe model id, or
+    // a `.cmd` wrapper whose arguments cmd.exe would reinterpret, is refused here, not run).
+    const ProcessInvocation invocation = processInvocation(executable_.path(), pendingSpawnModel_);
+    if (!invocation.error.isEmpty()) {
+        pendingSpawnModel_.clear();
+        done(invocation.error);
+        return;
+    }
     versionProbe_->check(executable_.path(),
                          [done = std::move(done)](const compat::Runtime& runtime) {
                              done(runtime.blocksLaunch() ? runtime.message : QString{});
@@ -417,9 +478,7 @@ QString CursorAdapter::turnFailureMessage(const QString& error) const {
     return failureMessage(error);
 }
 
-bool CursorAdapter::isFailureText(const QString& text) const {
-    return looksLikePlanLimit(text) || looksLikeUsageLimit(text);
-}
+bool CursorAdapter::isFailureText(const QString& text) const { return isAssistantRefusal(text); }
 
 bool CursorAdapter::holdAssistantText(const QString& text) const { return isPlanLimitPrefix(text); }
 qint64 CursorAdapter::failureResetsAt(const QString& error) const {

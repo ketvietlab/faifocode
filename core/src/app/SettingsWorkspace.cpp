@@ -1,11 +1,11 @@
 #include "app/SettingsWorkspace.h"
 
-#include "KetAppearance.h"
-#include "KetIcons.h"
-#include "KetNavItem.h"
-#include "KetSegmentedControl.h"
-#include "KetThemeCard.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoIcons.h"
+#include "FaifoNavItem.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoThemeCard.h"
+#include "FaifoTokens.h"
 #include "app/PixelSelect.h"
 #include "app/SettingsAppearancePreview.h"
 #include "app/SettingsDialog.h"
@@ -26,7 +26,7 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
-#include "KetSelect.h"
+#include "FaifoSelect.h"
 
 namespace ketplus {
 namespace {
@@ -53,10 +53,9 @@ QString navigationIcon(const QString& id) {
         {QStringLiteral("browser"), QStringLiteral("globe")},
         {QStringLiteral("storage"), QStringLiteral("layers")},
         {QStringLiteral("updates"), QStringLiteral("download")},
-        {QStringLiteral("agent-models"), QStringLiteral("sliders-horizontal")},
         {QStringLiteral("teams"), QStringLiteral("bot")},
     };
-    return ket::Icons::codeForLucide(names.value(id, QStringLiteral("archive")));
+    return faifo::Icons::codeForLucide(names.value(id, QStringLiteral("archive")));
 }
 
 QFrame* divider(QWidget* parent) {
@@ -125,6 +124,7 @@ SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shor
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     auto* layout = new QVBoxLayout(this);
+    layout_ = layout;
     chrome_geometry::margins(layout, 42, 36, 42, 38);
     chrome_geometry::spacing(layout, 0);
 
@@ -137,9 +137,11 @@ SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shor
     chrome_geometry::spacing(contentLayout, 0);
 
     auto* heading = new QWidget(content);
+    heading_ = heading;
     heading->setObjectName(QStringLiteral("settingsWorkspaceHeading"));
     auto* headingLayout = new QHBoxLayout(heading);
-    chrome_geometry::margins(headingLayout, 0, 0, 0, 0);
+    // The space below the heading goes with it when a dialog's header replaces it.
+    chrome_geometry::margins(headingLayout, 0, 0, 0, 28);
     auto* copy = new QWidget(heading);
     auto* copyLayout = new QVBoxLayout(copy);
     chrome_geometry::margins(copyLayout, 0, 0, 0, 0);
@@ -150,11 +152,10 @@ SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shor
     copyLayout->addWidget(label(tr("One consistent look across your entire workspace."),
                                 QStringLiteral("settingsWorkspaceSubtitle"), copy));
     headingLayout->addWidget(copy, 1);
-    auto* keys = new ket::Kbd(shortcut, heading);
+    auto* keys = new faifo::Kbd(shortcut, heading);
     keys->setObjectName(QStringLiteral("settingsWorkspaceShortcut"));
     headingLayout->addWidget(keys, 0, Qt::AlignTop);
     contentLayout->addWidget(heading);
-    chrome_geometry::addSpacing(contentLayout, 28);
 
     // The dialog keeps the settings and their drafts; its controls move onto this page.
     dialog_->setParent(this);
@@ -198,11 +199,11 @@ SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shor
     dialog_->hide();
     layout->addWidget(content, 1, Qt::AlignHCenter);
 
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &SettingsWorkspace::applyAppearance);
     if (auto* theme = dialog_->theme())
         connect(theme, &ThemeManager::themeChanged, this, &SettingsWorkspace::applyAppearance);
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &SettingsWorkspace::applyAppearance);
     applyAppearance();
 }
@@ -220,7 +221,7 @@ QWidget* SettingsWorkspace::createAppearance() {
     chrome_geometry::margins(themesLayout, 0, 0, 0, 0);
     chrome_geometry::spacing(themesLayout, 14);
     for (const auto* name : {"lightThemeCard", "darkThemeCard"}) {
-        if (auto* card = dialog_->findChild<ket::ThemeCard*>(QLatin1String(name))) {
+        if (auto* card = dialog_->findChild<faifo::ThemeCard*>(QLatin1String(name))) {
             card->setParent(themes);
             chrome_geometry::fixedWidth(card, 264);
             themesLayout->addWidget(card);
@@ -243,7 +244,7 @@ QWidget* SettingsWorkspace::createAppearance() {
     auto* accentLayout = new QHBoxLayout(accent);
     chrome_geometry::margins(accentLayout, 13, 10, 13, 10);
     chrome_geometry::spacing(accentLayout, 10);
-    auto* swatch = new ket::AccentSwatch(accent);
+    auto* swatch = new faifo::AccentSwatch(accent);
     swatch->setObjectName(QStringLiteral("settingsAccentSwatch"));
     accentLayout->addWidget(swatch);
     auto* accentCopy = new QWidget(accent);
@@ -261,7 +262,8 @@ QWidget* SettingsWorkspace::createAppearance() {
     addDivider(layout, appearance);
 
     // The mock's zoom steps, from the dialog; they scale the chrome (ADR 0104).
-    if (auto* zoom = dialog_->findChild<ket::SegmentedControl*>(QStringLiteral("interfaceZoom"))) {
+    if (auto* zoom =
+            dialog_->findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"))) {
         addSubheading(layout, tr("Interface zoom"), appearance);
         zoom->setParent(appearance);
         layout->addWidget(zoom, 0, Qt::AlignLeft);
@@ -270,7 +272,7 @@ QWidget* SettingsWorkspace::createAppearance() {
 
     addSubheading(layout, tr("Workspace preview"), appearance);
     auto* preview = new WorkspacePreview(appearance);
-    // The code reads in the editor font, KÉT Sans Mono by default, as it will in the editor.
+    // The code reads in the editor font, Porto Faifo Mono by default, as it will in the editor.
     const auto showEditorFont = [preview, dialog = dialog_] {
         preview->setCodeFamily(dialog->settings().fontFamily);
     };
@@ -308,12 +310,12 @@ QWidget* SettingsWorkspace::createTypography(const QString& interfaceFont) {
         editorLine->setParent(fields);
         editorLine->hide();
     }
-    auto* font = new ket::Select(fields);
+    auto* font = new faifo::Select(fields);
     font->setObjectName(QStringLiteral("settingsInterfaceFont"));
     font->addItem(interfaceFont);
     font->setAccessibleName(tr("Interface font"));
     addTypographyRow(0, tr("Interface font"),
-                     tr("KetPlus uses %1 throughout the interface.").arg(interfaceFont), font);
+                     tr("FaifoCode uses %1 throughout the interface.").arg(interfaceFont), font);
     // The text before the zoom; Appearance's Interface zoom scales it with the chrome.
     if (interfaceSize != nullptr)
         addTypographyRow(1, tr("Interface font size"), {}, interfaceSize);
@@ -354,7 +356,7 @@ void SettingsWorkspace::addTypographyRow(const int row, const QString& title, co
 void SettingsWorkspace::addNavigation(const QString& title, const QString& id) {
     auto* item = new QListWidgetItem(title, navigation_);
     item->setData(Qt::UserRole, id);
-    auto* control = new ket::NavItem(title, navigationIcon(id), navigation_);
+    auto* control = new faifo::NavItem(title, navigationIcon(id), navigation_);
     item->setSizeHint(control->sizeHint());
     navigation_->setItemWidget(item, control);
     const QPersistentModelIndex index(navigation_->model()->index(navigation_->row(item), 0));
@@ -374,14 +376,24 @@ void SettingsWorkspace::addSection(const QString& title, const QString& id, QWid
     addNavigation(title, id);
 }
 
-void SettingsWorkspace::addLink(const QString& title, const QString& id) {
-    addNavigation(title, id);
+void SettingsWorkspace::showInDialog() {
+    inDialog_ = true;
+    heading_->hide();
+    chrome_geometry::margins(layout_, 0, 0, 0, 0);
+    applyAppearance();
 }
 
 // The dialog goes first. Its controls and pages now live on this page, and Qt deletes them
 // before the dialog, its last child; a page's destruction would otherwise make the dialog read
 // controls already deleted.
-SettingsWorkspace::~SettingsWorkspace() { delete dialog_; }
+SettingsWorkspace::~SettingsWorkspace() {
+    // Canceling a scheme preview during child destruction must not restyle the
+    // partly destroyed widget tree, even while this QObject still receives signals.
+    disconnect(&faifo::Appearance::instance(), nullptr, this, nullptr);
+    if (auto* theme = dialog_->theme())
+        disconnect(theme, nullptr, this, nullptr);
+    delete dialog_;
+}
 
 void SettingsWorkspace::showSection(const QString& id) {
     for (int row = 0; row < navigation_->count(); ++row) {
@@ -400,7 +412,7 @@ QString SettingsWorkspace::currentSection() const {
 void SettingsWorkspace::showRow(const int row) {
     for (int index = 0; index < navigation_->count(); ++index) {
         if (auto* control =
-                qobject_cast<ket::NavItem*>(navigation_->itemWidget(navigation_->item(index))))
+                qobject_cast<faifo::NavItem*>(navigation_->itemWidget(navigation_->item(index))))
             control->setChecked(index == row);
     }
     const QString id = row < 0 ? QString() : navigation_->item(row)->data(Qt::UserRole).toString();
@@ -408,8 +420,6 @@ void SettingsWorkspace::showRow(const int row) {
         pages_->setCurrentWidget(page);
         if (footer_ != nullptr)
             footer_->setVisible(!withoutRestore_.contains(id));
-    } else if (!id.isEmpty()) {
-        emit linkActivated(id);
     }
 }
 
@@ -422,9 +432,9 @@ void SettingsWorkspace::applyAppearance() {
     // The zoom of the theme this page edits, as the window's other surfaces use it.
     const int zoom = dialog_->theme() != nullptr ? dialog_->theme()->interfaceZoomPercent()
                                                  : InterfaceZoomMetrics::current();
-    const auto theme = ket::Appearance::instance().theme();
+    const auto theme = faifo::Appearance::instance().theme();
     const auto color = [theme](QStringView name) {
-        return ket::Tokens::color(name, theme).name(QColor::HexArgb);
+        return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
     };
     const QString sheet = TypeScale::apply(QStringLiteral(R"QSS(
 QWidget#settingsWorkspacePage, QWidget#settingsWorkspaceContent,
@@ -451,8 +461,9 @@ QWidget#settingsWorkspaceFooter { padding-top:18px; border-top:1px solid %4;
 QDialog[kvRole="settingsDialog"] { border:0; background:transparent; }
 )QSS") + styleRules_,
                                            zoom);
-    setStyleSheet(sheet.arg(color(u"page-bg"), color(u"text-main"), color(u"text-muted"),
-                            color(u"panel-border"), color(u"accent-text")));
+    // In a dialog the page takes the dialog's surface (faifo::dialogRecipe's background).
+    setStyleSheet(sheet.arg(color(inDialog_ ? u"panel-bg" : u"page-bg"), color(u"text-main"),
+                            color(u"text-muted"), color(u"panel-border"), color(u"accent-text")));
     chrome_geometry::apply(this, zoom);
 }
 

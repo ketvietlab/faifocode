@@ -1,0 +1,139 @@
+{
+    "editor": {
+        "bg": "#FFFFFF",
+        "fg": "#080808",
+        "gutterBg": "#F2F2F2",
+        "gutterFg": "#ADADAD",
+        "lineHighlight": "#FCFAED",
+        "selection": "#A6D2FF"
+    },
+    "extends": "builtin-light",
+    "id": "builtin.intellij-light",
+    "kind": "light",
+    "metadata": {
+        "author": "JetBrains s.r.o.",
+        "importReport": {
+            "counts": {
+                "approximated": 4,
+                "mapped": 18,
+                "skipped": 164
+            },
+            "path": "docs/theme-import-reports/intellij-light.json"
+        },
+        "jetBrainsEditorScheme": "platform/platform-resources/src/themes/Light.xml",
+        "jetBrainsParentScheme": "Default",
+        "license": "Apache-2.0",
+        "manualAdjustments": [
+            "Input preparation only: replace the IDE editorScheme name with the pinned Light.xml resource path. No color/style edits. IDE parent scheme/UI remain approximated by the importer."
+        ],
+        "sourceApp": "JetBrains",
+        "sourceFile": "_prepared/intellij-light.theme.json",
+        "sourceLabel": "JetBrains",
+        "upstream": {
+            "author": "JetBrains s.r.o.",
+            "commit": "417e214ea024cd783179244f51329df01277bb93",
+            "files": [
+                {
+                    "path": "LICENSE.txt",
+                    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+                    "url": "https://raw.githubusercontent.com/JetBrains/intellij-community/417e214ea024cd783179244f51329df01277bb93/LICENSE.txt"
+                },
+                {
+                    "path": "NOTICE.txt",
+                    "sha256": "83903abdebe3b3dda1a178fb3f03ac71ef31c4503b79226b66ef27f1aa9d3993",
+                    "url": "https://raw.githubusercontent.com/JetBrains/intellij-community/417e214ea024cd783179244f51329df01277bb93/NOTICE.txt"
+                },
+                {
+                    "path": "platform/platform-resources/src/DefaultColorSchemesManager.xml",
+                    "sha256": "eee055857ac4df8fe4191d9dd2fca7a2b1df99f9e00dcf25f681d794658ffbb7",
+                    "url": "https://raw.githubusercontent.com/JetBrains/intellij-community/417e214ea024cd783179244f51329df01277bb93/platform/platform-resources/src/DefaultColorSchemesManager.xml"
+                },
+                {
+                    "path": "platform/platform-resources/src/themes/darcula.theme.json",
+                    "sha256": "368368c5e0025246ad93e179db2441c47b902270a203dbed004a3c18e0a40360",
+                    "url": "https://raw.githubusercontent.com/JetBrains/intellij-community/417e214ea024cd783179244f51329df01277bb93/platform/platform-resources/src/themes/darcula.theme.json"
+                },
+                {
+                    "path": "platform/platform-resources/src/themes/Light.theme.json",
+                    "sha256": "fcb8a6711e686dd8bd8e1e53ef3eae8981b4452b62fef0d9571c97d2050dd069",
+                    "url": "https://raw.githubusercontent.com/JetBrains/intellij-community/417e214ea024cd783179244f51329df01277bb93/platform/platform-resources/src/themes/Light.theme.json"
+                },
+                {
+                    "path": "platform/platform-resources/src/themes/Light.xml",
+                    "sha256": "ea2af41e12491f0681b4b5b3dcafe84245a2b56805f8d991b65df73c1a4b2dbb",
+                    "url": "https://raw.githubusercontent.com/JetBrains/intellij-community/417e214ea024cd783179244f51329df01277bb93/platform/platform-resources/src/themes/Light.xml"
+                }
+            ],
+            "key": "jetbrains",
+            "license": "Apache-2.0",
+            "licenseFiles": [
+                {
+                    "distributionFile": "JetBrains-Themes-Apache-2.0.txt",
+                    "source": "LICENSE.txt"
+                },
+                {
+                    "distributionFile": "JetBrains-Themes-NOTICE.txt",
+                    "source": "NOTICE.txt"
+                }
+            ],
+            "repo": "JetBrains/intellij-community"
+        }
+    },
+    "name": "IntelliJ Light",
+    "schemaVersion": 1,
+    "syntax": {
+        "attribute": {
+            "bold": false,
+            "fg": "#9E880D",
+            "italic": false,
+            "underline": false
+        },
+        "comment": {
+            "bold": false,
+            "fg": "#8C8C8C",
+            "italic": true,
+            "underline": false
+        },
+        "constant": {
+            "bold": false,
+            "fg": "#871094",
+            "italic": true,
+            "underline": false
+        },
+        "function": {
+            "bold": false,
+            "fg": "#00627A",
+            "italic": false,
+            "underline": false
+        },
+        "keyword": {
+            "bold": false,
+            "fg": "#0033B3",
+            "italic": false,
+            "underline": false
+        },
+        "number": {
+            "bold": false,
+            "fg": "#1750EB",
+            "italic": false,
+            "underline": false
+        },
+        "property": {
+            "bold": false,
+            "fg": "#871094",
+            "italic": false,
+            "underline": false
+        },
+        "string": {
+            "bold": false,
+            "fg": "#067D17",
+            "italic": false,
+            "underline": false
+        }
+    },
+    "ui": {
+        "sidebar": {
+            "bg": "#FFFFFF"
+        }
+    }
+}

@@ -2,9 +2,9 @@
 // conversations. Its chevron folds it, its name opens the team page, and while a decision waits it
 // shows the needs-input mark and a semibold name. A conversation dragged onto a team of its own
 // repository joins as a developer.
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetSidebarTree.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoSidebarTree.h"
 #include "teams/TeamMenus.h"
 #include "workspace/SidebarRepositoryList.h"
 
@@ -27,6 +27,15 @@
 namespace ketplus {
 namespace {
 
+// T-89: a full team keeps its + in place, disabled, and the tooltip says why.
+void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
+    auto* add = branch->addAction();
+    add->setEnabled(refusal.isEmpty());
+    add->setToolTip(refusal.isEmpty()
+                        ? QCoreApplication::translate("SidebarRepositoryList", "Add member")
+                        : refusal);
+}
+
 const auto kCollapsedTeamsSetting = QStringLiteral("sidebar/collapsedTeams");
 
 struct DraggedConversation {
@@ -43,14 +52,14 @@ std::optional<DraggedConversation> dragged(const QMimeData* data) {
                                json.value(QStringLiteral("repository")).toString()};
 }
 
-ket::SidebarTeamBranch* branchOf(QWidget* folder) {
-    return folder->findChild<ket::SidebarTeamBranch*>(QStringLiteral("productTeamFolderHeader"),
-                                                      Qt::FindDirectChildrenOnly);
+faifo::SidebarTeamBranch* branchOf(QWidget* folder) {
+    return folder->findChild<faifo::SidebarTeamBranch*>(QStringLiteral("productTeamFolderHeader"),
+                                                        Qt::FindDirectChildrenOnly);
 }
 
-ket::SidebarTreeGuide* membersOf(QWidget* folder) {
-    return folder->findChild<ket::SidebarTreeGuide*>(QStringLiteral("productTeamMembers"),
-                                                     Qt::FindDirectChildrenOnly);
+faifo::SidebarTreeGuide* membersOf(QWidget* folder) {
+    return folder->findChild<faifo::SidebarTreeGuide*>(QStringLiteral("productTeamMembers"),
+                                                       Qt::FindDirectChildrenOnly);
 }
 
 void storeCollapsedTeams(const QSet<QString>& keys) {
@@ -122,16 +131,20 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    auto* branch = new ket::SidebarTeamBranch(team.name, folder);
+    auto* branch = new faifo::SidebarTeamBranch(team.name, folder);
     branch->setObjectName(QStringLiteral("productTeamFolderHeader"));
     branch->setLevel(1);
     branch->nameButton()->setObjectName(QStringLiteral("productTeamFolderName"));
     branch->nameButton()->setToolTip(tr("Open the team page of %1").arg(team.name));
     branch->nameButton()->setContextMenuPolicy(Qt::CustomContextMenu);
     branch->foldButton()->setObjectName(QStringLiteral("productTeamFolderFold"));
-    // Members join from the team page or by a drag; the branch offers no add of its own.
-    branch->addAction()->hide();
-    connect(branch, &ket::SidebarTeamBranch::activated, this,
+    // T-89: the branch shows its + whenever the row is hot, so it adds a member, or says why the
+    // team takes no one more; hiding it once did not last past the first hover.
+    branch->addAction()->setObjectName(QStringLiteral("productTeamFolderAdd"));
+    applyAddRefusal(branch, team.addRefusal);
+    connect(branch, &faifo::SidebarTeamBranch::addTriggered, this,
+            [this, id = team.id] { emit teamAddMemberRequested(id); });
+    connect(branch, &faifo::SidebarTeamBranch::activated, this,
             [this, id = team.id] { emit teamRequested(id); });
     // A click, not toggled: presenting the stored fold must not store it again.
     connect(branch->foldButton(), &QAbstractButton::clicked, this,
@@ -147,11 +160,11 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     menu->setObjectName(QStringLiteral("productTeamFolderMenu"));
     menu->setLabel(tr("Team actions"));
     menu->setToolTip(tr("Team actions"));
-    connect(branch, &ket::SidebarTeamBranch::menuTriggered, this,
+    connect(branch, &faifo::SidebarTeamBranch::menuTriggered, this,
             [this, id = team.id] { emit teamMenuRequested(id); });
     layout->addWidget(branch);
 
-    auto* members = new ket::SidebarTreeGuide(1, folder);
+    auto* members = new faifo::SidebarTreeGuide(1, folder);
     members->setObjectName(QStringLiteral("productTeamMembers"));
     layout->addWidget(members);
     for (const QVariant& value : team.members) {
@@ -174,6 +187,7 @@ void SidebarRepositoryList::updateTeamFolders(const QVector<SidebarRepository>& 
                     continue;
                 folder->setProperty("full", team.full);
                 if (auto* branch = branchOf(folder)) {
+                    applyAddRefusal(branch, team.addRefusal);
                     branch->setMemberCount(static_cast<int>(team.members.size()));
                     branch->setDecisionCount(team.openDecisions);
                 }
@@ -184,12 +198,15 @@ void SidebarRepositoryList::updateTeamFolders(const QVector<SidebarRepository>& 
 void SidebarRepositoryList::presentTeamFolders(QWidget* group) {
     for (QWidget* folder : group->findChildren<QWidget*>(QStringLiteral("productTeamFolder"),
                                                          Qt::FindDirectChildrenOnly)) {
+        folder->show();
         const bool folded = collapsedTeams_.contains(teamFoldKey(
             folder->property("repositoryPath").toString(), folder->property("teamId").toString()));
         auto* branch = branchOf(folder);
         branch->setExpanded(!folded);
         auto* members = membersOf(folder);
-        members->setVisible(!folded && !members->findChildren<ket::SidebarRow*>().isEmpty());
+        for (auto* row : members->findChildren<faifo::SidebarRow*>())
+            row->show();
+        members->setVisible(!folded && !members->findChildren<faifo::SidebarRow*>().isEmpty());
     }
 }
 
@@ -210,7 +227,7 @@ bool SidebarRepositoryList::acceptsDrop(const QString& teamId, const QString& re
 }
 
 bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
-    if (auto* row = qobject_cast<ket::SidebarRow*>(watched)) {
+    if (auto* row = qobject_cast<faifo::SidebarRow*>(watched)) {
         if (event->type() == QEvent::MouseButtonPress) {
             const auto* mouse = static_cast<QMouseEvent*>(event);
             if (mouse->button() == Qt::LeftButton) {

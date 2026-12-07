@@ -6,7 +6,10 @@
 #include <QJsonArray>
 #include <QList>
 #include <QPair>
+#include <QPointer>
 #include <QSet>
+#include <optional>
+#include <utility>
 class QProcess;
 class QTimer;
 namespace ketplus::daemon {
@@ -19,19 +22,37 @@ class AcpAdapter : public ProviderAdapter {
   public:
     explicit AcpAdapter(QString label, QObject* parent = nullptr);
     ~AcpAdapter() override;
-    bool isReady() const override { return ready_; }
+    bool isReady() const override;
     void call(const QString& method, const QJsonObject& params, Callback callback) override;
     void respond(const QJsonValue& requestId, const QJsonObject& result) override;
     void respondError(const QJsonValue& requestId, const QString& code,
                       const QString& message) override;
     void stop() override;
+    bool releaseSessionTransport(const QString& sessionId) override;
+    [[nodiscard]] bool ownsIsolatedSession(const QString& session) const {
+        return sessionWorkers_.contains(session);
+    }
 
   protected:
+    // Managed mutation support remains false until a concrete provider's history
+    // and injected-MCP refresh are verified. A worker factory is not that proof.
+    // A turn with a host transport epoch must never reuse another turn's MCP workers.
+    virtual AcpAdapter* createSessionWorker() { return nullptr; }
+    bool routeIsolatedCall(const QString& method, const QJsonObject& params, Callback& callback);
     // Set process_ program/arguments; the engine owns channels, environment and signals.
     virtual void configureProcess() = 0;
     virtual QJsonObject clientCapabilities() const;
+    // A provider may bootstrap a server at process launch instead of session setup.
+    virtual QJsonArray sessionMcpServers(const QJsonArray& servers) const { return servers; }
+    // Opt in to turn-bound permission IDs and strictly advertised one-time options.
+    virtual bool strictPermissionRequests() const { return false; }
     // rawInput is provider-owned data, not a portable authenticated MCP identity.
     virtual bool autoApprovePermission(const QString&, const QJsonObject&) const { return false; }
+    virtual QString initializationError(const QJsonObject&) const { return {}; }
+    virtual QString responseError(const QJsonObject& error);
+    virtual QString processFailure(const QString& fallback, std::optional<int>) { return fallback; }
+    // Zero keeps the existing provider policy. The engine owns timeout settlement/cleanup.
+    virtual int requestTimeoutMs(const QString&) const { return 0; }
     // The callback reports an empty error when launching is allowed.
     virtual void checkLaunch(std::function<void(const QString&)> done) { done({}); }
     // Called while the concrete adapter is alive by its explicit stop()/destructor.
@@ -42,6 +63,11 @@ class AcpAdapter : public ProviderAdapter {
     virtual void applySessionModel(const QString&, const QString&, const QJsonObject&,
                                    std::function<void()> done) {
         done();
+    }
+    // Providers with strict selection must be able to fail before any prompt is sent.
+    virtual void prepareSessionModel(const QString& sessionId, const QString& model,
+                                     const QJsonObject& result, Callback done) {
+        applySessionModel(sessionId, model, result, [done = std::move(done)] { done({}, {}); });
     }
     // Translate host policy into the provider's advertised ACP mode identifier.
     virtual QString sessionPermissionMode(const QString&) const { return {}; }
@@ -89,6 +115,18 @@ class AcpAdapter : public ProviderAdapter {
     void consumeLine(const QByteArray& line);
     virtual void handleSessionUpdate(const QJsonObject& params);
     void handlePermissionRequest(const QJsonValue& requestId, const QJsonObject& params);
+    void handleStrictPermission(const QJsonValue& requestId, const QJsonObject& params);
+    void respondStrictPermission(const QJsonValue& requestId, const QJsonObject& result);
+    void cancelPermissions(const QString& sessionId = {});
+    void sendPermissionOutcome(const QJsonValue& requestId, const QString& optionId = {});
+    struct PermissionRequest {
+        QJsonValue providerId;
+        QString sessionId;
+        QString turnId;
+        QJsonArray options;
+    };
+    QHash<QString, PermissionRequest> permissions_;
+    quint64 nextPermissionNumber_{1};
     void failPending(const QString& reason);
     void setReady(bool ready);
     void noteUnexpectedStop();
@@ -101,6 +139,7 @@ class AcpAdapter : public ProviderAdapter {
     QByteArray stdoutBuffer_;
     QByteArray stderrBuffer_;
     QHash<quint64, Callback> pending_;
+    QHash<quint64, QTimer*> pendingTimers_;
     QHash<quint64, QString> pendingMethods_;
     compat::CapabilityNarrowing narrowing_;
     QList<QueuedCall> queued_;
@@ -110,14 +149,14 @@ class AcpAdapter : public ProviderAdapter {
     QHash<QString, QJsonArray> permissionOptionsByRequest_;
     QHash<QString, QString> permissionBySession_;
     QSet<QString> startingSessions_;
-    // Sessions given the KetPlus browser server, with the file that signals their turn ends.
+    // Sessions given the FaifoCode browser server, with the file that signals their turn ends.
     QHash<QString, QString> browserSessions_;
     // ADR 0027: each conversation's ketplus_agents server and routing as SessionHost supplied
     // them, and the sessions whose ACP session received that server.
     QHash<QString, QJsonObject> agentServers_;
     QHash<QString, QString> agentInstructions_;
     QSet<QString> agentSessions_;
-    // Sessions given the KetPlus Computer server (ADR 0030).
+    // Sessions given the FaifoComputer server (ADR 0030).
     QSet<QString> computerSessions_;
     quint64 nextRequestId_{1};
     quint64 nextTurnNumber_{1};
@@ -130,5 +169,16 @@ class AcpAdapter : public ProviderAdapter {
     int restartDelayMs_{0};
     bool checkingLaunch_{false};
     bool launchCleared_{false};
+    bool isolatedWorker_{false};
+    bool requireSessionLoad_{false};
+    QHash<QString, QPointer<AcpAdapter>> sessionWorkers_;
+    struct IsolatedRequest {
+        QPointer<AcpAdapter> worker;
+        QJsonValue originalId;
+    };
+    QHash<QString, IsolatedRequest> isolatedRequests_;
+    bool respondIsolated(const QJsonValue& id, const QJsonObject& result, const QString& code = {},
+                         const QString& message = {});
+    void stopSessionWorkers();
 };
 } // namespace ketplus::daemon

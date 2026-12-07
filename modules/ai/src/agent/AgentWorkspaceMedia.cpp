@@ -1,8 +1,9 @@
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
-#include "KetProfile.h"
-#include "KetRichRecipes.h"
-#include "KetTokens.h"
+#include "FaifoProfile.h"
+#include "FaifoRichRecipes.h"
+#include "FaifoTokens.h"
+#include "ToolLocations.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/ChatMarkdown.h"
@@ -65,7 +66,7 @@ constexpr int mermaidInsetProperty = QTextFormat::UserProperty + 3;
 
 // The document and its overlay frames use the same scaled recipe dimensions.
 qreal recipePixels(qreal value) {
-    return ket::Appearance::scale(value, ket::Appearance::instance().zoom());
+    return faifo::Appearance::scale(value, faifo::Appearance::instance().zoom());
 }
 
 bool isCodeBlock(const QTextBlock& block) {
@@ -147,10 +148,10 @@ void linkFileReferences(const QTextBlock& block, TranscriptFileLinks& links,
 }
 
 void styleMessageCharacters(const QTextBlock& block, const qreal textPixelSize, const bool heading,
-                            const QString& monoFamily, const ket::MarkdownRecipe& recipe,
+                            const QString& monoFamily, const faifo::MarkdownRecipe& recipe,
                             qreal zoom) {
     const int pixelSize = qRound(textPixelSize);
-    const int codePixelSize = qMax(8, qRound(ket::Appearance::scale(recipe.codePixels, zoom)));
+    const int codePixelSize = qMax(8, qRound(faifo::Appearance::scale(recipe.codePixels, zoom)));
     // Qt sets inline code in the platform fixed font at full size, which made
     // it the loudest thing in a sentence and a different face from the code
     // blocks. It now uses the code-block family a step smaller in the body
@@ -288,10 +289,12 @@ void AgentWorkspaceView::installMermaid() {
     if (!mermaidInstallOffered_ ||
         (mermaidInstaller_ && mermaidInstaller_->state() != QProcess::NotRunning))
         return;
-    QString npm = QStandardPaths::findExecutable(QStringLiteral("npm"));
+    // On Windows npm is `npm.cmd`, found through PATHEXT; the arguments below are fixed, so
+    // running it through cmd.exe cannot reinterpret anything.
+    QString npm = tool_locations::findTool(QStringLiteral("npm"));
+#if !defined(Q_OS_WIN)
     if (npm.isEmpty()) {
-        QStringList candidates{QStringLiteral("/opt/homebrew/bin/npm"),
-                               QStringLiteral("/usr/local/bin/npm")};
+        QStringList candidates;
         const QDir versions(QDir::homePath() + QStringLiteral("/.nvm/versions/node"));
         for (const auto& version :
              versions.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time))
@@ -303,6 +306,7 @@ void AgentWorkspaceView::installMermaid() {
             }
         }
     }
+#endif
     mermaidInstallError_.clear();
     mermaidInstallOutput_.clear();
     if (npm.isEmpty()) {
@@ -496,7 +500,7 @@ QVariantMap AgentWorkspaceView::mermaidViewerImage(const QUrl& url) {
         if (!dark) {
             QImage ground(image.size(), QImage::Format_ARGB32_Premultiplied);
             // The light theme's panel, as the diagram shows in the transcript.
-            ground.fill(ket::Tokens::color(u"panel-bg", ket::Theme::Light));
+            ground.fill(faifo::Tokens::color(u"panel-bg", faifo::Theme::Light));
             QPainter painter(&ground);
             painter.drawImage(0, 0, image);
             painter.end();
@@ -557,7 +561,7 @@ void AgentWorkspaceView::formatComposerDocument(QObject* document, qreal fontPix
     if (!quick || !quick->textDocument() || fontPixelSize <= 0)
         return;
     auto* doc = quick->textDocument();
-    const qreal height = qFloor(fontPixelSize * ket::Profile::current().composerLineHeight);
+    const qreal height = qFloor(fontPixelSize * faifo::Profile::current().composerLineHeight);
     QTextCursor edit(doc);
     bool editing = false;
     for (auto block = doc->begin(); block.isValid(); block = block.next()) {
@@ -587,19 +591,19 @@ void AgentWorkspaceView::formatMessageDocument(QObject* document, qreal fontPixe
     QTextDocument* textDocument = quickDocument->textDocument();
     QTextCursor edit(textDocument);
     edit.beginEditBlock();
-    const auto theme = ket::Appearance::instance().theme();
-    const auto recipe = ket::markdownRecipe(theme);
-    const auto codeRecipe = ket::codeBlockRecipe(theme);
-    const qreal zoom = ket::Appearance::instance().zoom();
-    const auto px = [zoom](qreal value) { return ket::Appearance::scale(value, zoom); };
+    const auto theme = faifo::Appearance::instance().theme();
+    const auto recipe = faifo::markdownRecipe(theme);
+    const auto codeRecipe = faifo::codeBlockRecipe(theme);
+    const qreal zoom = faifo::Appearance::instance().zoom();
+    const auto px = [zoom](qreal value) { return faifo::Appearance::scale(value, zoom); };
     const qreal codePadding = px(codeRecipe.padding);
     const qreal codeVerticalPadding = codePadding;
-    // ket's KetCodeBlock keeps this much clear above and below its frame.
+    // ket's FaifoCodeBlock keeps this much clear above and below its frame.
     const qreal codeOuterMargin = px(codeRecipe.margin);
     const qreal mermaidHeaderHeight = px(34);
     const QString monoFamily = monoFontFamily_;
     const QColor linkColor = recipe.link;
-    applyTranscriptSyntax(textDocument, theme);
+    applyTranscriptSyntax(textDocument, theme, colorScheme_.get());
     textDocument->setIndentWidth(px(recipe.listIndent));
     fileLinks_.setRoot(activePath_.isEmpty() ? QString{} : executionPath());
     styleTranscriptTables(textDocument, recipe, zoom, codePadding);
@@ -812,7 +816,7 @@ QVariantList AgentWorkspaceView::messageCodeBlocks(QObject* document) const {
     auto* textDocument = quickDocument->textDocument();
     auto* layout = textDocument->documentLayout();
     QVariantList frames;
-    const qreal codeVerticalPadding = recipePixels(ket::Profile::current().codePadding);
+    const qreal codeVerticalPadding = recipePixels(faifo::Profile::current().codePadding);
     QRectF bounds;
     bool startsDocument = false;
     for (auto block = textDocument->begin(); block.isValid(); block = block.next()) {
@@ -858,7 +862,7 @@ QVariantMap AgentWorkspaceView::mermaidLayout(QObject* document, const QString& 
     auto* textDocument = quickDocument->textDocument();
     auto* documentLayout = textDocument->documentLayout();
     const auto frames = messageCodeBlocks(document);
-    const qreal codePadding = recipePixels(ket::Profile::current().codePadding);
+    const qreal codePadding = recipePixels(faifo::Profile::current().codePadding);
     const qreal codeVerticalPadding = codePadding;
     const qreal mermaidHeaderHeight = recipePixels(34);
     QList<QRectF> views;

@@ -49,6 +49,8 @@ void TeamCoordinator::prepare(const TaskRequest& request, std::function<void()> 
         request.kind == TaskRequest::Kind::Assign
             ? assignRefusal(*team, *task, request.owner, request.actor)
             : handoverRefusal(*team, *task, request.owner, request.reason, request.actor);
+    // A task that has its branch keeps its base: bringing the integration branch up to date
+    // would change nothing for it, and a handover answers before any git (T-32).
     if (refused || !task->branch.isEmpty()) {
         then();
         return;
@@ -92,14 +94,25 @@ void TeamCoordinator::worktreeAnswered(const qint64 teamId, const QString& taskI
     // Git made the worktree and no command took it: each was refused by what the team became
     // meanwhile. The task keeps it, because the path and the branch are taken now and its next
     // assignment could not make them again.
-    task->branch = answer.worktree->branch;
-    task->worktree = answer.worktree->worktree;
-    task->baseCommit = answer.worktree->baseCommit;
-    addHistory(*task, QStringLiteral("daemon"), QStringLiteral("worktree"),
-               QStringLiteral("The worktree %1 was made for an assignment that was refused "
-                              "meanwhile; the task keeps it.")
-                   .arg(task->worktree));
+    takeWorktree(*team, *task, *answer.worktree);
+    addHistory(
+        *task, QStringLiteral("daemon"), QStringLiteral("worktree"),
+        say(team->language,
+            QT_TRANSLATE_NOOP("Team", "The worktree %1 was made for an assignment that was refused "
+                                      "meanwhile; the task keeps it."))
+            .arg(task->worktree));
     (void)commit(*team, before, QStringLiteral("daemon"), {});
+}
+
+void takeWorktree(const Team& team, Task& task, const TaskWorktree& made) {
+    task.branch = made.branch;
+    task.worktree = made.worktree;
+    task.baseCommit = made.baseCommit;
+    if (task.repository.isEmpty() && !made.repository.isEmpty() &&
+        made.repository != team.repository) {
+        task.repository = made.repository;
+        task.integrationBranch = made.integrationBranch;
+    }
 }
 
 WorktreeAnswer TeamCoordinator::worktreeFor(const Team& team, const Task& task) {
@@ -107,7 +120,8 @@ WorktreeAnswer TeamCoordinator::worktreeFor(const Team& team, const Task& task) 
         prepared != worktrees_.cend())
         return prepared.value();
     WorktreeAnswer answer;
-    answer.worktree = host_->createTaskWorktree(team, task, &answer.error);
+    if (task.branch.isEmpty())
+        answer.worktree = host_->createTaskWorktree(team, task, &answer.error);
     return answer;
 }
 

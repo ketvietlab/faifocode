@@ -1,6 +1,6 @@
 #include "agent/TranscriptTableStyle.h"
-#include "KetAppearance.h"
-#include "KetRichRecipes.h"
+#include "FaifoAppearance.h"
+#include "FaifoRichRecipes.h"
 
 #include <QTextBlock>
 #include <QTextCursor>
@@ -8,9 +8,9 @@
 #include <QTextTable>
 
 namespace ketplus {
-void styleTranscriptTables(QTextDocument* document, const ket::MarkdownRecipe& recipe,
+void styleTranscriptTables(QTextDocument* document, const faifo::MarkdownRecipe& recipe,
                            const double zoom, const double codePadding) {
-    const auto px = [zoom](qreal value) { return ket::Appearance::scale(value, zoom); };
+    const auto px = [zoom](qreal value) { return faifo::Appearance::scale(value, zoom); };
     for (auto* frame : document->rootFrame()->childFrames()) {
         auto* table = qobject_cast<QTextTable*>(frame);
         if (!table)

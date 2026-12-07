@@ -54,9 +54,12 @@ int shownLimit(const int limit, const int round) { return std::max(limit, round)
 // T-40: a comment on a public pull request names no folder of this computer. The task's
 // worktree, the team's repository and the home folder are replaced, longest first.
 QString publicText(QString text, const Team& team, const Task& task) {
+    // T-90: the task's own repository too, when it has one.
     QList<std::pair<QString, QString>> paths{{task.worktree, QStringLiteral("<task worktree>")},
                                              {team.repository, QStringLiteral("<repository>")},
                                              {QDir::homePath(), QStringLiteral("~")}};
+    if (!task.repository.isEmpty())
+        paths.append({task.repository, QStringLiteral("<repository>")});
     std::sort(paths.begin(), paths.end(),
               [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
     for (const auto& [path, name] : paths) {
@@ -67,34 +70,50 @@ QString publicText(QString text, const Team& team, const Task& task) {
     return text;
 }
 
+// The owner's limit the running pass started with; the team's own for a pass an earlier build
+// started.
+int passLimit(const Team& team, const Task& task) {
+    return task.passLimit > 0 ? task.passLimit : team.maxRounds;
+}
+
 } // namespace
 
 int TeamCoordinator::roundLimit(const Team& team, const Task& task) {
-    return task.roundLimit > 0 ? task.roundLimit : team.maxRounds;
+    const int normal = std::min(2, task.roundLimit > 0 ? task.roundLimit : team.maxRounds);
+    return task.arbitrationHead == task.headCommit ? std::max(normal, task.arbitratedRound)
+                                                   : normal;
 }
 
-QString TeamCoordinator::noVerdictQuestion(const int round, const int replies) {
-    return QStringLiteral("The review of round %1 has no verdict after %2 replies. Accept it "
-                          "with team_review_accept, or hand the task to review again.")
+QString TeamCoordinator::noVerdictQuestion(const QString& language, const int round,
+                                           const int replies) {
+    return say(language,
+               QT_TRANSLATE_NOOP(
+                   "Team", "Round %1: no verdict after %2 replies. The round is not counted; "
+                           "restore the review prerequisites and explicitly request review again."))
         .arg(round)
         .arg(replies);
 }
 
-QString TeamCoordinator::roundLimitQuestion(const int round, const int maxRounds) {
-    return QStringLiteral("Review round limit reached (%1 of %2) with findings.")
-        .arg(round)
-        .arg(maxRounds);
+QString TeamCoordinator::roundLimitQuestion(const QString& language, const int round,
+                                            const int maxRounds) {
+    return say(language,
+               QT_TRANSLATE_NOOP("Team", "Review round limit reached (%1 of %2) with findings."))
+               .arg(round)
+               .arg(maxRounds) +
+           say(language,
+               QT_TRANSLATE_NOOP("Team", " Leader arbitration with a reason is required; "
+                                         "no further content round starts automatically."));
 }
 
 QString TeamCoordinator::reviewText(const Team& team, const Task& task,
                                     const std::optional<TaskDiff>& diff) {
-    QStringList lines{
-        QStringLiteral("Team %1: review task %2 \"%3\" (round %4 of %5).")
-            .arg(team.name, task.id, task.title)
-            .arg(task.round)
-            .arg(shownLimit(roundLimit(team, task), task.round)),
-        QStringLiteral("Branch: %1, against %2").arg(task.branch, team.integrationBranch),
-        QStringLiteral("Worktree: %1").arg(task.worktree)};
+    QStringList lines{QStringLiteral("Team %1: review task %2 \"%3\" (round %4 of %5).")
+                          .arg(team.name, task.id, task.title)
+                          .arg(task.round)
+                          .arg(shownLimit(roundLimit(team, task), task.round)),
+                      QStringLiteral("Branch: %1, against %2")
+                          .arg(task.branch, taskScope(team, task).integrationBranch),
+                      QStringLiteral("Worktree: %1").arg(task.worktree)};
     if (TeamCoordinator::recordsPullRequest(task))
         lines << QStringLiteral("Pull request: %1").arg(task.pullRequest);
     if (!task.headCommit.isEmpty())
@@ -127,6 +146,16 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
             lines << QStringLiteral("The diff was shortened to fit one message; read the rest "
                                     "in the worktree.");
     }
+    // The owner's limit is known to the reviewer, so its grading decides what the last pass does.
+    if (task.round >= passLimit(team, task))
+        lines << QString{}
+              << QStringLiteral("This is the last review pass this team allows for the task "
+                                "(Max review passes: %1). Grade each finding exactly. A p0 or p1 "
+                                "finding, and any finding that breaks an acceptance criterion, a "
+                                "required check or a mandatory rule, blocks the task. A p2 or nit "
+                                "with behavior or preference impact and mandatory_rule false is "
+                                "kept on the task and does not send it back.")
+                     .arg(passLimit(team, task));
     if (task.missingVerdicts > 0)
         lines << QString{}
               << QStringLiteral("Your last reply to this round had no verdict line, so it was "
@@ -136,6 +165,22 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
                             "is met, then each finding with file, line, severity and a one-line "
                             "summary. End with exactly one line: \"Verdict: findings\" or "
                             "\"Verdict: no findings\".");
+    lines << QStringLiteral(
+        "For findings, include one fenced ketplus-findings-v1 JSON object before the verdict: "
+        "{\"version\":1,\"findings\":[{\"id\":\"f1\",\"severity\":\"p2\","
+        "\"impact\":\"behavior\",\"scope\":\"task\",\"evidence\":\"<64 lowercase hex evidence "
+        "digest>\","
+        "\"close_when\":\"regression_passes\",\"mandatory_rule\":false}]}. "
+        "Severity: p0/p1/p2/nit/unknown; impact: "
+        "requirement/required_check/behavior/preference/unknown; "
+        "scope: task/outside_task/unknown. Use bounded lowercase codes for id/close_when and a "
+        "digest "
+        "for evidence; explain the evidence and closure condition in the surrounding review. "
+        "Unstructured or unknown findings remain blocking. Do not supply resolution fields. "
+        "The only host-supported closure codes are prose_line_width_80 for a nonmandatory "
+        "task-scoped prose line-width finding, and owner_accepts_outside_preference for a "
+        "nonmandatory P2 outside-task preference. Use them only when the evidence actually "
+        "matches; other conditions require independent review after a fix.");
     // T-40: the place of this round, chosen when the task entered review.
     if (onPullRequest(task))
         lines << QString{}
@@ -181,16 +226,17 @@ void TeamCoordinator::pumpReviews(const qint64 teamId) {
             continue;
         }
         reviewDiffs_.insert(diffKey(teamId, reviewer));
-        host_->askDiff(
-            *team, *next,
-            [self = QPointer<TeamCoordinator>(this), teamId, reviewer, asked = *next,
-             repository = team->repository,
-             integration = team->integrationBranch](const std::optional<TaskDiff>& diff) {
-                if (!self)
-                    return;
-                self->reviewDiffs_.remove(diffKey(teamId, reviewer));
-                self->startReview(teamId, reviewer, asked, repository, integration, diff);
-            });
+        host_->askDiff(*team, *next,
+                       [self = QPointer<TeamCoordinator>(this), teamId, reviewer, asked = *next,
+                        repository = taskScope(*team, *next).repository,
+                        integration = taskScope(*team, *next).integrationBranch](
+                           const std::optional<TaskDiff>& diff) {
+                           if (!self)
+                               return;
+                           self->reviewDiffs_.remove(diffKey(teamId, reviewer));
+                           self->startReview(teamId, reviewer, asked, repository, integration,
+                                             diff);
+                       });
     }
 }
 
@@ -211,8 +257,8 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
     const Task* next = nextInReview(std::as_const(*team), *slot);
     if (!next || next->id != asked.id || next->branch != asked.branch ||
         next->worktree != asked.worktree || next->baseCommit != asked.baseCommit ||
-        next->headCommit != asked.headCommit || team->repository != repository ||
-        team->integrationBranch != integration) {
+        next->headCommit != asked.headCommit || taskScope(*team, *next).repository != repository ||
+        taskScope(*team, *next).integrationBranch != integration) {
         pumpReviews(teamId);
         return;
     }
@@ -233,7 +279,10 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
     ++task->round;
     task->reviewer = reviewerSession;
     // T-40: the team's settings as the task enters this round; a change applies afterwards.
-    task->roundLimit = team->maxRounds;
+    task->roundLimit = std::min(2, team->maxRounds);
+    task->passLimit = team->maxRounds;
+    if (task->arbitrationHead == task->headCommit)
+        task->roundLimit = std::max(task->roundLimit, task->arbitratedRound);
     task->reviewPlace = team->reviewPlace == place::pullRequest && recordsPullRequest(*task)
                             ? place::pullRequest
                             : place::board;
@@ -260,10 +309,14 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
                 {QStringLiteral("reviewer"), reviewerName},
                 {QStringLiteral("place"), task->reviewPlace}});
     const QString body = reviewText(*team, *task, diff);
-    if (commit(*team, before, QStringLiteral("daemon"),
-               {{.kind = QStringLiteral("review_requested"),
-                 .text = QStringLiteral("%1 is in review (round %2).").arg(taskId).arg(task->round),
-                 .taskId = taskId}}))
+    const QString worktree = task->worktree;
+    if (commit(
+            *team, before, QStringLiteral("daemon"),
+            {{.kind = QStringLiteral("review_requested"),
+              .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 is in review (round %2)."))
+                          .arg(taskId)
+                          .arg(task->round),
+              .taskId = taskId}}))
         return;
     wake(*team, {.teamId = team->id,
                  .teamName = team->name,
@@ -272,7 +325,10 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
                  .taskId = taskId,
                  .body = body,
                  .expectReply = true,
-                 .id = requestId});
+                 .id = requestId,
+                 // ADR 0140: the review reads the branch in the task's own worktree, which
+                 // stays until the work is merged; no worktree is made for the reviewer.
+                 .pointAt = worktree});
 }
 
 void TeamCoordinator::reviewFinished(const QString& reviewerSession, const QString& messageId,
@@ -353,7 +409,9 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
             task->reviewComment = link;
         const auto verdictData = [&](const QString& verdict) {
             QJsonObject data{
-                {QStringLiteral("verdict"), verdict},
+                {QStringLiteral("verdict"),
+                 noFindings ? QStringLiteral("no_findings") : QStringLiteral("findings")},
+                {QStringLiteral("effective_outcome"), verdict},
                 {QStringLiteral("round"), round},
                 {QStringLiteral("place"), link.isEmpty() ? place::board : place::pullRequest}};
             if (!link.isEmpty())
@@ -368,16 +426,36 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
             if (!comment)
                 return QString{};
             return link.isEmpty()
-                       ? QStringLiteral(" The comment could not be posted on the pull request "
-                                        "(%1), so the findings are kept on the board.")
+                       ? say(team->language,
+                             QT_TRANSLATE_NOOP(
+                                 "Team", " The comment could not be posted on the pull request "
+                                         "(%1), so the findings are kept on the board."))
                              .arg(comment->error)
-                       : QStringLiteral(" On the pull request: %1").arg(link);
+                       : say(team->language, QT_TRANSLATE_NOOP("Team", " On the pull request: %1"))
+                             .arg(link);
         };
-        if (failure.isEmpty() && !noVerdict)
+        bool cleanVerdict = noFindings;
+        if (failure.isEmpty() && !noVerdict) {
             task->missingVerdicts = 0;
-        // T-75 (ADR 0114 §7): every verdict is a line for the leader, so its next digest is
-        // due without waiting for another update that needs it. At the round limit the same
-        // line is the `round_limit` warning, so the leader reads it once.
+            task->reviewFindings =
+                review_policy::reply(text, task->headCommit, reviewerSession, round, !noFindings);
+            cleanVerdict =
+                task->reviewFindings ? !review_policy::blocks(*task->reviewFindings) : noFindings;
+        }
+        // The last pass the team's owner allows: findings that are p2 or nit and break no
+        // requirement, required check or mandatory rule are kept on the task instead of
+        // sending it around again. Anything else still blocks at the limit.
+        bool acceptedAtLimit = false;
+        if (!cleanVerdict && failure.isEmpty() && !noVerdict && task->reviewFindings &&
+            round >= passLimit(*team, *task))
+            if (const auto accepted = review_policy::acceptedAtLimit(*task->reviewFindings)) {
+                task->reviewFindings = *accepted;
+                cleanVerdict = acceptedAtLimit = true;
+            }
+        // T-75 (ADR 0114 §7): every verdict is a line for the leader. At the round limit the
+        // same line is the `round_limit` warning, so the leader reads it once. Findings below
+        // the limit go straight back to the task's owner, who starts a turn for them: that
+        // line is context for the leader's next digest, not a reason to start one.
         const auto told = [&](const bool withFindings, const bool atLimit) {
             updates.append(
                 {.kind = atLimit ? QStringLiteral("round_limit") : QStringLiteral("verdict"),
@@ -388,20 +466,30 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                                              .reviewer = reviewerName,
                                              .findings = withFindings,
                                              .atLimit = atLimit,
-                                             .reply = text}),
+                                             .ready = cleanVerdict,
+                                             .reply = text,
+                                             .language = team->language}),
                  .taskId = taskId,
-                 .actionable = true,
+                 .actionable = atLimit || !withFindings || task->owner.isEmpty(),
                  .data = {{QStringLiteral("verdict"), withFindings ? QStringLiteral("findings")
                                                                    : QStringLiteral("no_findings")},
                           {QStringLiteral("round"), round},
                           {QStringLiteral("reviewer"), reviewerName}}});
         };
         if (!failure.isEmpty()) {
+            task->round = std::max(0, task->round - 1);
+            task->reviewBlock = QStringLiteral("review_interrupted");
+            addHistory(*task, QStringLiteral("daemon"), QStringLiteral("review_interrupted"),
+                       QStringLiteral("Review interrupted; no content round counted."),
+                       {{QStringLiteral("round"), round},
+                        {QStringLiteral("content_round_counted"), false}});
             task->resumeState = state::inProgress;
-            task->question = QStringLiteral("The review of round %1 did not finish (%2). Hand "
-                                            "the task to review again, or hand it over.")
-                                 .arg(round)
-                                 .arg(failure);
+            task->question =
+                say(team->language,
+                    QT_TRANSLATE_NOOP("Team", "The review of round %1 did not finish (%2). Hand "
+                                              "the task to review again, or hand it over."))
+                    .arg(round)
+                    .arg(failure);
             applyMove(*team, *task, state::blocked, QStringLiteral("daemon"), task->question,
                       updates);
         } else if (noVerdict) {
@@ -410,16 +498,21 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
             --task->round;
             ++task->missingVerdicts;
             askAgain = task->missingVerdicts <= verdictRetries;
-            addHistory(*task, reviewerSession, QStringLiteral("verdict"),
-                       (askAgain ? QStringLiteral("Round %1: no verdict. The reply had no verdict "
-                                                  "line; the round is not counted and the "
-                                                  "reviewer is asked again.")
-                                 : QStringLiteral("Round %1: no verdict again. The round is not "
-                                                  "counted; the leader decides."))
-                           .arg(round),
-                       {{QStringLiteral("verdict"), verdictName(ReviewVerdict::none)},
-                        {QStringLiteral("round"), round},
-                        {QStringLiteral("text"), findings}});
+            addHistory(
+                *task, reviewerSession, QStringLiteral("verdict"),
+                (askAgain
+                     ? say(team->language,
+                           QT_TRANSLATE_NOOP("Team",
+                                             "Round %1: no verdict. The reply had no verdict "
+                                             "line; the round is not counted and the "
+                                             "reviewer is asked again."))
+                     : say(team->language,
+                           QT_TRANSLATE_NOOP("Team", "Round %1: no verdict again. The round is not "
+                                                     "counted; the leader decides.")))
+                    .arg(round),
+                {{QStringLiteral("verdict"), verdictName(ReviewVerdict::none)},
+                 {QStringLiteral("round"), round},
+                 {QStringLiteral("text"), findings}});
             if (askAgain) {
                 // The same reviewer is asked again, first.
                 answered->queue.removeAll(taskId);
@@ -427,35 +520,66 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
             } else {
                 // One line for the leader: the blocked task says why.
                 task->resumeState = state::inProgress;
-                task->question = noVerdictQuestion(round, task->missingVerdicts);
+                task->reviewBlock = QStringLiteral("no_verdict");
+                task->question = noVerdictQuestion(team->language, round, task->missingVerdicts);
                 applyMove(*team, *task, state::blocked, QStringLiteral("daemon"), task->question,
                           updates);
             }
-        } else if (noFindings) {
-            addHistory(*task, reviewerSession, QStringLiteral("verdict"),
-                       QStringLiteral("Round %1: no findings.").arg(round) + where(),
-                       verdictData(QStringLiteral("no_findings")));
-            applyMove(*team, *task, state::ready, QStringLiteral("daemon"),
-                      QStringLiteral("reviewed, no findings"), updates);
-            told(false, false);
+        } else if (cleanVerdict) {
+            addHistory(
+                *task, reviewerSession, QStringLiteral("verdict"),
+                (noFindings
+                     ? say(team->language, QT_TRANSLATE_NOOP("Team", "Round %1: no findings."))
+                           .arg(round)
+                 : acceptedAtLimit
+                     ? say(team->language,
+                           QT_TRANSLATE_NOOP("Team", "Round %1: minor findings only, kept on the "
+                                                     "task at the last review pass."))
+                           .arg(round)
+                     : say(team->language,
+                           QT_TRANSLATE_NOOP("Team", "Round %1: nonblocking findings."))
+                           .arg(round)) +
+                    where(),
+                verdictData(noFindings        ? QStringLiteral("no_findings")
+                            : acceptedAtLimit ? QStringLiteral("accepted_at_limit")
+                                              : QStringLiteral("nonblocking_findings")));
+            applyMove(
+                *team, *task, state::ready, QStringLiteral("daemon"),
+                noFindings ? say(team->language, QT_TRANSLATE_NOOP("Team", "reviewed, no findings"))
+                : acceptedAtLimit
+                    ? say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "last review pass, minor findings only"))
+                    : say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "reviewed, nonblocking preferences only")),
+                updates);
+            told(!noFindings, false);
             offerMerges(*team, updates);
         } else {
-            addHistory(*task, reviewerSession, QStringLiteral("verdict"),
-                       QStringLiteral("Round %1: findings.").arg(round) + where(),
-                       verdictData(QStringLiteral("findings")));
+            addHistory(
+                *task, reviewerSession, QStringLiteral("verdict"),
+                say(team->language, QT_TRANSLATE_NOOP("Team", "Round %1: findings.")).arg(round) +
+                    where(),
+                verdictData(QStringLiteral("findings")));
             if (round >= limit) {
                 // Past the limit the leader decides (ADR 0114 §2); with one round, after it.
                 task->resumeState = state::inProgress;
-                task->question = roundLimitQuestion(round, shownLimit(limit, round));
+                task->reviewBlock = QStringLiteral("round_limit");
+                task->question =
+                    roundLimitQuestion(team->language, round, shownLimit(limit, round));
                 if (!link.isEmpty())
-                    task->question += QStringLiteral(" The findings: %1").arg(link);
+                    task->question +=
+                        say(team->language, QT_TRANSLATE_NOOP("Team", " The findings: %1"))
+                            .arg(link);
                 told(true, true);
                 applyMove(*team, *task, state::blocked, QStringLiteral("daemon"), task->question,
                           updates);
             } else {
                 told(true, false);
-                applyMove(*team, *task, state::inProgress, QStringLiteral("daemon"),
-                          QStringLiteral("review round %1 found issues").arg(round), updates);
+                applyMove(
+                    *team, *task, state::inProgress, QStringLiteral("daemon"),
+                    say(team->language, QT_TRANSLATE_NOOP("Team", "review round %1 found issues"))
+                        .arg(round),
+                    updates);
                 back = TeamMessage{
                     .teamId = team->id,
                     .teamName = team->name,

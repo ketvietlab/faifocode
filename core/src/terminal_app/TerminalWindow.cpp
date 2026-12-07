@@ -1,17 +1,18 @@
 #include "terminal_app/TerminalWindow.h"
+#include "ui/theme/ThemeSchemeController.h"
 
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 #include "ui/MessageDialog.h"
 #include "ui/Theme.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetProfile.h"
-#include "KetRecipes.h"
-#include "KetToast.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoProfile.h"
+#include "FaifoRecipes.h"
+#include "FaifoToast.h"
+#include "FaifoTokens.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -41,27 +42,32 @@ constexpr auto fontFamilyKey = "terminal/fontFamily";
 constexpr auto interfaceZoomKey = "appearance/interfaceZoom";
 
 // The names ThemeManager saved, so an existing preference survives the move to the kit.
-constexpr std::array<std::pair<const char*, ket::Appearance::Mode>, 3> appearanceModes{{
-    {"system", ket::Appearance::Mode::System},
-    {"light", ket::Appearance::Mode::Light},
-    {"dark", ket::Appearance::Mode::Dark},
+constexpr std::array<std::pair<const char*, faifo::Appearance::Mode>, 3> appearanceModes{{
+    {"system", faifo::Appearance::Mode::System},
+    {"light", faifo::Appearance::Mode::Light},
+    {"dark", faifo::Appearance::Mode::Dark},
 }};
 
-QString token(QStringView name, const ket::Theme theme) {
-    return ket::Tokens::color(name, theme).name(QColor::HexArgb);
+ThemeSchemeController* terminalSchemes() {
+    if (auto* existing = qApp->findChild<ThemeSchemeController*>(QStringLiteral("terminalSchemes"),
+                                                                 Qt::FindDirectChildrenOnly))
+        return existing;
+    auto* controller = new ThemeSchemeController(
+        {},
+        QSettings().value(QLatin1StringView(appearanceKey), QStringLiteral("system")).toString(),
+        qApp);
+    controller->setObjectName(QStringLiteral("terminalSchemes"));
+    controller->start();
+    return controller;
 }
-
-// The roles TerminalView reads, from Két DS tokens: the grid on the page background, the cursor
-// in the accent, matches in warning. The ANSI colours come from the tokens inside the view.
-ThemePalette terminalPalette(const ket::Theme theme) {
-    ThemePalette palette;
-    palette.dark = theme == ket::Theme::Dark;
-    palette.textMain = token(u"text-main", theme);
-    palette.panelSubtle = token(u"page-bg", theme);
-    palette.accent = token(u"accent", theme);
-    palette.accentMuted = token(u"accent-muted", theme);
-    palette.warning = token(u"warning", theme);
-    return palette;
+ColorScheme terminalWindowScheme() {
+    auto scheme = terminalSchemes()->scheme();
+    // The standalone app historically used the page, while embedded terminals
+    // used the subtle panel. Preserve that visual for reserved built-ins only.
+    if (scheme.id == u"builtin-light" || scheme.id == u"builtin-dark")
+        scheme.terminal[QStringLiteral("bg")] =
+            scheme.ui.value(QStringLiteral("chrome.pageBackground"));
+    return scheme;
 }
 
 // The tab strip's trailing area: the strip background and its bottom edge, so the actions sit
@@ -72,15 +78,16 @@ class TabActions final : public QWidget {
 
   protected:
     void paintEvent(QPaintEvent*) override {
-        const ket::TabBarRecipe recipe = ket::tabBarRecipe(ket::Appearance::instance().theme());
+        const faifo::TabBarRecipe recipe =
+            faifo::tabBarRecipe(faifo::Appearance::instance().theme());
         QPainter painter(this);
         painter.fillRect(rect(), recipe.background);
         painter.fillRect(QRect(0, height() - 1, width(), 1), recipe.border);
     }
 };
 
-ket::IconButton* actionButton(const QString& code, const QString& label, QWidget* parent) {
-    auto* button = new ket::IconButton(ket::Icons::icon(code), label, parent);
+faifo::IconButton* actionButton(const QString& code, const QString& label, QWidget* parent) {
+    auto* button = new faifo::IconButton(faifo::Icons::icon(code), label, parent);
     button->setToolTip(label);
     return button;
 }
@@ -89,11 +96,11 @@ ket::IconButton* actionButton(const QString& code, const QString& label, QWidget
 
 void restoreTerminalAppearance() {
     const qreal savedZoom = QSettings().value(QLatin1StringView(interfaceZoomKey), 1.0).toDouble();
-    ket::Appearance::instance().setZoom(qBound(0.75, savedZoom, 2.0));
+    faifo::Appearance::instance().setZoom(qBound(0.75, savedZoom, 2.0));
     const QString saved = QSettings().value(QLatin1StringView(appearanceKey)).toString();
     for (const auto& [name, mode] : appearanceModes) {
         if (saved == QLatin1StringView(name)) {
-            ket::Appearance::instance().setMode(mode);
+            faifo::Appearance::instance().setMode(mode);
             return;
         }
     }
@@ -146,6 +153,7 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     });
     connect(restart, &QAbstractButton::clicked, this, &TerminalWindow::restartSession);
 
+    terminalSchemes();
     createMenus();
 
     const QByteArray savedGeometry =
@@ -154,9 +162,8 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
         restoreGeometry(savedGeometry);
     }
 
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
-            &TerminalWindow::applyTheme);
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, actions,
+    connect(terminalSchemes(), &ThemeSchemeController::applied, this, &TerminalWindow::applyTheme);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, actions,
             qOverload<>(&QWidget::update));
     connect(tabs_, &QTabWidget::tabCloseRequested, this, &TerminalWindow::closeTab);
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
@@ -219,7 +226,7 @@ void TerminalWindow::createMenus() {
         [this] { closeTab(tabs_->currentIndex()); });
     add(fileMenu, QStringLiteral("Close Window"), QKeySequence(QStringLiteral("Ctrl+Shift+W")),
         [this] { close(); });
-    QAction* quitAction = add(fileMenu, QStringLiteral("Quit KétPlus Terminal"), QKeySequence::Quit,
+    QAction* quitAction = add(fileMenu, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
                               [] { QApplication::closeAllWindows(); });
     quitAction->setMenuRole(QAction::QuitRole);
 
@@ -271,13 +278,13 @@ void TerminalWindow::createMenus() {
         zoomGroup->addAction(zoom);
         const qreal factor = percent / 100.0;
         const auto synchronize = [zoom, factor] {
-            zoom->setChecked(qFuzzyCompare(ket::Appearance::instance().zoom(), factor));
+            zoom->setChecked(qFuzzyCompare(faifo::Appearance::instance().zoom(), factor));
         };
         synchronize();
-        connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, zoom, synchronize);
+        connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, zoom, synchronize);
         connect(zoom, &QAction::triggered, this, [factor] {
             QSettings().setValue(QLatin1StringView(interfaceZoomKey), factor);
-            ket::Appearance::instance().setZoom(factor);
+            faifo::Appearance::instance().setZoom(factor);
         });
     }
 
@@ -289,29 +296,43 @@ void TerminalWindow::createMenus() {
         label[0] = label[0].toUpper();
         QAction* action = appearanceMenu->addAction(label);
         action->setCheckable(true);
-        action->setChecked(ket::Appearance::instance().mode() == mode);
+        const auto refreshMode = [action, mode] {
+            const auto selected = terminalSchemes()->mode();
+            action->setChecked(
+                selected == ThemeManager::Mode::System ? mode == faifo::Appearance::Mode::System
+                : selected == ThemeManager::Mode::Dark ? mode == faifo::Appearance::Mode::Dark
+                                                       : mode == faifo::Appearance::Mode::Light);
+        };
+        refreshMode();
+        connect(terminalSchemes(), &ThemeSchemeController::applied, action, refreshMode);
         appearanceGroup->addAction(action);
         connect(action, &QAction::triggered, this, [name, mode] {
-            ket::Appearance::instance().setMode(mode);
-            QSettings().setValue(QLatin1StringView(appearanceKey), QLatin1StringView(name));
+            auto wanted = terminalSchemes()->selection();
+            wanted.followSystem = mode == faifo::Appearance::Mode::System;
+            if (!wanted.followSystem)
+                wanted.schemeId = mode == faifo::Appearance::Mode::Dark
+                                      ? QStringLiteral("builtin-dark")
+                                      : QStringLiteral("builtin-light");
+            if (terminalSchemes()->commit(wanted))
+                QSettings().setValue(QLatin1StringView(appearanceKey), QLatin1StringView(name));
         });
     }
 
     QMenu* helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
-    QAction* aboutAction = helpMenu->addAction(QStringLiteral("About KétPlus Terminal"));
+    QAction* aboutAction = helpMenu->addAction(QStringLiteral("About FaifoTerm"));
     aboutAction->setMenuRole(QAction::AboutRole);
     connect(aboutAction, &QAction::triggered, this, [this] {
         message_dialog::information(
-            this, QStringLiteral("About KétPlus Terminal"),
-            QStringLiteral("KétPlus Terminal %1\n\nA lightweight native terminal for macOS.\n\n"
-                           "Icons: Két Symbol © 2026 Két Việt, CC BY 4.0.")
+            this, QStringLiteral("About FaifoTerm"),
+            QStringLiteral("FaifoTerm %1\n\nA lightweight native terminal for macOS.\n\n"
+                           "Icons: Porto Faifo Symbols, SIL Open Font License 1.1.")
                 .arg(QCoreApplication::applicationVersion()));
     });
 }
 
 void TerminalWindow::addTab(const QString& workingDirectory, const QString& commandPath) {
     auto* tab = new TerminalTab(workingDirectory, commandPath, tabs_);
-    tab->applyTheme(terminalPalette(ket::Appearance::instance().theme()));
+    tab->applyColorScheme(terminalWindowScheme());
     applyTypography(tab);
     const int index = tabs_->addTab(tab, tab->title());
     tabs_->setCurrentIndex(index);
@@ -353,21 +374,21 @@ void TerminalWindow::activateAdjacentTab(const int delta) {
 }
 
 void TerminalWindow::applyTheme() {
-    const ThemePalette palette = terminalPalette(ket::Appearance::instance().theme());
+    const auto scheme = terminalWindowScheme();
     for (int index = 0; index < tabs_->count(); ++index) {
         if (auto* tab = qobject_cast<TerminalTab*>(tabs_->widget(index))) {
-            tab->applyTheme(palette);
+            tab->applyColorScheme(scheme);
             applyTypography(tab);
         }
     }
 }
 
-// The family saved under terminal/fontFamily, else the profile's monospace (KÉT Sans Mono when
+// The family saved under terminal/fontFamily, else the profile's monospace (Porto Faifo Mono when
 // it is installed, then the platform's).
 void TerminalWindow::applyTypography(TerminalTab* tab) const {
     QString family = QSettings().value(QLatin1StringView(fontFamilyKey)).toString().trimmed();
     if (family.isEmpty()) {
-        family = ket::Profile::current().monoFamily();
+        family = faifo::Profile::current().monoFamily();
     }
     tab->setTypography(fontSizePixels_, lineHeightPixels_, family);
 }
@@ -385,13 +406,14 @@ void TerminalWindow::changeFontSize(const int delta) {
     showStatus(QStringLiteral("Text size %1 px").arg(fontSizePixels_));
 }
 
-void TerminalWindow::showStatus(const QString& message) { ket::Toast::showMessage(this, message); }
+void TerminalWindow::showStatus(const QString& message) {
+    faifo::Toast::showMessage(this, message);
+}
 
 void TerminalWindow::updateWindowTitle() {
     const TerminalTab* tab = currentTab();
-    const QString title = tab == nullptr
-                              ? QStringLiteral("KétPlus Terminal")
-                              : QStringLiteral("%1 — KétPlus Terminal").arg(tab->title());
+    const QString title = tab == nullptr ? QStringLiteral("FaifoTerm")
+                                         : QStringLiteral("%1 — FaifoTerm").arg(tab->title());
     setWindowTitle(title);
 }
 

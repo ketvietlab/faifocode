@@ -70,7 +70,10 @@ class DaemonClient final : public QObject {
     void eventReceived(const QJsonObject& event);
     // ADR 0114: team.changed and team.removed, sent to every client without a session.
     void teamEventReceived(const QString& type, const QJsonObject& payload);
-    // A daemon push that is not a session event, such as `tags.changed` (#429).
+    // ADR 0126: schedule.changed and schedule.run, sent without a session.
+    void scheduleEventReceived(const QString& type, const QJsonObject& payload);
+    // A daemon push that is not a session event: `tags.changed` (#429) and
+    // `runner.pairing.changed` ({ticket_id, state}).
     void noticeReceived(const QString& type, const QJsonObject& payload);
     void disconnected(const QString& reason);
     // The hello named `presented` instead of the trusted fingerprint (empty: it named none).
@@ -106,11 +109,14 @@ class DaemonClient final : public QObject {
     // ~/Library/Logs/KetPlus/daemon.log, rotated once past 8 MiB; empty if it cannot be made.
     [[nodiscard]] static QString daemonLogPath();
     void launchDaemon();
+    // A new socket for the daemon connection, already attached to this client.
+    QLocalSocket* newSocket();
     void authenticate();
     void finishAuthentication();
     // Queues a call, merged into an identical read already waiting to be sent.
     void enqueue(QueuedCall call);
     void sendQueued();
+    void expireTranscriptCall(quint64 sequence);
     void replaceIdleDaemon(const QString& daemonVersion);
     void sendCall(QueuedCall call);
     void sendEnvelope(const QJsonObject& envelope);

@@ -6,11 +6,13 @@
 #include <QFile>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextBrowser>
 #include <QTextFrame>
 #include <QToolButton>
+#include <QWheelEvent>
 #include <QtTest>
 
 class MarkdownModesTest final : public QObject {
@@ -74,6 +76,59 @@ class MarkdownModesTest final : public QObject {
         editor.setMarkdownPreviewVisible(true);
         QTRY_VERIFY(browser->toPlainText().contains("paragraph"));
     }
+    void previewScrollsWithItsOwnScrollBarAndTheWheel() {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("long.md");
+        write(path, QByteArray("# Heading\n\nA paragraph of text.\n\n").repeated(300));
+        ketplus::EditorWidget editor;
+        editor.resize(900, 600);
+        editor.applyTheme(palette());
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        QVERIFY(editor.loadFile(path).ok);
+        auto* browser = editor.findChild<QTextBrowser*>("markdownPreviewBrowser");
+        QVERIFY(browser);
+        QTRY_VERIFY(browser->toPlainText().contains("paragraph"));
+        QTest::qWait(50);
+        auto* bar = browser->verticalScrollBar();
+        QTRY_VERIFY(bar->maximum() > 0);
+        QVERIFY(bar->isVisible());
+
+        // The editor's own scroll bar stays under the preview, also after the editor lays its
+        // scroll bars out again.
+        const auto previewBarIsOnTop = [&] {
+            QWidget* hit = editor.childAt(bar->mapTo(&editor, bar->rect().center()));
+            return hit == bar || bar->isAncestorOf(hit);
+        };
+        QVERIFY(editor.verticalScrollBar()->isVisible());
+        QVERIFY(previewBarIsOnTop());
+        editor.resize(820, 560);
+        QTRY_VERIFY(previewBarIsOnTop());
+        editor.verticalScrollBar()->parentWidget()->raise();
+        QVERIFY(previewBarIsOnTop());
+
+        // The wheel over the content scrolls the preview.
+        const QPoint center = browser->viewport()->rect().center();
+        QWheelEvent wheel(QPointF(center), QPointF(browser->viewport()->mapToGlobal(center)),
+                          QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QApplication::sendEvent(browser->viewport(), &wheel);
+        QTRY_VERIFY(bar->value() > 0);
+
+        // A click on the scroll bar's track, below its handle, pages the preview down.
+        bar->setValue(0);
+        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(bar->width() / 2, bar->height() - 20));
+        QTRY_VERIFY(bar->value() > 0);
+
+        // In Source mode the editor's own scroll bar is the one under the pointer.
+        editor.setMarkdownPreviewVisible(false);
+        QScrollBar* editorBar = editor.verticalScrollBar();
+        QTRY_VERIFY(editorBar->isVisible());
+        QWidget* hit = editor.childAt(editorBar->mapTo(&editor, editorBar->rect().center()));
+        QVERIFY(hit == editorBar || editorBar->isAncestorOf(hit));
+    }
+
     void refreshesPreviewWithoutChangingItsMode() {
         QTemporaryDir directory;
         const auto path = directory.filePath("notes.md");

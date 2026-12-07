@@ -6,6 +6,8 @@
 #include "storage/JournalSizePolicy.h"
 #include "storage/JournalSpace.h"
 #include "storage/JournalStorageOptions.h"
+#include "storage/ScheduleRecord.h"
+#include "storage/SessionPreparation.h"
 
 #include <QDateTime>
 #include <QHash>
@@ -23,6 +25,8 @@
 #include <QVariant>
 
 namespace ketplus::daemon {
+
+class BackgroundTaskLedger;
 
 struct StoredSession final {
     QString id;
@@ -62,6 +66,10 @@ struct StoredSession final {
     // #125: the last turn ended asking the user to approve or decide. Written only by
     // setSessionAwaitingReply; upsertSession leaves it as it is.
     bool awaitingReply{false};
+    // Navigation placement is independent of execution. nullopt is legacy/unknown; an
+    // engaged empty value means the conversation was explicitly created without a repository.
+    std::optional<QString> sidebarRepository{std::nullopt};
+    QString conversationPath;
 };
 
 // One command a paired device sent this Mac through the relay that could change something
@@ -210,8 +218,22 @@ class LocalJournal final {
     [[nodiscard]] bool isOpen() const;
     [[nodiscard]] QString errorString() const;
     [[nodiscard]] QString databasePath() const { return database_.databaseName(); }
+    // Uses the journal connection so terminal state, outbox and wake acceptance
+    // share the same durable transaction boundary.
+    [[nodiscard]] BackgroundTaskLedger backgroundTasks() const;
 
     bool upsertSession(const StoredSession& session);
+    // Inactive allocations have no sessions/events row until activation.
+    bool prepareSession(SessionPreparation& preparation, QString* error = nullptr);
+    [[nodiscard]] std::optional<SessionPreparation>
+    sessionPreparation(const QString& sessionId) const;
+    [[nodiscard]] QList<SessionPreparation> sessionPreparations() const;
+    bool pruneSessionPreparations(qint64 nowMs, int limit = 128);
+    bool activatePreparedSession(const StoredSession& session, const QString& owner, qint64 nowMs,
+                                 QString* error = nullptr);
+    bool discardPreparedSession(const QString& sessionId, const QString& owner, qint64 nowMs,
+                                QString* error = nullptr);
+
     // Advances last_seen_cursor with MAX so stale callers cannot move it backwards.
     bool markSessionSeen(const QString& sessionId, qint64 generation, qint64 cursor);
     bool deleteSession(const QString& sessionId, qint64 generation, QString* error = nullptr);
@@ -275,6 +297,9 @@ class LocalJournal final {
     [[nodiscard]] std::optional<QSet<QString>> sessionIds() const;
     [[nodiscard]] SessionHead sessionHead(const QString& sessionId) const;
     [[nodiscard]] QStringList worktreePaths() const;
+    // Keyset page in catalog path order. The first page starts after an empty string.
+    [[nodiscard]] QStringList worktreePathsAfter(const QString& after, int limit,
+                                                 bool conversationsOnly) const;
     // Each catalog path with the repository recorded for it, empty when none was recorded.
     [[nodiscard]] QHash<QString, QString> worktreeRepositories() const;
     bool rememberWorktreeRepository(const QString& worktreePath, const QString& repositoryPath);
@@ -284,7 +309,11 @@ class LocalJournal final {
     QSet<QString> touchedWorktreePaths(const QString& sessionId, qint64 generation) const;
     bool rememberWorktree(const QString& path);
     bool forgetWorktree(const QString& path);
+    [[nodiscard]] std::optional<QStringList> removedWorkspaceRepositories() const;
+    bool forgetWorkspaceRepository(const QString& repository, const QStringList& worktrees);
+    bool restoreWorkspaceRepository(const QString& repository);
     QString conversationPath(const StoredSession& session) const;
+    std::optional<QString> conversationSidebarRepository(const StoredSession& session) const;
     bool recordConversationPath(const StoredSession& session);
     bool recordSessionContext(const StoredSession& session);
     [[nodiscard]] QJsonArray sessionContexts(const QString& sessionId, qint64 generation) const;
@@ -300,8 +329,13 @@ class LocalJournal final {
                                              const QJsonObject& prompt,
                                              const QJsonObject& configuration,
                                              QString* error = nullptr);
+    [[nodiscard]] std::optional<bool> hasBackgroundWakeHoldNotice(const QString& sessionId,
+                                                                  qint64 generation,
+                                                                  const QString& eventId) const;
     [[nodiscard]] QJsonArray eventsAfter(const QString& sessionId, qint64 generation, qint64 cursor,
                                          int limit = 500) const;
+    [[nodiscard]] bool recordsCompletedFileAccess(const QString& sessionId, qint64 generation,
+                                                  const QString& absolutePath) const;
     // True when the newest turn.started has no turn.completed after it.
     [[nodiscard]] bool hasOpenTurn(const QString& sessionId, qint64 generation) const;
     [[nodiscard]] EventReplayPage compactedEventsAfter(const QString& sessionId, qint64 generation,
@@ -325,6 +359,7 @@ class LocalJournal final {
                           int eventLimit = 128) const;
     // Summary projection and bounded, revision-fenced on-demand group events.
     [[nodiscard]] QJsonObject activitySummaryEvent(const QJsonObject& event) const;
+    [[nodiscard]] QJsonArray activitySummaryEvents(const QJsonArray& events) const;
     // What detail retention reduced in one turn: counts by kind and the bytes it freed. Empty
     // when the turn still holds all of its detail.
     [[nodiscard]] QJsonObject turnDetailTrimmed(const QString& sessionId, qint64 generation,
@@ -372,6 +407,14 @@ class LocalJournal final {
     bool setRetentionPolicy(const JournalRetentionPolicy& policy, qint64 expectedRevision);
     [[nodiscard]] std::optional<JournalStorageOptions> storageOptions() const;
     bool setStorageOptions(const JournalStorageOptions& options, qint64 expectedRevision);
+    // ADR 0139: whether resting conversations compact while their cache is warm. A missing
+    // row is the default (on, revision 0); nullopt only when the row cannot be read.
+    struct AgentOptions final {
+        bool idleCompaction{true};
+        qint64 revision{0};
+    };
+    [[nodiscard]] std::optional<AgentOptions> agentOptions() const;
+    bool setAgentOptions(const AgentOptions& options, qint64 expectedRevision);
     // The last Compact now run (ADR 0108): an empty object when none has finished.
     [[nodiscard]] std::optional<QJsonObject> lastCompaction() const;
     bool recordCompaction(const QDateTime& completedAt, qint64 beforeBytes, qint64 afterBytes);
@@ -495,7 +538,8 @@ class LocalJournal final {
                                                    QString* error = nullptr);
     // Replaces the document when the stored revision is `expectedRevision`.
     bool saveTeam(qint64 teamId, qint64 expectedRevision, const QJsonObject& document,
-                  const QStringList& sessions, QString* error = nullptr);
+                  const QStringList& sessions, QString* error = nullptr,
+                  const QList<TeamUpdateRecord>& updates = {});
     bool deleteTeam(qint64 teamId, QString* error = nullptr);
     // T-36: the whole text of a task history entry cut in the team's document, by entry index.
     bool saveTeamHistoryText(qint64 teamId, const QString& taskId, qsizetype entry,
@@ -517,14 +561,70 @@ class LocalJournal final {
     // only those older than it.
     [[nodiscard]] QList<TeamUpdateRecord> teamUpdates(qint64 teamId, bool undigestedOnly, int limit,
                                                       qint64 beforeId = 0) const;
+    [[nodiscard]] bool teamQuestionWasDigested(qint64 teamId, const QString& taskId,
+                                               const QString& leader, const QString& key) const;
     bool markTeamUpdatesDigested(qint64 teamId, qint64 throughId);
-    // ADR 0106: the conversation's current work report ledger, empty before its first report.
+    // What the journal keeps of a conversation's current native thread: when its last turn
+    // ended (ISO, empty: none) and the context size its last usage.context named (-1: none).
+    // Only events after the thread began (its last context reset or provider change) count.
+    struct ThreadActivityRecord final {
+        QString lastTurnEndedAt;
+        qint64 contextTokens{-1};
+    };
+    [[nodiscard]] ThreadActivityRecord threadActivity(const QString& sessionId,
+                                                      qint64 generation) const;
+    // ADR 0106: audit ledger plus the latest accepted direct-user request marker.
+    // Before its first report the ledger can contain scope metadata without items.
     [[nodiscard]] QJsonObject workReport(const QString& sessionId, qint64 generation) const;
+    // Last report actually published by a matching terminal event, never the pending ledger.
+    [[nodiscard]] QJsonObject publishedWorkReport(const QString& sessionId,
+                                                  qint64 generation) const;
     // Stores a ledger whose version is newer than the stored one.
     bool storeWorkReport(const QString& sessionId, qint64 generation, const QJsonObject& ledger,
                          QString* error = nullptr);
 
+    // Scheduled runs. The tables are created on open. A journal from before them gains empty
+    // tables; existing rows stay. The format version stays put: an older daemon ignores the
+    // new tables (ADR 0095).
+    static constexpr int maximumScheduleRuns = 50;
+    bool createSchedule(const ScheduleRecord& schedule, QString* error = nullptr);
+    // No row and a failed read are both empty; errorString() is set only when the read failed.
+    [[nodiscard]] std::optional<ScheduleRecord> schedule(const QString& id) const;
+    [[nodiscard]] std::optional<QList<ScheduleRecord>>
+    schedules(const ScheduleFilter& filter) const;
+    bool updateSchedule(const ScheduleRecord& schedule, QString* error = nullptr);
+    bool deleteSchedule(const QString& id, QString* error = nullptr);
+    // Flips enabled. Refuses to enable a schedule whose conversation was deleted.
+    // `code`, when set, is a stable protocol code (target_deleted, schedule_not_found) or
+    // empty when the failure is a journal error. The message stays in `error`.
+    bool setScheduleEnabled(const QString& id, bool enabled, QString* error = nullptr,
+                            QString* code = nullptr);
+    // A live conversation row. A tombstone does not count.
+    [[nodiscard]] bool sessionExists(const QString& sessionId) const;
+    // A team row. `teamId` is the integer primary key, not a label.
+    [[nodiscard]] bool teamExists(qint64 teamId) const;
+    // Deletes team and team_start schedules for this team id, and their runs. deleteTeam does
+    // this for the journal's decimal team id.
+    bool deleteSchedulesForTeam(const QString& teamId, QString* error = nullptr);
+    // Disables conversation schedules that target this session and records status
+    // target_deleted. The rows stay. deleteSession does this in its own transaction.
+    bool disableSchedulesForSession(const QString& sessionId, QString* error = nullptr);
+    bool appendScheduleRun(const ScheduleRunRecord& run, QString* error = nullptr);
+    bool updateScheduleRun(const ScheduleRunRecord& run, QString* error = nullptr);
+    // `limit` above maximumScheduleRuns is clamped to it. `beforeId` empty reads the newest page.
+    [[nodiscard]] std::optional<ScheduleRunPage> scheduleRuns(const QString& scheduleId, int limit,
+                                                              const QString& beforeId = {}) const;
+    // No row and a failed read are both empty; errorString() is set only when the read failed.
+    [[nodiscard]] std::optional<ScheduleRunRecord> scheduleRun(const QString& id) const;
+    [[nodiscard]] std::optional<ScheduleRunRecord>
+    queuedScheduleRun(const QString& scheduleId) const;
+    // Queued and running runs, oldest first. A restart closes the ones it cannot resume.
+    [[nodiscard]] QList<ScheduleRunRecord> unfinishedScheduleRuns() const;
+
   private:
+    bool initializeManagedTasks();
+    bool initializeSchedules();
+    bool removeSchedulesForTeam(const QString& teamId, QString* error);
     bool initializeAgents();
     bool initializeTeams();
     bool writeTeamMembers(qint64 teamId, const QStringList& sessions, QString* error);
@@ -571,7 +671,13 @@ class LocalJournal final {
                                                  const std::function<bool()>& mutation,
                                                  bool ownTransaction = true);
     bool initializeContexts();
+    bool initializeRecordedFileAccess();
+    bool indexRecordedFileAccess(const QString& sessionId, qint64 generation, qint64 cursor,
+                                 const QString& type, const QJsonObject& payload, QString* error,
+                                 bool historical = false);
     bool initializeWorkReports();
+    bool advanceWorkReportRequest(const QString& sessionId, qint64 generation, qint64 cursor,
+                                  const QString& type, const QJsonObject& payload, QString* error);
     [[nodiscard]] TranscriptWindow transcriptWindowImpl(const QString& sessionId, qint64 generation,
                                                         qint64 beforeCursor, qint64 snapshotCursor,
                                                         qint64 projectionRevision, int turnLimit,
@@ -596,7 +702,13 @@ class LocalJournal final {
     // The group an event's item belongs to (0 for none), and whether it has left it.
     [[nodiscard]] std::pair<qint64, bool> activityMembership(const QJsonObject& event,
                                                              const QString& itemId) const;
-    [[nodiscard]] QJsonObject activityGroupSummary(const QJsonObject& event, qint64 group) const;
+    using ActivitySummaryCache = QHash<QPair<QPair<QString, qint64>, qint64>, QJsonObject>;
+    [[nodiscard]] QJsonObject activitySummaryEvent(const QJsonObject& event,
+                                                   ActivitySummaryCache* summaries) const;
+    [[nodiscard]] QJsonObject activityGroupSummaryPayload(const QJsonObject& event,
+                                                          qint64 group) const;
+    // The group's last step as {item, completed}, its item trimmed of output (T-91).
+    [[nodiscard]] QJsonObject activityGroupLatest(const QJsonObject& event, qint64 group) const;
     bool updateActivityGroups(const QString& sessionId, qint64 generation, qint64 cursor,
                               qint64 turnSequence, const QString& type, const QJsonObject& payload,
                               QString* error);

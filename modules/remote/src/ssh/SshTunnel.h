@@ -12,13 +12,14 @@ class QProcess;
 class QTemporaryDir;
 class QTimer;
 
-// A route to a Linux host's KetPlus daemon over the system OpenSSH client (docs/ssh-transport.md).
-// SshTunnel verifies the host key before any daemon byte, resolves the daemon socket the way the
-// user unit does, bridges it through `ssh -W` to a private local socket and exposes that socket.
-// It also reads the daemon's local token over the same verified connection.
+// A route to a Linux host's FaifoCode daemon over the system OpenSSH client
+// (docs/ssh-transport.md). SshTunnel verifies the host key before any daemon byte, resolves the
+// daemon socket the way the user unit does, bridges it through `ssh -W` to a private local socket
+// and exposes that socket. It also reads the daemon's local token over the same verified
+// connection.
 namespace ketplus::remote::ssh {
 
-// What KetPlus stores for a host: no secret. The key and the agent stay with OpenSSH.
+// What FaifoCode stores for a host: no secret. The key and the agent stay with OpenSSH.
 struct SshTarget {
     // A Host from ~/.ssh/config or a host name.
     QString alias;
@@ -71,7 +72,7 @@ class SshTunnel : public QObject {
 
     using Options = SshTunnelOptions;
 
-    // Asked once per unknown key; decide(true) records it in the KetPlus known_hosts file.
+    // Asked once per unknown key; decide(true) records it in the FaifoCode known_hosts file.
     using HostKeyPrompt = std::function<void(const HostKey& key, std::function<void(bool)> decide)>;
 
     [[nodiscard]] static QString defaultKnownHostsFile();
@@ -100,6 +101,16 @@ class SshTunnel : public QObject {
     [[nodiscard]] QByteArray daemonCredential() const;
     // Reconnects scheduled since the last Connected state.
     [[nodiscard]] int reconnectAttempts() const { return reconnects_; }
+
+    // ADR 0124: installer calls retain the verified destination and an immutable trust
+    // snapshot. No caller can request a permissive SSH invocation. `trustFile` is in the
+    // installer's private temporary directory and must outlive the returned process args.
+    [[nodiscard]] QStringList installationArguments(const QString& command,
+                                                    const QString& trustFile);
+    [[nodiscard]] QString sshProgram() const { return options_.sshProgram; }
+    [[nodiscard]] QString targetAlias() const { return target_.alias; }
+    [[nodiscard]] quint64 connectionGeneration() const { return generation_; }
+    void holdForInstallation();
 
   signals:
     void stateChanged(ketplus::remote::ssh::SshTunnel::State state);
@@ -145,6 +156,7 @@ class SshTunnel : public QObject {
     int reconnects_{0};
     // The forwarder has passed daemon bytes in this attempt.
     bool carried_{false};
+    bool installationHeld_{false};
     std::unique_ptr<QTemporaryDir> work_;
     QPointer<QProcess> step_;
     QPointer<QProcess> forwarder_;

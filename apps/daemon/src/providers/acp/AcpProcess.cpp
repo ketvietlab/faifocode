@@ -1,3 +1,5 @@
+#include "BrowserToolLaunch.h"
+#include "platform/ProcessTree.h"
 #include "providers/acp/AcpAdapter.h"
 #include <QJsonDocument>
 #include <QProcess>
@@ -24,6 +26,7 @@ namespace ketplus::daemon {
 AcpAdapter::AcpAdapter(QString label, QObject* parent)
     : ProviderAdapter(parent), label_(std::move(label)) {
     process_ = new QProcess(this);
+    attachProcessTree(process_);
     restartTimer_ = new QTimer(this);
     restartTimer_->setSingleShot(true);
     connect(restartTimer_, &QTimer::timeout, this, [this] {
@@ -50,13 +53,15 @@ AcpAdapter::AcpAdapter(QString label, QObject* parent)
         starting_ = false;
         setReady(false);
         noteUnexpectedStop();
-        const QString reason = QStringLiteral("Unable to start %1 ACP: %2%3")
-                                   .arg(label_, process_->errorString(), stderrTail());
+        const QString reason =
+            processFailure(QStringLiteral("Unable to start %1 ACP: %2%3")
+                               .arg(label_, process_->errorString(), stderrTail()),
+                           std::nullopt);
         failPending(reason);
         emit stopped(reason);
     });
     connect(process_, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-            [this](const int, const QProcess::ExitStatus) {
+            [this](const int exitCode, const QProcess::ExitStatus) {
                 consumeStdout();
                 starting_ = false;
                 setReady(false);
@@ -76,8 +81,10 @@ AcpAdapter::AcpAdapter(QString label, QObject* parent)
                         emit stopped(reason);
                     return;
                 }
-                const QString reason = QStringLiteral("The %1 ACP process exited unexpectedly.%2")
-                                           .arg(label_, stderrTail());
+                const QString reason =
+                    processFailure(QStringLiteral("The %1 ACP process exited unexpectedly.%2")
+                                       .arg(label_, stderrTail()),
+                                   exitCode);
                 failPending(reason);
                 emit stopped(reason);
             });
@@ -92,6 +99,7 @@ AcpAdapter::~AcpAdapter() {
 }
 
 void AcpAdapter::stop() {
+    stopSessionWorkers();
     stopping_ = true;
     restartTimer_->stop();
     failPending(QStringLiteral("The %1 ACP process was stopped.").arg(label_));
@@ -99,7 +107,7 @@ void AcpAdapter::stop() {
     if (process_->state() != QProcess::NotRunning) {
         process_->terminate();
         if (!process_->waitForFinished(500)) {
-            process_->kill();
+            killProcessTree(process_);
             process_->waitForFinished(500);
         }
     }
@@ -153,20 +161,29 @@ QJsonObject AcpAdapter::clientCapabilities() const {
 }
 
 void AcpAdapter::initialize() {
+    // stop() waits for a process that is still starting, and that wait reports the start: a
+    // process being stopped is not initialized, or its failed handshake would read as a crash.
+    if (stopping_)
+        return;
     narrowing_.reset();
     sendCall(QStringLiteral("initialize"),
              {{QStringLiteral("protocolVersion"), 1},
               {QStringLiteral("clientCapabilities"), clientCapabilities()},
               {QStringLiteral("clientInfo"),
                QJsonObject{{QStringLiteral("name"), QStringLiteral("ketplus-daemon")},
-                           {QStringLiteral("title"), QStringLiteral("KetPlus Daemon")},
+                           {QStringLiteral("title"), QStringLiteral("FaifoCode Daemon")},
                            {QStringLiteral("version"), QStringLiteral("0.1.0")}}}},
              [this](const QJsonObject& result, const QString& error) {
                  starting_ = false;
+                 if (!error.isEmpty() && stopping_)
+                     return; // stop() failed the handshake: nothing stopped unexpectedly.
                  narrowing_.acpInitialized(result);
-                 if (!error.isEmpty()) {
-                     const QString reason = QStringLiteral("%1 ACP initialization failed: %2%3")
-                                                .arg(label_, error, stderrTail());
+                 const QString startupError = error.isEmpty() ? initializationError(result) : error;
+                 if (!startupError.isEmpty()) {
+                     const QString reason =
+                         processFailure(QStringLiteral("%1 ACP initialization failed: %2%3")
+                                            .arg(label_, startupError, stderrTail()),
+                                        std::nullopt);
                      noteUnexpectedStop();
                      failPending(reason);
                      emit stopped(reason);
@@ -186,6 +203,10 @@ void AcpAdapter::initialize() {
 }
 
 void AcpAdapter::failPending(const QString& reason) {
+    for (auto* timer : std::exchange(pendingTimers_, {})) {
+        timer->stop();
+        timer->deleteLater();
+    }
     pendingMethods_.clear();
     const auto pending = std::exchange(pending_, {});
     for (const Callback& callback : pending)
@@ -195,7 +216,12 @@ void AcpAdapter::failPending(const QString& reason) {
         call.callback({}, reason);
     // The next process numbers its requests from the start again; an answer to one of them
     // must not take the shape of an unanswered request this process left behind.
+    cancelPermissions();
     permissionOptionsByRequest_.clear();
+    // Failure and shutdown must signal workers too, before dropping captured injection state.
+    for (auto it = browserSessions_.cbegin(); it != browserSessions_.cend(); ++it)
+        if (!it.value().isEmpty())
+            browser_tools::signalTurnEnd(it.value());
     startingSessions_.clear();
     browserSessions_.clear();
     agentSessions_.clear();
@@ -214,6 +240,14 @@ void AcpAdapter::failPending(const QString& reason) {
 }
 
 void AcpAdapter::setReady(const bool ready) { ready_ = ready; }
+bool AcpAdapter::isReady() const {
+    if (ready_)
+        return true;
+    for (auto worker : sessionWorkers_)
+        if (worker && worker->isReady())
+            return true;
+    return false;
+}
 void AcpAdapter::noteUnexpectedStop() {
     restartDelayMs_ = restartDelayMs_ <= 0 ? 1000 : std::min(restartDelayMs_ * 2, 60 * 1000);
     restartNotBefore_.setRemainingTime(restartDelayMs_);

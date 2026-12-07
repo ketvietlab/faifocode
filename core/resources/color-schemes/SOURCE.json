@@ -1,0 +1,10 @@
+{
+  "source": {
+    "package": "faifo-design",
+    "version": "0.4.0",
+    "revision": "7bfed95e6a5e990b88d0430b1eb82846048ddca0",
+    "sha256": "b059766cf5b7631a622fcc36e4f3fc370554f22eabd908504c022312a855f360"
+  },
+  "license": "MIT",
+  "description": "Faifo Design token snapshots, projected to FaifoCode v1 color scheme tokens. Translucent chrome values are composited as in the existing ThemePalette."
+}

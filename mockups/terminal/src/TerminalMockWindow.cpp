@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "TerminalMockWindow.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetProfile.h"
-#include "KetRecipes.h"
-#include "KetToast.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoProfile.h"
+#include "FaifoRecipes.h"
+#include "FaifoToast.h"
+#include "FaifoTokens.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 #include "ui/Theme.h"
@@ -26,15 +26,15 @@
 
 namespace {
 
-QString token(QStringView name, ket::Theme theme) {
-    return ket::Tokens::color(name, theme).name(QColor::HexArgb);
+QString token(QStringView name, faifo::Theme theme) {
+    return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
 }
 
-// The roles TerminalView reads, taken from Két Design System tokens instead of the KetPlus
+// The roles TerminalView reads, taken from Két Design System tokens instead of the FaifoCode
 // palette: the grid on the page background, the cursor in the accent, matches in warning.
-ketplus::ThemePalette terminalPalette(ket::Theme theme) {
+ketplus::ThemePalette terminalPalette(faifo::Theme theme) {
     ketplus::ThemePalette palette;
-    palette.dark = theme == ket::Theme::Dark;
+    palette.dark = theme == faifo::Theme::Dark;
     palette.textMain = token(u"text-main", theme);
     palette.panelSubtle = token(u"page-bg", theme);
     palette.accent = token(u"accent", theme);
@@ -51,15 +51,16 @@ class TabActions final : public QWidget {
 
   protected:
     void paintEvent(QPaintEvent*) override {
-        const ket::TabBarRecipe recipe = ket::tabBarRecipe(ket::Appearance::instance().theme());
+        const faifo::TabBarRecipe recipe =
+            faifo::tabBarRecipe(faifo::Appearance::instance().theme());
         QPainter painter(this);
         painter.fillRect(rect(), recipe.background);
         painter.fillRect(QRect(0, height() - 1, width(), 1), recipe.border);
     }
 };
 
-ket::IconButton* actionButton(const QString& code, const QString& label, QWidget* parent) {
-    auto* button = new ket::IconButton(ket::Icons::icon(code), label, parent);
+faifo::IconButton* actionButton(const QString& code, const QString& label, QWidget* parent) {
+    auto* button = new faifo::IconButton(faifo::Icons::icon(code), label, parent);
     button->setToolTip(label);
     return button;
 }
@@ -111,9 +112,9 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
     });
 
     createMenus();
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &TerminalMockWindow::applyTheme);
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, actions,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, actions,
             qOverload<>(&QWidget::update));
     connect(tabs_, &QTabWidget::tabCloseRequested, this, &TerminalMockWindow::closeTab);
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
@@ -161,7 +162,7 @@ void TerminalMockWindow::createMenus() {
         [this] { closeTab(tabs_->currentIndex()); });
     add(file, QStringLiteral("Close Window"), QKeySequence(QStringLiteral("Ctrl+Shift+W")),
         [this] { close(); });
-    QAction* quit = add(file, QStringLiteral("Quit KetPlus Terminal"), QKeySequence::Quit,
+    QAction* quit = add(file, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
                         [] { QApplication::closeAllWindows(); });
     quit->setMenuRole(QAction::QuitRole);
 
@@ -211,26 +212,25 @@ void TerminalMockWindow::createMenus() {
     QMenu* appearance = view->addMenu(QStringLiteral("Appearance"));
     auto* group = new QActionGroup(this);
     for (const auto& [label, mode] :
-         {std::pair{QStringLiteral("System"), ket::Appearance::Mode::System},
-          std::pair{QStringLiteral("Light"), ket::Appearance::Mode::Light},
-          std::pair{QStringLiteral("Dark"), ket::Appearance::Mode::Dark}}) {
+         {std::pair{QStringLiteral("System"), faifo::Appearance::Mode::System},
+          std::pair{QStringLiteral("Light"), faifo::Appearance::Mode::Light},
+          std::pair{QStringLiteral("Dark"), faifo::Appearance::Mode::Dark}}) {
         QAction* action = appearance->addAction(label);
         action->setCheckable(true);
-        action->setChecked(ket::Appearance::instance().mode() == mode);
+        action->setChecked(faifo::Appearance::instance().mode() == mode);
         group->addAction(action);
         connect(action, &QAction::triggered, this,
-                [mode] { ket::Appearance::instance().setMode(mode); });
+                [mode] { faifo::Appearance::instance().setMode(mode); });
     }
 
     QMenu* help = menuBar()->addMenu(QStringLiteral("&Help"));
-    QAction* about = help->addAction(QStringLiteral("About KetPlus Terminal"));
+    QAction* about = help->addAction(QStringLiteral("About FaifoTerm"));
     about->setMenuRole(QAction::AboutRole);
     connect(about, &QAction::triggered, this, [this] {
         QMessageBox box(this);
-        box.setWindowTitle(QStringLiteral("About KetPlus Terminal"));
+        box.setWindowTitle(QStringLiteral("About FaifoTerm"));
         box.setIconPixmap(windowIcon().pixmap(64, 64));
-        box.setText(
-            QStringLiteral("KetPlus Terminal %1").arg(QCoreApplication::applicationVersion()));
+        box.setText(QStringLiteral("FaifoTerm %1").arg(QCoreApplication::applicationVersion()));
         box.setInformativeText(QStringLiteral("A lightweight native terminal for macOS."));
         box.exec();
     });
@@ -238,7 +238,7 @@ void TerminalMockWindow::createMenus() {
 
 void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& commandPath) {
     auto* tab = new ketplus::TerminalTab(workingDirectory, commandPath, tabs_);
-    tab->applyTheme(terminalPalette(ket::Appearance::instance().theme()));
+    tab->applyTheme(terminalPalette(faifo::Appearance::instance().theme()));
     applyTypography(tab);
     const int index = tabs_->addTab(tab, tab->title());
     tabs_->setCurrentIndex(index);
@@ -284,7 +284,7 @@ void TerminalMockWindow::changeFontSize(int delta) {
 }
 
 void TerminalMockWindow::applyTheme() {
-    const ketplus::ThemePalette palette = terminalPalette(ket::Appearance::instance().theme());
+    const ketplus::ThemePalette palette = terminalPalette(faifo::Appearance::instance().theme());
     for (int index = 0; index < tabs_->count(); ++index) {
         if (auto* tab = qobject_cast<ketplus::TerminalTab*>(tabs_->widget(index))) {
             tab->applyTheme(palette);
@@ -293,17 +293,17 @@ void TerminalMockWindow::applyTheme() {
     }
 }
 
-// KÉT Sans Mono from the profile; only its Medium face is bundled, so that is the one drawn.
+// Porto Faifo Mono from the profile; only its Regular face is bundled.
 void TerminalMockWindow::applyTypography(ketplus::TerminalTab* tab) const {
-    tab->setTypography(fontSizePixels_, lineHeightPixels_, ket::Profile::current().monoFamily());
+    tab->setTypography(fontSizePixels_, lineHeightPixels_, faifo::Profile::current().monoFamily());
 }
 
 void TerminalMockWindow::showStatus(const QString& message) {
-    ket::Toast::showMessage(this, message);
+    faifo::Toast::showMessage(this, message);
 }
 
 void TerminalMockWindow::updateWindowTitle() {
     const ketplus::TerminalTab* tab = currentTab();
-    setWindowTitle(tab ? QStringLiteral("%1 — KetPlus Terminal").arg(tab->title())
-                       : QStringLiteral("KetPlus Terminal"));
+    setWindowTitle(tab ? QStringLiteral("%1 — FaifoTerm").arg(tab->title())
+                       : QStringLiteral("FaifoTerm"));
 }

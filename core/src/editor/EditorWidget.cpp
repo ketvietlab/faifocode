@@ -1,6 +1,7 @@
 #include "editor/EditorWidget.h"
 #include "preview/MarkdownModeController.h"
 
+#include "editor/EditorHover.h"
 #include "editor/SyntaxDefinition.h"
 #include "ui/Theme.h"
 
@@ -9,6 +10,7 @@
 #include <Scintilla.h>
 #include <ScintillaMessages.h>
 #include <ketplus/syntax/Lexers.h>
+#include <ketplus/syntax/SyntaxTree.h>
 #include <ketplus/syntax/Tokens.h>
 
 #include <QByteArrayList>
@@ -198,6 +200,7 @@ EditorWidget::EditorWidget(QWidget* parent)
     configureEditor();
     viewport()->setMouseTracking(true);
     viewport()->installEventFilter(this);
+    new EditorHover(this);
     connect(this, &ScintillaEditBase::savePointChanged, this, [this](const bool dirty) {
         if (internalMutation_) {
             return;
@@ -233,6 +236,7 @@ EditorWidget::EditorWidget(QWidget* parent)
                     static_cast<int>(Scintilla::ModificationFlags::DeleteText);
                 if ((static_cast<int>(type) & textChanges) != 0) {
                     embeddedStyleDirty_ = true;
+                    scheduleLineChanges();
                     if (markdownPresentation_)
                         markdownPresentation_->invalidate();
                 }
@@ -343,6 +347,7 @@ Document::Result EditorWidget::loadFile(const QString& filePath) {
         return {false, result.error};
     }
 
+    detectedIndentation_ = detectIndentation(result.content);
     setText(result.content);
     configureLexerForPath(document_->filePath());
     updateMarkdownPresentation(true);
@@ -394,6 +399,9 @@ bool EditorWidget::hibernate() {
     document_->setModified(false);
     hibernated_ = true;
     internalMutation_ = false;
+    // The window asks Git for the base again when the tab wakes.
+    changeBase_.reset();
+    updateLineChanges();
     return true;
 }
 
@@ -429,13 +437,20 @@ void EditorWidget::configureLexerForPath(const QString& filePath) {
     lexerName_ = QString::fromLatin1(definition.lexer);
     syntaxName_ = QString::fromLatin1(definition.name);
     // Keyword sets and lexer properties come with it, as the phone app's highlighter has them.
-    Scintilla::ILexer5* lexer = syntax::createLexer(definition);
+    // TypeScript and JavaScript also keep a tree-sitter tree, for parameters and hover.
+    const std::string path = filePath.toStdString();
+    Scintilla::ILexer5* lexer =
+        syntax::createLexer(definition, std::string_view(definition.name) == "javascript-typescript"
+                                            ? syntax::treeGrammarForPath(path)
+                                            : std::string_view());
     send(message(Scintilla::Message::SetILexer), 0, reinterpret_cast<sptr_t>(lexer));
     foldingEnabled_ = false;
     applyViewOptions();
     send(message(Scintilla::Message::Colourise), 0, -1);
     embeddedStyleDirty_ = true;
     updateEmbeddedStyleHighlight();
+    if (colorScheme_)
+        applyColorScheme(*colorScheme_);
     emit presentationChanged();
 }
 
@@ -446,7 +461,11 @@ void EditorWidget::setEditorSettings(const EditorSettings& settings) {
 const EditorSettings& EditorWidget::editorSettings() const noexcept { return editorSettings_; }
 
 void EditorWidget::setViewOptions(const EditorViewOptions& options) {
-    viewOptions_ = options.normalized();
+    const EditorViewOptions normalized = options.normalized();
+    // Choosing tabs or a tab width is explicit, so it wins over what the file showed.
+    if (normalized.useTabs != viewOptions_.useTabs || normalized.tabWidth != viewOptions_.tabWidth)
+        detectedIndentation_.reset();
+    viewOptions_ = normalized;
     if (applyViewOptions()) {
         send(message(Scintilla::Message::Colourise), 0, -1);
     }
@@ -592,6 +611,7 @@ void EditorWidget::shareDocumentWith(const EditorWidget& source) {
     syntaxName_ = source.syntaxName_;
     largeFileMode_ = source.largeFileMode_;
     foldingEnabled_ = source.foldingEnabled_;
+    detectedIndentation_ = source.detectedIndentation_;
     highlightedBrace_ = -1;
     highlightedBraceMatch_ = -1;
     embeddedStyleDirty_ = true;
@@ -601,6 +621,7 @@ void EditorWidget::shareDocumentWith(const EditorWidget& source) {
 }
 
 void EditorWidget::applyTheme(const ThemePalette& palette) {
+    colorScheme_.reset();
     presentationPalette_ = palette;
     if (markdownPresentation_)
         updateMarkdownPresentation();
@@ -639,8 +660,9 @@ void EditorWidget::applyTheme(const ThemePalette& palette) {
     send(message(Scintilla::Message::SetSelBack), 1, scintillaColor(palette.accentMuted));
     send(message(Scintilla::Message::SetCaretFore), scintillaColor(palette.accent));
     send(message(Scintilla::Message::SetCaretLineVisible), 1);
-    send(message(Scintilla::Message::SetCaretLineBack), scintillaColor(palette.accentSubtle));
-    send(message(Scintilla::Message::SetCaretLineBackAlpha), palette.dark ? 36 : 52);
+    QColor caretLine(palette.accentSubtle);
+    caretLine.setAlpha(palette.dark ? 36 : 52);
+    setCaretLineColor(caretLine, QColor(palette.panelBackground));
     send(message(Scintilla::Message::SetWhitespaceFore), 1, scintillaColor(palette.borderStrong));
     send(message(Scintilla::Message::SetFoldMarginColour), 1, scintillaColor(palette.panelSubtle));
     send(message(Scintilla::Message::SetFoldMarginHiColour), 1,
@@ -653,6 +675,7 @@ void EditorWidget::applyTheme(const ThemePalette& palette) {
          scintillaColor(palette.accent));
     foldMarkerColor_ = palette.textMuted;
     defineFoldMarkers();
+    defineChangeMarkerColours(palette);
     applyStyle(*this, STYLE_FOLDDISPLAYTEXT, palette.textMuted);
     send(message(Scintilla::Message::StyleSetBack), STYLE_FOLDDISPLAYTEXT,
          scintillaColor(palette.panelSubtle));
@@ -743,9 +766,9 @@ bool EditorWidget::eventFilter(QObject* watched, QEvent* event) {
                                            static_cast<sptr_t>(mouse->position().y()));
                 clearLinkHighlight();
                 if (position >= 0) {
-                    emit definitionRequested(wordAtPosition(position),
-                                             fileTokenAtPosition(position),
-                                             lineTextAtPosition(position));
+                    emit definitionRequested(
+                        wordAtPosition(position), fileTokenAtPosition(position),
+                        lineTextAtPosition(position), documentPosition(position));
                 }
                 // Scintilla treats Ctrl+click as a selection gesture, so the click stops here.
                 return true;
@@ -1424,6 +1447,15 @@ int EditorWidget::currentLine() const {
            1;
 }
 
+QPoint EditorWidget::documentPosition(const sptr_t position) const {
+    const auto line =
+        send(message(Scintilla::Message::LineFromPosition), static_cast<uptr_t>(position));
+    const auto start =
+        send(message(Scintilla::Message::PositionFromLine), static_cast<uptr_t>(line));
+    const auto column = QString::fromUtf8(textRange(start, position)).size();
+    return {static_cast<int>(column), static_cast<int>(line)};
+}
+
 void EditorWidget::goToLine(const int line) {
     const sptr_t lastLine = send(message(Scintilla::Message::GetLineCount)) - 1;
     const sptr_t target = std::clamp<sptr_t>(line - 1, 0, lastLine);
@@ -1723,6 +1755,9 @@ void EditorWidget::configureEditor() {
     send(message(Scintilla::Message::SetCaretWidth), 2);
     send(message(Scintilla::Message::SetScrollWidth), 1);
     send(message(Scintilla::Message::SetScrollWidthTracking), 1);
+    // Keep the layout of every visible line, so scrolling a long line sideways does not lay it
+    // out again on each frame.
+    send(message(Scintilla::Message::SetLayoutCache), SC_CACHE_PAGE);
     send(message(Scintilla::Message::SetEndAtLastLine), 0);
     send(message(Scintilla::Message::SetTabIndents), 1);
     send(message(Scintilla::Message::SetBackSpaceUnIndents), 1);
@@ -1748,6 +1783,7 @@ void EditorWidget::configureEditor() {
     send(message(Scintilla::Message::SetMarginSensitiveN), bookmarkMargin, 1);
     send(message(Scintilla::Message::MarkerDefine), bookmarkMarker,
          static_cast<sptr_t>(Scintilla::MarkerSymbol::Bookmark));
+    configureChangeMarkers();
 
     send(message(Scintilla::Message::SetMarginTypeN), foldMargin,
          static_cast<sptr_t>(Scintilla::MarginType::Symbol));
@@ -1813,8 +1849,13 @@ bool EditorWidget::applyViewOptions() {
     send(message(Scintilla::Message::SetEdgeMode),
          static_cast<uptr_t>(viewOptions_.showRuler ? Scintilla::EdgeVisualStyle::Line
                                                     : Scintilla::EdgeVisualStyle::None));
-    send(message(Scintilla::Message::SetTabWidth), static_cast<uptr_t>(viewOptions_.tabWidth));
-    send(message(Scintilla::Message::SetUseTabs), viewOptions_.useTabs ? 1 : 0);
+    const bool useTabs =
+        detectedIndentation_ ? detectedIndentation_->useTabs : viewOptions_.useTabs;
+    const int tabWidth = detectedIndentation_ && detectedIndentation_->width > 0
+                             ? detectedIndentation_->width
+                             : viewOptions_.tabWidth;
+    send(message(Scintilla::Message::SetTabWidth), static_cast<uptr_t>(tabWidth));
+    send(message(Scintilla::Message::SetUseTabs), useTabs ? 1 : 0);
 
     const bool folding = viewOptions_.codeFolding && fullFeatures && !hibernated_ &&
                          !lexerName_.isEmpty() && lexerName_ != QStringLiteral("null");

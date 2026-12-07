@@ -1,9 +1,9 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket as Kit
+import Faifo as Kit
 
 // Product composition of the kit recipe retains IME, attachment-only sends,
 // steering, persisted drafts and the existing skill/command completion contracts.
@@ -20,18 +20,18 @@ Item {
     property alias modelButton: modelButton
     property alias usageRingButton: usageRingButton
     Layout.fillWidth: true
-    // As ket's KetComposer: the focus ring surrounds the card, inside the composer's own box.
-    Layout.preferredHeight: composer.height + 2 * composer.recipe.ringWidth + composerFooter.height + KetTheme.px(16, KetTheme.zoom)
+    // As ket's FaifoComposer: the focus ring surrounds the card, inside the composer's own box.
+    Layout.preferredHeight: composer.height + 2 * composer.recipe.ringWidth + composerFooter.height + FaifoTheme.px(16, FaifoTheme.zoom)
 
     Rectangle {
         id: composer
-        readonly property var recipe: Kit.KetTheme.composerRecipe(Kit.KetTheme.dark, Kit.KetTheme.zoom, prompt.activeFocus)
+        readonly property var recipe: Kit.FaifoTheme.composerRecipe(Kit.FaifoTheme.dark, Kit.FaifoTheme.zoom, prompt.activeFocus)
         objectName: "agentComposer"
         readonly property bool compactControls: width < 520
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: recipe.ringWidth
-        width: Math.min(parent.width - KetTheme.px(48, KetTheme.zoom), root.conversationColumnWidth) - 2 * recipe.ringWidth
+        width: Math.min(parent.width - FaifoTheme.px(48, FaifoTheme.zoom), root.conversationColumnWidth) - 2 * recipe.ringWidth
         height: composerColumn.implicitHeight + 2 * (recipe.padding + 1)
         radius: recipe.radius
         color: recipe.background
@@ -44,7 +44,7 @@ Item {
             radius: composer.radius + composer.recipe.ringWidth
             color: composer.recipe.ring
         }
-        Kit.KetShadow {
+        Kit.FaifoShadow {
             z: -2
             anchors.fill: parent
             visible: composer.recipe.ring.a === 0
@@ -52,6 +52,7 @@ Item {
             shadowX: composer.recipe.shadowX
             shadowY: composer.recipe.shadowY
             shadowBlur: composer.recipe.shadowBlur
+            shadowSpread: composer.recipe.shadowSpread
             shadowColor: composer.recipe.shadowColor
         }
 
@@ -79,7 +80,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
                 visible: agentHost.attachments.length > 0
-                spacing: KetTheme.px(6, KetTheme.zoom)
+                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
                 Repeater {
                     model: agentHost.attachments
                     AgentAttachmentChip {
@@ -105,6 +106,7 @@ Item {
                         bottomPadding: composer.recipe.textPaddingBlock + leadingShift
                         // As in the mock's composer: a new conversation asks what to build, later turns name the provider.
                         property string hint: agentHost.presentationState.folder === "missing" ? "Continue in the main worktree…"
+                                              : root.copilotUnavailable ? "GitHub Copilot is unavailable on this daemon. Choose another provider…"
                                               : root.providerBlocked ? "Write your message now; it sends once " + root.providerTitle(root.selectedProvider) + " is set up"
                                               : agentHost.composerHint !== "" ? agentHost.composerHint
                                               : root.messageCount === 0 ? "Describe what you want to build…"
@@ -114,11 +116,11 @@ Item {
                         enabled: true
                         color: composer.recipe.text
                         placeholderTextColor: composer.recipe.placeholder
-                        selectionColor: KetTheme.t.accentMuted
-                        selectedTextColor: KetTheme.t.textMain
+                        selectionColor: FaifoTheme.t.accentMuted
+                        selectedTextColor: FaifoTheme.t.textMain
                         wrapMode: TextArea.Wrap
                         background: null
-                        font.family: KetTheme.fontFamily
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: composer.recipe.textPixels
                         Text {
                             id: composerPlaceholder
@@ -199,7 +201,7 @@ Item {
                     id: sendButton
                     objectName: "sendButton"
                     visible: !stopButton.visible
-                    enabled: agentHost.agentAvailable && !agentHost.steeringPending && (prompt.text.trim().length > 0 || agentHost.attachments.length > 0)
+                    enabled: agentHost.agentAvailable && !agentHost.steeringPending && !root.copilotUnavailable && (prompt.text.trim().length > 0 || agentHost.attachments.length > 0)
                     text: agentHost.sessionRunning ? "Steer current turn" : "Send message"
                     onClicked: root.submitCurrentPrompt()
                 }
@@ -214,51 +216,51 @@ Item {
         anchors.left: composer.left
         anchors.right: composer.right
         anchors.bottom: composer.top
-        anchors.bottomMargin: KetTheme.px(6, KetTheme.zoom)
+        anchors.bottomMargin: FaifoTheme.px(6, FaifoTheme.zoom)
         z: 20
-        height: slashCommandList.implicitHeight + KetTheme.px(8, KetTheme.zoom)
+        height: slashCommandList.implicitHeight + FaifoTheme.px(8, FaifoTheme.zoom)
         visible: root.visibleSlashCommands.length > 0 && !agentHost.sessionRunning
-        radius: KetTheme.px(12, KetTheme.zoom)
-        color: KetTheme.t.surfaceRaised
+        radius: FaifoTheme.px(12, FaifoTheme.zoom)
+        color: FaifoTheme.t.surfaceRaised
         border.width: 1
-        border.color: KetTheme.t.borderStrong
+        border.color: FaifoTheme.t.borderStrong
         Column {
             id: slashCommandList
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: KetTheme.px(4, KetTheme.zoom)
-            spacing: KetTheme.px(2, KetTheme.zoom)
+            anchors.margins: FaifoTheme.px(4, FaifoTheme.zoom)
+            spacing: FaifoTheme.px(2, FaifoTheme.zoom)
             Repeater {
                 model: root.visibleSlashCommands
                 Basic.ItemDelegate {
                     required property var modelData
                     width: slashCommandList.width
-                    height: KetTheme.px(42, KetTheme.zoom)
-                    padding: KetTheme.px(8, KetTheme.zoom)
+                    height: FaifoTheme.px(42, FaifoTheme.zoom)
+                    padding: FaifoTheme.px(8, FaifoTheme.zoom)
                     contentItem: RowLayout {
-                        spacing: KetTheme.px(10, KetTheme.zoom)
+                        spacing: FaifoTheme.px(10, FaifoTheme.zoom)
                         Text {
                             text: modelData.label
-                            color: KetTheme.t.textMain
+                            color: FaifoTheme.t.textMain
                             font.family: agentHost.monoFontFamily
-                            font.pixelSize: KetTheme.markdownRecipe(KetTheme.dark, KetTheme.zoom).bodyPixels
-                            Layout.preferredWidth: KetTheme.px(92, KetTheme.zoom)
+                            font.pixelSize: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
+                            Layout.preferredWidth: FaifoTheme.px(92, FaifoTheme.zoom)
                             verticalAlignment: Text.AlignVCenter
                         }
                         Text {
                             text: modelData.description
-                            color: KetTheme.t.textMuted
-                            font.family: KetTheme.fontFamily
-                            font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                            color: FaifoTheme.t.textMuted
+                            font.family: FaifoTheme.fontFamily
+                            font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                             verticalAlignment: Text.AlignVCenter
                         }
                     }
                     background: Rectangle {
-                        radius: KetTheme.px(8, KetTheme.zoom)
-                        color: parent.hovered ? KetTheme.t.interactiveActive : "transparent"
+                        radius: FaifoTheme.px(8, FaifoTheme.zoom)
+                        color: parent.hovered ? FaifoTheme.t.interactiveActive : "transparent"
                     }
                     onClicked: root.applySlashCommand(modelData)
                 }
@@ -272,22 +274,22 @@ Item {
         anchors.left: composer.left
         anchors.right: composer.right
         anchors.bottom: composer.top
-        anchors.bottomMargin: KetTheme.px(6, KetTheme.zoom)
+        anchors.bottomMargin: FaifoTheme.px(6, FaifoTheme.zoom)
         z: 20
-        height: Math.min(KetTheme.px(360, KetTheme.zoom), skillSuggestionList.contentHeight + KetTheme.px(8, KetTheme.zoom))
+        height: Math.min(FaifoTheme.px(360, FaifoTheme.zoom), skillSuggestionList.contentHeight + FaifoTheme.px(8, FaifoTheme.zoom))
         visible: root.visibleSkillSuggestions.length > 0
-        radius: KetTheme.px(12, KetTheme.zoom)
-        color: KetTheme.t.surfaceRaised
+        radius: FaifoTheme.px(12, FaifoTheme.zoom)
+        color: FaifoTheme.t.surfaceRaised
         border.width: 1
-        border.color: KetTheme.t.borderStrong
+        border.color: FaifoTheme.t.borderStrong
 
         ListView {
             id: skillSuggestionList
             objectName: "skillSuggestionList"
             anchors.fill: parent
-            anchors.margins: KetTheme.px(4, KetTheme.zoom)
+            anchors.margins: FaifoTheme.px(4, FaifoTheme.zoom)
             clip: true
-            spacing: KetTheme.px(2, KetTheme.zoom)
+            spacing: FaifoTheme.px(2, FaifoTheme.zoom)
             model: root.visibleSkillSuggestions
             currentIndex: Math.min(root.selectedSkillSuggestion, Math.max(0, count - 1))
 
@@ -298,8 +300,8 @@ Item {
                 readonly property bool fileEntry: modelData.kind === "file"
                 width: skillSuggestionList.width
                 // A file shows its worktree path, then whether it is a file or folder.
-                height: KetTheme.px(46, KetTheme.zoom)
-                padding: KetTheme.px(8, KetTheme.zoom)
+                height: FaifoTheme.px(46, FaifoTheme.zoom)
+                padding: FaifoTheme.px(8, FaifoTheme.zoom)
                 highlighted: index === skillSuggestionList.currentIndex
                 contentItem: Item {
                     ColumnLayout {
@@ -311,29 +313,29 @@ Item {
                             objectName: "fileMentionPath"
                             Layout.fillWidth: true
                             text: (suggestionRow.modelData.path || "").replace(/\/$/, "")
-                            color: KetTheme.t.accentHover
+                            color: FaifoTheme.t.accentHover
                             font.family: agentHost.monoFontFamily
-                            font.pixelSize: KetTheme.markdownRecipe(KetTheme.dark, KetTheme.zoom).bodyPixels
+                            font.pixelSize: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
                             // Long paths keep both the top folder and the file name.
                             elide: Text.ElideMiddle
                         }
                         Text {
                             text: suggestionRow.modelData.directory ? "Folder" : "File"
-                            color: KetTheme.t.textMuted
-                            font.family: KetTheme.fontFamily
-                            font.pixelSize: KetTheme.dayDividerRecipe(KetTheme.dark, KetTheme.zoom).fontPixels
+                            color: FaifoTheme.t.textMuted
+                            font.family: FaifoTheme.fontFamily
+                            font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
                         }
                     }
                     RowLayout {
                         anchors.fill: parent
                         visible: !suggestionRow.fileEntry
-                        spacing: KetTheme.px(10, KetTheme.zoom)
+                        spacing: FaifoTheme.px(10, FaifoTheme.zoom)
                         Text {
                             text: suggestionRow.modelData.mention || ""
-                            color: KetTheme.t.accentHover
+                            color: FaifoTheme.t.accentHover
                             font.family: agentHost.monoFontFamily
-                            font.pixelSize: KetTheme.markdownRecipe(KetTheme.dark, KetTheme.zoom).bodyPixels
-                            Layout.preferredWidth: KetTheme.px(150, KetTheme.zoom)
+                            font.pixelSize: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
+                            Layout.preferredWidth: FaifoTheme.px(150, FaifoTheme.zoom)
                             elide: Text.ElideRight
                         }
                         ColumnLayout {
@@ -342,23 +344,23 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: suggestionRow.modelData.description || ""
-                                color: KetTheme.t.textMain
-                                font.family: KetTheme.fontFamily
-                                font.pixelSize: KetTheme.buttonRecipe(KetTheme.dark, KetTheme.zoom, KetTheme.ButtonVariant.Secondary, KetTheme.ControlSize.Medium, false, false, true, false).fontPixels
+                                color: FaifoTheme.t.textMain
+                                font.family: FaifoTheme.fontFamily
+                                font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                                 elide: Text.ElideRight
                             }
                             Text {
                                 text: suggestionRow.modelData.kind === "conversation" ? (suggestionRow.modelData.detail || "") : (suggestionRow.modelData.source || "") + " skill"
-                                color: KetTheme.t.textMuted
-                                font.family: KetTheme.fontFamily
-                                font.pixelSize: KetTheme.dayDividerRecipe(KetTheme.dark, KetTheme.zoom).fontPixels
+                                color: FaifoTheme.t.textMuted
+                                font.family: FaifoTheme.fontFamily
+                                font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels
                             }
                         }
                     }
                 }
                 background: Rectangle {
-                    radius: KetTheme.px(8, KetTheme.zoom)
-                    color: parent.highlighted || parent.hovered ? KetTheme.t.interactiveActive : "transparent"
+                    radius: FaifoTheme.px(8, FaifoTheme.zoom)
+                    color: parent.highlighted || parent.hovered ? FaifoTheme.t.interactiveActive : "transparent"
                 }
                 onClicked: root.applySkillSuggestion(modelData)
             }
@@ -372,23 +374,23 @@ Item {
         anchors.right: composer.right
         anchors.top: composer.bottom
         // Measured from the composer's box, which the ring widens beyond the card.
-        anchors.topMargin: KetTheme.px(4, KetTheme.zoom) + composer.recipe.ringWidth
-        anchors.leftMargin: KetTheme.px(2, KetTheme.zoom) - composer.recipe.ringWidth
-        anchors.rightMargin: KetTheme.px(2, KetTheme.zoom) - composer.recipe.ringWidth
-        height: KetTheme.px(28, KetTheme.zoom)
-        spacing: KetTheme.px(2, KetTheme.zoom)
+        anchors.topMargin: FaifoTheme.px(4, FaifoTheme.zoom) + composer.recipe.ringWidth
+        anchors.leftMargin: FaifoTheme.px(2, FaifoTheme.zoom) - composer.recipe.ringWidth
+        anchors.rightMargin: FaifoTheme.px(2, FaifoTheme.zoom) - composer.recipe.ringWidth
+        height: FaifoTheme.px(28, FaifoTheme.zoom)
+        spacing: FaifoTheme.px(2, FaifoTheme.zoom)
 
-        Kit.KetIconButton {
+        Kit.FaifoIconButton {
             id: attachButton
             objectName: "attachButton"
-            controlSize: Kit.KetTheme.ControlSize.Small
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             glyphSize: composer.recipe.attachIconSize
-            iconName: Kit.KetTheme.iconForLucide("plus")
-            iconWeight: Kit.KetTheme.IconWeight.Regular
+            iconName: Kit.FaifoTheme.iconForLucide("plus")
+            iconWeight: Kit.FaifoTheme.IconWeight.Regular
             text: "Attach files"
             showToolTip: false
             contentItem: Item {
-                Kit.KetIcon {
+                Kit.FaifoIcon {
                     objectName: "attachGlyph"
                     anchors.centerIn: parent
                     name: attachButton.iconName
@@ -398,50 +400,50 @@ Item {
                 }
             }
             onClicked: agentHost.chooseAttachments()
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "ketToolTip"
                 visible: attachButton.hovered
                 text: "Add images or text files"
             }
         }
-        Kit.KetButton {
+        Kit.FaifoButton {
             id: permissionButton
-            variant: Kit.KetTheme.ButtonVariant.Ghost
-            controlSize: Kit.KetTheme.ControlSize.Small
+            variant: Kit.FaifoTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             objectName: "permissionButton"
             // The mock's footer buttons: 7 px beside the label.
-            leftPadding: KetTheme.px(7, KetTheme.zoom)
-            rightPadding: KetTheme.px(7, KetTheme.zoom)
+            leftPadding: FaifoTheme.px(7, FaifoTheme.zoom)
+            rightPadding: FaifoTheme.px(7, FaifoTheme.zoom)
             // Keeps the hover fill while its menu is open, as the mock's footer buttons do.
             previewState: permissionMenu.visible ? {hovered: true, focused: visualFocus} : null
-            Layout.minimumHeight: KetTheme.px(28, KetTheme.zoom)
+            Layout.minimumHeight: FaifoTheme.px(28, FaifoTheme.zoom)
             text: root.currentPermission.label
             contentItem: Row {
-                spacing: KetTheme.px(6, KetTheme.zoom)
-                KetIcon {
-                    width: KetTheme.px(14, KetTheme.zoom)
-                    height: KetTheme.px(14, KetTheme.zoom)
+                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
+                FaifoIcon {
+                    width: FaifoTheme.px(14, FaifoTheme.zoom)
+                    height: FaifoTheme.px(14, FaifoTheme.zoom)
                     anchors.verticalCenter: parent.verticalCenter
-                    name: KetTheme.iconForLucide((root.permissionIconSource(root.permission)).toString().split("/").pop().replace(/\.svg$/, ""))
+                    name: FaifoTheme.iconForLucide((root.permissionIconSource(root.permission)).toString().split("/").pop().replace(/\.svg$/, ""))
                     color: root.permissionAccent
-                    box: KetTheme.px(14, KetTheme.zoom)
+                    box: FaifoTheme.px(14, FaifoTheme.zoom)
                 }
                 Text {
                     text: permissionButton.text
                     visible: !composer.compactControls
                     color: root.permissionAccent
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: permissionButton.recipe.fontPixels
                     anchors.verticalCenter: parent.verticalCenter
                 }
-                KetIcon {
-                    width: KetTheme.px(14, KetTheme.zoom)
-                    height: KetTheme.px(14, KetTheme.zoom)
+                FaifoIcon {
+                    width: FaifoTheme.px(14, FaifoTheme.zoom)
+                    height: FaifoTheme.px(14, FaifoTheme.zoom)
                     anchors.verticalCenter: parent.verticalCenter
-                    name: KetTheme.iconForLucide("chevron-down")
+                    name: FaifoTheme.iconForLucide("chevron-down")
                     rotation: permissionMenu.visible ? 180 : 0
-                    color: root.permissionElevated ? root.permissionAccent : KetTheme.t.textMuted
-                    box: KetTheme.px(14, KetTheme.zoom)
+                    color: root.permissionElevated ? root.permissionAccent : FaifoTheme.t.textMuted
+                    box: FaifoTheme.px(14, FaifoTheme.zoom)
                 }
             }
             onClicked: {
@@ -454,36 +456,36 @@ Item {
                 workspace: area.workspace
                 anchorItem: permissionButton
             }
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "ketToolTip"
                 visible: permissionButton.hovered
                 text: "Permissions for the next message. Restricted actions are blocked without approval prompts."
             }
         }
-        Kit.KetButton {
+        Kit.FaifoButton {
             id: skillsButton
-            variant: Kit.KetTheme.ButtonVariant.Ghost
-            controlSize: Kit.KetTheme.ControlSize.Small
+            variant: Kit.FaifoTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             objectName: "skillsButton"
-            Layout.minimumHeight: KetTheme.px(28, KetTheme.zoom)
+            Layout.minimumHeight: FaifoTheme.px(28, FaifoTheme.zoom)
             visible: false
             enabled: !agentHost.sessionRunning
             text: root.enabledSkillCount() > 0 ? "Skills " + root.enabledSkillCount() : "Skills"
             contentItem: Row {
-                spacing: KetTheme.px(6, KetTheme.zoom)
-                KetIcon {
-                    width: KetTheme.px(14, KetTheme.zoom)
-                    height: KetTheme.px(14, KetTheme.zoom)
+                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
+                FaifoIcon {
+                    width: FaifoTheme.px(14, FaifoTheme.zoom)
+                    height: FaifoTheme.px(14, FaifoTheme.zoom)
                     anchors.verticalCenter: parent.verticalCenter
-                    name: KetTheme.iconForLucide("zap")
-                    color: root.enabledSkillCount() > 0 ? KetTheme.t.accentHover : KetTheme.t.textSecondary
-                    box: KetTheme.px(14, KetTheme.zoom)
+                    name: FaifoTheme.iconForLucide("zap")
+                    color: root.enabledSkillCount() > 0 ? FaifoTheme.t.accentHover : FaifoTheme.t.textSecondary
+                    box: FaifoTheme.px(14, FaifoTheme.zoom)
                 }
                 Text {
                     text: skillsButton.text
                     visible: !composer.compactControls
-                    color: root.enabledSkillCount() > 0 ? KetTheme.t.accentHover : KetTheme.t.textSecondary
-                    font.family: KetTheme.fontFamily
+                    color: root.enabledSkillCount() > 0 ? FaifoTheme.t.accentHover : FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: permissionButton.recipe.fontPixels
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -499,7 +501,7 @@ Item {
                 workspace: area.workspace
                 anchorItem: skillsButton
             }
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "ketToolTip"
                 visible: skillsButton.hovered
                 text: "Manage skills included with the next agent turn"
@@ -508,44 +510,44 @@ Item {
         Item {
             Layout.fillWidth: true
         }
-        Kit.KetButton {
+        Kit.FaifoButton {
             id: modelButton
-            variant: Kit.KetTheme.ButtonVariant.Ghost
-            controlSize: Kit.KetTheme.ControlSize.Small
+            variant: Kit.FaifoTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             objectName: "modelButton"
-            leftPadding: KetTheme.px(7, KetTheme.zoom)
-            rightPadding: KetTheme.px(7, KetTheme.zoom)
-            Layout.minimumWidth: KetTheme.px(40, KetTheme.zoom)
-            Layout.minimumHeight: KetTheme.px(28, KetTheme.zoom)
-            Layout.maximumWidth: Math.max(KetTheme.px(40, KetTheme.zoom), composer.width - (composer.compactControls ? KetTheme.px(120, KetTheme.zoom) : KetTheme.px(240, KetTheme.zoom)))
+            leftPadding: FaifoTheme.px(7, FaifoTheme.zoom)
+            rightPadding: FaifoTheme.px(7, FaifoTheme.zoom)
+            Layout.minimumWidth: FaifoTheme.px(40, FaifoTheme.zoom)
+            Layout.minimumHeight: FaifoTheme.px(28, FaifoTheme.zoom)
+            Layout.maximumWidth: Math.max(FaifoTheme.px(40, FaifoTheme.zoom), composer.width - (composer.compactControls ? FaifoTheme.px(120, FaifoTheme.zoom) : FaifoTheme.px(240, FaifoTheme.zoom)))
             contentItem: RowLayout {
-                spacing: KetTheme.px(6, KetTheme.zoom)
+                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
                 // The provider cannot work: the button opens its setup guide again.
-                KetIcon {
+                FaifoIcon {
                     objectName: "modelButtonSetupWarning"
                     visible: !!root.providerSetup
-                    Layout.preferredWidth: KetTheme.px(14, KetTheme.zoom)
-                    Layout.preferredHeight: KetTheme.px(14, KetTheme.zoom)
+                    Layout.preferredWidth: FaifoTheme.px(14, FaifoTheme.zoom)
+                    Layout.preferredHeight: FaifoTheme.px(14, FaifoTheme.zoom)
                     name: "warning"
-                    color: KetTheme.t.warning
-                    box: KetTheme.px(14, KetTheme.zoom)
+                    color: FaifoTheme.t.warning
+                    box: FaifoTheme.px(14, FaifoTheme.zoom)
                 }
                 Text {
                     Layout.fillWidth: true
                     text: root.composerModelText()
-                    color: root.providerSetup ? KetTheme.t.warning : KetTheme.t.textSecondary
-                    font.family: KetTheme.fontFamily
+                    color: root.providerSetup ? FaifoTheme.t.warning : FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: modelButton.recipe.fontPixels
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
                 }
-                KetIcon {
-                    Layout.preferredWidth: KetTheme.px(14, KetTheme.zoom)
-                    Layout.preferredHeight: KetTheme.px(14, KetTheme.zoom)
-                    name: KetTheme.iconForLucide("chevron-down")
+                FaifoIcon {
+                    Layout.preferredWidth: FaifoTheme.px(14, FaifoTheme.zoom)
+                    Layout.preferredHeight: FaifoTheme.px(14, FaifoTheme.zoom)
+                    name: FaifoTheme.iconForLucide("chevron-down")
                     rotation: modelPopup.visible ? 180 : 0
-                    color: KetTheme.t.textMuted
-                    box: KetTheme.px(14, KetTheme.zoom)
+                    color: FaifoTheme.t.textMuted
+                    box: FaifoTheme.px(14, FaifoTheme.zoom)
                 }
             }
             onClicked: {
@@ -557,7 +559,7 @@ Item {
             }
             Accessible.name: "Choose model and reasoning effort"
             Accessible.description: root.providerSetup ? root.providerSetup.title : ""
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "ketToolTip"
                 visible: modelButton.hovered && !modelPopup.visible
                 text: root.composerModelTooltip()
@@ -570,16 +572,16 @@ Item {
             Layout.preferredWidth: implicitWidth
             Layout.preferredHeight: implicitHeight
             progress: root.usageRingProgress
-            trackColor: KetTheme.t.borderStrong
-            fillColor: root.usageRingProgress >= 0.9 ? KetTheme.t.warning : KetTheme.t.textSecondary
-            hoverColor: KetTheme.t.surfaceHover
+            trackColor: FaifoTheme.t.borderStrong
+            fillColor: root.usageRingProgress >= 0.9 ? FaifoTheme.t.warning : FaifoTheme.t.textSecondary
+            hoverColor: FaifoTheme.t.surfaceHover
             onClicked: {
                 skillsPopup.close();
                 permissionMenu.close();
                 modelPopup.close();
                 usageLimitsPopover.toggleFromAnchor();
             }
-            KetToolTip {
+            FaifoToolTip {
                 objectName: "ketToolTip"
                 visible: usageRingButton.hovered && !usageLimitsPopover.visible
                 text: {

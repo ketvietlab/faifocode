@@ -5,9 +5,11 @@
 #include "ui/Theme.h"
 
 #include <QWidget>
+#include <memory>
 
 class QLabel;
 class QTableView;
+class QScrollBar;
 class QAbstractButton;
 
 namespace ketplus {
@@ -29,13 +31,18 @@ class GitDiffView final : public QWidget {
                  const ThemePalette& palette);
     void applyEditorSettings(const EditorSettings& settings);
     void applyTheme(const ThemePalette& palette);
+    void applyColorScheme(const ColorScheme& scheme);
 
   signals:
     void openFileRequested(const QString& path);
     void refreshRequested(const QString& path, ketplus::GitDiffMode mode);
 
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
   private:
     void updateHeader();
+    void updateCodeColumnWidth();
     MarkdownModeController* markdownModes_{nullptr};
     GitRevisionContent* revisionContent_{nullptr};
     QString revisionText_;
@@ -53,9 +60,12 @@ class GitDiffView final : public QWidget {
     QLabel* statsLabel_{nullptr};
     QAbstractButton* openButton_{nullptr};
     QAbstractButton* contextButton_{nullptr};
+    // Scrolls the code column sideways; the line numbers stay put.
+    QScrollBar* codeScroll_{nullptr};
     QString filePath_;
     QString rawDiff_;
     ThemePalette palette_;
+    std::shared_ptr<const ColorScheme> scheme_;
     GitDiffMode mode_{GitDiffMode::Combined};
     bool hideUnchangedRows_{true};
 };

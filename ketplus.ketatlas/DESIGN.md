@@ -42,7 +42,7 @@ markup. Mobile's older native token adaptation is not copied over desktop tokens
   terminal context stay in the desktop's right pane.
 - **Connections:** one Add action chooses phone pairing or a Linux machine. A
   Linux machine connects over SSH (free, the user's own `ssh` and keys) or the
-  KetPlus Relay (Pro: no SSH or open port, phones and notifications). Both are
+  FaifoCode Relay (Pro: no SSH or open port, phones and notifications). Both are
   offered side by side; a plan without the relay still offers SSH.
   Phones and trusted Linux machines have separate sections on the same page;
   the Linux workflow stays inline while the phone list remains visible.
@@ -118,4 +118,4 @@ Full native acceptance remains in `atlas.progress.json` and `docs/testing.md`.
 ## Content language
 
 All product UI copy is English. Use “Sign in”, “View diff” and “Open in browser”;
-proper product names such as KétPlus and Két Design System keep their branding.
+proper product names such as FaifoCode and Két Design System keep their branding.

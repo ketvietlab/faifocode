@@ -19,6 +19,8 @@ struct Candidate final {
     QString sessionId;
     QString repository;
     QString provider;
+    // A Codex reviewer needs "full" (ketplus#295).
+    QString executionPolicy;
     // The team it is on already, 0 for none.
     qint64 teamId{0};
 };
@@ -26,17 +28,14 @@ struct Candidate final {
 // Membership rules, without side effects. Each returns the first rule the change breaks.
 namespace rules {
 
-// Only Claude enforces the read-only review guard (ADR 0067).
-[[nodiscard]] bool reviewerProviderSupported(const QString& provider);
-// A lane's prefixes, normalised: relative, '/' separated, no "." or "..", no trailing '/'.
-// Nothing when a prefix is invalid.
-[[nodiscard]] std::optional<QStringList> normalisedPaths(const QStringList& paths);
-// Whether `path` is `prefix` or below it.
-[[nodiscard]] bool pathUnder(const QString& path, const QString& prefix);
-[[nodiscard]] std::optional<TeamError> laneOverlap(const Team& team, const QString& exceptSession,
-                                                   const QStringList& paths);
+// The agents a team member may run on (team.create, team.member.add, team.provider.set).
+[[nodiscard]] inline bool knownProvider(const QString& provider) {
+    return provider == QStringLiteral("codex") || provider == QStringLiteral("claude") ||
+           provider == QStringLiteral("cursor") || provider == QStringLiteral("copilot");
+}
+
 // A new team: exactly one leader, one or two reviewers (T-23), one to five developers, all distinct
-// conversations of `repository` on no team, a Claude reviewer, lanes that do not overlap.
+// conversations of `repository` on no team, a Claude reviewer.
 [[nodiscard]] std::optional<TeamError> canCreate(const Team& team,
                                                  const QList<Candidate>& candidates);
 [[nodiscard]] std::optional<TeamError> canAddMember(const Team& team, const Member& member,
@@ -67,6 +66,17 @@ inline constexpr qsizetype maximumMentionTitleCharacters = 80;
 // T-40: a team's review rounds (1 or 2) and review place ("board" or "pull_request").
 [[nodiscard]] std::optional<TeamError> validReviewRounds(const QJsonValue& value, int* rounds);
 [[nodiscard]] std::optional<TeamError> validReviewPlace(const QJsonValue& value, QString* place);
+// T-1: a team's context reset policy (context_reset::taskAndThreshold, threshold or never),
+// and its turn threshold: 0 (off) or a whole number from context_reset::minimumTurns to
+// maximumTurns.
+[[nodiscard]] std::optional<TeamError> validContextReset(const QJsonValue& value, QString* mode);
+[[nodiscard]] std::optional<TeamError> validContextResetTurns(const QJsonValue& value, int* turns);
+// The minutes a thread rests before a woken member may start fresh: 0 (off) or a whole number
+// from context_reset::minimumIdleMinutes to maximumIdleMinutes.
+[[nodiscard]] std::optional<TeamError> validContextResetIdleMinutes(const QJsonValue& value,
+                                                                    int* minutes);
+// T-56: a team's language is one team_language supports.
+[[nodiscard]] std::optional<TeamError> validLanguage(const QString& language);
 // ADR 0116 §4: a change that carries `expected_revision` is refused with stale_team when the
 // part it acts on changed after that revision: a decision answer its decision, team.update
 // the settings, team.delete the settings and the members, a member change the members, a

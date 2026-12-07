@@ -1,9 +1,9 @@
 // What the journal holds, and the jobs that take longer than a request: the measured parts,
 // Compact now and Export (ADR 0108). Each polls the daemon while it runs.
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetMeter.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoMeter.h"
 #include "app/SettingsRows.h"
 #include "app/SettingsStoragePage.h"
 
@@ -39,7 +39,8 @@ QString limitText(qint64 bytes) {
     return SettingsStoragePage::tr("%1 GB").arg(bytes / 1'000'000'000LL);
 }
 QString day(const QDateTime& time) {
-    return QLocale().toString(time.toLocalTime().date(), QStringLiteral("d MMM yyyy"));
+    return QLocale(QLocale::English)
+        .toString(time.toLocalTime().date(), QStringLiteral("d MMM yyyy"));
 }
 qint64 bytesOf(const QJsonObject& object, const char* key) {
     const auto value = object.value(QLatin1String(key));
@@ -55,7 +56,7 @@ void SettingsStoragePage::buildOverview(QVBoxLayout* layout) {
     available_ = text(tr("Loading…"), "storageDiskAvailable", this);
     layout->addWidget(settings_rows::info(tr("Disk space available"), available_, this));
     layout->addSpacing(20);
-    limitBanner_ = new ket::Banner(ket::BannerTone::Warning, {}, {}, this);
+    limitBanner_ = new faifo::Banner(faifo::BannerTone::Warning, {}, {}, this);
     limitBanner_->setObjectName("storageLimitBanner");
     connect(limitBanner_->setAction(tr("Compact now")), &QAbstractButton::clicked, this,
             &SettingsStoragePage::startCompaction);
@@ -64,13 +65,13 @@ void SettingsStoragePage::buildOverview(QVBoxLayout* layout) {
     auto* banners = new QVBoxLayout;
     banners->setSpacing(12);
     banners->addWidget(limitBanner_);
-    diskBanner_ = new ket::Banner(ket::BannerTone::Warning, tr("Disk space is low"), {}, this);
+    diskBanner_ = new faifo::Banner(faifo::BannerTone::Warning, tr("Disk space is low"), {}, this);
     diskBanner_->setObjectName("storageDiskBanner");
     diskBanner_->hide();
     banners->addWidget(diskBanner_);
     layout->addLayout(banners);
     layout->addSpacing(20);
-    journal_ = new ket::Meter(tr("Journal"), this);
+    journal_ = new faifo::Meter(tr("Journal"), this);
     journal_->setObjectName("storageJournalMeter");
     layout->addWidget(journal_);
     layout->addSpacing(20);
@@ -80,7 +81,7 @@ void SettingsStoragePage::buildOverview(QVBoxLayout* layout) {
         {tr("Activity and usage index"), tr("Activity groups, usage samples")},
         {tr("Free space"), tr("Left by deleted data; compacting returns it to macOS")}};
     for (const auto& [name, caption] : parts) {
-        auto* meter = new ket::Meter(name, this);
+        auto* meter = new faifo::Meter(name, this);
         meter->setObjectName("storagePartMeter");
         meter->setCaption(caption);
         meter->setValueText(tr("Measuring…"));
@@ -115,7 +116,7 @@ void SettingsStoragePage::buildJobs(QVBoxLayout* layout) {
     lastCompaction_ = text(tr("Never"), "storageLastCompaction", this);
     layout->addWidget(settings_rows::info(tr("Last compaction"), lastCompaction_, this));
     layout->addSpacing(14);
-    compacting_ = new ket::Meter(tr("Compacting"), this);
+    compacting_ = new faifo::Meter(tr("Compacting"), this);
     compacting_->setObjectName("storageCompactionProgress");
     compacting_->hide();
     layout->addWidget(compacting_);
@@ -123,11 +124,12 @@ void SettingsStoragePage::buildJobs(QVBoxLayout* layout) {
     auto* row = new QHBoxLayout(buttons);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(10);
-    compact_ = new ket::Button(tr("Compact now"), ket::ButtonVariant::Primary, buttons);
+    compact_ = new faifo::Button(tr("Compact now"), faifo::ButtonVariant::Primary, buttons);
     compact_->setObjectName("storageCompactNow");
-    export_ = new ket::Button(tr("Export conversations…"), ket::ButtonVariant::Secondary, buttons);
+    export_ =
+        new faifo::Button(tr("Export conversations…"), faifo::ButtonVariant::Secondary, buttons);
     export_->setObjectName("storageExport");
-    export_->setIcon(ket::Icons::icon(u"download"));
+    export_->setIcon(faifo::Icons::icon(u"download"));
     row->addWidget(compact_);
     row->addWidget(export_);
     row->addStretch(1);
@@ -305,11 +307,12 @@ void SettingsStoragePage::showCompaction(const QJsonObject& compaction) {
     const auto last = compaction.value("last").toObject();
     const auto at = QDateTime::fromString(last.value("completed_at").toString(), Qt::ISODateWithMs);
     lastCompaction_->setText(
-        at.isValid() ? tr("%1 · %2 → %3")
-                           .arg(QLocale().toString(at.toLocalTime(), QLocale::ShortFormat),
-                                bytesText(bytesOf(last, "before_bytes")),
-                                bytesText(bytesOf(last, "after_bytes")))
-                     : tr("Never"));
+        at.isValid()
+            ? tr("%1 · %2 → %3")
+                  .arg(QLocale(QLocale::English).toString(at.toLocalTime(), QLocale::ShortFormat),
+                       bytesText(bytesOf(last, "before_bytes")),
+                       bytesText(bytesOf(last, "after_bytes")))
+            : tr("Never"));
     compacting_->setVisible(running);
     compact_->setText(running ? tr("Compacting…") : tr("Compact now"));
     if (running) {

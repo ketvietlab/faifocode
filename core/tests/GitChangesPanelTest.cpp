@@ -1,10 +1,14 @@
 #include "git/GitChangesPanel.h"
 #include "ui/Theme.h"
+#include "workspace/TreeRowColumns.h"
 
-#include "KetAppearance.h"
-#include "KetControlRecipes.h"
-#include "KetSurfaceRecipes.h"
+#include "FaifoAppearance.h"
+#include "FaifoControlRecipes.h"
+#include "FaifoSurfaceRecipes.h"
+#include <QAction>
+#include <QImage>
 #include <QLabel>
+#include <QMenu>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTreeWidget>
@@ -16,6 +20,9 @@ class GitChangesPanelTest final : public QObject {
   private slots:
     void rendersRepositoryAndGroupedFiles();
     void keepsSelectionAcrossRefreshes();
+    void foldersTakeTheExplorersColumns();
+    void aClosedFolderStaysClosedAcrossRefreshes();
+    void contextMenuKeepsItsTargetAcrossRefresh();
 };
 
 void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
@@ -59,30 +66,37 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
     auto* staged = tree->topLevelItem(1);
     QCOMPARE(changes->text(0), QStringLiteral("Changes"));
     QCOMPARE(changes->data(0, Qt::UserRole + 3).toInt(), 2);
-    QCOMPARE(changes->childCount(), 2);
+    // Folders come from the paths; a chain of single folders folds into one row.
+    QCOMPARE(changes->childCount(), 1);
+    auto* changedFolder = changes->child(0);
+    QCOMPARE(changedFolder->text(0), QStringLiteral("modules / ai / src / agent / qml"));
+    QCOMPARE(changedFolder->childCount(), 2);
     QCOMPARE(staged->text(0), QStringLiteral("Staged Changes"));
     QCOMPARE(staged->data(0, Qt::UserRole + 3).toInt(), 1);
-    QCOMPARE(changes->child(0)->text(0), QStringLiteral("NavigationRail.qml"));
-    QCOMPARE(changes->child(0)->data(0, Qt::UserRole + 2).toString(),
+    QCOMPARE(staged->child(0)->text(0), QStringLiteral("apps / desktop / src / ui"));
+    auto* changedFile = changedFolder->child(0);
+    QCOMPARE(changedFile->text(0), QStringLiteral("NavigationRail.qml"));
+    QCOMPARE(changedFile->data(0, Qt::UserRole + 2).toString(),
              QStringLiteral("modules/ai/src/agent/qml"));
-    QCOMPARE(changes->child(0)->text(1), QStringLiteral("M"));
-    QCOMPARE(staged->child(0)->text(1), QStringLiteral("M"));
+    QCOMPARE(changedFile->text(1), QStringLiteral("M"));
+    QCOMPARE(staged->child(0)->child(0)->text(1), QStringLiteral("M"));
     QCOMPARE(tree->columnWidth(1), 32);
     QCOMPARE(tree->itemDelegate()->sizeHint({}, tree->model()->index(0, 0)).height(),
-             qRound(ket::groupHeaderRecipe(false, {}, ket::Theme::Light).height));
-    QCOMPARE(tree->itemDelegate()
-                 ->sizeHint({}, tree->model()->index(0, 0, tree->model()->index(0, 0)))
-                 .height(),
-             qRound(ket::fileRowRecipe(false, {}, ket::Theme::Light).height));
+             qRound(faifo::groupHeaderRecipe(false, {}, faifo::Theme::Light).height));
+    const QModelIndex folderIndex = tree->model()->index(0, 0, tree->model()->index(0, 0));
+    QCOMPARE(tree->itemDelegate()->sizeHint({}, folderIndex).height(),
+             qRound(faifo::fileRowRecipe(false, {}, faifo::Theme::Light).folderHeight));
+    QCOMPARE(tree->itemDelegate()->sizeHint({}, tree->model()->index(0, 0, folderIndex)).height(),
+             qRound(faifo::fileRowRecipe(false, {}, faifo::Theme::Light).height));
 
     panel.focusChanges();
-    QCOMPARE(tree->currentItem(), changes->child(0));
+    QCOMPARE(tree->currentItem(), changedFile);
     const auto capture = qEnvironmentVariable("KETPLUS_GIT_PANEL_CAPTURE");
     if (!capture.isEmpty())
         QVERIFY(panel.grab().save(capture));
     QSignalSpy diffRequested(&panel, &ketplus::GitChangesPanel::diffRequested);
     QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier,
-                      tree->visualItemRect(changes->child(0)).center());
+                      tree->visualItemRect(changedFile).center());
     QCOMPARE(diffRequested.count(), 1);
     QCOMPARE(diffRequested.constFirst().at(1).value<ketplus::GitDiffMode>(),
              ketplus::GitDiffMode::Unstaged);
@@ -106,7 +120,7 @@ void GitChangesPanelTest::keepsSelectionAcrossRefreshes() {
     QTest::qWait(50);
     auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
     QVERIFY(tree);
-    auto* target = tree->topLevelItem(0)->child(30);
+    auto* target = tree->topLevelItem(0)->child(0)->child(30);
     tree->setCurrentItem(target);
     tree->scrollToItem(target);
     const int scroll = tree->verticalScrollBar()->value();
@@ -120,6 +134,142 @@ void GitChangesPanelTest::keepsSelectionAcrossRefreshes() {
     QCOMPARE(tree->currentItem()->text(0), QStringLiteral("file30.cpp"));
     QCOMPARE(tree->verticalScrollBar()->value(), scroll);
     QCOMPARE(diffRequested.count(), 0);
+}
+
+// Under a group, folders and files take the Explorer's columns at every interface zoom: a folder
+// leads with its chevron, a file keeps that slot free, and a nested row hangs from a guide.
+void GitChangesPanelTest::foldersTakeTheExplorersColumns() {
+    ketplus::ThemeManager theme(*qApp);
+    ketplus::GitSnapshot snapshot;
+    snapshot.repositoryRoot = QStringLiteral("/tmp/ketplus-columns");
+    snapshot.branch = QStringLiteral("develop");
+    snapshot.files = {{QStringLiteral("src/main.cpp"), {}, QLatin1Char('.'), QLatin1Char('M')},
+                      {QStringLiteral("README.md"), {}, QLatin1Char('.'), QLatin1Char('M')}};
+    ketplus::GitChangesPanel panel;
+    panel.resize(320, 900);
+    panel.setSnapshot(snapshot);
+    panel.show();
+    QTest::qWait(50);
+    auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
+    QVERIFY(tree);
+    auto* group = tree->topLevelItem(0);
+    QVERIFY(group && group->childCount() == 2);
+    auto* folder = group->child(0);
+    auto* rootFile = group->child(1);
+    QCOMPARE(folder->text(0), QStringLiteral("src"));
+    QCOMPARE(rootFile->text(0), QStringLiteral("README.md"));
+    QVERIFY(folder->childCount() == 1);
+    auto* nestedFile = folder->child(0);
+
+    const auto hasInk = [](const QImage& image, const QRect& row, int from, int to,
+                           const QColor& background) {
+        // The outer two pixels of the row are left out: the keyboard focus ring runs along them.
+        for (int y = row.top() + 2; y <= row.bottom() - 2 && y < image.height(); ++y)
+            for (int x = qMax(2, from); x < to && x < image.width(); ++x)
+                if (image.pixelColor(x, y) != background)
+                    return true;
+        return false;
+    };
+    auto& appearance = faifo::Appearance::instance();
+    const qreal zoom = appearance.zoom();
+    for (const qreal step : {1.0, 1.25, 1.5}) {
+        appearance.setZoom(step);
+        QTest::qWait(50);
+        const QImage image = tree->viewport()->grab().toImage();
+        const auto px = [&appearance](qreal v) { return qRound(appearance.scaled(v)); };
+        const auto file = faifo::fileRowRecipe(false, {}, appearance.theme());
+        const auto header = faifo::groupHeaderRecipe(false, {}, appearance.theme());
+        const auto group0 = ketplus::tree_rows::sourceControlColumns(file, header, px);
+        const auto depth0 = ketplus::tree_rows::explorerColumns(file, 0, px);
+        const auto depth1 = ketplus::tree_rows::explorerColumns(file, 1, px);
+        const int guide = ketplus::tree_rows::indentGuide(file, 0, px);
+        const auto background = [&image](const QRect& row) {
+            return image.pixelColor(image.width() - 8, row.center().y());
+        };
+        const QRect groupRow = tree->visualItemRect(group);
+        const QRect folderRow = tree->visualItemRect(folder);
+        const QRect nestedRow = tree->visualItemRect(nestedFile);
+        const QRect rootRow = tree->visualItemRect(rootFile);
+        const QString label = QStringLiteral("zoom %1").arg(step);
+        QVERIFY2(
+            hasInk(image, groupRow, group0.groupChevron, group0.groupText, background(groupRow)),
+            qPrintable(label));
+        // The folder: its chevron, then its icon.
+        QVERIFY2(!hasInk(image, folderRow, 0, depth0.chevron, background(folderRow)),
+                 qPrintable(label));
+        QVERIFY2(hasInk(image, folderRow, depth0.chevron, depth0.icon, background(folderRow)),
+                 qPrintable(label));
+        // A file beside it leaves the chevron slot empty and lines its icon up with the folder's.
+        QVERIFY2(!hasInk(image, rootRow, 0, depth0.icon, background(rootRow)), qPrintable(label));
+        QVERIFY2(hasInk(image, rootRow, depth0.icon, depth0.text, background(rootRow)),
+                 qPrintable(label));
+        // The nested file: only the folder's guide before its own icon column.
+        QVERIFY2(hasInk(image, nestedRow, guide, guide + 1, background(nestedRow)),
+                 qPrintable(label));
+        QVERIFY2(!hasInk(image, nestedRow, guide + 1, depth1.icon, background(nestedRow)),
+                 qPrintable(label));
+        QVERIFY2(hasInk(image, nestedRow, depth1.icon, depth1.text, background(nestedRow)),
+                 qPrintable(label));
+    }
+    appearance.setZoom(zoom);
+}
+
+void GitChangesPanelTest::aClosedFolderStaysClosedAcrossRefreshes() {
+    ketplus::GitSnapshot snapshot;
+    snapshot.repositoryRoot = QStringLiteral("/tmp/ketplus-folders");
+    snapshot.files = {{QStringLiteral("src/a.cpp"), {}, QLatin1Char('.'), QLatin1Char('M')},
+                      {QStringLiteral("docs/b.md"), {}, QLatin1Char('.'), QLatin1Char('M')}};
+    ketplus::GitChangesPanel panel;
+    panel.resize(320, 480);
+    panel.setSnapshot(snapshot);
+    panel.show();
+    auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
+    QVERIFY(tree);
+    auto* group = tree->topLevelItem(0);
+    QCOMPARE(group->child(0)->text(0), QStringLiteral("docs"));
+    auto* src = group->child(1);
+    QCOMPARE(src->text(0), QStringLiteral("src"));
+    QVERIFY(src->isExpanded());
+
+    // A click on a folder closes it, and it stays closed when Git refreshes the list.
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      tree->visualItemRect(src).center());
+    QVERIFY(!src->isExpanded());
+    snapshot.files.append({QStringLiteral("src/c.cpp"), {}, QLatin1Char('.'), QLatin1Char('M')});
+    panel.setSnapshot(snapshot);
+    group = tree->topLevelItem(0);
+    QVERIFY(group->child(0)->isExpanded());
+    QCOMPARE(group->child(1)->text(0), QStringLiteral("src"));
+    QCOMPARE(group->child(1)->childCount(), 2);
+    QVERIFY(!group->child(1)->isExpanded());
+}
+
+void GitChangesPanelTest::contextMenuKeepsItsTargetAcrossRefresh() {
+    ketplus::GitChangesPanel panel;
+    ketplus::GitSnapshot snapshot;
+    snapshot.repositoryRoot = QStringLiteral("/tmp/ketplus-refresh");
+    snapshot.files = {{QStringLiteral("one.txt"), {}, QLatin1Char('.'), QLatin1Char('M')}};
+    panel.setSnapshot(snapshot);
+    panel.resize(320, 480);
+    panel.show();
+    auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
+    QVERIFY(tree);
+    const QPoint position = tree->visualItemRect(tree->topLevelItem(0)->child(0)).center();
+    QSignalSpy requested(&panel, &ketplus::GitChangesPanel::diffRequested);
+    QTimer::singleShot(0, &panel, [&] {
+        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        if (!menu) {
+            QApplication::closeAllWindows();
+            return;
+        }
+        snapshot.files.first().path = QStringLiteral("two.txt");
+        panel.setSnapshot(snapshot);
+        menu->actions().first()->trigger();
+        menu->close();
+    });
+    emit tree->customContextMenuRequested(position);
+    QTRY_COMPARE(requested.size(), 1);
+    QCOMPARE(requested.first().at(0).toString(), QStringLiteral("/tmp/ketplus-refresh/one.txt"));
 }
 
 QTEST_MAIN(GitChangesPanelTest)

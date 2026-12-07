@@ -18,24 +18,27 @@ static void initializeInterfaceFontResources() {
 namespace ketplus {
 namespace {
 
-QString loadedKetSansFamily() {
+QString loadedPortoFaifoSansFamily() {
     static const QString family = [] {
         initializeInterfaceFontResources();
-        for (const auto* style : {"Light", "Regular", "Medium", "Bold"}) {
+        for (const auto* style : {"Light", "Regular", "Medium", "SemiBold", "Bold"}) {
             const auto path =
-                QStringLiteral(":/ketplus/fonts/TTF/KETSans-%1.ttf").arg(QLatin1String(style));
+                QStringLiteral(":/ketplus/fonts/PortoFaifoSans-%1.ttf").arg(QLatin1String(style));
             const int id = QFontDatabase::addApplicationFont(path);
-            if (id < 0 || !QFontDatabase::applicationFontFamilies(id).contains("KET Sans")) {
-                qWarning("Unable to register embedded KET Sans %s", style);
+            if (id < 0 ||
+                !QFontDatabase::applicationFontFamilies(id).contains("Porto Faifo Sans")) {
+                qWarning("Unable to register embedded Porto Faifo Sans %s", style);
                 return QString{};
             }
         }
-        // KÉT Sans Mono Medium ships beside it for code and the terminal (#141).
-        if (QFontDatabase::addApplicationFont(
-                QStringLiteral(":/ketplus/fonts/KETSansMono-Medium.ttf")) < 0) {
-            qWarning("Unable to register embedded KET Sans Mono");
+        // Porto Faifo Mono ships beside it for code and the terminal.
+        for (const auto* style : {"Regular", "Medium"}) {
+            const auto path = QStringLiteral(":/ketplus/fonts/TTF/PortoFaifoMono-%1.ttf")
+                                  .arg(QLatin1String(style));
+            if (QFontDatabase::addApplicationFont(path) < 0)
+                qWarning("Unable to register embedded Porto Faifo Mono %s", style);
         }
-        return QStringLiteral("KET Sans");
+        return QStringLiteral("Porto Faifo Sans");
     }();
     return family;
 }
@@ -43,19 +46,19 @@ QString loadedKetSansFamily() {
 } // namespace
 
 QString InterfaceUiFont::resolvedFamily() {
-    const auto ketSans = loadedKetSansFamily();
-    if (!ketSans.isEmpty())
-        return ketSans;
+    const auto portoFaifo = loadedPortoFaifoSansFamily();
+    if (!portoFaifo.isEmpty())
+        return portoFaifo;
     return QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
 }
 
 QString InterfaceUiFont::styleSheetFamilyList() {
     QStringList quoted;
-    const auto ketSans = loadedKetSansFamily();
-    if (!ketSans.isEmpty())
-        quoted.append(QStringLiteral("\"%1\"").arg(ketSans));
+    const auto portoFaifo = loadedPortoFaifoSansFamily();
+    if (!portoFaifo.isEmpty())
+        quoted.append(QStringLiteral("\"%1\"").arg(portoFaifo));
     const QString system = QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
-    if (!system.isEmpty() && system != ketSans)
+    if (!system.isEmpty() && system != portoFaifo)
         quoted.append(QStringLiteral("\"%1\"").arg(system));
     quoted.append(QStringLiteral("sans-serif"));
     quoted.removeDuplicates();
@@ -64,8 +67,8 @@ QString InterfaceUiFont::styleSheetFamilyList() {
 
 QString InterfaceUiFont::settingsLabel() {
     const QString family = resolvedFamily();
-    if (family == QStringLiteral("KET Sans"))
-        return QStringLiteral("KÉT Sans");
+    if (family == QStringLiteral("Porto Faifo Sans"))
+        return family;
     if (family.contains(QStringLiteral("SF Pro"), Qt::CaseInsensitive) ||
         family.contains(QStringLiteral("AppleSystemUIFont"), Qt::CaseInsensitive) ||
         family.startsWith(QStringLiteral(".SF")))

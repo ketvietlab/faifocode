@@ -1,13 +1,13 @@
 #include "workspace/SearchPanel.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetChrome.h"
-#include "KetControlRecipes.h"
-#include "KetIcons.h"
-#include "KetSurfaceRecipes.h"
-#include "KetTextField.h"
-#include "KetToggle.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoChrome.h"
+#include "FaifoControlRecipes.h"
+#include "FaifoIcons.h"
+#include "FaifoSurfaceRecipes.h"
+#include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include "ui/Theme.h"
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
@@ -40,10 +40,10 @@ class ResultDelegate final : public QStyledItemDelegate {
     using QStyledItemDelegate::QStyledItemDelegate;
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
         auto size = QStyledItemDelegate::sizeHint(option, index);
-        auto& a = ket::Appearance::instance();
-        size.setHeight(qRound(a.scaled(index.parent().isValid()
-                                           ? ket::fileRowRecipe(false, {}, a.theme()).height
-                                           : ket::groupHeaderRecipe(false, {}, a.theme()).height)));
+        auto& a = faifo::Appearance::instance();
+        size.setHeight(qRound(a.scaled(
+            index.parent().isValid() ? faifo::fileRowRecipe(false, {}, a.theme()).height
+                                     : faifo::groupHeaderRecipe(false, {}, a.theme()).height)));
         return size;
     }
 
@@ -58,10 +58,10 @@ class ResultDelegate final : public QStyledItemDelegate {
         QStyleOptionViewItem view(option);
         initStyleOption(&view, index);
         view.text.clear();
-        auto& a = ket::Appearance::instance();
+        auto& a = faifo::Appearance::instance();
         view.font.setPixelSize(qRound(a.scaled(
-            index.parent().isValid() ? ket::fileRowRecipe(false, {}, a.theme()).fontPixels
-                                     : ket::groupHeaderRecipe(false, {}, a.theme()).fontPixels)));
+            index.parent().isValid() ? faifo::fileRowRecipe(false, {}, a.theme()).fontPixels
+                                     : faifo::groupHeaderRecipe(false, {}, a.theme()).fontPixels)));
         const QWidget* widget = view.widget;
         QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
         style->drawControl(QStyle::CE_ItemViewItem, &view, painter, widget);
@@ -102,22 +102,24 @@ QString colored(const QString& text, const QString& color, const bool bold = fal
 } // namespace
 
 SearchPanel::SearchPanel(QWidget* parent)
-    : QWidget(parent), queryEdit_(new ket::TextField(this)), replaceEdit_(new ket::TextField(this)),
-      includeEdit_(new ket::TextField(this)),
-      matchCaseCheck_(new ket::Checkbox(QStringLiteral("Match case"), this)),
-      wholeWordCheck_(new ket::Checkbox(QStringLiteral("Whole word"), this)),
-      regexCheck_(new ket::Checkbox(QStringLiteral("Regex"), this)),
-      searchButton_(new ket::Button(QStringLiteral("Search"), ket::ButtonVariant::Secondary, this)),
+    : QWidget(parent), queryEdit_(new faifo::TextField(this)),
+      replaceEdit_(new faifo::TextField(this)), includeEdit_(new faifo::TextField(this)),
+      matchCaseCheck_(new faifo::Checkbox(QStringLiteral("Match case"), this)),
+      wholeWordCheck_(new faifo::Checkbox(QStringLiteral("Whole word"), this)),
+      regexCheck_(new faifo::Checkbox(QStringLiteral("Regex"), this)),
+      searchButton_(
+          new faifo::Button(QStringLiteral("Search"), faifo::ButtonVariant::Secondary, this)),
       replaceAllButton_(
-          new ket::Button(QStringLiteral("Replace All"), ket::ButtonVariant::Secondary, this)),
+          new faifo::Button(QStringLiteral("Replace All"), faifo::ButtonVariant::Secondary, this)),
       statusLabel_(new QLabel(this)), results_(new QTreeWidget(this)) {
     setProperty("kvRole", QStringLiteral("explorer"));
     setAttribute(Qt::WA_StyledBackground, true);
 
     // As the mock's SEARCH pane; the activity bar hides it.
-    auto* header = new ket::PaneHeader(tr("SEARCH"), {}, this);
-    auto* refreshButton = new ket::IconButton(
-        ket::Icons::icon(ket::Icons::codeForLucide(u"refresh-cw")), tr("Refresh results"), header);
+    auto* header = new faifo::PaneHeader(tr("SEARCH"), {}, this);
+    auto* refreshButton =
+        new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")),
+                              tr("Refresh results"), header);
     header->actions()->addWidget(refreshButton);
 
     queryEdit_->setPlaceholderText(QStringLiteral("Search in files"));
@@ -126,7 +128,7 @@ SearchPanel::SearchPanel(QWidget* parent)
     replaceEdit_->setPlaceholderText(QStringLiteral("Replace with"));
     replaceEdit_->setClearButtonEnabled(true);
     replaceEdit_->setAccessibleName(QStringLiteral("Replace in files with"));
-    includeEdit_->setPlaceholderText(QStringLiteral("Files to include, e.g. *.cpp, src/**"));
+    includeEdit_->setPlaceholderText(QStringLiteral("Files to include, e.g. *.cpp, !build"));
     includeEdit_->setClearButtonEnabled(true);
     includeEdit_->setAccessibleName(QStringLiteral("Files to include"));
 
@@ -151,7 +153,7 @@ SearchPanel::SearchPanel(QWidget* parent)
     results_->setTextElideMode(Qt::ElideRight);
     results_->setAccessibleName(QStringLiteral("Search results"));
     results_->setItemDelegate(new ResultDelegate(results_));
-    connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, results_,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, results_,
             [this] { results_->doItemsLayout(); });
     const auto palette = currentThemePalette();
     setResultColors(palette.textSecondary, palette.textMain, palette.textMuted, palette.textMain,

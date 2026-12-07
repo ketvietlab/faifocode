@@ -1,6 +1,8 @@
 // ADR 0114: the questions a team asks git. Nothing here reads the session runtime.
 #include "runtime/TeamGit.h"
 
+#include "teams/TeamBranchNames.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -8,6 +10,7 @@
 #include <QMutex>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSet>
 
 namespace ketplus::daemon::team_git {
 
@@ -40,7 +43,9 @@ QString repositoryOf(const QString& worktreePath) {
                : common.canonicalFilePath();
 }
 
-QString taskCommit(const teams::Team& team, const teams::Task& task) {
+QString taskCommit(const teams::Team& whole, const teams::Task& task) {
+    // T-90: the task's repository and integration branch, when it has its own.
+    const teams::Team team = teams::taskScope(whole, task);
     if (task.branch.isEmpty())
         return {};
     // The branch itself, not a worktree's HEAD: a worktree can be detached or on another
@@ -50,51 +55,6 @@ QString taskCommit(const teams::Team& team, const teams::Task& task) {
                                     QStringLiteral("refs/heads/%1^{commit}").arg(task.branch)})
         .value_or(QString{})
         .trimmed();
-}
-
-std::optional<QStringList> changedPaths(const teams::Team& team, const teams::Task& task) {
-    if (task.worktree.isEmpty() || !QFileInfo(task.worktree).isDir() || task.branch.isEmpty())
-        return std::nullopt;
-    // T-38: only the task's own tracked changes. Committed: the task's branch (not whatever
-    // the worktree has checked out) since it left its base. With an integration branch, the
-    // diff from where the branch left it. Without one the base is the commit the task started
-    // from, and a developer who merges the repository's main line into the branch brings in
-    // everyone else's files, so only the branch's own commits count.
-    const QString branch = QStringLiteral("refs/heads/%1").arg(task.branch);
-    const auto committed =
-        team.integrationBranch.isEmpty()
-            ? output(task.worktree, {QStringLiteral("log"), QStringLiteral("--first-parent"),
-                                     QStringLiteral("--no-merges"), QStringLiteral("--format="),
-                                     QStringLiteral("--name-only"), QStringLiteral("--no-renames"),
-                                     QStringLiteral("-z"), QStringLiteral("--end-of-options"),
-                                     QStringLiteral("%1..%2").arg(task.baseCommit, branch)})
-            : output(task.worktree,
-                     {QStringLiteral("diff"), QStringLiteral("--name-only"), QStringLiteral("-z"),
-                      QStringLiteral("--end-of-options"),
-                      QStringLiteral("%1...%2").arg(team.integrationBranch, branch)});
-    if (!committed)
-        return std::nullopt;
-    // -z: a path is spelled as it is, not quoted; --end-of-options: a branch is never an option.
-    QStringList paths = committed->split(QChar(u'\0'), Qt::SkipEmptyParts);
-    // Not committed yet: tracked files only (-uno), so build trees, captures and other
-    // untracked or ignored files are never work outside a lane; and only while the worktree
-    // has the task's branch checked out, since a worktree at another commit is not its work.
-    const auto checkedOut =
-        output(task.worktree,
-               {QStringLiteral("symbolic-ref"), QStringLiteral("--quiet"), QStringLiteral("HEAD")});
-    if (checkedOut && checkedOut->trimmed() == branch) {
-        const auto pending =
-            output(task.worktree,
-                   {QStringLiteral("status"), QStringLiteral("--porcelain=v1"),
-                    QStringLiteral("-z"), QStringLiteral("-uno"), QStringLiteral("--no-renames")});
-        if (!pending)
-            return std::nullopt;
-        for (const QString& entry : pending->split(QChar(u'\0'), Qt::SkipEmptyParts))
-            if (entry.size() > 3)
-                paths.append(entry.mid(3));
-    }
-    paths.removeDuplicates();
-    return paths;
 }
 
 // Exit 0: an ancestor; 1: not one; anything else: git could not tell.
@@ -119,10 +79,55 @@ QString remoteIntegration(const teams::Team& team) {
     return QStringLiteral("refs/remotes/origin/%1").arg(team.integrationBranch);
 }
 
-// ADR 0118: the integration branch as the remote has it, for a merge made there. Updates only
-// the remote-tracking branch: the checkout, its branch and its files stay as they are. At most
-// once a minute for a repository; offline it fails quietly and the last fetch counts.
-void fetchIntegration(const teams::Team& team) {
+} // namespace
+
+IntegrationFetch fetchIntegration(const teams::Team& team) {
+    if (team.integrationBranch.isEmpty())
+        return IntegrationFetch::noOrigin;
+    const auto remotes = output(team.repository, {"remote"});
+    if (!remotes)
+        return IntegrationFetch::failed;
+    if (!remotes->split(u'\n').contains(QStringLiteral("origin")))
+        return IntegrationFetch::noOrigin;
+    QProcess process;
+    process.setWorkingDirectory(team.repository);
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
+    // An ssh remote asks for no passphrase and no host key: it fails at once instead.
+    // GIT_SSH_COMMAND outranks the repository's core.sshCommand, so the command the user
+    // configured (often `ssh -i <key>` for a second account) is kept and only made
+    // non-interactive. Without it, the fetch authenticated with the default key and the host
+    // answered as if the repository did not exist.
+    if (!environment.contains(QStringLiteral("GIT_SSH_COMMAND"))) {
+        const QString configured =
+            output(team.repository, {QStringLiteral("config"), QStringLiteral("core.sshCommand")})
+                .value_or(QString{})
+                .trimmed();
+        if (!configured.isEmpty() || !environment.contains(QStringLiteral("GIT_SSH")))
+            environment.insert(QStringLiteral("GIT_SSH_COMMAND"),
+                               (configured.isEmpty() ? QStringLiteral("ssh") : configured) +
+                                   QStringLiteral(" -o BatchMode=yes"));
+    }
+    process.setProcessEnvironment(environment);
+    process.start(
+        QStringLiteral("git"),
+        {QStringLiteral("fetch"), QStringLiteral("--quiet"), QStringLiteral("--no-tags"),
+         QStringLiteral("--no-write-fetch-head"), QStringLiteral("origin"),
+         QStringLiteral("+refs/heads/%1:%2").arg(team.integrationBranch, remoteIntegration(team))});
+    if (!process.waitForFinished(20000)) {
+        process.kill();
+        process.waitForFinished(1000);
+        return IntegrationFetch::failed;
+    }
+    return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0
+               ? IntegrationFetch::fetched
+               : IntegrationFetch::failed;
+}
+
+namespace {
+
+// The merge observer uses the last fetched ref when offline.
+void refreshMergeObservation(const teams::Team& team) {
     static QMutex mutex;
     static QHash<QString, QDateTime> fetched;
     const QString key = team.repository + u'\n' + team.integrationBranch;
@@ -133,32 +138,14 @@ void fetchIntegration(const teams::Team& team) {
             return;
         fetched.insert(key, QDateTime::currentDateTimeUtc());
     }
-    if (!output(team.repository,
-                {QStringLiteral("remote"), QStringLiteral("get-url"), QStringLiteral("origin")}))
-        return;
-    QProcess process;
-    process.setWorkingDirectory(team.repository);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
-    // An ssh remote asks for no passphrase and no host key: it fails at once instead.
-    if (!environment.contains(QStringLiteral("GIT_SSH_COMMAND")))
-        environment.insert(QStringLiteral("GIT_SSH_COMMAND"),
-                           QStringLiteral("ssh -o BatchMode=yes"));
-    process.setProcessEnvironment(environment);
-    process.start(
-        QStringLiteral("git"),
-        {QStringLiteral("fetch"), QStringLiteral("--quiet"), QStringLiteral("--no-tags"),
-         QStringLiteral("--no-write-fetch-head"), QStringLiteral("origin"),
-         QStringLiteral("+refs/heads/%1:%2").arg(team.integrationBranch, remoteIntegration(team))});
-    if (!process.waitForFinished(20000)) {
-        process.kill();
-        process.waitForFinished(1000);
-    }
+    (void)fetchIntegration(team);
 }
 
 } // namespace
 
-std::optional<bool> isMerged(const teams::Team& team, const teams::Task& task) {
+std::optional<bool> isMerged(const teams::Team& whole, const teams::Task& task) {
+    // T-90: the task's repository and integration branch, when it has its own.
+    const teams::Team team = teams::taskScope(whole, task);
     if (team.integrationBranch.isEmpty() || task.branch.isEmpty())
         return std::nullopt;
     const auto local = isAncestor(team.repository, task.branch, team.integrationBranch);
@@ -174,7 +161,9 @@ std::optional<bool> isMerged(const teams::Team& team, const teams::Task& task) {
     return local;
 }
 
-std::optional<bool> branchExists(const teams::Team& team, const teams::Task& task) {
+std::optional<bool> branchExists(const teams::Team& whole, const teams::Task& task) {
+    // T-90: the task's repository and integration branch, when it has its own.
+    const teams::Team team = teams::taskScope(whole, task);
     if (task.branch.isEmpty())
         return false;
     if (team.repository.isEmpty())
@@ -193,7 +182,9 @@ std::optional<bool> branchExists(const teams::Team& team, const teams::Task& tas
     return std::nullopt;
 }
 
-std::optional<teams::TaskDiff> taskDiff(const teams::Team& team, const teams::Task& task) {
+std::optional<teams::TaskDiff> taskDiff(const teams::Team& whole, const teams::Task& task) {
+    // T-90: the task's repository and integration branch, when it has its own.
+    const teams::Team team = teams::taskScope(whole, task);
     const QString directory = task.worktree.isEmpty() ? team.repository : task.worktree;
     // T-38: a branch still at its base has nothing to show; the review reads the work where
     // the hand to review named it, never another commit the worktree has checked out.
@@ -202,11 +193,23 @@ std::optional<teams::TaskDiff> taskDiff(const teams::Team& team, const teams::Ta
         (!tip.isEmpty() && tip == task.baseCommit) ||
         (tip.isEmpty() && branchExists(team, task) == std::optional<bool>(false)))
         return teams::TaskDiff{.diff = {}, .files = {}, .outsideBranch = true};
-    // The branch against the integration branch it was cut from (ADR 0114 §2), up to the
-    // commit handed to review (T-38), not whatever the branch points at since.
-    const QString range = QStringLiteral("%1...%2").arg(
-        team.integrationBranch.isEmpty() ? task.baseCommit : team.integrationBranch,
-        task.headCommit.isEmpty() ? task.branch : task.headCommit);
+    // Freeze both sides so the patch and file list use the same merge base, even if a
+    // fetch or another Git client moves a ref while we are reading them.
+    QString base = task.baseCommit;
+    if (!team.integrationBranch.isEmpty()) {
+        const auto remote = output(
+            directory, {"rev-parse", "--verify", "--quiet", remoteIntegration(team) + "^{commit}"});
+        base = remote ? remote->trimmed() : QStringLiteral("refs/heads/") + team.integrationBranch;
+    }
+    const QString reviewed =
+        task.headCommit.isEmpty() ? QStringLiteral("refs/heads/") + task.branch : task.headCommit;
+    const auto head = output(directory, {"rev-parse", "--verify", "--end-of-options", reviewed});
+    if (!head)
+        return std::nullopt;
+    const auto mergeBase = output(directory, {"merge-base", "--", base, head->trimmed()});
+    if (!mergeBase)
+        return std::nullopt;
+    const QString range = QStringLiteral("%1..%2").arg(mergeBase->trimmed(), head->trimmed());
     const auto diff = output(directory, {QStringLiteral("diff"), QStringLiteral("--no-color"),
                                          QStringLiteral("--no-ext-diff"),
                                          QStringLiteral("--end-of-options"), range});
@@ -220,9 +223,73 @@ std::optional<teams::TaskDiff> taskDiff(const teams::Team& team, const teams::Ta
                            .outsideBranch = false};
 }
 
-// ADR 0114, open point 1: `<repository>-team-<id>-t-<n>` beside the repository, as the
-// worktrees of ADR 0111 are, on branch `team/<id>/t-<n>` from the integration branch.
-teams::WorktreeAnswer createWorktree(const teams::Team& team, const teams::Task& task) {
+teams::RepositoryCheck checkRepository(const QString& path, const QString& integrationBranch) {
+    const auto refuse = [](const QString& error) {
+        return teams::RepositoryCheck{.repository = {}, .error = error};
+    };
+    if (!QDir::isAbsolutePath(path))
+        return refuse(QStringLiteral("Give the repository's full path, not %1.").arg(path));
+    const QFileInfo folder(QDir::cleanPath(path));
+    if (!folder.isDir())
+        return refuse(QStringLiteral("%1 is not a folder on this computer.").arg(path));
+    const QString canonical = folder.canonicalFilePath();
+    const QString main = repositoryOf(canonical);
+    if (main.isEmpty())
+        return refuse(QStringLiteral("%1 is not a Git repository.").arg(path));
+    if (main != canonical)
+        return refuse(QStringLiteral("%1 is inside the repository %2 or is one of its worktrees. "
+                                     "Choose its main checkout, %2.")
+                          .arg(path, main));
+    if (integrationBranch.isEmpty())
+        return {.repository = main, .error = {}};
+    if (!output(main,
+                {QStringLiteral("remote"), QStringLiteral("get-url"), QStringLiteral("origin")}))
+        return refuse(QStringLiteral("%1 has no remote named origin.").arg(main));
+    if (!output(main, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
+                       QStringLiteral("--quiet"), QStringLiteral("--end-of-options"),
+                       QStringLiteral("refs/remotes/origin/%1^{commit}").arg(integrationBranch)}))
+        return refuse(QStringLiteral("origin has no branch %1 in %2. Fetch it (git fetch origin "
+                                     "%1) or name another integration branch.")
+                          .arg(integrationBranch, main));
+    return {.repository = main, .error = {}};
+}
+
+std::optional<bool> branchTaken(const QString& repository, const QString& branch) {
+    if (repository.isEmpty() || branch.isEmpty())
+        return std::nullopt;
+    // One listing answers both the name and the folder clash git would refuse (`feat` against
+    // `feat/x-t1`).
+    const auto names = branchNames(repository);
+    if (!names)
+        return std::nullopt;
+    return teams::branch_names::clashesWithAny(branch, *names);
+}
+
+std::optional<QSet<QString>> branchNames(const QString& repository) {
+    if (repository.isEmpty())
+        return std::nullopt;
+    const auto listed =
+        output(repository, {QStringLiteral("for-each-ref"), QStringLiteral("--format=%(refname)"),
+                            QStringLiteral("refs/heads/"), QStringLiteral("refs/remotes/origin/")});
+    if (!listed)
+        return std::nullopt;
+    QSet<QString> names;
+    for (const QString& ref : listed->split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        for (const QString prefix :
+             {QStringLiteral("refs/heads/"), QStringLiteral("refs/remotes/origin/")})
+            if (ref.startsWith(prefix))
+                names.insert(ref.mid(prefix.size()));
+    }
+    return names;
+}
+
+// ADR 0114, open point 1: a worktree beside the repository, as the worktrees of ADR 0111 are,
+// from the integration branch. T-93 (ADR 0123 §9): `<repository>-<type>-<slug>-t<n>` on
+// `<type>/<slug>-t<n>`; a task from before keeps `<repository>-team-<id>-t-<n>` on
+// `team/<id>/t-<n>`.
+teams::WorktreeAnswer createWorktree(const teams::Team& whole, const teams::Task& task) {
+    // T-90: the task's repository and integration branch, when it has its own.
+    const teams::Team team = teams::taskScope(whole, task);
     const QString base =
         team.integrationBranch.isEmpty() ? QStringLiteral("HEAD") : team.integrationBranch;
     const auto commit = output(
@@ -232,14 +299,19 @@ teams::WorktreeAnswer createWorktree(const teams::Team& team, const teams::Task&
         return {.worktree = std::nullopt,
                 .error = QStringLiteral("The integration branch %1 does not exist in %2.")
                              .arg(base, team.repository)};
-    const QString slug = task.id.toLower();
-    const QString branch = QStringLiteral("team/%1/%2").arg(team.id).arg(slug);
+    const QString branch = teams::branch_names::plannedBranch(team.id, task);
     const QFileInfo repository(team.repository);
     const QString path = QDir::cleanPath(repository.dir().filePath(
-        QStringLiteral("%1-team-%2-%3").arg(repository.fileName()).arg(team.id).arg(slug)));
+        teams::branch_names::plannedWorktreeName(repository.fileName(), team.id, task)));
     if (QFileInfo::exists(path))
         return {.worktree = std::nullopt,
                 .error = QStringLiteral("The worktree path %1 already exists.").arg(path)};
+    // Made since the task was named: the leader renames it (team_task_update branch_slug).
+    if (branchTaken(team.repository, branch) == std::optional<bool>(true))
+        return {.worktree = std::nullopt,
+                .error = QStringLiteral("The branch %1 already exists in %2: rename the task's "
+                                        "branch with team_task_update (branch_slug).")
+                             .arg(branch, team.repository)};
     if (!output(team.repository,
                 {QStringLiteral("worktree"), QStringLiteral("add"), QStringLiteral("-b"), branch,
                  QStringLiteral("--"), path, commit->trimmed()}))
@@ -249,7 +321,9 @@ teams::WorktreeAnswer createWorktree(const teams::Team& team, const teams::Task&
                 QStringLiteral("git could not create the worktree %1 on %2.").arg(path, branch)};
     return {.worktree = teams::TaskWorktree{.branch = branch,
                                             .worktree = QFileInfo(path).canonicalFilePath(),
-                                            .baseCommit = commit->trimmed()},
+                                            .baseCommit = commit->trimmed(),
+                                            .repository = team.repository,
+                                            .integrationBranch = team.integrationBranch},
             .error = {}};
 }
 
@@ -260,7 +334,9 @@ std::optional<bool> hasUncommittedWork(const QString& worktree) {
     return !status->trimmed().isEmpty();
 }
 
-std::optional<QString> ownHead(const teams::Team& team, const teams::Task& task) {
+std::optional<QString> ownHead(const teams::Team& whole, const teams::Task& task) {
+    // T-90: the task's repository and integration branch, when it has its own.
+    const teams::Team team = teams::taskScope(whole, task);
     // A deleted or never made branch has no work of its own; only a git that cannot answer
     // is not known, and the caller says to try again.
     const auto exists = branchExists(team, task);
@@ -309,17 +385,20 @@ teams::HandoffFacts handoff(const teams::Team& team, const teams::Task& task) {
 QHash<QString, teams::TaskFacts> facts(const teams::Team& team, const QList<teams::Task>& tasks,
                                        const teams::TaskQuestion question) {
     QHash<QString, teams::TaskFacts> answers;
-    if (question == teams::TaskQuestion::Merge && !team.integrationBranch.isEmpty() &&
-        !tasks.isEmpty())
-        fetchIntegration(team);
-    for (const teams::Task& task : tasks)
-        answers.insert(task.id, question == teams::TaskQuestion::Merge
-                                    ? teams::TaskFacts{.head = taskCommit(team, task),
-                                                       .merged = isMerged(team, task),
-                                                       .changed = std::nullopt}
-                                    : teams::TaskFacts{.head = {},
-                                                       .merged = std::nullopt,
-                                                       .changed = changedPaths(team, task)});
+    // T-90: each repository and integration branch the tasks work in is fetched once.
+    QSet<QString> fetched;
+    for (const teams::Task& task : tasks) {
+        const teams::Team scope = teams::taskScope(team, task);
+        if (question == teams::TaskQuestion::Merge && !scope.integrationBranch.isEmpty()) {
+            const QString key = scope.repository + u'\n' + scope.integrationBranch;
+            if (!fetched.contains(key)) {
+                fetched.insert(key);
+                refreshMergeObservation(scope);
+            }
+        }
+        answers.insert(task.id, teams::TaskFacts{.head = taskCommit(scope, task),
+                                                 .merged = isMerged(scope, task)});
+    }
     return answers;
 }
 

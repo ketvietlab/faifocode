@@ -65,7 +65,10 @@ class QaArchitectureFeedTest(unittest.TestCase):
                 channel = ET.SubElement(rss, "channel")
                 ET.SubElement(channel, "{" + RELEASE + "}releaseChannel").text = "staging"
                 ET.SubElement(channel, "{" + RELEASE + "}architecture").text = arch
-                ET.SubElement(ET.SubElement(channel, "item"), "enclosure", {
+                ET.SubElement(channel, "{" + RELEASE + "}releaseMode").text = "local-qa"
+                item = ET.SubElement(channel, "item")
+                ET.SubElement(item, "{" + SPARKLE + "}channel").text = "ketplus-" + arch
+                ET.SubElement(item, "enclosure", {
                     "url": prefix + archive.name,
                     "{" + SPARKLE + "}edSignature": base64.b64encode(signature).decode(),
                     "length": str(archive.stat().st_size),

@@ -13,7 +13,7 @@ class QLabel;
 class QPalette;
 class QAbstractButton;
 
-namespace ket {
+namespace faifo {
 class Badge;
 }
 
@@ -74,7 +74,7 @@ class AtlasBuilderTab final : public QWidget {
     QLabel* samplePrompt_{nullptr};
     QLabel* flowGlyph_{nullptr};
     QLabel* subtitle_{nullptr};
-    ket::Badge* validated_{nullptr};
+    faifo::Badge* validated_{nullptr};
     QFrame* chatFrame_{nullptr};
     AgentWorkspaceView* chat_{nullptr};
     QAbstractButton* collapse_{nullptr};

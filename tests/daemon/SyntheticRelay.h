@@ -47,6 +47,7 @@ class SyntheticRelay {
     QByteArray clientSigning;
     QByteArray clientAgreement;
     bool offline{false};
+    int machinesStatus{200};
     // The next N command submissions reach the relay, but their answers are lost.
     int dropSubmitAnswers{0};
     // The host is away: commands stay queued.
@@ -70,6 +71,12 @@ class SyntheticRelay {
     QJsonArray sessions;
     QJsonArray events;
     int commandReads{0};
+    // PUT /v2/mobile/device/capabilities: how often, and the last set.
+    int capabilityPuts{0};
+    QJsonArray lastCapabilities;
+    // The next this many PUTs of capabilities are answered 503.
+    int failCapabilityPuts{0};
+    int failedCapabilityPuts{0};
     QHash<QString, int> eventPolls;
     // Answers transcript.restore_window for its session when set (a transcript read).
     RestoreHost* restore{nullptr};
@@ -142,6 +149,22 @@ class SyntheticRelay {
         if (offline) {
             network.nextFailure = QNetworkReply::ConnectionRefusedError;
             return std::pair{0, QJsonObject{}};
+        }
+        if (method == "PUT" && path == "/v2/mobile/device/capabilities") {
+            if (failCapabilityPuts > 0) {
+                --failCapabilityPuts;
+                ++failedCapabilityPuts;
+                return std::pair{503, QJsonObject{{"code", "unavailable"}}};
+            }
+            const auto sent = QJsonDocument::fromJson(bytes).object().value("capabilities");
+            ++capabilityPuts;
+            lastCapabilities = sent.toArray();
+            return std::pair{200, QJsonObject{{"capabilities", sent}}};
+        }
+        if (path == "/v2/machines") {
+            if (network.replies.contains(prefix + path))
+                return std::nullopt;
+            return std::pair{machinesStatus, QJsonObject{{"code", "not_found"}}};
         }
         if (path == "/v2/mobile/worktrees") {
             network.replies.insert(prefix + path, worktrees);
@@ -305,11 +328,13 @@ class SyntheticRelay {
                                                     "linux-host", 1));
         } else {
             const auto session = dto.value("sessionId").toString();
+            const auto generation = dto.value("sessionGeneration").toInteger();
+            const auto keyId = session + ":" + QString::number(generation) + ":1";
             const auto aad = CloudCrypto::canonical(
-                {"ketplus", 2, "command-result", id, "workspace", "linux-host", session, 3, 1,
-                 "completed", "ok", session + ":3:1", 1, "linux-host", 1});
+                {"ketplus", 2, "command-result", id, "workspace", "linux-host", session, generation,
+                 1, "completed", "ok", keyId, 1, "linux-host", 1});
             dto.insert("encryptedResult",
-                       fixture.host.encrypt(bytes, aad, session, 3, 1, "linux-host", 1));
+                       fixture.host.encrypt(bytes, aad, session, generation, 1, "linux-host", 1));
         }
     }
 };

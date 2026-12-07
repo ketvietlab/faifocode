@@ -8,9 +8,9 @@
 
 class QVBoxLayout;
 
-namespace ket {
+namespace faifo {
 class EmptyState;
-} // namespace ket
+} // namespace faifo
 
 namespace ketplus {
 
@@ -37,7 +37,7 @@ class ArchivedSettingsPage final : public SettingsPage {
     RestoreConversation restore_;
     StopConversation stop_;
     DeleteConversation delete_;
-    ket::EmptyState* emptyState_{nullptr};
+    faifo::EmptyState* emptyState_{nullptr};
     QVBoxLayout* cards_{nullptr};
 };
 

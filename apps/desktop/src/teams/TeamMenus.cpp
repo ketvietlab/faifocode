@@ -1,13 +1,14 @@
 #include "teams/TeamMenus.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetIcons.h"
-#include "KetStyle.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoIcons.h"
+#include "FaifoStyle.h"
+#include "FaifoToggle.h"
 #include "teams/TeamDirectory.h"
 
+#include <QAbstractButton>
 #include <QAction>
-#include <QCheckBox>
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QLabel>
@@ -16,29 +17,31 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace ketplus {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("TeamMenus", text); }
 
 QAction* entry(QMenu& menu, const QString& text, QStringView icon, const char* name) {
-    auto* action = menu.addAction(ket::Icons::icon(icon), text);
+    auto* action = menu.addAction(faifo::Icons::icon(icon), text);
     action->setObjectName(QLatin1String(name));
     return action;
 }
 
 void refuse(QAction* action, const QString& reason) {
     action->setEnabled(reason.isEmpty());
-    action->setProperty(ket::Style::kDescriptionProperty, reason);
+    action->setProperty(faifo::Style::kDescriptionProperty, reason);
     action->setToolTip(reason);
 }
 
 QString name(const QJsonObject& team) { return team.value(QStringLiteral("name")).toString(); }
 
-ket::Dialog* confirmation(QWidget* anchor, const QString& title, const QString& text,
-                          const QString& confirm, const char* objectName,
-                          QWidget* option = nullptr) {
-    auto* dialog = new ket::Dialog(title, anchor);
+faifo::Dialog* confirmation(QWidget* anchor, const QString& title, const QString& text,
+                            const QString& confirm, const char* objectName,
+                            QWidget* option = nullptr) {
+    auto* dialog = new faifo::Dialog(title, anchor);
     dialog->setObjectName(QLatin1String(objectName));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto* body = new QWidget;
@@ -55,10 +58,10 @@ ket::Dialog* confirmation(QWidget* anchor, const QString& title, const QString& 
     dialog->setBody(body);
     dialog->setCardWidth(420);
     auto* cancel = dialog->addButton(tr("Cancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* accept = dialog->addButton(confirm, ket::ButtonVariant::Danger);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* accept = dialog->addButton(confirm, faifo::ButtonVariant::Danger);
     accept->setObjectName(QStringLiteral("teamConfirmationAccept"));
-    QObject::connect(accept, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
+    QObject::connect(accept, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
     return dialog;
 }
 
@@ -89,6 +92,14 @@ int team_roles::order(const QString& role) {
     return 1;
 }
 
+QString team_roles::fullReason(const QJsonObject& team) {
+    // T-23: a full developer side still takes a second reviewer, so only both sides full stop it.
+    const bool full =
+        TeamDirectory::count(team, QStringLiteral("developer")) >= maximumDevelopers &&
+        TeamDirectory::count(team, QStringLiteral("reviewer")) >= maximumReviewers;
+    return full ? tr("The team is full: at most five developers and two reviewers.") : QString{};
+}
+
 QStringList team_states::all() {
     return {QStringLiteral("todo"),    QStringLiteral("in_progress"), QStringLiteral("in_review"),
             QStringLiteral("blocked"), QStringLiteral("ready"),       QStringLiteral("done")};
@@ -114,13 +125,10 @@ TeamFolderMenuActions addTeamFolderMenuActions(QMenu& menu, const QJsonObject& t
     TeamFolderMenuActions actions;
     actions.open = entry(menu, tr("Open team"), u"users", "openTeamAction");
     actions.addMember = entry(menu, tr("Add member…"), u"plus", "addTeamMemberAction");
-    refuse(actions.addMember,
-           TeamDirectory::count(team, QStringLiteral("developer")) >= team_roles::maximumDevelopers
-               ? tr("A team has at most five developers.")
-               : QString{});
+    refuse(actions.addMember, team_roles::fullReason(team));
     menu.addSeparator();
     actions.remove = entry(menu, tr("Delete team…"), u"trash", "deleteTeamAction");
-    actions.remove->setProperty(ket::Style::kDangerProperty, true);
+    actions.remove->setProperty(faifo::Style::kDangerProperty, true);
     for (QAction* action : {actions.open, actions.addMember, actions.remove})
         action->setData(team.value(QStringLiteral("id")).toString());
     return actions;
@@ -204,15 +212,19 @@ teamMemberConversations(const QJsonObject& team,
     return found;
 }
 
-ket::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
-                                    const TeamMemberConversations& members) {
-    QCheckBox* option = nullptr;
+faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
+                                      const TeamMemberConversations& members) {
+    auto* options = new QWidget;
+    auto* layout = new QVBoxLayout(options);
+    layout->setContentsMargins(0, 0, 0, 0);
     if (!members.conversations.isEmpty()) {
         const int count = static_cast<int>(members.conversations.size());
-        option = new QCheckBox(
+        auto* option = new faifo::Checkbox(
             count == 1 ? tr("Also delete its conversation and its history")
-                       : tr("Also delete its %1 conversations and their history").arg(count));
+                       : tr("Also delete its %1 conversations and their history").arg(count),
+            options);
         option->setObjectName(QStringLiteral("teamDeleteConversations"));
+        option->setWordWrap(true);
         if (members.running > 0) {
             // A running conversation cannot be deleted; deleting the others would leave the
             // team half gone.
@@ -220,24 +232,97 @@ ket::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
             option->setToolTip(tr("Stop its running conversations first."));
             option->setText(option->text() + tr(" · stop its running conversations first"));
         }
+        layout->addWidget(option);
+    }
+    // T-10: on unless the user turns it off. The daemon removes only done tasks' worktrees
+    // without changes or unpushed commits, and says which it kept.
+    const QJsonArray tasks = team.value(QStringLiteral("tasks")).toArray();
+    if (std::ranges::any_of(tasks, [](const QJsonValue& task) {
+            return task.toObject().value(QStringLiteral("state")).toString() ==
+                       QStringLiteral("done") &&
+                   !task.toObject().value(QStringLiteral("worktree")).toString().isEmpty();
+        })) {
+        auto* option =
+            new faifo::Checkbox(tr("Also remove the worktrees of its merged tasks"), options);
+        option->setObjectName(QStringLiteral("teamDeleteWorktrees"));
+        option->setWordWrap(true);
+        option->setChecked(true);
+        layout->addWidget(option);
+    }
+    if (layout->count() == 0) {
+        delete options;
+        options = nullptr;
     }
     return confirmation(anchor, tr("Delete %1?").arg(name(team)),
                         tr("The team, its tasks and its decisions are deleted. Unless you tick "
                            "the box, its conversations and their history stay, back among the "
-                           "repository's conversations. Their worktrees stay either way."),
-                        tr("Delete team"), "teamDeleteDialog", option);
+                           "repository's conversations. A worktree with uncommitted changes or "
+                           "unpushed commits always stays."),
+                        tr("Delete team"), "teamDeleteDialog", options);
 }
 
-bool deletesTeamConversations(const ket::Dialog* dialog) {
-    const auto* option =
-        dialog == nullptr
-            ? nullptr
-            : dialog->findChild<QCheckBox*>(QStringLiteral("teamDeleteConversations"));
+namespace {
+
+bool ticked(const faifo::Dialog* dialog, const QString& name) {
+    const auto* option = dialog == nullptr ? nullptr : dialog->findChild<QAbstractButton*>(name);
     return option != nullptr && option->isEnabled() && option->isChecked();
 }
 
-ket::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
-                                   const QString& memberName) {
+} // namespace
+
+bool deletesTeamConversations(const faifo::Dialog* dialog) {
+    return ticked(dialog, QStringLiteral("teamDeleteConversations"));
+}
+
+bool removesTeamWorktrees(const faifo::Dialog* dialog) {
+    return ticked(dialog, QStringLiteral("teamDeleteWorktrees"));
+}
+
+QString teamWorktreesSummary(const QJsonObject& answer) {
+    if (!answer.value(QStringLiteral("worktrees")).isObject())
+        return tr("Its worktrees stay: this FaifoCode daemon does not remove them.");
+    const QJsonObject worktrees = answer.value(QStringLiteral("worktrees")).toObject();
+    const auto removed = worktrees.value(QStringLiteral("removed")).toArray().size();
+    const auto kept = worktrees.value(QStringLiteral("kept")).toArray().size();
+    QStringList parts;
+    if (removed > 0)
+        parts.append(removed == 1 ? tr("Removed 1 worktree.")
+                                  : tr("Removed %1 worktrees.").arg(removed));
+    if (kept > 0)
+        parts.append(kept == 1 ? tr("Kept 1 worktree.") : tr("Kept %1 worktrees.").arg(kept));
+    if (parts.isEmpty())
+        parts.append(tr("No worktree to remove."));
+    return parts.join(QLatin1Char(' '));
+}
+
+faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer) {
+    const QJsonObject worktrees = answer.value(QStringLiteral("worktrees")).toObject();
+    const QJsonArray kept = worktrees.value(QStringLiteral("kept")).toArray();
+    const QJsonArray notes = worktrees.value(QStringLiteral("notes")).toArray();
+    if (kept.isEmpty() && notes.isEmpty())
+        return nullptr;
+    QStringList lines;
+    for (const QJsonValue& row : kept)
+        lines.append(tr("%1 — %2").arg(row.toObject().value(QStringLiteral("path")).toString(),
+                                       row.toObject().value(QStringLiteral("reason")).toString()));
+    for (const QJsonValue& note : notes)
+        lines.append(note.toString());
+    auto* dialog = new faifo::Dialog(tr("Some worktrees stay"), anchor);
+    dialog->setObjectName(QStringLiteral("teamKeptWorktreesDialog"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto* text = new QLabel(lines.join(QStringLiteral("\n\n")));
+    text->setObjectName(QStringLiteral("teamKeptWorktreesText"));
+    text->setWordWrap(true);
+    text->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    dialog->setBody(text);
+    dialog->setCardWidth(480);
+    auto* close = dialog->addButton(tr("OK"), faifo::ButtonVariant::Primary);
+    QObject::connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
+    return dialog;
+}
+
+faifo::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
+                                     const QString& memberName) {
     return confirmation(
         anchor, tr("Remove %1 from %2?").arg(memberName, name(team)),
         tr("The conversation and its history stay, back among the repository's "

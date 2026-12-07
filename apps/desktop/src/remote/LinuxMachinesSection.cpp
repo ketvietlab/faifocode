@@ -1,9 +1,9 @@
 #include "remote/LinuxMachinesSection.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetIcons.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoIcons.h"
+#include "FaifoTokens.h"
 
 #include "control/ControlV2Client.h"
 #include "remote/LinuxConnectDialog.h"
@@ -54,16 +54,16 @@ LinuxMachinesSection::LinuxMachinesSection(QWidget* parent) : QWidget(parent) {
     auto* shield = new QLabel(this);
     shield->setFixedSize(13, 13);
     const auto inkShield = [this, shield] {
-        shield->setPixmap(ket::Icons::pixmap(
+        shield->setPixmap(faifo::Icons::pixmap(
             QStringLiteral("shield"), 13, devicePixelRatioF(),
-            ket::Tokens::color(u"text-muted", ket::Appearance::instance().theme())));
+            faifo::Tokens::color(u"text-muted", faifo::Appearance::instance().theme())));
     };
     inkShield();
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, shield, inkShield);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, shield, inkShield);
     footnoteRow->addWidget(shield, 0, Qt::AlignTop);
     auto* footnote =
         new QLabel(tr("Linux machines connect over your SSH access (free) or through the "
-                      "ketPlus Relay (Pro). Verify the host fingerprint or pairing code before "
+                      "FaifoCode Relay (Pro). Verify the host fingerprint or pairing code before "
                       "trusting one."),
                    this);
     footnote->setObjectName(QStringLiteral("linuxMachinesFootnote"));
@@ -72,7 +72,7 @@ LinuxMachinesSection::LinuxMachinesSection(QWidget* parent) : QWidget(parent) {
     footnoteRow->addWidget(footnote, 1);
     outer->addLayout(footnoteRow);
     // The rows' icons are drawn in the theme's ink.
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &LinuxMachinesSection::render);
     // The machines come with the shared set (setMachines), or with its own on first use.
 }
@@ -210,8 +210,8 @@ void LinuxMachinesSection::render() {
     };
     // SSH needs no account, so it is offered signed out too, once a backend can carry it.
     const bool ssh = shown->backendsAttached();
-    const auto addConnectButton = [this](QBoxLayout* layout, const ket::ButtonVariant variant) {
-        auto* connectButton = new ket::Button(tr("Connect a Linux machine"), variant, this);
+    const auto addConnectButton = [this](QBoxLayout* layout, const faifo::ButtonVariant variant) {
+        auto* connectButton = new faifo::Button(tr("Connect a Linux machine"), variant, this);
         connectButton->setObjectName(QStringLiteral("linuxMachinesConnect"));
         connect(connectButton, &QAbstractButton::clicked, this,
                 &LinuxMachinesSection::beginPairing);
@@ -221,17 +221,18 @@ void LinuxMachinesSection::render() {
         addRows();
         auto* layout = message(
             ssh ? tr("Connect over SSH with your own SSH keys; no account is needed. To pair "
-                     "through the ketPlus Relay, sign in with the KetSuite account the Linux "
+                     "through the FaifoCode Relay, sign in with the KetSuite account the Linux "
                      "daemon uses.")
                 : tr("Sign in with the KetSuite account the Linux daemon uses to pair it through "
-                     "the ketPlus Relay."));
+                     "the FaifoCode Relay."));
         auto* actions = new QHBoxLayout;
         actions->setSpacing(8);
         if (ssh && pairingEntryShown_)
-            addConnectButton(actions, ket::ButtonVariant::Primary);
-        auto* signInButton = new ket::Button(
+            addConnectButton(actions, faifo::ButtonVariant::Primary);
+        auto* signInButton = new faifo::Button(
             ssh ? tr("Sign in for the Relay") : tr("Sign in to connect a Linux machine"),
-            ssh && pairingEntryShown_ ? ket::ButtonVariant::Secondary : ket::ButtonVariant::Primary,
+            ssh && pairingEntryShown_ ? faifo::ButtonVariant::Secondary
+                                      : faifo::ButtonVariant::Primary,
             this);
         signInButton->setObjectName(QStringLiteral("linuxMachinesSignIn"));
         connect(signInButton, &QAbstractButton::clicked, machines_, &LinuxMachines::signIn);
@@ -247,12 +248,12 @@ void LinuxMachinesSection::render() {
     if (machines.isEmpty()) {
         const QString how =
             ssh ? tr("No Linux machines yet. Connect one over SSH with a host from your "
-                     "~/.ssh/config, or pair one through the ketPlus Relay with the one-time "
+                     "~/.ssh/config, or pair one through the FaifoCode Relay with the one-time "
                      "link from ketplusctl pairing create.")
                 : tr("No Linux machines yet. Run ketplusctl pairing create on the Linux machine, "
                      "then paste the one-time pairing link it shows.");
         if (pairingEntryShown_)
-            addConnectButton(message(how), ket::ButtonVariant::Secondary);
+            addConnectButton(message(how), faifo::ButtonVariant::Secondary);
         else
             message(how + QLatin1Char(' ') + tr("Choose Add › Connect a Linux machine to start."));
         return;
@@ -262,7 +263,7 @@ void LinuxMachinesSection::render() {
         auto* footer = new QWidget(this);
         auto* layout = new QHBoxLayout(footer);
         layout->setContentsMargins(0, 0, 0, 0);
-        addConnectButton(layout, ket::ButtonVariant::Secondary);
+        addConnectButton(layout, faifo::ButtonVariant::Secondary);
         rows_->addWidget(footer);
     }
 }
@@ -278,7 +279,7 @@ LinuxMachinesSection::~LinuxMachinesSection() {
 
 void LinuxMachinesSection::beginPairing() { openConnectCard({}); }
 
-void LinuxMachinesSection::openConnectCard(const QString& sshHost) {
+void LinuxMachinesSection::openConnectCard(const QString& sshHost, bool manageDaemon) {
     if (connectDialog_)
         return;
     // SSH needs no account, so the card opens signed out too; its Relay mode offers sign-in.
@@ -295,7 +296,7 @@ void LinuxMachinesSection::openConnectCard(const QString& sshHost) {
                                                  if (set)
                                                      set->refreshMachines();
                                              }},
-                                            LinuxConnectMode::Ssh, sshHost);
+                                            LinuxConnectMode::Ssh, sshHost, manageDaemon);
 }
 
 } // namespace ketplus

@@ -1,7 +1,7 @@
 #include "agent/WorkReportPane.h"
 
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 #include "ui/InterfaceFont.h"
 
 #include <QQmlContext>
@@ -21,9 +21,9 @@ WorkReportPane::WorkReportPane(QWidget* parent) : QWidget(parent), view_(new QQu
     layout->addWidget(container);
     view_->setResizeMode(QQuickView::SizeRootObjectToView);
     const auto applyTheme = [this] {
-        view_->setColor(ket::Tokens::color(u"page-bg", ket::Appearance::instance().theme()));
+        view_->setColor(faifo::Tokens::color(u"page-bg", faifo::Appearance::instance().theme()));
     };
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this, applyTheme);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this, applyTheme);
     applyTheme();
     view_->rootContext()->setContextProperty(QStringLiteral("reportHost"), this);
     static_cast<void>(InterfaceUiFont::resolvedFamily());

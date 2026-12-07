@@ -1,6 +1,6 @@
 #include "app/MainWindow.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include "workspace/SearchPanel.h"
 
@@ -84,7 +84,7 @@ TerminalPanel* MainWindow::ensureTerminal() {
     }
 
     terminal_ = new TerminalPanel(mainSplit_);
-    terminal_->applyTheme(theme_.palette());
+    terminal_->applyColorScheme(theme_.colorScheme());
     terminal_->setTypography(appearanceSettings_.terminal.fontSizePixels,
                              appearanceSettings_.terminal.lineHeightPixels,
                              appearanceSettings_.terminalFontFamily);
@@ -135,7 +135,8 @@ ExplorerPanel* MainWindow::ensureExplorer() {
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(explorer_), 0);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(editorColumn_), 1);
 
-    connect(explorer_, &ExplorerPanel::fileOpenRequested, this, &MainWindow::openFile);
+    connect(explorer_, &ExplorerPanel::fileOpenRequested, this, &MainWindow::previewFile);
+    connect(explorer_, &ExplorerPanel::fileKeepRequested, this, &MainWindow::openFile);
     connect(explorer_, &ExplorerPanel::gitDiffRequested, this,
             [this](const QString& path) { requestFileDiff(path); });
     connect(explorer_, &ExplorerPanel::openFolderRequested, this, &MainWindow::chooseFolder);
@@ -143,7 +144,7 @@ ExplorerPanel* MainWindow::ensureExplorer() {
             [this](const QString& from, const QString& to) {
                 for (EditorWidget* editor : tab_paths::retarget(tabs_, from, to)) {
                     editor->configureLexerForPath(editor->document().filePath());
-                    editor->applyTheme(theme_.palette());
+                    editor->applyColorScheme(theme_.colorScheme());
                     updateTabTitle(editor);
                 }
             });
@@ -185,8 +186,8 @@ void MainWindow::setExplorerVisible(bool visible) {
         }
         explorer->show();
         QList<int> sizes(workspaceSplit_->count(), 0);
-        // The mock's 248 px column, at the interface zoom.
-        const int width = qRound(ket::Appearance::instance().scaled(248));
+        // One width for the Explorer and Source Control, as they were last dragged.
+        const int width = navigationWidth_.shown();
         sizes[workspaceSplit_->indexOf(explorer)] = width;
         sizes[workspaceSplit_->indexOf(editorColumn_)] =
             qMax(420, workspaceSplit_->width() - width);
@@ -223,6 +224,7 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
     connect(gitChanges_, &GitChangesPanel::refreshRequested, git_, &GitService::refresh);
     connect(gitChanges_, &GitChangesPanel::stageRequested, git_, &GitService::stageFile);
     connect(gitChanges_, &GitChangesPanel::unstageRequested, git_, &GitService::unstageFile);
+    connect(gitChanges_, &GitChangesPanel::discardRequested, git_, &GitService::discardFile);
     connect(gitChanges_, &GitChangesPanel::commitRequested, git_, &GitService::commitStaged);
     connect(git_, &GitService::mutationRunningChanged, gitChanges_,
             &GitChangesPanel::setMutationRunning);
@@ -251,8 +253,8 @@ void MainWindow::setSourceControlVisible(bool visible) {
         }
         changes->show();
         QList<int> sizes(workspaceSplit_->count(), 0);
-        // As wide as the Explorer, as in the mock.
-        const int width = qRound(ket::Appearance::instance().scaled(248));
+        // One width for the Explorer and Source Control, as they were last dragged.
+        const int width = navigationWidth_.shown();
         sizes[workspaceSplit_->indexOf(changes)] = width;
         sizes[workspaceSplit_->indexOf(editorColumn_)] =
             qMax(420, workspaceSplit_->width() - width);

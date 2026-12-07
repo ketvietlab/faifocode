@@ -3,13 +3,14 @@
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
-#include "ui/KetFonts.h"
+#include "ui/BundledFonts.h"
+#include "ui/theme/ThemeSchemeController.h"
 
-#include "KetAppearance.h"
-#include "KetDialog.h"
-#include "KetProfile.h"
-#include "KetStyle.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoDialog.h"
+#include "FaifoProfile.h"
+#include "FaifoStyle.h"
+#include "FaifoTokens.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -20,6 +21,7 @@
 #include <QInputMethodEvent>
 #include <QInputMethodQueryEvent>
 #include <QLabel>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTabWidget>
@@ -35,33 +37,34 @@ class TerminalAppTest final : public QObject {
     void initTestCase();
     void cleanup();
     void createsAndClosesTabs();
+    void newTabsInheritAnUnsavedSchemePreview();
     void drawsTheTabStripActions();
     void followsTheKitAppearance();
     void savesAndRestoresTheAppearance();
     void usesTheSavedFontFamily();
     void interfaceZoomPersistsWithoutChangingTerminalText();
-    void showsTheKetPlusName();
+    void showsTheFaifoTermName();
     void aboutUsesTheKitDialog();
-    void drawsTheTerminalInKetSansMono();
+    void drawsTheTerminalInPortoFaifoMono();
     void composingTextCoversTheCellsUnderIt();
     void inputMethodsRewriteTheWordBeingTyped();
 };
 
 void TerminalAppTest::initTestCase() {
-    // Keep the developer's own KetPlus Terminal preferences out of the test.
+    // Keep the developer's own FaifoTerm preferences out of the test.
     QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTerminalAppTest"));
     QCoreApplication::setApplicationName(QStringLiteral("TerminalAppTest"));
     QSettings().clear();
     // The app's own setup (main.cpp), so the window is tested under the profile and style it
     // ships with.
-    ket::Profile::setCurrent(ket::Profile::ketPlus());
-    ket::Style::install(*qApp);
+    faifo::Profile::setCurrent(faifo::Profile::ketPlus());
+    faifo::Style::install(*qApp);
 }
 
 void TerminalAppTest::cleanup() {
     QSettings().clear();
-    ket::Appearance::instance().setZoom(1);
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+    faifo::Appearance::instance().setZoom(1);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
 }
 
 void TerminalAppTest::createsAndClosesTabs() {
@@ -110,7 +113,7 @@ void TerminalAppTest::drawsTheTabStripActions() {
 
 void TerminalAppTest::followsTheKitAppearance() {
     // The grid is drawn on page-bg and recolours when the kit appearance changes.
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Light);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     TerminalWindow window(QDir::tempPath());
     window.resize(640, 400);
     window.show();
@@ -119,10 +122,33 @@ void TerminalAppTest::followsTheKitAppearance() {
         const QImage image = view->viewport()->grab().toImage();
         return QColor(image.pixel(image.width() - 4, image.height() - 4));
     };
-    QTRY_COMPARE(background(), ket::Tokens::color(u"page-bg", ket::Theme::Light));
+    QTRY_COMPARE(background(), faifo::Tokens::color(u"page-bg", faifo::Theme::Light));
 
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
-    QTRY_COMPARE(background(), ket::Tokens::color(u"page-bg", ket::Theme::Dark));
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
+    QTRY_COMPARE(background(), faifo::Tokens::color(u"page-bg", faifo::Theme::Dark));
+}
+
+void TerminalAppTest::newTabsInheritAnUnsavedSchemePreview() {
+    TerminalWindow window(QDir::tempPath());
+    window.show();
+    auto* original = window.currentTab();
+    auto* controller = qApp->findChild<ThemeSchemeController*>(QStringLiteral("terminalSchemes"));
+    QVERIFY(controller);
+    auto scheme = builtinColorScheme(SchemeKind::Light);
+    scheme.id = QStringLiteral("unsaved-terminal");
+    scheme.terminal[QStringLiteral("bg")] = QColor(12, 34, 56);
+    controller->preview(scheme);
+    const auto restore = qScopeGuard([&] { controller->cancelPreview(); });
+    QTRY_COMPARE(controller->scheme().id, QStringLiteral("unsaved-terminal"));
+    const auto background = [](TerminalTab* tab) {
+        const auto image = tab->view()->viewport()->grab().toImage();
+        return image.pixelColor(image.width() - 4, image.height() - 4);
+    };
+    QTRY_COMPARE(background(original), QColor(12, 34, 56));
+    QCOMPARE(window.currentTab(), original);
+    window.addTab(QDir::tempPath());
+    QVERIFY(window.currentTab() != original);
+    QTRY_COMPARE(background(window.currentTab()), QColor(12, 34, 56));
 }
 
 void TerminalAppTest::savesAndRestoresTheAppearance() {
@@ -139,17 +165,17 @@ void TerminalAppTest::savesAndRestoresTheAppearance() {
     }
     QCOMPARE(QSettings().value(QStringLiteral("appearance/theme")).toString(),
              QStringLiteral("dark"));
-    QCOMPARE(ket::Appearance::instance().mode(), ket::Appearance::Mode::Dark);
+    QCOMPARE(faifo::Appearance::instance().mode(), faifo::Appearance::Mode::Dark);
 
     // A value ThemeManager saved before the move to the kit still applies.
-    ket::Appearance::instance().setMode(ket::Appearance::Mode::Dark);
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     QSettings().setValue(QStringLiteral("appearance/theme"), QStringLiteral("light"));
     restoreTerminalAppearance();
-    QCOMPARE(ket::Appearance::instance().mode(), ket::Appearance::Mode::Light);
+    QCOMPARE(faifo::Appearance::instance().mode(), faifo::Appearance::Mode::Light);
 
     QSettings().setValue(QStringLiteral("appearance/theme"), QStringLiteral("sepia"));
     restoreTerminalAppearance();
-    QCOMPARE(ket::Appearance::instance().mode(), ket::Appearance::Mode::Light);
+    QCOMPARE(faifo::Appearance::instance().mode(), faifo::Appearance::Mode::Light);
 }
 
 void TerminalAppTest::interfaceZoomPersistsWithoutChangingTerminalText() {
@@ -158,11 +184,11 @@ void TerminalAppTest::interfaceZoomPersistsWithoutChangingTerminalText() {
     QVERIFY(zoom);
     const int textSize = window.currentTab()->view()->font().pixelSize();
     zoom->trigger();
-    QCOMPARE(ket::Appearance::instance().zoom(), 1.25);
+    QCOMPARE(faifo::Appearance::instance().zoom(), 1.25);
     QCOMPARE(window.currentTab()->view()->font().pixelSize(), textSize);
-    ket::Appearance::instance().setZoom(1);
+    faifo::Appearance::instance().setZoom(1);
     restoreTerminalAppearance();
-    QCOMPARE(ket::Appearance::instance().zoom(), 1.25);
+    QCOMPARE(faifo::Appearance::instance().zoom(), 1.25);
     QVERIFY(zoom->isChecked());
 }
 
@@ -185,17 +211,17 @@ void TerminalAppTest::usesTheSavedFontFamily() {
     QCOMPARE(QFontInfo(window.currentTab()->view()->font()).family(), family);
 }
 
-void TerminalAppTest::showsTheKetPlusName() {
-    // ADR 0029: users see KétPlus Terminal; the application name keeps naming the settings.
+void TerminalAppTest::showsTheFaifoTermName() {
+    // ADR 0029: users see FaifoTerm; the application name keeps naming the settings.
     TerminalWindow window(QDir::tempPath());
-    QVERIFY2(window.windowTitle().endsWith(QStringLiteral(" — KétPlus Terminal")),
+    QVERIFY2(window.windowTitle().endsWith(QStringLiteral(" — FaifoTerm")),
              qPrintable(window.windowTitle()));
     QStringList texts;
     for (const QAction* action : window.findChildren<QAction*>()) {
         texts.append(action->text());
     }
-    QVERIFY(texts.contains(QStringLiteral("Quit KétPlus Terminal")));
-    QVERIFY(texts.contains(QStringLiteral("About KétPlus Terminal")));
+    QVERIFY(texts.contains(QStringLiteral("Quit FaifoTerm")));
+    QVERIFY(texts.contains(QStringLiteral("About FaifoTerm")));
     QVERIFY(!texts.join(QLatin1Char('\n')).contains(QStringLiteral("KetPlus Terminal")));
 }
 
@@ -204,14 +230,14 @@ void TerminalAppTest::aboutUsesTheKitDialog() {
     window.show();
     QAction* about = nullptr;
     for (auto* action : window.findChildren<QAction*>()) {
-        if (action->text() == QStringLiteral("About KétPlus Terminal"))
+        if (action->text() == QStringLiteral("About FaifoTerm"))
             about = action;
     }
     QVERIFY(about != nullptr);
     QString title;
     QString body;
     QTimer::singleShot(0, &window, [&] {
-        auto* dialog = window.findChild<ket::Dialog*>();
+        auto* dialog = window.findChild<faifo::Dialog*>();
         if (dialog == nullptr)
             return;
         title = dialog->title();
@@ -220,19 +246,21 @@ void TerminalAppTest::aboutUsesTheKitDialog() {
         QTest::keyClick(dialog, Qt::Key_Escape);
     });
     about->trigger();
-    QCOMPARE(title, QStringLiteral("About KétPlus Terminal"));
-    QVERIFY2(body.contains(QStringLiteral("Két Symbol")), qPrintable(body));
+    QCOMPARE(title, QStringLiteral("About FaifoTerm"));
+    QVERIFY2(body.contains(QStringLiteral("Porto Faifo Symbols")), qPrintable(body));
 }
 
-void TerminalAppTest::drawsTheTerminalInKetSansMono() {
-    // The app registers the embedded KÉT fonts at startup (main.cpp); with no saved family the
-    // terminal uses the profile's monospace, which is KÉT Sans Mono once it is installed.
-    const QStringList families = registerKetFonts();
-    QVERIFY2(families.contains(QStringLiteral("KET Sans")), qPrintable(families.join(u',')));
-    QVERIFY2(families.contains(QStringLiteral("KET Sans Mono")), qPrintable(families.join(u',')));
+void TerminalAppTest::drawsTheTerminalInPortoFaifoMono() {
+    // The app registers the embedded Porto Faifo fonts at startup (main.cpp); with no saved
+    // family the terminal uses the profile's monospace, which is Porto Faifo Mono once installed.
+    const QStringList families = registerBundledFonts();
+    QVERIFY2(families.contains(QStringLiteral("Porto Faifo Sans")),
+             qPrintable(families.join(u',')));
+    QVERIFY2(families.contains(QStringLiteral("Porto Faifo Mono")),
+             qPrintable(families.join(u',')));
     TerminalWindow window(QDir::tempPath());
     QCOMPARE(QFontInfo(window.currentTab()->view()->font()).family(),
-             QStringLiteral("KET Sans Mono"));
+             QStringLiteral("Porto Faifo Mono"));
 }
 
 void TerminalAppTest::composingTextCoversTheCellsUnderIt() {

@@ -5,6 +5,7 @@
 #include "protocol/DaemonProtocol.h"
 #include "runtime/TeamGit.h"
 #include "runtime/TeamPullRequests.h"
+#include "teams/TeamBranchNames.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -38,16 +39,77 @@ SessionHost::createTaskWorktree(const teams::Team& team, const teams::Task& task
     return answer.worktree;
 }
 
+// T-90: a short local git check (no fetch), on the caller's thread like conversationRepository.
+teams::RepositoryCheck SessionHost::checkRepository(const QString& path,
+                                                    const QString& integrationBranch) const {
+    return team_git::checkRepository(path, integrationBranch);
+}
+
+// T-93: answered from the last listing of the repository's branches, never by git on the
+// event loop (a slow git would hold every reply). The listing is asked again on its own thread
+// when it is missing or old, and an old one still answers meanwhile. Teams' repositories are
+// listed when the teams load; until a repository's first listing arrives the answer is unknown,
+// the task's history says so, and the worktree's creation, which runs git off this thread
+// anyway, checks the name for good. An empty `branch` only asks for the listing.
+std::optional<bool> SessionHost::branchTaken(const QString& repository,
+                                             const QString& branch) const {
+    if (repository.isEmpty())
+        return std::nullopt;
+    BranchNames& known = branchNames_[repository];
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    if (!known.reading && (!known.read.isValid() || known.read.msecsTo(now) > branchNamesAgeMs)) {
+        known.reading = true;
+        auto* self = const_cast<SessionHost*>(this);
+        self->teamBranchNames_.start([guard = QPointer<SessionHost>(self), repository]() {
+            const auto names = team_git::branchNames(repository);
+            QMetaObject::invokeMethod(
+                guard,
+                [guard, repository, names] {
+                    if (!guard)
+                        return;
+                    BranchNames& entry = guard->branchNames_[repository];
+                    entry.reading = false;
+                    if (!names)
+                        return;
+                    entry.names = *names;
+                    entry.read = QDateTime::currentDateTimeUtc();
+                },
+                Qt::QueuedConnection);
+        });
+    }
+    if (!known.read.isValid() || branch.isEmpty())
+        return std::nullopt;
+    return teams::branch_names::clashesWithAny(branch, known.names);
+}
+
 // A prepared command's git runs on the thread of the team's other questions, in their order.
 void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
                               teams::WorktreeDone done) {
-    teamGit_.start(
-        [guard = QPointer<SessionHost>(this), team, task, done = std::move(done)]() mutable {
-            teams::WorktreeAnswer answer = team_git::createWorktree(team, task);
-            QMetaObject::invokeMethod(
-                guard, [done = std::move(done), answer = std::move(answer)] { done(answer); },
-                Qt::QueuedConnection);
-        });
+    teamGit_.start([guard = QPointer<SessionHost>(this), team, task,
+                    busy = busyIntegrationCheckouts(), done = std::move(done)]() mutable {
+        teams::WorktreeAnswer answer;
+        answer.error = team_git::syncIntegration(teams::taskScope(team, task), busy);
+        const QString syncError = answer.error;
+        if (answer.error.isEmpty() && task.branch.isEmpty())
+            answer = team_git::createWorktree(team, task);
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, teamId = team.id, syncError, done = std::move(done),
+             answer = std::move(answer)] {
+                if (!guard)
+                    return;
+                const auto* current = guard->teams_->team(teamId);
+                const auto* leader =
+                    current ? current->memberWithRole(teams::role::leader) : nullptr;
+                if (leader && !syncError.isEmpty()) {
+                    const auto session = guard->sessions_.find(leader->sessionId);
+                    if (session != guard->sessions_.end())
+                        guard->noteLeaderCheckoutResult(*session, syncError);
+                }
+                done(answer);
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 void SessionHost::askHandoff(const teams::Team& team, const teams::Task& task,
@@ -159,6 +221,7 @@ void SessionHost::askDiff(const teams::Team& team, const teams::Task& task,
                           teams::TaskDiffDone done) {
     teamGit_.start(
         [guard = QPointer<SessionHost>(this), team, task, done = std::move(done)]() mutable {
+            (void)team_git::fetchIntegration(teams::taskScope(team, task));
             std::optional<teams::TaskDiff> diff = team_git::taskDiff(team, task);
             QMetaObject::invokeMethod(
                 guard, [done = std::move(done), diff = std::move(diff)] { done(diff); },
@@ -173,11 +236,6 @@ QString SessionHost::taskCommit(const teams::Team& team, const teams::Task& task
 std::optional<QString> SessionHost::ownHead(const teams::Team& team,
                                             const teams::Task& task) const {
     return team_git::ownHead(team, task);
-}
-
-std::optional<QStringList> SessionHost::changedPaths(const teams::Team& team,
-                                                     const teams::Task& task) const {
-    return team_git::changedPaths(team, task);
 }
 
 std::optional<bool> SessionHost::isMerged(const teams::Team& team, const teams::Task& task) const {
@@ -211,13 +269,31 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
     });
 }
 
+// T-3: the pull request opened from each task's branch, on the same worker and bounds.
+void SessionHost::askPullRequestLinks(const teams::Team& team, const QList<teams::Task>& tasks,
+                                      teams::PullRequestLinksDone done) {
+    QList<team_pull_requests::Lookup> lookups;
+    for (const teams::Task& task : tasks)
+        lookups.append({.taskId = task.id,
+                        .directory = teams::taskScope(team, task).repository,
+                        .branch = task.branch});
+    teamRemote_.start([guard = QPointer<SessionHost>(this), lookups = std::move(lookups),
+                       stopping = teamRemoteStopping_, done = std::move(done)]() mutable {
+        QHash<QString, QString> links =
+            team_pull_requests::findLinks(lookups, {}, {}, stopping.get());
+        QMetaObject::invokeMethod(
+            guard, [done = std::move(done), links = std::move(links)] { done(links); },
+            Qt::QueuedConnection);
+    });
+}
+
 // T-40: on the same worker as the pull request probe, bounded, so a slow network holds no
 // question to git and no client.
 void SessionHost::askPostReviewComment(const teams::Team& team, const teams::Task& task,
                                        const QString& body, teams::ReviewCommentDone done) {
-    teamRemote_.start([guard = QPointer<SessionHost>(this), directory = team.repository,
-                       url = task.pullRequest, body, stopping = teamRemoteStopping_,
-                       done = std::move(done)]() mutable {
+    teamRemote_.start([guard = QPointer<SessionHost>(this),
+                       directory = teams::taskScope(team, task).repository, url = task.pullRequest,
+                       body, stopping = teamRemoteStopping_, done = std::move(done)]() mutable {
         teams::ReviewComment posted =
             team_pull_requests::comment(directory, url, body, {}, 30000, stopping.get());
         QMetaObject::invokeMethod(
@@ -233,6 +309,19 @@ void SessionHost::teamRequestFinished(const QString& sessionId, const AgentMessa
                                failure);
 }
 
+std::optional<review_integrity::Scope>
+SessionHost::teamReviewScope(const QString& reviewerSession, const QString& requestId) const {
+    if (!teams_)
+        return std::nullopt;
+    return teams_->reviewScope(reviewerSession, requestId);
+}
+
+void SessionHost::teamReviewTampered(const QString& reviewerSession,
+                                     const AgentMessageRecord& request, const QJsonArray& changes) {
+    if (teams_)
+        teams_->reviewTampered(reviewerSession, request.id, changes);
+}
+
 // ADR 0114 §8: a member that asked a conversation outside its team would wait for an answer
 // that never comes. Messages inside the team are the team's own and are handled there.
 void SessionHost::agentMessageFailed(const AgentMessageRecord& message, const QString& reason) {
@@ -243,9 +332,15 @@ void SessionHost::agentMessageFailed(const AgentMessageRecord& message, const QS
 }
 
 QString SessionHost::postTeamMessage(const teams::TeamMessage& message) {
-    return agents_->postTeamMessage(
+    QString id;
+    const QString error = agents_->postTeamMessage(
         message.fromSession, QStringLiteral("Team %1").arg(message.teamName), message.toSession,
-        message.kind, message.body, message.expectReply, nullptr, message.id);
+        message.kind, message.body, message.expectReply, &id, message.id);
+    // T-1: the turn that delivers the message reads which task it is about. Delivery waits
+    // for the broker's timer, so the hint is kept before any turn can take the message.
+    if (error.isEmpty() && !message.taskId.isEmpty())
+        teamWakeTasks_.insert(id, {.sessionId = message.toSession, .taskId = message.taskId});
+    return error;
 }
 
 bool SessionHost::teamLimitsMessage(const AgentMessageRecord& message) const {
@@ -258,8 +353,17 @@ QString SessionHost::takeTeamTurn(const QString& sessionId) {
     return teams_ ? teams_->takeMemberTurn(sessionId) : QString{};
 }
 
+QStringList SessionHost::teamMessagesForTurn(const QString& sessionId) {
+    const QString digest = teams_ ? teams_->postDigestForTurn(sessionId) : QString{};
+    return digest.isEmpty() ? QStringList{} : QStringList{digest};
+}
+
 void SessionHost::releaseTeamHeldMessages(const QStringList& sessionIds) {
     agents_->releaseTeamHeldMessages(sessionIds);
+}
+
+void SessionHost::holdTeamDelivery(const QString& sessionId, const bool hold) {
+    agents_->holdDelivery(sessionId, hold);
 }
 
 bool SessionHost::teamMessagePosted(const QString& id) const {
@@ -349,7 +453,10 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
              .description = payload.value(QStringLiteral("description")).toString(),
              .lane = payload.value(QStringLiteral("lane")).toString(),
              .dependsOn = strings(payload.value(QStringLiteral("depends_on"))),
-             .criteria = strings(payload.value(QStringLiteral("criteria")))},
+             .criteria = strings(payload.value(QStringLiteral("criteria"))),
+             // T-93: optional, as on the leader's team_task_create.
+             .branchType = payload.value(QStringLiteral("branch_type")).toString(),
+             .branchSlug = payload.value(QStringLiteral("branch_slug")).toString()},
             user, &created);
         return answer(result, created);
     }
@@ -401,6 +508,21 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
         return {{QStringLiteral("ok"), true},
                 {QStringLiteral("decisions"), decisions},
                 {QStringLiteral("has_more"), more}};
+    }
+    if (type == QStringLiteral("team.decisions.answer_batch")) {
+        const auto answers = payload.value("answers").toArray();
+        if (answers.isEmpty())
+            return refused("invalid_payload", "Submit at least one decision answer.");
+        QJsonArray rejected;
+        QJsonArray accepted;
+        const auto result = teams_->answerDecisions(teamId, answers, user, &rejected, &accepted);
+        if (!result.ok())
+            return refused(result.error->code, result.error->message);
+        const auto* current = teams_->team(teamId);
+        return {{"ok", true},
+                {"team", current ? teams_->teamJson(*current) : QJsonObject{}},
+                {"accepted", accepted},
+                {"rejected", rejected}};
     }
     if (type == QStringLiteral("team.decision.answer")) {
         const QString choice = payload.value(QStringLiteral("choice")).toString();

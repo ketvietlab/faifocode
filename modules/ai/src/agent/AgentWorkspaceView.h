@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agent/AgentMessageModel.h"
+#include "agent/ProviderDisplay.h"
 #include "agent/ReasoningHeading.h"
 #include "agent/TranscriptFileLinks.h"
 #include "git/GitTypes.h"
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 
 class QQuickView;
 class QQuickItem;
@@ -94,6 +96,8 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(QVariantList models READ models NOTIFY modelsChanged)
     Q_PROPERTY(QVariantMap weeklyLimit READ weeklyLimit NOTIFY weeklyLimitChanged)
     Q_PROPERTY(QVariantMap providerRuntime READ providerRuntime NOTIFY providerRuntimeChanged)
+    // Every provider the model picker lists, in order: {id, label ("OpenAI – Codex"), name}.
+    Q_PROPERTY(QVariantList providerChoices READ providerChoices CONSTANT)
     // `provider` scopes the snapshot; `context` is conversation-scoped and `limits`
     // contains account-scoped windows.
     Q_PROPERTY(
@@ -116,6 +120,18 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(bool detailsOpen READ detailsOpen NOTIFY detailsOpenChanged)
     Q_PROPERTY(
         bool compactWindow READ compactWindow WRITE setCompactWindow NOTIFY compactWindowChanged)
+    // The window's stand-in for a title bar, from the desktop shell: `leading` (the header sits
+    // at the window's top left, under the window buttons), `buttonsRight` (where they end, 0
+    // with a title bar), `toggle` (the header shows the sidebar toggle there), `sidebarOpen`
+    // and `movable` (dragging the header moves the window). Empty elsewhere.
+    Q_PROPERTY(QVariantMap titleBand READ titleBand WRITE setTitleBand NOTIFY titleBandChanged)
+    // How the desktop shell lays out the conversation: "chat", "editor" or "git" (the mock's
+    // Git | Editor | Chat switch). The header shows the switch while the shell offers the views
+    // (`conversationViewsEnabled`); a view other than Chat shows the header in the shell's header
+    // bar (createHeaderBar) instead of above the transcript.
+    Q_PROPERTY(QString conversationView READ conversationView NOTIFY conversationViewChanged)
+    Q_PROPERTY(
+        bool conversationViewsEnabled READ conversationViewsEnabled NOTIFY conversationViewChanged)
     Q_PROPERTY(bool productSidebarVisible READ productSidebarVisible WRITE setProductSidebarVisible
                    NOTIFY productSidebarVisibleChanged)
     // Unscaled pixels; 0 lets the conversation fill the pane.
@@ -247,6 +263,16 @@ class AgentWorkspaceView final : public QWidget {
         emit weeklyLimitChanged();
     }
     QVariantMap providerRuntime() const { return providerRuntime_; }
+    static QVariantList providerChoices() {
+        QVariantList choices;
+        for (const auto& entry : provider_display::providers()) {
+            const QString id = QString::fromLatin1(entry.id);
+            choices.append(QVariantMap{{QStringLiteral("id"), id},
+                                       {QStringLiteral("label"), provider_display::choice(id)},
+                                       {QStringLiteral("name"), provider_display::name(id)}});
+        }
+        return choices;
+    }
     // ADR 0110: the setup guide for a turn the provider ended with a coded error.
     using TurnGuide = std::function<QVariantMap(const QString& provider, const QString& code,
                                                 const QString& message, const QString& model)>;
@@ -295,26 +321,18 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void requestHeldMessageState(const QString& messageId);
     Q_INVOKABLE void releaseHeldMessage(const QString& messageId);
     void acceptHeldMessageState(const QString& messageId, const QVariantMap& value);
-    // ADR 0067: {available, pending, error, reviewer: {number,title,provider,model}}.
-    Q_PROPERTY(QVariantMap reviewerState READ reviewerState NOTIFY reviewerStateChanged)
-    QVariantMap reviewerState() const { return reviewerState_; }
-    // Claude conversations that can review the active one, newest first.
-    Q_INVOKABLE QVariantList reviewerCandidates() const;
-    // Assigns conversation #number, starts a new reviewer with newProvider, or clears it.
-    Q_INVOKABLE void chooseReviewer(const QString& number, const QString& newProvider);
-    void acceptReviewerState(const QVariantMap& value);
-    Q_INVOKABLE void stopBackgroundTask(const QString& taskId) {
-        emit backgroundTaskStopRequested(taskId);
-    }
-    Q_INVOKABLE void requestBackgroundTaskOutput(const QString& taskId) {
-        // A refresh of the open task keeps the tail it already shows until the new one arrives.
-        if (backgroundTaskOutput_.value(QStringLiteral("taskId")).toString() != taskId)
-            backgroundTaskOutput_ = {{QStringLiteral("taskId"), taskId}};
-        backgroundTaskOutput_.insert(QStringLiteral("loading"), true);
-        emit backgroundTaskOutputChanged();
-        emit backgroundTaskOutputRequested(taskId);
-    }
+    Q_PROPERTY(
+        QVariantMap backgroundTaskState READ backgroundTaskState NOTIFY backgroundTaskStateChanged)
+    Q_PROPERTY(QVariantMap backgroundTaskActions READ backgroundTaskActions NOTIFY
+                   backgroundTaskOutputChanged)
+    QVariantMap backgroundTaskState() const { return backgroundTaskState_; }
+    QVariantMap backgroundTaskActions() const { return backgroundTaskActions_; }
+    void setBackgroundTaskState(const QVariantMap& value);
+    Q_INVOKABLE void loadBackgroundTasks(bool more = false) { emit backgroundTasksRequested(more); }
+    Q_INVOKABLE void stopBackgroundTask(const QString& taskId);
+    Q_INVOKABLE void requestBackgroundTaskOutput(const QString& taskId);
     Q_INVOKABLE void closeBackgroundTaskOutput() {
+        ++backgroundTaskRequest_;
         backgroundTaskOutput_.clear();
         emit backgroundTaskOutputChanged();
     }
@@ -361,10 +379,10 @@ class AgentWorkspaceView final : public QWidget {
         emit repositoryNameChanged();
     }
     // Refresh renderer colours and editor mono preferences. Interface zoom is owned
-    // by ket::Appearance; the legacy size argument is retained for shell callers.
+    // by faifo::Appearance; the legacy size argument is retained for shell callers.
     void applyTheme(const ThemePalette& palette, int interfaceFontSizePixels = 14);
+    void applyColorScheme(const ColorScheme& scheme, int interfaceFontSizePixels = 14);
     void focusPrompt();
-    void openModelPicker();
     void setAgentAvailable(bool available);
     void setRestoring(bool restoring);
     void setCompactMode(bool compact);
@@ -385,6 +403,28 @@ class AgentWorkspaceView final : public QWidget {
         emit detailsOpenChanged();
     }
     Q_INVOKABLE void requestCompactWindow() { emit compactWindowRequested(); }
+    [[nodiscard]] QVariantMap titleBand() const { return titleBand_; }
+    void setTitleBand(const QVariantMap& band) {
+        if (band == titleBand_)
+            return;
+        titleBand_ = band;
+        emit titleBandChanged();
+    }
+    // "toggle-sidebar", "move" (from a press in the header) or "double-click".
+    Q_INVOKABLE void requestTitleBand(const QString& action) { emit titleBandRequested(action); }
+    [[nodiscard]] QString conversationView() const { return conversationView_; }
+    [[nodiscard]] bool conversationViewsEnabled() const { return conversationViewsEnabled_; }
+    void setConversationView(const QString& view, bool enabled);
+    // The header's view switch: the shell decides, and answers with setConversationView.
+    Q_INVOKABLE void requestConversationView(const QString& view) {
+        emit conversationViewRequested(view);
+    }
+    // The header alone, for a shell that lays other panes beside the conversation and needs the
+    // header across all of them (AgentWorkspaceHeaderBar.cpp). It shares this view's QML engine
+    // and `agentHost`, so both headers show the same state; its menus and tooltips open as
+    // windows of their own, since the bar is only as tall as the header. Created once; the
+    // view deletes it before its engine.
+    [[nodiscard]] QWidget* createHeaderBar(QWidget* parent);
     void setConversationWidth(int pixels);
     void setConversations(const QVariantList& conversations);
     void setSessionState(const QString& title, const QString& status, bool running);
@@ -470,7 +510,7 @@ class AgentWorkspaceView final : public QWidget {
         emit settingsRequested(section);
     }
     // ADR 0114 (#467): each member conversation's role, by daemon session id, as
-    // {team_id, team_name, role, label, color}. The header shows it locked and has no Reviewer.
+    // {team_id, team_name, role, label, color}. The header locks the worktree scope.
     Q_PROPERTY(QVariantMap teamRoles READ teamRoles NOTIFY teamRolesChanged)
     QVariantMap teamRoles() const { return teamRoles_; }
     void setTeamRoles(const QVariantMap& roles) {
@@ -479,7 +519,6 @@ class AgentWorkspaceView final : public QWidget {
             emit teamRolesChanged();
         }
     }
-    Q_INVOKABLE void requestTeam(const QString& teamId) { emit teamRequested(teamId); }
     // #468: a team block's Open T-n. The task is of the open conversation's team, or else of
     // the member team named in the block.
     Q_INVOKABLE void requestTeamTask(const QString& teamName, const QString& taskId);
@@ -527,6 +566,8 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void formatMessageDocument(QObject* document, qreal fontPixelSize,
                                            qreal availableWidth);
     Q_INVOKABLE QVariantList messageCodeBlocks(QObject* document) const;
+    // Colours the shell command in an activity's command or details text.
+    Q_INVOKABLE void formatCommandDocument(QObject* document, const QString& command);
     QUrl messageBaseUrl() const;
     Q_INVOKABLE QUrl messageImageAt(QObject* document, int position) const;
     Q_INVOKABLE QString messageLinkAt(QObject* document, int position) const;
@@ -579,7 +620,6 @@ class AgentWorkspaceView final : public QWidget {
 
   signals:
     void teamRolesChanged();
-    void teamRequested(const QString& teamId);
     void teamTaskRequested(const QString& teamId, const QString& taskId);
     void activityGroupRequested(const QString& scope, const QString& key, bool expanded);
     void historyStateChanged();
@@ -618,17 +658,16 @@ class AgentWorkspaceView final : public QWidget {
     void usageSnapshotChanged();
     void claudeAccountUsageChanged();
     void backgroundTasksChanged();
+    void backgroundTaskStateChanged();
     void backgroundTaskOutputChanged();
     void atlasResultsChanged();
     void atlasResultOpenRequested(const QString& path, const QString& root, bool inBrowser);
     void heldMessageStatesChanged();
     void heldMessageActionRequested(const QString& messageId, bool release);
-    void reviewerStateChanged();
-    // Both empty reads the reviewer; otherwise as chooseReviewer.
-    void reviewerRequested();
-    void reviewerChangeRequested(const QString& number, const QString& newProvider);
     void backgroundTaskStopRequested(const QString& taskId);
-    void backgroundTaskOutputRequested(const QString& taskId);
+    void backgroundTaskOutputRequested(const QString& taskId, const QString& cursor,
+                                       quint64 request);
+    void backgroundTasksRequested(bool more);
     void backgroundTaskFailed(const QString& message);
     void weeklyLimitRequested();
     void attachmentsChanged();
@@ -656,6 +695,10 @@ class AgentWorkspaceView final : public QWidget {
     void compactWindowChanged();
     void detailsOpenChanged();
     void compactWindowRequested();
+    void titleBandChanged();
+    void titleBandRequested(const QString& action);
+    void conversationViewChanged();
+    void conversationViewRequested(const QString& view);
     void conversationWidthChanged();
     void conversationConfigurationRequested(const QString& model, const QString& effort,
                                             const QString& permission, const QString& provider,
@@ -716,7 +759,9 @@ class AgentWorkspaceView final : public QWidget {
     QVariantMap historyState_;
     QQuickItem* transcriptPolish_{nullptr};
     MermaidRenderer* mermaidRenderer_{nullptr};
+    void applyDocumentPalette(const ThemePalette& palette, bool forceSyntax = false);
     ThemePalette mermaidPalette_;
+    std::shared_ptr<const ColorScheme> colorScheme_;
     QSet<QString> mermaidImages_;
     QString workingChangesRoot_;
     QSet<QString> workingChanges_;
@@ -763,7 +808,6 @@ class AgentWorkspaceView final : public QWidget {
     // False when a mention points outside the conversation worktree; the error is emitted.
     [[nodiscard]] bool referencedPathsForPrompt(const QString& prompt, QVariantList& paths);
     void setComposerScope(const QString& scope);
-    void setReviewerScope(const QString& scope);
 
     QString composerScope_;
     bool steeringPending_{false};
@@ -780,12 +824,13 @@ class AgentWorkspaceView final : public QWidget {
     UsageRequester claudeUsageRequester_;
     TurnGuide turnGuide_;
     QVariantList backgroundTasks_;
+    QVariantMap backgroundTaskState_;
+    QVariantMap backgroundTaskActions_;
+    quint64 backgroundTaskRequest_{0};
     AtlasResultInspector atlasResultInspector_;
     QVariantMap heldMessageStates_;
     QString heldMessageScope_;
-    QVariantMap reviewerState_;
     QVariantMap teamRoles_;
-    QString reviewerScope_;
     QVariantMap backgroundTaskOutput_;
     QVariantList skills_;
     QSet<QString> enabledSkillPaths_;
@@ -834,6 +879,12 @@ class AgentWorkspaceView final : public QWidget {
     QString composerHint_;
     bool productSidebarVisible_{true};
     bool compactWindow_{false};
+    QVariantMap titleBand_;
+    QString conversationView_{QStringLiteral("chat")};
+    bool conversationViewsEnabled_{false};
+    QPointer<QWidget> headerBar_;
+    QQuickView* headerBarView_{nullptr};
+    void destroyHeaderBar();
     bool detailsOpen_{false};
     int conversationWidth_{defaultConversationWidth};
     qint64 conversationConfigurationRevision_{0};

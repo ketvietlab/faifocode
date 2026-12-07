@@ -47,10 +47,11 @@ QString busy(const QString& state, const bool idle, const bool approvalsPending)
 
 QList<const Task*> TeamCoordinator::doneWorktrees(const Team& team) {
     QList<const Task*> done;
-    const QString main = canonical(team.repository);
     for (const Task& task : team.tasks)
+        // T-90: never the main checkout of the repository the task worked in.
         if (task.state == state::done && !task.worktree.isEmpty() &&
-            QFileInfo(task.worktree).isDir() && canonical(task.worktree) != main)
+            QFileInfo(task.worktree).isDir() &&
+            canonical(task.worktree) != canonical(taskScope(team, task).repository))
             done.append(&task);
     return done;
 }
@@ -83,15 +84,24 @@ void TeamCoordinator::storage(const qint64 teamId, StorageAnswer done) {
                 return;
             }
             QJsonArray worktrees;
+            const auto cleanup = guard->cleanups_.constFind(teamId);
             for (const Task* task : doneWorktrees(*now)) {
                 const auto size = guard->worktreeSizes_.constFind(task->worktree);
-                worktrees.append(QJsonObject{
+                QJsonObject entry{
                     {QStringLiteral("task_id"), task->id},
                     {QStringLiteral("title"), task->title},
                     {QStringLiteral("branch"), task->branch},
                     {QStringLiteral("path"), task->worktree},
                     {QStringLiteral("size_bytes"),
-                     size == guard->worktreeSizes_.cend() ? QJsonValue() : QJsonValue(*size)}});
+                     size == guard->worktreeSizes_.cend() ? QJsonValue() : QJsonValue(*size)}};
+                // T-23: the row of a worktree a cleanup holds; clients without it ignore this.
+                if (cleanup != guard->cleanups_.cend()) {
+                    if (cleanup->removing == task->id)
+                        entry.insert(QStringLiteral("removal"), QStringLiteral("removing"));
+                    else if (cleanup->waiting.contains(task->id))
+                        entry.insert(QStringLiteral("removal"), QStringLiteral("queued"));
+                }
+                worktrees.append(entry);
             }
             done(std::nullopt,
                  QJsonObject{{QStringLiteral("free_bytes"),
@@ -99,46 +109,68 @@ void TeamCoordinator::storage(const qint64 teamId, StorageAnswer done) {
                              {QStringLiteral("level"), storage::level(facts.freeBytes)},
                              {QStringLiteral("warn_bytes"), storage::warnBytes},
                              {QStringLiteral("stop_bytes"), storage::stopBytes},
-                             {QStringLiteral("worktrees"), worktrees}});
+                             {QStringLiteral("worktrees"), worktrees},
+                             {QStringLiteral("cleanup"), guard->cleanupJson(teamId)}});
         });
+}
+
+// Why a done task's worktree is not removed now, or nothing when it may be. Run again when a
+// queued removal comes to its turn, as the state it saw may have changed since.
+std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, const QString& taskId,
+                                                         const QString& actor) const {
+    const Team* team = this->team(teamId);
+    if (!team)
+        return TeamError{QStringLiteral("team_not_found"),
+                         QStringLiteral("The team no longer exists.")};
+    // Agents have no tool for it, and the daemon serves team.* only to the desktop; this
+    // keeps any other caller out as well. ADR 0140: the daemon itself removes the worktree of
+    // work that was merged.
+    if (actor != QStringLiteral("user") && actor != QStringLiteral("daemon"))
+        return TeamError{QStringLiteral("role_forbidden"),
+                         QStringLiteral("Only you remove a worktree, from the team page.")};
+    const Task* task = team->task(taskId);
+    if (!task)
+        return TeamError{QStringLiteral("task_not_found"),
+                         QStringLiteral("There is no task %1.").arg(taskId)};
+    if (task->state != state::done)
+        return notRemoved(
+            QStringLiteral("%1 is not done; only a done task's worktree is removed.").arg(taskId));
+    const QString path = task->worktree;
+    // T-90: the worktree belongs to the repository the task worked in.
+    const QString repository = taskScope(*team, *task).repository;
+    if (path.isEmpty() || !QFileInfo(path).isDir())
+        return notRemoved(QStringLiteral("%1 has no worktree on disk.").arg(taskId));
+    if (canonical(path) == canonical(repository))
+        return notRemoved(QStringLiteral("%1 is the repository's main checkout, which is "
+                                         "never removed.")
+                              .arg(path));
+    if (const QString busy = host_->conversationRunningIn(path); !busy.isEmpty())
+        return notRemoved(
+            QStringLiteral("%1 in %2. Remove the worktree once it is idle.").arg(busy, path));
+    if (worktreeRemovals_.contains(path))
+        return notRemoved(QStringLiteral("%1 is being removed already.").arg(path));
+    // An open task in the same folder has work that is not merged.
+    for (const Task& other : team->tasks)
+        if (other.id != taskId && other.state != state::done && !other.worktree.isEmpty() &&
+            canonical(other.worktree) == canonical(path))
+            return notRemoved(
+                QStringLiteral("%1 also works in %2 and is not done.").arg(other.id, path));
+    return std::nullopt;
 }
 
 void TeamCoordinator::removeWorktree(const qint64 teamId, const QString& taskId,
                                      const QString& actor, RemovalAnswer done) {
-    const auto refuse = [&](const TeamError& error) {
-        done({.error = error, .teamId = teamId}, {});
-    };
+    if (const auto refused = removalRefusal(teamId, taskId, actor)) {
+        done({.error = *refused, .teamId = teamId}, {});
+        return;
+    }
     const Team* team = this->team(teamId);
-    if (!team)
-        return refuse(
-            {QStringLiteral("team_not_found"), QStringLiteral("The team no longer exists.")});
-    // Agents have no tool for it, and the daemon serves team.* only to the desktop; this
-    // keeps any other caller out as well.
-    if (actor != QStringLiteral("user"))
-        return refuse({QStringLiteral("role_forbidden"),
-                       QStringLiteral("Only you remove a worktree, from the team page.")});
     const Task* task = team->task(taskId);
-    if (!task)
-        return refuse(
-            {QStringLiteral("task_not_found"), QStringLiteral("There is no task %1.").arg(taskId)});
-    if (task->state != state::done)
-        return refuse(notRemoved(
-            QStringLiteral("%1 is not done; only a done task's worktree is removed.").arg(taskId)));
     const QString path = task->worktree;
-    if (path.isEmpty() || !QFileInfo(path).isDir())
-        return refuse(notRemoved(QStringLiteral("%1 has no worktree on disk.").arg(taskId)));
-    if (canonical(path) == canonical(team->repository))
-        return refuse(notRemoved(QStringLiteral("%1 is the repository's main checkout, which is "
-                                                "never removed.")
-                                     .arg(path)));
-    if (const QString busy = host_->conversationRunningIn(path); !busy.isEmpty())
-        return refuse(notRemoved(
-            QStringLiteral("%1 in %2. Remove the worktree once it is idle.").arg(busy, path)));
-    if (worktreeRemovals_.contains(path))
-        return refuse(notRemoved(QStringLiteral("%1 is being removed already.").arg(path)));
+    const QString repository = taskScope(*team, *task).repository;
     worktreeRemovals_.insert(path);
-    host_->askRemoveWorktree(team->repository, path,
-                             [guard = QPointer<TeamCoordinator>(this), teamId, taskId, path,
+    host_->askRemoveWorktree(repository, path,
+                             [guard = QPointer<TeamCoordinator>(this), teamId, taskId, path, actor,
                               done = std::move(done)](const QString& error) {
                                  if (!guard)
                                      return;
@@ -148,7 +180,8 @@ void TeamCoordinator::removeWorktree(const qint64 teamId, const QString& taskId,
                                      return;
                                  }
                                  guard->worktreeSizes_.remove(path);
-                                 guard->worktreeRemoved(teamId, taskId, path, std::move(done));
+                                 guard->worktreeRemoved(teamId, taskId, path, actor,
+                                                        std::move(done));
                              });
 }
 
@@ -156,7 +189,8 @@ void TeamCoordinator::removeWorktree(const qint64 teamId, const QString& taskId,
 // last task, is moved to the main checkout; the task forgets the worktree once every move has
 // answered, and its history says what happened to each conversation.
 void TeamCoordinator::worktreeRemoved(const qint64 teamId, const QString& taskId,
-                                      const QString& path, RemovalAnswer done) {
+                                      const QString& path, const QString& actor,
+                                      RemovalAnswer done) {
     const Team* team = this->team(teamId);
     if (!team) {
         done({.error = std::nullopt, .teamId = teamId}, {});
@@ -167,11 +201,14 @@ void TeamCoordinator::worktreeRemoved(const qint64 teamId, const QString& taskId
         QStringList moved;
         QStringList stayed;
     };
+    // T-90: the main checkout of the repository the task worked in.
+    const Task* task = team->task(taskId);
+    const QString home = task ? taskScope(*team, *task).repository : team->repository;
     const QList<FolderConversation> inFolder = host_->conversationsIn(path);
     auto moves = std::make_shared<Moves>();
     moves->waiting = static_cast<int>(inFolder.size());
     const auto finish = [guard = QPointer<TeamCoordinator>(this), teamId, taskId, path, moves,
-                         done = std::move(done)] {
+                         actor, done = std::move(done)] {
         if (!guard)
             return;
         Team* now = guard->mutableTeam(teamId);
@@ -189,21 +226,30 @@ void TeamCoordinator::worktreeRemoved(const qint64 teamId, const QString& taskId
         }
         const Team before = *now;
         removed->worktree.clear();
-        QString text = QStringLiteral("You removed the worktree %1.").arg(path);
+        const bool automatic = actor == QStringLiteral("daemon");
+        QString text =
+            (automatic
+                 ? say(now->language,
+                       QT_TRANSLATE_NOOP("Team", "FaifoCode removed the worktree %1: the "
+                                                 "task's work is merged."))
+                 : say(now->language, QT_TRANSLATE_NOOP("Team", "You removed the worktree %1.")))
+                .arg(path);
         if (!moves->moved.isEmpty())
-            text += QStringLiteral(" %1 now %2 in the main checkout.")
-                        .arg(moves->moved.join(QStringLiteral(", ")), moves->moved.size() == 1
-                                                                          ? QStringLiteral("works")
-                                                                          : QStringLiteral("work"));
+            text += QLatin1Char(' ') +
+                    (moves->moved.size() == 1
+                         ? say(now->language,
+                               QT_TRANSLATE_NOOP("Team", "%1 now works in the main checkout."))
+                         : say(now->language,
+                               QT_TRANSLATE_NOOP("Team", "%1 now work in the main checkout.")))
+                        .arg(moves->moved.join(QStringLiteral(", ")));
         if (!note.isEmpty())
             text += QLatin1Char(' ') + note;
         const QJsonObject data{
             {QStringLiteral("path"), path},
             {QStringLiteral("moved"), QJsonArray::fromStringList(moves->moved)},
             {QStringLiteral("not_moved"), QJsonArray::fromStringList(moves->stayed)}};
-        addHistory(*removed, QStringLiteral("user"), QStringLiteral("worktree_removed"), text,
-                   data);
-        const auto failed = guard->commit(*now, before, QStringLiteral("user"),
+        addHistory(*removed, actor, QStringLiteral("worktree_removed"), text, data);
+        const auto failed = guard->commit(*now, before, actor,
                                           {{.kind = QStringLiteral("worktree_removed"),
                                             .text = QStringLiteral("%1: %2").arg(taskId, text),
                                             .taskId = taskId,
@@ -219,7 +265,7 @@ void TeamCoordinator::worktreeRemoved(const qint64 teamId, const QString& taskId
         const QString name = QStringLiteral("“%1”").arg(
             conversation.title.isEmpty() ? conversation.sessionId : conversation.title);
         host_->askPointConversationAt(
-            conversation.sessionId, team->repository, [moves, name, finish](const QString& error) {
+            conversation.sessionId, home, [moves, name, finish](const QString& error) {
                 if (error.isEmpty())
                     moves->moved.append(name);
                 else

@@ -2,13 +2,24 @@
 #include "teams/TeamCoordinator.h"
 
 #include "storage/LocalJournal.h"
+#include "teams/TeamBranchNames.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 
+#include <algorithm>
 #include <utility>
 
 namespace ketplus::daemon::teams {
 namespace {
+
+// T-93 (ADR 0123 §9, review L1): the repository's branches were not listed yet.
+QString uncheckedBranchText(const QString& language) {
+    return say(language,
+               QT_TRANSLATE_NOOP(
+                   "Team", " The repository's branches were not listed yet; the name is checked "
+                           "against them when the worktree is made."));
+}
 
 TeamError refusal(const QString& code, const QString& message) { return {code, message}; }
 
@@ -92,13 +103,34 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
     task.dependsOn = draft.dependsOn;
     for (const QString& criterion : draft.criteria)
         task.criteria.append({.text = criterion.trimmed()});
+    if (auto invalid = taskRepository(*team, draft, task)) {
+        --team->nextTask;
+        return {.error = invalid};
+    }
+    // T-93: after the repository, whose branches the name must not take.
+    bool unchecked = false;
+    if (auto invalid = nameTaskBranch(*team, task, draft.branchType.trimmed(),
+                                      draft.branchSlug.trimmed(), &unchecked)) {
+        --team->nextTask;
+        return {.error = invalid};
+    }
+    const QString branch = branch_names::plannedBranch(team->id, task);
     addHistory(task, actor, QStringLiteral("created"),
-               QStringLiteral("Created by %1.").arg(actorName(*team, actor)));
+               (task.repository.isEmpty()
+                    ? say(team->language, QT_TRANSLATE_NOOP("Team", "Created by %1, branch %2."))
+                          .arg(actorName(*team, actor), branch)
+                    : say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "Created by %1, branch %2 in %3 against %4."))
+                          .arg(actorName(*team, actor), branch, task.repository,
+                               task.integrationBranch.isEmpty() ? QStringLiteral("HEAD")
+                                                                : task.integrationBranch)) +
+                   (unchecked ? uncheckedBranchText(team->language) : QString()));
     team->tasks.append(task);
     if (auto failed =
             commit(*team, before, actor,
                    {{.kind = QStringLiteral("task_created"),
-                     .text = QStringLiteral("%1 \"%2\" created.").arg(task.id, task.title),
+                     .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 \"%2\" created."))
+                                 .arg(task.id, task.title),
                      .taskId = task.id}}))
         return {.error = failed};
     if (taskId)
@@ -144,7 +176,8 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
         const QString lane = changes.value(QStringLiteral("lane")).toString().trimmed();
         if (lane != task->lane)
             addHistory(*task, actor, QStringLiteral("lane"),
-                       QStringLiteral("Lane %1 → %2.").arg(task->lane, lane));
+                       say(team->language, QT_TRANSLATE_NOOP("Team", "Lane %1 → %2."))
+                           .arg(task->lane, lane));
         task->lane = lane;
     }
     if (changes.contains(QStringLiteral("depends_on"))) {
@@ -172,6 +205,33 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
         }
         task = team->task(taskId);
         task->dependsOn = dependencies;
+    }
+    // T-93: the leader renames the branch while it does not exist yet.
+    if (changes.contains(QStringLiteral("branch_type")) ||
+        changes.contains(QStringLiteral("branch_slug"))) {
+        if (!leaderOrUser(role))
+            return restore(
+                forbidden(QStringLiteral("rename a task's branch"), QStringLiteral("the leader")));
+        if (!task->branch.isEmpty())
+            return restore(refusal(QStringLiteral("branch_started"),
+                                   QStringLiteral("%1 already works on %2; a started branch "
+                                                  "keeps its name.")
+                                       .arg(task->id, task->branch)));
+        const QString was = branch_names::plannedBranch(team->id, *task);
+        const QString type = changes.contains(QStringLiteral("branch_type"))
+                                 ? changes.value(QStringLiteral("branch_type")).toString().trimmed()
+                                 : task->branchType;
+        const QString slug = changes.contains(QStringLiteral("branch_slug"))
+                                 ? changes.value(QStringLiteral("branch_slug")).toString().trimmed()
+                                 : task->branchSlug;
+        bool unchecked = false;
+        if (auto invalid = nameTaskBranch(*team, *task, type, slug, &unchecked))
+            return restore(*invalid);
+        if (const QString now = branch_names::plannedBranch(team->id, *task); now != was)
+            addHistory(*task, actor, QStringLiteral("branch"),
+                       QStringLiteral("Branch %1 → %2.").arg(was, now) +
+                           (unchecked ? uncheckedBranchText(team->language) : QString()),
+                       {{QStringLiteral("from"), was}, {QStringLiteral("to"), now}});
     }
     if (changes.contains(QStringLiteral("pull_request")) ||
         changes.contains(QStringLiteral("note"))) {
@@ -206,17 +266,19 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
                 continue;
             task->criteria[index].met = met;
             addHistory(*task, actor, QStringLiteral("met"),
-                       QStringLiteral("%1 criterion %2: %3")
-                           .arg(met ? QStringLiteral("Met") : QStringLiteral("Not met"))
+                       say(team->language, QT_TRANSLATE_NOOP("Team", "%1 criterion %2: %3"))
+                           .arg(met ? say(team->language, QT_TRANSLATE_NOOP("Team", "Met"))
+                                    : say(team->language, QT_TRANSLATE_NOOP("Team", "Not met")))
                            .arg(index + 1)
                            .arg(task->criteria[index].text.left(200)),
                        {{QStringLiteral("index"), index}, {QStringLiteral("met"), met}});
             updates.append(
                 {.kind = QStringLiteral("met"),
-                 .text = QStringLiteral("%1 criterion %2 %3.")
+                 .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 criterion %2 %3."))
                              .arg(task->id)
                              .arg(index + 1)
-                             .arg(met ? QStringLiteral("met") : QStringLiteral("not met")),
+                             .arg(met ? say(team->language, QT_TRANSLATE_NOOP("Team", "met"))
+                                      : say(team->language, QT_TRANSLATE_NOOP("Team", "not met"))),
                  .taskId = task->id});
         }
     }
@@ -266,13 +328,16 @@ TeamResult TeamCoordinator::setCriteria(const qint64 teamId, const QString& task
     for (const Criterion& criterion : criteria)
         now.append(criterion.text);
     addHistory(*task, actor, QStringLiteral("criteria"),
-               QStringLiteral("Criteria changed by %1.").arg(actorName(*team, actor)),
+               say(team->language, QT_TRANSLATE_NOOP("Team", "Criteria changed by %1."))
+                   .arg(actorName(*team, actor)),
                {{QStringLiteral("from"), QJsonArray::fromStringList(old)},
                 {QStringLiteral("to"), QJsonArray::fromStringList(now)}});
-    if (auto failed = commit(*team, before, actor,
-                             {{.kind = QStringLiteral("criteria"),
-                               .text = QStringLiteral("%1 criteria changed.").arg(task->id),
-                               .taskId = task->id}}))
+    if (auto failed =
+            commit(*team, before, actor,
+                   {{.kind = QStringLiteral("criteria"),
+                     .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 criteria changed."))
+                                 .arg(task->id),
+                     .taskId = task->id}}))
         return {.error = failed};
     return {.teamId = teamId};
 }
@@ -283,39 +348,85 @@ TeamResult TeamCoordinator::setCriteria(const qint64 teamId, const QString& task
 // gets the pass it asked for. Checked as the task enters review and again as a reviewer
 // takes it, since the limit can be lowered while it waits in the queue.
 bool TeamCoordinator::blockAtLoweredLimit(Team& team, Task& task, QList<Update>& updates) {
-    if (task.round <= 0 || task.roundLimit <= team.maxRounds || task.round < team.maxRounds)
+    const int normal = std::min(2, team.maxRounds);
+    const int limit =
+        task.arbitrationHead == task.headCommit ? std::max(normal, task.arbitratedRound) : normal;
+    if (task.round < limit)
         return false;
-    task.roundLimit = team.maxRounds;
+    task.roundLimit = limit;
     task.resumeState = state::inProgress;
-    task.question = roundLimitQuestion(task.round, team.maxRounds) +
-                    QStringLiteral(" The team's Max review passes is now %1.").arg(team.maxRounds);
+    task.reviewBlock = QStringLiteral("round_limit");
+    task.question =
+        roundLimitQuestion(team.language, task.round, limit) +
+        say(team.language, QT_TRANSLATE_NOOP("Team", " The team's Max review passes is now %1."))
+            .arg(limit);
     applyMove(team, task, state::blocked, QStringLiteral("daemon"), task.question, updates);
-    updates.append({.kind = QStringLiteral("round_limit"),
-                    .text = QStringLiteral("%1 had %2 review passes; the team now allows %3.")
-                                .arg(task.id)
-                                .arg(task.round)
-                                .arg(team.maxRounds),
-                    .taskId = task.id,
-                    .actionable = true});
+    updates.append(
+        {.kind = QStringLiteral("round_limit"),
+         .text = say(team.language,
+                     QT_TRANSLATE_NOOP("Team", "%1 had %2 review passes; the team now allows %3."))
+                     .arg(task.id)
+                     .arg(task.round)
+                     .arg(limit),
+         .taskId = task.id,
+         .actionable = true,
+         .actor = QStringLiteral("daemon")});
     return true;
+}
+
+QString TeamCoordinator::questionKey(const QString& question) {
+    return QString::fromLatin1(
+        QCryptographicHash::hash(
+            question.simplified().normalized(QString::NormalizationForm_C).toUtf8(),
+            QCryptographicHash::Sha256)
+            .toHex());
 }
 
 void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const QString& actor,
                                 const QString& reason, QList<Update>& updates) {
     const QString from = task.state;
     task.state = to;
+    if (to != state::blocked) {
+        // A review pass the user was asked for belongs to the block it was asked at: once the
+        // task leaves it, an answer must not grant a pass for whatever is blocked later.
+        if (task.reviewBlock == QStringLiteral("round_limit"))
+            for (Decision& decision : team.decisions)
+                if (decision.kind == decision_kind::reviewPass && decision.taskId == task.id &&
+                    decision.state == QStringLiteral("open")) {
+                    decision.state = QStringLiteral("withdrawn");
+                    decision.reason =
+                        say(team.language,
+                            QT_TRANSLATE_NOOP("Team", "%1 left the review block it was asked at."))
+                            .arg(task.id);
+                    decision.answeredAt = nowIso();
+                }
+        task.reviewBlock.clear();
+    }
     addHistory(task, actor, QStringLiteral("state"),
                QStringLiteral("%1 → %2%3")
-                   .arg(from, to, reason.isEmpty() ? QString{} : QStringLiteral(": ") + reason),
+                   .arg(stateName(team.language, from), stateName(team.language, to),
+                        reason.isEmpty() ? QString{} : QStringLiteral(": ") + reason),
                {{QStringLiteral("from"), from}, {QStringLiteral("to"), to}});
-    const bool actionable = to == state::ready || to == state::blocked || to == state::done;
-    updates.append({.kind = QStringLiteral("state"),
-                    .text = QStringLiteral("%1 %2 → %3%4")
-                                .arg(task.id, from, to,
-                                     reason.isEmpty() ? QString{} : QStringLiteral(": ") + reason),
-                    .taskId = task.id,
-                    .actionable = actionable,
-                    .data = {{QStringLiteral("from"), from}, {QStringLiteral("to"), to}}});
+    bool actionable = to == state::ready || to == state::blocked || to == state::done;
+    QJsonObject data{{QStringLiteral("from"), from}, {QStringLiteral("to"), to}};
+    const Member* leader = team.memberWithRole(role::leader);
+    if (to == state::blocked && leader && actor != leader->sessionId && actor == task.owner &&
+        !reason.isEmpty()) {
+        const QString key = questionKey(reason);
+        data.insert(QStringLiteral("question_key"), key);
+        actionable = !journal_->teamQuestionWasDigested(team.id, task.id, leader->sessionId, key);
+        if (actionable)
+            task.externalWaitQuestion.clear();
+    }
+    updates.append(
+        {.kind = QStringLiteral("state"),
+         .text = QStringLiteral("%1 %2 → %3%4")
+                     .arg(task.id, stateName(team.language, from), stateName(team.language, to),
+                          reason.isEmpty() ? QString{} : QStringLiteral(": ") + reason),
+         .taskId = task.id,
+         .actionable = actionable,
+         .data = std::move(data),
+         .actor = actor});
     // T-19: a task handed to review again starts its replies without a verdict from zero.
     if (to == state::inReview)
         task.missingVerdicts = 0;
@@ -331,13 +442,27 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
             busy = busy || (other.owner == task.owner && other.id != task.id &&
                             (other.state == state::todo || other.state == state::inProgress ||
                              other.state == state::blocked));
+        // T-12: the line is always recorded, but it wakes the leader only when there is a task
+        // the leader can hand out now: one nobody owns whose dependencies are done. A blocked
+        // task of another member already reached the leader with its own question.
+        bool assignable = false;
+        for (const Task& other : team.tasks)
+            assignable =
+                assignable || (other.state == state::todo && other.owner.isEmpty() &&
+                               std::all_of(other.dependsOn.cbegin(), other.dependsOn.cend(),
+                                           [&team](const QString& id) {
+                                               const Task* needed = team.task(id);
+                                               return !needed || needed->state == state::done;
+                                           }));
         if (!busy)
             updates.append(
                 {.kind = QStringLiteral("idle_developer"),
-                 .text = QStringLiteral("%1 has no task left.").arg(actorName(team, task.owner)),
+                 .text = say(team.language, QT_TRANSLATE_NOOP("Team", "%1 has no task left."))
+                             .arg(actorName(team, task.owner)),
                  .taskId = task.id,
-                 .actionable = true,
-                 .data = {{QStringLiteral("session_id"), task.owner}}});
+                 .actionable = assignable,
+                 .data = {{QStringLiteral("session_id"), task.owner}},
+                 .actor = QStringLiteral("daemon")});
     }
 }
 
@@ -424,6 +549,7 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
                                                     "the leader."))};
         task->resumeState = from == state::inReview ? state::inProgress : from;
         // The actionable state update carries the question to the leader's digest.
+        task->reviewBlock.clear();
         task->question = reason.left(4000);
     } else if (to == state::todo) {
         if (!leaderOrUser(role) && !daemon)
@@ -433,7 +559,8 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
             return invalid(QStringLiteral("a done task stays done."));
         if (!task->owner.isEmpty()) {
             addHistory(*task, actor, QStringLiteral("owner"),
-                       QStringLiteral("Unassigned by %1.").arg(actorName(*team, actor)),
+                       say(team->language, QT_TRANSLATE_NOOP("Team", "Unassigned by %1."))
+                           .arg(actorName(*team, actor)),
                        {{QStringLiteral("from"), task->owner}, {QStringLiteral("to"), QString{}}});
             task->owner.clear();
         }
@@ -441,10 +568,11 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
         task->question.clear();
     } else if (to == state::ready || to == state::done) {
         if (!daemon)
-            return {.error = refusal(QStringLiteral("role_forbidden"),
-                                     QStringLiteral("KetPlus marks a task %1: after its review, or "
-                                                    "when the integration branch contains it.")
-                                         .arg(to))};
+            return {.error =
+                        refusal(QStringLiteral("role_forbidden"),
+                                QStringLiteral("FaifoCode marks a task %1: after its review, or "
+                                               "when the integration branch contains it.")
+                                    .arg(to))};
     } else {
         return {.error = refusal(QStringLiteral("invalid_payload"),
                                  QStringLiteral("Unknown state %1.").arg(to))};
@@ -519,9 +647,11 @@ void TeamCoordinator::deliverAssignment(const Team& storedTeam, const Task& stor
         Team* stored = mutableTeam(team.id);
         if (stored && stored->task(task.id)) {
             const Team before = *stored;
-            addHistory(*stored->task(task.id), QStringLiteral("daemon"), QStringLiteral("worktree"),
-                       QStringLiteral("The owner's conversation was not moved to %1: %2")
-                           .arg(task.worktree, error));
+            addHistory(
+                *stored->task(task.id), QStringLiteral("daemon"), QStringLiteral("worktree"),
+                say(stored->language,
+                    QT_TRANSLATE_NOOP("Team", "The owner's conversation was not moved to %1: %2"))
+                    .arg(task.worktree, error));
             (void)commit(*stored, before, QStringLiteral("daemon"), {});
         }
     }

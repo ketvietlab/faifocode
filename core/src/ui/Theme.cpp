@@ -1,12 +1,13 @@
 #include "ui/Theme.h"
 #include "ui/InterfaceZoom.h"
+#include "ui/theme/ThemeSchemeController.h"
 
-#include "KetAppearance.h"
-#include "KetProfile.h"
-#include "KetRecipes.h"
-#include "KetStyle.h"
-#include "KetSyntax.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoProfile.h"
+#include "FaifoRecipes.h"
+#include "FaifoStyle.h"
+#include "FaifoSyntax.h"
+#include "FaifoTokens.h"
 
 #include <QApplication>
 #include <QColor>
@@ -27,10 +28,10 @@ namespace {
 
 // One Két DS token in a theme, opaque: a translucent token (dark borders) is composited
 // over the panel, so stylesheets, HTML and QML read the same #RRGGBB everywhere.
-QString tokenColor(const QString& name, const ket::Theme theme) {
-    QColor color = ket::Tokens::color(name, theme);
+QString tokenColor(const QString& name, const faifo::Theme theme) {
+    QColor color = faifo::Tokens::color(name, theme);
     if (color.alpha() < 255) {
-        const QColor base = ket::Tokens::color(QStringLiteral("panel-bg"), theme);
+        const QColor base = faifo::Tokens::color(QStringLiteral("panel-bg"), theme);
         const qreal alpha = color.alphaF();
         color = QColor::fromRgbF(color.redF() * alpha + base.redF() * (1 - alpha),
                                  color.greenF() * alpha + base.greenF() * (1 - alpha),
@@ -39,16 +40,16 @@ QString tokenColor(const QString& name, const ket::Theme theme) {
     return color.name(QColor::HexRgb).toUpper();
 }
 
-// The palette of a theme, from Két DS tokens (ket::Tokens) and the kit's syntax recipe;
+// The palette of a theme, from Két DS tokens (faifo::Tokens) and the kit's syntax recipe;
 // the roles keep their names so the widgets that read them do not change.
-ThemePalette paletteFor(const ket::Theme theme) {
+ThemePalette paletteFor(const faifo::Theme theme) {
     const auto token = [theme](const char* name) {
         return tokenColor(QString::fromLatin1(name), theme);
     };
-    const ket::SyntaxRecipe syntax = ket::syntaxRecipe(theme);
+    const faifo::SyntaxRecipe syntax = faifo::syntaxRecipe(theme);
     const auto hex = [](const QColor& color) { return color.name(QColor::HexRgb).toUpper(); };
     return {
-        .dark = theme == ket::Theme::Dark,
+        .dark = theme == faifo::Theme::Dark,
         .appBackground = token("page-bg"),
         .pageBackground = token("page-bg"),
         .sidebarBackground = token("sidebar-bg"),
@@ -90,41 +91,19 @@ ThemePalette paletteFor(const ket::Theme theme) {
     };
 }
 
-QString modeName(const ThemeManager::Mode mode) {
-    switch (mode) {
-    case ThemeManager::Mode::Light:
-        return QStringLiteral("light");
-    case ThemeManager::Mode::Dark:
-        return QStringLiteral("dark");
-    case ThemeManager::Mode::System:
-        return QStringLiteral("system");
-    }
-    return QStringLiteral("system");
-}
-
-ThemeManager::Mode modeFromName(const QString& name) {
-    if (name == QStringLiteral("light")) {
-        return ThemeManager::Mode::Light;
-    }
-    if (name == QStringLiteral("dark")) {
-        return ThemeManager::Mode::Dark;
-    }
-    return ThemeManager::Mode::System;
-}
-
 } // namespace
 
 QString themeTokenColor(const QString& name, bool dark) {
-    return tokenColor(name, dark ? ket::Theme::Dark : ket::Theme::Light);
+    return tokenColor(name, dark ? faifo::Theme::Dark : faifo::Theme::Light);
 }
 
-ThemePalette currentThemePalette() { return paletteFor(ket::Appearance::instance().theme()); }
+ThemePalette currentThemePalette() { return paletteFor(faifo::Appearance::instance().theme()); }
 
 // The tooltip size of the kit's recipe. The base QWidget rule would otherwise set tooltip
 // labels to the interface size: a stylesheet font wins over QToolTip::setFont.
 int tooltipFontPixels() {
-    const ket::Appearance& appearance = ket::Appearance::instance();
-    return qRound(appearance.scaled(ket::tooltipRecipe(appearance.theme()).fontPixels));
+    const faifo::Appearance& appearance = faifo::Appearance::instance();
+    return qRound(appearance.scaled(faifo::tooltipRecipe(appearance.theme()).fontPixels));
 }
 
 namespace {
@@ -445,8 +424,8 @@ QPushButton:focus, QToolButton:focus, QComboBox:focus, QLineEdit:focus, QSpinBox
     border-color: {{focus}};
 }
 
-/* ket::TextField draws its own field and leading icon from the kit recipe. */
-ket--TextField, ket--TextField:hover, ket--TextField:focus {
+/* faifo::TextField draws its own field and leading icon from the kit recipe. */
+faifo--TextField, faifo--TextField:hover, faifo--TextField:focus {
     min-height: 0;
     padding: 0;
     border: 0;
@@ -650,8 +629,9 @@ QToolButton[kvRole="sidebarAction"]:hover {
         {"{{terminalFontFamily}}", terminalFontFamily},
         {"{{interfaceFontSize}}", QString::number(interfaceTextPixels)},
         {"{{tooltipFontSize}}",
-         QString::number(qRound(ket::tooltipRecipe(ket::Appearance::instance().theme()).fontPixels *
-                                InterfaceZoomMetrics::factor(zoomPercent)))},
+         QString::number(
+             qRound(faifo::tooltipRecipe(faifo::Appearance::instance().theme()).fontPixels *
+                    InterfaceZoomMetrics::factor(zoomPercent)))},
         {"{{pageBackground}}", palette.pageBackground},
         {"{{panelBackground}}", palette.panelBackground},
         {"{{panelSubtle}}", palette.panelSubtle},
@@ -689,12 +669,12 @@ QToolButton[kvRole="sidebarAction"]:hover {
 
 } // namespace
 
-ThemeManager::ThemeManager(QApplication& application, QObject* parent)
+ThemeManager::ThemeManager(QApplication& application, QObject* parent, QString schemeDirectory)
     : QObject(parent), application_(application) {
     // The kit's style draws menus, tooltips, tab bars, select popups, progress bars and
-    // sliders from Két DS recipes, and keeps the application palette on ket::Appearance;
+    // sliders from Két DS recipes, and keeps the application palette on faifo::Appearance;
     // the stylesheet below styles the rest. The profile goes first: the style reads it.
-    auto profile = ket::Profile::ketPlus();
+    auto profile = faifo::Profile::ketPlus();
     profile.codePixels = 14;
     profile.conversationNumberPixels = 14;
     profile.usageRingSize = 15;
@@ -703,23 +683,35 @@ ThemeManager::ThemeManager(QApplication& application, QObject* parent)
     profile.conversationSelectedTitleWeight = 500;
     profile.conversationMetaWeight = 500;
     profile.navItemActiveWeight = 500;
-    ket::Profile::setCurrent(profile);
-    ket::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(interfaceZoomPercent_));
-    ket::Style::install(application_);
+    faifo::Profile::setCurrent(profile);
+    faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(interfaceZoomPercent_));
+    faifo::Style::install(application_);
     loadInterfaceFont();
 
-    QSettings settings;
-    mode_ = modeFromName(
-        settings.value(QStringLiteral("appearance/theme"), QStringLiteral("system")).toString());
-
-    // ket::Appearance owns light, dark and following the system; QML (KetTheme), the kit's
-    // style and KétPlus Terminal read it, so the palette follows it too.
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
-            [this] { apply(); });
-    syncAppearance();
+    schemes_ = new ThemeSchemeController(
+        std::move(schemeDirectory),
+        QSettings().value(QStringLiteral("appearance/theme"), QStringLiteral("system")).toString(),
+        this);
+    connect(schemes_, &ThemeSchemeController::applied, this, [this] { apply(); });
+    connect(schemes_, &ThemeSchemeController::failed, this, &ThemeManager::schemeFailed);
+    apply(false);
+    schemes_->start();
 }
 
-ThemeManager::Mode ThemeManager::mode() const noexcept { return mode_; }
+ThemeManager::Mode ThemeManager::mode() const noexcept { return schemes_->mode(); }
+
+const ColorScheme& ThemeManager::colorScheme() const noexcept { return schemes_->scheme(); }
+ThemeSelection ThemeManager::schemeSelection() const { return schemes_->selection(); }
+bool ThemeManager::hasSchemePreview() const { return schemes_->hasPreview(); }
+QString ThemeManager::schemeError() const { return schemes_->lastError(); }
+bool ThemeManager::setSchemeSelection(const ThemeSelection& selection) {
+    return schemes_->commit(selection);
+}
+bool ThemeManager::commitSchemePreview() { return schemes_->commitPreview(); }
+void ThemeManager::previewSchemeSelection(const ThemeSelection& selection) {
+    schemes_->preview(selection);
+}
+void ThemeManager::previewColorScheme(const ColorScheme& scheme) { schemes_->preview(scheme); }
 
 const ThemePalette& ThemeManager::palette() const noexcept { return palette_; }
 
@@ -734,31 +726,24 @@ int ThemeManager::interfaceTextPixels() const noexcept {
 }
 
 void ThemeManager::setMode(const Mode mode) {
-    const bool needsApply = mode_ != mode || previewMode_.has_value();
-    mode_ = mode;
-    previewMode_.reset();
-    QSettings().setValue(QStringLiteral("appearance/theme"), modeName(mode_));
-    if (!needsApply) {
-        return;
-    }
-    syncAppearance();
+    auto wanted = schemeSelection();
+    wanted.followSystem = mode == Mode::System;
+    if (!wanted.followSystem)
+        wanted.schemeId =
+            mode == Mode::Dark ? QStringLiteral("builtin-dark") : QStringLiteral("builtin-light");
+    (void)setSchemeSelection(wanted);
 }
 
 void ThemeManager::previewMode(const Mode mode) {
-    if (previewMode_ == mode) {
-        return;
-    }
-    previewMode_ = mode;
-    syncAppearance();
+    auto wanted = schemeSelection();
+    wanted.followSystem = mode == Mode::System;
+    if (!wanted.followSystem)
+        wanted.schemeId =
+            mode == Mode::Dark ? QStringLiteral("builtin-dark") : QStringLiteral("builtin-light");
+    previewSchemeSelection(wanted);
 }
 
-void ThemeManager::cancelPreview() {
-    if (!previewMode_.has_value()) {
-        return;
-    }
-    previewMode_.reset();
-    syncAppearance();
-}
+void ThemeManager::cancelPreview() { schemes_->cancelPreview(); }
 
 void ThemeManager::setInterfaceScale(const int fontSizePixels, const int zoomPercent) {
     const int size = qBound(8, fontSizePixels, 24);
@@ -775,26 +760,14 @@ void ThemeManager::setInterfaceScale(const int fontSizePixels, const int zoomPer
     font.setPixelSize(interfaceTextPixels());
     setApplicationFont(font);
     apply(false);
-    ket::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(zoom));
+    faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(zoom));
     // apply() sized the tooltip font from the previous zoom.
     restoreTooltipFont();
     emit themeChanged();
 }
 
-void ThemeManager::syncAppearance() {
-    const Mode mode = effectiveMode();
-    const auto previousTheme = ket::Appearance::instance().theme();
-    ket::Appearance::instance().setMode(mode == Mode::Dark    ? ket::Appearance::Mode::Dark
-                                        : mode == Mode::Light ? ket::Appearance::Mode::Light
-                                                              : ket::Appearance::Mode::System);
-    // A changed theme already calls apply() before the kit widgets' observers.
-    // Reapplying afterwards would overwrite the fonts they just refreshed.
-    if (previousTheme == ket::Appearance::instance().theme())
-        apply();
-}
-
 void ThemeManager::apply(const bool notify) {
-    palette_ = paletteFor(ket::Appearance::instance().theme());
+    palette_ = schemes_->palette();
 
     const auto sheet = styleSheetFor(palette_, interfaceTextPixels(), interfaceZoomPercent_);
     if (application_.styleSheet() != sheet)
@@ -805,13 +778,9 @@ void ThemeManager::apply(const bool notify) {
         emit themeChanged();
 }
 
-ThemeManager::Mode ThemeManager::effectiveMode() const noexcept {
-    return previewMode_.value_or(mode_);
-}
-
 void ThemeManager::loadInterfaceFont() {
-    uiFontFamily_ = QFontDatabase::hasFamily(QStringLiteral("KET Sans"))
-                        ? QStringLiteral("KET Sans")
+    uiFontFamily_ = QFontDatabase::hasFamily(QStringLiteral("Porto Faifo Sans"))
+                        ? QStringLiteral("Porto Faifo Sans")
                         : QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
 
     QFont font(uiFontFamily_);
@@ -822,13 +791,13 @@ void ThemeManager::loadInterfaceFont() {
 
 void ThemeManager::setApplicationFont(const QFont& font) {
     // QApplication::setFont without a class drops the per-class fonts, including the
-    // tooltip font ket::Style sets; put it back as the style does on a theme change.
+    // tooltip font faifo::Style sets; put it back as the style does on a theme change.
     application_.setFont(font);
     restoreTooltipFont();
 }
 
 void ThemeManager::restoreTooltipFont() {
-    QFont tooltipFont = ket::Style::interfaceFont();
+    QFont tooltipFont = faifo::Style::interfaceFont();
     tooltipFont.setPixelSize(tooltipFontPixels());
     QToolTip::setFont(tooltipFont);
 }

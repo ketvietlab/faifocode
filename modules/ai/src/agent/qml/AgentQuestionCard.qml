@@ -1,10 +1,10 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 
-Kit.KetQuestionCard {
+Kit.FaifoQuestionCard {
     id: root
     objectName: "agentQuestionCard"
 
@@ -139,10 +139,10 @@ Kit.KetQuestionCard {
         Flow {
             visible: root.confirmation
             width: parent.width
-            spacing: KetTheme.px(8, KetTheme.zoom)
+            spacing: FaifoTheme.px(8, FaifoTheme.zoom)
             Repeater {
                 model: root.confirmation ? root.currentQuestion.options : []
-                Kit.KetButton {
+                Kit.FaifoButton {
                     required property var modelData
                     objectName: "questionConfirmOption"
                     text: modelData.label
@@ -156,32 +156,32 @@ Kit.KetQuestionCard {
         }
         Repeater {
             model: root.confirmation ? [] : root.currentQuestion.options || []
-            Kit.KetChoice {
+            Kit.FaifoChoice {
                 required property var modelData
                 objectName: "questionOption"
                 readonly property bool selected: !root.currentUsesOther && root.currentAnswers.indexOf(modelData.id) >= 0
                 width: parent.width
                 text: modelData.label
                 description: modelData.description || ""
-                kind: root.currentQuestion.selection === "multiple" ? Kit.KetTheme.ToggleKind.Checkbox : Kit.KetTheme.ToggleKind.Radio
+                kind: root.currentQuestion.selection === "multiple" ? Kit.FaifoTheme.ToggleKind.Checkbox : Kit.FaifoTheme.ToggleKind.Radio
                 autoExclusive: false
                 checked: selected
                 enabled: root.editable
                 onClicked: root.selectOption(modelData.id)
             }
         }
-        Kit.KetChoice {
+        Kit.FaifoChoice {
             objectName: "questionOtherOption"
             width: parent.width
             visible: !root.confirmation && root.currentQuestion.isOther === true && (root.currentQuestion.options || []).length > 0
             text: "Other…"
-            kind: Kit.KetTheme.ToggleKind.Radio
+            kind: Kit.FaifoTheme.ToggleKind.Radio
             autoExclusive: false
             checked: root.currentUsesOther
             enabled: root.editable
             onClicked: root.selectOther()
         }
-        Kit.KetTextField {
+        Kit.FaifoTextField {
             id: otherInput
             objectName: "questionOtherInput"
             width: parent.width
@@ -213,7 +213,7 @@ Kit.KetQuestionCard {
                 Text {
                     width: parent.width
                     text: modelData.header || "Answer"
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: root.recipe.labelPixels
                     color: root.recipe.step
                 }
@@ -222,7 +222,7 @@ Kit.KetQuestionCard {
                     text: root.answerData[modelData.id] || ""
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
-                    font.family: KetTheme.fontFamily
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: root.recipe.headingPixels
                     color: root.recipe.heading
                 }
@@ -230,25 +230,25 @@ Kit.KetQuestionCard {
         }
     }
     footer: [
-        Kit.KetButton {
+        Kit.FaifoButton {
             objectName: "questionBackButton"
             visible: !root.answered && !root.confirmation && root.currentIndex > 0
             enabled: root.editable
             text: "Back"
-            variant: Kit.KetTheme.ButtonVariant.Ghost
-            controlSize: Kit.KetTheme.ControlSize.Small
+            variant: Kit.FaifoTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             onClicked: {
                 root.currentIndex -= 1;
                 root.draftChanged(root.draftAnswers, root.currentIndex, root.otherQuestions);
             }
         },
-        Kit.KetButton {
+        Kit.FaifoButton {
             objectName: "questionContinueButton"
             visible: !root.answered && !root.confirmation
             enabled: root.canContinue
             text: root.submitted ? "Answer sent" : root.currentIndex + 1 < root.questions.length ? "Next" : "Submit answer"
-            variant: Kit.KetTheme.ButtonVariant.Primary
-            controlSize: Kit.KetTheme.ControlSize.Small
+            variant: Kit.FaifoTheme.ButtonVariant.Primary
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             onClicked: root.continueQuestion()
         }
     ]

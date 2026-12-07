@@ -1,5 +1,13 @@
 # Release process
 
+Linux Pro engineering packages use the native Docker recipe in
+[linux-desktop-packaging.md](linux-desktop-packaging.md). Build AppImage and deb
+on each native architecture, verify installed `--build-info`, run the SDK-free
+smoke for both formats, and retain SHA-256 checksums and metadata. These unsigned
+build-only artifacts must not be published until the Qt/AppImage source and
+notice audit and release approval are complete. Debian repository signing is a
+separate follow-up; no production signing material belongs in the build image.
+
 ## Branch policy
 
 Three long-lived branches carry every change (ADR 0030):
@@ -14,7 +22,9 @@ feature/fix -> test what you changed -> pull request into integration -> merge
                                              release: main fast-forwards to develop
 ```
 
-- `integration` receives every feature and fix pull request and has no CI.
+- `integration` receives every feature and fix pull request. Only its lightweight
+  public-tree guard runs on PRs; native Linux packaging runs through the normal
+  promotion/release build workflow, not integration PRs (ADR 0030).
   Before pushing, the author runs the tests for the part they changed (see
   `docs/testing.md`) and records the commands and results in the pull request.
 - `develop` is verified. It receives only promotion pull requests whose head is
@@ -54,8 +64,8 @@ Each edition keeps its own version:
 
 | Edition | Version source | Tag |
 | --- | --- | --- |
-| KétPlus (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
-| KétPlus Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
+| FaifoCode (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
+| FaifoCode Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
 
 Tags up to `cm-v0.3.6` are KetPlus CM releases from before the merge (ADR 0029)
 and stay as they are. To release:
@@ -70,7 +80,7 @@ and stay as they are. To release:
 ```sh
 git switch main
 git merge --ff-only develop
-git tag -a pro-v0.1.52 -m "KétPlus Pro 0.1.52"
+git tag -a pro-v0.1.52 -m "FaifoCode Pro 0.1.52"
 git push origin main pro-v0.1.52
 git switch develop
 ```
@@ -103,6 +113,21 @@ Turning production mode off in an existing production build does not reset its
 cached control URL. Never repurpose that directory for staging/QA; verify the
 resulting daemon's `--build-info` against the intended deployment before use.
 
+Windows packages are a ZIP built by `cmake --build --preset daemon-release --target package`
+(`release` for the desktop), checked with `packaging/windows/VerifyStagedTree.cmake` after
+unzipping; see [development](development.md#windows-package). They are unsigned: until
+Authenticode signing exists, sign every `.exe` and `.dll` under `bin\` before the ZIP is
+published, and do not publish an unsigned Windows build as a production release. Windows
+artifacts are audited for the license notices in `share\licenses\ketplus` like the others.
+The Qt notice file lists each bundled third-party component with the license, copyright and
+source recorded in Qt's SBOM, and includes the texts of the licenses that SBOM defines itself
+(`LicenseRef-*`). Texts of standard SPDX identifiers (MIT, Zlib, BSD, ...) are not in the Qt
+installation and are not copied here: supplying them is left to the legal review before a public
+Windows release.
+The Pro package carries the browser runtime with the pinned `node.exe`; its Node.js and npm
+licenses are in `share\licenses\ketplus\browser-runtime`. The runtime's `node.exe` and the
+`.exe`/`.dll` files in `node_modules` are signed with the others before publication.
+
 A production desktop release additionally requires:
 
 - a clean commit on `main` reached through the approved release flow;
@@ -119,78 +144,90 @@ notes before creating an archive. Existing archive or notes destinations, includ
 dangling symlinks, are refused rather than overwritten (ADR 0082). This preflight
 does not make artifact generation transactional or safe for concurrent writers.
 
-### Two-architecture Pro macOS release
+### Building macOS Pro with Sparkle
 
-Produce separate arm64 and x86_64 DMGs, never combine a single-architecture Node
-runtime into a universal app. Each architecture has its own worktree-owned build
-and staging directory. Use a Qt SDK and OpenSSL with the requested architecture;
-Apple Silicon Homebrew libraries alone cannot satisfy an Intel link. Browser
-runtime staging executes the target Node and npm; a cross-build must use a
-build-host Node of the target architecture (for example x64 Node under Rosetta
-via `KETPLUS_NODE_EXECUTABLE`) or a matching `KETPLUS_BROWSER_RUNTIME_DIR`.
-The staging command passes the target platform explicitly and refuses a host
-architecture mismatch instead of silently bundling host Node.
+Use the opt-in `release-macos-updates` preset for a release that checks an R2
+appcast. The `dev` and `release` presets leave updates disabled by default.
+The release owner supplies `QT_ROOT` for the target architecture,
+the approved `KETPLUS_UPDATE_BASE_URL` (the public HTTPS base before channel
+and architecture), and `KETPLUS_UPDATE_PUBLIC_ED_KEY` (the Sparkle public key
+for that feed). Keep operator configuration outside this repository.
 
-```sh
-cmake -S . -B "$BUILD_ROOT/arm64" -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DKETPLUS_EDITION=pro -DKETPLUS_BUILD_TESTS=OFF \
-  -DCMAKE_OSX_ARCHITECTURES=arm64 -DKETPLUS_BUNDLE_BROWSER_RUNTIME=ON \
-  -DKETPLUS_PRODUCTION_RELEASE=ON -DKETPLUS_CONTROL_URL=https://api.ketplus.app
-nice -n 10 cmake --build "$BUILD_ROOT/arm64" --target package --parallel 3
-```
-
-Repeat with a separate `x86_64` build directory and architecture-compatible SDKs.
-Builds may run in parallel without a resource or build-slot gate. Keep a dedicated
-worktree and build directory per task, outside temporary directories; remove only
-that task's intermediate artifacts after verification. Verify `lipo -archs` on the app, daemon
-and bundled browser Node, and run each daemon's `--build-info`: `control_url` must
-be the intended production URL above. Do not launch an app until native settings
-isolation is proved as described in testing.md.
-
-The `pro-macos-release` CI matrix builds unsigned artifacts on native `macos-15`
-(arm64) and `macos-15-intel` (x86_64). Native Intel avoids cross-linking arm64
-Homebrew OpenSSL; macOS 13 is retired. Both use Qt 6.11.1 and explicit CMake
-architectures, with the browser runtime enabled. CI produces per-arch unsigned
-handoff artifacts only, never signed distributions or published feeds. The runner
-labels are documented in the [official runner image table](https://github.com/actions/runner-images/blob/main/README.md).
-
-Signing is an owner-controlled local stage. All input/output paths must be absolute;
-the signing script refuses relative paths before creating output. Select an existing
-Developer ID Application identity for team `J9MRAQR8W3`. If the notary profile or
-credentials are absent, stop and ask the release owner; never create or enter Apple
-credentials. After explicit owner authorization, the absolute-path command is:
+Run once per channel and architecture. This example stages a production Apple
+Silicon build in fresh operator-supplied `INSTALL_STAGE` and `SIGNED_STAGE`
+directories outside the checkout.
 
 ```sh
-packaging/macos/sign-notarize-dmg.sh --app "$ABSOLUTE_STAGED_APP" \
-  --output "$ABSOLUTE_SIGNED_APP" \
-  --identity "Developer ID Application: <owner> (J9MRAQR8W3)" \
-  --notary-profile "$EXISTING_NOTARY_PROFILE"
+export KETPLUS_UPDATE_CHANNEL=production
+export KETPLUS_UPDATE_ARCH=arm64
+: "${KETPLUS_UPDATE_BASE_URL:?set the approved public HTTPS base}"
+: "${KETPLUS_UPDATE_PUBLIC_ED_KEY:?export the public key for this feed}"
+UPDATE_DOWNLOAD_PREFIX="${KETPLUS_UPDATE_BASE_URL%/}/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH/"
+export KETPLUS_UPDATE_FEED_URL="${UPDATE_DOWNLOAD_PREFIX}appcast.xml"
+
+cmake --preset release-macos-updates
+cmake --build --preset release-macos-updates
+cmake --install "build/release-macos-updates/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH" \
+  --prefix "$INSTALL_STAGE" --component Runtime
 ```
 
-For each final app/DMG, verify `codesign -dv` reports the intended TeamIdentifier,
-`codesign --verify --deep --strict`, `spctl -a -vv` and `xcrun stapler validate`.
-Launch only disposable QA copies with an IniFormat hook or a separate OS user;
-verify Intel on Rosetta or Intel hardware, or explicitly record the limitation.
-Never replace the installed app or write its real preference domain.
+Use `x86_64` with the corresponding Qt/toolchain for the Intel release. The
+bundle check compares `SUFeedURL` and `SUPublicEDKey` with the build settings,
+then checks that the feed ends in the selected channel and architecture and
+that the executable carries exactly that Mach-O architecture. Each pair has a
+separate build directory. For a staging build, set the update channel to
+`staging`. When targeting staging for daemon Control as well, pass the same
+production-mode and Control URL overrides described above.
 
-Updates use separate `<channel>/arm64/appcast.xml` and
-`<channel>/x86_64/appcast.xml` directories and matching download prefixes. Test both
-with a throwaway QA EdDSA key and localhost feeds, including wrong-architecture
-refusal, before any production-key operation. Keep QA keys outside the checkout,
-never publish QA artifacts, and never upload a release or feed without the owner's
-separate go-ahead. A successful local build is not signing, notarization or release
-approval; record those gates independently.
+After the owner approves signing and notarization, stage the signed app and
+prepare its scoped feed. Use the `bin` directory of the pinned Sparkle SDK as
+`SPARKLE_BIN` and provision the Sparkle signing key through the release Keychain.
+Keep the same update prefix, channel and architecture through the R2 upload.
 
-`python3 tests/packaging/test_qa_arch_feeds.py` exercises real throwaway Ed25519
-signatures over synthetic archive bytes for both scoped feeds, checks cross-arch
-feed refusal and tampered/unsigned/wrong-key refusal. It invokes OpenSSL and the
-release policy only, without a server or client. This is a producer/crypto fixture,
-not evidence of a complete Sparkle N-to-N+1 update or a signed/notarized DMG.
-The real isolated localhost client QA remains a separate release gate.
-If a QA entry point or driver stands in for the UI, record how that binary differs
-from the shipping app. Verify the deployed production bundle independently; the
-owner still performs a manual Check for Updates on the signed Pro build before
-distribution.
+```sh
+packaging/macos/sign-notarize-dmg.sh --app "$INSTALL_STAGE/KetPlus.app" \
+  --output "$SIGNED_STAGE/KetPlus.app" --identity "$DEVELOPER_ID_IDENTITY" \
+  --notary-profile "$NOTARY_PROFILE"
+
+UPDATE_DIR="$UPDATE_ROOT/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH"
+packaging/macos/publish-update.sh --app "$SIGNED_STAGE/KetPlus.app" \
+  --updates-dir "$UPDATE_DIR" --download-url-prefix "$UPDATE_DOWNLOAD_PREFIX" \
+  --channel "$KETPLUS_UPDATE_CHANNEL" --arch "$KETPLUS_UPDATE_ARCH" \
+  --sparkle-bin "$SPARKLE_BIN"
+
+python3 -I packaging/macos/upload-update-r2.py publish \
+  --updates-dir "$UPDATE_DIR" --download-url-prefix "$UPDATE_DOWNLOAD_PREFIX" \
+  --channel "$KETPLUS_UPDATE_CHANNEL" --arch "$KETPLUS_UPDATE_ARCH"
+```
+
+The last command is a dry run. The owner follows the R2 review and execution
+steps below before adding `--execute`. Run the publication sequence manually,
+outside the build and promotion workflows.
+
+### Two architectures
+
+Each architecture is a separate DMG with its own build directory; never combine the
+two into a universal app, because the bundled browser runtime's Node is single
+architecture. Use a Qt SDK and OpenSSL built for the target architecture: Apple
+Silicon Homebrew libraries cannot satisfy an Intel link. Browser runtime staging
+runs the target Node and npm, so a cross-build needs a build-host Node of the target
+architecture (x64 Node under Rosetta through `KETPLUS_NODE_EXECUTABLE`) or a matching
+`KETPLUS_BROWSER_RUNTIME_DIR`; staging refuses a host Node of the wrong architecture.
+The DMG name carries `CMAKE_OSX_ARCHITECTURES` rather than the build host's processor.
+
+For each architecture, check `lipo -archs` on the app, its daemon and the bundled
+browser Node, and run the daemon's `--build-info`: `control_url` must be the intended
+production URL. `sign-notarize-dmg.sh` refuses relative input and output paths before
+it writes anything.
+
+The `pro-macos-release` job in `build.yml` builds both unsigned DMGs on native runners
+(`macos-15` for arm64, `macos-15-intel` for x86_64) and runs those checks. Its
+artifacts are handoff material only, never a signed distribution or a published feed.
+
+`python3 tests/packaging/test_qa_arch_feeds.py` signs synthetic archives with a
+throwaway Ed25519 key for both scoped feeds and checks that a feed of the other
+architecture and tampered, unsigned or wrong-key entries are refused. It needs only
+OpenSSL and the release policy script; it is not a Sparkle client update test.
 
 ### Preparing a scoped macOS update
 
@@ -217,21 +254,109 @@ packaging/macos/publish-update.sh --app "$STAGED_APP" \
 
 Substitute the approved distribution origin when configuring and preparing the app.
 The command only prepares files; it never uploads or authorizes publishing.
-Existing feeds must carry matching `urn:ketplus:release` channel and architecture
-metadata and scoped archive URLs. Legacy unscoped feeds require a clean scoped
-output directory and an explicit release migration; do not mix their archives.
+Existing feeds must carry matching `urn:ketplus:release` channel, architecture
+and release mode metadata and scoped archive URLs. Legacy feeds without mode or
+scope require a clean output directory and an explicit release migration. Keep
+QA and release artifacts in separate directories, even when both use HTTPS.
 Identity metadata is created only for a new feed before Sparkle generation.
 Existing appcasts are validated without rewriting any bytes, preserving namespace
-prefixes, declarations and signatures. Legacy feeds without identity are refused. Exported signing-key paths are resolved through
+prefixes, declarations and signatures. Exported signing-key paths are resolved through
 all symlinks before a filesystem-identity ancestry check (including case aliases) and before being passed to Sparkle.
 The app pins the compiled feed through its delegate: restoring an old `SUFeedURL`
 preference cannot switch the build's channel or redirect it to HTTP.
+
+Architecture-aware clients require every appcast item to carry the Sparkle
+channel `ketplus-arm64` or `ketplus-x86_64`, matching its scoped release.
+`publish-update.sh` validates the executable and adds the item channel before
+Sparkle generates or signs the feed. R2 validates the tag on every item before
+publishing or restoring an appcast.
+
+For an existing untagged feed, prepare the next release in a clean
+`<channel>/<arch>` output directory using the same approved download prefix.
+Keep the old appcast bytes for incident records. R2 can snapshot an untagged
+live feed during the switch. For rollback after the switch, use a snapshot
+with matching item tags. Older clients listen to Sparkle's default channel,
+so users of those builds need a one-time install of the first architecture-aware
+release from its signed DMG before they can receive tagged updates. Coordinate
+that transition before replacing a live untagged feed.
 
 For local update QA, follow the native-settings isolation procedure in
 [testing](testing.md#desktop-update-qa-isolation). Use only a throwaway key,
 a loopback feed and a disposable complete bundle. Never replace or relaunch the
 normal installed application. One manual update check on the real release build
 remains an owner-operated pre-release check.
+
+### Publishing the macOS update to R2
+
+Cloudflare R2 serves the static feed and update assets. The release owner maps
+the approved public HTTPS prefix to the R2 keys `<channel>/<arch>/appcast.xml`,
+`<channel>/<arch>/KetPlus-<version>.zip`, and sibling delta and release-note
+files. Snapshots are stored at
+`<channel>/<arch>/snapshots/<version>/<sha256>.xml`. Keep snapshots and every
+object they reference for the rollback window. The public route only needs to
+serve the appcast and its assets. Keep the snapshot path out of the public route
+when access is controlled by a proxy or Worker.
+
+Use Python 3 and AWS CLI v2 with `s3api put-object` support for `--if-match` and
+`--if-none-match`. The owner issues a bucket-scoped R2 S3 token with object read
+and write access and provides the expected bucket and S3 endpoint through the
+release environment. Set `KETPLUS_R2_BUCKET` and `AWS_ENDPOINT_URL_S3` there. Use
+an owner-provisioned `AWS_PROFILE` in the AWS files outside the checkout or
+inject `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` from the release secret
+store, with `AWS_SESSION_TOKEN` for temporary credentials when applicable.
+Keep these values outside the checkout, command arguments and release logs.
+
+Run this plan first with the prepared release directory and the same public
+prefix used in the app bundle. The dry run checks local inputs and lists the
+keys it would write. It works without AWS configuration and does not contact R2.
+
+```sh
+python3 -I packaging/macos/upload-update-r2.py publish \
+  --updates-dir "$UPDATE_ROOT/production/arm64" \
+  --download-url-prefix https://updates.example.invalid/production/arm64/ \
+  --channel production --arch arm64
+```
+
+Keep the prepared directory stable during publication and retain the files
+referenced by its appcast. The owner reviews the plan, confirms the signing and
+notarization checks, destination scope and staging verification, then reruns
+the same command with `--execute`. Check the public feed and its archive URLs
+after publication. Configure the public cache to honor the appcast's 60-second
+TTL (or bypass edge caching for `appcast.xml`), and verify that behavior during
+staging. Versioned assets use a one-year immutable cache policy.
+
+Execution checks R2 before uploading. Identical objects are reused and any
+content collision under an existing asset key stops the release. The tool uses
+conditional writes so a concurrent publisher cannot overwrite an asset or
+replace an appcast that changed during the run. It uploads the archives, deltas
+and notes first, saves the exact previous live appcast as a snapshot if it is
+changing, then writes `appcast.xml` last. Record the printed snapshot key in the
+release record. First publication has no previous appcast to snapshot. If an
+upload or connection fails, review the live appcast and rerun the plan before
+retrying. Unreferenced artifacts left by a failed attempt can be reused if
+their contents match.
+
+### Rolling back the macOS update feed
+
+Use a snapshot ID printed during an earlier publish or rollback. Omit the scope
+and `snapshots/` from `--snapshot` and pass only `<version>/<sha256>.xml`.
+
+```sh
+python3 -I packaging/macos/upload-update-r2.py rollback \
+  --snapshot "$SNAPSHOT_ID" \
+  --download-url-prefix https://updates.example.invalid/production/arm64/ \
+  --channel production --arch arm64
+```
+
+After reviewing the scope and snapshot, the owner adds `--execute`. The tool
+checks the snapshot's digest, metadata and referenced objects, snapshots the
+displaced live feed, then restores the prior bytes. Confirm the public appcast
+afterward and purge its edge cache if it still serves the withdrawn feed.
+Rollback withdraws the newer version from future feed checks. It does not
+reverse updates already downloaded or installed, and the app never downgrades.
+For clients already updated, publish a fixed release with a higher version.
+
+### Packaging the macOS app
 
 Packaging is not complete yet. Passing CI is necessary but does not by itself
 authorize distribution of an official binary.
@@ -263,7 +388,7 @@ enough to be reported as not responding.
 ```bash
 packaging/macos/sign-notarize-dmg.sh --dmg "$ABSOLUTE_UNSIGNED_DMG" \
     --output "$ABSOLUTE_SIGNED_DMG" \
-    --identity "Developer ID Application: <team name> (J9MRAQR8W3)" \
+    --identity "Developer ID Application: <team name> (<team id>)" \
     --notary-profile "$EXISTING_NOTARY_PROFILE"
 ```
 
@@ -280,7 +405,6 @@ The identity's private key stays in the login Keychain. The person holding the
 Apple ID creates the notary profile once per machine with
 `xcrun notarytool store-credentials ketplus-notary --apple-id <id> --team-id <team>`
 and types an app-specific password at its prompt. Neither secret enters this
-repository, the script's arguments, CMake arguments or logs. Hosting the update
-feed and rollback remain production release work. Each archive is published under a new
+repository, the script's arguments, CMake arguments or logs. Each archive is published under a new
 `PROJECT_VERSION`; the EdDSA private key stays in the release Keychain or secret
 store and never enters this repository, CI logs, or CMake arguments.

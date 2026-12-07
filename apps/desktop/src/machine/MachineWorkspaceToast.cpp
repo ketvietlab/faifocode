@@ -1,4 +1,4 @@
-#include "KetToast.h"
+#include "FaifoToast.h"
 #include "agent/ToastAvoidanceOwner.h"
 #include "machine/MachineAttachmentPanel.h"
 #include "machine/MachineWorkspaceView.h"
@@ -14,6 +14,7 @@ namespace ketplus {
 using toast_avoidance::ownerProperty;
 
 MachineWorkspaceView::~MachineWorkspaceView() {
+    discardPreparation();
     toastTeardown_ = true;
     clearToastAvoidance();
     for (const auto& ancestor : toastAncestors_)
@@ -24,7 +25,7 @@ MachineWorkspaceView::~MachineWorkspaceView() {
 void MachineWorkspaceView::clearToastAvoidance() {
     if (toastHost_ && toastHost_->property(ownerProperty).value<QObject*>() == this) {
         toastHost_->setProperty(ownerProperty, QVariant());
-        ket::Toast::setBottomAvoidance(toastHost_, 0);
+        faifo::Toast::setBottomAvoidance(toastHost_, 0);
     }
 }
 
@@ -78,6 +79,6 @@ void MachineWorkspaceView::updateToastAvoidance() {
     }
     const int top = composer_->mapTo(host, QPoint()).y();
     host->setProperty(ownerProperty, QVariant::fromValue<QObject*>(this));
-    ket::Toast::setBottomAvoidance(host, qMax(0, host->height() - top));
+    faifo::Toast::setBottomAvoidance(host, qMax(0, host->height() - top));
 }
 } // namespace ketplus

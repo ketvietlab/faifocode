@@ -1,9 +1,10 @@
 #include "teams/TeamGoal.h"
+#include "agent/ProviderDisplay.h"
 
-#include "KetExpandableText.h"
-#include "KetMarkdown.h"
-#include "KetMentionTokens.h"
-#include "KetTextArea.h"
+#include "FaifoExpandableText.h"
+#include "FaifoMarkdown.h"
+#include "FaifoMentionTokens.h"
+#include "FaifoTextArea.h"
 
 #include <QCoreApplication>
 #include <QSet>
@@ -21,7 +22,7 @@ QString tr(const char* text) { return QCoreApplication::translate("ketplus::Team
 
 QString detail(const QVariantMap& conversation) {
     const QString provider = conversation.value(QStringLiteral("provider")).toString();
-    QStringList parts{provider.left(1).toUpper() + provider.mid(1)};
+    QStringList parts{provider_display::name(provider)};
     if (conversation.value(QStringLiteral("running")).toBool())
         parts.append(tr("working"));
     if (const QString path = conversation.value(QStringLiteral("path")).toString(); !path.isEmpty())
@@ -49,9 +50,9 @@ QString placeholder() {
               "and type @ to mention a conversation the leader can ask.");
 }
 
-ket::ExpandableText* foldedGoal(const QString& goal, const QVariantList& directory,
-                                QWidget* parent) {
-    auto* text = new ket::ExpandableText(parent);
+faifo::ExpandableText* foldedGoal(const QString& goal, const QVariantList& directory,
+                                  QWidget* parent) {
+    auto* text = new faifo::ExpandableText(parent);
     text->setObjectName(QStringLiteral("teamPageGoal"));
     text->setFoldedLines(foldedLines);
     for (const QVariant& value : directory) {
@@ -69,7 +70,7 @@ QStringList unknownMentions(const QString& text, const QVariantList& directory) 
     for (const QVariant& value : directory)
         known.insert(value.toMap().value(QStringLiteral("number")).toString());
     QStringList unknown;
-    for (const ket::MentionSpan& span : ket::findAgentMentions(text))
+    for (const faifo::MentionSpan& span : faifo::findAgentMentions(text))
         if (!known.contains(span.number) && !unknown.contains(span.number))
             unknown.append(span.number);
     return unknown;
@@ -103,7 +104,7 @@ QString problem(const QString& text, const QStringList& unknown) {
 
 } // namespace team_goal
 
-TeamGoalEditor::TeamGoalEditor(ket::TextArea* field, team_goal::ConversationDirectory directory)
+TeamGoalEditor::TeamGoalEditor(faifo::TextArea* field, team_goal::ConversationDirectory directory)
     : QObject(field), field_(field), directory_(std::move(directory)) {
     field->setObjectName(QStringLiteral("teamGoalField"));
     field->setMinimumLines(team_goal::visibleLines);
@@ -111,8 +112,8 @@ TeamGoalEditor::TeamGoalEditor(ket::TextArea* field, team_goal::ConversationDire
     field->setMaxLength(team_goal::maximumCharacters);
     field->setPlaceholderText(team_goal::placeholder());
     field->setAccessibleName(tr("Goal"));
-    connect(field, &ket::TextArea::mentionQueryChanged, this, &TeamGoalEditor::suggest);
-    connect(field, &ket::TextArea::textChanged, this, &TeamGoalEditor::refresh);
+    connect(field, &faifo::TextArea::mentionQueryChanged, this, &TeamGoalEditor::suggest);
+    connect(field, &faifo::TextArea::textChanged, this, &TeamGoalEditor::refresh);
     // One typed character: a plain `@` becomes `@agent/` once the edit is done.
     connect(field->editor()->document(), &QTextDocument::contentsChange, this,
             [this](const int position, const int removed, const int added) {
@@ -130,7 +131,7 @@ void TeamGoalEditor::suggest(const QString& query) {
     if (!field_)
         return;
     const QString needle = query.trimmed();
-    QList<ket::MentionItem> items;
+    QList<faifo::MentionItem> items;
     for (const QVariant& value : directory_ ? directory_() : QVariantList{}) {
         const QVariantMap conversation = value.toMap();
         const QString number = conversation.value(QStringLiteral("number")).toString();

@@ -29,16 +29,21 @@ void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString
     const QJsonObject agentServer = agentServers_.value(ketplusSessionId);
     if (!agentServer.isEmpty())
         servers.append(agentServer);
+    servers = sessionMcpServers(servers);
     const auto bind = [this, ketplusSessionId, callback = std::move(callback), model,
                        browserInjected, agentsInjected = !agentServer.isEmpty(),
                        computerInjected = computer.has_value(),
                        turnEndFile](const QJsonObject& result, const QString& error) {
         if (!error.isEmpty()) {
+            if (!turnEndFile.isEmpty())
+                browser_tools::signalTurnEnd(turnEndFile);
             callback({}, error);
             return;
         }
         const QString acpId = result.value(QStringLiteral("sessionId")).toString();
         if (acpId.isEmpty()) {
+            if (!turnEndFile.isEmpty())
+                browser_tools::signalTurnEnd(turnEndFile);
             callback({}, QStringLiteral("%1 ACP returned no session id.").arg(label_));
             return;
         }
@@ -58,41 +63,64 @@ void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString
         else
             computerSessions_.remove(ketplusSessionId);
         ketplusByAcp_.insert(acpId, ketplusSessionId);
-        applySessionModel(acpId, model, result, [this, callback, acpId, ketplusSessionId] {
-            const QString mode =
-                sessionPermissionMode(permissionBySession_.value(ketplusSessionId));
-            if (mode.isEmpty()) {
-                callback(QJsonObject{{QStringLiteral("sessionId"), acpId}}, {});
-                return;
-            }
-            sendCall(QStringLiteral("session/set_mode"),
-                     {{QStringLiteral("sessionId"), acpId}, {QStringLiteral("modeId"), mode}},
-                     [callback, acpId](const QJsonObject&, const QString&) {
-                         callback(QJsonObject{{QStringLiteral("sessionId"), acpId}}, {});
-                     });
-        });
+        prepareSessionModel(
+            acpId, model, result,
+            [this, callback, acpId, ketplusSessionId, turnEndFile](const QJsonObject&,
+                                                                   const QString& error) {
+                if (!error.isEmpty()) {
+                    // Model setup can fail before a TurnState exists to finish. End
+                    // any browser work attached during session/new/load as well.
+                    // failPending also signals registered sessions after callbacks;
+                    // remove this one first so timeout/shutdown cannot signal it twice.
+                    browserSessions_.remove(ketplusSessionId);
+                    if (!turnEndFile.isEmpty() && !browser_tools::signalTurnEnd(turnEndFile))
+                        qWarning(
+                            "Unable to signal the browser server after ACP model setup failed");
+                    callback({}, error);
+                    return;
+                }
+                const QString mode =
+                    sessionPermissionMode(permissionBySession_.value(ketplusSessionId));
+                if (mode.isEmpty()) {
+                    callback(QJsonObject{{QStringLiteral("sessionId"), acpId}}, {});
+                    return;
+                }
+                sendCall(QStringLiteral("session/set_mode"),
+                         {{QStringLiteral("sessionId"), acpId}, {QStringLiteral("modeId"), mode}},
+                         [callback, acpId](const QJsonObject&, const QString&) {
+                             callback(QJsonObject{{QStringLiteral("sessionId"), acpId}}, {});
+                         });
+            });
     };
 
     const QString existing =
         resume.isEmpty() ? acpSessionByKetplus_.value(ketplusSessionId) : resume;
+    if (requireSessionLoad_ && !supports(compat::capability::threadResume)) {
+        bind({}, "mutation_refresh_unavailable: ACP cannot load the previous session history.");
+        return;
+    }
     // An agent without loadSession starts a new ACP session; the journal keeps the transcript.
     if (!existing.isEmpty() && supports(compat::capability::threadResume)) {
-        sendCall(QStringLiteral("session/load"),
-                 {{QStringLiteral("sessionId"), existing},
-                  {QStringLiteral("cwd"), cwd},
-                  {QStringLiteral("mcpServers"), servers}},
-                 [this, cwd, servers, existing, bind](QJsonObject result, const QString& error) {
-                     if (error.isEmpty()) {
-                         // ACP load succeeds with an empty object; the requested ID survives.
-                         result.insert(QStringLiteral("sessionId"), existing);
-                         bind(result, {});
-                         return;
-                     }
-                     sendCall(
-                         QStringLiteral("session/new"),
+        sendCall(
+            QStringLiteral("session/load"),
+            {{QStringLiteral("sessionId"), existing},
+             {QStringLiteral("cwd"), cwd},
+             {QStringLiteral("mcpServers"), servers}},
+            [this, cwd, servers, existing, bind](QJsonObject result, const QString& error) {
+                if (error.isEmpty()) {
+                    // ACP load succeeds with an empty object; the requested ID survives.
+                    result.insert(QStringLiteral("sessionId"), existing);
+                    bind(result, {});
+                    return;
+                }
+                if (requireSessionLoad_) {
+                    bind({}, "mutation_refresh_unavailable: ACP history load failed: " + error);
+                    return;
+                }
+                sendCall(QStringLiteral("session/new"),
                          {{QStringLiteral("cwd"), cwd}, {QStringLiteral("mcpServers"), servers}},
                          bind);
-                 });
+            });
         return;
     }
     sendCall(QStringLiteral("session/new"),
@@ -118,6 +146,10 @@ void AcpAdapter::applyConfigOptions(const QString& acpSessionId,
 }
 
 void AcpAdapter::handlePermissionRequest(const QJsonValue& requestId, const QJsonObject& params) {
+    if (strictPermissionRequests()) {
+        handleStrictPermission(requestId, params);
+        return;
+    }
     const QString acpId = params.value(QStringLiteral("sessionId")).toString();
     const QString sessionId = ketplusByAcp_.value(acpId);
     if (sessionId.isEmpty()) {

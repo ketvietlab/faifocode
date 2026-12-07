@@ -29,7 +29,7 @@ ADR 0119 "Binding to the selected machine". The window keeps one
 `DaemonMachineBackend` under `local`, and the backend Connections registers for
 each Linux machine. This Mac keeps the existing Agent Workspace and sidebar.
 Choosing another machine in the picker binds `MachineCatalog` to its backend and
-shows `MachineWorkspaceView`; neither reads a transport, so the SSH and Relay
+shows `MachineWorkspaceView`; neither reads a transport, so the SSH and hosted-service
 routes share every line of UI code. Every way into the Agent Workspace (the
 activity bar, View > Agent Workspace, the compact window) shows the selected
 machine's. A picked machine with no backend yet opens Connections with an empty
@@ -50,14 +50,14 @@ transcript windows carry `event_type` and the data as `payload`.
   reader is still where they asked from (the forked conversation, another
   row's menu or the new-conversation composer); opening another conversation,
   starting a new one, or the machine going away or being destroyed drops it,
-  and a failed or expired fork leaves nothing waiting. A command the Relay
+  and a failed or expired fork leaves nothing waiting. A command the hosted service
   queued shows "Fork sent. Waiting for the machine…" (or Rename, Archive) in
   the status line of the conversation that sent it until the host answers. A
   failure shows in the composer's status line.
 - **Repository grain.** The daemon's `workspace.list` names each checkout's
   `repository_path` (read from a linked worktree's `.git` file and `commondir`,
   without running Git), and the local and SSH adapter groups checkouts under it
-  with their `worktrees`, as the Relay groups by repository id. A repository
+  with their `worktrees`, as the hosted service groups by repository id. A repository
   therefore appears once on every route.
 - **Conversation binding.** A `MachineConversationSession` keeps the backend it
   was opened with; turns, steer, stop and approval answers go to that machine
@@ -71,7 +71,7 @@ transcript windows carry `event_type` and the data as `payload`.
   Connected lists again and reloads the transcript window and pending
   approvals on its own.
 - **Worktree picker.** A new conversation picks a worktree of the selected
-  machine and starts with `MachineBackend::createSession`. Worktrees the Relay
+  machine and starts with `MachineBackend::createSession`. Worktrees the hosted service
   still verifies (`pending`) are listed as "verifying…" and cannot be chosen;
   `catalogChanged()` lists again and fills them in.
 - **Approvals and questions.** Cards answer through the conversation's machine;
@@ -99,16 +99,16 @@ transcript windows carry `event_type` and the data as `payload`.
   say why they are unavailable (ADR 0119, "Rich renderer").
   Attach is shown disabled with its reason.
 - **Held and queued writes.** A route may hold a request while it is
-  Connecting or Reconnecting (up to 15 minutes on the Relay); the composer then
-  says it waits for the machine instead of looking hung. A Relay write may
+  Connecting or Reconnecting (up to 15 minutes on the hosted service); the composer then
+  says it waits for the machine instead of looking hung. A hosted-service write may
   answer `{"status": "queued", "command_id"}` with no result: the composer
   shows it as sent and waiting for the host, and the outcome (the new
   conversation, or an expired card) is applied on
   `MachineBackend::commandCompleted()`, which moved to the interface so the UI
-  needs no Relay type.
+  needs no hosted-service type.
 - **Registration.** The window's slot for `RemoteControlView::machinesChanged`
   (`MainWindowRemote.cpp`) calls `MachineSelection::syncBackends()` with
-  `LinuxMachinesSection::machineBackend(id)`: the SSH backend, or the Relay's
+  `LinuxMachinesSection::machineBackend(id)`: the SSH backend, or the hosted service's
   while it is the row's route. Each listed id with a backend is registered or
   replaced (a replacement for the selected machine rebinds every view); a listed
   machine without one stays selectable and shows as not connected; a machine no
@@ -136,6 +136,11 @@ It is a client command, not a model prompt. Arguments/attachments and use during
 an active turn are rejected. The RPC acknowledgement alone does not indicate
 completion. Older servers return a visible error; there is no prompt fallback.
 Saved compaction items are also shown when conversation history is restored.
+
+The daemon also compacts a resting conversation, or a team's leader, shortly before its
+prompt cache expires ([ADR 0139](decisions/0139-idle-compaction.md)). The transcript shows
+it as an "Idle compaction" notice, not a user message; it does not mark the conversation
+as awaiting a reply or unread. Settings → Providers → Context while away turns it off.
 
 ## Current behavior
 
@@ -210,7 +215,7 @@ authentication, or before the first usage report), the conversation and organiza
 blocks sit behind one "Cost details" row, collapsed each time the popover opens; the report
 is then requested when the row is expanded, not on opening. Context window and plan limits
 stay visible. It covers all products and keys in that Admin key's organization,
-not just KétPlus or the inference key (which may belong to another organization).
+not just FaifoCode or the inference key (which may belong to another organization).
 Cost is after discounts and before credits, not a credit balance. Credit balance and
 account spending limits remain in Anthropic Console; no inferred balance is displayed.
 Organization reports are available locally and through the paired iPhone read-only
@@ -231,16 +236,75 @@ current-window value.
   `/usr/local/bin/codex`.
 - A discovered CLI path (not one given with `--codex`/`--cursor` or the
   `KETPLUS_*` overrides) is looked up again, at most every 2 seconds, while it
-  is missing or its file has gone. A CLI installed while KetPlus runs, or moved
+  is missing or its file has gone. A CLI installed while FaifoCode runs, or moved
   by its own updater, is used on the next request or Retry without restarting
   the daemon (`ProviderExecutable`).
+- The daemon's GitHub Copilot adapter uses provider id `copilot` and the
+  user-installed [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli).
+  It starts `copilot --acp --stdio`; FaifoCode does not bundle or download the CLI.
+  Discovery checks the absolute daemon `--copilot <path>` option, then
+  `KETPLUS_COPILOT`, then `PATH`, then the platform locations in
+  [ADR 0120](decisions/0120-github-copilot-acp-provider.md#executable-discovery):
+  `~/.local/bin`, Homebrew and `/usr/local/bin` on macOS/Linux, plus `/usr/bin`
+  on Linux; `%APPDATA%\npm` and the WinGet links folder on Windows. An invalid
+  explicit override is an actionable error, rather than a fallback to another CLI.
+  Missing CLI errors link to the installation guide and explain the override.
+  Sign in with `copilot login` on the machine running the daemon, or configure
+  the CLI's supported headless authentication there. Authentication remains with
+  the CLI; FaifoCode neither copies tokens into its journal nor calls ACP
+  `authenticate`. Token absence alone does not reject a BYOK session. An explicit
+  authentication failure ends the turn with login guidance; retry uses a fresh
+  process. Permission, network and usage failures retain separate, sanitized
+  explanations. Initialization and ordinary setup calls time out after 30 seconds;
+  session creation/loading allows 120 seconds for cold MCP workers. Prompts have
+  no wall-clock deadline: long-running work and human approval must not kill the
+  shared process or unrelated conversations. Process exit and explicit Stop
+  still end waiting turns. Streaming and cancellation use the shared ACP engine.
+  The model picker receives Copilot's advertised ACP model selector from the
+  daemon. FaifoCode prefers `configOptions` (including grouped choices), preserving
+  its model option id and value exactly. Older `models.availableModels` catalogs
+  use the compatibility `session/set_model` path only when offered by that session.
+  Discovery starts a disposable initialize/session-new probe in a temporary
+  directory with no host MCP servers and never sends a prompt. Concurrent requests
+  share a probe; its result is cached for 60 seconds. The probe has an eight-second
+  deadline and a one-MiB combined stdout/stderr budget. Catalogs are limited to 256
+  models and 256-character identifiers; display labels/descriptions are bounded
+  to 256/2,000 characters. The normalized catalog also has a 256-KiB JSON budget,
+  reserving room in daemon frames for metadata and other providers. No reasoning
+  levels or Cursor variants are invented.
+  If discovery fails, only **Copilot default** is offered with a catalog-unavailable
+  explanation. That choice leaves the provider's current session default unchanged.
+  Explicit model selections are checked against the conversation session's own
+  catalog and applied before a prompt. Switching between turns uses the advertised
+  config setter (or the legacy setter); a refusal, unsupported model or unconfirmed
+  config value fails the turn with an actionable error and sends no prompt.
+  Model rows carry the host **Ask for permission** profile for FaifoCode approval
+  requests; this does not assert a Copilot sandbox or infer a provider mode.
+  Coverage uses fake ACP processes; live Copilot model behavior remains unverified.
+  Copilot tool requests use FaifoCode approval cards. Allow and Refuse select the
+  CLI's advertised one-time option; missing options, expiry and cancellation
+  return `cancelled`. An approval never becomes an always rule. Pending requests
+  belong to one turn/process; an old card cannot authorize a replacement request.
+  Copilot permission modes are not yet verified, so even Full access does not
+  bypass these cards or claim to enforce a filesystem sandbox.
+  Browser MCP uses the same host Browser settings as Cursor: the daemon injects
+  the resolved stdio server on new/resumed sessions, adds routing instructions
+  separately from user text/images, and signals cleanup on completion, failure,
+  cancellation and shutdown. Disabled/invalid settings inject no browser server
+  and send unavailable guidance on the next turn. Tool images are preserved in
+  canonical transcript content for the existing gallery.
+  Copilot's authenticated MCP identity schema is unverified. Browser requests
+  therefore still ask for approval, including familiar titles and Cursor-shaped
+  `rawInput` identities. No project MCP file or turn-supplied server map overrides
+  the host Browser settings; no blanket allow-all CLI flags are added.
+
 - The Cursor CLI is discovered from `PATH` and `KETPLUS_CURSOR_AGENT`. On
   macOS/Linux the fallbacks are `~/.local/bin/agent`, Homebrew, and
   `/usr/local/bin/agent`. On native Windows the installer puts `agent.cmd` in
   `%LOCALAPPDATA%\cursor-agent`, which GUI apps often miss even after a
   successful install, so the daemon probes that folder and launches `.cmd`
   through `cmd.exe /c` (`.ps1` through PowerShell) without a console window.
-  KetPlus never bundles the CLI. Missing CLI shows the platform install command
+  FaifoCode never bundles the CLI. Missing CLI shows the platform install command
   (`curl … | bash` or `irm … | iex`). A signed-out CLI tells the user to run
   `agent login` (and the `agent.cmd` path on Windows if `agent` is not on PATH).
   The Cursor picker lists models from a separate `agent models` process. CLI
@@ -252,17 +316,17 @@ current-window value.
   `auto`). Setting `auto` or `auto-smart` over `session/set_config_option` is
   invalid. Auto has no Cost/Balance/`optimize_for` parameter on ACP; those exist
   only in Cursor desktop. Composer 2.5 and Grok expose a `fast` select that
-  defaults to on, so KetPlus sets `fast=false` unless the user picked a Fast
+  defaults to on, so FaifoCode sets `fast=false` unless the user picked a Fast
   CLI variant, and sets `effort` when ACP advertises it. Newer ACP catalogs
   encode those flags in the model value itself (`composer-2.5[fast=false]`);
-  KetPlus prefers that advertised value over the bare id.   ACP Auto at a usage
+  FaifoCode prefers that advertised value over the bare id.   ACP Auto at a usage
   cap, or a Free-plan CLI refusing named models (`Upgrade your plan`, `Named
   models unavailable`), is journaled as a `runtime.error` that names the Agent
   CLI account from `~/.cursor/cli-config.json` and shows `agent login` — Cursor
-  desktop and Agent CLI use separate logins. KetPlus does not silently switch to
+  desktop and Agent CLI use separate logins. FaifoCode does not silently switch to
   Composer. A following `turn.completed` failed event without an
   error object must not add a second transcript row of `{}`. Cursor ACP
-  `cursor/ask_question` requests are blocking: KetPlus presents a structured
+  `cursor/ask_question` requests are blocking: FaifoCode presents a structured
   Question card and returns the selected option ids, never acknowledging the
   request as skipped. Tool/file approvals use the mock's Approval card:
   "Approval needed · <tool>" (Command, File change, `server.tool`, Claude or
@@ -280,7 +344,7 @@ current-window value.
   tool permissions but no structured user-question surface through its Agent
   SDK sidecar. Claude lists models from the Agent SDK sidecar (`supportedModels`), falling back to
   the `opus` / `sonnet` / `haiku` aliases when that listing is empty.
-- KetPlus starts one lazy `codex app-server --stdio` process for the application.
+- FaifoCode starts one lazy `codex app-server --stdio` process for the application.
 - Every canonical worktree path owns an independent conversation registry. Each
   conversation retains its transcript, status, and Codex thread id.
 - Each Agent Workspace view owns one active `AgentMessageModel` and one
@@ -353,7 +417,7 @@ current-window value.
   window was invalidated while away). The window stays on top because macOS stops
   rendering occluded windows; rounds without frames are not valid.
   `KETPLUS_BENCHMARK_SCREEN=<name>` places it on another display.
-- KetPlus enables Codex's `default_mode_request_user_input` feature when starting
+- FaifoCode enables Codex's `default_mode_request_user_input` feature when starting
   the app-server, so both regular and planning turns can ask structured questions.
   `request_user_input` pauses the turn on an inline Question card. Questions are
   presented one at a time with selectable options, optional free-form/secret
@@ -418,14 +482,15 @@ current-window value.
   the provider receives the wrapped prompt. `/skills`
   remains the workspace-level manager for skills that should accompany every
   turn. A project skill shadows a user skill with the same invocation name, and
-  both shadow a built-in skill. KetPlus ships `ket-atlas`, `enterprise-grade` and
+  both shadow a built-in skill. FaifoCode ships `ket-atlas`, `enterprise-grade` and
   `ket-design-system` as built-in skills, and the host policy tells every agent
   when to read them without a mention (ADR 0021).
   Switching worktrees rescans the skill folders on the thread pool. Until that
   scan lands the previous list stays, and a prompt or steering input sent in that
   window rescans synchronously first, so it never carries another worktree's skills.
 - Every daemon conversation shows its number (`#4821`, ADR 0027) at the start of
-  its sidebar row and before the header title. Typing `#` or `@agent/` in the composer offers
+  its sidebar row; the header shows the title and the worktree's branch, in a chip as
+  wide as the branch name and at most 200 points. Typing `#` or `@agent/` in the composer offers
   numbered conversations by number or title; the daemon lists the ones a
   message names for the agent, which contacts them through `ketplus_agents`
   only when asked. The content pane beside the transcript opens at 45% of the
@@ -513,7 +578,7 @@ current-window value.
   had kept the colour from the theme in use when the answer was parsed.
   The layout trace (`KETPLUS_CHAT_LAYOUT_TRACE`) is off unless that variable names a
   file. It records geometry and keys, never message text.
-  Their fill and border come directly from `KetTheme.codeBlockRecipe`, using the
+  Their fill and border come directly from `FaifoTheme.codeBlockRecipe`, using the
   kit's panel-subtle surface in each theme. Appearance-driven rich-text formatting
   waits until QML font and width bindings settle before measuring overlay frames.
   `TranscriptTableStyle` removes Qt 6.11's extra empty paragraph in a populated
@@ -532,7 +597,7 @@ current-window value.
 - Changed-file cards show paths from the worktree directory instead of the full
   machine path. Left-click opens the diff in the owning repository/worktree, while
   the context menu can copy the absolute path, reveal it in the platform file
-  manager, or open the complete file in the owning KetPlus repository window.
+  manager, or open the complete file in the owning FaifoCode repository window.
 - Stop sends `turn/interrupt` to the selected conversation. New conversation
   keeps existing conversations available, including ones still running.
 - Conversation ids, thread ids, titles, and the active selection are stored in
@@ -543,8 +608,41 @@ current-window value.
   repository's worktrees are ordered by when their latest turn started, so
   sending a message, from the desktop or a phone, moves that conversation to
   the top; ties and conversations that never started a turn follow by title.
-  Repositories are ordered by their newest conversation, then by name, so
-  opening or switching one never reorders the list. The start time
+  Repositories follow by name (case-insensitive), then path; conversation and team
+  updates never promote a repository. Opening or switching one also keeps that
+  order. Repositories the user pinned (**Pin to top** in the repository header's
+  context menu; **Unpin** to undo)
+  come first, in the order they were pinned, with a small pin after the name.
+  The native sidebar field filters repository names/paths and conversation titles, ignoring case;
+  it does not search transcript text. A matching repository shows all its conversations; a
+  matching conversation keeps its repository and team ancestors. While filtering, matching
+  branches temporarily expand and preview limits yield to results. Clearing the field restores
+  saved folds and the normal preview; a nonmatching query shows an explicit empty result.
+  Filtering never selects a conversation, changes pins or reorders repositories, and its temporary
+  query survives local and selected-machine updates without being saved to preferences.
+  Cmd+Option+K (Ctrl+Alt+K elsewhere) focuses the field; Escape clears it and Enter stays in place.
+  Cmd+P remains global Spotlight; Cmd+K remains available as the editor's chord prefix.
+  `ketplus_sidebar_filter_tests` exercises this with synthetic models and isolated settings,
+  including local/selected-machine refresh, keyboard routing and live theme/zoom. Run it
+  with `QT_QPA_PLATFORM=cocoa` for native macOS verification; setting
+  `KETPLUS_SIDEBAR_FILTER_CAPTURE` to a private output directory saves synthetic sidebar captures.
+  Pins are this Mac's: kept in `QSettings` (`sidebar/pinnedRepositories`) by
+  canonical path, a pin whose folder is gone is dropped silently, another
+  machine's repositories cannot be pinned, and phones do not receive them.
+  A conversation's group is fixed: it stays under the repository it was created
+  in (the daemon's write-once navigation repository, separate from execution), and a team member stays
+  under its team, whatever worktree or repository the conversation later runs
+  in. Switching worktree or repository, from the worktree picker or a team task
+  assignment, changes only the execution context (Source Control, Files and the
+  composer's repository and branch), never the row's group or the repository
+  order; the highlighted repository is the open conversation's group. Desktop
+  resolves that recorded repository, and a team's, to its canonical path before
+  grouping, so a repository that moved and left a link at its old path keeps one
+  group. The sidebar loads conversations at window start in every mode: the agent
+  pane is created hidden for it and is shown only when opened. The daemon treats a
+  turn's `worktree_path` that resolves to the session's recorded worktree as the
+  same checkout and keeps the recorded path, under which provider history was
+  written. The start time
   (`lastTurnStartedAt`) is the daemon's: the journal stamps it on the session
   with each `user.message`, `session.list` reports it, and the heartbeat seals
   it into the session metadata for phones, which apply the same order. Each expanded
@@ -598,7 +696,7 @@ current-window value.
   names the operation, keeps an accessible Settings action available, and does
   not expose machine paths. Selecting a cold
   conversation reprioritizes it and shows the same pane-local overlay until its
-  replay finishes. The overlay uses the KetPlus mark instead of a generic spinner.
+  replay finishes. The overlay uses the FaifoCode mark instead of a generic spinner.
   Set `KETPLUS_REDUCED_MOTION=1` before launch to keep status semantics while
   disabling the repeated mark and working-indicator animation.
 - The daemon maintains a durable compact replay projection alongside the raw
@@ -622,14 +720,14 @@ current-window value.
   a different name. Creating a worktree this way switches to it and keeps that
   conversation linked to the worktree.
   Opening New conversation also runs `git worktree list` again and updates the
-  Base worktree list in place, so a worktree made outside KetPlus (another agent
+  Base worktree list in place, so a worktree made outside FaifoCode (another agent
   or a terminal) appears without reopening the folder. The worktree already
   picked stays selected.
   There is no Worktrees page (ADR 0111): a worktree is created for a
   conversation and switched from inside it. Conversation deletion confirms
   whether to remove linked worktrees and whether to force that removal; Git
   still refuses the primary worktree, and a failed non-forced remove leaves an
-  error after the conversation is gone. KetPlus stores the worktrees each
+  error after the conversation is gone. FaifoCode stores the worktrees each
   conversation owns (the primary checkout created with the conversation, plus
   any Git worktrees captured when that conversation's turn completed) for that
   cleanup; the composer no longer shows a worktree bar. See [ADR 0010](decisions/0010-conversation-owned-worktrees.md).
@@ -643,7 +741,7 @@ current-window value.
 
 ### Externally removed worktrees
 
-Removing a worktree directory outside KetPlus does not delete or archive its
+Removing a worktree directory outside FaifoCode does not delete or archive its
 conversations. Existing and persisted conversations, including daemon-discovered
 sessions, remain addressable without an existing directory. Stop still interrupts
 the selected running session. When the execution checkout is missing, sending a
@@ -680,7 +778,7 @@ compatibility/test path.
 
 - Codex is the only provider.
 - Approval prompts are not interactive yet.
-- Transcript persistence is provided by Codex thread resume; KetPlus does not
+- Transcript persistence is provided by Codex thread resume; FaifoCode does not
   maintain a second on-disk transcript database.
 - Agent-created worktrees are attributed when a turn completes, by comparing
   `git worktree list` to the snapshot taken at `turn/started`, then stored in
@@ -713,7 +811,7 @@ reports the selected provider's `threadCompact` capability; no provider offers
 it through the daemon yet.
 
 Unknown Codex input never disappears silently (ADR 0015 §5). A server request
-KetPlus does not handle shows a muted "Request declined" notice. A known message
+FaifoCode does not handle shows a muted "Request declined" notice. A known message
 missing a required field shows a muted "Protocol error" notice naming the
 method and the fields. An item of an unknown type renders as a generic activity
 row titled with its type name.
@@ -721,7 +819,7 @@ row titled with its type name.
 Codex restarts when idle after a setting changes. Claude gets fresh MCP settings
 on each SDK query; Cursor receives them when creating or loading the session
 before its next turn. Running turns retain their current policy. The packaged
-skill appears in the picker even outside a KetPlus source checkout, and MCP
+skill appears in the picker even outside a FaifoCode source checkout, and MCP
 initialization always supplies compact browser instructions. Agents also receive
 host routing guidance automatically, without enabling or mentioning the skill:
 Codex gets developer instructions on thread creation/resume (direct and daemon
@@ -744,11 +842,11 @@ Expanded command activity shows its input once: a one-line clipped preview with
 Show more on the same row. Show more reveals the full selectable input; output
 and exit metadata remain separate. Closing the activity resets the input preview.
 
-The desktop transcript shows KetPlus browser `open`, `capture`, and `compare` rows.
+The desktop transcript shows FaifoCode browser `open`, `capture`, and `compare` rows.
 Browser observation, inspection, network, logs, session cleanup, and other internal
 steps remain in the canonical transcript for copy/export but do not add visible rows.
 Capture and comparison images remain visible, including replayed history.
-KetPlus browser rows show an operation label and any concise failure message, without
+FaifoCode browser rows show an operation label and any concise failure message, without
 an expandable JSON command receipt. Sanitized payloads remain available to local export.
 Missing/pruned screenshots retain a visible placeholder; clicking an image opens the
 existing preview.
@@ -765,16 +863,16 @@ Settings → Computer use is off by default. It is stored as
 session/new or session/load receives a `ketplus_computer` stdio server. The
 server's environment carries `KETPLUS_COMPUTER_CONVERSATION` and
 `KETPLUS_COMPUTER_TOKEN`, the HMAC of the conversation ID under
-`<KetPlus data>/computer/host.key` (or `KETPLUS_COMPUTER_DIR`). Turn input
+`<FaifoCode data>/computer/host.key` (or `KETPLUS_COMPUTER_DIR`). Turn input
 cannot add or replace the server. The Claude sidecar and Cursor permission
-handling allow `ketplus_computer` tools only when KetPlus injected the server.
+handling allow `ketplus_computer` tools only when FaifoCode injected the server.
 The agent app is the enforcement point:
 
 - A conversation sees and controls only the apps the user approved for it in
   the agent's native approval panel (`request_access`). Screenshots include
-  only those apps. KetPlus windows, the agent's own panels and the menu bar are
+  only those apps. FaifoCode windows, the agent's own panels and the menu bar are
   never captured.
-- Tiers: KetPlus, Keychain Access, password managers and `deniedApps` are
+- Tiers: FaifoCode, Keychain Access, password managers and `deniedApps` are
   blocked. Browsers other than Safari are view-only. Terminals and IDEs accept
   clicks only, and `act` `set_value` counts as typing.
 - Input runs in the background by default (ADR 0031). `observe` reads a granted
@@ -813,7 +911,7 @@ The agent app is the enforcement point:
 - Each action appends a line, with its mode but without images or typed text,
   to `computer/audit/<conversation stem>.jsonl`.
 
-Outside KetPlus, `ketplus-computer-mcp --local-client <name>` mints a token for
+Outside FaifoCode, `ketplus-computer-mcp --local-client <name>` mints a token for
 the conversation `local:<name>` from the user-only host key; approval, tiers,
 the lease and the audit apply unchanged (see `apps/computer/README.md`).
 
@@ -835,6 +933,31 @@ KETPLUS_RUN_LIVE_AGENT_TEST=1 build/dev/ketplus_agent_tests liveCodexSmoke
 The live test explicitly selects `gpt-5.6-luna` with medium reasoning effort.
 
 ## Composer and provider capabilities
+
+Desktop recognizes daemon adapter `copilot` as **GitHub Copilot** in the model
+picker, composer, Teams and restored transcripts. Its tab follows the same
+setup-guide behavior as Cursor: when the daemon reports a missing CLI, the tab
+opens installation/sign-in steps while Apply stays disabled. An older daemon
+that supplies neither a Copilot catalog nor a setup guide leaves the tab disabled.
+An existing Copilot conversation keeps its provider and draft in that case;
+Send is disabled with guidance to choose another provider, even when a Codex
+model shares the saved model id.
+Copilot models are offered only with permission profiles supplied by the daemon;
+Desktop does not inherit Codex or Cursor modes for them. A blocking setup state
+also prevents applying a stale Copilot catalog.
+
+The setup guide uses Homebrew on macOS, npm on Linux (Node.js 22 or later), and
+WinGet on Windows. Commands run on the machine hosting the daemon. Sign in with
+`copilot login`, or configure the daemon's supported token environment as described
+in [ADR 0120](decisions/0120-github-copilot-acp-provider.md) and
+[GitHub's installation guide](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli).
+`--copilot` and `KETPLUS_COPILOT` select a custom executable location. These UI
+paths do not install a CLI or run a provider prompt by themselves.
+
+History, notifications and local/ControlV2/hosted service transport retain `copilot` as the
+adapter id. Journal `cursor` fields remain event sequence numbers. No remote
+wire format or transcript cursor semantics change. Availability of actual turns,
+models and modes depends on the installed daemon's Copilot adapter.
 
 - The two-row composer includes attachment chips, permission selection, model and
   reasoning selection, and Send/Stop. Enter sends; Shift+Enter inserts a new line.
@@ -869,22 +992,30 @@ The live test explicitly selects `gpt-5.6-luna` with medium reasoning effort.
   `Cursor · Auto` (Cursor chooses the model for the turn).
 - Presentation keeps connection availability, folder availability, history load,
   and turn activity as separate axes. The native header displays repository and
-  branch labels rather than the absolute worktree path; scope changes cannot turn
-  a late response into the selected conversation's status. The header and the sidebar
+  branch labels rather than the absolute worktree path. The sidebar displays conversation
+  status; scope changes cannot turn a late response into the selected conversation's
+  status. The header and the sidebar
   draw no user tags and offer no way to add, manage or filter by one (ADR 0117); a team
   member's role shows as a locked label that opens the team (ADR 0114).
-- Model selection uses one popover with provider tabs, searchable models,
-  a discrete effort slider, and reset-to-default. The slider follows the models
-  on the open tab, and hides when a model has no separate effort list. Claude is enabled when the
+- Model selection uses one popover with a provider select box (label above, the
+  dialog's full width), searchable models, a discrete effort slider, and
+  reset-to-default. Each provider is listed company first ("OpenAI – Codex",
+  "Anthropic – Claude", "Anysphere – Cursor", "GitHub – Copilot"), from the one
+  provider table in `modules/ai/src/agent/ProviderDisplay.h` that the team agent
+  dialog (New team, Add member) also reads; captions and banners keep the short
+  names. A provider that cannot be chosen is listed disabled with the reason as
+  its second line, and the keyboard keeps the current provider when it lands on
+  one. The slider follows the models of the chosen provider, and hides when a
+  model has no separate effort list. Claude is enabled when the
   daemon advertises Claude catalog entries (sidecar present). Cursor is enabled
   when the daemon advertises Cursor catalog entries (CLI present). KetRouter
   remains a disabled placeholder. The picker
   stays open after selecting a model, supports keyboard navigation and retrying
   catalog loads, and adapts to the window bounds using the active theme tokens.
-  Reopening restores the conversation's provider tab when Codex and Cursor share
+  Reopening restores the conversation's provider when Codex and Cursor share
   a model id (Cursor effort families such as `gpt-5.6-luna`). The composer and `/model` open the same picker. Voice input is not included.
 
-Authenticated Claude turns need the Agent SDK sidecar. Packaged KetPlus stages
+Authenticated Claude turns need the Agent SDK sidecar. Packaged FaifoCode stages
 it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`, `node_modules`,
 `runtime.json`) and runs it with the bundled `ketplus-browser` Node. Override
 with `--claude` / `KETPLUS_CLAUDE_SIDECAR`, or `KETPLUS_CLAUDE_NODE` to pick a
@@ -907,7 +1038,7 @@ result, the turn fails visibly instead of reporting successful completion. A ste
 `turn.steer_failed`, and the desktop keeps the draft. Cursor does not support
 steering yet.
 
-Cursor turns need the installed CLI. Packaged KetPlus does not copy `agent`.
+Cursor turns need the installed CLI. Packaged FaifoCode does not copy `agent`.
 Override with `--cursor` / `KETPLUS_CURSOR_AGENT`. Do not run ACP `authenticate`
 from the daemon; users sign in with `agent login` or `CURSOR_API_KEY`.
 
@@ -977,24 +1108,88 @@ can also miss an intermittent frame.
 
 ## Background tasks
 
-Claude can leave shells (`Bash` with `run_in_background`) and subagents running after a
-turn ends. The sidecar keeps the SDK query open while any such task is live, so the
-next user turn reuses it instead of killing the tasks; a model run the agent starts on
-its own after a task notification becomes a turn of its own. Stopping a turn interrupts
-the model, not its background tasks. A different launch (worktree, MCP servers,
-readable directories) replaces the query and reports its tasks as ended.
+Daemon-managed process and agent jobs use the shared registry in
+[ADR 0127](decisions/0127-daemon-background-tasks.md). The desktop task bar reads
+that registry independently of the conversation provider. Provider tool registration
+and blocking native SDK background execution are separate adapter responsibilities.
+Legacy Claude snapshots remain readable through the drain-only compatibility route.
 
-The sidecar reports the visible set as `tasks.changed` (full snapshot, progress
-throttled to 2 s). The daemon bounds it to 16 rows, journals the latest snapshot per
-session generation and lists it in `session.list` as `background_tasks`. A provider
-exit or daemon restart marks live rows `stopped` with reason `worker_restart`.
-`session.task.stop` and `session.task.output` (last 8 KiB) accept only listed task ids;
-the relay maps them to the existing interrupt and output-read grants.
+The bar above the composer shows queued, starting, running, stopping and terminal
+jobs, elapsed time, result/error metadata, and completion delivery as pending,
+delivered or suppressed. It combines the event projection with paged
+`session.task.list` reads. The 16-row event projection is not a membership or Stop
+limit: Load more tasks follows opaque registry cursors. Task rows scroll inside a
+bounded region so large queues leave the composer reachable; keyboard focus reveals
+the focused action. A stale cursor refetches
+the first page; list failures remain visible with Retry. Conversation activation,
+snapshot updates and reconnect refresh the registry; results are fenced to their
+owner and generation. Nonterminal jobs cannot be dismissed locally.
 
-The desktop shows a collapsible bar above the composer with one row per task, a
-confirmation before Stop, and an output pane that refreshes every 2 s while a shell
-runs. Offline, rows show the last known state and Stop is disabled. Codex and Cursor
-report no background tasks.
+Stop task requests cancellation of that job and disables duplicate requests while
+waiting. It does not stop the foreground conversation. The server reports the
+subsequent stopping/terminal state. Read and mutation availability use the daemon's
+connection and negotiated session permissions, with server authorization on each
+request. Offline, mutations and live reads are disabled while the snapshot and
+already loaded output remain available. The UI does not infer permissions from
+Codex, Claude or Cursor identity.
+
+The daemon owns cleanup (ADR 0127 §4a); the UI never mentions it. A native job whose
+supervisor or daemon connection was lost is retried for a bounded window and always ends
+at its real state: `interrupted` with `cleanup_status=verified` (process group) when the OS
+reports its process group empty, otherwise `interrupted` with `best_effort_complete` once
+the window elapses, with the gap only in the daemon log and its internal diagnostics. A
+closed control channel is noticed at once on both ends, but the supervisor stops a job only
+when the lease expires, so a restarted daemon can reconnect to a running job; the
+supervisor's stop is bounded by the lease, not by the channel.
+The ledger accepts the verified result only with `cleanup_verification=process_group_empty`
+(the record stays native best effort, never `cgroup_v2`). A stopped supervisor records the
+signal and sender (`stop_signal`, `stop_sender_pid`, `stop_sender_uid`). A recorded process
+that is gone or whose PID another user reuses no longer raises `process_identity_lost`.
+
+The bar shows one row per task with its title, status and elapsed time. It has no
+warning banner, no assurance line, no cleanup dialog, no acknowledgement or retry
+control, and `session.task.resolve_cleanup` no longer exists. The opened output names the
+task id only. Notes under a row are only about that task (follow-up delivery). They use the
+row's meta size in a muted colour and line up with the row's content. A record an earlier
+daemon left in the retired `needs_attention` state is ended by the daemon when it starts;
+a client that still receives one treats it as an ended task.
+
+The desktop transcript shows a managed task's wake headline in the same notice card
+as an agent-message status update. The notice retains the headline's outcome words.
+Live events and replay use the wake type and task ID already stored in the journal,
+so a user quoting the same headline still appears as a user message.
+
+A turn that ends while the conversation still owns a live job (queued through
+stopping) is not finished. A job stopping toward `cancelled`
+does not count: its completion wake is suppressed. The daemon's owner summary
+(ADR 0127 §8), carried by the session catalog and every `tasks.changed`, covers the
+whole registry, so a job beyond the 16-row projection still counts and one that ended
+outside it stops counting, for every conversation and not only the open one. The
+session manager maps it to `liveJobs`, `queuedJobs` and `jobTitle` on
+the conversation entry (from a daemon that sends no summary, it counts the cached
+rows) and republishes the conversation list only when that changes. The sidebar rows
+read it after a pending question, a reply the user owes and a
+running turn: a live job is `WaitingOnTask` ("Waiting on job", info tone), which is
+neither unread nor waiting for the user because the job wakes the agent when it ends. The row's detail names
+the job (`Queued · title`, or `title and N more`). The opened output lists the job's
+facts above its output: when it was queued or created, its timeout and what happens when it ends, including that a cancelled job wakes no one.
+
+The owner agent is told too ([ADR 0127 §7a](decisions/0127-daemon-background-tasks.md#7a-owner-notices-of-nonterminal-jobs)).
+An approved job still queued after half its timeout (at most two minutes) queues
+one notice naming why: its root's four slots are held (the notice lists the jobs
+holding them), it waits for a runner, or it is not admitted yet.
+Both go through the completion wake's acceptance and fences, and are dropped when the
+job has moved on before the owner could take them. If the team is paused or has
+used all its automatic turns, the conversation shows one notice per held wake.
+Resume the team to release eligible wakes.
+
+Output is plain text for both managed process and agent jobs. Reads return at most
+8 KiB and the UI passes `next_cursor` back unchanged. Read more/Refresh and live
+polling append pages to a bounded 64K-character display; spool truncation and display
+truncation are identified separately. Copy preserves that displayed text. Failed
+reads keep previously loaded output and offer Retry; a late answer after closing,
+reopening, or changing the conversation cannot replace the current pane. Legacy
+Claude output keeps its bounded-tail refresh behavior.
 
 ## Provider transcript and permission lifecycle
 
@@ -1169,7 +1364,7 @@ Console, select **My Anthropic API key**, and choose **Save Claude settings**.
 Leave the key field blank to keep a saved key while changing mode or query budget.
 **Check connection** validates catalog access without model inference. The key is
 stored on the daemon's Mac in Keychain; paired phones use the same configuration.
-No key needs to be pasted into a conversation or sent through the relay.
+No key needs to be pasted into a conversation or sent through the hosted service.
 
 Changes apply to new queries. If Claude still owns background tasks, finish or stop
 those tasks before starting a turn with the changed configuration. Removing a key
@@ -1201,6 +1396,12 @@ one **reviewer** (a Claude conversation). A conversation is on at most one team.
   entering review, the reviewer; findings, the owner; an answered decision, the leader
   and the blocked owner; actionable updates, one leader digest. Notes, met marks and
   other state changes start nothing.
+- **Waiting for builds.** A member runs a long build or test as a managed background job
+  (`background_task_start`) and ends its turn: the job's completion, or a notice that it
+  needs attention or is still queued, starts its next turn. While it owns such a job the
+  watchdog counts it as at work and looks again later, since a job the user stops wakes
+  no one. `team_wait` with minutes is for what FaifoCode does not track, such as a
+  deployment or another conversation's answer; a job's wake leaves such a wait in place.
 - **Decisions.** Only the leader raises one; the user answers on the team page. The
   folder in the sidebar shows the count.
 - **Commands from the page.** Every control that sends a team command (a decision's

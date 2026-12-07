@@ -3,6 +3,7 @@
 
 #include "agents/AgentInstructions.h"
 #include "protocol/DaemonProtocol.h"
+#include "runtime/ManagedTaskBridge.h"
 #include "runtime/TeamGit.h"
 
 #include <QDir>
@@ -134,15 +135,19 @@ SessionHost::teamConversation(const QString& sessionId) const {
     if (it == sessions_.cend())
         return std::nullopt;
     const AgentConversation agent = agentConversationOf(*it);
-    return teams::TeamConversation{.sessionId = sessionId,
-                                   .generation = it->stored.generation,
-                                   .number = agent.number,
-                                   .title = it->stored.title,
-                                   .provider = it->stored.adapter,
-                                   .model = it->stored.model,
-                                   .effort = it->stored.effort,
-                                   .worktree = it->stored.worktreePath,
-                                   .idle = agent.idle};
+    return teams::TeamConversation{
+        .sessionId = sessionId,
+        .generation = it->stored.generation,
+        .number = agent.number,
+        .title = it->stored.title,
+        .provider = it->stored.adapter,
+        .model = it->stored.model,
+        .effort = it->stored.effort,
+        .worktree = it->stored.worktreePath,
+        .executionPolicy = it->stored.executionPolicy,
+        .idle = agent.idle,
+        .backgroundJobs =
+            managedTasks_ && managedTasks_->ownsLiveJobs({sessionId, it->stored.generation, {}})};
 }
 
 std::optional<teams::TeamConversation>
@@ -171,6 +176,10 @@ void SessionHost::loadTeams() {
     teams_->load();
     if (!teams_->isLoaded())
         return;
+    // T-93 (review L1): list each team's branches now, so a new task's name is checked against
+    // them from its first creation.
+    for (const teams::Team* team : teams_->teams())
+        (void)branchTaken(team->repository, QString());
     // T-26: earlier builds titled a member from its first agent message, so the conversation
     // read "[KetPlus agent message]". Only that shape is repaired; a user's rename stays.
     for (const teams::Team* team : teams_->teams()) {
@@ -194,13 +203,48 @@ void SessionHost::startTeams() {
     // T-28: a team command is answered before the git and the messages it sets off.
     teams_->setDeferSending(true);
     loadTeams();
+    connect(teams_, &teams::TeamCoordinator::leaderIntegrationChanged, this,
+            &SessionHost::refreshLeaderIntegrationCheckout);
+    auto* integrationSync = new QTimer(this);
+    integrationSync->setObjectName(QStringLiteral("teamIntegrationSync"));
+    connect(integrationSync, &QTimer::timeout, this, [this] {
+        for (const auto* team : teams_->teams())
+            if (const auto* leader = team->memberWithRole(teams::role::leader))
+                refreshLeaderIntegrationCheckout(leader->sessionId);
+    });
+    integrationSync->start(60000);
     connect(teams_, &teams::TeamCoordinator::teamChanged, this, [this](const QJsonObject& team) {
+        // T-1: a member that left its team keeps no task for a wake.
+        teamWakeTasks_.removeIf([this](const auto& entry) {
+            return teams_->teamOf(entry.value().sessionId) == nullptr;
+        });
         emit teamEvent(QStringLiteral("team.changed"),
                        {{QStringLiteral("team"), team},
                         {QStringLiteral("revision"), team.value(QStringLiteral("revision"))}});
     });
+    // T-8: a member's turn that starts or ends changes what the phone's directory shows. The
+    // heartbeat these events already schedule carries the new activity.
+    connect(this, &SessionHost::eventReady, this, [this](const QJsonObject& event) {
+        const QString type = event.value(QStringLiteral("event_type")).toString();
+        if (type != QStringLiteral("turn.started") && type != QStringLiteral("turn.completed") &&
+            type != QStringLiteral("runtime.stopped"))
+            return;
+        if (const teams::Team* team =
+                teams_ ? teams_->teamOf(event.value(QStringLiteral("session_id")).toString())
+                       : nullptr)
+            ++teamActivity_[team->id];
+    });
+    // T-23: a cleanup of done worktrees moved on. A notice to the desktop, not a team event: the
+    // phone's heartbeat has nothing to show of it.
+    connect(teams_, &teams::TeamCoordinator::storageChanged, this, [this](const qint64 teamId) {
+        emit noticeReady(QStringLiteral("team.storage.changed"),
+                         {{QStringLiteral("team_id"), QString::number(teamId)}});
+    });
     connect(teams_, &teams::TeamCoordinator::teamRemoved, this,
             [this](const QString& teamId, const QString& repository) {
+                teamWakeTasks_.removeIf([this](const auto& entry) {
+                    return teams_->teamOf(entry.value().sessionId) == nullptr;
+                });
                 emit teamEvent(QStringLiteral("team.removed"),
                                {{QStringLiteral("team_id"), teamId},
                                 {QStringLiteral("repository"), repository}});

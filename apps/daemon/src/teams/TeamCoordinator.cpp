@@ -27,9 +27,22 @@ int roleOrder(const QString& role) {
 // revision, so a phone's change is refused only when the part it acts on moved.
 void stampChanges(Team& team, const Team& before) {
     const auto settings = [](const Team& one) {
-        return QJsonArray{one.name,        one.goal,      one.integrationBranch,
-                          one.mergePolicy, one.paused,    one.pausedReason,
-                          one.turnBudget,  one.maxRounds, one.reviewPlace};
+        return QJsonArray{one.name,
+                          one.goal,
+                          one.integrationBranch,
+                          one.mergePolicy,
+                          one.paused,
+                          one.pausedReason,
+                          one.turnBudget,
+                          one.maxRounds,
+                          one.reviewPlace,
+                          one.language,
+                          one.provider,
+                          one.contextReset,
+                          one.contextResetTurns,
+                          one.contextResetIdleMinutes,
+                          one.contextResetTokens,
+                          one.executionPolicy};
     };
     team.settingsRevision =
         settings(team) == settings(before) ? before.settingsRevision : team.revision;
@@ -58,7 +71,10 @@ void stampChanges(Team& team, const Team& before) {
 } // namespace
 
 TeamCoordinator::TeamCoordinator(LocalJournal* journal, TeamHostPort* host, QObject* parent)
-    : QObject(parent), journal_(journal), host_(host) {}
+    : QObject(parent), journal_(journal), host_(host) {
+    if (host_)
+        host_->coordinatorCreated(this);
+}
 
 TeamCoordinator::~TeamCoordinator() = default;
 
@@ -82,12 +98,17 @@ void TeamCoordinator::load() {
             teamBySession_.insert(member.sessionId, team.id);
         teams_.insert(team.id, std::move(team));
     }
-    // A review whose diff was being read when the daemon stopped is still queued: nothing was
-    // stored for it. It starts now, not at the team's next change.
+    // Resume queued work and rebalance teams saved before idle slots took queued reviews.
     const QList<qint64> ids = teams_.keys();
-    for (const qint64 id : ids)
-        if (const Team* team = this->team(id); team && team->reviewsWaiting())
-            pumpReviews(id);
+    for (const qint64 id : ids) {
+        Team* team = mutableTeam(id);
+        if (!team || !team->reviewsWaiting())
+            continue;
+        const Team before = *team;
+        if (rebalanceReviewQueues(*team) && !commit(*team, before, QStringLiteral("daemon"), {}))
+            continue; // commit() already pumped the saved queues.
+        pumpReviews(id);
+    }
     // ADR 0118: work merged while the daemon was stopped is reconciled now.
     for (const qint64 id : ids)
         checkPullRequests(id);
@@ -157,6 +178,7 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
         members.append(entry);
     }
     json.insert(QStringLiteral("members"), members);
+    json.insert(QStringLiteral("leader_integration_branch"), host_->leaderIntegrationBranch(team));
     json.remove(QStringLiteral("next_task"));
     json.remove(QStringLiteral("next_decision"));
     // ADR 0115: a summary. History, held messages and old decisions grow with time; clients
@@ -227,18 +249,71 @@ std::optional<Candidate> TeamCoordinator::candidate(const QString& sessionId) co
     return Candidate{.sessionId = sessionId,
                      .repository = host_->conversationRepository(sessionId),
                      .provider = conversation->provider,
+                     .executionPolicy = conversation->executionPolicy,
                      .teamId = current ? current->id : 0};
 }
 
+QString TeamCoordinator::quiescenceReason(const Team& team) {
+    if (team.tasks.isEmpty() || team.openDecisions() != 0)
+        return {};
+    bool waiting = false;
+    for (const Task& task : team.tasks) {
+        if (task.state == state::done)
+            continue;
+        if (task.state != state::blocked || task.externalWaitQuestion.isEmpty() ||
+            task.externalWaitQuestion != task.question)
+            return {};
+        waiting = true;
+    }
+    return waiting ? QStringLiteral("waiting_for_external_event") : QStringLiteral("tasks_done");
+}
+
 std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
-                                                 const QString& actor,
-                                                 const QList<Update>& updates) {
+                                                 const QString& actor, const QList<Update>& updates,
+                                                 const bool atomicUpdates) {
+    // Preserve the last persisted placement of legacy teams before execution scope changes.
+    // A caller cannot relocate an already known sidebar placement through settings updates.
+    team.sidebarRepository = before.sidebarRepository.value_or(before.repository);
+    const auto routine = [](const Update& update) {
+        return update.kind == QStringLiteral("idle_developer") ||
+               update.kind == QStringLiteral("goal_reached") ||
+               (update.kind == QStringLiteral("state") &&
+                update.data.value(QStringLiteral("to")).toString() == state::done &&
+                update.data.value(QStringLiteral("completion")).toString() ==
+                    QStringLiteral("merged"));
+    };
+    if (!updates.isEmpty()) {
+        const Member* leader = team.memberWithRole(role::leader);
+        const bool needsLeader =
+            std::any_of(updates.cbegin(), updates.cend(), [&](const Update& update) {
+                const QString& source = update.actor.isEmpty() ? actor : update.actor;
+                return update.actionable && !routine(update) &&
+                       (!leader || source != leader->sessionId);
+            });
+        team.quiescedReason = needsLeader || atomicUpdates ? QString{} : quiescenceReason(team);
+    }
     team.revision = before.revision + 1;
     team.changedAt = nowIso();
+    rebalanceReviewQueues(team);
     stampChanges(team, before);
+    bool actionable = false;
+    QList<TeamUpdateRecord> records;
+    for (const Update& update : updates) {
+        const bool wakesLeader = !atomicUpdates && update.actionable &&
+                                 (team.quiescedReason.isEmpty() || !routine(update));
+        actionable = actionable || wakesLeader;
+        records.append({.teamId = team.id,
+                        .at = team.changedAt,
+                        .actor = update.actor.isEmpty() ? actor : update.actor,
+                        .kind = update.kind,
+                        .taskId = update.taskId,
+                        .text = boundedText(update.text),
+                        .data = boundedData(update.data),
+                        .actionable = wakesLeader});
+    }
     QString error;
-    if (!journal_->saveTeam(team.id, before.revision, toJson(team), team.memberSessions(),
-                            &error)) {
+    if (!journal_->saveTeam(team.id, before.revision, toJson(team), team.memberSessions(), &error,
+                            atomicUpdates ? records : QList<TeamUpdateRecord>{})) {
         team = before;
         return journalError(error);
     }
@@ -247,18 +322,9 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
         teamBySession_.remove(session);
     for (const QString& session : team.memberSessions())
         teamBySession_.insert(session, team.id);
-    bool actionable = false;
-    for (const Update& update : updates) {
-        actionable = actionable || update.actionable;
-        (void)journal_->appendTeamUpdate({.teamId = team.id,
-                                          .at = team.changedAt,
-                                          .actor = actor,
-                                          .kind = update.kind,
-                                          .taskId = update.taskId,
-                                          .text = boundedText(update.text),
-                                          .data = boundedData(update.data),
-                                          .actionable = update.actionable});
-    }
+    if (!atomicUpdates)
+        for (const auto& record : records)
+            (void)journal_->appendTeamUpdate(record);
     emit teamChanged(directoryJson(team));
     if (actionable)
         scheduleDigest(team.id);
@@ -324,13 +390,8 @@ TeamResult TeamCoordinator::create(Team draft, const QString& actor) {
     QList<Candidate> candidates;
     for (Member& member : draft.members) {
         member.name = member.name.trimmed();
-        if (member.role == role::developer) {
-            if (const auto paths = rules::normalisedPaths(member.paths))
-                member.paths = *paths;
-        } else {
+        if (member.role != role::developer)
             member.lane.clear();
-            member.paths.clear();
-        }
         if (const auto found = candidate(member.sessionId))
             candidates.append(*found);
     }
@@ -338,13 +399,9 @@ TeamResult TeamCoordinator::create(Team draft, const QString& actor) {
     draft.goal = draft.goal.trimmed();
     if (auto refused = rules::validGoal(draft.goal))
         return {.error = refused};
-    if (const auto paths = rules::normalisedPaths(draft.sharedPaths))
-        draft.sharedPaths = *paths;
-    else
-        return {.error = TeamError{QStringLiteral("invalid_payload"),
-                                   QStringLiteral("Shared paths are relative to the repository.")}};
     if (auto refused = rules::canCreate(draft, candidates))
         return {.error = refused};
+    draft.sidebarRepository = host_->sidebarRepositoryAtCreation(draft.repository);
     const QString now = nowIso();
     draft.createdAt = now;
     draft.changedAt = now;
@@ -356,6 +413,7 @@ TeamResult TeamCoordinator::create(Team draft, const QString& actor) {
             reviewerJoined(draft, member.sessionId);
     }
     draft.tasks.clear();
+    draft.lastRoutingDecision.reset();
     draft.decisions.clear();
     draft.held = {};
     draft.automaticTurns = 0;
@@ -373,14 +431,17 @@ TeamResult TeamCoordinator::create(Team draft, const QString& actor) {
     for (const Member& member : draft.members)
         teamBySession_.insert(member.sessionId, draft.id);
     teams_.insert(draft.id, draft);
-    (void)journal_->appendTeamUpdate({.teamId = draft.id,
-                                      .at = now,
-                                      .actor = actor,
-                                      .kind = QStringLiteral("team_created"),
-                                      .text = QStringLiteral("Team %1 created with %2 members.")
-                                                  .arg(draft.name)
-                                                  .arg(draft.members.size())});
+    (void)journal_->appendTeamUpdate(
+        {.teamId = draft.id,
+         .at = now,
+         .actor = actor,
+         .kind = QStringLiteral("team_created"),
+         .text = say(draft.language, QT_TRANSLATE_NOOP("Team", "Team %1 created with %2 members."))
+                     .arg(draft.name)
+                     .arg(draft.members.size())});
     emit teamChanged(directoryJson(draft));
+    if (const Member* leader = draft.memberWithRole(role::leader))
+        emit leaderIntegrationChanged(leader->sessionId);
     startLeader(draft.id);
     return {.teamId = draft.id};
 }
@@ -407,7 +468,13 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
         }
         team->goal = goal;
     }
-    if (changes.contains(QStringLiteral("integration_branch"))) {
+    // T-90: a new repository is checked with its integration branch, so both change together.
+    if (changes.contains(QStringLiteral("repository"))) {
+        if (auto invalid = changeRepository(*team, changes, actor, updates)) {
+            *team = before;
+            return {.error = invalid};
+        }
+    } else if (changes.contains(QStringLiteral("integration_branch"))) {
         const QString branch =
             changes.value(QStringLiteral("integration_branch")).toString().trimmed();
         if (auto invalid = rules::validBranch(branch)) {
@@ -423,6 +490,22 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
         }
         team->integrationBranch = branch;
     }
+    if (changes.contains(QStringLiteral("language"))) {
+        const QString language = changes.value(QStringLiteral("language")).toString();
+        if (auto invalid = rules::validLanguage(language)) {
+            *team = before;
+            return {.error = invalid};
+        }
+        if (language != team->language)
+            updates.append(
+                {.kind = QStringLiteral("language"),
+                 .text =
+                     say(language, QT_TRANSLATE_NOOP("Team", "Content language preference: %1."))
+                         .arg(::ketplus::remote::team_language::nativeName(language)),
+                 .data = {{QStringLiteral("from"), team->language},
+                          {QStringLiteral("to"), language}}});
+        team->language = language;
+    }
     if (changes.contains(QStringLiteral("merge_policy"))) {
         const QString policy = changes.value(QStringLiteral("merge_policy")).toString();
         if (policy != role::leader && policy != QStringLiteral("user")) {
@@ -432,12 +515,15 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
                                   QStringLiteral("Who merges tasks is \"leader\" or \"user\".")}};
         }
         if (policy != team->mergePolicy)
-            updates.append({.kind = QStringLiteral("merge_policy"),
-                            .text = policy == role::leader
-                                        ? QStringLiteral("The leader merges reviewed tasks.")
-                                        : QStringLiteral("The user merges reviewed tasks."),
-                            .data = {{QStringLiteral("from"), team->mergePolicy},
-                                     {QStringLiteral("to"), policy}}});
+            updates.append(
+                {.kind = QStringLiteral("merge_policy"),
+                 .text = policy == role::leader
+                             ? say(team->language,
+                                   QT_TRANSLATE_NOOP("Team", "The leader merges reviewed tasks."))
+                             : say(team->language,
+                                   QT_TRANSLATE_NOOP("Team", "The user merges reviewed tasks.")),
+                 .data = {{QStringLiteral("from"), team->mergePolicy},
+                          {QStringLiteral("to"), policy}}});
         team->mergePolicy = policy;
     }
     if (changes.contains(QStringLiteral("leader_writes_requirements")))
@@ -453,10 +539,12 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
             return {.error = invalid};
         }
         if (rounds != team->maxRounds)
-            updates.append({.kind = QStringLiteral("review_rounds"),
-                            .text = QStringLiteral("Max review passes: %1").arg(rounds),
-                            .data = {{QStringLiteral("from"), team->maxRounds},
-                                     {QStringLiteral("to"), rounds}}});
+            updates.append(
+                {.kind = QStringLiteral("review_rounds"),
+                 .text = say(team->language, QT_TRANSLATE_NOOP("Team", "Max review passes: %1"))
+                             .arg(rounds),
+                 .data = {{QStringLiteral("from"), team->maxRounds},
+                          {QStringLiteral("to"), rounds}}});
         team->maxRounds = rounds;
     }
     if (changes.contains(QStringLiteral("review_place"))) {
@@ -467,34 +555,18 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
             return {.error = invalid};
         }
         if (place != team->reviewPlace)
-            updates.append({.kind = QStringLiteral("review_place"),
-                            .text = place == place::pullRequest
-                                        ? QStringLiteral("Reviews are written on the task's pull "
-                                                         "request.")
-                                        : QStringLiteral("Reviews are written on the board."),
-                            .data = {{QStringLiteral("from"), team->reviewPlace},
-                                     {QStringLiteral("to"), place}}});
-        team->reviewPlace = place;
-    }
-    if (changes.contains(QStringLiteral("shared_paths"))) {
-        QStringList paths;
-        for (const auto& value : changes.value(QStringLiteral("shared_paths")).toArray())
-            paths.append(value.toString());
-        const auto normalised = rules::normalisedPaths(paths);
-        if (!normalised) {
-            *team = before;
-            return {.error =
-                        TeamError{QStringLiteral("invalid_payload"),
-                                  QStringLiteral("Shared paths are relative to the repository.")}};
-        }
-        if (*normalised != team->sharedPaths)
             updates.append(
-                {.kind = QStringLiteral("shared_paths"),
-                 .text = QStringLiteral("Shared paths: %1.")
-                             .arg(normalised->isEmpty() ? QStringLiteral("none")
-                                                        : normalised->join(QStringLiteral(", ")))});
-        team->sharedPaths = *normalised;
-        recheckLanes(*team, updates);
+                {.kind = QStringLiteral("review_place"),
+                 .text =
+                     place == place::pullRequest
+                         ? say(team->language,
+                               QT_TRANSLATE_NOOP("Team", "Reviews are written on the task's pull "
+                                                         "request."))
+                         : say(team->language,
+                               QT_TRANSLATE_NOOP("Team", "Reviews are written on the board.")),
+                 .data = {{QStringLiteral("from"), team->reviewPlace},
+                          {QStringLiteral("to"), place}}});
+        team->reviewPlace = place;
     }
     if (changes.contains(QStringLiteral("turn_budget"))) {
         if (auto invalid =
@@ -502,6 +574,10 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
             *team = before;
             return {.error = invalid};
         }
+    }
+    if (auto invalid = changeContextReset(*team, changes, updates)) {
+        *team = before;
+        return {.error = invalid};
     }
     if (changes.contains(QStringLiteral("paused"))) {
         const bool paused = changes.value(QStringLiteral("paused")).toBool();
@@ -514,18 +590,26 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
                     if (decision.kind == QStringLiteral("budget") &&
                         decision.state == QStringLiteral("open")) {
                         decision.state = QStringLiteral("withdrawn");
-                        decision.reason = QStringLiteral("The team was resumed.");
+                        decision.reason =
+                            say(team->language, QT_TRANSLATE_NOOP("Team", "The team was resumed."));
                         decision.answeredAt = nowIso();
                     }
             }
-            updates.append({.kind = paused ? QStringLiteral("paused") : QStringLiteral("resumed"),
-                            .text = paused ? QStringLiteral("Automatic turns paused.")
-                                           : QStringLiteral("Automatic turns resumed.")});
+            updates.append(
+                {.kind = paused ? QStringLiteral("paused") : QStringLiteral("resumed"),
+                 .text = paused ? say(team->language,
+                                      QT_TRANSLATE_NOOP("Team", "Automatic turns paused."))
+                                : say(team->language,
+                                      QT_TRANSLATE_NOOP("Team", "Automatic turns resumed."))});
         }
     }
     const bool resumed = before.paused && !team->paused;
     if (auto failed = commit(*team, before, actor, updates))
         return {.error = failed};
+    if (before.repository != team->repository ||
+        before.integrationBranch != team->integrationBranch)
+        if (const Member* leader = team->memberWithRole(role::leader))
+            emit leaderIntegrationChanged(leader->sessionId);
     if (resumed) {
         releaseHeld(teamId);
         if (const Team* current = this->team(teamId)) {
@@ -558,11 +642,7 @@ void TeamCoordinator::startLeader(const qint64 teamId) {
         members << QStringLiteral("- #%1 %2, %3%4")
                        .arg(number, member.name, member.role,
                             member.role == role::developer
-                                ? QStringLiteral(", lane %1 (%2)")
-                                      .arg(member.lane,
-                                           member.paths.isEmpty()
-                                               ? QStringLiteral("no paths")
-                                               : member.paths.join(QStringLiteral(", ")))
+                                ? QStringLiteral(", lane %1").arg(member.lane)
                                 : QString{});
     }
     QStringList body{QStringLiteral("Team %1 is ready and you lead it.").arg(team->name),
@@ -608,9 +688,20 @@ std::optional<TeamError> TeamCoordinator::remove(const qint64 teamId) {
     const Team* team = this->team(teamId);
     if (!team)
         return notFound();
+    QList<ScheduleRecord> removedSchedules;
+    if (const auto rows = journal_->schedules(ScheduleFilter{.teamId = QString::number(teamId)})) {
+        for (const ScheduleRecord& row : *rows)
+            if (row.target.kind == QLatin1String("team") ||
+                row.target.kind == QLatin1String("team_start"))
+                removedSchedules.append(row);
+    } else if (!journal_->errorString().isEmpty()) {
+        return journalError(journal_->errorString());
+    }
     QString error;
     if (!journal_->deleteTeam(teamId, &error))
         return journalError(error);
+    if (host_)
+        host_->schedulesDeleted(removedSchedules);
     const QString repository = team->repository;
     for (const QString& session : team->memberSessions()) {
         cancelWait(session);
@@ -625,26 +716,43 @@ std::optional<TeamError> TeamCoordinator::remove(const qint64 teamId) {
 }
 
 TeamResult TeamCoordinator::addMember(const qint64 teamId, Member member, const QString& actor) {
+    return addMembers(teamId, {std::move(member)}, actor);
+}
+
+TeamResult TeamCoordinator::addMembers(const qint64 teamId, QList<Member> members,
+                                       const QString& actor) {
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
+    if (members.isEmpty())
+        return {.error = TeamError{QStringLiteral("invalid_payload"),
+                                   QStringLiteral("Name a member to add.")}};
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
-    const auto found = candidate(member.sessionId);
-    if (!found)
-        return {.error = TeamError{QStringLiteral("invalid_payload"),
-                                   QStringLiteral("The conversation no longer exists.")}};
-    member.name = member.name.trimmed();
-    if (member.role == role::developer) {
-        if (const auto paths = rules::normalisedPaths(member.paths))
-            member.paths = *paths;
+    QList<Update> updates;
+    // T-4: each member is checked against the team as it grows; a refusal leaves it as it was.
+    for (Member& member : members) {
+        const auto found = candidate(member.sessionId);
+        std::optional<TeamError> refused;
+        if (!found)
+            refused = TeamError{QStringLiteral("invalid_payload"),
+                                QStringLiteral("The conversation no longer exists.")};
+        member.name = member.name.trimmed();
+        if (!refused)
+            refused = rules::canAddMember(*team, member, *found);
+        if (refused) {
+            *team = before;
+            return {.error = refused};
+        }
+        member.joinedAt = nowIso();
+        team->members.append(member);
+        if (member.role == role::reviewer)
+            reviewerJoined(*team, member.sessionId);
+        updates.append({.kind = QStringLiteral("member_added"),
+                        .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 joined as %2."))
+                                    .arg(member.name, roleName(team->language, member.role)),
+                        .data = {{QStringLiteral("session_id"), member.sessionId}}});
     }
-    if (auto refused = rules::canAddMember(*team, member, *found))
-        return {.error = refused};
-    member.joinedAt = nowIso();
-    team->members.append(member);
-    if (member.role == role::reviewer)
-        reviewerJoined(*team, member.sessionId);
     // An empty role filled again lifts the pause it caused (ADR 0114, point 4).
     if (team->paused && team->pausedReason == QStringLiteral("empty_role") &&
         team->count(role::leader) == 1 && team->count(role::reviewer) >= 1 &&
@@ -655,21 +763,18 @@ TeamResult TeamCoordinator::addMember(const qint64 teamId, Member member, const 
             if (decision.kind == QStringLiteral("empty_role") &&
                 decision.state == QStringLiteral("open")) {
                 decision.state = QStringLiteral("withdrawn");
-                decision.reason = QStringLiteral("The role was filled.");
+                decision.reason =
+                    say(team->language, QT_TRANSLATE_NOOP("Team", "The role was filled."));
             }
     }
-    if (auto failed =
-            commit(*team, before, actor,
-                   {{.kind = QStringLiteral("member_added"),
-                     .text = QStringLiteral("%1 joined as %2.").arg(member.name, member.role),
-                     .data = {{QStringLiteral("session_id"), member.sessionId}}}}))
+    if (auto failed = commit(*team, before, actor, updates))
         return {.error = failed};
     return {.teamId = teamId};
 }
 
 TeamResult TeamCoordinator::updateMember(const qint64 teamId, const QString& sessionId,
-                                         const QString& lane, const QStringList& paths,
-                                         const QString& actor, const QString& reason) {
+                                         const QString& lane, const QString& actor,
+                                         const QString& reason) {
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
@@ -679,38 +784,34 @@ TeamResult TeamCoordinator::updateMember(const qint64 teamId, const QString& ses
     if (!member || member->role != role::developer)
         return {.error = TeamError{QStringLiteral("not_member"),
                                    QStringLiteral("Only a developer of the team has a lane.")}};
-    const auto normalised = rules::normalisedPaths(paths);
-    if (!normalised)
-        return {.error = TeamError{
-                    QStringLiteral("invalid_payload"),
-                    QStringLiteral("A lane's paths are relative to the repository root.")}};
-    if (auto overlap = rules::laneOverlap(*team, sessionId, *normalised))
-        return {.error = overlap};
+    // T-10: a lane is only a name, so a change names the new one.
+    const QString name = lane.trimmed();
+    if (name.isEmpty())
+        return {.error =
+                    TeamError{QStringLiteral("invalid_payload"), QStringLiteral("Name the lane.")}};
     const QString oldLane = member->lane;
-    const QStringList oldPaths = member->paths;
-    member->lane = lane.trimmed().isEmpty() ? oldLane : lane.trimmed();
-    member->paths = *normalised;
+    if (name == oldLane)
+        return {.teamId = teamId};
+    member->lane = name;
     const QString text =
-        QStringLiteral("Lane %1 of %2: %3 → %4.%5")
-            .arg(member->lane, member->name,
-                 oldPaths.isEmpty() ? QStringLiteral("(none)")
-                                    : oldPaths.join(QStringLiteral(", ")),
-                 normalised->isEmpty() ? QStringLiteral("(none)")
-                                       : normalised->join(QStringLiteral(", ")),
-                 reason.isEmpty() ? QString{} : QStringLiteral(" Reason: ") + reason);
+        say(team->language, QT_TRANSLATE_NOOP("Team", "Lane of %1: %2 → %3.%4"))
+            .arg(member->name,
+                 oldLane.isEmpty() ? say(team->language, QT_TRANSLATE_NOOP("Team", "(none)"))
+                                   : oldLane,
+                 name,
+                 reason.isEmpty()
+                     ? QString{}
+                     : say(team->language, QT_TRANSLATE_NOOP("Team", " Reason: ")) + reason);
     const QJsonObject data{{QStringLiteral("session_id"), sessionId},
-                           {QStringLiteral("lane"), member->lane},
+                           {QStringLiteral("lane"), name},
                            {QStringLiteral("old_lane"), oldLane},
-                           {QStringLiteral("from"), QJsonArray::fromStringList(oldPaths)},
-                           {QStringLiteral("to"), QJsonArray::fromStringList(*normalised)},
                            {QStringLiteral("reason"), reason}};
     // ADR 0114 §4: in the history of every open task of the lanes it touches.
     for (Task& task : team->tasks)
         if (task.state != state::done &&
-            (task.owner == sessionId || task.lane == oldLane || task.lane == member->lane))
+            (task.owner == sessionId || task.lane == oldLane || task.lane == name))
             addHistory(task, actor, QStringLiteral("lane"), text, data);
     QList<Update> updates{{.kind = QStringLiteral("lane_changed"), .text = text, .data = data}};
-    recheckLanes(*team, updates);
     if (auto failed = commit(*team, before, actor, updates))
         return {.error = failed};
     return {.teamId = teamId};
@@ -727,17 +828,21 @@ void TeamCoordinator::unassignTasksOf(Team& team, const QString& sessionId, cons
         task.assignmentHeld = false;
         if (task.state != state::todo) {
             addHistory(task, actor, QStringLiteral("state"),
-                       QStringLiteral("%1 → todo: %2").arg(task.state, reason),
+                       QStringLiteral("%1 → %2: %3")
+                           .arg(stateName(team.language, task.state),
+                                stateName(team.language, state::todo), reason),
                        {{QStringLiteral("from"), task.state}, {QStringLiteral("to"), state::todo}});
             task.state = state::todo;
         }
         addHistory(task, actor, QStringLiteral("owner"),
-                   QStringLiteral("Unassigned: %1").arg(reason),
+                   say(team.language, QT_TRANSLATE_NOOP("Team", "Unassigned: %1")).arg(reason),
                    {{QStringLiteral("from"), sessionId}, {QStringLiteral("to"), QString{}}});
-        updates.append({.kind = QStringLiteral("task_unassigned"),
-                        .text = QStringLiteral("%1 is unassigned: %2").arg(task.id, reason),
-                        .taskId = task.id,
-                        .actionable = true});
+        updates.append(
+            {.kind = QStringLiteral("task_unassigned"),
+             .text = say(team.language, QT_TRANSLATE_NOOP("Team", "%1 is unassigned: %2"))
+                         .arg(task.id, reason),
+             .taskId = task.id,
+             .actionable = true});
     }
 }
 
@@ -757,9 +862,10 @@ TeamResult TeamCoordinator::removeMember(const qint64 teamId, const QString& ses
     // T-23: a reviewer leaves while another stays; its reviews go to that one.
     reviewerLeft(*team, sessionId);
     team->members.removeIf([&](const Member& member) { return member.sessionId == sessionId; });
-    updates.prepend({.kind = QStringLiteral("member_removed"),
-                     .text = QStringLiteral("%1 left the team.").arg(name),
-                     .data = {{QStringLiteral("session_id"), sessionId}}});
+    updates.prepend(
+        {.kind = QStringLiteral("member_removed"),
+         .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 left the team.")).arg(name),
+         .data = {{QStringLiteral("session_id"), sessionId}}});
     if (auto failed = commit(*team, before, actor, updates))
         return {.error = failed};
     return {.teamId = teamId};
@@ -778,25 +884,36 @@ void TeamCoordinator::conversationDeleted(const QString& sessionId) {
     unassignTasksOf(*team, sessionId, QStringLiteral("daemon"),
                     QStringLiteral("%1 was deleted").arg(name), updates);
     team->members.removeIf([&](const Member& entry) { return entry.sessionId == sessionId; });
-    updates.prepend({.kind = QStringLiteral("member_removed"),
-                     .text = QStringLiteral("%1 was deleted and left the team.").arg(name),
-                     .data = {{QStringLiteral("session_id"), sessionId}}});
+    updates.prepend(
+        {.kind = QStringLiteral("member_removed"),
+         .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 was deleted and left the team."))
+                     .arg(name),
+         .data = {{QStringLiteral("session_id"), sessionId}}});
     // The reviews it had go to the other reviewer, or wait for the next one, the review in
     // flight first.
     reviewerLeft(*team, sessionId);
     if (team->count(role) == 0) {
-        const QString empty = role == role::developer ? QStringLiteral("developer") : role;
+        const QString empty = roleName(team->language, role);
         team->paused = true;
         team->pausedReason = QStringLiteral("empty_role");
-        raiseDecision(*team, QStringLiteral("empty_role"),
-                      QStringLiteral("The team has no %1. Add one or delete the team?").arg(empty),
-                      QStringLiteral("%1 was deleted. The team is paused until the role is filled.")
-                          .arg(name),
-                      {QStringLiteral("Add a %1").arg(empty), QStringLiteral("Delete the team")},
-                      QStringLiteral("Add a %1").arg(empty), {}, QStringLiteral("daemon"));
-        updates.append({.kind = QStringLiteral("paused"),
-                        .text = QStringLiteral("Paused: the team has no %1.").arg(empty),
-                        .actionable = false});
+        raiseDecision(
+            *team, QStringLiteral("empty_role"),
+            say(team->language,
+                QT_TRANSLATE_NOOP("Team", "The team has no %1. Add one or delete the team?"))
+                .arg(empty),
+            say(team->language,
+                QT_TRANSLATE_NOOP("Team",
+                                  "%1 was deleted. The team is paused until the role is filled."))
+                .arg(name),
+            {say(team->language, QT_TRANSLATE_NOOP("Team", "Add a %1")).arg(empty),
+             say(team->language, QT_TRANSLATE_NOOP("Team", "Delete the team"))},
+            say(team->language, QT_TRANSLATE_NOOP("Team", "Add a %1")).arg(empty), {},
+            QStringLiteral("daemon"));
+        updates.append(
+            {.kind = QStringLiteral("paused"),
+             .text = say(team->language, QT_TRANSLATE_NOOP("Team", "Paused: the team has no %1."))
+                         .arg(empty),
+             .actionable = false});
     }
     if (commit(*team, before, QStringLiteral("daemon"), updates))
         qWarning("Unable to record that %s left its team.", qUtf8Printable(sessionId));

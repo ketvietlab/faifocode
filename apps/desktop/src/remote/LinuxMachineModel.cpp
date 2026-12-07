@@ -222,21 +222,22 @@ QString LinuxMachineModel::errorMessage(const LinuxMachine::Error error, const Q
         return {};
     case LinuxMachine::Error::HostKeyMismatch:
         // Each command sits on a line of its own: it never wraps at its hyphen and copies whole.
-        return tr("The host key of %1 does not match the one in known_hosts, so ketPlus did not "
+        return tr("The host key of %1 does not match the one in known_hosts, so FaifoCode did not "
                   "connect. If the machine was reinstalled, check its new key on the machine, "
                   "remove the old entry and connect again:\nssh-keygen -R %2")
             .arg(host, shellWord(knownHostsName.isEmpty() ? host : knownHostsName));
     case LinuxMachine::Error::AuthenticationFailed:
-        return tr("%1 did not accept your SSH keys. ketPlus does not use SSH passwords. Name "
+        return tr("%1 did not accept your SSH keys. FaifoCode does not use SSH passwords. Name "
                   "your key for this host in ~/.ssh/config, or add it to the SSH agent and "
                   "connect again:\nssh-add")
             .arg(host);
     case LinuxMachine::Error::DaemonNotInstalled:
-        return tr("The ketPlus daemon is not installed on %1. Install it for this user on the "
+        return tr("The FaifoCode daemon is not installed on %1. Install it for this user on the "
                   "machine, then connect again.")
             .arg(host);
     case LinuxMachine::Error::IdentityChanged:
-        return tr("The ketPlus daemon on %1 now names another host identity, so ketPlus did not "
+        return tr("The FaifoCode daemon on %1 now names another host identity, so FaifoCode did "
+                  "not "
                   "connect. If the daemon was reinstalled, check its identity on the machine "
                   "(ketplusctl status), then trust the new identity in Details.")
             .arg(host);
@@ -248,7 +249,7 @@ QString LinuxMachineModel::errorMessage(const LinuxMachine::Error error, const Q
 
 QString LinuxMachineModel::errorMessage(const LinuxMachine& machine) {
     if (machine.error == LinuxMachine::Error::HostKeyMismatch && machine.canForgetHostKey)
-        return tr("The host key of %1 changed since you accepted it in ketPlus, so ketPlus did "
+        return tr("The host key of %1 changed since you accepted it in FaifoCode, so FaifoCode did "
                   "not connect. If the machine was reinstalled, choose Forget old key in Details "
                   "and compare the new key with the one on the machine before you accept it.")
             .arg(machine.name);
@@ -271,7 +272,8 @@ QString LinuxMachineModel::presenceText(const LinuxMachine& machine, const QDate
     if (minutes < 48 * 60)
         return tr("Host offline, last seen %1 h ago").arg(minutes / 60);
     return tr("Host offline, last seen %1")
-        .arg(QLocale().toString(machine.hostLastSeen.toLocalTime().date(), QLocale::ShortFormat));
+        .arg(QLocale(QLocale::English)
+                 .toString(machine.hostLastSeen.toLocalTime().date(), QLocale::ShortFormat));
 }
 
 QString LinuxMachineModel::pickerLabel(const LinuxMachine& machine) {

@@ -47,6 +47,8 @@ QString mimeForPath(const QString& path) {
 
 namespace ketplus::daemon {
 void AcpAdapter::call(const QString& method, const QJsonObject& params, Callback callback) {
+    if (routeIsolatedCall(method, params, callback))
+        return;
     if (!isAvailable()) {
         callback({}, missingMessage());
         return;
@@ -105,11 +107,12 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback) {
             turn.itemId = QStringLiteral("%1-answer-%2").arg(name(), turn.turnId);
             turn.permission = permissionBySession_.value(sessionId);
             turns_.insert(sessionId, turn);
-            callback(QJsonObject{{QStringLiteral("turn"),
-                                  QJsonObject{{QStringLiteral("id"), turn.turnId}}},
-                                 {QStringLiteral("thread"),
-                                  QJsonObject{{QStringLiteral("id"), turn.acpSessionId}}}},
-                     {});
+            QJsonObject reply{
+                {QStringLiteral("turn"), QJsonObject{{QStringLiteral("id"), turn.turnId}}},
+                {QStringLiteral("thread"), QJsonObject{{QStringLiteral("id"), turn.acpSessionId}}}};
+            if (isolatedWorker_)
+                reply.insert("managedTransportEpoch", params.value("managedTransportEpoch"));
+            callback(reply, {});
             sendPrompt(turns_[sessionId], params);
         });
 }
@@ -118,8 +121,10 @@ void AcpAdapter::sendPrompt(TurnState& turn, const QJsonObject& params) {
     // ACP has no system-prompt field. Supply host context as a separate block;
     // the journal and user prompt remain unchanged, including image attachments.
     auto prompt = promptContent(params);
+    const QString teamRole = params.value(QStringLiteral("teamRole")).toString();
     QString hostText =
-        browser_tools::hostAgentInstructions(browserSessions_.contains(turn.ketplusSessionId)) +
+        browser_tools::hostAgentInstructions(browserSessions_.contains(turn.ketplusSessionId),
+                                             teamRole) +
         QStringLiteral("\n\n") +
         computer_tools::agentInstructions(computerSessions_.contains(turn.ketplusSessionId));
     const bool agentTools = agentSessions_.contains(turn.ketplusSessionId);
@@ -131,33 +136,29 @@ void AcpAdapter::sendPrompt(TurnState& turn, const QJsonObject& params) {
     emit canonicalEvent(turn.ketplusSessionId, QStringLiteral("turn.started"),
                         {{QStringLiteral("turn_id"), turn.turnId},
                          {QStringLiteral("thread_id"), turn.acpSessionId}});
-    const quint64 id = nextRequestId_++;
-    pending_.insert(id, [this, sessionId = turn.ketplusSessionId](const QJsonObject& result,
-                                                                  const QString& error) {
-        auto it = turns_.find(sessionId);
-        if (it == turns_.end())
-            return;
-        if (!error.isEmpty()) {
-            finishTurn(sessionId, QStringLiteral("failed"), turnFailureMessage(error));
-            return;
-        }
-        if (isFailureText(it->assistantText)) {
-            finishTurn(sessionId, QStringLiteral("failed"), turnFailureMessage(it->assistantText));
-            return;
-        }
-        emitContextUsage(sessionId, result);
-        const QString stop = result.value(QStringLiteral("stopReason")).toString();
-        finishTurn(sessionId,
-                   stop == QStringLiteral("cancelled") || stop == QStringLiteral("interrupted")
-                       ? QStringLiteral("interrupted")
-                       : QStringLiteral("completed"));
-    });
-    sendObject(
-        {{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
-         {QStringLiteral("id"), static_cast<qint64>(id)},
-         {QStringLiteral("method"), QStringLiteral("session/prompt")},
-         {QStringLiteral("params"), QJsonObject{{QStringLiteral("sessionId"), turn.acpSessionId},
-                                                {QStringLiteral("prompt"), prompt}}}});
+    sendCall(
+        QStringLiteral("session/prompt"),
+        {{QStringLiteral("sessionId"), turn.acpSessionId}, {QStringLiteral("prompt"), prompt}},
+        [this, sessionId = turn.ketplusSessionId](const QJsonObject& result, const QString& error) {
+            auto it = turns_.find(sessionId);
+            if (it == turns_.end())
+                return;
+            if (!error.isEmpty()) {
+                finishTurn(sessionId, QStringLiteral("failed"), turnFailureMessage(error));
+                return;
+            }
+            if (isFailureText(it->assistantText)) {
+                finishTurn(sessionId, QStringLiteral("failed"),
+                           turnFailureMessage(it->assistantText));
+                return;
+            }
+            emitContextUsage(sessionId, result);
+            const QString stop = result.value(QStringLiteral("stopReason")).toString();
+            finishTurn(sessionId,
+                       stop == QStringLiteral("cancelled") || stop == QStringLiteral("interrupted")
+                           ? QStringLiteral("interrupted")
+                           : QStringLiteral("completed"));
+        });
 }
 
 QJsonArray AcpAdapter::promptContent(const QJsonObject& params) const {
@@ -196,6 +197,7 @@ void AcpAdapter::interruptTurn(const QJsonObject& params, Callback callback) {
     auto turn = turns_.find(sessionId);
     if (turn != turns_.end())
         turn->interrupted = true;
+    cancelPermissions(sessionId);
     sendObject({{"jsonrpc", "2.0"},
                 {"method", "session/cancel"},
                 {"params", QJsonObject{{"sessionId", acpId}}}});
@@ -207,6 +209,7 @@ void AcpAdapter::finishTurn(const QString& ketplusSessionId, const QString& stat
     const auto it = turns_.find(ketplusSessionId);
     if (it == turns_.end())
         return;
+    cancelPermissions(ketplusSessionId);
     const TurnState turn = it.value();
     turns_.erase(it);
     if (const QString signal = browserSessions_.value(ketplusSessionId);

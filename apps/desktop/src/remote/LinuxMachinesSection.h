@@ -12,7 +12,7 @@
 class QLabel;
 class QAbstractButton;
 class QVBoxLayout;
-namespace ket {
+namespace faifo {
 class Dialog;
 }
 
@@ -59,7 +59,7 @@ class LinuxMachinesSection final : public QWidget {
     friend class LinuxMachines;
     void render();
     void setNotice(const QString& message, bool error = false);
-    void openConnectCard(const QString& sshHost);
+    void openConnectCard(const QString& sshHost, bool manageDaemon = false);
     void connectMachines();
     void showEvent(QShowEvent* event) override;
 
@@ -71,7 +71,7 @@ class LinuxMachinesSection final : public QWidget {
     // A shared set was set: once it is gone (the app is quitting) none is made in its place.
     bool shared_{false};
     // The open connect card is a child of the window, so the section deletes it itself.
-    QPointer<ket::Dialog> connectDialog_;
+    QPointer<faifo::Dialog> connectDialog_;
     QLabel* count_;
     QLabel* notice_;
     QVBoxLayout* rows_;

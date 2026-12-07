@@ -1,3 +1,4 @@
+#include "platform/ProcessTree.h"
 #include "providers/ProviderFrameValidation.h"
 #include "providers/ProviderResponseEnvelope.h"
 #include "providers/ProviderResponseId.h"
@@ -9,7 +10,11 @@
 #include <utility>
 namespace {
 constexpr qsizetype maximumProviderMessageBytes = 16 * 1024 * 1024;
-QString errorText(const QJsonObject& error) {
+
+} // namespace
+
+namespace ketplus::daemon {
+QString AcpAdapter::responseError(const QJsonObject& error) {
     const QString message = error.value(QStringLiteral("message")).toString();
     if (!message.isEmpty())
         return message;
@@ -20,9 +25,6 @@ QString errorText(const QJsonObject& error) {
     return QString::fromUtf8(QJsonDocument(error).toJson(QJsonDocument::Compact));
 }
 
-} // namespace
-
-namespace ketplus::daemon {
 QString AcpAdapter::requestKey(const QJsonValue& id) {
     return id.isString() ? id.toString() : QString::number(id.toVariant().toLongLong());
 }
@@ -31,6 +33,35 @@ void AcpAdapter::sendCall(const QString& method, const QJsonObject& params, Call
     const quint64 id = nextRequestId_++;
     pending_.insert(id, std::move(callback));
     pendingMethods_.insert(id, method);
+    int timeout = requestTimeoutMs(method);
+    if (isolatedWorker_ &&
+        (method == "initialize" || method == "session/load" || method == "session/new") &&
+        timeout <= 0)
+        timeout = 15000;
+    if (timeout > 0) {
+        auto* timer = new QTimer(this);
+        timer->setSingleShot(true);
+        pendingTimers_.insert(id, timer);
+        connect(timer, &QTimer::timeout, this, [this, id, method, timer] {
+            pendingTimers_.remove(id);
+            timer->deleteLater();
+            if (!pending_.contains(id))
+                return;
+            QString reason = processFailure(
+                QStringLiteral("%1 ACP request %2 timed out.").arg(label_, method), std::nullopt);
+            if (isolatedWorker_)
+                reason.prepend("mutation_refresh_unavailable: ");
+            setReady(false);
+            failPending(reason);
+            if (!stopping_) {
+                noteUnexpectedStop();
+                emit stopped(reason);
+                stopping_ = true;
+            }
+            killProcessTree(process_);
+        });
+        timer->start(timeout);
+    }
     sendObject({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                 {QStringLiteral("id"), static_cast<qint64>(id)},
                 {QStringLiteral("method"), method},
@@ -82,7 +113,7 @@ void AcpAdapter::consumeStdout() {
                     emit stopped(reason);
                     stopping_ = true;
                 }
-                process_->kill();
+                killProcessTree(process_);
                 return;
             }
             if (newline < 0)
@@ -108,7 +139,7 @@ void AcpAdapter::consumeLine(const QByteArray& line) {
         setReady(false);
         stdoutBuffer_.clear();
         process_->closeReadChannel(QProcess::StandardOutput);
-        process_->kill();
+        killProcessTree(process_);
         return;
     }
     const QJsonObject object = document.object();
@@ -135,6 +166,10 @@ void AcpAdapter::consumeLine(const QByteArray& line) {
         return;
     const quint64 id = *responseId;
     const auto callback = pending_.take(id);
+    if (auto* timer = pendingTimers_.take(id)) {
+        timer->stop();
+        timer->deleteLater();
+    }
     const QString requestMethod = pendingMethods_.take(id);
     if (!callback)
         return;
@@ -144,12 +179,18 @@ void AcpAdapter::consumeLine(const QByteArray& line) {
         const QJsonObject error = object.value(QStringLiteral("error")).toObject();
         if (error.value(QStringLiteral("code")).toInt() == -32601)
             (void)narrowing_.methodNotFound(requestMethod);
-        callback({}, errorText(error));
+        callback({}, responseError(error));
     } else
         callback(object.value(QStringLiteral("result")).toObject(), {});
 }
 
 void AcpAdapter::respond(const QJsonValue& requestId, const QJsonObject& result) {
+    if (respondIsolated(requestId, result))
+        return;
+    if (strictPermissionRequests()) {
+        respondStrictPermission(requestId, result);
+        return;
+    }
     if (result.contains(QStringLiteral("outcome"))) {
         sendObject({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                     {QStringLiteral("id"), requestId},
@@ -182,6 +223,12 @@ void AcpAdapter::respond(const QJsonValue& requestId, const QJsonObject& result)
 
 void AcpAdapter::respondError(const QJsonValue& requestId, const QString& code,
                               const QString& message) {
+    if (respondIsolated(requestId, {}, code, message))
+        return;
+    if (strictPermissionRequests()) {
+        respondStrictPermission(requestId, {{QStringLiteral("cancelled"), true}});
+        return;
+    }
     permissionOptionsByRequest_.remove(requestKey(requestId));
     sendObject({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                 {QStringLiteral("id"), requestId},

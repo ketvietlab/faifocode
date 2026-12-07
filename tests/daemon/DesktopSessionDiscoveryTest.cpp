@@ -1,5 +1,6 @@
 #include "DaemonClient.h"
 #include "TranscriptWindowTestSupport.h"
+#include "cloud-privacy/MemoryCredentials.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -60,6 +61,7 @@ class DesktopSessionDiscoveryTest final : public QObject {
 
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+    void init() { r03::resetCredentials(); }
 
     void discoversAnotherClientThroughRealDaemon_data() {
         QTest::addColumn<int>("tombstones");
@@ -73,7 +75,7 @@ class DesktopSessionDiscoveryTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         const auto path = QFileInfo(env.directory.path()).canonicalFilePath();
-        const auto executable = env.directory.filePath("fake-codex");
+        const auto executable = env.directory.filePath(fixtureName("fake-codex"));
         QVERIFY(writeFakeCodex(executable, env.directory.filePath("provider.log")));
         {
             LocalJournal journal(env.directory.filePath("journal.sqlite3"));
@@ -166,7 +168,7 @@ class DesktopSessionDiscoveryTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         const auto path = QFileInfo(env.directory.path()).canonicalFilePath();
-        const auto executable = env.directory.filePath("fake-codex");
+        const auto executable = env.directory.filePath(fixtureName("fake-codex"));
         QVERIFY(writeFakeCodex(executable, env.directory.filePath("provider.log")));
         const auto journalPath = env.directory.filePath("journal.sqlite3");
         {
@@ -232,7 +234,7 @@ class DesktopSessionDiscoveryTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         const auto path = QFileInfo(env.directory.path()).canonicalFilePath();
-        const auto executable = env.directory.filePath("fake-codex");
+        const auto executable = env.directory.filePath(fixtureName("fake-codex"));
         QVERIFY(writeFakeCodex(executable, env.directory.filePath("provider.log")));
         const auto journalPath = env.directory.filePath("journal.sqlite3");
         {
@@ -312,7 +314,7 @@ class DesktopSessionDiscoveryTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         const auto path = QFileInfo(env.directory.path()).canonicalFilePath();
-        const auto executable = env.directory.filePath("fake-codex");
+        const auto executable = env.directory.filePath(fixtureName("fake-codex"));
         QVERIFY(writeFakeCodex(executable, env.directory.filePath("provider.log")));
         const auto journalPath = env.directory.filePath("journal.sqlite3");
         seedArchiveJournal(journalPath, path, archived);
@@ -359,7 +361,7 @@ class DesktopSessionDiscoveryTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         const auto path = QFileInfo(env.directory.path()).canonicalFilePath();
-        const auto executable = env.directory.filePath("fake-codex");
+        const auto executable = env.directory.filePath(fixtureName("fake-codex"));
         QVERIFY(writeFakeCodex(executable, env.directory.filePath("provider.log")));
         const auto journalPath = env.directory.filePath("journal.sqlite3");
         seedArchiveJournal(journalPath, path, true);

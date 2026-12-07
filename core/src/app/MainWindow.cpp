@@ -1,8 +1,8 @@
 #include "app/MainWindow.h"
-#include "KetAppearance.h"
-#include "KetChrome.h"
-#include "KetControlRecipes.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoChrome.h"
+#include "FaifoControlRecipes.h"
+#include "FaifoTokens.h"
 
 #include "editor/DiskChangePrompt.h"
 #include "editor/DocumentFormatControls.h"
@@ -59,7 +59,7 @@ namespace {
 class StatusBarHost final : public QStatusBar {
   public:
     explicit StatusBarHost(QWidget* parent)
-        : QStatusBar(parent), content(new ket::StatusBar(this)) {
+        : QStatusBar(parent), content(new faifo::StatusBar(this)) {
         setSizeGripEnabled(false);
         setObjectName(QStringLiteral("kitStatusBarHost"));
         setStyleSheet(
@@ -71,12 +71,12 @@ class StatusBarHost final : public QStatusBar {
         // QStatusBar's own layout is taller than the kit bar; keep the host at the bar's
         // height so the bar is not drawn at the top of a taller strip.
         const auto fit = [this] { setFixedHeight(content->maximumHeight()); };
-        connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this, fit);
+        connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, fit);
         fit();
     }
     QSize sizeHint() const override { return content->sizeHint(); }
     QSize minimumSizeHint() const override { return content->minimumSizeHint(); }
-    ket::StatusBar* content;
+    faifo::StatusBar* content;
 
   protected:
     void paintEvent(QPaintEvent*) override {}
@@ -87,7 +87,7 @@ class StatusBarHost final : public QStatusBar {
 };
 
 // A status bar entry with a menu (Git, encoding, line endings, language), drawn as a
-// ket::StatusItem that fills on hover.
+// faifo::StatusItem that fills on hover.
 class StatusButton final : public QToolButton {
   public:
     explicit StatusButton(QWidget* parent) : QToolButton(parent) {
@@ -98,8 +98,8 @@ class StatusButton final : public QToolButton {
         setStyleSheet(QStringLiteral("QToolButton { min-height: 0; border: 0; padding: 0; }"));
     }
     QSize sizeHint() const override {
-        auto& kit = ket::Appearance::instance();
-        const auto recipe = ket::statusBarRecipe(kit.theme());
+        auto& kit = faifo::Appearance::instance();
+        const auto recipe = faifo::statusBarRecipe(kit.theme());
         // The bar's height less its 1 px top hairline, so the bar centres the button.
         return {QFontMetrics(textFont()).horizontalAdvance(text()) + qRound(kit.scaled(12)),
                 qRound(kit.scaled(recipe.height)) - 1};
@@ -108,22 +108,22 @@ class StatusButton final : public QToolButton {
 
   protected:
     void paintEvent(QPaintEvent*) override {
-        auto& kit = ket::Appearance::instance();
-        const auto recipe = ket::statusBarRecipe(kit.theme());
+        auto& kit = faifo::Appearance::instance();
+        const auto recipe = faifo::statusBarRecipe(kit.theme());
         QPainter painter(this);
         if (underMouse() || isDown())
-            painter.fillRect(rect(), ket::Tokens::color(u"surface-hover", kit.theme()));
+            painter.fillRect(rect(), faifo::Tokens::color(u"surface-hover", kit.theme()));
         painter.setFont(textFont());
         painter.setPen(isEnabled() ? recipe.text
-                                   : ket::Tokens::color(u"text-disabled", kit.theme()));
+                                   : faifo::Tokens::color(u"text-disabled", kit.theme()));
         painter.drawText(rect(), Qt::AlignCenter, text());
     }
 
   private:
     QFont textFont() const {
         QFont value = font();
-        value.setPixelSize(qRound(ket::Appearance::instance().scaled(
-            ket::statusBarRecipe(ket::Appearance::instance().theme()).fontPixels)));
+        value.setPixelSize(qRound(faifo::Appearance::instance().scaled(
+            faifo::statusBarRecipe(faifo::Appearance::instance().theme()).fontPixels)));
         return value;
     }
 };
@@ -144,12 +144,12 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
       workspaceSplit_(new QSplitter(Qt::Horizontal, this)),
       editorSplit_(new QSplitter(Qt::Horizontal, mainSplit_)), tabs_(new QTabWidget),
       findBar_(new FindReplaceBar),
-      cursorPositionLabel_(new ket::StatusItem(QStringLiteral("Ln 1, Col 1"), {}, this)),
-      documentStateLabel_(new ket::StatusItem(QStringLiteral("New"), {}, this)),
+      cursorPositionLabel_(new faifo::StatusItem(QStringLiteral("Ln 1, Col 1"), {}, this)),
+      documentStateLabel_(new faifo::StatusItem(QStringLiteral("New"), {}, this)),
       gitButton_(new StatusButton(this)) {
     theme_.setInterfaceScale(appearanceSettings_.interfaceFontSizePixels,
                              appearanceSettings_.interfaceZoomPercent);
-    setWindowTitle(QStringLiteral("ketPlus"));
+    setWindowTitle(QStringLiteral("FaifoCode"));
     resize(1100, 720);
     setMinimumSize(680, 420);
     setUnifiedTitleAndToolBarOnMac(true);
@@ -186,11 +186,16 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     columnLayout->addWidget(mainSplit_, 1);
     workspaceSplit_->setChildrenCollapsible(false);
     workspaceSplit_->setHandleWidth(1);
+    connect(workspaceSplit_, &QSplitter::splitterMoved, this, [this] {
+        navigationWidth_.remember(workspaceSplit_, explorer_);
+        navigationWidth_.remember(workspaceSplit_, gitChanges_);
+    });
     workspaceSplit_->addWidget(editorColumn_);
 
     git_ = new GitService(this);
     createActions();
     createChrome();
+    loadKeymap();
     auto* statusHost = new StatusBarHost(this);
     setStatusBar(statusHost);
     auto* status = statusHost->content;
@@ -219,7 +224,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     gitButton_->hide();
     // The Lite mock's single bar: the branch with the messages on the left, then the
     // document's state, position, language, encoding and line endings.
-    status->addWidget(gitButton_, ket::StatusBar::Side::Left);
+    status->addWidget(gitButton_, faifo::StatusBar::Side::Left);
     for (auto* item : {documentStateLabel_, cursorPositionLabel_})
         status->addWidget(item);
     const auto addStatusButton = [this, status](QMenu* menu, const QString& accessibleName) {
@@ -230,12 +235,17 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
         status->addWidget(button);
         return button;
     };
+    // As VS Code: the file's indentation, then its language, encoding and line endings.
+    indentationButton_ = addStatusButton(indentationMenu_, QStringLiteral("Indentation"));
     format_->addStatusButtons(addStatusButton);
 
     connect(tabs_, &QTabWidget::tabCloseRequested, this,
             [this](const int index) { closeTab(index); });
     connect(tabs_->tabBar(), &QTabBar::customContextMenuRequested, this,
             &MainWindow::showTabContextMenu);
+    connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this, [this](const int index) {
+        keepTab(qobject_cast<EditorWidget*>(tabs_->widget(index)));
+    });
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
         activateCurrentTab();
         rememberActiveFileForWorktree();
@@ -297,6 +307,12 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     connect(&theme_, &ThemeManager::themeChanged, this, &MainWindow::applyThemeToEditors);
     connect(git_, &GitService::snapshotChanged, this, &MainWindow::updateGitSnapshot);
     connect(git_, &GitService::worktreesChanged, this, &MainWindow::updateWorktrees);
+    connect(git_, &GitService::baseContentReady, this,
+            [this](const QString& path, const bool hasBase, const QByteArray& content) {
+                if (auto* editor = openEditorForPath(path))
+                    editor->setChangeBase(hasBase ? std::optional<QByteArray>(content)
+                                                  : std::nullopt);
+            });
     connect(git_, &GitService::diffReady, this,
             [this](const QString& path, const GitDiffMode mode, const QString& diff,
                    const QString& error) {
@@ -326,7 +342,18 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     updateEditorActions();
 }
 
-void MainWindow::openFile(const QString& filePath) {
+void MainWindow::openFile(const QString& filePath) { openFileTab(filePath, false); }
+
+void MainWindow::previewFile(const QString& filePath) {
+    openFileTab(filePath, viewOptions_.previewTabs);
+}
+
+void MainWindow::keepTab(EditorWidget* editor) {
+    if (editor != nullptr && editor == previewEditor_)
+        previewEditor_ = nullptr;
+}
+
+void MainWindow::openFileTab(const QString& filePath, const bool preview) {
     const QString absolutePath = normalizedPath(filePath);
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* existing = qobject_cast<EditorWidget*>(tabs_->widget(index));
@@ -336,6 +363,8 @@ void MainWindow::openFile(const QString& filePath) {
             if (!refreshed.ok)
                 statusBar()->showMessage(
                     QStringLiteral("Unable to refresh file: %1").arg(refreshed.error), 5000);
+            if (!preview)
+                keepTab(existing);
             tabs_->setCurrentIndex(index);
             return;
         }
@@ -362,13 +391,33 @@ void MainWindow::openFile(const QString& filePath) {
         tabs_->removeTab(tabs_->indexOf(initialEditor));
         initialEditor->deleteLater();
     }
+    // A preview tab shows one file at a time: the next preview takes its place unless it was
+    // edited or kept.
+    EditorWidget* replaced = nullptr;
+    if (preview && previewEditor_ != nullptr && !previewEditor_->document().isModified() &&
+        tabs_->indexOf(previewEditor_) >= 0) {
+        replaced = previewEditor_;
+    }
 
-    editor->applyTheme(theme_.palette());
-    const int index = tabs_->addTab(editor, editor->document().displayName());
+    editor->applyColorScheme(theme_.colorScheme());
+    const int index = replaced != nullptr ? tabs_->insertTab(tabs_->indexOf(replaced) + 1, editor,
+                                                             editor->document().displayName())
+                                          : tabs_->addTab(editor, editor->document().displayName());
     configureTabCloseButton(index, editor);
+    if (preview) {
+        previewEditor_ = editor;
+        // Typing into a preview keeps it.
+        connect(editor, &EditorWidget::dirtyStateChanged, this, [this, editor](const bool dirty) {
+            if (dirty)
+                keepTab(editor);
+        });
+    }
     // The breadcrumb still names the untitled document createEditor() started with.
     updateTabTitle(editor);
-    tabs_->setCurrentIndex(index);
+    tabs_->setCurrentIndex(tabs_->indexOf(editor));
+    if (replaced != nullptr)
+        closeTab(tabs_->indexOf(replaced), false);
+    requestChangeBase(editor);
     rememberRecentFile(absolutePath);
     if (editor->isLargeFileMode()) {
         statusBar()->showMessage(
@@ -403,7 +452,7 @@ void MainWindow::openFolder(const QString& folderPath) {
     // activity bar or Cmd+B opens it.
     if (!explorerAction_->isChecked())
         explorer->hide();
-    setWindowTitle(QStringLiteral("%1 — ketPlus").arg(folder.fileName()));
+    setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(folder.fileName()));
     statusBar()->showMessage(QStringLiteral("Opened %1").arg(workspaceRoot_), 2500);
     git_->setWorkspacePath(workspaceRoot_);
     // Listing the tree now means the first lookup does not wait for it, and a folder too
@@ -434,6 +483,14 @@ void MainWindow::changeEvent(QEvent* event) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
+    // Hot exit: the unsaved changes go to backups and come back next time, so nothing asks.
+    if (viewOptions_.hotExit) {
+        if (const auto backups = writeBackups()) {
+            saveSession(*backups);
+            event->accept();
+            return;
+        }
+    }
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index));
         if (editor != nullptr && !maybeCloseEditor(editor)) {
@@ -441,6 +498,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
             return;
         }
     }
+    saveSession();
     event->accept();
 }
 
