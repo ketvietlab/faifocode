@@ -269,8 +269,6 @@ class TeamDigestActorTest final : public QObject {
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
         QVERIFY(teams_->moveTask(team_, id, state::done, "user", "Closed by hand.", {}, true).ok());
         QVERIFY(team().quiescedReason.isEmpty());
-        settle();
-        QCOMPARE(team().quiescedReason, "tasks_done");
         const auto updates = journal_->teamUpdates(team_, true, 100);
         const auto closure = std::find_if(updates.cbegin(), updates.cend(), [&](const auto& entry) {
             return entry.taskId == id &&
@@ -278,6 +276,8 @@ class TeamDigestActorTest final : public QObject {
         });
         QVERIFY(closure != updates.cend());
         QVERIFY(closure->actionable);
+        settle();
+        QCOMPARE(team().quiescedReason, "tasks_done");
     }
 
     void newDecisionReopensAQuiescedTeamForTheUsersAnswer() {
@@ -446,6 +446,7 @@ class TeamDigestActorTest final : public QObject {
         QVERIFY(teams_->moveTask(team_, first, state::inReview, "dev1").ok());
         finishReview(*teams_, "rev", "Verdict: no findings", true);
         QCOMPARE(team().task(first)->state, state::ready);
+        // Billing's acceptance is not bound to the progress of the task it waits for.
         if (what == "merge")
             QCOMPARE(team().task(team().tasks.last().id)->state, state::ready);
         settle();
