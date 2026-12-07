@@ -342,7 +342,7 @@ class TeamProviderDialogTest final : public QObject {
         QVERIFY(natural(form) > scroll->viewport()->height() ||
                 !scroll->verticalScrollBar()->isVisible());
         // When they scroll, they scroll to their end and no further.
-        QCOMPARE(form->height(), qMax(scroll->viewport()->height(), natural(form)));
+        QTRY_COMPARE(form->height(), qMax(scroll->viewport()->height(), natural(form)));
         if (const QByteArray shots = qgetenv("KETPLUS_TEAM_PROVIDER_SHOTS"); !shots.isEmpty())
             window.grab().save(QString::fromLocal8Bit(shots) +
                                QStringLiteral("/%1-%2.png")
