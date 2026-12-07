@@ -705,7 +705,9 @@ class TeamRemoteTest final : public QObject {
                                       .size();
         const qsizetype sessions = fixture.journal->sessions().size();
         const qint64 seen = revision(fixture, team.id);
-        QVERIFY(QDir(repository(fixture)).removeRecursively());
+        // The leader's checkout may still be running git in the repository; Windows refuses to
+        // delete a file a process holds, so retry until it has finished.
+        QTRY_VERIFY(QDir(repository(fixture)).removeRecursively());
         const QJsonObject reply =
             phone(fixture, "team.member.add",
                   {{"team_id", team.id},
