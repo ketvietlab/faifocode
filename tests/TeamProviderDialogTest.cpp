@@ -338,6 +338,14 @@ class TeamProviderDialogTest final : public QObject {
         const int margin = qRound(faifo::Appearance::instance().scaled(dialog->recipe().margin));
         QTRY_COMPARE(card->height(), qMin(wanted(), window.height() - 2 * margin));
         QVERIFY(card->geometry().bottom() < window.height());
+        // The body ends above the footer, whatever the zoom.
+        faifo::Button* footerButton = nullptr;
+        for (faifo::Button* button : dialog->findChildren<faifo::Button*>())
+            if (button->text() == QStringLiteral("Done"))
+                footerButton = button;
+        QVERIFY(footerButton);
+        QVERIFY(scroll->mapTo(card, QPoint(0, scroll->height())).y() <=
+                footerButton->mapTo(card, QPoint(0, 0)).y());
         // A scroll bar only when the results do not fit.
         QVERIFY(natural(form) > scroll->viewport()->height() ||
                 !scroll->verticalScrollBar()->isVisible());

@@ -426,7 +426,11 @@ faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
             const int wanted = card->layout()->hasHeightForWidth()
                                    ? card->layout()->totalHeightForWidth(card->width())
                                    : card->sizeHint().height();
-            const int chrome = wanted - scroll->height();
+            // The body's share of that height is what the card's layout takes from it: its size
+            // hint within its own bounds, which may not be laid out yet.
+            const int body = qBound(scroll->minimumHeight(), scroll->sizeHint().height(),
+                                    scroll->maximumHeight());
+            const int chrome = wanted - body;
             const int margin =
                 qRound(faifo::Appearance::instance().scaled(dialog->recipe().margin));
             const int room = dialog->parentWidget()->height() - 2 * margin - chrome;
