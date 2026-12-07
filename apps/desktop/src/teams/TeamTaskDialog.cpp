@@ -241,12 +241,24 @@ void TeamTaskDialog::follow() {
         return;
     const bool taskChanged =
         now.value(QStringLiteral("task")) != shown_.value(QStringLiteral("task"));
-    // T-14: review details read for an older task revision are not shown for this one.
-    if (taskChanged)
-        auditDetails_ = {};
+    // T-14: review details read for an older task revision are not shown for this one;
+    // auditFindings() matches them to the revision and head.
     rebuild();
     if (taskChanged)
         readHistory();
+}
+
+QJsonValue TeamTaskDialog::auditFindings() const {
+    const auto team = teams_->team(teamId_);
+    const QJsonObject task = team ? taskOf(*team, taskId_) : QJsonObject{};
+    if (task.isEmpty() ||
+        auditDetails_.value(QStringLiteral("id")) != task.value(QStringLiteral("id")) ||
+        auditDetails_.value(QStringLiteral("changed_revision")) !=
+            task.value(QStringLiteral("changed_revision")) ||
+        auditDetails_.value(QStringLiteral("head_commit")) !=
+            task.value(QStringLiteral("head_commit")))
+        return QJsonValue(QJsonValue::Undefined);
+    return auditDetails_.value(QStringLiteral("review_findings"));
 }
 
 void TeamTaskDialog::rebuild() {
@@ -261,15 +273,8 @@ void TeamTaskDialog::rebuild() {
     column->setSpacing(px(14));
     const auto team = teams_->team(teamId_);
     QJsonObject task = team ? taskOf(*team, taskId_) : QJsonObject{};
-    if (!task.isEmpty() &&
-        auditDetails_.value(QStringLiteral("id")) == task.value(QStringLiteral("id")) &&
-        auditDetails_.value(QStringLiteral("changed_revision")) ==
-            task.value(QStringLiteral("changed_revision")) &&
-        auditDetails_.value(QStringLiteral("head_commit")) ==
-            task.value(QStringLiteral("head_commit")) &&
-        auditDetails_.contains(QStringLiteral("review_findings")))
-        task.insert(QStringLiteral("review_findings"),
-                    auditDetails_.value(QStringLiteral("review_findings")));
+    if (const QJsonValue findings = auditFindings(); !findings.isUndefined())
+        task.insert(QStringLiteral("review_findings"), findings);
     ownerSession_.clear();
     canHandOver_ = false;
     if (task.isEmpty()) {

@@ -62,6 +62,8 @@ class TeamTaskDialog final : public QWidget {
   private:
     static QWidget* pullRequestLink(const QString& value, QWidget* parent);
     void rebuild();
+    // T-14: the review findings read for the task's current revision and head, or nothing.
+    [[nodiscard]] QJsonValue auditFindings() const;
     // T-6: the team changed. Builds again only when what the dialog shows changed, and reads
     // the history again only when the task did.
     void follow();

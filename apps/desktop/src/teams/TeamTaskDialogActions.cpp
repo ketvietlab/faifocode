@@ -57,9 +57,11 @@ void TeamTaskDialog::readHistory(const bool earlier) {
             // the old reply repaint findings (or queue history) onto the newer task.
             const bool current = error.isEmpty() && !alive->historyAgain_ &&
                                  task.value(QStringLiteral("id")).toString() == alive->taskId_;
-            const bool detailsChanged = current && alive->auditDetails_ != task;
+            // Only findings that would show differently need a build of their own.
+            const QJsonValue findingsBefore = alive->auditFindings();
             if (current)
                 alive->auditDetails_ = task;
+            const bool detailsChanged = current && alive->auditFindings() != findingsBefore;
             bool rebuilt = false;
             if (current && task.contains(QStringLiteral("history_total"))) {
                 const QJsonArray page = task.value(QStringLiteral("history")).toArray();
