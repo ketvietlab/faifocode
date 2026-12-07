@@ -39,7 +39,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG 58f10084130fa6c370f65f618d20b236949ff1c4 # faifo-qt: diff syntax colours
+    GIT_TAG d721467e9b73540bbcbe4c03b7df95a5d00ff504 # faifo-qt: diff syntax colours
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"
