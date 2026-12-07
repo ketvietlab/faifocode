@@ -423,6 +423,9 @@ faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
             // the taller form, up to what the window leaves beside the card's header, footer and
             // margins at this zoom; past that it scrolls.
             QWidget* card = dialog->card();
+            // The layout keeps the height it measured before the body last changed until it
+            // runs again; measure afresh.
+            card->layout()->invalidate();
             const int wanted = card->layout()->hasHeightForWidth()
                                    ? card->layout()->totalHeightForWidth(card->width())
                                    : card->sizeHint().height();
