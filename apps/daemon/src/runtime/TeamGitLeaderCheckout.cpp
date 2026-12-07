@@ -25,7 +25,7 @@ QString existingCheckout(const QString& repository, const QString& branchRef) {
     if (!listed)
         return {};
     QString path;
-    for (const QString& field : listed->split(u'\0')) {
+    for (const QString& field : listed->split(QChar::Null)) {
         if (field.startsWith("worktree "))
             path = field.mid(9);
         else if (field == QStringLiteral("branch ") + branchRef && QFileInfo(path).isDir())
