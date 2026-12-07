@@ -173,8 +173,9 @@ void AgentWorktreeCreator::remove(const QString& repositoryPath, const QString& 
         else
             emit failed(error);
     });
-    watcher->setFuture(QtConcurrent::run(git::removeLinkedWorktree, repositoryPath, worktreePath,
-                                         expectedIdentity));
+    watcher->setFuture(QtConcurrent::run([repositoryPath, worktreePath, expectedIdentity] {
+        return git::removeLinkedWorktree(repositoryPath, worktreePath, expectedIdentity);
+    }));
 }
 
 void AgentWorktreeCreator::prune(const QString& repositoryPath) {
