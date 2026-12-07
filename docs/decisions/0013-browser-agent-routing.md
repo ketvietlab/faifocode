@@ -76,3 +76,14 @@ compliance. Turn-end cleanup is covered by the MCP suite (the close-all tool and
 the turn-end file keeping later sessions), a fake Codex thread (called only after
 turns that used the browser) and a fake Cursor agent (the per-conversation file
 receives the turn's end time).
+
+## Amendment: project end-to-end tests first
+
+A project's own end-to-end or browser tests are code the user owns, run by the
+project's runner, and the routing above made agents refuse to write or run them.
+When a repository already has such a setup (Playwright, Cypress, Puppeteer or
+similar), agents check its behaviour with those tests first. `ketplus_browser`
+remains the tool for projects without one and for what tests do not cover:
+looking at a page while working, one-off or special interaction, screenshots and
+visual comparison. Raw browser automation outside the project's tests, other
+browsers and the origin rules are unchanged.
