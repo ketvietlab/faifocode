@@ -435,6 +435,9 @@ faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
                 qRound(faifo::Appearance::instance().scaled(dialog->recipe().margin));
             const int room = dialog->parentWidget()->height() - 2 * margin - chrome;
             scroll->setFixedHeight(qMax(team_page::px(120), qMin(content, room)));
+            qWarning() << "DBG fit content" << content << "wanted" << wanted << "body" << body
+                       << "chrome" << chrome << "room" << room << "card" << card->size()
+                       << "window" << dialog->parentWidget()->height() << "margin" << margin;
         });
     };
     auto* cancel = dialog->addButton(tr("Cancel"));

@@ -344,8 +344,11 @@ class TeamProviderDialogTest final : public QObject {
             if (button->text() == QStringLiteral("Done"))
                 footerButton = button;
         QVERIFY(footerButton);
-        QVERIFY(scroll->mapTo(card, QPoint(0, scroll->height())).y() <=
-                footerButton->mapTo(card, QPoint(0, 0)).y());
+        QWidget* footer = footerButton->parentWidget();
+        QVERIFY2(scroll->mapTo(card, QPoint(0, scroll->height())).y() <= footer->geometry().top(),
+                 qPrintable(QStringLiteral("body ends at %1, footer starts at %2")
+                                .arg(scroll->mapTo(card, QPoint(0, scroll->height())).y())
+                                .arg(footer->geometry().top())));
         // A scroll bar only when the results do not fit.
         QVERIFY(natural(form) > scroll->viewport()->height() ||
                 !scroll->verticalScrollBar()->isVisible());
