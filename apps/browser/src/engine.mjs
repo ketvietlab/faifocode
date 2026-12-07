@@ -1,4 +1,4 @@
-// Browser engine selection. KetPlus never downloads a browser when a usable one
+// Browser engine selection. FaifoCode never downloads a browser when a usable one
 // is installed: it prefers the system Google Chrome, then Microsoft Edge, and
 // only then a KetPlus-managed Chrome for Testing that Playwright's registry
 // downloads over HTTPS on first need. Every engine is launched with a fresh
@@ -80,7 +80,7 @@ export function runInstaller(mode, cacheDir, timeoutMs, env = process.env) {
 export function systemProbes() {
   return {
     findSystemBrowser: (channel) => systemBrowserCandidates(channel).find(isExecutable) ?? null,
-    // Chrome for Testing already present in the KetPlus cache, without downloading.
+    // Chrome for Testing already present in the FaifoCode cache, without downloading.
     findBundledBrowser: (cacheDir) => runInstaller("--probe", cacheDir, 15_000),
     installBundledBrowser: (cacheDir) => runInstaller("--install", cacheDir, 15 * 60_000),
   };

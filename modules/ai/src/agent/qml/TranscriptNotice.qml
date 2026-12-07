@@ -1,7 +1,7 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Layouts
-import Ket as Kit
+import Faifo as Kit
 
 Rectangle {
     id: notice
@@ -10,7 +10,7 @@ Rectangle {
     property string message
     property string status
     property string subtype
-    // A banner's action, as KetBanner's: Retry on the latest failed turn.
+    // A banner's action, as FaifoBanner's: Retry on the latest failed turn.
     property string actionText
     signal actionTriggered()
     readonly property bool failed: status === "failed"
@@ -22,11 +22,11 @@ Rectangle {
     // The mock's turn end: one quiet line, its status in bold and the details after it.
     readonly property bool turnEnd: subtype === "turnEnd"
     readonly property string turnLabel: failed ? "Failed" : status === "completed" ? "Completed" : "Stopped"
-    readonly property var recipe: Kit.KetTheme.bannerRecipe(KetTheme.dark, KetTheme.zoom, failed ? Kit.KetTheme.BannerTone.Danger : Kit.KetTheme.BannerTone.Info)
+    readonly property var recipe: Kit.FaifoTheme.bannerRecipe(FaifoTheme.dark, FaifoTheme.zoom, failed ? Kit.FaifoTheme.BannerTone.Danger : Kit.FaifoTheme.BannerTone.Info)
     // The turn's end is a bare line in the mock, so it sits closer to its neighbours than
     // a framed notice does.
-    readonly property real padTop: turnEnd ? Math.max(0, recipe.paddingBlock - KetTheme.px(4, KetTheme.zoom)) : recipe.paddingBlock
-    readonly property real padBottom: turnEnd ? Math.max(0, recipe.paddingBlock - KetTheme.px(9, KetTheme.zoom)) : recipe.paddingBlock
+    readonly property real padTop: turnEnd ? Math.max(0, recipe.paddingBlock - FaifoTheme.px(4, FaifoTheme.zoom)) : recipe.paddingBlock
+    readonly property real padBottom: turnEnd ? Math.max(0, recipe.paddingBlock - FaifoTheme.px(9, FaifoTheme.zoom)) : recipe.paddingBlock
     implicitHeight: eventLine ? eventColumn.implicitHeight : reconnecting ? reconnectRow.implicitHeight : content.implicitHeight + padTop + padBottom
     radius: lineOnly ? 0 : recipe.radius
     color: lineOnly ? "transparent" : recipe.background
@@ -38,8 +38,8 @@ Rectangle {
         objectName: "transcriptEventLine"
         visible: notice.eventLine
         width: parent.width
-        spacing: KetTheme.px(4, KetTheme.zoom)
-        Kit.KetDayDivider {
+        spacing: FaifoTheme.px(4, FaifoTheme.zoom)
+        Kit.FaifoDayDivider {
             objectName: "transcriptEventDivider"
             width: parent.width
             text: notice.title
@@ -52,9 +52,9 @@ Rectangle {
             text: notice.message
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: KetTheme.t.textMuted
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(12, KetTheme.zoom)
+            color: FaifoTheme.t.textMuted
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
         }
     }
     Row {
@@ -62,13 +62,13 @@ Rectangle {
         objectName: "transcriptReconnectLine"
         visible: notice.reconnecting
         width: parent.width
-        spacing: KetTheme.px(8, KetTheme.zoom)
+        spacing: FaifoTheme.px(8, FaifoTheme.zoom)
         // Still, as in the mock: a journal row must not hold the shared animation clock.
-        Kit.KetActivityIndicator {
+        Kit.FaifoActivityIndicator {
             id: reconnectIndicator
             // Centred on the first line when a long message wraps.
             y: Math.max(0, (reconnectMetrics.height - height) / 2)
-            color: KetTheme.t.warning
+            color: FaifoTheme.t.warning
             previewTime: 0
         }
         Text {
@@ -78,9 +78,9 @@ Rectangle {
             text: notice.message.length > 0 ? notice.message : notice.title
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
             FontMetrics {
                 id: reconnectMetrics
                 font: reconnectText.font
@@ -94,16 +94,16 @@ Rectangle {
         y: notice.padTop
         width: parent.width - 2 * x
         // The turn's end is the mock's status line: a 14 px icon 8 px before its label.
-        spacing: notice.turnEnd ? KetTheme.px(8, KetTheme.zoom) : notice.recipe.spacing
-        Kit.KetIcon {
+        spacing: notice.turnEnd ? FaifoTheme.px(8, FaifoTheme.zoom) : notice.recipe.spacing
+        Kit.FaifoIcon {
             Layout.alignment: Qt.AlignTop
             Layout.topMargin: notice.turnEnd ? Math.max(0, (turnLine.lineHeight - box) / 2) : 0
             objectName: "transcriptNoticeIcon"
             // A failure reads as the kit's danger banner, its turn end as the mock's
             // circle-x; the other notices keep their own symbol.
-            name: notice.failed && !notice.lineOnly ? notice.recipe.icon : Kit.KetTheme.iconForLucide(notice.turnEnd ? (notice.status === "completed" ? "circle-check" : notice.failed ? "circle-x" : "circle-stop") : notice.subtype === "reconnecting" ? "refresh-cw" : notice.subtype === "compaction" ? "archive" : "info")
-            box: notice.turnEnd ? KetTheme.px(14, KetTheme.zoom) : notice.recipe.iconSize
-            color: notice.failed ? (notice.lineOnly ? KetTheme.t.danger : notice.recipe.text) : notice.turnEnd && notice.status === "completed" ? KetTheme.t.success : KetTheme.t.textMuted
+            name: notice.failed && !notice.lineOnly ? notice.recipe.icon : Kit.FaifoTheme.iconForLucide(notice.turnEnd ? (notice.status === "completed" ? "circle-check" : notice.failed ? "circle-x" : "circle-stop") : notice.subtype === "reconnecting" ? "refresh-cw" : notice.subtype === "compaction" ? "archive" : "info")
+            box: notice.turnEnd ? FaifoTheme.px(14, FaifoTheme.zoom) : notice.recipe.iconSize
+            color: notice.failed ? (notice.lineOnly ? FaifoTheme.t.danger : notice.recipe.text) : notice.turnEnd && notice.status === "completed" ? FaifoTheme.t.success : FaifoTheme.t.textMuted
         }
         Text {
             id: turnLine
@@ -113,9 +113,9 @@ Rectangle {
             Layout.fillWidth: true
             text: "<b>" + notice.turnLabel + "</b>" + (notice.message.length ? "&nbsp;&nbsp;" + notice.message.replace(/&/g, "&amp;").replace(/</g, "&lt;") : "")
             textFormat: Text.StyledText
-            color: KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
-            font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
             wrapMode: Text.Wrap
             FontMetrics {
                 id: fontMetrics
@@ -131,8 +131,8 @@ Rectangle {
                 Layout.fillWidth: true
                 text: notice.title
                 textFormat: Text.PlainText
-                color: notice.failed ? notice.recipe.text : KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: notice.failed ? notice.recipe.text : FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: notice.recipe.titlePixels
                 font.weight: notice.recipe.titleWeight
                 wrapMode: Text.Wrap
@@ -146,20 +146,20 @@ Rectangle {
                 readOnly: true
                 selectByMouse: true
                 wrapMode: TextEdit.WrapAnywhere
-                color: notice.failed ? notice.recipe.text : KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
+                color: notice.failed ? notice.recipe.text : FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: notice.recipe.messagePixels
-                selectionColor: KetTheme.t.accentSubtle
-                selectedTextColor: KetTheme.t.accentText
+                selectionColor: FaifoTheme.t.accentSubtle
+                selectedTextColor: FaifoTheme.t.accentText
             }
         }
-        Kit.KetButton {
+        Kit.FaifoButton {
             objectName: "transcriptNoticeAction"
             Layout.alignment: Qt.AlignVCenter
             visible: notice.actionText.length > 0 && !notice.lineOnly
             text: notice.actionText
             iconName: "refresh"
-            controlSize: Kit.KetTheme.ControlSize.Small
+            controlSize: Kit.FaifoTheme.ControlSize.Small
             onClicked: notice.actionTriggered()
         }
     }

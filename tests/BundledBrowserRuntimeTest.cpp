@@ -280,7 +280,7 @@ class BundledBrowserRuntimeTest final : public QObject {
         writeFile(skills + QStringLiteral("/ket-atlas/SKILL.md"), "---\n");
         // A stale directory from an older bundle must not restore the old invocation name.
         writeFile(skills + QStringLiteral("/ketatlas/SKILL.md"), "---\n");
-        // Not shipped by KetPlus, and a link out of the bundle is not a shipped skill.
+        // Not shipped by FaifoCode, and a link out of the bundle is not a shipped skill.
         writeFile(skills + QStringLiteral("/other/SKILL.md"), "---\n");
         QTemporaryDir outside;
         writeFile(outside.filePath(QStringLiteral("SKILL.md")), "---\n");
@@ -305,6 +305,28 @@ class BundledBrowserRuntimeTest final : public QObject {
         QVERIFY(text.contains(QStringLiteral("has not named or supplied a design system")));
         QVERIFY(!text.contains(QStringLiteral("enterprise-grade")));
         QVERIFY(!text.contains(QStringLiteral("/other/")));
+    }
+
+    void bundledSkillInstructionsFollowTeamRole() {
+        using ketplus::agent_skills::BundledSkill;
+        using ketplus::agent_skills::defaultSkillInstructions;
+        const QList<BundledSkill> skills{
+            {QStringLiteral("ket-atlas"), QStringLiteral("/fixture/atlas/SKILL.md")},
+            {QStringLiteral("enterprise-grade"), QStringLiteral("/fixture/enterprise/SKILL.md")},
+            {QStringLiteral("ket-design-system"), QStringLiteral("/fixture/design/SKILL.md")},
+        };
+        for (const QStringView role : {QStringView{}, QStringView(u"leader"),
+                                       QStringView(u"developer"), QStringView(u"reviewer")}) {
+            const QString instructions = defaultSkillInstructions(skills, role);
+            const bool expectUi = role.isEmpty() || role == u"leader";
+            QCOMPARE(instructions.contains(QStringLiteral("/fixture/atlas/SKILL.md")), expectUi);
+            QCOMPARE(instructions.isEmpty(), !expectUi);
+            QCOMPARE(instructions.contains(QStringLiteral("enterprise-grade")), expectUi);
+            QCOMPARE(instructions.contains(QStringLiteral("ket-design-system")), expectUi);
+            QCOMPARE(instructions.contains(QStringLiteral("/fixture/enterprise/SKILL.md")),
+                     expectUi);
+            QCOMPARE(instructions.contains(QStringLiteral("/fixture/design/SKILL.md")), expectUi);
+        }
     }
 
     void defaultCacheDirIsUnderKetPlusData() {

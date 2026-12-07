@@ -1,7 +1,7 @@
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetTextField.h"
-#include "KetToast.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoTextField.h"
+#include "FaifoToast.h"
 #include "git/GitChangesPanel.h"
 #include <QVBoxLayout>
 namespace ketplus {
@@ -9,16 +9,16 @@ void GitChangesPanel::createCommitControls(QVBoxLayout* layout) {
     auto* controls = new QWidget(this);
     auto* column = new QVBoxLayout(controls);
     column->setContentsMargins(12, 0, 12, 12);
-    commitMessage_ = new ket::TextField(controls);
+    commitMessage_ = new faifo::TextField(controls);
     commitMessage_->setObjectName(QStringLiteral("gitCommitMessage"));
     commitMessage_->setAccessibleName(tr("Commit message"));
     commitMessage_->setPlaceholderText(tr("Message for staged changes"));
-    commitButton_ = new ket::Button(tr("Commit Staged"), ket::ButtonVariant::Primary, controls);
+    commitButton_ = new faifo::Button(tr("Commit Staged"), faifo::ButtonVariant::Primary, controls);
     commitButton_->setObjectName(QStringLiteral("gitCommitButton"));
     column->addWidget(commitMessage_);
     column->addWidget(commitButton_);
     mutationNotice_ =
-        new ket::Banner(ket::BannerTone::Danger, tr("Git action failed"), {}, controls);
+        new faifo::Banner(faifo::BannerTone::Danger, tr("Git action failed"), {}, controls);
     mutationNotice_->hide();
     column->addWidget(mutationNotice_);
     layout->addWidget(controls);
@@ -46,7 +46,7 @@ void GitChangesPanel::mutationFinished(const QString& operation, bool ok, const 
     mutationNotice_->setVisible(!ok);
     if (ok && operation == QStringLiteral("commit")) {
         commitMessage_->clear();
-        ket::Toast::showMessage(this, tr("Staged changes committed"));
+        faifo::Toast::showMessage(this, tr("Staged changes committed"));
     }
 }
 } // namespace ketplus

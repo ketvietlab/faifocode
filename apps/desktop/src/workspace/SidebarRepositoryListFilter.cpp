@@ -1,6 +1,6 @@
-#include "KetAppearance.h"
-#include "KetSidebarTree.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoSidebarTree.h"
+#include "FaifoTokens.h"
 #include "workspace/SidebarFilterText.h"
 #include "workspace/SidebarRepositoryList.h"
 #include "workspace/SidebarRepositoryListDetail.h"
@@ -42,9 +42,9 @@ SidebarRepositoryList::listedConversationIds(const SidebarRepository& repository
 // Filtering only changes the shown tree. The full model, pins, selection and saved folds stay
 // intact, and both local and selected-machine projections take this same path on every refresh.
 void SidebarRepositoryList::applyFilter() {
-    const auto& appearance = ket::Appearance::instance();
+    const auto& appearance = faifo::Appearance::instance();
     auto palette = filterEmpty_->palette();
-    palette.setColor(QPalette::WindowText, ket::Tokens::color(u"text-muted", appearance.theme()));
+    palette.setColor(QPalette::WindowText, faifo::Tokens::color(u"text-muted", appearance.theme()));
     filterEmpty_->setPalette(palette);
     filterEmpty_->setMargin(qRound(appearance.scaled(8)));
     auto font = filterEmpty_->font();
@@ -60,16 +60,16 @@ void SidebarRepositoryList::applyFilter() {
         auto* group = groups_.at(i);
         const bool repositoryMatch = repository.name.contains(query, Qt::CaseInsensitive) ||
                                      repository.path.contains(query, Qt::CaseInsensitive);
-        auto* held = group->findChild<ket::SidebarTreeGuide*>(
+        auto* held = group->findChild<faifo::SidebarTreeGuide*>(
             QStringLiteral("productRepositoryHeld"), Qt::FindDirectChildrenOnly);
         int conversations = 0;
-        for (auto* row : held->findChildren<ket::SidebarRow*>(
+        for (auto* row : held->findChildren<faifo::SidebarRow*>(
                  QStringLiteral("productConversationButton"), Qt::FindDirectChildrenOnly)) {
             const bool match = repositoryMatch || row->text().contains(query, Qt::CaseInsensitive);
             row->setVisible(match);
             conversations += match;
         }
-        if (auto* section = held->findChild<ket::SidebarSectionLabel*>(
+        if (auto* section = held->findChild<faifo::SidebarSectionLabel*>(
                 QStringLiteral("productConversationsSection"), Qt::FindDirectChildrenOnly)) {
             section->setCount(conversations);
             section->setVisible(conversations > 0);
@@ -78,7 +78,7 @@ void SidebarRepositoryList::applyFilter() {
         for (auto* folder : held->findChildren<QWidget*>(QStringLiteral("productTeamFolder"),
                                                          Qt::FindDirectChildrenOnly)) {
             int members = 0;
-            for (auto* row : folder->findChildren<ket::SidebarRow*>()) {
+            for (auto* row : folder->findChildren<faifo::SidebarRow*>()) {
                 const bool match =
                     repositoryMatch || row->text().contains(query, Qt::CaseInsensitive);
                 row->setVisible(match);
@@ -87,10 +87,10 @@ void SidebarRepositoryList::applyFilter() {
             const bool match = repositoryMatch || members > 0;
             folder->setVisible(match);
             hasContent = hasContent || match;
-            auto* branch = folder->findChild<ket::SidebarTeamBranch*>();
+            auto* branch = folder->findChild<faifo::SidebarTeamBranch*>();
             branch->setExpanded(true);
             // The guide is the container of the team's conversation rows.
-            auto* guide = folder->findChild<ket::SidebarTreeGuide*>();
+            auto* guide = folder->findChild<faifo::SidebarTreeGuide*>();
             guide->setVisible(members > 0);
         }
         if (auto* more =

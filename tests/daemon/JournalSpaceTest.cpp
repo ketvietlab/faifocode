@@ -485,7 +485,7 @@ class JournalSpaceTest final : public QObject {
         const QString path = directory.filePath(QStringLiteral("journal.sqlite3"));
         writeJournalWithFreePages(path);
         {
-            // A later KetPlus wrote this journal; settle it into one file to compare its bytes.
+            // A later FaifoCode wrote this journal; settle it into one file to compare its bytes.
             Database newer(path);
             QVERIFY(newer.exec(
                 QStringLiteral("PRAGMA user_version=%1").arg(journal_format::current + 1)));
@@ -504,12 +504,13 @@ class JournalSpaceTest final : public QObject {
         // Its auto_vacuum would otherwise make startup compaction rewrite it.
         const auto result = journal_space::migrateToIncrementalVacuum(path);
         QCOMPARE(result.outcome, journal_space::Migration::Deferred);
-        QVERIFY2(result.error.contains(QStringLiteral("newer KetPlus")), qPrintable(result.error));
+        QVERIFY2(result.error.contains(QStringLiteral("newer FaifoCode")),
+                 qPrintable(result.error));
         QVERIFY(!QFileInfo::exists(path + QStringLiteral(".compact")));
         {
             LocalJournal journal(path);
             QVERIFY(!journal.isOpen());
-            QVERIFY2(journal.errorString().contains(QStringLiteral("newer KetPlus")),
+            QVERIFY2(journal.errorString().contains(QStringLiteral("newer FaifoCode")),
                      qPrintable(journal.errorString()));
         }
         QCOMPARE(bytes(), before);
@@ -567,7 +568,7 @@ class JournalSpaceTest final : public QObject {
         } else {
             LocalJournal journal(path);
             QVERIFY(!journal.isOpen());
-            QVERIFY2(journal.errorString().contains(QStringLiteral("newer KetPlus")),
+            QVERIFY2(journal.errorString().contains(QStringLiteral("newer FaifoCode")),
                      qPrintable(journal.errorString()));
         }
         QCOMPARE(bytes(path), main);
@@ -743,7 +744,8 @@ class JournalSpaceTest final : public QObject {
                               {},
                               {}});
         QVERIFY(!second.start());
-        QCOMPARE(second.errorString(), QStringLiteral("Another KetPlus Daemon uses this journal."));
+        QCOMPARE(second.errorString(),
+                 QStringLiteral("Another FaifoCode Daemon uses this journal."));
     }
 };
 

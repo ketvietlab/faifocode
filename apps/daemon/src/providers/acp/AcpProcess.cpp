@@ -161,16 +161,22 @@ QJsonObject AcpAdapter::clientCapabilities() const {
 }
 
 void AcpAdapter::initialize() {
+    // stop() waits for a process that is still starting, and that wait reports the start: a
+    // process being stopped is not initialized, or its failed handshake would read as a crash.
+    if (stopping_)
+        return;
     narrowing_.reset();
     sendCall(QStringLiteral("initialize"),
              {{QStringLiteral("protocolVersion"), 1},
               {QStringLiteral("clientCapabilities"), clientCapabilities()},
               {QStringLiteral("clientInfo"),
                QJsonObject{{QStringLiteral("name"), QStringLiteral("ketplus-daemon")},
-                           {QStringLiteral("title"), QStringLiteral("KetPlus Daemon")},
+                           {QStringLiteral("title"), QStringLiteral("FaifoCode Daemon")},
                            {QStringLiteral("version"), QStringLiteral("0.1.0")}}}},
              [this](const QJsonObject& result, const QString& error) {
                  starting_ = false;
+                 if (!error.isEmpty() && stopping_)
+                     return; // stop() failed the handshake: nothing stopped unexpectedly.
                  narrowing_.acpInitialized(result);
                  const QString startupError = error.isEmpty() ? initializationError(result) : error;
                  if (!startupError.isEmpty()) {

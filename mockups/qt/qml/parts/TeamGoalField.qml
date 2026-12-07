@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
-// The goal of New team (ADR 0114), as the app's TeamGoalEditor sets ket::TextArea up: six
+// The goal of New team (ADR 0114), as the app's TeamGoalEditor sets faifo::TextArea up: six
 // lines that grow to fourteen and then scroll, a 16,000-character count, and `@agent/`
 // mentions of the conversations on this computer. A plain `@` completes to `@agent/`, since
 // the goal mentions only conversations; a number no conversation has is drawn in the danger
 // colours and named in `problem`, which the form shows before the team can start.
-KetTextArea {
+FaifoTextArea {
     id: goal
     property string language: "en"
     function copy(source) { return Mock.teamText(language, source) }
@@ -27,7 +27,7 @@ KetTextArea {
     readonly property var unknown: {
         const known = conversations.map(c => c.number)
         const found = []
-        for (const span of KetTheme.agentMentions(text))
+        for (const span of FaifoTheme.agentMentions(text))
             if (known.indexOf(span.number) < 0 && found.indexOf(span.number) < 0)
                 found.push(span.number)
         return found

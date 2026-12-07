@@ -425,9 +425,9 @@ class MachineBackendTest final : public QObject {
 
         // DaemonClient drops readiness first, then reports why; it reconnects on its own.
         emit client->readyChanged(false);
-        emit client->disconnected(QStringLiteral("KetPlus Daemon disconnected."));
+        emit client->disconnected(QStringLiteral("FaifoCode Daemon disconnected."));
         QCOMPARE(backend.connectionState(), State::Reconnecting);
-        QCOMPARE(backend.connectionReason(), QStringLiteral("KetPlus Daemon disconnected."));
+        QCOMPARE(backend.connectionReason(), QStringLiteral("FaifoCode Daemon disconnected."));
 
         emit client->readyChanged(true);
         QCOMPARE(backend.connectionState(), State::Connected);

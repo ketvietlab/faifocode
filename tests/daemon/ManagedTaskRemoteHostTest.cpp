@@ -68,9 +68,7 @@ struct FakePort final : RemoteJobPort {
     QStringList submitted;
     QSet<QString> records; // tasks with a remote record
     QString stopCode;
-    QString cleanupCode;
     QStringList stops;
-    QStringList cleanups;
 
     void setPorts(Ports next) override { ports = std::move(next); }
     QJsonObject admit(const BackgroundTaskIntent&, const QJsonObject&) const override {
@@ -83,12 +81,6 @@ struct FakePort final : RemoteJobPort {
             return std::nullopt;
         stops.append(taskId);
         return stopCode;
-    }
-    std::optional<QString> resolveCleanup(const QString& taskId, const QString&) override {
-        if (!records.contains(taskId))
-            return std::nullopt;
-        cleanups.append(taskId);
-        return cleanupCode;
     }
     bool hasRecord(const QString& taskId) const override { return records.contains(taskId); }
     QJsonObject withPlacement(QJsonObject reply) const override {
@@ -377,7 +369,7 @@ class ManagedTaskRemoteHostTest final : public QObject {
         QCOMPARE(h.task(id).value("state"), "cancelled");
     }
 
-    // With a record, stop, resolve_cleanup, get and list go to the remote jobs.
+    // With a record, stop, get and list go to the remote jobs.
     void aRecordedTaskIsStoppedAndShownThroughThePort() {
         Host h;
         h.attach();
@@ -392,11 +384,9 @@ class ManagedTaskRemoteHostTest final : public QObject {
         QVERIFY(stopped.value("ok").toBool());
         QCOMPARE(h.port.stops, QStringList{id});
         QCOMPARE(h.task(id).value("state"), "queued"); // the record carries the stop
-        h.port.cleanupCode = "invalid_state";
-        const auto cleanup = h.run("session.task.resolve_cleanup",
-                                   {{"task_id", id}, {"revision", h.task(id).value("revision")}});
-        QCOMPARE(cleanup.value("error_code"), "invalid_state");
-        QCOMPARE(h.port.cleanups, QStringList{id});
+        // The command that acknowledged cleanup no longer exists.
+        QCOMPARE(h.run("session.task.resolve_cleanup", {{"task_id", id}}).value("error_code"),
+                 "unknown_operation");
     }
 
     // The same labels in another order are the same request; another timeout is not.

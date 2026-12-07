@@ -33,6 +33,8 @@ struct Ids final {
     std::function<QString(const QString&)> repository;
     // A worktree path to its catalog id.
     std::function<QString(const QString&)> worktree;
+    // Display identity can differ from the catalog id used by commands.
+    std::function<QString(const QString&)> sidebarRepository = {};
 };
 
 // One team.list entry.

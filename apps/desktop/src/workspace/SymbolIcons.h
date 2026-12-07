@@ -1,6 +1,6 @@
 #pragma once
 
-// Semantic glyph names resolved by the Két Symbol kit.
+// Semantic glyph names resolved by the kit (Porto Faifo Symbols).
 namespace ketplus::symbols {
 
 inline constexpr auto messagesSquare = "messages-square";

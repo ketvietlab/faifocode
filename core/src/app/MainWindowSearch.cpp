@@ -1,6 +1,6 @@
 #include "app/MainWindow.h"
 
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
@@ -88,7 +88,7 @@ void MainWindow::setSearchPanelVisible(bool visible) {
         panel->show();
         QList<int> sizes(workspaceSplit_->count(), 0);
         // The mock's 280 px column, at the interface zoom.
-        const int searchPanelWidth = qRound(ket::Appearance::instance().scaled(280));
+        const int searchPanelWidth = qRound(faifo::Appearance::instance().scaled(280));
         sizes[workspaceSplit_->indexOf(panel)] = searchPanelWidth;
         sizes[workspaceSplit_->indexOf(editorColumn_)] =
             qMax(420, workspaceSplit_->width() - searchPanelWidth);
@@ -137,31 +137,40 @@ void MainWindow::startWorkspaceSearch() {
 
 void MainWindow::startWorkspaceSearch(const WorkspaceSearchOptions& options,
                                       const bool definitionSearch) {
-    auto* panel = ensureSearchPanel();
+    auto* panel = definitionSearch ? nullptr : ensureSearchPanel();
     if (workspaceRoot_.isEmpty()) {
-        panel->setStatusText(QStringLiteral("Open a folder to search across its files."));
+        if (panel != nullptr) {
+            panel->setStatusText(QStringLiteral("Open a folder to search across its files."));
+        }
         return;
     }
 
     QString error;
     const QRegularExpression expression = buildSearchExpression(options, &error);
     if (!error.isEmpty()) {
-        panel->setStatusText(error);
+        if (panel != nullptr) {
+            panel->setStatusText(error);
+        } else {
+            statusBar()->showMessage(error, 4000);
+        }
         return;
     }
 
     cancelWorkspaceSearch();
-    lastSearchOptions_ = options;
     definitionSearch_ = definitionSearch;
     definitionResults_.clear();
-    if (definitionSearch) {
-        // A definition lookup only opens the panel when the answer is ambiguous.
-        statusBar()->showMessage(
-            QStringLiteral("Looking for a definition of %1…").arg(definitionSymbol_), 2000);
-    } else {
+    if (panel != nullptr) {
+        lastSearchOptions_ = options;
         panel->clearResults();
         panel->setSearching(true);
         panel->setStatusText(QStringLiteral("Searching…"));
+    } else {
+        if (searchPanel_ != nullptr && searchPanel_->isSearching()) {
+            searchPanel_->setSearching(false);
+            searchPanel_->setStatusText(QStringLiteral("Search cancelled"));
+        }
+        statusBar()->showMessage(
+            QStringLiteral("Looking for a definition of %1…").arg(definitionSymbol_), 2000);
     }
 
     // Unsaved tab contents take precedence over the files on disk.

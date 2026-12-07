@@ -8,7 +8,7 @@
 
 #include <optional>
 
-// Freezes the worktree of a job's cwd as a snapshot in the KetPlus store of its repository and
+// Freezes the worktree of a job's cwd as a snapshot in the FaifoCode store of its repository and
 // returns what the job spec needs. Runs Git; call it off the event loop.
 namespace ketplus::daemon::runner::sync {
 

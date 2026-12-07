@@ -1,4 +1,4 @@
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
 #include <QAction>
@@ -13,7 +13,6 @@ void MainWindow::setCompactConversationWindow(const bool enabled) {
         normalConversationGeometry_ = saveGeometry();
         normalConversationMinimum_ = minimumSize();
         normalConversationSize_ = size();
-        compactSidebarVisible_ = activityBar_->isVisible();
         compactStatusVisible_ = statusBar()->isVisible();
         compactDetailsVisible_ = agentDetailPane_ && agentDetailPane_->isVisible();
         if (isFullScreen())
@@ -24,18 +23,18 @@ void MainWindow::setCompactConversationWindow(const bool enabled) {
         if (!agentWorkspaceMode_)
             setAgentWorkspaceVisible(true);
         compactConversationWindow_ = true;
-        activityBar_->hide();
+        applySidebarVisibility();
         statusBar()->hide();
         if (agentDetailPane_)
             agentDetailPane_->hide();
         setMinimumSize(320, 420);
-        const auto zoom = ket::Appearance::instance().zoom();
-        resize(qRound(ket::Appearance::scale(480, zoom)),
-               qMin(height(), qRound(ket::Appearance::scale(760, zoom))));
+        const auto zoom = faifo::Appearance::instance().zoom();
+        resize(qRound(faifo::Appearance::scale(480, zoom)),
+               qMin(height(), qRound(faifo::Appearance::scale(760, zoom))));
     } else {
         compactConversationWindow_ = false;
         setMinimumSize(normalConversationMinimum_);
-        activityBar_->setVisible(compactSidebarVisible_);
+        applySidebarVisibility();
         statusBar()->setVisible(compactStatusVisible_);
         if (agentDetailPane_)
             agentDetailPane_->setVisible(compactDetailsVisible_);
@@ -45,6 +44,8 @@ void MainWindow::setCompactConversationWindow(const bool enabled) {
     }
     if (agentWorkspace_)
         agentWorkspace_->setCompactWindow(enabled);
+    // The compact window always shows the chat; leaving it brings the conversation's view back.
+    applyConversationView();
     if (compactConversationAction_) {
         const QSignalBlocker blocker(compactConversationAction_);
         compactConversationAction_->setChecked(enabled);

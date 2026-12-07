@@ -2,11 +2,11 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import "../schedules/ScheduleRules.js" as Rules
 
-// The composer as KetPlus desktop lays it out: the card holds only the message and its
+// The composer as FaifoCode desktop lays it out: the card holds only the message and its
 // send/stop circle; the row below holds attachments and the mode on the left, then the
 // model with its effort and the Context & limits ring on the right. The model button opens
 // Model & context; the ring opens its panel in place.
@@ -67,7 +67,7 @@ Item {
         return ""
     }
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     // Review evidence: --open=model|mode|limits; limits-cost opens Cost details and
     // limits-api-key shows a conversation on an API key, which has no such row.
     function openPanel(name) {
@@ -110,7 +110,7 @@ Item {
 
     implicitHeight: composer.implicitHeight + footer.anchors.topMargin + footer.height
 
-    KetComposer {
+    FaifoComposer {
         id: composer
         width: parent.width
         busy: bar.busy
@@ -118,7 +118,7 @@ Item {
         onSubmitted: text => {
             if (bar.scheduleSet) { if (!bar.submitSchedule(text)) composer.text = text; return }
             if (bar.blocked) {
-                // KetComposer clears its input before it emits submitted; put the draft back.
+                // FaifoComposer clears its input before it emits submitted; put the draft back.
                 composer.text = text
                 bar.window.showSetup(bar.provider)
                 bar.window.notify("Set up " + bar.providerLabel + " first. Your message is kept.")
@@ -150,10 +150,10 @@ Item {
         height: bar.px(28)
         spacing: bar.px(2)
 
-        KetIconButton {
+        FaifoIconButton {
             id: attach
-            controlSize: KetTheme.ControlSize.Small
-            iconWeight: KetTheme.IconWeight.Regular
+            controlSize: FaifoTheme.ControlSize.Small
+            iconWeight: FaifoTheme.IconWeight.Regular
             glyphSize: composer.recipe.attachIconSize
             iconName: "plus"
             text: "Add images or text files"
@@ -186,18 +186,18 @@ Item {
             onClicked: modelDialog.open()
         }
 
-        KetUsageRing {
+        FaifoUsageRing {
             id: ring
             objectName: "composerContextRing"
             Layout.alignment: Qt.AlignVCenter
             value: bar.contextUsed
             onClicked: limits.toggleAbove(ring)
         }
-        KetIconButton {
+        FaifoIconButton {
             id: scheduleButton
             objectName: "composerScheduleClock"
             Layout.alignment: Qt.AlignVCenter
-            controlSize: KetTheme.ControlSize.Small
+            controlSize: FaifoTheme.ControlSize.Small
             // The clock symbol has optical margins; match its visible circle to the ring.
             glyphSize: ring.recipe.size * 1.24
             visible: bar.newConversation || !!bar.existingSchedule
@@ -214,17 +214,17 @@ Item {
     }
 
     ConversationSchedulePopover { id: firstSchedule; onConfigured: plan => bar.setScheduleDraft(plan) }
-    KetMenu {
+    FaifoMenu {
         id: existingMenu
-        KetMenuSection { text: bar.existingSchedule ? bar.existingSchedule.name : "Schedule" }
-        KetMenuItem { text: "Edit"; iconName: "edit"; onTriggered: bar.window.editExistingSchedule(bar.existingSchedule) }
-        KetMenuItem { text: bar.existingSchedule && bar.existingSchedule.enabled ? "Pause" : "Resume"; onTriggered: if (bar.existingSchedule) bar.window.scheduleStore.patch(bar.existingSchedule.id, { enabled: !bar.existingSchedule.enabled }) }
-        KetMenuItem { text: "Open in Schedules"; onTriggered: if (bar.existingSchedule) bar.window.openSchedules(bar.existingSchedule.id) }
+        FaifoMenuSection { text: bar.existingSchedule ? bar.existingSchedule.name : "Schedule" }
+        FaifoMenuItem { text: "Edit"; iconName: "edit"; onTriggered: bar.window.editExistingSchedule(bar.existingSchedule) }
+        FaifoMenuItem { text: bar.existingSchedule && bar.existingSchedule.enabled ? "Pause" : "Resume"; onTriggered: if (bar.existingSchedule) bar.window.scheduleStore.patch(bar.existingSchedule.id, { enabled: !bar.existingSchedule.enabled }) }
+        FaifoMenuItem { text: "Open in Schedules"; onTriggered: if (bar.existingSchedule) bar.window.openSchedules(bar.existingSchedule.id) }
     }
     function scheduleEvidenceChecks(state) {
         const geometry = scheduleButton.visible && scheduleButton.x >= ring.x + ring.width
             && scheduleButton.x + scheduleButton.width <= footer.width + 1
-            && Math.abs(KetTheme.iconDrawSize(scheduleButton.glyphSize) * 0.817 - ring.width) < 1
+            && Math.abs(FaifoTheme.iconDrawSize(scheduleButton.glyphSize) * 0.817 - ring.width) < 1
             && Math.abs(scheduleButton.y + scheduleButton.height / 2 - ring.y - ring.height / 2) <= 0.5
         if (newConversation) {
             const valid = geometry && composer.width === width && composer.actionButton.visible
@@ -259,20 +259,20 @@ Item {
             && !!existingSchedule && existingSchedule.prompt === "A scheduled first message"
         return defaults && cancelDefault && scheduled && staysActive && cancelSaved && saved && !!existingSchedule && !newConversation
     }
-    KetMenu {
+    FaifoMenu {
         id: attachMenu
-        KetMenuItem { text: "Attach files…"; iconName: "attachment"; onTriggered: bar.window.notify("Attached design-system.md") }
-        KetMenuItem { text: "Add a screenshot"; iconName: "image"; onTriggered: bar.window.notify("Added a screenshot") }
-        KetMenuItem { text: "Mention a conversation"; iconName: "chat"; shortcut: "@"; onTriggered: composer.text += "@agent/" }
+        FaifoMenuItem { text: "Attach files…"; iconName: "attachment"; onTriggered: bar.window.notify("Attached design-system.md") }
+        FaifoMenuItem { text: "Add a screenshot"; iconName: "image"; onTriggered: bar.window.notify("Added a screenshot") }
+        FaifoMenuItem { text: "Mention a conversation"; iconName: "chat"; shortcut: "@"; onTriggered: composer.text += "@agent/" }
     }
 
-    KetMenu {
+    FaifoMenu {
         id: permissionMenu
         width: Math.min(bar.px(340), bar.window.width - bar.px(24))
-        KetMenuSection { text: "Mode" }
+        FaifoMenuSection { text: "Mode" }
         Repeater {
             model: Fixtures.permissionModes
-            KetMenuItem {
+            FaifoMenuItem {
                 required property var modelData
                 required property int index
                 text: modelData.label

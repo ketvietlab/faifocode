@@ -11,7 +11,7 @@ class QProcess;
 class QProcessEnvironment;
 class QTimer;
 class QWidget;
-namespace ket {
+namespace faifo {
 class Dialog;
 }
 
@@ -58,7 +58,7 @@ class ManagedAtlasViewers final : public QObject {
     };
     QHash<QString, ProcessEntry> processes_;
     QHash<QString, QString> errors_;
-    QHash<QString, QPointer<ket::Dialog>> permissions_;
+    QHash<QString, QPointer<faifo::Dialog>> permissions_;
 };
 
 } // namespace ketplus

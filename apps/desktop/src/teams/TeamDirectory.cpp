@@ -1,11 +1,13 @@
 #include "teams/TeamDirectory.h"
 
+#include "SidebarRepository.h"
 #include "teams/TeamCommands.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
+#include <QSettings>
 #include <QTimer>
 
 #include <algorithm>
@@ -87,11 +89,17 @@ void TeamDirectory::store(const QJsonObject& received) {
                 if (known->contains(key))
                     team.insert(key, known->value(key));
     // Events and answers can arrive in either order; the higher revision wins.
-    // An answer that repeats what is known changes nothing (a page re-reads on every change).
+    // An answer that repeats what is known changes nothing (a page re-reads on every change),
+    // nor does the directory's form of it: that only marks itself and counts the tasks (T-6).
+    const auto content = [](QJsonObject json) {
+        json.remove(QStringLiteral("directory"));
+        json.remove(QStringLiteral("tasks_total"));
+        return json;
+    };
     if (const auto it = teams_.constFind(id);
         it != teams_.cend() &&
-        (*it == team || it->value(QStringLiteral("revision")).toInteger() >
-                            team.value(QStringLiteral("revision")).toInteger()))
+        (content(*it) == content(team) || it->value(QStringLiteral("revision")).toInteger() >
+                                              team.value(QStringLiteral("revision")).toInteger()))
         return;
     teams_.insert(id, team);
     emit changed();
@@ -106,33 +114,40 @@ void TeamDirectory::applyEvent(const QString& type, const QJsonObject& payload) 
             refresh();
         else
             store(payload.value(QStringLiteral("team")).toObject());
+    } else if (type == QStringLiteral("team.storage.changed")) {
+        emit storageChanged(payload.value(QStringLiteral("team_id")).toString());
     } else if (type == QStringLiteral("team.removed")) {
-        if (teams_.remove(payload.value(QStringLiteral("team_id")).toString()) > 0)
-            emit changed();
+        removeTeam(payload.value(QStringLiteral("team_id")).toString());
     }
+}
+
+void TeamDirectory::removeTeam(const QString& id) {
+    if (id.isEmpty())
+        return;
+    QSettings().remove(QStringLiteral("teams/decisionAnswers/") + id);
+    if (teams_.remove(id) > 0)
+        emit changed();
 }
 
 void TeamDirectory::request(const QString& type, const QJsonObject& payload, Reply reply) {
     if (!available_ || !transport_) {
         if (reply)
-            reply({}, tr("Teams need a KetPlus Daemon that supports them."));
+            reply({}, tr("Teams need a FaifoCode Daemon that supports them."));
         return;
     }
     const QPointer<TeamDirectory> alive(this);
-    transport_(
-        type, payload,
-        [alive, type, payload, reply = std::move(reply)](const QJsonObject& result,
-                                                         const QString& error) {
-            if (alive && error.isEmpty()) {
-                if (result.contains(QStringLiteral("team")))
-                    alive->store(result.value(QStringLiteral("team")).toObject());
-                if (type == QStringLiteral("team.delete") &&
-                    alive->teams_.remove(payload.value(QStringLiteral("team_id")).toString()))
-                    emit alive->changed();
-            }
-            if (reply)
-                reply(result, error);
-        });
+    transport_(type, payload,
+               [alive, type, payload, reply = std::move(reply)](const QJsonObject& result,
+                                                                const QString& error) {
+                   if (alive && error.isEmpty()) {
+                       if (result.contains(QStringLiteral("team")))
+                           alive->store(result.value(QStringLiteral("team")).toObject());
+                       if (type == QStringLiteral("team.delete") && result.value("ok").toBool())
+                           alive->removeTeam(payload.value(QStringLiteral("team_id")).toString());
+                   }
+                   if (reply)
+                       reply(result, error);
+               });
 }
 
 QList<QJsonObject> TeamDirectory::teams() const {
@@ -154,13 +169,13 @@ QList<QJsonObject> TeamDirectory::teams(const QString& repository) const {
 }
 
 QList<QJsonObject> TeamDirectory::sidebarTeams(const QString& repository) const {
-    return sidebarTeamsByRepository().value(normalizedRepository(repository));
+    return sidebarTeamsByRepository().value(sidebarRepositoryKey(repository));
 }
 
 QHash<QString, QList<QJsonObject>> TeamDirectory::sidebarTeamsByRepository() const {
     QHash<QString, QList<QJsonObject>> grouped;
     for (const auto& team : teams())
-        grouped[normalizedRepository(
+        grouped[sidebarRepositoryKey(
                     team.value(QStringLiteral("sidebar_repository"))
                         .toString(team.value(QStringLiteral("repository")).toString()))]
             .append(team);

@@ -1,6 +1,9 @@
 set(ketplus_pairing_qr_source src/remote/PairingQrCode.cpp)
+set(ketplus_title_bar_source src/ui/MacTitleBarStub.cpp)
 if(APPLE)
     set(ketplus_pairing_qr_source src/remote/PairingQrCode.mm)
+    set(ketplus_title_bar_source src/ui/MacTitleBar.mm)
+    set_source_files_properties(src/ui/MacTitleBar.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 
 add_library(ketplus_desktop_support STATIC
@@ -30,6 +33,10 @@ add_library(ketplus_desktop_support STATIC
     src/machine/MachineWorkspaceView.h
     src/remote/PairingQrCode.h
     ${ketplus_pairing_qr_source}
+    ${ketplus_title_bar_source}
+    src/ui/MacTitleBar.h
+    src/ui/TitleBand.cpp
+    src/ui/TitleBand.h
     src/remote/RemoteControlView.cpp
     src/remote/RemoteControlView.h
     src/remote/AccountEntitlements.h
@@ -97,7 +104,11 @@ add_library(ketplus_desktop_support STATIC
     src/teams/TeamMenus.cpp
     src/teams/TeamMenus.h
     src/teams/TeamAgentDialog.cpp
+    src/teams/TeamProviderDialog.cpp
+    src/teams/TeamProviderDialog.h
     src/teams/TeamAgentDialog.h
+    src/teams/TeamDeveloperRows.cpp
+    src/teams/TeamDeveloperRows.h
     src/teams/TeamDialogs.cpp
     src/teams/TeamGoal.h
     src/teams/TeamGoal.cpp
@@ -107,9 +118,11 @@ add_library(ketplus_desktop_support STATIC
     src/teams/TeamPageParts.cpp
     src/teams/TeamPageParts.h
     src/teams/TeamPageSections.cpp
-    src/teams/TeamDecisionOther.cpp
+    src/teams/TeamPageDecisions.cpp
     src/teams/TeamPageTasks.cpp
+    src/teams/TeamPageCleanup.cpp
     src/teams/TeamPageStorage.cpp
+    src/teams/TeamPageRefresh.cpp
     src/teams/TeamWorktreeDialog.cpp
     src/teams/TeamWorktreeRemoveAll.cpp
     src/teams/TeamWorktreeDialog.h
@@ -134,13 +147,14 @@ target_link_libraries(ketplus_desktop_support PUBLIC
     ketplus_remote_control
     ketplus_team_language
     ketplus_remote_ssh_backend
+    ketplus_tool_locations
     ketplus_typography
     KetPlusCM::git
     KetPlusCM::ui
     KetPlusCM::workspace
 )
 if(APPLE)
-    target_link_libraries(ketplus_desktop_support PUBLIC "-framework CoreImage")
+    target_link_libraries(ketplus_desktop_support PUBLIC "-framework CoreImage" "-framework AppKit")
 endif()
 target_include_directories(ketplus_desktop_support PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -199,6 +213,10 @@ add_library(ketplus_desktop_shell STATIC
     src/app/MainWindowStorage.cpp
     src/app/MainWindowAccount.cpp
     src/app/MainWindowCompact.cpp
+    src/app/MainWindowConversationViews.cpp
+    src/app/ConversationViewLayout.cpp
+    src/app/ConversationViewLayout.h
+    src/app/MainWindowChrome.cpp
     src/app/MainWindowAgent.cpp
     src/app/MainWindowConversationActions.cpp
     src/app/ConversationMenu.cpp
@@ -219,6 +237,7 @@ add_library(ketplus_desktop_shell STATIC
     src/app/MainWindowMachine.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp
+    src/app/MainWindowRepositoryRemoval.cpp
     src/app/MainWindowSearch.cpp
     src/app/MainWindowWorkspace.cpp
     src/app/MainWindowWorktrees.cpp
@@ -232,6 +251,8 @@ add_library(ketplus_desktop_shell STATIC
     src/app/SettingsClaudeCredentials.h
     src/app/SettingsComputerPage.cpp
     src/app/SettingsComputerPage.h
+    src/app/SettingsIdleCompaction.cpp
+    src/app/SettingsIdleCompaction.h
     src/app/SettingsStoragePage.cpp
     src/app/SettingsStorageOverview.cpp
     src/app/SettingsStoragePage.h
@@ -323,7 +344,7 @@ qt_add_resources(ketplus_desktop_shell "ketplus_brand"
 
 set_target_properties(ketplus PROPERTIES
     OUTPUT_NAME "KetPlus"
-    MACOSX_BUNDLE_BUNDLE_NAME "ketPlus Pro"
+    MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode Pro"
     MACOSX_BUNDLE_GUI_IDENTIFIER "dev.ketplus.editor"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -390,7 +411,7 @@ if(APPLE)
         DEPENDS ketplus ketplus_daemon ketplus_job_executor ketplus_stage_claude_sidecar
         VERBATIM
     )
-    # ADR 0030: KetPlus Computer is a separately signed app nested in Contents/Helpers so TCC
+    # ADR 0030: FaifoComputer is a separately signed app nested in Contents/Helpers so TCC
     # attributes Screen Recording and Accessibility to it. TCC keys grants to the signature's
     # designated requirement: an ad-hoc identity resets them on every rebuild.
     option(KETPLUS_BUNDLE_COMPUTER_AGENT
@@ -659,7 +680,7 @@ if(APPLE)
     # macdeployqt otherwise copies every plugin associated with a linked Qt
     # framework. Homebrew's Qt build includes optional PDF and virtual-keyboard
     # plugins whose frameworks are not installed, so deploy only the runtime
-    # plugins KetPlus actually uses and pass them back to macdeployqt for rpath
+    # plugins FaifoCode actually uses and pass them back to macdeployqt for rpath
     # rewriting and signing.
     function(ketplus_install_qt_plugin target plugin_type)
         if(NOT TARGET "${target}")

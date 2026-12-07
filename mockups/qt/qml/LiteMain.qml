@@ -2,11 +2,11 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 import KetPlusMock.Native
 
-// The KétPlus (Lite) window: the editor of core/src/app with one side panel at a time
+// The FaifoCode (Lite) window: the editor of core/src/app with one side panel at a time
 // (Explorer, Search in Files or Source Control), the terminal under the editor and
 // Settings with the pages Lite has. On Windows and Linux the window draws its own title bar
 // and menu bar (LiteWindowChrome); on macOS the system draws both.
@@ -37,11 +37,17 @@ Basic.ApplicationWindow {
     property bool storageWarning: false
     property var providerIssues: ({})
     property var archived: []
-    function openAgentModels() { notify("KétPlus has no agents") }
+    function openAgentModels() { notify("FaifoCode has no agents") }
 
     readonly property string modKey: platform === "macos" ? "⌘ " : "Ctrl "
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
+
+    // A file from Source Control: the editor opens it.
+    function openFile(name) {
+        showScreen("editor")
+        editor.openFile(name)
+    }
 
     function showScreen(id) {
         const parts = String(id).split("/")
@@ -129,10 +135,10 @@ Basic.ApplicationWindow {
     minimumWidth: 800
     minimumHeight: 560
     visible: true
-    title: "KétPlus · Mock"
+    title: "FaifoCode · Mock"
     flags: platform === "macos" ? Qt.Window : Qt.Window | Qt.FramelessWindowHint
-    color: KetTheme.t.pageBg
-    font.family: KetTheme.fontFamily
+    color: FaifoTheme.t.pageBg
+    font.family: FaifoTheme.fontFamily
 
     Component.onCompleted: showScreen(Mock.initialScreen + (Mock.initialState ? "/" + Mock.initialState : ""))
 
@@ -167,7 +173,7 @@ Basic.ApplicationWindow {
             window: app
             platform: app.platform === "linux" ? "linux" : "windows"
             title: (app.welcome ? "" : (app.screen === "settings" ? "Settings" : editor.current) + " — ")
-                   + app.repository + " — KétPlus"
+                   + app.repository + " — FaifoCode"
         }
 
         RowLayout {
@@ -179,13 +185,13 @@ Basic.ApplicationWindow {
             Rectangle {
                 Layout.fillHeight: true
                 Layout.preferredWidth: app.px(48)
-                color: KetTheme.t.sidebarBg
+                color: FaifoTheme.t.sidebarBg
 
                 Column {
                     anchors.top: parent.top
-                    anchors.topMargin: app.px(KetTheme.t.space2)
+                    anchors.topMargin: app.px(FaifoTheme.t.space2)
                     width: parent.width
-                    spacing: app.px(KetTheme.t.space1)
+                    spacing: app.px(FaifoTheme.t.space1)
                     Repeater {
                         model: [
                             { id: "explorer", icon: "folder", text: "Explorer (" + app.modKey + "B)" },
@@ -197,10 +203,10 @@ Basic.ApplicationWindow {
                 }
                 ActivityButton {
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: app.px(KetTheme.t.space2)
+                    anchors.bottomMargin: app.px(FaifoTheme.t.space2)
                     entry: ({ id: "settings", icon: "settings", text: "Settings (" + app.modKey + ",)" })
                 }
-                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: KetTheme.t.sidebarBorder }
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: FaifoTheme.t.sidebarBorder }
             }
 
             SearchPane {
@@ -235,17 +241,17 @@ Basic.ApplicationWindow {
 
                 // No folder open: the first run, or after File → Close Folder.
                 Rectangle {
-                    color: KetTheme.t.pageBg
+                    color: FaifoTheme.t.pageBg
                     Column {
                         anchors.centerIn: parent
                         width: app.px(360)
-                        spacing: app.px(KetTheme.t.space6)
+                        spacing: app.px(FaifoTheme.t.space6)
 
-                        KetEmptyState {
+                        FaifoEmptyState {
                             width: parent.width
                             iconName: "folder-open"
                             title: "Open a folder to start"
-                            message: "KétPlus shows its files, searches them and tracks their changes."
+                            message: "FaifoCode shows its files, searches them and tracks their changes."
                             actionText: "Open Folder…"
                             actionIcon: "folder"
                             onActionTriggered: app.showScreen("explorer")
@@ -253,12 +259,12 @@ Basic.ApplicationWindow {
 
                         Column {
                             width: parent.width
-                            spacing: app.px(KetTheme.t.space1)
+                            spacing: app.px(FaifoTheme.t.space1)
                             Text {
                                 text: "Recent folders"
-                                color: KetTheme.t.textMuted
-                                font.family: KetTheme.fontFamily
-                                font.pixelSize: app.px(KetTheme.t.textSm)
+                                color: FaifoTheme.t.textMuted
+                                font.family: FaifoTheme.fontFamily
+                                font.pixelSize: app.px(FaifoTheme.t.textSm)
                             }
                             Repeater {
                                 model: [
@@ -266,7 +272,7 @@ Basic.ApplicationWindow {
                                     { name: "ket-qt", path: "~/dev/ket-qt" },
                                     { name: "ket-sans-font", path: "~/dev/ket-sans-font" }
                                 ]
-                                KetFileRow {
+                                FaifoFileRow {
                                     required property var modelData
                                     width: parent.width
                                     iconName: "folder"
@@ -298,23 +304,23 @@ Basic.ApplicationWindow {
             width: 2
             height: parent.height
             visible: button.selected
-            color: KetTheme.t.accent
+            color: FaifoTheme.t.accent
         }
-        KetIconButton {
+        FaifoIconButton {
             anchors.centerIn: parent
             iconName: button.entry.icon
             text: button.entry.text
             onClicked: button.entry.id === "settings" ? app.showScreen("settings")
                                                       : app.toggleScreen(button.entry.id)
             background: Rectangle {
-                radius: app.px(KetTheme.t.radiusMd)
-                color: button.selected ? KetTheme.t.navSelected
-                       : parent.hovered ? KetTheme.t.navSelectedHover : "transparent"
+                radius: app.px(FaifoTheme.t.radiusMd)
+                color: button.selected ? FaifoTheme.t.navSelected
+                       : parent.hovered ? FaifoTheme.t.navSelectedHover : "transparent"
             }
         }
     }
 
-    KetCommandPalette {
+    FaifoCommandPalette {
         id: spotlight
         groups: {
             const query = spotlight.query.toLowerCase()
@@ -342,5 +348,5 @@ Basic.ApplicationWindow {
 
     property alias spotlight: spotlight
 
-    KetToast { id: toast }
+    FaifoToast { id: toast }
 }

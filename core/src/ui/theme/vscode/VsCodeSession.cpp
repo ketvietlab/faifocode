@@ -7,7 +7,7 @@ bool Session::read(const QString& path, QByteArray& bytes, ImportReport& out) {
         failure(out, path, QStringLiteral("Import read budget exhausted"));
         return false;
     }
-    ket::theme::io::Error error;
+    faifo::theme::io::Error error;
     if (!resolver.read(path, &bytes, &error)) {
         failure(out, path, error.message);
         return false;
@@ -28,8 +28,8 @@ bool Session::convert(const QString& path, const QString& label, const QString& 
         failure(out, path, QStringLiteral("Import read budget exhausted"));
         return false;
     }
-    QVector<ket::theme::io::JsonSource> chain;
-    ket::theme::io::Error error;
+    QVector<faifo::theme::io::JsonSource> chain;
+    faifo::theme::io::Error error;
     if (!resolver.loadJsonChain(path, &chain, &error, &remaining)) {
         auto message = error.message;
         if (error.line > 0)
@@ -154,8 +154,9 @@ bool Session::convert(const QString& path, const QString& label, const QString& 
             if (it.key() != u"name" && it.key() != u"type" && it.key() != u"include" &&
                 it.key() != u"colors" && it.key() != u"tokenColors" &&
                 it.key() != u"semanticTokenColors" && it.key() != u"semanticHighlighting")
-                report(out, ImportDisposition::Skipped, layer.path + '/' + it.key(), {},
-                       QStringLiteral("Theme metadata/property has no supported KetPlus behavior"));
+                report(
+                    out, ImportDisposition::Skipped, layer.path + '/' + it.key(), {},
+                    QStringLiteral("Theme metadata/property has no supported FaifoCode behavior"));
         }
     }
     if (!semantic.isEmpty())
@@ -196,8 +197,8 @@ bool Session::convert(const QString& path, const QString& label, const QString& 
                    : QStringLiteral("Unknown manifest uiTheme; kind inferred from theme colors"));
     scheme.id = QStringLiteral("vscode-") + QString::fromLatin1(identity.result().toHex().left(32));
     report(out, ImportDisposition::Approximated, path, QStringLiteral("syntax"),
-           QStringLiteral("Lexilla uses shared roles, not TextMate scope stacks; rule order is "
-                          "parent first then child, later explicit fields override"));
+           QStringLiteral("Each shared role takes the most specific rule for one representative "
+                          "TextMate scope; no scope stack or grammar is evaluated"));
     report(out, ImportDisposition::Skipped, path, {},
            QStringLiteral("Extension JavaScript, grammars, semantic token providers and UI "
                           "contributions are never executed"));

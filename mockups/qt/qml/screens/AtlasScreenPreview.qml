@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 
 // The miniature app inside a map node. The Atlas owns the shared preview state.
 Rectangle {
@@ -16,22 +16,22 @@ Rectangle {
     signal saved(string note)
     signal activated()
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     implicitHeight: Math.max(px(344), nodeBody.y + nodeBody.implicitHeight + nodeFooter.height + px(12))
     radius: px(9)
-    color: KetTheme.t.panelBg
-    border.color: current ? KetTheme.t.accentBorder : KetTheme.t.panelBorder
+    color: FaifoTheme.t.panelBg
+    border.color: current ? FaifoTheme.t.accentBorder : FaifoTheme.t.panelBorder
     border.width: current ? 2 : 1
 
     component Caption: Text {
-        color: KetTheme.t.textSecondary
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textSecondary
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: preview.px(11)
         wrapMode: Text.WordWrap
     }
 
-    component TrailChoice: KetTreeItem {
+    component TrailChoice: FaifoTreeItem {
         width: parent.width
         iconName: checked ? "check" : "download"
         checked: text === preview.trail
@@ -47,14 +47,14 @@ Rectangle {
             spacing: preview.px(8)
             Text {
                 text: String(preview.step + 1).padStart(2, "0")
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.monoFontFamily
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.monoFontFamily
                 font.pixelSize: preview.px(12)
             }
             Text {
                 text: preview.node.title
-                color: KetTheme.t.textMain
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMain
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: preview.px(13)
                 font.weight: Font.DemiBold
             }
@@ -64,7 +64,7 @@ Rectangle {
             anchors.bottom: parent.bottom
             width: parent.width - 2
             height: 1
-            color: KetTheme.t.panelBorder
+            color: FaifoTheme.t.panelBorder
         }
     }
 
@@ -77,20 +77,20 @@ Rectangle {
 
         Row {
             spacing: preview.px(5)
-            KetIcon {
+            FaifoIcon {
                 name: preview.node.icon
                 box: preview.px(13)
-                color: KetTheme.t.accentText
+                color: FaifoTheme.t.accentText
                 anchors.verticalCenter: parent.verticalCenter
             }
-            Caption { text: preview.node.context; color: KetTheme.t.accentText }
+            Caption { text: preview.node.context; color: FaifoTheme.t.accentText }
         }
 
         Text {
             width: parent.width
             text: preview.node.heading
-            color: KetTheme.t.textMain
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textMain
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: preview.px(17)
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
@@ -112,15 +112,15 @@ Rectangle {
         width: parent.width
         height: summary.implicitHeight + preview.px(16)
         radius: preview.px(6)
-        color: KetTheme.t.panelBgSubtle
-        border.color: KetTheme.t.panelBorder
+        color: FaifoTheme.t.panelBgSubtle
+        border.color: FaifoTheme.t.panelBorder
         Column {
             id: summary
             x: preview.px(8)
             y: preview.px(8)
             width: parent.width - 2 * x
             spacing: preview.px(3)
-            Caption { width: parent.width; text: title; color: KetTheme.t.textMain; font.weight: Font.DemiBold }
+            Caption { width: parent.width; text: title; color: FaifoTheme.t.textMain; font.weight: Font.DemiBold }
             Caption { width: parent.width; text: detail; maximumLineCount: 2; elide: Text.ElideRight }
         }
     }
@@ -132,11 +132,11 @@ Rectangle {
             Caption { text: "2 routes available offline" }
             TrailChoice { text: "Ember Ridge Loop"; detail: "5.8 km · saved today" }
             TrailChoice { text: "Copper Pine Pass"; detail: "8.2 km · saved" }
-            KetButton {
+            FaifoButton {
                 text: "Open trail"
                 iconName: "chevron-right"
-                variant: KetTheme.ButtonVariant.Primary
-                controlSize: KetTheme.ControlSize.Small
+                variant: FaifoTheme.ButtonVariant.Primary
+                controlSize: FaifoTheme.ControlSize.Small
                 onClicked: preview.advanced()
             }
         }
@@ -148,7 +148,7 @@ Rectangle {
             spacing: preview.px(8)
             Caption { width: parent.width; text: preview.trail + " · 09:42" }
             NoteSummary { title: "Category"; detail: "Trail conditions" }
-            KetTextArea {
+            FaifoTextArea {
                 id: fieldNote
                 width: parent.width
                 minimumLines: 2
@@ -156,12 +156,12 @@ Rectangle {
                 text: preview.savedNote
                 Accessible.name: "Field observation"
             }
-            KetButton {
+            FaifoButton {
                 text: "Save offline"
                 iconName: "check"
                 enabled: fieldNote.text.trim() !== ""
-                variant: KetTheme.ButtonVariant.Primary
-                controlSize: KetTheme.ControlSize.Small
+                variant: FaifoTheme.ButtonVariant.Primary
+                controlSize: FaifoTheme.ControlSize.Small
                 onClicked: preview.saved(fieldNote.text.trim())
             }
         }
@@ -171,13 +171,13 @@ Rectangle {
         id: receiptBody
         Column {
             spacing: preview.px(9)
-            KetBadge { text: preview.node.status; tone: KetTheme.BadgeTone.Success }
+            FaifoBadge { text: preview.node.status; tone: FaifoTheme.BadgeTone.Success }
             NoteSummary { title: preview.trail; detail: preview.savedNote }
             Caption { width: parent.width; text: preview.node.detail }
-            KetButton {
+            FaifoButton {
                 text: preview.node.action
                 iconName: "chevron-right"
-                controlSize: KetTheme.ControlSize.Small
+                controlSize: FaifoTheme.ControlSize.Small
                 onClicked: preview.advanced()
             }
         }
@@ -189,10 +189,10 @@ Rectangle {
             spacing: preview.px(9)
             NoteSummary { title: "1 note ready to sync"; detail: preview.trail }
             Caption { width: parent.width; text: "Local copy retained after upload." }
-            KetButton {
+            FaifoButton {
                 text: "Sync now"
-                variant: KetTheme.ButtonVariant.Primary
-                controlSize: KetTheme.ControlSize.Small
+                variant: FaifoTheme.ButtonVariant.Primary
+                controlSize: FaifoTheme.ControlSize.Small
                 onClicked: preview.advanced()
             }
         }
@@ -203,19 +203,19 @@ Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
         height: preview.px(40)
-        Rectangle { x: 1; width: parent.width - 2; height: 1; color: KetTheme.t.panelBorder }
+        Rectangle { x: 1; width: parent.width - 2; height: 1; color: FaifoTheme.t.panelBorder }
         Caption {
             x: preview.px(12)
             anchors.verticalCenter: parent.verticalCenter
             text: preview.node.role
         }
-        KetButton {
+        FaifoButton {
             anchors.right: parent.right
             anchors.rightMargin: preview.px(8)
             anchors.verticalCenter: parent.verticalCenter
             text: preview.current ? "Selected" : "Select"
-            variant: KetTheme.ButtonVariant.Ghost
-            controlSize: KetTheme.ControlSize.Small
+            variant: FaifoTheme.ButtonVariant.Ghost
+            controlSize: FaifoTheme.ControlSize.Small
             onClicked: preview.activated()
         }
     }

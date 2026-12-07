@@ -49,6 +49,27 @@ QtObject {
     readonly property var releaseTeam: Fixtures.teams[0]
     function releaseTask(id) { return releaseTeam.tasks.find(task => task.id === id) }
 
+    // ADR 0127 §7a: a turn that ends on a managed job its conversation still owns
+    // (Fixtures.jobStates). Its last line says what it waits on instead of Completed.
+    function jobTurn(state) {
+        const job = Fixtures.jobStates[state]
+        const blocks = [
+            { type: "day", text: "Today" },
+            { type: "user", text: "Rebase T-3 on release/1.4, run the 200-trail picker check again and open the PR when it passes." },
+            { type: "activity", summary: "Ran 2 commands", expanded: false, steps: [
+                  { kind: "command", title: "Rebased", detail: "git rebase origin/release/1.4",
+                    command: "git rebase origin/release/1.4", output: "Successfully rebased and updated refs/heads/test/large-trail-library." },
+                  { kind: "command", title: "Started a background job", detail: Fixtures.jobTitle,
+                    command: "ctest --test-dir build -R trail_picker_large", output: "Managed job queued" }] },
+            { type: "answer", status: "", markdown: "The branch is rebased on `release/1.4`. The **200-trail picker check** runs as a background job; I will open the PR when it ends." },
+            { type: "wait", mark: job.label === "Needs attention" ? "warning" : "clock", text: job.line, action: job.action }]
+        if (state === "job-woke")
+            blocks.push({ type: "user", from: { number: "", title: "Background task · " + Fixtures.jobTitle, provider: "" },
+                          text: "Completed in 6m 40s · exit code 0" },
+                        { type: "working", text: "opening the pull request" })
+        return blocks
+    }
+
     readonly property var teamAssignment: [
         { type: "day", text: "Today" },
         { type: "team", kind: "assignment", team: releaseTeam.name, task: "T-3",
@@ -56,7 +77,7 @@ QtObject {
           facts: ["Lane Offline QA", releaseTask("T-3").branch, "Assigned by @agent/" + Fixtures.releaseLead.number],
           criteria: releaseTask("T-3").criteria.map(criterion => ({ text: criterion.text, done: false })) },
         { type: "commentary", text: "Starting T-3 by checking the fixture generator and picker tests." },
-        { type: "activity", summary: "Explored 3 files", expanded: false, steps: [
+        { type: "activity", summary: "Read 3 files", expanded: false, steps: [
               { kind: "read", title: "Read", detail: "src/trails/TrailList.qml" },
               { kind: "read", title: "Read", detail: "tests/offline-tests.cpp" },
               { kind: "read", title: "Read", detail: "docs/release-checklist.md" }] },
@@ -72,7 +93,7 @@ QtObject {
                     { text: "@agent/4583 marked the review passed" }] },
               { task: "T-3", title: releaseTask("T-3").title, state: "In progress", lines: [
                     { text: "Two of three criteria met" },
-                    { text: "TrailList.qml belongs to the Trail picker lane", needsYou: true }] },
+                    { text: "@agent/8213 needs a Trail picker change", needsYou: true }] },
               { task: "T-5", title: releaseTask("T-5").title, state: "Blocked", lines: [
                     { text: "@agent/8213 requested a dataset choice" },
                     { text: "D-1 waits for the user" }] },
@@ -146,7 +167,7 @@ QtObject {
         { type: "user", text: "The sidebar spinner still looks choppy. Check it against this capture and fix it.",
           images: [shot("sidebar")] },
         { type: "commentary", text: "I'll read how the sidebar draws its working rows, then measure the idle CPU." },
-        { type: "activity", summary: "Explored 3 files, searched code, ran 2 commands", steps: [
+        { type: "activity", summary: "Read 3 files, searched code, ran 2 commands", steps: [
             { kind: "read", title: "Read", detail: "src/trails/AgentSidebar.qml:540-600" },
             { kind: "search", title: "Searched", detail: "“Animation.Infinite” in modules/ai", command: "rg -n \"Animation.Infinite\" modules/ai",
               output: "src/trails/AgentRunStatus.qml:33\nsrc/trails/AgentSidebar.qml:579\nsrc/trails/BackgroundTaskBar.qml:149" },
@@ -192,7 +213,7 @@ QtObject {
               command: "ctest --test-dir build -R sidebar", output: "100% tests passed, 0 tests failed out of 2" },
             { kind: "tool", title: "Stopped a background task", detail: "dev server · port 5173" }
         ] },
-        { type: "answer", markdown: "The sidebar now steps every working row on **one shared clock**: 20 steps a second in front, 4 behind another app.\n\n| Build | Idle CPU |\n|---|---|\n| Before | 41–47% |\n| After | 0–2% |\n\n```qml\nrotation: 360 * (KetTheme.animationClock % spinMs) / spinMs\n```\n\nEvery indicator holds the same clock:\n\n```mermaid\n" + Fixtures.mermaid.sharedClock + "\n```" },
+        { type: "answer", markdown: "The sidebar now steps every working row on **one shared clock**: 20 steps a second in front, 4 behind another app.\n\n| Build | Idle CPU |\n|---|---|\n| Before | 41–47% |\n| After | 0–2% |\n\n```qml\nrotation: 360 * (FaifoTheme.animationClock % spinMs) / spinMs\n```\n\nEvery indicator holds the same clock:\n\n```mermaid\n" + Fixtures.mermaid.sharedClock + "\n```" },
         { type: "changes", files: [
             { name: "AgentSidebar.qml", path: "src/trails", added: 3, removed: 1 },
             { name: "SpinClock.qml", path: "src/trails", added: 48, removed: 0 }] },
@@ -202,7 +223,7 @@ QtObject {
     readonly property var codex: [
         { type: "event", text: "Switched from Claude to Codex", detail: "GPT-5.6 Luna · High · the conversation history comes along" },
         { type: "user", text: "Add a journal size warning to the daemon status and the sidebar." },
-        { type: "activity", summary: "Explored 4 files, listed 1 folder", steps: [
+        { type: "activity", summary: "Read 4 files, listed 1 folder", steps: [
             { kind: "thinking", title: "Thought", detail: "14 s" },
             { kind: "read", title: "Read", detail: "apps/daemon/src/storage/LocalJournal.cpp" },
             { kind: "read", title: "Read", detail: "apps/daemon/src/storage/LocalJournal.h" },

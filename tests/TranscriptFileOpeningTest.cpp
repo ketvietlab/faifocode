@@ -1,19 +1,31 @@
+#include "DaemonClient.h"
+#include "FaifoDialog.h"
+#include "SidebarDestinations.h"
+#include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/CodexAppServer.h"
 #include "agent/FileReveal.h"
 #include "app/MainWindow.h"
 #include "app/TranscriptFileType.h"
 #include "editor/EditorWidget.h"
 #include "ui/Theme.h"
 
+#include "daemon/FakeCodex.h"
+
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
 #include <QDesktopServices>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QMessageBox>
+#include <QProcess>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStatusBar>
 #include <QTemporaryDir>
+#include <QTextEdit>
 #include <QTimer>
 #include <QUrl>
 #include <QtTest>
@@ -106,7 +118,7 @@ class TranscriptFileOpeningTest final : public QObject {
         QTest::newRow("typescript") << QStringLiteral("main.ts")
                                     << QByteArray("export const answer: number = 42;\n") << true;
         QTest::newRow("javascript-module")
-            << QStringLiteral("brand.mjs") << QByteArray("export const brand = 'KetPlus';\n")
+            << QStringLiteral("brand.mjs") << QByteArray("export const brand = 'FaifoCode';\n")
             << true;
         QTest::newRow("json") << QStringLiteral("config.json") << QByteArray("{\"enabled\":true}\n")
                               << true;
@@ -238,21 +250,16 @@ class TranscriptFileOpeningTest final : public QObject {
         QCOMPARE(opened_.size(), names.size());
         QVERIFY(window.statusBar()->currentMessage().startsWith("File not found:"));
 
-        // A viewer type outside the worktree asks first.
-        answerNextQuestion(QMessageBox::Cancel);
+        // An outside path without conversation evidence never reaches the OS viewer.
         agent->openRelativeFile(outsideImage);
         QCOMPARE(opened_.size(), names.size());
-        answerNextQuestion(QMessageBox::Open);
-        agent->openRelativeFile(outsideImage);
-        QCOMPARE(opened_.size(), names.size() + 1);
-        QCOMPARE(opened_.last().toLocalFile(), outsideImage);
 
         // Other schemes ask with the full URL; a network file location is refused outright.
         answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile("smb://attacker.example/share");
         answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile("zoommtg:join?confno=1");
-        QCOMPARE(opened_.size(), names.size() + 1);
+        QCOMPARE(opened_.size(), names.size());
         answerNextQuestion(QMessageBox::Open);
         agent->openRelativeFile("zoommtg:join?confno=1");
         QCOMPARE(opened_.last().scheme(), QStringLiteral("zoommtg"));
@@ -269,13 +276,148 @@ class TranscriptFileOpeningTest final : public QObject {
         agent->setActivePath(root.path());
         agent->setExecutionBranch("linked", QFileInfo(outside.path()).canonicalFilePath(), 2);
         const qsizetype beforeLinked = opened_.size();
-        // Answered so a wrong boundary fails the count instead of waiting on the dialog.
-        answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile(outsideImage);
         QCOMPARE(opened_.size(), beforeLinked + 1);
-        answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile(QUrl::fromLocalFile(root.filePath("ảnh #1.png")).toString());
         QCOMPARE(opened_.size(), beforeLinked + 1);
+    }
+
+    void verifiedOutsideLinksPreviewTextAndConfirmMedia() {
+#if defined(Q_OS_WIN) && !defined(KETPLUS_SCRIPT_LAUNCHER)
+        QSKIP("The fake provider requires the Python script launcher.");
+#endif
+        QTemporaryDir directory(QDir::temp().filePath("kp-link-XXXXXX"));
+        QVERIFY(directory.isValid());
+        const auto worktree = directory.filePath("worktree");
+        QVERIFY(QDir().mkpath(worktree));
+        const auto notesPath = directory.filePath("notes.md");
+        const auto reportPath = directory.filePath("report.pdf");
+        const auto imagePath = directory.filePath("chart.png");
+        const auto unverifiedPath = directory.filePath("unverified.pdf");
+        const QByteArray notes = "one\ntwo\nthree\n";
+        const QByteArray report = "%PDF-1.7\n";
+        const QByteArray image = QByteArray::fromHex("89504e470d0a1a0a0000");
+        for (const auto& [path, content] :
+             {std::pair{notesPath, notes}, std::pair{reportPath, report},
+              std::pair{imagePath, image}, std::pair{unverifiedPath, report}}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(content), content.size());
+        }
+        const auto fakeProvider = directory.filePath(fixtureName("fake-codex"));
+        QVERIFY(writeFakeCodex(fakeProvider, directory.filePath("provider.log")));
+        QJsonArray recordedFiles;
+        for (const auto& path : {notesPath, reportPath, imagePath})
+            recordedFiles.append(QFileInfo(path).canonicalFilePath());
+        const auto socket = directory.filePath("ipc.sock");
+        const auto token = directory.filePath("ipc.token");
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("KETPLUS_DAEMON_DATA_DIR", directory.path());
+        environment.insert(
+            "KETPLUS_FAKE_CODEX_FILE_READS",
+            QString::fromUtf8(QJsonDocument(recordedFiles).toJson(QJsonDocument::Compact)));
+        QProcess daemon;
+        daemon.setProcessEnvironment(environment);
+        daemon.start(QStringLiteral(KETPLUS_TEST_DAEMON),
+                     {"--socket", socket, "--token-file", token, "--state",
+                      directory.filePath("journal.sqlite"), "--codex", fakeProvider});
+        QVERIFY(daemon.waitForStarted());
+        const auto stop = qScopeGuard([&daemon] {
+            daemon.terminate();
+            if (!daemon.waitForFinished(2000)) {
+                daemon.kill();
+                daemon.waitForFinished(2000);
+            }
+        });
+        QTRY_VERIFY2(QFile::exists(token), daemon.readAllStandardError().constData());
+        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("KETPLUS_DAEMON_EXECUTABLE", QByteArray(KETPLUS_TEST_DAEMON));
+        const auto restoreEnvironment = qScopeGuard([this] {
+            qputenv("KETPLUS_DAEMON_SOCKET", settings_.filePath("isolated.sock").toUtf8());
+            qputenv("KETPLUS_DAEMON_TOKEN_FILE", settings_.filePath("isolated-token").toUtf8());
+            qunsetenv("KETPLUS_DAEMON_EXECUTABLE");
+        });
+        ketplus::remote::DaemonClient client;
+        QTRY_VERIFY(client.isReady());
+        const QString conversation = "recorded-conversation";
+        bool completed = false;
+        connect(&client, &ketplus::remote::DaemonClient::eventReceived, this,
+                [&](const QJsonObject& event) {
+                    completed |=
+                        event.value("session_id") == conversation &&
+                        event.value("payload").toObject().value("event_type") == "turn.completed";
+                });
+        bool acknowledged = false;
+        QString startError;
+        client.call("session.start_turn",
+                    {{"prompt", "outside-file-evidence"}, {"worktree_path", worktree}},
+                    conversation, 1, [&](const QJsonObject& reply, const QString& error) {
+                        acknowledged = reply.value("ok").toBool();
+                        startError = error;
+                    });
+        QTRY_VERIFY(acknowledged || !startError.isEmpty());
+        QVERIFY2(acknowledged, qPrintable(startError));
+        QTRY_VERIFY(completed);
+        opened_.clear();
+        QDesktopServices::setUrlHandler("file", this, "recordOpen");
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        window.openFolder(worktree);
+        window.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
+        QVERIFY(agent && manager);
+        const auto* server = manager->findChild<ketplus::CodexAppServer*>();
+        QVERIFY(server);
+        QTRY_VERIFY(server->hasDaemonSession(conversation));
+        manager->selectConversation(agent->activePath(), conversation);
+        QTRY_COMPARE(manager->activeConversationId(agent->activePath()), conversation);
+
+        agent->openRelativeFile("../notes.md:2");
+        faifo::Dialog* preview = nullptr;
+        QTRY_VERIFY((preview = window.findChild<faifo::Dialog*>("transcriptFilePreview")));
+        auto* editor = preview->findChild<QTextEdit*>();
+        QVERIFY(editor);
+        QCOMPARE(editor->toPlainText(), QString::fromUtf8(notes));
+        QVERIFY(editor->isReadOnly());
+        QCOMPARE(editor->textCursor().blockNumber(), 1);
+        preview->reject();
+
+        agent->openRelativeFile(unverifiedPath);
+        QTRY_VERIFY(window.statusBar()->currentMessage().contains("no verified access"));
+        QVERIFY(opened_.isEmpty());
+        QVERIFY(!window.findChild<faifo::Dialog*>("transcriptFileViewerConfirmation"));
+
+        const auto confirmation = [&] {
+            return window.findChild<faifo::Dialog*>("transcriptFileViewerConfirmation");
+        };
+        agent->openRelativeFile(reportPath);
+        QTRY_VERIFY(confirmation());
+        auto* cancel = confirmation()->findChild<QAbstractButton*>("cancelTranscriptFileViewer");
+        QVERIFY(cancel);
+        cancel->click();
+        QTRY_VERIFY(!confirmation());
+        QVERIFY(opened_.isEmpty());
+
+        for (const auto& [path, expected] :
+             {std::pair{reportPath, report}, std::pair{imagePath, image}}) {
+            const auto before = opened_.size();
+            agent->openRelativeFile(path);
+            QTRY_VERIFY(confirmation());
+            auto* open = confirmation()->findChild<QAbstractButton*>("openTranscriptFileViewer");
+            QVERIFY(open);
+            QCOMPARE(opened_.size(), before);
+            open->click();
+            QTRY_VERIFY(!confirmation());
+            QCOMPARE(opened_.size(), before + 1);
+            QFile copy(opened_.last().toLocalFile());
+            QCOMPARE(QFileInfo(copy).fileName(), QFileInfo(path).fileName());
+            QVERIFY(QFileInfo(copy).canonicalFilePath() != QFileInfo(path).canonicalFilePath());
+            QVERIFY(copy.open(QIODevice::ReadOnly));
+            QCOMPARE(copy.readAll(), expected);
+        }
     }
 
   private:

@@ -190,7 +190,7 @@ void SshDaemonInstaller::command(const QJsonObject& description, bool transactio
                 });
             } else {
                 if (!preflight_.value("installed").toBool()) {
-                    fail(tr("There is no receipt for a daemon installed by ketPlus. Nothing "
+                    fail(tr("There is no receipt for a daemon installed by FaifoCode. Nothing "
                             "was changed."));
                     return;
                 }
@@ -269,7 +269,7 @@ void SshDaemonInstaller::describe() {
                  "credentials remain.")
             : tr("Starts a user process for SSH; no login service or sudo. An upgrade stops only "
                  "an idle managed daemon. Rollback restores the previous runtime and data.");
-    emit consentRequested(tr("%1 ketPlus daemon %2 on %3\nSSH host key: %4\nArchitecture: %5%6\n"
+    emit consentRequested(tr("%1 FaifoCode daemon %2 on %3\nSSH host key: %4\nArchitecture: %5%6\n"
                              "Location: ~/.local/opt/ketplus (this account only).\n%7")
                               .arg(verb, release, tunnel_ ? tunnel_->targetAlias() : QString(),
                                    fingerprint_, preflight_.value("arch").toString(), size,

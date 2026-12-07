@@ -1,6 +1,6 @@
 #include "terminal/TerminalPanel.h"
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 #include "ui/theme/ColorScheme.h"
@@ -28,8 +28,8 @@ TerminalPanel::TerminalPanel(QWidget* parent)
     row->setContentsMargins(0, 0, 4, 0);
     row->setSpacing(0);
     const auto add = [actions, row](QStringView icon, const QString& label) {
-        auto* button =
-            new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(icon)), label, actions);
+        auto* button = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(icon)),
+                                             label, actions);
         row->addWidget(button);
         return button;
     };

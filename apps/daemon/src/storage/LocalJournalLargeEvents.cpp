@@ -211,6 +211,12 @@ qint64 LocalJournal::appendLargeEvent(const QString& sessionId, const qint64 gen
         }
         return -1;
     }
+    if (!indexRecordedFileAccess(sessionId, generation, cursor, type, payload, &projectionError)) {
+        database_.rollback();
+        if (error)
+            *error = projectionError;
+        return -1;
+    }
     QSqlQuery update(database_);
     update.prepare(QStringLiteral("UPDATE sessions SET last_cursor = ?, current_turn_sequence = ? "
                                   "WHERE id = ? AND generation = ?"));

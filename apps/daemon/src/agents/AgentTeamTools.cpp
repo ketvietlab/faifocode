@@ -59,10 +59,10 @@ const QStringList& names() {
                                    QStringLiteral("team_review_void"),
                                    QStringLiteral("team_review_accept"),
                                    QStringLiteral("team_lane_set"),
-                                   QStringLiteral("team_paths_allow"),
                                    QStringLiteral("team_repository_set"),
                                    QStringLiteral("team_decision_raise"),
-                                   QStringLiteral("team_decision_withdraw")};
+                                   QStringLiteral("team_decision_withdraw"),
+                                   QStringLiteral("team_member_interrupt")};
     return value;
 }
 
@@ -179,11 +179,13 @@ QJsonArray teamTools() {
               {QStringLiteral("branch_slug"), branchSlug}},
              {QStringLiteral("task_id")}),
         tool(QStringLiteral("team_wait"),
-             QStringLiteral("Leader and developers: you wait for something outside the team (a "
-                            "build, a deployment, another conversation's answer). Records it "
-                            "for the team and starts your turn again after `minutes` so you "
-                            "check. Call it, then end your turn; do not poll and do not end "
-                            "the turn without it."),
+             QStringLiteral("Leader and developers: record what you wait for. Developers can "
+                            "notify the leader by setting waiting_on to leader. This starts your "
+                            "turn again after "
+                            "`minutes` so you check. Call it, then end your turn; do not poll and "
+                            "do not end the turn without it. For a build or test, start it with "
+                            "background_task_start and end your turn instead: its result wakes "
+                            "you."),
              {{QStringLiteral("reason"), text(QStringLiteral("What you wait for."))},
               {QStringLiteral("minutes"),
                QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
@@ -191,6 +193,15 @@ QJsonArray teamTools() {
                            {QStringLiteral("maximum"), 60},
                            {QStringLiteral("description"),
                             QStringLiteral("When to check again, 1 to 60.")}}},
+              {QStringLiteral("waiting_on"),
+               QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                           {QStringLiteral("enum"),
+                            QJsonArray{QStringLiteral("leader"), QStringLiteral("user"),
+                                       QStringLiteral("external")}},
+                           {QStringLiteral("description"),
+                            QStringLiteral("Who or what you are waiting on. Defaults to external. "
+                                           "Only leader notifies the leader; user and external "
+                                           "behave the same for developers.")}}},
               {QStringLiteral("task_id"), text(QStringLiteral("The task it holds up, if any."))}},
              {QStringLiteral("reason"), QStringLiteral("minutes")}),
         tool(QStringLiteral("team_task_create"),
@@ -258,32 +269,20 @@ QJsonArray teamTools() {
                   "expected_team_revision, expected_task_revision, head_commit. resolve_findings "
                   "also requires confidence integer >90, evidence_id from host route_verify, "
                   "resolutions:[{id,status:fixed|deferred,reason,owner only when deferred}]. "
-                  "request_review accepts no evidence/resolutions/confidence. Read current "
+                  "request_review accepts no evidence/resolutions/confidence; past the team's Max "
+                  "review passes it asks the user instead of granting the pass. Read current "
                   "task.review_findings; unsupported findings/legacy/P0/P1/mandatory risks require "
                   "reviewer. URLs and caller risk/pass facts are not receipts."))},
              {QStringLiteral("reason"),
               text(QStringLiteral("Bounded lowercase reason code for this leader arbitration."))}},
             {QStringLiteral("task_id"), QStringLiteral("evidence"), QStringLiteral("reason")}),
         tool(QStringLiteral("team_lane_set"),
-             QStringLiteral("Leader: change a developer's lane and path prefixes. Logged in "
-                            "Updates and in the history of the tasks it affects."),
+             QStringLiteral("Leader: rename a developer's lane. Logged in Updates and in the "
+                            "history of the tasks it affects."),
              {{QStringLiteral("developer"), member},
-              {QStringLiteral("lane"), text(QStringLiteral("The lane's name."))},
-              {QStringLiteral("paths"),
-               list(QStringLiteral("Path prefixes relative to the repository."))},
+              {QStringLiteral("lane"), text(QStringLiteral("The lane's new name."))},
               {QStringLiteral("reason"), text(QStringLiteral("Why the lane changes."))}},
-             {QStringLiteral("developer"), QStringLiteral("paths"), QStringLiteral("reason")}),
-        tool(QStringLiteral("team_paths_allow"),
-             QStringLiteral("Leader: name the paths any lane may change, such as contracts, "
-                            "snapshots, fixtures or tests: the team's shared paths, or with "
-                            "task_id that task's own. The list replaces the one before; a "
-                            "change there is never flagged outside a lane."),
-             {{QStringLiteral("task_id"), text(QStringLiteral("The task, or none for the team."))},
-              {QStringLiteral("paths"),
-               list(QStringLiteral("Paths relative to the repository root, such as contracts "
-                                   "or tests/fixtures."))},
-              {QStringLiteral("reason"), text(QStringLiteral("Why, recorded in the history."))}},
-             {QStringLiteral("paths"), QStringLiteral("reason")}),
+             {QStringLiteral("developer"), QStringLiteral("lane"), QStringLiteral("reason")}),
         tool(QStringLiteral("team_repository_set"),
              QStringLiteral("Leader: move the team to another repository (the full path of its "
                             "main checkout) and integration branch, which origin must have. "
@@ -312,7 +311,28 @@ QJsonArray teamTools() {
                            "with the reason."),
             {{QStringLiteral("decision_id"), text(QStringLiteral("The decision id, such as D-2."))},
              {QStringLiteral("reason"), text(QStringLiteral("Why it is no longer needed."))}},
-            {QStringLiteral("decision_id"), QStringLiteral("reason")})};
+            {QStringLiteral("decision_id"), QStringLiteral("reason")}),
+        tool(QStringLiteral("team_member_interrupt"),
+             QStringLiteral(
+                 "Leader: stop a developer's or reviewer's running turn and send it a priority "
+                 "message that starts its next turn at once, ahead of anything queued for it. "
+                 "Last resort: steer first with agents_send urgent, which adds the message to "
+                 "the running turn. Interrupt only when the member is going the wrong way in a "
+                 "harmful or costly way, or the steer's receipt was urgent_waiting and the "
+                 "matter cannot wait; never for status or for what can wait. It can cut a build "
+                 "or test off halfway. A normal agents_send waits for the end of its turn. Its "
+                 "worktree, task state, "
+                 "team_wait timers and background jobs are untouched. A member with no running "
+                 "turn just gets the message (interrupted=false). Counts as one automatic turn; "
+                 "at most 3 interrupts per member per hour, then interrupt_limit: send a normal "
+                 "message. Receipt: interrupted, message_id, delivery."),
+             {{QStringLiteral("member"),
+               text(QStringLiteral("The member's conversation number or name."))},
+              {QStringLiteral("text"),
+               text(QStringLiteral("The priority message: what to do instead, and why."))},
+              {QStringLiteral("reason"),
+               text(QStringLiteral("A short code for the audit trail, at most 64 characters."))}},
+             {QStringLiteral("member"), QStringLiteral("text"), QStringLiteral("reason")})};
 }
 
 QString teamOperationFor(const QString& tool) {

@@ -7,7 +7,7 @@
 #include <functional>
 #include <optional>
 
-// KetPlus browser tools for Codex (docs/decisions/0008): launches the apps/browser MCP facade
+// FaifoCode browser tools for Codex (docs/decisions/0008): launches the apps/browser MCP facade
 // (bundled runtime or source checkout) as a Codex MCP server. On by default, all origins allowed,
 // always an isolated temporary browser profile. Core-only so the daemon (ketplus_daemon_core) and
 // the desktop (ketplus_ai) share one argument builder.

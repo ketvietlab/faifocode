@@ -18,10 +18,9 @@ namespace {
 
 QJsonObject plan() {
     return {{"leader", QJsonObject{{"provider", "claude"}}},
-            {"developers",
-             QJsonObject{{"count", 1},
-                         {"provider", "codex"},
-                         {"members", QJsonArray{QJsonObject{{"paths", QJsonArray{"web"}}}}}}},
+            {"developers", QJsonObject{{"count", 1},
+                                       {"provider", "codex"},
+                                       {"members", QJsonArray{QJsonObject{{"lane", "Web"}}}}}},
             {"reviewer", QJsonObject{{"provider", "claude"}}}};
 }
 
@@ -125,6 +124,73 @@ class TeamBudgetTest final : public QObject {
         QCOMPARE(team().decisions.last().question,
                  QStringLiteral("The team used its 5 automatic turns. Continue?"));
         QVERIFY(team().decisions.last().choices.contains("Continue (5 more turns)"));
+    }
+
+    // ADR 0114 §2: the budget counts the turns that start, not the messages queued. Messages the
+    // team queues for one member count nothing until the broker starts the turn they share.
+    void queuedMessagesAreNotTurns() {
+        host_.countPostedTurns = false;
+        start(5);
+        QStringList ids;
+        for (int index = 0; index < 3; ++index)
+            ids << task(QStringLiteral("Task %1").arg(index));
+        for (const QString& id : ids)
+            QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        QCOMPARE(host_.of("assignment").size(), 3);
+        QCOMPARE(team().automaticTurns, 0);
+        // One batch of them is one turn.
+        QCOMPARE(teams_->takeMemberTurn("dev1"), QString{});
+        QCOMPARE(team().automaticTurns, 1);
+    }
+
+    // ADR 0114 §2: an idle developer with several messages waiting in the outbox receives them
+    // after one quiet period, posted with its delivery held so that one turn serves them; a
+    // single message, or the leader's, is not delayed.
+    void anIdleMemberWithManyMessagesWaitsOneQuietPeriod() {
+        teams_->setQuietPeriod(300);
+        teams_->setDeferSending(true);
+        start(10);
+        QStringList ids;
+        for (int index = 0; index < 3; ++index)
+            ids << task(QStringLiteral("Task %1").arg(index));
+        QVERIFY(teams_->assignTask(team_, ids.at(0), "dev1", "lead").ok());
+        QVERIFY(teams_->assignTask(team_, ids.at(1), "dev1", "lead").ok());
+        QVERIFY(teams_->assignTask(team_, ids.at(2), "dev2", "lead").ok());
+        // The member with one message is served at once; the one with two waits.
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("assignment").size(), 1, 2000);
+        QCOMPARE(host_.of("assignment").first().toSession, QStringLiteral("dev2"));
+        QTest::qWait(100);
+        QCOMPARE(host_.of("assignment").size(), 1);
+        QVERIFY(host_.holds.contains({"dev1", true}));
+        QVERIFY(!host_.holds.contains({"dev1", false}));
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("assignment").size(), 3, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(host_.holds.contains({"dev1", false}), 2000);
+        // Both of dev1's went out in order, before its delivery was released.
+        QCOMPARE(host_.of("assignment").at(1).toSession, QStringLiteral("dev1"));
+        QCOMPARE(host_.of("assignment").at(2).toSession, QStringLiteral("dev1"));
+    }
+
+    // A quiet period long enough for a coarse timer (Qt may fire it up to 5% early): the burst
+    // is released by the timer itself, so a timer that fires before its time leaves nothing
+    // waiting. Before, every member's messages then stayed in the outbox until another team
+    // message happened to be sent.
+    void aQuietTimerThatFiresEarlyStillReleasesTheBurst() {
+        teams_->setQuietPeriod(2600);
+        teams_->setDeferSending(true);
+        start(20);
+        for (const QString& developer : {QStringLiteral("dev1"), QStringLiteral("dev2")})
+            for (int index = 0; index < 2; ++index)
+                QVERIFY(teams_
+                            ->assignTask(team_,
+                                         task(QStringLiteral("%1 %2").arg(developer).arg(index)),
+                                         developer, "lead")
+                            .ok());
+        QTest::qWait(300);
+        QCOMPARE(host_.of("assignment").size(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("assignment").size(), 4, 6000);
+        QTRY_VERIFY_WITH_TIMEOUT(host_.holds.contains({"dev1", false}), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(host_.holds.contains({"dev2", false}), 2000);
+        QVERIFY(team().outbox.isEmpty());
     }
 
     // ADR 0114 §2: a turn a teammate's message starts counts against the budget like a turn

@@ -1,5 +1,5 @@
 #include "ui/SymbolIcon.h"
-#include "KetIcons.h"
+#include "FaifoIcons.h"
 #include <QtTest>
 using namespace ketplus;
 class SymbolIconTest final : public QObject {
@@ -30,13 +30,13 @@ class SymbolIconTest final : public QObject {
         for (const char* name :
              {"plus", "x", "chevron-down", "copy", "git-branch", "network", "bot", "search",
               "square-terminal", "file-code", "shield", "lock"}) {
-            const auto code = ket::Icons::codeForLucide(QString::fromLatin1(name));
+            const auto code = faifo::Icons::codeForLucide(QString::fromLatin1(name));
             QVERIFY2(!code.isEmpty(), name);
-            QVERIFY2(!ket::Icons::icon(code).isNull(), name);
+            QVERIFY2(!faifo::Icons::icon(code).isNull(), name);
         }
         QVERIFY(!QFile::exists(QStringLiteral(":/agent/icons/plus.svg")));
         QVERIFY(!QFile::exists(QStringLiteral(":/atlas/icons/plus.svg")));
-        // The agent resources are linked, so the removals above are real; the approved ketPlus
+        // The agent resources are linked, so the removals above are real; the approved FaifoCode
         // mark replaced the Két Symbol SVG marks and tile. QML loads only its 128 px derivative
         // (sharp up to a 64 pt mark at 2x), never the 1024 px master.
         const QImage mark(QStringLiteral(":/agent/icons/ketplus-mark-128.png"));

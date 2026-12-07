@@ -64,8 +64,8 @@ Each edition keeps its own version:
 
 | Edition | Version source | Tag |
 | --- | --- | --- |
-| KétPlus (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
-| KétPlus Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
+| FaifoCode (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
+| FaifoCode Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
 
 Tags up to `cm-v0.3.6` are KetPlus CM releases from before the merge (ADR 0029)
 and stay as they are. To release:
@@ -80,7 +80,7 @@ and stay as they are. To release:
 ```sh
 git switch main
 git merge --ff-only develop
-git tag -a pro-v0.1.52 -m "KétPlus Pro 0.1.52"
+git tag -a pro-v0.1.52 -m "FaifoCode Pro 0.1.52"
 git push origin main pro-v0.1.52
 git switch develop
 ```
@@ -236,6 +236,21 @@ prefixes, declarations and signatures. Exported signing-key paths are resolved t
 all symlinks before a filesystem-identity ancestry check (including case aliases) and before being passed to Sparkle.
 The app pins the compiled feed through its delegate: restoring an old `SUFeedURL`
 preference cannot switch the build's channel or redirect it to HTTP.
+
+Architecture-aware clients require every appcast item to carry the Sparkle
+channel `ketplus-arm64` or `ketplus-x86_64`, matching its scoped release.
+`publish-update.sh` validates the executable and adds the item channel before
+Sparkle generates or signs the feed. R2 validates the tag on every item before
+publishing or restoring an appcast.
+
+For an existing untagged feed, prepare the next release in a clean
+`<channel>/<arch>` output directory using the same approved download prefix.
+Keep the old appcast bytes for incident records. R2 can snapshot an untagged
+live feed during the switch. For rollback after the switch, use a snapshot
+with matching item tags. Older clients listen to Sparkle's default channel,
+so users of those builds need a one-time install of the first architecture-aware
+release from its signed DMG before they can receive tagged updates. Coordinate
+that transition before replacing a live untagged feed.
 
 For local update QA, follow the native-settings isolation procedure in
 [testing](testing.md#desktop-update-qa-isolation). Use only a throwaway key,

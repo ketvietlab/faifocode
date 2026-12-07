@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=ketPlus
+Name=FaifoCode
 GenericName=Code Editor
 Comment=Edit code, documents and Git repositories
 Exec=ketplus-cm %F

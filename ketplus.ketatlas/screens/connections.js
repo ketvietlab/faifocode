@@ -107,7 +107,7 @@ K.views.connections = () => {
                     <div class="connections-signin">${K.button("Sign in", "open-signin", "arrow-right", "primary")}<span>Use your KetSuite account to get started.</span></div>
                     <div class="connections-local-note">${K.icon("monitor")}<span>Your local workspace keeps working.<br>Sign in when you’re ready to connect a device.</span></div>
                 </div>
-                <div class="connections-scene" role="img" aria-label="KetPlus Agent Workspace on a Mac and KetPlus Mobile on a phone">
+                <div class="connections-scene" role="img" aria-label="FaifoCode Agent Workspace on a Mac and KetPlus Mobile on a phone">
                     <div class="connections-scene-content" aria-hidden="true">
                         <div class="connection-desktop"><div class="connection-desktop-bar"><span class="connection-window-dots"><i></i><i></i><i></i></span><span>${K.icon("monitor")} This Mac</span></div><img class="connection-screen" data-theme-variant="light" src="../assets/connections/desktop-question.png" width="1280" height="760" alt=""><img class="connection-screen" data-theme-variant="dark" src="../assets/connections/desktop-question-dark.png" width="1280" height="760" alt=""></div>
                         <div class="connection-phone"><img class="connection-screen" data-theme-variant="light" src="../assets/connections/mobile-question.png" width="393" height="852" alt=""><img class="connection-screen" data-theme-variant="dark" src="../assets/connections/mobile-question-dark.png" width="393" height="852" alt=""></div>

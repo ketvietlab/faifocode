@@ -29,6 +29,12 @@ including team members, while the user is reading them. A directory called
   from their current execution directory. There is no bulk history relocation or
   user-preference migration. Older hosts without the additive fields retain their
   previous presentation until upgraded.
+- The host resolves saved navigation paths and team placements to a canonical main
+  checkout before listing or sealing them. A symlink, another spelling of a path on
+  macOS, and a live linked worktree with the same Git common directory share that
+  checkout's display key. Unavailable origins retain their saved fallback. Different
+  checkouts with the same basename keep different keys. Desktop tooltips show their
+  paths and paired display identities remain opaque.
 - Local session listings expose `sidebar_repository_path` only when known, otherwise
   `sidebar_repository_fallback_path`. Team members additionally expose their team's
   display placement. These fields never replace `worktree_path`, context revision,
@@ -37,7 +43,7 @@ including team members, while the user is reading them. A directory called
   `sidebarPlacementKnown`, opaque `sidebarRepositoryId`, and `sidebarRepositoryLabel`.
   Unknown legacy placement carries `false` plus the stable navigation fallback.
   Optional team placement is sealed with the existing membership descriptor.
-  Plaintext relay routing continues to use the current execution repository/worktree;
+  Plaintext service routing continues to use the current execution repository/worktree;
   origin paths are not sent there. Missing fields on older hosts remain compatible.
 - Workspace catalogs retain every execution worktree. A separate display-only
   `sidebarVisible` marker omits confirmed non-Git roots from repository groups, while

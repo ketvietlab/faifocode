@@ -6,7 +6,7 @@ class QPainter;
 class QRectF;
 class QSize;
 namespace ketplus::symbol_icon {
-// Semantic names use the kit mapping; master size and weight belong to Két Symbols.
+// Semantic names use the kit mapping; master size and weight belong to Porto Faifo Symbols.
 void paint(QPainter& painter, const QByteArray& name, const QColor& color, const QRectF& rect);
 QPixmap pixmap(const QByteArray& name, const QColor& color, const QSize& size,
                qreal devicePixelRatio = 2.0);

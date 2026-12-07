@@ -74,7 +74,9 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         remote::DaemonClient controller;
         QTRY_VERIFY(desktop.hasDaemonSession("owner"));
         QTRY_VERIFY(controller.isReady());
-        manager.activate(cwd, false);
+        manager.activate(cwd);
+        QTRY_VERIFY(desktop.isDaemonTranscriptWindowCurrent("owner"));
+        QSignalSpy liveMessages(&manager, &AgentSessionManager::messageAppended);
         const QJsonObject spec{
             {"client_request_id", "e2e-request"},
             {"kind", "process"},
@@ -96,6 +98,15 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         QVERIFY(accepted.value("accepted").toBool());
         const auto id = accepted.value("task").toObject().value("task_id").toString();
         QVERIFY(!id.isEmpty());
+        const auto liveWake = [&] {
+            const auto text = QStringLiteral("Background task %1: completed").arg(id);
+            for (const auto& signal : liveMessages) {
+                const auto row = signal.at(2).toMap();
+                if (row.value("body").toString() == text)
+                    return row;
+            }
+            return QVariantMap{};
+        };
         const auto desktopRecord = [&](const QString& taskId) {
             for (const auto& entry : manager.backgroundTasks(cwd))
                 if (entry.toMap().value("task_id").toString() == taskId)
@@ -107,6 +118,9 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(desktopTask().value("state").toString(), "completed", 10000);
         QTRY_COMPARE(desktopTask().value("completion").toMap().value("status").toString(),
                      "delivered");
+        QTRY_COMPARE(liveWake().value("category").toString(), QStringLiteral("system"));
+        QCOMPARE(liveWake().value("subtype").toString(), QStringLiteral("notice"));
+        QCOMPARE(liveWake().value("status").toString(), QStringLiteral("completed"));
         QCOMPARE(desktopTask().value("status"), desktopTask().value("state"));
         QVERIFY(manager.backgroundTaskState(cwd).value("canRead").toBool());
         QJsonObject output;

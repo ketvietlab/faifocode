@@ -1,7 +1,7 @@
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetTextField.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoTextField.h"
 #include "workspace/ExplorerPanel.h"
 #include <QDir>
 #include <QFile>
@@ -13,6 +13,7 @@
 #include <QVBoxLayout>
 namespace ketplus {
 void ExplorerPanel::createEntry(bool directory) {
+    applyPendingRoot();
     entryParent_ = targetDirectory();
     if (entryParent_.isEmpty())
         return;
@@ -25,16 +26,16 @@ void ExplorerPanel::createEntry(bool directory) {
         entryLocation_ = new QLabel(entryRow_);
         column->addWidget(entryLocation_);
         auto* row = new QHBoxLayout;
-        entryName_ = new ket::TextField(entryRow_);
+        entryName_ = new faifo::TextField(entryRow_);
         entryName_->setObjectName(QStringLiteral("explorerNewEntryName"));
         entryName_->setAccessibleName(tr("New file or folder name"));
-        auto* cancel = new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"x")),
-                                           tr("Cancel creation"), entryRow_);
+        auto* cancel = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"x")),
+                                             tr("Cancel creation"), entryRow_);
         row->addWidget(entryName_, 1);
         row->addWidget(cancel);
         column->addLayout(row);
-        entryError_ =
-            new ket::Banner(ket::BannerTone::Danger, tr("Could not create item"), {}, entryRow_);
+        entryError_ = new faifo::Banner(faifo::BannerTone::Danger, tr("Could not create item"), {},
+                                        entryRow_);
         column->addWidget(entryError_);
         static_cast<QVBoxLayout*>(layout())->insertWidget(2, entryRow_);
         connect(entryName_, &QLineEdit::returnPressed, this, &ExplorerPanel::commitNewEntry);
@@ -83,6 +84,20 @@ void ExplorerPanel::commitNewEntry() {
         emit fileOpenRequested(path);
 }
 bool ExplorerPanel::eventFilter(QObject* watched, QEvent* event) {
+    // Copy, Cut and Paste act on files while the tree has focus, ahead of the Edit menu.
+    if (watched == tree_ &&
+        (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        const bool clipboardKey = key->matches(QKeySequence::Copy) ||
+                                  key->matches(QKeySequence::Cut) ||
+                                  key->matches(QKeySequence::Paste);
+        if (clipboardKey) {
+            if (event->type() == QEvent::KeyPress)
+                handleClipboardKey(key);
+            event->accept();
+            return true;
+        }
+    }
     if (watched == entryName_ &&
         (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
         static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
