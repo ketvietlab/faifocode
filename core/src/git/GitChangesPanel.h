@@ -2,13 +2,15 @@
 
 #include "git/GitTypes.h"
 
+#include <QSet>
+#include <QString>
 #include <QWidget>
 
 class QVBoxLayout;
 class QLabel;
 class QLineEdit;
 class QAbstractButton;
-namespace ket {
+namespace faifo {
 class Banner;
 }
 class QStackedWidget;
@@ -34,6 +36,8 @@ class GitChangesPanel final : public QWidget {
     void refreshRequested();
     void stageRequested(const QString& path);
     void unstageRequested(const QString& path);
+    // Confirmed: the file's working tree changes are to be dropped.
+    void discardRequested(const QString& path);
     void commitRequested(const QString& message);
     void hideRequested();
 
@@ -48,7 +52,7 @@ class GitChangesPanel final : public QWidget {
     void updateCommitEnabled();
     QLineEdit* commitMessage_{nullptr};
     QAbstractButton* commitButton_{nullptr};
-    ket::Banner* mutationNotice_{nullptr};
+    faifo::Banner* mutationNotice_{nullptr};
     bool mutationRunning_{false};
     bool hasStagedChanges_{false};
     QLabel* repositoryLabel_{nullptr};
@@ -57,6 +61,8 @@ class GitChangesPanel final : public QWidget {
     QLabel* emptyLabel_{nullptr};
     QStackedWidget* pages_{nullptr};
     QTreeWidget* tree_{nullptr};
+    // Folders the user closed, by group and path, kept across Git refreshes.
+    QSet<QString> collapsedFolders_;
 };
 
 } // namespace ketplus

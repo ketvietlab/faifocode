@@ -61,10 +61,10 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
     if (const auto refused = assignRefusal(*team, *task, owner, actor))
         return {.error = refused};
     const Member* member = team->member(owner);
+    const WorktreeAnswer made = worktreeFor(*team, *task);
+    if (!made.error.isEmpty() || (task->branch.isEmpty() && !made.worktree))
+        return {.error = refusal(QStringLiteral("worktree_unavailable"), made.error)};
     if (task->branch.isEmpty()) {
-        const WorktreeAnswer made = worktreeFor(*team, *task);
-        if (!made.worktree)
-            return {.error = refusal(QStringLiteral("worktree_unavailable"), made.error)};
         team = mutableTeam(teamId);
         task = team->task(taskId);
         member = team->member(owner);
@@ -131,10 +131,10 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
         return {.error = refused};
     const Member* member = team->member(owner);
     const QString previous = task->owner;
+    const WorktreeAnswer made = worktreeFor(*team, *task);
+    if (!made.error.isEmpty() || (task->branch.isEmpty() && !made.worktree))
+        return {.error = refusal(QStringLiteral("worktree_unavailable"), made.error)};
     if (task->branch.isEmpty()) {
-        const WorktreeAnswer made = worktreeFor(*team, *task);
-        if (!made.worktree)
-            return {.error = refusal(QStringLiteral("worktree_unavailable"), made.error)};
         team = mutableTeam(teamId);
         task = team->task(taskId);
         member = team->member(owner);

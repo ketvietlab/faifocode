@@ -1,11 +1,11 @@
 #include "app/ProviderSetupCard.h"
 
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetProfile.h"
-#include "KetRichRecipes.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoProfile.h"
+#include "FaifoRichRecipes.h"
+#include "FaifoTokens.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 
@@ -30,7 +30,7 @@ QLabel* label(const QString& text, const char* name, QWidget* parent) {
 
 QFont monoFont(const QWidget* reference) {
     QFont font = reference->font();
-    const QString family = ket::Profile::current().monoFamily();
+    const QString family = faifo::Profile::current().monoFamily();
     if (!family.isEmpty())
         font.setFamily(family);
     font.setStyleHint(QFont::Monospace);
@@ -90,9 +90,9 @@ ProviderSetupCard::ProviderSetupCard(const QVariantMap& guide, QWidget* parent)
             label(step.value(QStringLiteral("text")).toString(), "providerSetupStep", this));
         const QString command = step.value(QStringLiteral("command")).toString();
         if (!command.isEmpty()) {
-            // The mock's KetCodeBlock: the code block recipe's padding, and Copy in the corner.
-            const ket::CodeBlockRecipe recipe =
-                ket::codeBlockRecipe(ket::Appearance::instance().theme());
+            // The mock's FaifoCodeBlock: the code block recipe's padding, and Copy in the corner.
+            const faifo::CodeBlockRecipe recipe =
+                faifo::codeBlockRecipe(faifo::Appearance::instance().theme());
             const int padding = qRound(recipe.padding);
             auto* block = new QFrame(this);
             block->setObjectName(QStringLiteral("providerSetupCommand"));
@@ -108,11 +108,11 @@ ProviderSetupCard::ProviderSetupCard(const QVariantMap& guide, QWidget* parent)
                                      padding - padding / 2);
             codeColumn->addWidget(code);
             blockLayout->addLayout(codeColumn, 1);
-            auto* copy =
-                new ket::IconButton(ket::Icons::icon(u"copy"), tr("Copy %1").arg(command), block);
+            auto* copy = new faifo::IconButton(faifo::Icons::icon(u"copy"),
+                                               tr("Copy %1").arg(command), block);
             copy->setObjectName(QStringLiteral("providerSetupCopy"));
-            copy->setVariant(ket::ButtonVariant::Ghost);
-            copy->setControlSize(ket::ControlSize::Small);
+            copy->setVariant(faifo::ButtonVariant::Ghost);
+            copy->setControlSize(faifo::ControlSize::Small);
             connect(copy, &QAbstractButton::clicked, this, [this, command] {
                 QApplication::clipboard()->setText(command);
                 emit commandCopied(command);
@@ -122,10 +122,11 @@ ProviderSetupCard::ProviderSetupCard(const QVariantMap& guide, QWidget* parent)
             chrome_geometry::fixedHeight(gap, qRound(recipe.margin) - 4);
             body->addWidget(gap);
             body->addWidget(block);
-            auto* type = new ket::Button(tr("Type in Terminal"), ket::ButtonVariant::Ghost, this);
+            auto* type =
+                new faifo::Button(tr("Type in Terminal"), faifo::ButtonVariant::Ghost, this);
             type->setObjectName(QStringLiteral("providerSetupTypeInTerminal"));
-            type->setIcon(ket::Icons::icon(u"terminal"));
-            type->setControlSize(ket::ControlSize::Small);
+            type->setIcon(faifo::Icons::icon(u"terminal"));
+            type->setControlSize(faifo::ControlSize::Small);
             type->setAccessibleDescription(
                 tr("Opens a terminal with the command typed; press Return to run it"));
             connect(type, &QAbstractButton::clicked, this,
@@ -151,7 +152,7 @@ ProviderSetupCard::ProviderSetupCard(const QVariantMap& guide, QWidget* parent)
     primaryAction_ = navigates ? action : QString();
     primaryText_ =
         navigates ? guide.value(QStringLiteral("primary")).toString() : tr("Check again");
-    primary_ = new ket::Button(primaryText_, ket::ButtonVariant::Primary, this);
+    primary_ = new faifo::Button(primaryText_, faifo::ButtonVariant::Primary, this);
     primary_->setObjectName(QStringLiteral("providerSetupPrimary"));
     connect(primary_, &QAbstractButton::clicked, this, [this] {
         if (primaryAction_.isEmpty())
@@ -165,7 +166,7 @@ ProviderSetupCard::ProviderSetupCard(const QVariantMap& guide, QWidget* parent)
     layout->addLayout(actions);
 
     applyColors();
-    connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, this,
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             [this] { applyColors(); });
 }
 
@@ -182,9 +183,9 @@ void ProviderSetupCard::showStillFailing() {
 }
 
 void ProviderSetupCard::applyColors() {
-    const auto theme = ket::Appearance::instance().theme();
+    const auto theme = faifo::Appearance::instance().theme();
     const auto color = [theme](QStringView name) {
-        return ket::Tokens::color(name, theme).name(QColor::HexArgb);
+        return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
     };
     setStyleSheet(
         QStringLiteral("QLabel#providerSetupReason { color:%1; }"
@@ -199,21 +200,21 @@ void ProviderSetupCard::applyColors() {
                        "QLabel#providerSetupStill { color:%6; }")
             .arg(color(u"text-secondary"), color(u"text-muted"), color(u"text-main"),
                  color(u"panel-bg-subtle"), color(u"panel-border"), color(u"danger"))
-            .arg(InterfaceZoomMetrics::geometry(qRound(ket::codeBlockRecipe(theme).radius),
+            .arg(InterfaceZoomMetrics::geometry(qRound(faifo::codeBlockRecipe(theme).radius),
                                                 InterfaceZoomMetrics::current())));
     update();
 }
 
 void ProviderSetupCard::paintEvent(QPaintEvent* event) {
     QFrame::paintEvent(event);
-    const auto theme = ket::Appearance::instance().theme();
+    const auto theme = faifo::Appearance::instance().theme();
     const bool danger = guide_.value(QStringLiteral("tone")).toString() == QStringLiteral("danger");
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const qreal radius = InterfaceZoomMetrics::geometry(8, InterfaceZoomMetrics::current());
     painter.setPen(
-        QPen(ket::Tokens::color(danger ? u"danger-border" : u"warning-border", theme), 1));
-    painter.setBrush(ket::Tokens::color(u"panel-bg", theme));
+        QPen(faifo::Tokens::color(danger ? u"danger-border" : u"warning-border", theme), 1));
+    painter.setBrush(faifo::Tokens::color(u"panel-bg", theme));
     painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
 }
 

@@ -1,8 +1,8 @@
 #include "remote/RemoteConnectionsIntro.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetTextField.h"
-#include "KetTokens.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoTextField.h"
+#include "FaifoTokens.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/SymbolIcon.h"
@@ -33,7 +33,7 @@ constexpr auto logInIcon = "log-in";
 // Below this width (Medium pixels) the scene goes under the copy and the steps stack.
 constexpr int narrowWidth = 860;
 
-// A Két Symbol glyph in the stylesheet's text colour for its role.
+// A symbol icon in the stylesheet's text colour for its role.
 class GlyphLabel final : public QLabel {
   public:
     GlyphLabel(QByteArray body, const int size, QWidget* parent = nullptr)
@@ -87,7 +87,7 @@ class ConnectionsScene final : public QWidget {
     explicit ConnectionsScene(QWidget* parent) : QWidget(parent) {
         setObjectName(QStringLiteral("remoteConnectionsScene"));
         setAccessibleName(
-            QStringLiteral("KetPlus Agent Workspace on a Mac and KetPlus Mobile on a phone"));
+            QStringLiteral("FaifoCode Agent Workspace on a Mac and KetPlus Mobile on a phone"));
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setNarrow(false);
     }
@@ -163,8 +163,8 @@ class ConnectionsScene final : public QWidget {
         shadow(painter, phone, 26 * s, 18 * s, 0.16);
         QPainterPath body;
         body.addRoundedRect(phone, 26 * s, 26 * s);
-        painter.fillPath(body, ket::Tokens::color(u"page-bg", ket::Theme::Dark));
-        painter.setPen(QPen(ket::Tokens::color(u"panel-border", ket::Theme::Dark), 1));
+        painter.fillPath(body, faifo::Tokens::color(u"page-bg", faifo::Theme::Dark));
+        painter.setPen(QPen(faifo::Tokens::color(u"panel-border", faifo::Theme::Dark), 1));
         painter.drawPath(body);
         const QRectF screen = phone.adjusted(bezel, bezel, -bezel, -bezel);
         QPainterPath screenPath;
@@ -313,7 +313,7 @@ RemoteConnectionsIntro::RemoteConnectionsIntro(QWidget* parent) : QWidget(parent
     heroText_->setObjectName(QStringLiteral("remoteWelcomeText"));
     copy->addWidget(heroText_);
     chrome_geometry::addSpacing(copy, 28);
-    signIn_ = new ket::Button(QStringLiteral("Sign in"), ket::ButtonVariant::Primary, copy_);
+    signIn_ = new faifo::Button(QStringLiteral("Sign in"), faifo::ButtonVariant::Primary, copy_);
     signIn_->setObjectName(QStringLiteral("remoteSignInPromptButton"));
     signIn_->setProperty("remotePrimary", true);
     signIn_->setIcon(

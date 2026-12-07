@@ -1,14 +1,19 @@
 #include "teams/TeamAgentDialog.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetFieldRow.h"
-#include "KetSelect.h"
+#include "agent/ProviderDisplay.h"
+
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoSelect.h"
 
 #include <QCoreApplication>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QStandardItemModel>
 #include <QVBoxLayout>
+
+#include <tuple>
 
 namespace ketplus {
 namespace {
@@ -62,15 +67,7 @@ QStringList team_agents::readyProviders(const QVariantList& models) {
 }
 
 QString team_agents::providerLabel(const QString& provider) {
-    if (provider == QStringLiteral("claude"))
-        return QStringLiteral("Claude");
-    if (provider == QStringLiteral("codex"))
-        return QStringLiteral("Codex");
-    if (provider == QStringLiteral("cursor"))
-        return QStringLiteral("Cursor");
-    if (provider == QStringLiteral("copilot"))
-        return QStringLiteral("GitHub Copilot");
-    return provider;
+    return provider_display::name(provider);
 }
 
 TeamAgent team_agents::defaultFor(const QVariantList& models, const QString& provider) {
@@ -120,8 +117,8 @@ team_agents::Defaults team_agents::defaults(const QVariantList& models) {
 
 TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& current,
                                    const AgentChoice choice, QWidget* parent)
-    : QWidget(parent), entries_(models), providers_(new ket::Select(this)),
-      models_(new ket::Select(this)), efforts_(new ket::Select(this)) {
+    : QWidget(parent), entries_(models), providers_(new faifo::Select(this)),
+      models_(new faifo::Select(this)), efforts_(new faifo::Select(this)) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     providers_->setObjectName(QStringLiteral("teamAgentProvider"));
@@ -129,33 +126,73 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
     efforts_->setObjectName(QStringLiteral("teamAgentEffort"));
     const QLatin1String claude(team_agents::reviewerProvider);
     const QLatin1String codex(team_agents::fullAccessReviewerProvider);
-    for (const QString& provider : team_agents::readyProviders(models)) {
+    const QStringList ready = team_agents::readyProviders(models);
+    // T-3: a whole team's change lists every provider; one not set up says how to set it up.
+    if (choice == AgentChoice::team) {
+        for (const provider_display::Provider& known : provider_display::providers()) {
+            const QString provider = QString::fromLatin1(known.id);
+            if (provider == QStringLiteral("ketrouter"))
+                continue;
+            providers_->addItem(provider_display::choice(provider), provider);
+            if (ready.contains(provider))
+                continue;
+            if (auto* items = qobject_cast<QStandardItemModel*>(providers_->model())) {
+                QStandardItem* item = items->item(providers_->count() - 1);
+                item->setEnabled(false);
+                item->setToolTip(tr("Set up %1 in Settings → Agents first.")
+                                     .arg(provider_display::name(provider)));
+            }
+        }
+    }
+    for (const QString& provider : choice == AgentChoice::team ? QStringList{} : ready) {
         if (choice != AgentChoice::member && provider != claude && provider != codex)
             continue;
-        providers_->addItem(team_agents::providerLabel(provider), provider);
+        // The company first, from the one provider table ("Anthropic – Claude").
+        providers_->addItem(provider_display::choice(provider), provider);
         // ketplus#295: listed, so the reviewer sees why it cannot be chosen.
         if (choice == AgentChoice::reviewer && provider == codex)
             if (auto* items = qobject_cast<QStandardItemModel*>(providers_->model()))
                 items->item(providers_->count() - 1)->setEnabled(false);
     }
     QString help;
-    if (choice != AgentChoice::member) {
+    if (choice == AgentChoice::team) {
+        help = tr("Only providers set up on this computer can be chosen.");
+    } else if (choice != AgentChoice::member) {
         providers_->setEnabled(choice == AgentChoice::fullAccessReviewer &&
                                providers_->count() > 1);
         help = choice == AgentChoice::fullAccessReviewer
-                   ? tr("Reviews with Full access; KetPlus checks the branch after each review.")
+                   ? tr("Reviews with Full access; FaifoCode checks the branch after each review.")
                    : tr("The reviewer runs on Claude, which keeps a review read-only. Codex can "
                         "review only with Full access.");
         if (!hasChoice())
             help = tr("The reviewer needs Claude. Set up Claude in Settings → Agents.");
     }
-    layout->addWidget(new ket::FieldRow(tr("Agent"), providers_, help, this));
-    layout->addWidget(new ket::FieldRow(tr("Model"), models_, {}, this));
-    layout->addWidget(new ket::FieldRow(tr("Effort"), efforts_, {}, this));
+    // As Model & context: each select has its label above. A member's dialog keeps model and
+    // effort one below the other, so a long model name still fits a narrow card; a whole
+    // team's dialog is wide and sets them side by side.
+    auto* details = new QHBoxLayout;
+    details->setContentsMargins(0, 0, 0, 0);
+    for (auto [label, control, hint] :
+         {std::tuple{tr("Provider"), providers_, help}, std::tuple{tr("Model"), models_, QString{}},
+          std::tuple{tr("Effort"), efforts_, QString{}}}) {
+        auto* row = new faifo::FieldRow(label, control, hint, this);
+        row->setStacked(true);
+        if (choice == AgentChoice::team && control != providers_)
+            details->addWidget(row, control == models_ ? 3 : 2);
+        else
+            layout->addWidget(row);
+    }
+    if (details->isEmpty())
+        delete details;
+    else
+        layout->addLayout(details);
     int index = providers_->findData(current.provider);
     if (index < 0 || !providerEnabled(providers_, index))
         index = providers_->findData(claude);
-    providers_->setCurrentIndex(index >= 0 ? index : 0);
+    if (index < 0 || !providerEnabled(providers_, index))
+        for (index = 0; index < providers_->count() && !providerEnabled(providers_, index);)
+            ++index;
+    providers_->setCurrentIndex(index < providers_->count() ? index : 0);
     fillModels(current.model);
     fillEfforts(current.effort);
     connect(providers_, &QComboBox::currentIndexChanged, this, [this] {
@@ -208,19 +245,19 @@ TeamAgent TeamAgentChooser::agent() const {
             efforts_->currentData().toString()};
 }
 
-ket::Dialog* TeamAgentChooser::present(QWidget* anchor, const QString& role,
-                                       const QVariantList& models, const TeamAgent& current,
-                                       const AgentChoice choice,
-                                       std::function<void(const TeamAgent&)> chosen) {
-    auto* dialog = new ket::Dialog(tr("Model & context · %1").arg(role), anchor);
+faifo::Dialog* TeamAgentChooser::present(QWidget* anchor, const QString& role,
+                                         const QVariantList& models, const TeamAgent& current,
+                                         const AgentChoice choice,
+                                         std::function<void(const TeamAgent&)> chosen) {
+    auto* dialog = new faifo::Dialog(tr("Model & context · %1").arg(role), anchor);
     dialog->setObjectName(QStringLiteral("teamAgentDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto* chooser = new TeamAgentChooser(models, current, choice);
     dialog->setBody(chooser);
     dialog->setCardWidth(420);
     auto* cancel = dialog->addButton(tr("Cancel"));
-    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
-    auto* use = dialog->addButton(tr("Use"), ket::ButtonVariant::Primary);
+    QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    auto* use = dialog->addButton(tr("Use"), faifo::ButtonVariant::Primary);
     use->setObjectName(QStringLiteral("teamAgentUse"));
     use->setEnabled(chooser->hasChoice());
     QObject::connect(use, &QAbstractButton::clicked, dialog,

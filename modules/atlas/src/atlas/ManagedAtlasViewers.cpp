@@ -1,6 +1,6 @@
 #include "atlas/ManagedAtlasViewers.h"
 
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 #include "atlas/AtlasProcess.h"
 #include "atlas/AtlasRendererPermission.h"
 
@@ -90,7 +90,7 @@ void ManagedAtlasViewers::open(const AtlasDescriptor& atlas, QWidget* anchor) {
     }
     auto* dialog = rendererPermissionDialog(anchor, permission);
     permissions_.insert(atlas.path, dialog);
-    connect(dialog, &ket::Dialog::finished, this,
+    connect(dialog, &faifo::Dialog::finished, this,
             [this, atlas, cli, environment, port, rendererPort, permission, dialog, portProbe,
              rendererProbe](bool accepted) {
                 if (permissions_.value(atlas.path) != dialog)

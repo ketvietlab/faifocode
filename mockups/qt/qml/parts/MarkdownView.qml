@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 
-// KetMarkdown with Mermaid: a ```mermaid fence becomes a MermaidBlock, the rest reads as
-// KetMarkdown does. The app draws Mermaid in its own transcript; the kit has no diagrams.
+// FaifoMarkdown with Mermaid: a ```mermaid fence becomes a MermaidBlock, the rest reads as
+// FaifoMarkdown does. The app draws Mermaid in its own transcript; the kit has no diagrams.
 Column {
     id: view
 
@@ -39,7 +39,7 @@ Column {
 
             Component {
                 id: prose
-                KetMarkdown {
+                FaifoMarkdown {
                     width: view.width
                     markdown: modelData.text
                     onLinkActivated: link => view.linkActivated(link)

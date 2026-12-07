@@ -20,6 +20,8 @@ class AppUpdater : public QObject {
     // The process-wide updater, created on first use. A build without a configured feed (or a
     // platform without Sparkle) gets an updater whose isConfigured() is false.
     static AppUpdater& instance();
+    // Called during QA startup, before the first use of the process-wide updater.
+    static void enableQaSettingsIsolation();
     // Replaces the process-wide updater; the caller keeps ownership. Tests only.
     static void setInstanceForTesting(AppUpdater* updater);
 
@@ -39,7 +41,7 @@ class AppUpdater : public QObject {
     // Invalid until the first completed check.
     [[nodiscard]] virtual QDateTime lastUpdateCheck() const = 0;
 
-    // A version a scheduled check found while KetPlus was not in focus. The sidebar shows a
+    // A version a scheduled check found while FaifoCode was not in focus. The sidebar shows a
     // reminder until the user opens it with checkForUpdates() or the session ends.
     [[nodiscard]] QString pendingVersion() const { return pendingVersion_; }
     // The pending version is downloaded, so restarting installs it.

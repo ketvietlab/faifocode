@@ -11,7 +11,7 @@
 // ADR 0119 "Machine identity" and "Host key rotation"). It holds no secret: per machine the SSH
 // target (alias, user, port) and the daemon host key fingerprint last trusted as its machine id,
 // plus the conversations bound to each machine id. Accepted SSH host keys stay in SshTunnel's
-// KetPlus known_hosts file.
+// FaifoCode known_hosts file.
 namespace ketplus::remote::ssh {
 
 // Splits Connections' "user@host[:port]" (or "[v6]:port") input into an SshTarget. Returns an
@@ -27,14 +27,14 @@ struct SshMachineRecord {
     SshTarget target;
     // The daemon's host key fingerprint, or empty until its first hello.
     QString machineId;
-    // The known_hosts names (HostKey::knownHostsName) whose keys the user accepted in ketPlus for
-    // this target, so removing the machine can remove them from the KetPlus known_hosts file.
+    // The known_hosts names (HostKey::knownHostsName) whose keys the user accepted in FaifoCode for
+    // this target, so removing the machine can remove them from the FaifoCode known_hosts file.
     QStringList acceptedHostKeys;
 };
 
 class SshMachineStore final {
   public:
-    // <GenericDataLocation>/Ketsuite/KetPlus/ssh/machines.json, beside the KetPlus known_hosts.
+    // <GenericDataLocation>/Ketsuite/KetPlus/ssh/machines.json, beside the FaifoCode known_hosts.
     [[nodiscard]] static QString defaultPath();
 
     explicit SshMachineStore(QString path = defaultPath());
@@ -63,7 +63,7 @@ class SshMachineStore final {
                                QString* error = nullptr);
     [[nodiscard]] QStringList acceptedHostKeys(const QString& targetKey) const;
     // The accepted names no other saved target shares: what removing the target may remove from
-    // the KetPlus known_hosts file.
+    // the FaifoCode known_hosts file.
     [[nodiscard]] QStringList releasedHostKeys(const QString& targetKey) const;
 
     bool bindConversation(const QString& conversationId, const QString& machineId,

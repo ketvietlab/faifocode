@@ -27,7 +27,7 @@ class KnownHostsFileTest : public QObject {
     }
 
     void removesOnlyThatHost() {
-        write("# accepted in ketPlus\n"
+        write("# accepted in FaifoCode\n"
               "build-node-02 ssh-ed25519 AAAAone\n"
               "[build-node-02]:2222 ssh-ed25519 AAAAport\n"
               "other ssh-ed25519 AAAAother\n"
@@ -36,7 +36,7 @@ class KnownHostsFileTest : public QObject {
         QString error;
         QCOMPARE(removeKnownHost(file_, QStringLiteral("build-node-02"), &error), 2);
         QVERIFY2(error.isEmpty(), qPrintable(error));
-        QCOMPARE(read(), QByteArray("# accepted in ketPlus\n"
+        QCOMPARE(read(), QByteArray("# accepted in FaifoCode\n"
                                     "[build-node-02]:2222 ssh-ed25519 AAAAport\n"
                                     "other ssh-ed25519 AAAAother\n"));
         QVERIFY(!hasKnownHost(file_, QStringLiteral("build-node-02")));

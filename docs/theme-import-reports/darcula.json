@@ -1,6 +1,6 @@
 {
     "counts": {
-        "approximated": 12,
+        "approximated": 11,
         "mapped": 41,
         "skipped": 1341
     },
@@ -1860,6 +1860,12 @@
             "reason": "IDE/language-specific key has no explicit shared mapping",
             "sourcePath": "_prepared/darcula.xml/attributes/DEFAULT_IDENTIFIER",
             "targetPath": ""
+        },
+        {
+            "disposition": "mapped",
+            "reason": "Shared syntax foreground",
+            "sourcePath": "_prepared/darcula.xml/attributes/DEFAULT_INSTANCE_FIELD/FOREGROUND",
+            "targetPath": "syntax.property.fg"
         },
         {
             "disposition": "skipped",
@@ -4202,18 +4208,6 @@
             "targetPath": "syntax.function"
         },
         {
-            "disposition": "approximated",
-            "reason": "Secondary IDE attribute supplies a role without an authored primary value",
-            "sourcePath": "_prepared/darcula.xml/attributes/DEFAULT_INSTANCE_FIELD",
-            "targetPath": "syntax.variable"
-        },
-        {
-            "disposition": "mapped",
-            "reason": "Shared syntax foreground",
-            "sourcePath": "_prepared/darcula.xml/attributes/DEFAULT_INSTANCE_FIELD/FOREGROUND",
-            "targetPath": "syntax.variable.fg"
-        },
-        {
             "disposition": "skipped",
             "reason": "Preferred or earlier authored attribute already supplies this role; secondary/duplicate styling omitted",
             "sourcePath": "_prepared/darcula.xml/attributes/DEFAULT_BLOCK_COMMENT",
@@ -4223,7 +4217,7 @@
             "disposition": "skipped",
             "reason": "Preferred or earlier authored attribute already supplies this role; secondary/duplicate styling omitted",
             "sourcePath": "_prepared/darcula.xml/attributes/DEFAULT_STATIC_FIELD",
-            "targetPath": "syntax.variable"
+            "targetPath": "syntax.property"
         },
         {
             "disposition": "skipped",

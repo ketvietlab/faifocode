@@ -6,7 +6,7 @@
 #include <QStringList>
 
 class QWidget;
-namespace ket {
+namespace faifo {
 class Dialog;
 }
 
@@ -29,6 +29,6 @@ struct AtlasRendererPermission {
     bool operator==(const AtlasRendererPermission&) const = default;
 };
 
-ket::Dialog* rendererPermissionDialog(QWidget* anchor, const AtlasRendererPermission& permission);
+faifo::Dialog* rendererPermissionDialog(QWidget* anchor, const AtlasRendererPermission& permission);
 
 } // namespace ketplus

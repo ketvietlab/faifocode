@@ -2,7 +2,7 @@
 
 #include <QJsonParseError>
 
-namespace ket::theme::io {
+namespace faifo::theme::io {
 namespace {
 void location(Error* error, const QByteArray& data, qsizetype offset, const QString& message) {
     if (!error)
@@ -110,4 +110,4 @@ QJsonDocument parseJsonc(const QByteArray& data, Error* error) {
         location(error, data, parseError.offset, parseError.errorString());
     return document;
 }
-} // namespace ket::theme::io
+} // namespace faifo::theme::io

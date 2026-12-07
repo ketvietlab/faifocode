@@ -1,14 +1,17 @@
 #pragma once
 
 #include "app/AppearanceSettings.h"
+#include "app/ConversationViewLayout.h"
 #include "core/Document.h"
 #include "editor/EditorViewOptions.h"
 #include "git/GitTypes.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/NavigationPanelWidth.h"
 #include "workspace/WorkspaceFileIndex.h"
 #include "workspace/WorkspaceSearch.h"
 
 #include <QHash>
+#include <QJsonObject>
 #include <QKeySequence>
 #include <QList>
 #include <QMainWindow>
@@ -22,6 +25,10 @@
 #include <memory>
 
 class QCloseEvent;
+
+namespace faifo {
+class Dialog;
+}
 namespace ketplus {
 class LinuxMachines;
 }
@@ -54,10 +61,12 @@ struct SearchOptions;
 
 class EditorSplitPane;
 class EditorWidget;
+class LspDefinitionClient;
 class SymbolIndex;
 class AgentWorktreeCreator;
 class AgentSessionManager;
 class AgentWorkspaceView;
+class TitleBand;
 class FindReplaceBar;
 class MachineComposition;
 class ExplorerPanel;
@@ -224,6 +233,34 @@ class MainWindow final : public QMainWindow {
     void setFullScreen(bool fullScreen);
     void setDistractionFree(bool enabled);
     void setCompactConversationWindow(bool enabled);
+    // MainWindowChrome.cpp: the window without a title bar on macOS, and the sidebar toggle.
+    void setupWindowChrome();
+    void setSidebarOpen(bool open);
+    // Shows or hides the sidebar, the band over the screens and the header's room for the
+    // window buttons from the sidebar toggle, the compact window and distraction-free mode.
+    void applySidebarVisibility();
+    [[nodiscard]] bool sidebarShown() const;
+    void titleBandRequested(const QString& action);
+    // MainWindowConversationViews.cpp: each conversation's Chat, Editor or Git view, from the
+    // header's switch, View > Git/Editor/Chat View and Git > Source Control.
+    void connectConversationViews();
+    void installConversationViewActions(QMenu* viewMenu);
+    [[nodiscard]] bool conversationViewsAvailable() const;
+    // The view on screen: Chat outside Agent Workspace and in the compact window.
+    [[nodiscard]] conversation_view::View conversationView() const;
+    [[nodiscard]] QString conversationViewKey() const;
+    // `fillEditor`: an Editor view with no content opens the first changed file.
+    void showConversationView(conversation_view::View view, bool fillEditor = true);
+    // Lays the workspace out for conversationView() and shows the header where it belongs.
+    void applyConversationView();
+    // Sizes the columns of the Editor and Git views (ConversationViewLayout).
+    void layoutConversationView();
+    void scheduleConversationViewLayout();
+    void rememberConversationViewWidths();
+    // Git > Source Control: the conversation's Git view where there is one; true when shown.
+    bool showConversationSourceControl();
+    // Quick search and Source Control: a file opens in the conversation's Editor view.
+    void openFileInEditorView(const QString& filePath);
     SearchPanel* ensureSearchPanel();
     void setSearchPanelVisible(bool visible);
     void hideSearchPanel();
@@ -233,13 +270,15 @@ class MainWindow final : public QMainWindow {
     // Ctrl/Cmd+click and F12: opens a file reference, or finds where a symbol is declared.
     void goToDefinition();
     void resolveDefinition(EditorWidget* editor, const QString& symbol, const QString& fileToken,
-                           const QString& lineText);
+                           const QString& lineText, const QPoint& position);
+    void resolveDefinitionByName(EditorWidget* editor, const QString& symbol,
+                                 const QString& lineText);
     [[nodiscard]] QString resolveFileReference(EditorWidget* editor, const QString& token) const;
     bool openFileReference(EditorWidget* editor, const QString& fileToken);
     // Follows `import { name } from "./module"` to the declaration inside that module.
     bool openImportedSymbol(EditorWidget* editor, const QString& symbol, const QString& lineText);
     [[nodiscard]] bool resolveDefinitionFromIndex(EditorWidget* editor, const QString& symbol);
-    void openWorkspaceFile(const QString& relativePath, int line);
+    void openDefinitionLocation(const QString& path, int line, int column = -1);
     void finishDefinitionSearch();
     // Builds the symbol index for `root` in the background, if it is not there already.
     void startSymbolIndex(const QString& root);
@@ -258,8 +297,9 @@ class MainWindow final : public QMainWindow {
     void setupTeams();
     void setupSchedules();
     // Takes the members of the repository's teams out of `conversations`, into their folders.
+    // `teams` is TeamDirectory::sidebarTeamsByRepository(), read once per sidebar refresh.
     [[nodiscard]] QVector<SidebarTeam>
-    takeSidebarTeams(const QString& repository,
+    takeSidebarTeams(const QString& repository, const QHash<QString, QList<QJsonObject>>& teams,
                      QHash<QString, QVariantList>& conversationsByRepository) const;
     // Each member conversation's role for the Agent Workspace header (#467).
     void updateTeamRoles();
@@ -277,6 +317,7 @@ class MainWindow final : public QMainWindow {
     void showNewTeamDialog(const QString& repository);
     void showAddTeamMemberDialog(const QString& teamId);
     void showAddTeamReviewerDialog(const QString& teamId);
+    void showTeamProviderDialog(const QString& teamId);
     // The conversation menu's team entries; true when `chosen` was one of them.
     bool handleConversationTeamAction(QAction* chosen, const QString& sessionId);
     [[nodiscard]] QString conversationSessionId(const QString& worktreePath,
@@ -349,6 +390,10 @@ class MainWindow final : public QMainWindow {
     void refreshAgentWorktrees();
     void scheduleSidebarRefresh(bool repositoriesChanged = false);
     void refreshSidebarRepositories();
+    void setupRepositoryRemoval();
+    void removeSidebarRepository(const QString& path);
+    void restoreSidebarRepository(const QString& path);
+    void openWorkspaceFolder(const QString& folderPath, bool explicitlyOpened);
     void openSidebarConversation(const QString& worktreePath, const QString& conversationId);
     [[nodiscard]] QString sidebarRepositoryForPath(const QString& path);
     [[nodiscard]] QString activeSidebarRepository() const;
@@ -360,7 +405,8 @@ class MainWindow final : public QMainWindow {
     void requestCurrentFileDiff();
     void openTranscriptFile(const QString& path, bool diff);
     // A link clicked in an agent transcript: a path, `path:line`, or a URL.
-    void openTranscriptLink(const QString& link);
+    void openTranscriptLink(const QString& link, bool diff);
+    void previewRecordedTranscriptFile(const QString& path, int line, bool viewer);
     void openTranscriptUrl(const QUrl& url);
     void requestFileDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     void showDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
@@ -451,6 +497,7 @@ class MainWindow final : public QMainWindow {
     qint64 workspaceFilesIndexedAt_{0};
     bool workspaceFilesTruncated_{false};
     bool workspaceIndexing_{false};
+    LspDefinitionClient* lspDefinitions_{nullptr};
     std::unique_ptr<SymbolIndex> symbolIndex_;
     QPointer<QThread> symbolIndexThread_;
     std::shared_ptr<std::atomic_bool> symbolIndexCancelled_;
@@ -467,6 +514,8 @@ class MainWindow final : public QMainWindow {
     NavigationLocation lastLocation_;
     bool restoringNavigation_{false};
     ExplorerPanel* explorer_{nullptr};
+    // Shared by the Explorer and Source Control columns.
+    NavigationPanelWidth navigationWidth_;
     GitChangesPanel* gitChanges_{nullptr};
     MarkdownPreviewPane* markdownPreview_{nullptr};
     TerminalPanel* terminal_{nullptr};
@@ -492,6 +541,8 @@ class MainWindow final : public QMainWindow {
     MachineComposition* machines_{nullptr};
     // The Create worktree card asked to open Agent Workspace on what it creates.
     bool openCreatedWorktree_{false};
+    // Settings is a modal dialog over the window; settingsWorkspace_ is its body.
+    QPointer<faifo::Dialog> settingsModal_;
     SettingsWorkspacePage* settingsWorkspace_{nullptr};
     SettingsDialog* settingsDialog_{nullptr};
     AgentWorktreeCreator* agentWorktreeCreator_{nullptr};
@@ -518,6 +569,9 @@ class MainWindow final : public QMainWindow {
     bool pendingDeleteWorktreeForce_{false};
     QStringList pendingDeleteWorktreeSkipped_;
     QStringList sidebarRepositoryRoots_;
+    QSet<QString> removedSidebarRepositories_;
+    QSet<QString> pendingRepositoryRemovals_;
+    QSet<QString> explicitlyOpenedRepositories_;
     QHash<QString, QString> sidebarRepositoryByPath_;
     QSet<QString> sidebarRepositoryLookups_;
     bool sidebarRefreshPending_{false};
@@ -529,15 +583,32 @@ class MainWindow final : public QMainWindow {
     QByteArray normalConversationGeometry_;
     QSize normalConversationMinimum_;
     QSize normalConversationSize_;
-    bool compactSidebarVisible_{true};
     bool compactStatusVisible_{false};
     bool compactDetailsVisible_{false};
     QAction* compactConversationAction_{nullptr};
+    // View > Hide Sidebar (⌃⌘S) and the toggle after the window buttons.
+    QAction* sidebarAction_{nullptr};
+    bool sidebarOpen_{true};
+    // With the sidebar hidden, the band over every screen but the conversation, whose header
+    // stands in for the title bar.
+    TitleBand* productBand_{nullptr};
+    // Each conversation's view other than Chat, by conversationViewKey(), for this session.
+    QHash<QString, conversation_view::View> conversationViews_;
+    QString conversationViewKey_;
+    // The view workspaceSplit_ is laid out for; Chat outside Agent Workspace.
+    conversation_view::View conversationViewShown_{conversation_view::View::Chat};
+    // The Editor and Git columns the user dragged, for this window; opening files, switching
+    // conversations and resizing keep them.
+    conversation_view::DraggedWidths conversationViewWidths_;
+    bool conversationViewLayoutPending_{false};
+    QPointer<QWidget> conversationHeaderBar_;
+    QList<QAction*> conversationViewActions_;
     // Diffs requested while the agent workspace is shown. Its status bar is hidden, so a
     // file with no uncommitted changes opens instead of reporting that nowhere visible.
     QSet<QString> agentDiffRequests_;
     bool atlasWorkspaceMode_{false};
     bool remoteWorkspaceMode_{false};
+    // Settings is open over the window.
     bool settingsWorkspaceMode_{false};
     bool restoringWorkspaceState_{false};
     bool suppressWorkspaceRestore_{false};

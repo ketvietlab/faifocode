@@ -1,0 +1,62 @@
+# Porto Faifo Sans and Porto Faifo Mono 1.1.1, SIL OFL 1.1, from the official release archives,
+# pinned by SHA-256. Sans is the interface face, Mono the code and terminal face.
+include(FetchContent)
+
+set(KETPLUS_PORTO_FAIFO_SANS_ARCHIVE "" CACHE FILEPATH
+    "Local copy of the pinned PFSans-1.1.1.zip for offline builds")
+set(KETPLUS_PORTO_FAIFO_MONO_ARCHIVE "" CACHE FILEPATH
+    "Local copy of the pinned PFMono-1.1.1.zip for offline builds")
+set(ketplus_porto_faifo_release "https://github.com/ketvietlab/porto-faifo/releases/download/v1.1.1")
+if(KETPLUS_PORTO_FAIFO_SANS_ARCHIVE)
+    set(ketplus_porto_faifo_sans_url "${KETPLUS_PORTO_FAIFO_SANS_ARCHIVE}")
+else()
+    set(ketplus_porto_faifo_sans_url "${ketplus_porto_faifo_release}/PFSans-1.1.1.zip")
+endif()
+if(KETPLUS_PORTO_FAIFO_MONO_ARCHIVE)
+    set(ketplus_porto_faifo_mono_url "${KETPLUS_PORTO_FAIFO_MONO_ARCHIVE}")
+else()
+    set(ketplus_porto_faifo_mono_url "${ketplus_porto_faifo_release}/PFMono-1.1.1.zip")
+endif()
+FetchContent_Declare(ketplus_porto_faifo_sans
+    URL "${ketplus_porto_faifo_sans_url}"
+    URL_HASH SHA256=aae6d9f4f40bede041790cb259427230656ba4dd95177d67e33995c6cd492f0c
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR no-cmake-project
+)
+FetchContent_Declare(ketplus_porto_faifo_mono
+    URL "${ketplus_porto_faifo_mono_url}"
+    URL_HASH SHA256=053f91d08b5f1f0eb85221ccabdebae6da0b1233c9d2159cadb076b2f184574e
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR no-cmake-project
+)
+FetchContent_MakeAvailable(ketplus_porto_faifo_sans ketplus_porto_faifo_mono)
+
+set_property(GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_SANS_DIR "${ketplus_porto_faifo_sans_SOURCE_DIR}")
+set_property(GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_MONO_DIR "${ketplus_porto_faifo_mono_SOURCE_DIR}")
+
+# Compiles five Porto Faifo Sans faces (Light to Bold) and Porto Faifo Mono Regular and Medium,
+# with the font licence, into `target` under :/ketplus/fonts (PortoFaifoSans-<Style>.ttf,
+# TTF/PortoFaifoMono-<Style>.ttf, OFL.txt). A static library must Q_INIT_RESOURCE(<resource_name>) and
+# <resource_name>_mono before reading them.
+function(ketplus_cm_add_bundled_fonts target resource_name)
+    get_property(sans GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_SANS_DIR)
+    get_property(mono GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_MONO_DIR)
+    qt_add_resources(${target} ${resource_name}
+        PREFIX "/ketplus/fonts"
+        BASE "${sans}/TTF"
+        FILES
+            "${sans}/TTF/PortoFaifoSans-Light.ttf"
+            "${sans}/TTF/PortoFaifoSans-Regular.ttf"
+            "${sans}/TTF/PortoFaifoSans-Medium.ttf"
+            "${sans}/TTF/PortoFaifoSans-SemiBold.ttf"
+            "${sans}/TTF/PortoFaifoSans-Bold.ttf"
+    )
+    qt_add_resources(${target} ${resource_name}_mono
+        PREFIX "/ketplus/fonts"
+        BASE "${mono}"
+        FILES
+            "${mono}/TTF/PortoFaifoMono-Regular.ttf"
+            "${mono}/TTF/PortoFaifoMono-Medium.ttf"
+            "${mono}/OFL.txt"
+    )
+endfunction()

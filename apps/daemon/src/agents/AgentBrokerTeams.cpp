@@ -10,7 +10,7 @@ namespace ketplus::daemon {
 QString AgentBroker::postTeamMessage(const QString& fromSession, const QString& fromTitle,
                                      const QString& toSession, const QString& kind,
                                      const QString& body, const bool expectReply,
-                                     QString* messageId, const QString& id) {
+                                     QString* messageId, const QString& id, const bool urgent) {
     const auto target = host_->agentConversation(toSession);
     if (!target)
         return QStringLiteral("The member's conversation no longer exists.");
@@ -37,6 +37,8 @@ QString AgentBroker::postTeamMessage(const QString& fromSession, const QString& 
     message.toGeneration = target->generation;
     message.toNumber = target->number;
     message.kind = kind;
+    // ADR 0114 §11 (leader interrupt): first in the receiver's next batch.
+    message.urgent = urgent;
     message.expectReply = expectReply;
     message.body = body.toUtf8().size() > maximumBodyBytes
                        ? QString::fromUtf8(body.toUtf8().left(maximumBodyBytes - 64)) +
@@ -50,6 +52,33 @@ QString AgentBroker::postTeamMessage(const QString& fromSession, const QString& 
     if (messageId)
         *messageId = message.id;
     return post(message);
+}
+
+QString AgentBroker::takeTeamTurn(const QString& sessionId,
+                                  QList<AgentMessageRecord>& deliverable) {
+    const QString wait = host_->takeTeamTurn(sessionId);
+    if (!wait.isEmpty())
+        return wait;
+    // What the team would start the receiver's next turn for is read in this one.
+    for (const QString& id : host_->teamMessagesForTurn(sessionId))
+        if (const auto extra = journal_->agentMessage(id);
+            extra && extra->state == QStringLiteral("queued"))
+            deliverable.append(*extra);
+    return {};
+}
+
+void AgentBroker::holdDelivery(const QString& sessionId, const bool hold) {
+    if (hold) {
+        heldDeliveries_.insert(sessionId, QDateTime::currentDateTimeUtc().addSecs(300));
+        return;
+    }
+    if (heldDeliveries_.remove(sessionId))
+        scheduleDelivery(sessionId);
+}
+
+bool AgentBroker::deliveryHeld(const QString& sessionId) const {
+    const auto it = heldDeliveries_.constFind(sessionId);
+    return it != heldDeliveries_.cend() && *it > QDateTime::currentDateTimeUtc();
 }
 
 void AgentBroker::releaseTeamHeldMessages(const QStringList& sessionIds) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import Ket
+import Faifo
 
 // The Source | Mermaid switch of a Mermaid block, as the app's TranscriptMermaidSwitch:
 // both sides always show, so the reader sees what the block is and what the other side is.
@@ -12,13 +12,13 @@ Rectangle {
 
     signal modeRequested(bool rendered)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     implicitWidth: row.implicitWidth + 2 * px(2)
     implicitHeight: px(24)
     radius: px(5)
-    color: KetTheme.t.panelBgSubtle
-    border.color: KetTheme.t.borderDefault
+    color: FaifoTheme.t.panelBgSubtle
+    border.color: FaifoTheme.t.borderDefault
 
     Row {
         id: row
@@ -44,16 +44,16 @@ Rectangle {
                     text: side.modelData.label
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-                    color: side.current ? KetTheme.t.textMain : KetTheme.t.textSecondary
-                    font.family: KetTheme.fontFamily
+                    color: side.current ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: control.px(12)
                     font.weight: side.current ? Font.DemiBold : Font.Normal
                 }
                 background: Rectangle {
                     radius: control.px(4)
-                    color: side.current ? KetTheme.codeBlockRecipe(KetTheme.dark, KetTheme.zoom).background
-                         : side.hovered ? KetTheme.t.colorSurfaceHover : "transparent"
-                    border.color: side.visualFocus ? KetTheme.t.focusBorder : "transparent"
+                    color: side.current ? FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom).background
+                         : side.hovered ? FaifoTheme.t.colorSurfaceHover : "transparent"
+                    border.color: side.visualFocus ? FaifoTheme.t.focusBorder : "transparent"
                 }
             }
         }

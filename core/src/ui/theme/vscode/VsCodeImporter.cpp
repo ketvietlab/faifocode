@@ -32,7 +32,7 @@ VsCodeImportResult VsCodeImporter::importFile(const QString& path, const QString
     }
     const auto root =
         rootDirectory.isEmpty() ? file.absolutePath() : QFileInfo(rootDirectory).absoluteFilePath();
-    ket::theme::io::IncludeResolver resolver(root);
+    faifo::theme::io::IncludeResolver resolver(root);
     Session session{resolver};
     VsCodeImportedScheme variant;
     const bool valid =
@@ -42,19 +42,19 @@ VsCodeImportResult VsCodeImporter::importFile(const QString& path, const QString
 }
 VsCodeImportResult VsCodeImporter::importVsix(const QString& path) {
     VsCodeImportResult result;
-    ket::theme::io::ZipArchive archive;
-    ket::theme::io::Error ioError;
+    faifo::theme::io::ZipArchive archive;
+    faifo::theme::io::Error ioError;
     if (!archive.open(path, &ioError)) {
         failure(result.report, QFileInfo(path).fileName(), ioError.message);
         return result;
     }
-    ket::theme::io::IncludeResolver resolver(archive);
+    faifo::theme::io::IncludeResolver resolver(archive);
     Session session{resolver};
     QByteArray bytes;
     const auto manifestPath = QStringLiteral("extension/package.json");
     if (!session.read(manifestPath, bytes, result.report))
         return result;
-    const auto manifest = ket::theme::io::parseJsonc(bytes, &ioError);
+    const auto manifest = faifo::theme::io::parseJsonc(bytes, &ioError);
     if (!manifest.isObject()) {
         failure(result.report, manifestPath,
                 ioError.message.isEmpty() ? QStringLiteral("Expected manifest object")
@@ -70,7 +70,7 @@ VsCodeImportResult VsCodeImporter::importVsix(const QString& path) {
         return result;
     }
     const auto array = themes.toArray();
-    if (array.size() > ket::theme::io::MaxEntries) {
+    if (array.size() > faifo::theme::io::MaxEntries) {
         failure(result.report, manifestPath, QStringLiteral("Too many theme variants"));
         return result;
     }

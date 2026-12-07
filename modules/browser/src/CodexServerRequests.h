@@ -37,7 +37,7 @@ inline bool isMcpToolApproval(const QJsonObject& params) {
                .toString() == QStringLiteral("mcp_tool_call");
 }
 
-// True when the Codex process was launched with KetPlus' own `mcp_servers.ketplus_browser.*`
+// True when the Codex process was launched with FaifoCode' own `mcp_servers.ketplus_browser.*`
 // arguments. Without them a `ketplus_browser` server comes from the user's Codex config.
 inline bool launchedWithBrowserTools(const QStringList& launchArguments) {
     const QString prefix =
@@ -49,7 +49,7 @@ inline bool launchedWithBrowserTools(const QStringList& launchArguments) {
     return false;
 }
 
-// Browser tools never prompt (ADR 0008), but only for the server KetPlus injected at launch.
+// Browser tools never prompt (ADR 0008), but only for the server FaifoCode injected at launch.
 inline bool isInjectedBrowserToolApproval(const QJsonObject& params,
                                           const QStringList& launchArguments) {
     return isMcpToolApproval(params) &&

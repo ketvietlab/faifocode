@@ -26,7 +26,7 @@ class StoreRetention final : public SyncRetention {
     // Reads the confirmed refs of the store; false when Git could not list them.
     bool load();
 
-    // The store ref name (below the KetPlus prefix) holding a job's snapshot while it is in
+    // The store ref name (below the FaifoCode prefix) holding a job's snapshot while it is in
     // flight; prepareSnapshot() writes it.
     [[nodiscard]] static QString inFlightRef(const QString& jobId);
 
