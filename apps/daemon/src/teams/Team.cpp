@@ -494,6 +494,19 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("members_revision"), team.membersRevision},
         {QStringLiteral("created_at"), team.createdAt},
         {QStringLiteral("changed_at"), team.changedAt}};
+    if (team.startWaiting) {
+        json.insert(QStringLiteral("start_waiting"), true);
+        // `scheduled` means a start time is still set. After cancel the team waits for
+        // team.start, with no start_at, so a client can tell the two apart.
+        json.insert(QStringLiteral("status"), team.startAt.isEmpty() ? QStringLiteral("waiting")
+                                                                     : QStringLiteral("scheduled"));
+        if (!team.startAt.isEmpty())
+            json.insert(QStringLiteral("start_at"),
+                        QJsonObject{{QStringLiteral("at"), team.startAt},
+                                    {QStringLiteral("timezone"), team.startTimeZone}});
+        if (!team.startScheduleId.isEmpty())
+            json.insert(QStringLiteral("start_schedule_id"), team.startScheduleId);
+    }
     if (team.sidebarRepository)
         json.insert(QStringLiteral("sidebar_repository"), *team.sidebarRepository);
     return json;
@@ -564,6 +577,11 @@ Team teamFromJson(const QJsonObject& json) {
     }
     team.planApproved = json.value(QStringLiteral("plan_approved")).toBool();
     team.leaderStarted = json.value(QStringLiteral("leader_started")).toBool();
+    team.startWaiting = json.value(QStringLiteral("start_waiting")).toBool();
+    team.startScheduleId = json.value(QStringLiteral("start_schedule_id")).toString();
+    const QJsonObject startAt = json.value(QStringLiteral("start_at")).toObject();
+    team.startAt = startAt.value(QStringLiteral("at")).toString();
+    team.startTimeZone = startAt.value(QStringLiteral("timezone")).toString();
     for (const auto& value : json.value(QStringLiteral("members")).toArray())
         team.members.append(memberFromJson(value.toObject()));
     for (const auto& value : json.value(QStringLiteral("tasks")).toArray())

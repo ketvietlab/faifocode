@@ -21,6 +21,16 @@ class FakeHost final : public TeamHostPort {
     TeamCoordinator* coordinator_{nullptr};
 
   public:
+    std::function<void()> onSchedulesChanged;
+    std::function<void(qint64)> onScheduledTeamMayStart;
+    void schedulesChanged() override {
+        if (onSchedulesChanged)
+            onSchedulesChanged();
+    }
+    void scheduledTeamMayStart(const qint64 teamId) override {
+        if (onScheduledTeamMayStart)
+            onScheduledTeamMayStart(teamId);
+    }
     bool countPostedTurns{true};
     std::optional<TeamConversation> teamConversation(const QString& sessionId) const override {
         const auto it = conversations.constFind(sessionId);

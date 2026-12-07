@@ -380,6 +380,10 @@ QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids) {
         json.insert(QStringLiteral("sidebar_repository_id"),
                     !path.isEmpty() && ids.repository ? ids.repository(path) : QString{});
     }
+    if (team.contains(QStringLiteral("start_at")))
+        json.insert(QStringLiteral("start_at"), team.value(QStringLiteral("start_at")));
+    if (team.contains(QStringLiteral("status")))
+        json.insert(QStringLiteral("status"), team.value(QStringLiteral("status")));
     return json;
 }
 
