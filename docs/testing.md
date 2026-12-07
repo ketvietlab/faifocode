@@ -518,9 +518,12 @@ directory. Keep generated captures out of the source tree.
 daemon: the provider select and its company-first labels, every member checked by
 default, a member left out, a reviewer that stays without Full access or moves with the
 team's Full access acknowledged, each member's
-result from `team.provider.set` and a refusal, in light and dark at 100%, 125% and
-150% in a 1024 × 640 window, with the theme switched while the dialog is open. An
-unready provider's tooltip names it. No provider or real team is started.
+result from `team.provider.set` with its state badge and a refusal, in light and dark at
+100%, 125% and 150% in a 1024 × 640 window, with the theme switched while the dialog is
+open. Once the results replace the taller form, the banner and every result row keep
+their own height, the card shrinks to them, the body ends above the footer and scrolls
+only when the results do not fit. Set `KETPLUS_TEAM_PROVIDER_SHOTS` to a directory to
+save each case's window as a PNG. An unready provider's tooltip names it. No provider or real team is started.
 
 The [layout verification record](evidence/new-team-dialog-layout.md) retains the
 full Pro matrix results, initial failures, one isolated retry and platform skips.
