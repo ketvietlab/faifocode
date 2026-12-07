@@ -870,7 +870,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(productSurface->testAttribute(Qt::WA_StyledBackground));
         QCOMPARE(sidebar->grab().toImage().pixelColor(1, 1),
                  QColor(theme.palette().sidebarBackground));
-        // A 1440 pt window is below the 1600 pt breakpoint: 240 less 15%.
+        // A 1440 pt window is below the 1600 pt breakpoint: the default width less 15%.
         const int narrowWidth = qRound(ketplus::ActivityBar::kWidth * 0.85);
         QCOMPARE(sidebar->width(), narrowWidth);
         QCOMPARE(sidebar->minimumWidth(), narrowWidth);

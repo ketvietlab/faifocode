@@ -625,7 +625,7 @@ The sidebar's band ends with an icon-only Agent Workspace | Connections switch
 (`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while
 files, changes or Settings show. The sidebar has no other destination rows: files and changes
 open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
-(`sidebar/width`, 240 by default) shows 15% narrower (204) while the window is under
+(`sidebar/width`, 180 by default) shows 15% narrower (153) while the window is under
 1600 points wide, and never so narrow that the switch runs under the toggle (`ActivityBar`).
 
 Each conversation opens as Chat, Editor or Git, as in the mock's `WorkspaceScreen`

@@ -37,7 +37,7 @@ class ActivityBar final : public QWidget {
     Q_ENUM(Mode)
 
     // Medium logical pixels; the shown width follows interface zoom, as in the mock.
-    static constexpr int kWidth = 240;
+    static constexpr int kWidth = 180;
     static constexpr int kMinWidth = 180;
     static constexpr int kMaxWidth = 360;
     // Below this window width, in points, the sidebar gives up 15% to the content (the mock's
