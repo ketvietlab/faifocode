@@ -4,18 +4,66 @@ import { deleteSessionCopies } from "./session-delete.mjs";
 import { authenticationOptions, authenticationChangedWhileBusy, redact } from "./authentication.mjs";
 import { ClaudeTranscript } from "./transcript.mjs";
 import { TurnInput, userMessage } from "./input.mjs";
+import { cacheTtlOf, compactionOutcome } from "./compaction.mjs";
 import { ProcessBarrier, refreshWithin } from "./process-barrier.mjs";
 import { BackgroundTasks } from "./tasks.mjs";
 import { ensureResumable } from "./resume.mjs";
 import { reviewDecision, reviewOptions, reviewProfile } from "./review-guard.mjs";
-import { backgroundDecision, backgroundOptions } from "./background-policy.mjs";
-import { open, readFile } from "node:fs/promises";
+import { backgroundDecision, backgroundOptions, teamDisallowedTools } from "./background-policy.mjs";
+import { open, readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { stdin as input, stdout, stderr } from "node:process";
 
 function emit(value) {
   stdout.write(`${JSON.stringify(redact(value))}\n`);
+}
+
+const leaderSkills = ["enterprise-grade", "ket-design-system"];
+const skippedSkillDirectories = new Set([
+  "node_modules", "build", "dist", "target", "out", "vendor", "DerivedData", "venv",
+]);
+const maxSkillScanDepth = 8;
+const maxSkillScanDirectories = 4096;
+const projectSkillCache = new Map();
+
+async function scanProjectSkillNames(cwd) {
+  const names = new Set();
+  const pending = [{ directory: cwd, depth: 0 }];
+  for (let index = 0; index < pending.length; index++) {
+    const { directory, depth } = pending[index];
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+    if (entries.some(entry => entry.name === ".claude" &&
+        (entry.isDirectory() || (depth === 0 && entry.isSymbolicLink())))) {
+      const skills = path.join(directory, ".claude", "skills");
+      const candidates = await readdir(skills).catch(() => []);
+      for (const name of candidates.sort()) {
+        const skill = await stat(path.join(skills, name, "SKILL.md")).catch(() => undefined);
+        if (skill?.isFile()) names.add(name);
+      }
+    }
+    if (depth === maxSkillScanDepth) continue;
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (pending.length === maxSkillScanDirectories) break;
+      if (entry.isDirectory() && !entry.name.startsWith(".") &&
+          !skippedSkillDirectories.has(entry.name) && !entry.name.startsWith("build-")) {
+        pending.push({ directory: path.join(directory, entry.name), depth: depth + 1 });
+      }
+    }
+  }
+  return [...names];
+}
+
+async function teamSkillNames(cwd, role) {
+  if (!projectSkillCache.has(cwd)) projectSkillCache.set(cwd, scanProjectSkillNames(cwd));
+  const projectNames = await projectSkillCache.get(cwd);
+  const names = ["ketplusdev", "ketvietdev", "ketplus-browser"];
+  if (role === "leader") names.push(...leaderSkills);
+  // The SDK accepts names only, so project names must obey the same role policy.
+  for (const name of projectNames) {
+    if (role === "leader" || !leaderSkills.includes(name)) names.push(name);
+  }
+  return [...new Set(names)];
 }
 
 function permissionMode(profile) {
@@ -45,7 +93,7 @@ function streamDelta(event) {
   return "";
 }
 
-// Thinking budget per KetPlus effort level; low answers without extended thinking.
+// Thinking budget per FaifoCode effort level; low answers without extended thinking.
 const thinkingTokens = { low: 0, medium: 8000, high: 32000, xhigh: 64000, max: 100000 };
 
 function fallbackCatalog() {
@@ -427,13 +475,17 @@ function denyPendingPermissions(sessionId, message, interrupt = false) {
 
 // Starts a daemon turn on `run`. A turn the agent starts itself (it answers a
 // finished background task) has no request to reply to.
-function beginTurn(run, messageId, epoch = "") {
+function beginTurn(run, messageId, epoch = "", compact = false) {
   clearTimeout(run.idleTimer);
   const turnId = `claude-turn-${Date.now()}`;
   run.current = {
     turnId,
     interrupted: false,
     result: null,
+    // ADR 0139: the daemon's /compact; its result answers nothing, and how it ended counts.
+    compact,
+    compaction: "",
+    cacheTtl: "",
     transcript: new ClaudeTranscript(turnId, (type, payload) => emitEvent(run.sessionId, type, payload), run.cwd),
   };
   // Only an id the SDK issued is a thread; an empty one is filled in once it reports it.
@@ -449,6 +501,8 @@ function completeTurn(run, failed = false) {
   const current = run.current;
   if (!current) return;
   run.current = null;
+  if (current.compact && !current.result && current.compaction === "success") current.result = {};
+  if (current.compact && current.compaction === "failed") failed = true;
   if (!current.interrupted && !failed && !current.result) {
     failed = true;
     emitEvent(run.sessionId, "runtime.error", {
@@ -460,6 +514,7 @@ function completeTurn(run, failed = false) {
   emitEvent(run.sessionId, "turn.completed", {
     status: current.interrupted ? "interrupted" : failed || current.result?.is_error ? "failed" : "completed",
     thread_id: run.sdkSessionId,
+    ...(current.cacheTtl ? { cache_ttl: current.cacheTtl } : {}),
   });
 }
 
@@ -563,7 +618,7 @@ async function continueRun(run, messageId, params, prompt, images) {
     return;
   }
   run.tasks.forgetEnded();
-  beginTurn(run, messageId);
+  beginTurn(run, messageId, "", params.compact === true);
   run.input.send(message);
 }
 
@@ -599,7 +654,7 @@ async function startRun(messageId, params, prompt, images) {
     tasks: new BackgroundTasks((payload) => emitEvent(sessionId, "tasks.changed", payload)),
   };
   activeTurns.set(sessionId, run);
-  let current = epoch ? null : beginTurn(run, messageId);
+  let current = epoch ? null : beginTurn(run, messageId, "", params.compact === true);
   let acknowledged = !epoch;
   let grace = null;
 
@@ -608,7 +663,7 @@ async function startRun(messageId, params, prompt, images) {
   const browserInjected = Object.hasOwn(mcpServers, "ketplus_browser");
   // ADR 0027: the daemon injects this conversation's agent messaging server.
   const agentsInjected = Object.hasOwn(mcpServers, "ketplus_agents");
-  // KetPlus Computer enforces per-app grants itself, so its tools need no prompt.
+  // FaifoComputer enforces per-app grants itself, so its tools need no prompt.
   const computerInjected = Object.hasOwn(mcpServers, "ketplus_computer");
   const reviewContext = { scratch: params.scratchDirectory || "", cwd: run.cwd, agentsInjected, browserInjected };
   const review = profile ? reviewOptions(profile, reviewContext) : null;
@@ -629,21 +684,28 @@ async function startRun(messageId, params, prompt, images) {
     run.input = new TurnInput(firstPrompt, Boolean(epoch));
     if (params.resume) await ensureResumable(params.resume, run.cwd).catch(() => false);
     const authentication = authenticationOptions(params.authentication);
+    const skills = ["leader", "developer", "reviewer"].includes(params.teamRole)
+      ? await teamSkillNames(run.cwd, params.teamRole) : undefined;
+    const teamRestrictions = teamDisallowedTools("claude", params.teamRole);
     const appended = [typeof params.browserInstructions === "string" ? params.browserInstructions : "",
       review?.instructions || ""].filter(Boolean).join("\n\n");
+    const background = backgroundOptions({ ...(authentication.env || process.env), ...review?.env },
+      review?.hooks, authentication.settings);
     const q = queryFn({
       prompt: run.input,
       options: {
         ...authentication,
         // Keep credentials and review caches while enforcing native background
         // blocking for every query, including full-access and resumed sessions.
-        ...backgroundOptions({ ...(authentication.env || process.env), ...review?.env }, review?.hooks, authentication.settings),
+        ...background,
+        disallowedTools: [...background.disallowedTools, ...teamRestrictions],
         ...(epoch ? { spawnClaudeCodeProcess: barrier.spawn } : {}),
         cwd: run.cwd,
         mcpServers,
         // The daemon derives this from the same launch as mcpServers on every query,
         // including resume. Preserve Claude Code's system prompt and the user's input.
         ...(appended ? { systemPrompt: { type: "preset", preset: "claude_code", append: appended } } : {}),
+        ...(skills ? { skills } : {}),
         allowedTools: hostTools,
         model: params.model || "sonnet",
         // Per-launch CLI flag: do not replace the SDK's environment or model capacity.
@@ -707,7 +769,7 @@ async function startRun(messageId, params, prompt, images) {
       if (!statuses.some(server => server.name === "ketplus_agents" && server.status === "connected"))
         throw new Error("mutation_refresh_unavailable: Claude agent MCP is not connected.");
       run.booting = false;
-      current = beginTurn(run, messageId, epoch);
+      current = beginTurn(run, messageId, epoch, params.compact === true);
       acknowledged = true;
       run.input.send(firstPrompt);
     }
@@ -738,6 +800,11 @@ async function startRun(messageId, params, prompt, images) {
         emitEvent(sessionId, "thread.started", { thread_id: run.sdkSessionId });
       }
       if (run.tasks.accept(message) && run.lingering) settleIdle(run);
+      if (run.current) {
+        const ttl = cacheTtlOf(message);
+        if (ttl) run.current.cacheTtl = ttl;
+        if (run.current.compact) run.current.compaction = compactionOutcome(message) || run.current.compaction;
+      }
       if (message.type === "assistant" && message.message?.model === "<synthetic>" &&
           !message.isApiErrorMessage) continue;
       // Probe while the query is alive, then check the pending prompt again:
@@ -749,7 +816,7 @@ async function startRun(messageId, params, prompt, images) {
         }
         await emitUsage(sessionId, q);
       }
-      if (message.type === "result" && run.input.resultPending(message)) {
+      if (message.type === "result" && !run.current?.compact && run.input.resultPending(message)) {
         // Keep the initial prompt (or steer) alive across unrelated resume
         // results. Never publish their text as the answer to this user turn.
         if (!grace) grace = setTimeout(() => {

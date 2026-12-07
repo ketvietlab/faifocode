@@ -46,7 +46,7 @@ enum class SshFailure { Other, AuthFailed, HostKeyChanged, NoMatchingHostKeyType
 [[nodiscard]] QStringList algorithmsFor(const QStringList& keyTypes);
 // A value for a `-o Key=value` option: each path quoted, as ssh_config allows.
 [[nodiscard]] QString quotedList(const QStringList& paths);
-// Appends the key to the KetPlus known_hosts file (owner-only, directory created owner-only).
+// Appends the key to the FaifoCode known_hosts file (owner-only, directory created owner-only).
 bool recordHostKey(const QString& file, const HostKey& key, QString* error = nullptr);
 // The POSIX sh program run on the host to resolve the daemon socket and local token as the user
 // unit does (docs/linux-headless-daemon.md). It prints "ketplus-socket <present|missing> <path>"

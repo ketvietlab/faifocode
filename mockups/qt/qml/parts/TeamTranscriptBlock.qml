@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import Ket
+import Faifo
 import KetPlusMock
 
 // #468: what a team sends into a member's conversation, drawn as what it is. The daemon writes
@@ -29,13 +29,13 @@ Rectangle {
     readonly property var kind: kinds[block.kind] || kinds.assignment
     readonly property string heading: (block.task ? block.task + " " : "") + (block.title || "")
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     width: parent ? parent.width : 0
     implicitHeight: column.implicitHeight + px(28)
     radius: px(8)
-    color: KetTheme.t.panelBg
-    border.color: block.kind === "verdict" && !block.passed ? KetTheme.t.warningBorder : KetTheme.t.panelBorder
+    color: FaifoTheme.t.panelBg
+    border.color: block.kind === "verdict" && !block.passed ? FaifoTheme.t.warningBorder : FaifoTheme.t.panelBorder
 
     Accessible.role: Accessible.Grouping
     Accessible.name: kind.label + ": " + heading
@@ -45,15 +45,15 @@ Rectangle {
         width: parent ? parent.width : 0
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        color: KetTheme.t.textSecondary
-        font.family: KetTheme.fontFamily
+        color: FaifoTheme.t.textSecondary
+        font.family: FaifoTheme.fontFamily
         font.pixelSize: card.px(13)
         lineHeight: 1.3
     }
     // A criterion, a finding or a digest line: a mark and its text.
     component Item_: Row {
         property string mark
-        property color markColor: KetTheme.t.textMuted
+        property color markColor: FaifoTheme.t.textMuted
         property string text
         property bool strong: false
         width: parent ? parent.width : 0
@@ -62,7 +62,7 @@ Rectangle {
             width: card.px(14)
             text: parent.mark
             color: parent.markColor
-            font.family: KetTheme.fontFamily
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: card.px(13)
         }
         Text {
@@ -70,8 +70,8 @@ Rectangle {
             text: parent.text
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            color: parent.strong ? KetTheme.t.textMain : KetTheme.t.textSecondary
-            font.family: KetTheme.fontFamily
+            color: parent.strong ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: card.px(13)
             font.weight: parent.strong ? Font.Medium : Font.Normal
         }
@@ -92,32 +92,32 @@ Rectangle {
                 id: eyebrow
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: card.px(8)
-                KetIcon {
+                FaifoIcon {
                     anchors.verticalCenter: parent.verticalCenter
                     name: card.kind.icon
                     box: card.px(14)
-                    color: card.block.kind === "verdict" && !card.block.passed ? KetTheme.t.warning : KetTheme.t.accentText
+                    color: card.block.kind === "verdict" && !card.block.passed ? FaifoTheme.t.warning : FaifoTheme.t.accentText
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: card.kind.label.toUpperCase() + "  ·  TEAM " + card.block.team.toUpperCase()
                           + (card.block.round ? "  ·  ROUND " + card.block.round : "")
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.fontFamily
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: card.px(11)
                     font.weight: Font.DemiBold
                     font.letterSpacing: card.px(0.4)
                 }
             }
-            KetButton {
+            FaifoButton {
                 id: open
                 objectName: "teamBlockOpenTask"
                 visible: !!card.block.task
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Open " + card.block.task
-                controlSize: KetTheme.ControlSize.Small
-                variant: KetTheme.ButtonVariant.Ghost
+                controlSize: FaifoTheme.ControlSize.Small
+                variant: FaifoTheme.ButtonVariant.Ghost
                 onClicked: card.window.openTeamTask(card.block.task)
             }
         }
@@ -127,26 +127,26 @@ Rectangle {
             text: card.heading
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            color: KetTheme.t.textMain
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textMain
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: card.px(15)
             font.weight: Font.Medium
         }
         Small { visible: !!card.block.facts; text: (card.block.facts || []).join("  ·  ") }
-        Small { visible: !!card.block.text; text: card.block.text || ""; color: KetTheme.t.textMain }
+        Small { visible: !!card.block.text; text: card.block.text || ""; color: FaifoTheme.t.textMain }
 
         // Assignment and review request: the acceptance criteria.
         Column {
             visible: !!card.block.criteria
             width: parent.width
             spacing: card.px(4)
-            Small { text: "Acceptance criteria"; font.weight: Font.Medium; color: KetTheme.t.textMain }
+            Small { text: "Acceptance criteria"; font.weight: Font.Medium; color: FaifoTheme.t.textMain }
             Repeater {
                 model: card.block.criteria || []
                 Item_ {
                     required property var modelData
                     mark: modelData.done ? "✓" : "○"
-                    markColor: modelData.done ? KetTheme.t.success : KetTheme.t.textMuted
+                    markColor: modelData.done ? FaifoTheme.t.success : FaifoTheme.t.textMuted
                     text: modelData.text
                 }
             }
@@ -157,7 +157,7 @@ Rectangle {
             visible: !!card.block.diff
             width: parent.width
             spacing: card.px(4)
-            Small { text: "The change"; font.weight: Font.Medium; color: KetTheme.t.textMain }
+            Small { text: "The change"; font.weight: Font.Medium; color: FaifoTheme.t.textMain }
             Repeater {
                 model: card.block.diff || []
                 Item_ {
@@ -204,8 +204,8 @@ Rectangle {
                         width: parent.width - groupOpen.width - card.px(8)
                         text: group.modelData.task ? group.modelData.task + " " + group.modelData.title : "Team"
                         elide: Text.ElideRight
-                        color: KetTheme.t.textMain
-                        font.family: KetTheme.fontFamily
+                        color: FaifoTheme.t.textMain
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: card.px(13)
                         font.weight: Font.Medium
                     }
@@ -214,8 +214,8 @@ Rectangle {
                         visible: !!group.modelData.task
                         anchors.right: parent.right
                         text: group.modelData.state || ""
-                        color: KetTheme.t.textMuted
-                        font.family: KetTheme.fontFamily
+                        color: FaifoTheme.t.textMuted
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: card.px(12)
                     }
                 }
@@ -224,7 +224,7 @@ Rectangle {
                     Item_ {
                         required property var modelData
                         mark: modelData.needsYou ? "●" : "·"
-                        markColor: modelData.needsYou ? KetTheme.t.warning : KetTheme.t.textMuted
+                        markColor: modelData.needsYou ? FaifoTheme.t.warning : FaifoTheme.t.textMuted
                         strong: !!modelData.needsYou
                         text: modelData.text + (modelData.needsYou ? "  — needs you" : "")
                     }
@@ -240,7 +240,7 @@ Rectangle {
             Small { text: card.block.question || "" }
             Item_ {
                 mark: "→"
-                markColor: KetTheme.t.accentText
+                markColor: FaifoTheme.t.accentText
                 strong: true
                 text: card.block.answer || ""
             }

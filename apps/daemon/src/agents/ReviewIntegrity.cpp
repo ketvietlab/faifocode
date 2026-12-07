@@ -150,7 +150,7 @@ QString codexReviewInstructions() {
     return QStringLiteral(
         "You review with Full access. Stay a reviewer: build and test only in a scratch copy "
         "outside the reviewed worktree, and do not edit, commit, push, merge, approve, comment "
-        "on pull requests or switch branches there. KetPlus records the reviewed branch before "
+        "on pull requests or switch branches there. FaifoCode records the reviewed branch before "
         "this turn and compares it after; any change voids this review.");
 }
 

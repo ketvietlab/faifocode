@@ -323,7 +323,7 @@ void CodexAppServer::handleServerRequest(const QJsonObject& request) {
          {QStringLiteral("error"),
           QJsonObject{{QStringLiteral("code"), -32601},
                       {QStringLiteral("message"),
-                       QStringLiteral("KetPlus does not support this server request yet.")}}}});
+                       QStringLiteral("FaifoCode does not support this server request yet.")}}}});
 }
 
 void CodexAppServer::failPending(const QString& reason) {

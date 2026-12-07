@@ -53,7 +53,7 @@ class ProviderReadiness final {
     [[nodiscard]] static Probe codexProbe(const QJsonObject& accountRead);
     // Cursor CLI: CURSOR_API_KEY, or the account in cli-config.json (CursorAdapter::cliAuthEmail).
     [[nodiscard]] static Probe cursorProbe(const QString& cliConfigPath, bool apiKeyInEnvironment);
-    // Install, sign-in and update commands for this platform. KetPlus shows or types them for the
+    // Install, sign-in and update commands for this platform. FaifoCode shows or types them for the
     // user and never runs them.
     [[nodiscard]] static QJsonObject commands(const compat::Runtime& runtime);
 

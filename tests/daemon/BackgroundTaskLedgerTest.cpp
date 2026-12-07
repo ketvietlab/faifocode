@@ -1,5 +1,7 @@
 #include "storage/BackgroundTaskLedger.h"
 
+#include <QDateTime>
+#include <QJsonArray>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -27,6 +29,31 @@ QJsonObject failed(BackgroundTaskLedger& ledger, const QString& id) {
     change.reason = "spawn_failed";
     change.neverLaunched = true;
     return ledger.change(id, 1, change);
+}
+// A native job that runs, at revision 4.
+QString runningJob(BackgroundTaskLedger& ledger) {
+    const auto id = taskId(ledger.create(intent()));
+    BackgroundTaskChange approval;
+    approval.state = "queued";
+    approval.permissionApproved = true;
+    if (!ledger.change(id, 1, approval).value("ok").toBool() || taskId(ledger.claimNext()) != id)
+        return {};
+    BackgroundTaskChange running;
+    running.state = "running";
+    running.handshakeCommitted = true;
+    running.executionIdentity = {{"process_birth_identity", "birth"},
+                                 {"executor_lease_identity", "lease"}};
+    return ledger.change(id, 3, running).value("ok").toBool() ? id : QString();
+}
+int count(QSqlDatabase database, const QString& sql) {
+    QSqlQuery query(database);
+    return query.exec(sql) && query.next() ? query.value(0).toInt() : -1;
+}
+QString wakeState(QSqlDatabase database, const QString& eventId) {
+    QSqlQuery query(database);
+    query.prepare("SELECT state FROM managed_job_wakes WHERE event_id=?");
+    query.addBindValue(eventId);
+    return query.exec() && query.next() ? query.value(0).toString() : QString();
 }
 } // namespace
 
@@ -113,7 +140,14 @@ class BackgroundTaskLedgerTest final : public QObject {
         QSqlDatabase::removeDatabase(name);
     }
 
+    void acceptedWakeSurvivesRestartButUncertainDispatchNeverReplays_data() {
+        QTest::addColumn<bool>("attention");
+        QTest::newRow("completion") << false;
+        QTest::newRow("queued-notice") << true;
+    }
+
     void acceptedWakeSurvivesRestartButUncertainDispatchNeverReplays() {
+        QFETCH(bool, attention);
         const auto name = QUuid::createUuid().toString();
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", name);
@@ -123,13 +157,31 @@ class BackgroundTaskLedgerTest final : public QObject {
             QString error;
             QVERIFY(ledger.initialize(&error));
             QVERIFY(seedOwner(db));
-            const auto id = taskId(ledger.create(intent()));
-            const auto ended = failed(ledger, id);
-            const auto event =
-                ended.value("task").toObject().value("completion_event_id").toString();
+            QString id;
+            QString event;
+            if (attention) {
+                id = taskId(ledger.create(intent()));
+                BackgroundTaskChange approval;
+                approval.state = "queued";
+                approval.permissionApproved = true;
+                QVERIFY(ledger.change(id, 1, approval).value("ok").toBool());
+                QVERIFY(ledger.noticeQueued(id, QDateTime::currentMSecsSinceEpoch() + 3600000)
+                            .value("queued")
+                            .toBool());
+                const auto notices = ledger.noticePage().value("events").toArray();
+                QCOMPARE(notices.size(), 1);
+                event = notices.first().toObject().value("event_id").toString();
+            } else {
+                id = taskId(ledger.create(intent()));
+                const auto ended = failed(ledger, id).value("task").toObject();
+                event = ended.value("completion_event_id").toString();
+            }
             QVERIFY(!event.isEmpty());
-            QCOMPARE(ledger.deliveryPage(false).value("events").toArray().size(), 1);
-            QVERIFY(ledger.acceptCompletion(event, {"owner", 1, {}}).value("ok").toBool());
+            const auto accept = [&] {
+                return attention ? ledger.acceptNotice(event, intent().owner)
+                                 : ledger.acceptCompletion(event, intent().owner);
+            };
+            QVERIFY(accept().value("ok").toBool());
             QVERIFY(ledger.recoverDispatchingWakes().value("ok").toBool());
             QCOMPARE(ledger.deliveryPage(true).value("events").toArray().size(), 1);
             QVERIFY(ledger.claimWake(event, {"owner", 1, {}}).value("ok").toBool());
@@ -140,7 +192,7 @@ class BackgroundTaskLedgerTest final : public QObject {
             QVERIFY(ledger.recoverDispatchingWakes().value("ok").toBool());
             QVERIFY(!ledger.wakeDispatchAllowed(event, {"owner", 1, {}}));
             QVERIFY(ledger.deliveryPage(true).value("events").toArray().isEmpty());
-            QVERIFY(ledger.acceptCompletion(event, {"owner", 1, {}}).value("duplicate").toBool());
+            QVERIFY(accept().value("duplicate").toBool());
             QVERIFY(ledger.deliveryPage(true).value("events").toArray().isEmpty());
             QSqlQuery query(db);
             QVERIFY(query.exec("UPDATE sessions SET generation=2 WHERE id='owner'"));
@@ -235,8 +287,12 @@ class BackgroundTaskLedgerTest final : public QObject {
         }
         QSqlDatabase::removeDatabase(name);
     }
-
-    void attentionCountsTowardNonterminalCapAndGlobalSlotsRemainBounded() {
+    // ADR 0127 §7a: an approved job still queued at queuedNoticeAfterMs gets one notice that
+    // names the jobs holding its root's slots; it is stale once the job starts.
+    void queuedNoticeNamesTheFullRootOnceAndGoesStaleWhenTheJobStarts() {
+        QCOMPARE(BackgroundTaskLedger::queuedNoticeAfterMs(60000), 30000);
+        QCOMPARE(BackgroundTaskLedger::queuedNoticeAfterMs(24LL * 60 * 60 * 1000), 120000);
+        QCOMPARE(BackgroundTaskLedger::queuedNoticeAfterMs(1), 1);
         const auto name = QUuid::createUuid().toString();
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", name);
@@ -246,133 +302,69 @@ class BackgroundTaskLedgerTest final : public QObject {
             QString error;
             QVERIFY(ledger.initialize(&error));
             QVERIFY(seedOwner(db));
-            BackgroundTaskChange approve;
-            approve.state = "queued";
-            approve.permissionApproved = true;
-            BackgroundTaskChange attention;
-            attention.state = "needs_attention";
-            attention.executorStopped = true;
-            for (int i = 0; i < 116; ++i) {
-                auto request = intent();
-                request.clientRequestId = QString::number(i);
-                const auto id = taskId(ledger.create(request));
-                QVERIFY(!id.isEmpty());
-                QVERIFY(ledger.change(id, 1, approve).value("ok").toBool());
-                QCOMPARE(taskId(ledger.claimNext()), id);
-                QVERIFY(ledger.change(id, 3, attention).value("ok").toBool());
-            }
-            QCOMPARE(ledger.create(intent()).value("error_code"), "resource_exhausted");
-            auto retry = intent();
-            retry.clientRequestId = "0";
-            QVERIFY(ledger.create(retry).value("reused").toBool());
-            QCOMPARE(ledger.nonterminal().value("tasks").toArray().size(), 116);
-            QCOMPARE(ledger.list(intent().owner).value("active_count").toInt(), 0);
-        }
-        QSqlDatabase::removeDatabase(name);
-        {
-            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
-            db.setDatabaseName(":memory:");
-            QVERIFY(db.open());
-            BackgroundTaskLedger ledger(db);
-            QString error;
-            QVERIFY(ledger.initialize(&error));
-            QVERIFY(seedOwner(db));
-            QSqlQuery query(db);
-            for (int root = 0; root < 5; ++root) {
-                const auto owner = QString::number(root);
-                query.prepare("INSERT INTO sessions VALUES(?,1)");
-                query.addBindValue(owner);
-                QVERIFY(query.exec());
-                for (int i = 0; i < 4; ++i) {
-                    auto request = intent();
-                    request.owner.sessionId = owner;
-                    request.clientRequestId = QString::number(i);
-                    const auto id = taskId(ledger.create(request));
-                    BackgroundTaskChange approve;
-                    approve.state = "queued";
-                    approve.permissionApproved = true;
-                    QVERIFY(ledger.change(id, 1, approve).value("ok").toBool());
-                }
-            }
-            for (int i = 0; i < 16; ++i)
-                QVERIFY(!taskId(ledger.claimNext()).isEmpty());
-            QVERIFY(ledger.claimNext().value("task").isNull());
-            QCOMPARE(ledger.list({"4", 1, {}}).value("active_count").toInt(), 0);
-            QCOMPARE(ledger.list({"4", 1, {}}).value("tasks").toArray().size(), 4);
-        }
-        QSqlDatabase::removeDatabase(name);
-    }
-
-    void nativeCleanupAttentionAndUserAuditAreDurableAndNeverWake() {
-        const auto name = QUuid::createUuid().toString();
-        {
-            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
-            db.setDatabaseName(":memory:");
-            QVERIFY(db.open());
-            BackgroundTaskLedger ledger(db);
-            QString error;
-            QVERIFY(ledger.initialize(&error));
-            QVERIFY(seedOwner(db));
-            const auto id = taskId(ledger.create(intent()));
             BackgroundTaskChange approval;
             approval.state = "queued";
             approval.permissionApproved = true;
-            QVERIFY(ledger.change(id, 1, approval).value("ok").toBool());
-            QCOMPARE(taskId(ledger.claimNext()), id);
-            BackgroundTaskChange running;
-            running.state = "running";
-            running.handshakeCommitted = true;
-            running.executionIdentity = {{"process_birth_identity", "birth"},
-                                         {"executor_lease_identity", "lease"}};
-            QVERIFY(ledger.change(id, 3, running).value("ok").toBool());
-            BackgroundTaskChange attention;
-            attention.state = "needs_attention";
-            attention.exitCode = 0;
-            attention.executorStopped = false;
-            auto result = ledger.change(id, 4, attention);
-            QVERIFY(result.value("ok").toBool());
-            auto task = result.value("task").toObject();
-            QCOMPARE(task.value("cleanup_status"), "unverified");
-            QVERIFY(task.value("completion").isNull());
-            QCOMPARE(ledger.list(intent().owner).value("active_count").toInt(), 1);
-            QCOMPARE(ledger.resolveCleanup(id, 5, "local-user").value("error_code"),
-                     "invalid_transition");
-            attention.executorStopped = true;
-            QVERIFY(ledger.change(id, 5, attention).value("ok").toBool());
-            QCOMPARE(ledger.list(intent().owner).value("active_count").toInt(), 0);
-            QCOMPARE(ledger.resolveCleanup(id, 6, {}).value("error_code"), "user_action_required");
-            BackgroundTaskChange completed;
-            completed.state = "completed";
-            completed.cleanupConfirmed = true;
-            QCOMPARE(ledger.change(id, 6, completed).value("error_code"), "invalid_transition");
-            QSqlQuery query(db);
-            QVERIFY(
-                query.exec("CREATE TRIGGER fail_audit BEFORE INSERT ON managed_job_cleanup_audit "
-                           "BEGIN SELECT RAISE(ABORT,'injected audit failure'); END"));
-            QCOMPARE(ledger.resolveCleanup(id, 6, "local-user").value("error_code"),
-                     "storage_error");
-            QCOMPARE(
-                ledger.get(id, intent().owner).value("task").toObject().value("revision").toInt(),
-                6);
-            QVERIFY(query.exec("SELECT count(*) FROM managed_job_outbox"));
-            QVERIFY(query.next());
-            QCOMPARE(query.value(0).toInt(), 0);
-            query.finish();
-            QVERIFY(query.exec("DROP TRIGGER fail_audit"));
-            result = ledger.resolveCleanup(id, 6, "local-user");
-            QVERIFY(result.value("ok").toBool());
-            task = result.value("task").toObject();
-            QCOMPARE(task.value("state"), "interrupted");
-            QCOMPARE(task.value("reason"), "cleanup_acknowledged");
-            QCOMPARE(task.value("exit_code").toInt(), 0);
-            QCOMPARE(task.value("cleanup_status"), "unverified");
-            QCOMPARE(task.value("completion").toObject().value("status"), "suppressed");
-            QVERIFY(
-                query.exec("SELECT source,user_client_id,revision FROM managed_job_cleanup_audit"));
-            QVERIFY(query.next());
-            QCOMPARE(query.value(0).toString(), "user");
-            QCOMPARE(query.value(1).toString(), "local-user");
-            QCOMPARE(query.value(2).toInt(), 7);
+            QStringList jobs;
+            for (int i = 0; i <= BackgroundTaskLedger::rootSlotLimit; ++i) {
+                auto start = intent();
+                start.clientRequestId = QString::number(i);
+                const auto id = taskId(ledger.create(start));
+                jobs.append(id);
+                QVERIFY(ledger.change(id, 1, approval).value("ok").toBool());
+            }
+            for (int i = 0; i < BackgroundTaskLedger::rootSlotLimit; ++i)
+                QCOMPARE(taskId(ledger.claimNext()), jobs[i]);
+            const auto queued = jobs.last();
+            const auto createdAt = ledger.get(queued, intent().owner)
+                                       .value("task")
+                                       .toObject()
+                                       .value("created_at")
+                                       .toInteger();
+            const auto due = createdAt + BackgroundTaskLedger::queuedNoticeAfterMs(60000);
+            auto reply = ledger.noticeQueued(queued, due - 1);
+            QVERIFY(reply.value("ok").toBool());
+            QVERIFY(!reply.value("queued").toBool());
+            // A permission request is the user's: no notice while it is unanswered.
+            auto unapproved = intent();
+            unapproved.clientRequestId = "unapproved";
+            const auto waiting = taskId(ledger.create(unapproved));
+            QVERIFY(!ledger.noticeQueued(waiting, due + 60000).value("queued").toBool());
+
+            reply = ledger.noticeQueued(queued, due);
+            QVERIFY(reply.value("queued").toBool());
+            QCOMPARE(reply.value("queue_reason"), "root_slot_limit");
+            QCOMPARE(ledger.noticeQueued(queued, due + 1000).value("queue_reason"),
+                     "root_slot_limit");
+            QCOMPARE(count(db, "SELECT count(*) FROM managed_job_notices"), 1);
+            const auto page = ledger.noticePage().value("events").toArray();
+            QCOMPARE(page.size(), 1);
+            QCOMPARE(page.first().toObject().value("event_id").toString(), queued + ":queued");
+            const auto turn = page.first().toObject().value("turn_record").toObject();
+            QCOMPARE(turn.value("event"), "queued");
+            QCOMPARE(turn.value("queued_ms").toInteger(),
+                     BackgroundTaskLedger::queuedNoticeAfterMs(60000));
+            QStringList holders;
+            for (const auto holder : turn.value("slot_holders").toArray())
+                holders.append(holder.toObject().value("task_id").toString());
+            QCOMPARE(holders, jobs.mid(0, BackgroundTaskLedger::rootSlotLimit));
+            QVERIFY(ledger.noticeCurrent(turn));
+
+            BackgroundTaskChange cancel;
+            cancel.state = "stopping";
+            cancel.cleanupPending = true;
+            QVERIFY(ledger.change(jobs.first(), 3, cancel).value("ok").toBool());
+            cancel.state = "cancelled";
+            cancel.cleanupConfirmed = true;
+            QVERIFY(ledger.change(jobs.first(), 4, cancel).value("ok").toBool());
+            QCOMPARE(taskId(ledger.claimNext()), queued);
+            QVERIFY(!ledger.noticeCurrent(turn));
+            QCOMPARE(ledger
+                         .suppressCompletion(page.first().toObject().value("event_id").toString(),
+                                             "superseded")
+                         .value("ok"),
+                     true);
+            QVERIFY(ledger.noticePage().value("events").toArray().isEmpty());
         }
         QSqlDatabase::removeDatabase(name);
     }
@@ -455,6 +447,178 @@ class BackgroundTaskLedgerTest final : public QObject {
                     .acceptCompletion(task.value("completion_event_id").toString(), intent().owner)
                     .value("ok")
                     .toBool());
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
+    // A running native task and the executor "done" result a recovery reports for it.
+    static QString runningNativeTask(BackgroundTaskLedger& ledger) {
+        const auto id = taskId(ledger.create(intent()));
+        BackgroundTaskChange change;
+        change.state = "queued";
+        change.permissionApproved = true;
+        if (!ledger.change(id, 1, change).value("ok").toBool() || taskId(ledger.claimNext()) != id)
+            return {};
+        change = {};
+        change.state = "running";
+        change.handshakeCommitted = true;
+        change.executionIdentity = {{"process_birth_identity", "birth"},
+                                    {"executor_lease_identity", "lease"}};
+        return ledger.change(id, 3, change).value("ok").toBool() ? id : QString();
+    }
+    static QJsonObject recoveryResult(const QString& status, const QString& verification) {
+        QJsonObject event{{"event", "done"},
+                          {"state", "interrupted"},
+                          {"cleanup_status", status},
+                          {"executor_stopped", true},
+                          {"root_started", true}};
+        if (!verification.isEmpty())
+            event.insert("cleanup_verification", verification);
+        return event;
+    }
+
+    void recoveryReportingAnEmptyProcessGroupIsAcceptedByTheLedger() {
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            BackgroundTaskLedger ledger(db);
+            QString error;
+            QVERIFY(ledger.initialize(&error));
+            QVERIFY(seedOwner(db));
+            const auto id = runningNativeTask(ledger);
+            QVERIFY(!id.isEmpty());
+            // verified without any evidence kind is refused.
+            BackgroundTaskChange change;
+            change.state = "interrupted";
+            change.cleanupConfirmed = true;
+            applyExecutorCleanupEvidence(change, recoveryResult("verified", {}));
+            QVERIFY(!change.groupVerified);
+            QCOMPARE(ledger.change(id, 4, change).value("error_code"), "invalid_cleanup_evidence");
+            // The evidence mapping, not a hand-set flag, accepts a verified empty group.
+            applyExecutorCleanupEvidence(change, recoveryResult("verified", "process_group_empty"));
+            QVERIFY(change.groupVerified);
+            QVERIFY(!change.fullScopeVerified);
+            const auto task = ledger.change(id, 4, change).value("task").toObject();
+            QCOMPARE(task.value("state"), "interrupted");
+            QCOMPARE(task.value("cleanup_status"), "verified");
+            QCOMPARE(task.value("cleanup_verification"), "process_group_empty");
+            QVERIFY(task.value("containment_mode").toString() != "cgroup_v2");
+            QVERIFY(task.value("error").toString() != "executor_result_commit_failed");
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
+    void exhaustedCleanupEndsTheJobWithDiagnosticsAndReleasesItsSlot() {
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            BackgroundTaskLedger ledger(db);
+            QString error;
+            QVERIFY(ledger.initialize(&error));
+            QVERIFY(seedOwner(db));
+            const auto id = runningJob(ledger);
+            QVERIFY(!id.isEmpty());
+            QCOMPARE(count(db, "SELECT holds_slot FROM managed_jobs"), 1);
+            BackgroundTaskChange end;
+            end.state = "interrupted";
+            end.reason = "executor_lost";
+            end.cleanupConfirmed = true;
+            end.cleanupStatus = "best_effort_complete";
+            end.cleanupDiagnostic = "known_process_survived_cleanup";
+            end.executorStopped = true;
+            const auto task = ledger.change(id, 4, end).value("task").toObject();
+            QCOMPARE(task.value("state"), "interrupted");
+            QCOMPARE(task.value("cleanup_status"), "best_effort_complete");
+            QVERIFY(!task.contains("manual_guidance"));
+            QVERIFY(!task.contains("cleanup_diagnostic"));
+            QCOMPARE(task.value("completion").toObject().value("status"), "pending");
+            QCOMPARE(count(db, "SELECT holds_slot FROM managed_jobs"), 0);
+            QCOMPARE(count(db, "SELECT count(*) FROM managed_job_diagnostics WHERE "
+                               "issue='known_process_survived_cleanup'"),
+                     1);
+            QCOMPARE(count(db, "SELECT count(*) FROM managed_job_notices"), 0);
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
+    void aRecordRetiredAsNeedsAttentionEndsAsInterruptedWhenTheRegistryOpens() {
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            QString id;
+            {
+                BackgroundTaskLedger ledger(db);
+                QString error;
+                QVERIFY(ledger.initialize(&error));
+                QVERIFY(seedOwner(db));
+                id = runningJob(ledger);
+                QVERIFY(!id.isEmpty());
+            }
+            // The state an earlier daemon left: parked for the user, still holding its slot.
+            QSqlQuery query(db);
+            QVERIFY(query.exec(
+                "UPDATE managed_jobs SET state='needs_attention',"
+                "record=json_set(CAST(record AS TEXT),'$.state','needs_attention','$.reason',"
+                "'cleanup_unverified','$.cleanup_status','unverified','$.manual_guidance','x')"));
+            QCOMPARE(count(db, "SELECT holds_slot FROM managed_jobs"), 1);
+            BackgroundTaskLedger reopened(db);
+            QString error;
+            QVERIFY2(reopened.initialize(&error), qPrintable(error));
+            const auto task = reopened.get(id, intent().owner).value("task").toObject();
+            QCOMPARE(task.value("state"), "interrupted");
+            QCOMPARE(task.value("reason"), "daemon_upgrade");
+            QCOMPARE(task.value("cleanup_status"), "best_effort_complete");
+            QVERIFY(!task.contains("manual_guidance"));
+            QCOMPARE(task.value("revision").toInteger(), 5);
+            QCOMPARE(count(db, "SELECT holds_slot FROM managed_jobs"), 0);
+            QCOMPARE(count(db, "SELECT count(*) FROM managed_jobs WHERE state='needs_attention'"),
+                     0);
+            // Nobody is woken for the migration, and a later open changes nothing.
+            QCOMPARE(count(db, "SELECT count(*) FROM managed_job_outbox WHERE status='pending'"),
+                     0);
+            BackgroundTaskLedger again(db);
+            QVERIFY(again.initialize(&error));
+            QCOMPARE(again.get(id, intent().owner).value("task").toObject().value("revision"), 5);
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
+    void kernelEvidenceKeepsItsKindAndLiveGroupIsNotVerified() {
+        QJsonObject kernel = recoveryResult("verified", "process_group_empty");
+        kernel.insert("containment_mode", "cgroup_v2");
+        BackgroundTaskChange change;
+        applyExecutorCleanupEvidence(change, kernel);
+        QVERIFY(change.fullScopeVerified);
+        QVERIFY(!change.groupVerified);
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            BackgroundTaskLedger ledger(db);
+            QString error;
+            QVERIFY(ledger.initialize(&error));
+            QVERIFY(seedOwner(db));
+            const auto id = runningNativeTask(ledger);
+            QVERIFY(!id.isEmpty());
+            // A group that still has a live process reports unverified: never a terminal state.
+            BackgroundTaskChange live;
+            applyExecutorCleanupEvidence(live, recoveryResult("unverified", {}));
+            QVERIFY(!live.groupVerified);
+            live.state = "interrupted";
+            live.cleanupConfirmed = true;
+            QCOMPARE(ledger.change(id, 4, live).value("error_code"), "invalid_cleanup_evidence");
+            // The daemon never reports needs_attention: it ends the job with a diagnostic.
+            BackgroundTaskChange attention;
+            attention.state = "needs_attention";
+            attention.executorStopped = true;
+            QCOMPARE(ledger.change(id, 4, attention).value("error_code"), "invalid_transition");
         }
         QSqlDatabase::removeDatabase(name);
     }

@@ -17,6 +17,7 @@
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QStandardPaths>
@@ -48,7 +49,7 @@ class AgentMessagingTest final : public QObject {
         QVERIFY(plainReply.contains("This is a reply to your message m1."));
         QVERIFY(plainReply.contains("Your final message is not sent back"));
         QVERIFY(automaticTurnGuidance({QJsonObject{{"expect_reply", false}}})
-                    .contains("KetPlus does not forward your final message"));
+                    .contains("FaifoCode does not forward your final message"));
 
         // A reply that asks something back is forwarded, so it must not say otherwise.
         reply.expectReply = true;
@@ -57,7 +58,7 @@ class AgentMessagingTest final : public QObject {
         QVERIFY(answeredReply.contains("The sender expects a reply."));
         QVERIFY(!answeredReply.contains("not sent back"));
         QVERIFY(automaticTurnGuidance({QJsonObject{{"expect_reply", true}}})
-                    .contains("KetPlus forwards it as the reply"));
+                    .contains("FaifoCode forwards it as the reply"));
     }
 
     void numbersAreHostUniqueStableAndListed() {
@@ -160,7 +161,7 @@ class AgentMessagingTest final : public QObject {
         QVERIFY(providerLog.contains("[KetPlus agent message]"));
         QVERIFY(providerLog.contains("<ketplus_agent_turn>"));
         // A request's final message is forwarded, so the receiver is told to answer with it.
-        QVERIFY(providerLog.contains("KetPlus forwards it as the reply to the request."));
+        QVERIFY(providerLog.contains("FaifoCode forwards it as the reply to the request."));
 
         // The receiver's final answer comes back to the sender, which starts its own turn.
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(sender, "turn.completed"), 2, 5000);
@@ -179,7 +180,7 @@ class AgentMessagingTest final : public QObject {
         QCOMPARE(replied.value("reply_to").toString(), sent.value("message_id").toString());
         // The reply's turn is told its final message stays local and to use agents_send.
         const QByteArray replyLog = logText(fixture.claudeLog);
-        QVERIFY(replyLog.contains("KetPlus does not forward your final message"));
+        QVERIFY(replyLog.contains("FaifoCode does not forward your final message"));
         QVERIFY(replyLog.contains(QStringLiteral("call agents_send with reply_to=\\\"%1\\\"")
                                       .arg(replyMessage.value("message_id").toString())
                                       .toUtf8()));
@@ -401,26 +402,49 @@ class AgentMessagingTest final : public QObject {
         QVERIFY(!fixture.host->agentTurnSenders().contains(sender));
     }
 
-    void urgentMessageSteersTheRunningTurn() {
+    // ADR 0027: an urgent message never steers; it queues behind the running turn, comes first
+    // in the batch, and the batch starts one turn.
+    void urgentMessageQueuesFirstAndNeverSteers() {
         Fixture fixture;
         QVERIFY(fixture.open());
         const QString sender = fixture.start("claude", "sender");
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(sender, "turn.completed"), 1, 5000);
         const QString receiver = fixture.start("claude", "hang");
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(receiver, "turn.started"), 1, 5000);
-        const QJsonObject sent = fixture.agents(
+        const QJsonObject first = fixture.agents(
+            sender, "agents.send", {{"to", fixture.number(receiver)}, {"text", "plain one"}});
+        const QJsonObject second = fixture.agents(
             sender, "agents.send",
-            {{"to", fixture.number(receiver)}, {"text", "stop and check"}, {"urgent", true}});
-        QCOMPARE(sent.value("delivery").toString(), "steering");
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(receiver, "turn.steered"), 1, 5000);
-        const QJsonObject steered = fixture.payloads(receiver, "turn.steered").first();
-        QCOMPARE(steered.value("origin").toString(), "agent");
-        QCOMPARE(steered.value("text").toString(), "stop and check");
-        QVERIFY(logText(fixture.claudeLog).contains("steer:" + receiver.toUtf8()));
-        QCOMPARE(fixture.journal->agentMessage(sent.value("message_id").toString())->delivery,
-                 "steer");
-        // The running turn was steered, not replaced by an automatic one.
-        QCOMPARE(fixture.count(receiver, "user.message"), 1);
+            {{"to", fixture.number(receiver)}, {"text", "urgent two"}, {"urgent", true}});
+        const QJsonObject third = fixture.agents(
+            sender, "agents.send", {{"to", fixture.number(receiver)}, {"text", "plain three"}});
+        for (const QJsonObject& sent : {first, second, third}) {
+            QCOMPARE(sent.value("delivery").toString(), "queued");
+            QVERIFY(!sent.contains("waiting_on"));
+        }
+        QTest::qWait(100);
+        QVERIFY(!logText(fixture.claudeLog).contains("steer:" + receiver.toUtf8()));
+        QCOMPARE(fixture.count(receiver, "turn.steered"), 0);
+        QCOMPARE(fixture.journal->agentMessage(second.value("message_id").toString())->state,
+                 "queued");
+        // The running turn ends: everything arrives together, in one turn, urgent first.
+        QVERIFY(fixture.host
+                    ->handleCommand(request("session.interrupt", {}, receiver, 1), "desktop-test")
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(receiver, "user.message"), 2, 5000);
+        const QString text =
+            fixture.payloads(receiver, "user.message").last().value("text").toString();
+        const qsizetype urgentAt = text.indexOf("urgent two");
+        QVERIFY2(urgentAt >= 0, qPrintable(text));
+        QVERIFY(urgentAt < text.indexOf("plain one"));
+        QVERIFY(text.indexOf("plain one") < text.indexOf("plain three"));
+        QCOMPARE(fixture.count(receiver, "turn.steered"), 0);
+        QVERIFY(!logText(fixture.claudeLog).contains("steer:" + receiver.toUtf8()));
+        for (const QJsonObject& sent : {first, second, third})
+            QTRY_COMPARE_WITH_TIMEOUT(
+                fixture.journal->agentMessage(sent.value("message_id").toString())->state,
+                "delivered", 5000);
     }
 
     void heldReleaseWaitsForBusyReceiverAndValidatesTheWholeBatch() {
@@ -778,6 +802,14 @@ class AgentMessagingTest final : public QObject {
     }
 
     void providersReceiveTheirOwnAgentServer() {
+        const auto oldInputLog = qgetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
+        qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", "1");
+        const auto restoreInputLog = qScopeGuard([oldInputLog] {
+            if (oldInputLog.isNull())
+                qunsetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
+            else
+                qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", oldInputLog);
+        });
         Fixture fixture;
         QVERIFY(fixture.open(true));
         const QString claude = fixture.start("claude", "hello");
@@ -806,8 +838,6 @@ class AgentMessagingTest final : public QObject {
     }
 
     void agentConnectionsOnlyReachAgentOperations() {
-        KETPLUS_SKIP_ON_WINDOWS("daemon.hello with an agent token is not reported as an agent "
-                                "connection on Windows; cause not yet diagnosed");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString codexPath = directory.filePath(fixtureName("fake-codex"));
@@ -891,19 +921,23 @@ class AgentMessagingTest final : public QObject {
         const QString token = tokenPattern.match(QString::fromUtf8(providerLog)).captured(1);
         QVERIFY(!token.isEmpty());
 
-        QLocalSocket agent;
-        agent.connectToServer(directory.filePath("daemon.sock"));
-        QVERIFY(agent.waitForConnected(3000));
-        QCOMPARE(roundTrip(agent, request("daemon.hello", {{"agent_token", "forged"}}))
+        QLocalSocket refused;
+        refused.connectToServer(directory.filePath("daemon.sock"));
+        QVERIFY(refused.waitForConnected(3000));
+        QCOMPARE(roundTrip(refused, request("daemon.hello", {{"agent_token", "forged"}}))
                      .value("error_code")
                      .toString(),
                  "authentication_failed");
-        agent.abort();
+        refused.abort();
+        // A new socket object, not `refused` again: on Windows a QLocalSocket that connects
+        // again right after abort() connects but never gets a reply (measured: 3 of 3 runs hang
+        // when the object is reused, 0 of 4 with a new object, and the server is the same).
+        QLocalSocket agent;
         agent.connectToServer(directory.filePath("daemon.sock"));
         QVERIFY(agent.waitForConnected(3000));
-        QVERIFY(roundTrip(agent, request("daemon.hello", {{"agent_token", token}}))
-                    .value("agent")
-                    .toBool());
+        const auto agentHello = roundTrip(agent, request("daemon.hello", {{"agent_token", token}}));
+        QVERIFY2(agentHello.value("agent").toBool(),
+                 QJsonDocument(agentHello).toJson(QJsonDocument::Compact).constData());
         QCOMPARE(roundTrip(agent, request("agents.whoami")).value("number").toString(),
                  started.value("number").toString());
         QCOMPARE(roundTrip(agent, request("session.list")).value("error_code").toString(),

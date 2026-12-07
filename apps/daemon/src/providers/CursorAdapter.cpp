@@ -155,11 +155,11 @@ QString CursorAdapter::notAuthenticatedMessage() {
     return QStringLiteral(
                "Cursor CLI is not signed in. In PowerShell, run:\n\n%1\n\nIf that command is not "
                "found:\n\n& \"$env:LOCALAPPDATA\\cursor-agent\\agent.cmd\" login\n\nThen send "
-               "again. KetPlus does not store Cursor credentials.")
+               "again. FaifoCode does not store Cursor credentials.")
         .arg(loginCommand());
 #else
     return QStringLiteral("Cursor CLI is not signed in. In a terminal, run:\n\n%1\n\nThen send "
-                          "again. KetPlus does not store Cursor credentials.")
+                          "again. FaifoCode does not store Cursor credentials.")
         .arg(loginCommand());
 #endif
 }

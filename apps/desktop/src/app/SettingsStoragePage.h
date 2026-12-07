@@ -7,10 +7,10 @@ class QComboBox;
 class QLabel;
 class QTimer;
 class QVBoxLayout;
-namespace ket {
+namespace faifo {
 class Banner;
 class Meter;
-} // namespace ket
+} // namespace faifo
 namespace ketplus {
 // Settings → Storage as in the mock (ADR 0108): what the journal holds, the retention
 // choices, the largest conversations, Compact now and Export. Every choice applies when it is
@@ -60,10 +60,10 @@ class SettingsStoragePage final : public QWidget {
     // Overview.
     QLabel* fileSize_{};
     QLabel* available_{};
-    ket::Banner* limitBanner_{};
-    ket::Banner* diskBanner_{};
-    ket::Meter* journal_{};
-    QList<ket::Meter*> parts_;
+    faifo::Banner* limitBanner_{};
+    faifo::Banner* diskBanner_{};
+    faifo::Meter* journal_{};
+    QList<faifo::Meter*> parts_;
     QWidget* largestSection_{};
     QVBoxLayout* largest_{};
     // Retention.
@@ -78,7 +78,7 @@ class SettingsStoragePage final : public QWidget {
     QAbstractButton* automatic_{};
     // Jobs.
     QLabel* lastCompaction_{};
-    ket::Meter* compacting_{};
+    faifo::Meter* compacting_{};
     QAbstractButton* compact_{};
     QAbstractButton* export_{};
     QLabel* jobStatus_{};

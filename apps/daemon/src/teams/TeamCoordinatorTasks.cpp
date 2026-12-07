@@ -4,8 +4,10 @@
 #include "storage/LocalJournal.h"
 #include "teams/TeamBranchNames.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 
+#include <algorithm>
 #include <utility>
 
 namespace ketplus::daemon::teams {
@@ -367,22 +369,55 @@ bool TeamCoordinator::blockAtLoweredLimit(Team& team, Task& task, QList<Update>&
                      .arg(task.round)
                      .arg(limit),
          .taskId = task.id,
-         .actionable = true});
+         .actionable = true,
+         .actor = QStringLiteral("daemon")});
     return true;
+}
+
+QString TeamCoordinator::questionKey(const QString& question) {
+    return QString::fromLatin1(
+        QCryptographicHash::hash(
+            question.simplified().normalized(QString::NormalizationForm_C).toUtf8(),
+            QCryptographicHash::Sha256)
+            .toHex());
 }
 
 void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const QString& actor,
                                 const QString& reason, QList<Update>& updates) {
     const QString from = task.state;
     task.state = to;
-    if (to != state::blocked)
+    if (to != state::blocked) {
+        // A review pass the user was asked for belongs to the block it was asked at: once the
+        // task leaves it, an answer must not grant a pass for whatever is blocked later.
+        if (task.reviewBlock == QStringLiteral("round_limit"))
+            for (Decision& decision : team.decisions)
+                if (decision.kind == decision_kind::reviewPass && decision.taskId == task.id &&
+                    decision.state == QStringLiteral("open")) {
+                    decision.state = QStringLiteral("withdrawn");
+                    decision.reason =
+                        say(team.language,
+                            QT_TRANSLATE_NOOP("Team", "%1 left the review block it was asked at."))
+                            .arg(task.id);
+                    decision.answeredAt = nowIso();
+                }
         task.reviewBlock.clear();
+    }
     addHistory(task, actor, QStringLiteral("state"),
                QStringLiteral("%1 → %2%3")
                    .arg(stateName(team.language, from), stateName(team.language, to),
                         reason.isEmpty() ? QString{} : QStringLiteral(": ") + reason),
                {{QStringLiteral("from"), from}, {QStringLiteral("to"), to}});
-    const bool actionable = to == state::ready || to == state::blocked || to == state::done;
+    bool actionable = to == state::ready || to == state::blocked || to == state::done;
+    QJsonObject data{{QStringLiteral("from"), from}, {QStringLiteral("to"), to}};
+    const Member* leader = team.memberWithRole(role::leader);
+    if (to == state::blocked && leader && actor != leader->sessionId && actor == task.owner &&
+        !reason.isEmpty()) {
+        const QString key = questionKey(reason);
+        data.insert(QStringLiteral("question_key"), key);
+        actionable = !journal_->teamQuestionWasDigested(team.id, task.id, leader->sessionId, key);
+        if (actionable)
+            task.externalWaitQuestion.clear();
+    }
     updates.append(
         {.kind = QStringLiteral("state"),
          .text = QStringLiteral("%1 %2 → %3%4")
@@ -390,7 +425,8 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
                           reason.isEmpty() ? QString{} : QStringLiteral(": ") + reason),
          .taskId = task.id,
          .actionable = actionable,
-         .data = {{QStringLiteral("from"), from}, {QStringLiteral("to"), to}}});
+         .data = std::move(data),
+         .actor = actor});
     // T-19: a task handed to review again starts its replies without a verdict from zero.
     if (to == state::inReview)
         task.missingVerdicts = 0;
@@ -406,14 +442,27 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
             busy = busy || (other.owner == task.owner && other.id != task.id &&
                             (other.state == state::todo || other.state == state::inProgress ||
                              other.state == state::blocked));
+        // T-12: the line is always recorded, but it wakes the leader only when there is a task
+        // the leader can hand out now: one nobody owns whose dependencies are done. A blocked
+        // task of another member already reached the leader with its own question.
+        bool assignable = false;
+        for (const Task& other : team.tasks)
+            assignable =
+                assignable || (other.state == state::todo && other.owner.isEmpty() &&
+                               std::all_of(other.dependsOn.cbegin(), other.dependsOn.cend(),
+                                           [&team](const QString& id) {
+                                               const Task* needed = team.task(id);
+                                               return !needed || needed->state == state::done;
+                                           }));
         if (!busy)
             updates.append(
                 {.kind = QStringLiteral("idle_developer"),
                  .text = say(team.language, QT_TRANSLATE_NOOP("Team", "%1 has no task left."))
                              .arg(actorName(team, task.owner)),
                  .taskId = task.id,
-                 .actionable = true,
-                 .data = {{QStringLiteral("session_id"), task.owner}}});
+                 .actionable = assignable,
+                 .data = {{QStringLiteral("session_id"), task.owner}},
+                 .actor = QStringLiteral("daemon")});
     }
 }
 
@@ -519,10 +568,11 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
         task->question.clear();
     } else if (to == state::ready || to == state::done) {
         if (!daemon)
-            return {.error = refusal(QStringLiteral("role_forbidden"),
-                                     QStringLiteral("KetPlus marks a task %1: after its review, or "
-                                                    "when the integration branch contains it.")
-                                         .arg(to))};
+            return {.error =
+                        refusal(QStringLiteral("role_forbidden"),
+                                QStringLiteral("FaifoCode marks a task %1: after its review, or "
+                                               "when the integration branch contains it.")
+                                    .arg(to))};
     } else {
         return {.error = refusal(QStringLiteral("invalid_payload"),
                                  QStringLiteral("Unknown state %1.").arg(to))};

@@ -2,8 +2,8 @@
 
 #include <QByteArray>
 #include <QJsonObject>
-#include <QString>
 #include <QProcessEnvironment>
+#include <QString>
 #include <QStringList>
 
 #include <functional>
@@ -27,6 +27,8 @@ struct WorkspaceFileScope final {
 class ReadOnlyWorkspaceFiles final {
   public:
     static constexpr int maximumTreeEntries = 200;
+    // Tree requests above this bound return oversized before pagination.
+    static constexpr int maximumTreeCandidates = 10'000;
     static constexpr int maximumSearchResults = 100;
     static constexpr qsizetype maximumFileBytes = 512 * 1024;
     static constexpr qsizetype maximumDiffBytes = 512 * 1024;
@@ -61,6 +63,12 @@ class ReadOnlyWorkspaceFiles final {
     [[nodiscard]] QJsonObject search(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject file(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject diff(const QJsonObject& request) const;
+    // Validates an exact absolute selector. Historical events can normalize only fixed
+    // system aliases. Live requests and events also verify the current canonical target.
+    [[nodiscard]] static QString recordedFileSelector(const QString& absolutePath);
+    [[nodiscard]] static QString canonicalRecordedFile(const QString& absolutePath);
+    [[nodiscard]] static QJsonObject readRecordedFile(const QString& canonicalPath,
+                                                      const QString& viewerDirectory = {});
     // The bytes of one image beneath the root, for a phone that opened it from the file tree.
     // Not revision-fenced: an image is shown as it is on disk now, and the reply is a preview,
     // never a basis for an edit. Needs only scope.rootPath. Returns an error code, or empty.

@@ -8,7 +8,8 @@ The role-less paired payload remains supported.
 ## Request contract
 
 The paired whitelist is exactly `team_id`, `role`, `name`, `lane`, `paths`,
-`provider`, `model`, `effort`, `expected_revision`. Other fields remain rejected.
+`developers`, `provider`, `model`, `effort`, `expected_revision`. Other fields remain
+rejected. `paths` is accepted from older phones and ignored (T-10).
 In particular, `actor`, `session_id`, `execution_policy` and `risk_acknowledged`
 are not additional member-add permissions.
 
@@ -25,9 +26,9 @@ An invalid role returns `{ok: false, error_code: "invalid_payload", error_messag
 conversation or adding a member. The local path applies the same typed rule;
 malformed values that previously fell through JSON string conversion are rejected.
 
-A developer requires a valid `name`; its omitted/empty lane falls back to its name,
-and its paths use the existing normalization and overlap rules. A reviewer with no
-name uses `Reviewer 2`; it does not receive developer lane/path assignments. Provider,
+A developer requires a valid `name`; its omitted or empty lane falls back to its
+name. `developers` (T-18) adds several developers at once and is refused with
+`role: "reviewer"`. A reviewer with no name uses `Reviewer 2`; it receives no lane. Provider,
 model and effort parsing is unchanged. The returned team/read projection already
 carries each member's role, so no response version or field is added.
 
@@ -49,7 +50,7 @@ The local mutation path retains these failures:
   cannot request or acknowledge a broader execution policy in this payload; existing
   team policy and provider-specific reviewer policy decide support.
 - `member_unavailable`: creating the member conversation failed.
-- `lane_overlap` and existing path/name validation: unchanged developer rules.
+- `invalid_payload`: an invalid name or lane, or a name the team already has.
 
 The strict paired whitelist changes only by adding `role`. Review routing, task
 acceptance, actor authorization and execution-policy acknowledgements are unchanged.
@@ -59,8 +60,8 @@ For developer creation, omitting role remains the backward-compatible payload.
 
 ## Verification and ownership
 
-The public implementation is in `SessionHostTeamsRemote.cpp` and
-`SessionHostTeamsProtocol.cpp`. Client-specific schema, payload and presentation work
+The public implementation is in `SessionHostTeamsRemote.cpp` (paired whitelist and
+typed `role` check) and `SessionHostTeamMembers.cpp` (the shared member add). Client-specific schema, payload and presentation work
 belongs to the client owner and is not implemented or copied here.
 
 Run the actual host fixtures `ketplus_team_remote_tests`,

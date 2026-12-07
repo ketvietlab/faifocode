@@ -115,7 +115,7 @@ void CodexAppServer::executionWorktreeCommand(const QString& id, const QString& 
 void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params,
                                 ResponseCallback callback) {
     if (!isAvailable()) {
-        callback({}, QStringLiteral("KetPlus Daemon executable was not found."));
+        callback({}, QStringLiteral("FaifoCode Daemon executable was not found."));
         return;
     }
     if (method.startsWith(QStringLiteral("daemon/storage"))) {
@@ -135,7 +135,21 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             callback(
                 {},
                 QStringLiteral(
-                    "Connect to an updated local KetPlus daemon, then reload storage settings."));
+                    "Connect to an updated local FaifoCode daemon, then reload storage settings."));
+            return;
+        }
+        daemon_->call(capability, params, {}, -1, std::move(callback));
+        return;
+    }
+    if (method.startsWith(QStringLiteral("daemon/agentOptions/"))) {
+        // daemon/agentOptions/<read|apply> → agent.options.<operation> (ADR 0139).
+        const QString operation = method.section('/', -1);
+        const QString capability = QStringLiteral("agent.options.") + operation;
+        if (method.count('/') != 2 ||
+            (operation != QStringLiteral("read") && operation != QStringLiteral("apply")) ||
+            !daemon_->isReady() || !daemon_->hasCapability(capability)) {
+            callback({}, QStringLiteral("Connect to an updated local FaifoCode daemon to change "
+                                        "idle compaction."));
             return;
         }
         daemon_->call(capability, params, {}, -1, std::move(callback));
@@ -157,7 +171,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             callback(
                 {},
                 QStringLiteral(
-                    "Connect to an updated local KetPlus daemon to configure Claude API keys."));
+                    "Connect to an updated local FaifoCode daemon to configure Claude API keys."));
             return;
         }
         const QString operation = method.mid(QStringLiteral("provider/claudeCredentials/").size());
@@ -168,7 +182,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
     if (method == QStringLiteral("provider/runtimeStatus")) {
         // Daemons before protocol minor 1 do not report provider runtimes.
         if (daemon_->isReady() && !daemon_->hasFeature(QStringLiteral("provider.runtime_status"))) {
-            callback({}, QStringLiteral("KetPlus Daemon does not support %1 yet.").arg(method));
+            callback({}, QStringLiteral("FaifoCode Daemon does not support %1 yet.").arg(method));
             return;
         }
         daemon_->call(QStringLiteral("provider.runtime_status"), params, {}, -1,
@@ -247,7 +261,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             return;
         }
         if (daemon_->isReady() && !daemon_->hasFeature(QStringLiteral("session.fork"))) {
-            callback({}, QStringLiteral("KetPlus Daemon does not support %1 yet.").arg(method));
+            callback({}, QStringLiteral("FaifoCode Daemon does not support %1 yet.").arg(method));
             return;
         }
         // The client names the fork so a retried request cannot fork twice.
@@ -423,20 +437,6 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                       found->generation, std::move(callback));
         return;
     }
-    if (method == "reviewer/get" || method == "reviewer/set") {
-        // ADR 0067: the conversation that reviews each finished turn of this one.
-        const QString sessionId = params.value("threadId").toString();
-        const auto found = daemonSessions_.constFind(sessionId);
-        const QString operation = method.endsWith("/set") ? QStringLiteral("session.reviewer.set")
-                                                          : QStringLiteral("session.reviewer.get");
-        if (found == daemonSessions_.cend() || !daemon_->hasCapability(operation)) {
-            callback({}, QStringLiteral("Update the daemon to choose a reviewer."));
-            return;
-        }
-        daemon_->call(operation, params.value("reviewer").toObject(), sessionId, found->generation,
-                      std::move(callback));
-        return;
-    }
     if (method == "workReport/read") {
         // ADR 0106: the conversation's current ledger for the Report tab.
         const QString sessionId = params.value("threadId").toString();
@@ -453,7 +453,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         callDaemonBackgroundTask(method, params, std::move(callback));
         return;
     }
-    callback({}, QStringLiteral("KetPlus Daemon does not support %1 yet.").arg(method));
+    callback({}, QStringLiteral("FaifoCode Daemon does not support %1 yet.").arg(method));
 }
 
 qint64 CodexAppServer::daemonSessionCursor(const QString& sessionId, qint64 generation) const {
@@ -585,7 +585,9 @@ void CodexAppServer::refreshDaemonSessions() {
             emit notificationReceived(
                 QStringLiteral("thread/backgroundTasks/updated"),
                 {{QStringLiteral("threadId"), sessionId},
-                 {QStringLiteral("tasks"), stored.value(QStringLiteral("background_tasks"))}});
+                 {QStringLiteral("tasks"), stored.value(QStringLiteral("background_tasks"))},
+                 {QStringLiteral("summary"),
+                  stored.value(QStringLiteral("background_task_summary"))}});
             if (!daemonHasTranscriptWindow_)
                 emit daemonSessionRestoreStarted(sessionId);
         }

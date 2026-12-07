@@ -4,6 +4,7 @@
 #include "RemoteJobLedgerFixture.h"
 #include "RemoteJobTestFakes.h"
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -20,6 +21,11 @@ using remote_job_test::runnerA;
 namespace {
 
 constexpr qint64 minute = 60'000;
+
+QStringList capturedLog;
+void captureLog(QtMsgType, const QMessageLogContext&, const QString& message) {
+    capturedLog.append(message);
+}
 
 QStringList taskIds(const QJsonObject& reply, const char* name) {
     QStringList ids;
@@ -65,12 +71,12 @@ struct Steps {
         jobs->started(job, runnerA);
         return record().state == state::running;
     }
-    bool needsAttention() {
+    bool endedWithoutItsRunner() {
         if (!running())
             return false;
         jobs->peerLost(job, runnerA, clock.time);
         clock.advance(20 * minute);
-        return record().state == state::needsAttention;
+        return record().state == state::interrupted;
     }
     int outbox() {
         return f.count("SELECT count(*) FROM managed_job_outbox WHERE task_id='" + id + "'");
@@ -173,6 +179,91 @@ class RemoteJobStepsTest final : public QObject {
         QCOMPARE(s.outbox(), 1);
     }
 
+    // A failed result keeps the runner's code on the task row; a reason that is not a code
+    // ends spawn_failed and is written nowhere: not the registry, its JSON or the log.
+    // A launch that fails before job.started ends the job from starting or syncing.
+    void aFailedResultKeepsTheRunnersCode_data() {
+        QTest::addColumn<QString>("from");
+        QTest::addColumn<QString>("reason");
+        QTest::addColumn<QString>("kept");
+        for (const char* from : {"running", "starting", "syncing"}) {
+            for (const char* code :
+                 {"spawn_failed", "invalid_invocation", "workspace_missing", "cwd_missing",
+                  "cwd_outside_workspace", "invalid_environment", "launch_too_large",
+                  "runner_directory_missing", "workspace_outside_work", "runtime_directory_invalid",
+                  "executor_directory_unavailable", "handshake_failed", "containment_unavailable",
+                  "executor_leftover_unidentified", "timed_out", "executor_interrupted",
+                  "exit_status_unknown", "expired", "a_code_not_yet_known"})
+                QTest::addRow("%s %s", from, code)
+                    << from << QString::fromLatin1(code) << QString::fromLatin1(code);
+            // A code with a meaning of its own here ends the job like a malformed one.
+            for (const char* code :
+                 {"permission_denied", "cleanup_acknowledged", "cleanup_unverified",
+                  "delivery_exhausted", "not_paired", "runner_removed", "entitlement_required",
+                  "runner_unavailable", "no_matching_runner", "queue_full", "invalid_labels",
+                  "idempotency_conflict", "invalid_request", "queue_expired", "exit_code", "user",
+                  "deadline", "session_closed", "worker_restart"})
+                QTest::addRow("%s reserved %s", from, code)
+                    << from << QString::fromLatin1(code) << "spawn_failed";
+            QTest::addRow("%s snapshot code", from) << from << "disk_full" << "snapshot_failed";
+            QTest::addRow("%s empty", from) << from << "" << "spawn_failed";
+            QTest::addRow("%s capitals", from) << from << "Marker_Reason" << "spawn_failed";
+            QTest::addRow("%s space", from) << from << "marker reason" << "spawn_failed";
+            QTest::addRow("%s newline", from) << from << "marker_reason\nnext" << "spawn_failed";
+            QTest::addRow("%s html", from) << from << "<i>marker_reason</i>" << "spawn_failed";
+            QTest::addRow("%s too long", from)
+                << from << QString(65, QLatin1Char('m')) << "spawn_failed";
+        }
+    }
+    void aFailedResultKeepsTheRunnersCode() {
+        QFETCH(QString, from);
+        QFETCH(QString, reason);
+        QFETCH(QString, kept);
+        Steps s;
+        if (from == "running") {
+            QVERIFY(s.running());
+        } else {
+            QVERIFY(s.sent());
+            if (from == "syncing")
+                s.jobs->accepted(job, runnerA);
+            QCOMPARE(s.task(), QStringLiteral("starting"));
+            QCOMPARE(s.record().placement,
+                     from == "syncing" ? placement::syncing : placement::assigned);
+        }
+        capturedLog.clear();
+        const auto previous = qInstallMessageHandler(captureLog);
+        const bool recorded = s.jobs->result(job, runnerA, jobResult("failed", {}, reason)).ok();
+        qInstallMessageHandler(previous);
+        QVERIFY(recorded);
+        QCOMPARE(s.task(), QStringLiteral("failed"));
+        const QJsonObject row = s.f.task(s.id);
+        QCOMPARE(row.value("reason").toString(), kept);
+        QCOMPARE(row.value("cleanup_status").toString(), QStringLiteral("verified"));
+        QCOMPARE(s.outbox(), 1);
+        const QJsonObject completion = s.outboxRow();
+        QCOMPARE(completion.value("status").toString(), QStringLiteral("pending"));
+        QCOMPARE(completion.value("payload").toObject().value("state").toString(),
+                 QStringLiteral("failed"));
+        QVERIFY(completion.value("reason").isNull()); // not suppressed
+        if (reason == kept || reason.isEmpty() || kept == "snapshot_failed")
+            return;
+        QVERIFY(row.value("reason").toString() != reason);
+        if (isReasonCode(reason))
+            return; // a reserved code may be logged; it is never the reason
+        // The malformed string itself went nowhere.
+        QVERIFY(!QJsonDocument(row).toJson().contains(reason.toUtf8()));
+        QVERIFY(!QJsonDocument(completion).toJson().contains(reason.toUtf8()));
+        for (const QString& line : std::as_const(capturedLog))
+            QVERIFY2(!line.contains(reason), qPrintable(line));
+        s.jobs.reset(); // before the store it refers to
+        s.f.close();
+        for (const QString& suffix : {QString(), QStringLiteral("-wal")}) {
+            QFile file(s.f.path() + suffix);
+            if (file.open(QIODevice::ReadOnly))
+                QVERIFY(!file.readAll().contains(reason.toUtf8()));
+        }
+    }
+
     // S8 and the running results: the runner ends a job the desktop did not stop.
     void aRunningJobEndsWithTheRunnersResult_data() {
         QTest::addColumn<QString>("result");
@@ -199,17 +290,21 @@ class RemoteJobStepsTest final : public QObject {
                  ended == "cancelled" ? QStringLiteral("suppressed") : QStringLiteral("pending"));
     }
 
-    // To needs_attention, and S9: a late result ends it.
-    void aLateResultEndsAJobThatNeedsAttention() {
+    // A job whose runner stays away ends interrupted with its gap kept in the diagnostics, and
+    // a late result cannot change it.
+    void aJobWithoutItsRunnerEndsWithoutAUserAndALateResultChangesNothing() {
         Steps s;
-        const QJsonValue stopped = s.f.task(s.id).value("executor_stopped");
-        QVERIFY(s.needsAttention());
-        QCOMPARE(s.task(), QStringLiteral("needs_attention"));
-        QCOMPARE(s.f.task(s.id).value("cleanup_status").toString(), QStringLiteral("unverified"));
-        QCOMPARE(s.f.task(s.id).value("executor_stopped"), stopped);
+        QVERIFY(s.endedWithoutItsRunner());
+        QCOMPARE(s.task(), QStringLiteral("interrupted"));
+        QCOMPARE(s.f.task(s.id).value("cleanup_status").toString(),
+                 QStringLiteral("best_effort_complete"));
         QCOMPARE(s.f.task(s.id).value("slot_held").toBool(), false);
-        QVERIFY(s.jobs->result(job, runnerA, jobResult("exited", 0)).ok());
-        QCOMPARE(s.task(), QStringLiteral("completed"));
+        QVERIFY(!s.f.task(s.id).contains("manual_guidance"));
+        QCOMPARE(
+            s.f.count("SELECT count(*) FROM managed_job_diagnostics WHERE task_id='" + s.id + "'"),
+            1);
+        s.jobs->result(job, runnerA, jobResult("exited", 0));
+        QCOMPARE(s.task(), QStringLiteral("interrupted"));
         QCOMPARE(s.outbox(), 1);
     }
 
@@ -219,29 +314,6 @@ class RemoteJobStepsTest final : public QObject {
         QTest::newRow("resolve cleanup") << "user";
         QTest::newRow("runner removed") << "runner_removed";
     }
-    void anAcknowledgementIsNeededToInterruptAJobThatNeedsAttention() {
-        QFETCH(QString, source);
-        Steps s;
-        QVERIFY(s.needsAttention());
-        const auto act = [&] {
-            return source == "user" ? s.jobs->resolveCleanup(s.id).code
-                                    : s.jobs->runnerRemoved(runnerA).code;
-        };
-        QCOMPARE(act(), QStringLiteral("storage_error"));
-        QCOMPARE(s.task(), QStringLiteral("needs_attention"));
-        QVERIFY(!s.f.store->acknowledge(s.id, source, QString()));
-        QVERIFY(!s.f.store->acknowledge(s.id, "someone", "client-1"));
-        QVERIFY(s.f.store->acknowledge(s.id, source, "client-1"));
-        QCOMPARE(act(), QString());
-        QCOMPARE(s.task(), QStringLiteral("interrupted"));
-        QCOMPARE(s.f.count("SELECT count(*) FROM managed_job_cleanup_audit WHERE task_id='" + s.id +
-                           "' AND source='" + source + "' AND user_client_id='client-1'"),
-                 1);
-        const QJsonObject row = s.outboxRow();
-        QCOMPARE(row.value("status").toString(), QStringLiteral("suppressed"));
-        QCOMPARE(row.value("reason").toString(), QStringLiteral("cleanup_acknowledged"));
-    }
-
     // X to stopping before dispatch: the Relay cancels, nothing ran.
     void aJobStoppedBeforeDispatchIsCancelled() {
         Steps s;
@@ -282,10 +354,6 @@ class RemoteJobStepsTest final : public QObject {
         RemoteJobRecord mismatched = s.record();
         mismatched.placement = placement::assigned; // running is only placed running
         QVERIFY(!s.f.store->put(mismatched, mismatched.revision));
-        RemoteJobRecord unverified = s.record();
-        unverified.state = state::completed;
-        unverified.cleanupStatus = cleanup::unverified;
-        QVERIFY(!s.f.store->put(unverified, unverified.revision));
         QCOMPARE(s.task(), QStringLiteral("running"));
     }
 
@@ -299,7 +367,6 @@ class RemoteJobStepsTest final : public QObject {
         s.f.failRemoteWrites(false);
         QCOMPARE(s.f.task(s.id), task);
         QCOMPARE(s.outbox(), 0);
-        QCOMPARE(s.f.count("SELECT count(*) FROM managed_job_cleanup_audit"), 0);
     }
 
     void theCompletionEventHasTheLocalShape() {
@@ -362,10 +429,6 @@ class RemoteJobStepsTest final : public QObject {
         s.jobs->restore();
         QCOMPARE(s.f.task(s.id), before);
         QVERIFY(!taskIds(s.f.ledger->nonterminal(), "tasks").contains(s.id));
-        QCOMPARE(s.f.ledger->resolveCleanup(s.id, s.f.revision(s.id), "client")
-                     .value("error_code")
-                     .toString(),
-                 QStringLiteral("invalid_state"));
         const QString local = taskIdOf(s.f.ledger->create(intentFor("local", std::nullopt)));
         QVERIFY(s.f.approve(local));
         QCOMPARE(s.f.ledger->claimNext().value("task").toObject().value("task_id").toString(),
@@ -378,9 +441,6 @@ class RemoteJobStepsTest final : public QObject {
         QVERIFY(!ended.value("cleanup_pending").toBool());
         QCOMPARE(ended.value("cleanup_status").toString(), QStringLiteral("verified"));
         QVERIFY(!ended.value("slot_held").toBool());
-        QCOMPARE(s.f.count("SELECT count(*) FROM managed_job_cleanup_audit WHERE task_id='" + s.id +
-                           "'"),
-                 0);
         QCOMPARE(s.outbox(), 1);
     }
 
@@ -389,7 +449,6 @@ class RemoteJobStepsTest final : public QObject {
         QTest::newRow("undispatched") << "undispatched";
         QTest::newRow("dispatched") << "dispatched";
         QTest::newRow("stopping") << "stopping";
-        QTest::newRow("needs attention") << "needs_attention";
     }
     void aRestartContinuesEachKindOfRecord() {
         QFETCH(QString, kind);
@@ -398,10 +457,8 @@ class RemoteJobStepsTest final : public QObject {
             QVERIFY(s.assigned());
         else if (kind == "dispatched")
             QVERIFY(s.running());
-        else if (kind == "stopping")
-            QVERIFY(s.running() && s.jobs->stop(s.id).ok());
         else
-            QVERIFY(s.needsAttention());
+            QVERIFY(s.running() && s.jobs->stop(s.id).ok());
         const RemoteJobRecord before = s.record();
         QVERIFY(s.f.reopen());
         s.reopenJobs();

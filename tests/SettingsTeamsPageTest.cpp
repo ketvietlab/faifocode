@@ -2,7 +2,7 @@
 // page reads and saves the daemon's value, refuses one out of range in words before anything
 // is sent and shows the daemon's own refusal. Run with QT_QPA_PLATFORM=offscreen.
 #include "app/SettingsTeamsPage.h"
-#include "KetTextField.h"
+#include "FaifoTextField.h"
 #include "app/SettingsDialog.h"
 #include "app/SettingsWorkspacePage.h"
 #include "ui/Theme.h"
@@ -118,7 +118,7 @@ class SettingsTeamsPageTest final : public QObject {
         QVERIFY(!page.budgetField()->isInvalid());
     }
 
-    // In Settings after Agent models, in both themes, inside the window; with a refusal too.
+    // In Settings after Account & devices, in both themes, inside the window; with a refusal too.
     // KETPLUS_TEAM_BUDGET_CAPTURE (a folder) saves them beside the mock's.
     void theSectionFitsInBothThemes_data() {
         QTest::addColumn<bool>("dark");

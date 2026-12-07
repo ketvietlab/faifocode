@@ -1,8 +1,8 @@
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 // Conversation-wide actions offered by a right-click anywhere in the transcript.
-Kit.KetMenu {
+Kit.FaifoMenu {
     id: menu
     objectName: "transcriptContextMenu"
     required property var host
@@ -21,7 +21,7 @@ Kit.KetMenu {
     property alias forkItem: forkConversationItem
     property alias copyConversationItem: copyConversationItem
     signal copyConversationRequested
-    component Entry: Kit.KetMenuItem {}
+    component Entry: Kit.FaifoMenuItem {}
 
     Entry {
         objectName: "revealTranscriptFileMenuItem"
@@ -42,7 +42,7 @@ Kit.KetMenu {
         text: menu.host.historyState.copying ? "Cancel copying conversation" : menu.host.sessionRunning ? "Copy loaded conversation" : "Copy conversation"
         onTriggered: menu.copyConversationRequested()
     }
-    Kit.KetMenuSeparator {}
+    Kit.FaifoMenuSeparator {}
     Entry {
         id: forkConversationItem
         objectName: "forkTranscriptConversationMenuItem"

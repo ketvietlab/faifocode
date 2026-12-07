@@ -5,7 +5,7 @@ include_guard(GLOBAL)
 include(FetchContent)
 
 # libdatachannel 0.24.6 (MPL-2.0) with usrsctp (BSD-3-Clause) and plog (MIT). Media and
-# libSRTP are left out: KetPlus needs data channels only. The ICE backend is libjuice (MPL-2.0),
+# libSRTP are left out: FaifoCode needs data channels only. The ICE backend is libjuice (MPL-2.0),
 # which reaches TURN over UDP only.
 set(NO_WEBSOCKET ON CACHE BOOL "" FORCE)
 set(NO_MEDIA ON CACHE BOOL "" FORCE)

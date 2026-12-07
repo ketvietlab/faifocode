@@ -42,9 +42,8 @@ bool SessionHost::acknowledgeManagedTaskOrigin(Session& session, const QString& 
 }
 
 bool SessionHost::isManagedTaskCommand(const QString& type) {
-    static const QSet<QString> types{"session.task.start",  "session.task.list",
-                                     "session.task.get",    "session.task.stop",
-                                     "session.task.output", "session.task.resolve_cleanup"};
+    static const QSet<QString> types{"session.task.start", "session.task.list", "session.task.get",
+                                     "session.task.stop", "session.task.output"};
     return types.contains(type);
 }
 
@@ -53,6 +52,13 @@ void SessionHost::initializeManagedTasks() {
     QString error;
     if (!managedTasks_->initialize(&error))
         qWarning("Managed background tasks are unavailable: %s", qUtf8Printable(error));
+}
+
+// Null until the remote jobs exist and again before they end; a task with runs_on is refused
+// without them.
+void SessionHost::setRemoteJobs(runner::entry::RemoteJobPort* port) {
+    if (managedTasks_)
+        managedTasks_->setRemoteJobs(port);
 }
 
 void SessionHost::managedTaskCommand(const QJsonObject& request, const QString& clientId,

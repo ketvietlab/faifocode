@@ -1,8 +1,8 @@
 // A repository's group in the sidebar tree: its header, its teams and the conversations it
 // previews. Groups are rebuilt one at a time, when what they show changes; a long-lived install
 // holds thousands of conversations, and rebuilding every row for one new title froze the window.
-#include "KetButton.h"
-#include "KetSidebarTree.h"
+#include "FaifoButton.h"
+#include "FaifoSidebarTree.h"
 #include "ui/ChromeGeometry.h"
 #include "workspace/SidebarRepositoryList.h"
 #include "workspace/SidebarRepositoryListDetail.h"
@@ -88,7 +88,7 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
     chrome_geometry::spacing(groupLayout, 0);
 
     // The repository is the root: its chevron folds it, + offers what it can start.
-    auto* header = new ket::SidebarRepositoryHeader(repository.name, group);
+    auto* header = new faifo::SidebarRepositoryHeader(repository.name, group);
     header->setObjectName(QStringLiteral("productRepositoryGroupButton"));
     header->setToolTip(repository.path);
     connect(header, &QAbstractButton::clicked, this,
@@ -100,7 +100,7 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
                                    : tr("New conversation in %1").arg(repository.name);
     create->setToolTip(createText);
     create->setLabel(createText);
-    connect(header, &ket::SidebarRepositoryHeader::actionTriggered, this,
+    connect(header, &faifo::SidebarRepositoryHeader::actionTriggered, this,
             [this, path = repository.path, create] { onRepositoryAction(path, create); });
     if (repository.pinnable) {
         header->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -118,17 +118,17 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
 
     // What the repository holds, along the guide line under its chevron: its teams, then the
     // conversations of no team.
-    auto* held = new ket::SidebarTreeGuide(0, group);
+    auto* held = new faifo::SidebarTreeGuide(0, group);
     held->setObjectName(QStringLiteral("productRepositoryHeld"));
     groupLayout->addWidget(held);
     for (const SidebarTeam& team : repository.teams)
         held->addPart(createTeamFolder(held, repository, team));
     if (!repository.teams.isEmpty()) {
-        auto* section = new ket::SidebarSectionLabel(tr("Conversations"), held);
+        auto* section = new faifo::SidebarSectionLabel(tr("Conversations"), held);
         section->setObjectName(QStringLiteral("productConversationsSection"));
         section->action()->setObjectName(QStringLiteral("productSectionNewConversation"));
         section->action()->setToolTip(tr("New conversation in %1").arg(repository.name));
-        connect(section, &ket::SidebarSectionLabel::actionTriggered, this,
+        connect(section, &faifo::SidebarSectionLabel::actionTriggered, this,
                 [this, path = repository.path] { emit newConversationRequested(path); });
         held->addPart(section);
     }
@@ -167,9 +167,9 @@ void SidebarRepositoryList::presentGroups(const QVector<SidebarRepository>& repo
         previous.insert(groups_.at(index)->property("repositoryPath").toString(), index);
 
     QVector<QWidget*> groups;
-    QVector<ket::SidebarRepositoryHeader*> headers;
+    QVector<faifo::SidebarRepositoryHeader*> headers;
     QVector<QStringList> structures;
-    QVector<QHash<QString, ket::SidebarRow*>> rows;
+    QVector<QHash<QString, faifo::SidebarRow*>> rows;
     QSet<QWidget*> kept;
     bool changed = groups_.size() != repositories.size();
     for (qsizetype index = 0; index < repositories.size(); ++index) {
@@ -184,12 +184,12 @@ void SidebarRepositoryList::presentGroups(const QVector<SidebarRepository>& repo
             rows.append(groupRows_.at(*found));
             changed = changed || *found != index;
         } else {
-            QHash<QString, ket::SidebarRow*> built;
+            QHash<QString, faifo::SidebarRow*> built;
             buildingRows_ = &built;
             QWidget* group = createGroup(repository);
             buildingRows_ = nullptr;
             groups.append(group);
-            headers.append(group->findChild<ket::SidebarRepositoryHeader*>(
+            headers.append(group->findChild<faifo::SidebarRepositoryHeader*>(
                 QStringLiteral("productRepositoryGroupButton"), Qt::FindDirectChildrenOnly));
             rows.append(built);
             changed = true;
@@ -245,16 +245,16 @@ void SidebarRepositoryList::expandGroup(const QString& path) {
     if (index >= groups_.size() || index >= repositories_.size())
         return;
     const SidebarRepository& repository = repositories_.at(index);
-    auto* held = groups_.at(index)->findChild<ket::SidebarTreeGuide*>(
+    auto* held = groups_.at(index)->findChild<faifo::SidebarTreeGuide*>(
         QStringLiteral("productRepositoryHeld"), Qt::FindDirectChildrenOnly);
     if (held == nullptr)
         return;
-    QHash<QString, ket::SidebarRow*>& rows = groupRows_[index];
+    QHash<QString, faifo::SidebarRow*>& rows = groupRows_[index];
     QVBoxLayout* parts = held->partsLayout();
     // New rows go between the built ones, in the repository's order, above "Show N more".
     int position = -1;
     for (int part = 0; part < parts->count(); ++part)
-        if (auto* row = qobject_cast<ket::SidebarRow*>(parts->itemAt(part)->widget());
+        if (auto* row = qobject_cast<faifo::SidebarRow*>(parts->itemAt(part)->widget());
             row != nullptr && !row->property("teamMember").toBool()) {
             position = part;
             break;

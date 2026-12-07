@@ -1342,7 +1342,7 @@ class DesktopDaemonClientTest final : public QObject {
                                    "daemon/storageExport/start", "daemon/storageUnknown/read"}) {
             bool rejected = false;
             server.call(method, {}, [&](const QJsonObject&, const QString& error) {
-                rejected = error.contains("local KetPlus daemon");
+                rejected = error.contains("local FaifoCode daemon");
             });
             QVERIFY(rejected);
         }

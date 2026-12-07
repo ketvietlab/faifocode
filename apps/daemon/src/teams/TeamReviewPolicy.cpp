@@ -70,6 +70,9 @@ std::optional<Finding> finding(const QJsonObject& j, bool persisted) {
         if (f.severity != "nit" || f.mandatoryRule || f.impact != "preference" ||
             f.scope == "unknown")
             return std::nullopt;
+    } else if (f.status == "accepted_at_limit") {
+        if (!minor(f))
+            return std::nullopt;
     } else if (f.status == "fixed" || f.status == "deferred") {
         if (!leaderVerifiable(f) || f.actor.isEmpty() || f.actor.size() > 200 || !code(f.reason) ||
             !revision(f.resolvedRevision) || !risk::evidenceId(f.receipt) || !f.at.endsWith('Z') ||
@@ -114,11 +117,30 @@ bool leaderVerifiable(const Finding& f) {
     return (f.severity == "p2" || f.severity == "nit") && f.scope != "unknown" &&
            f.impact != "unknown";
 }
+bool minor(const Finding& f) {
+    return (f.severity == "p2" || f.severity == "nit") && !f.mandatoryRule &&
+           (f.impact == "behavior" || f.impact == "preference");
+}
+std::optional<Record> acceptedAtLimit(const Record& record) {
+    if (record.legacy || record.findings.isEmpty())
+        return std::nullopt;
+    Record result = record;
+    for (Finding& f : result.findings) {
+        if (!blocks(f))
+            continue;
+        if (f.status != "open" || !minor(f))
+            return std::nullopt;
+        f.status = QStringLiteral("accepted_at_limit");
+    }
+    return result;
+}
 bool blocks(const Finding& f) {
     if (f.severity == "p0" || f.severity == "p1" || f.severity == "unknown")
         return true;
     if (f.status == "fixed" || f.status == "deferred")
         return false;
+    if (f.status == "accepted_at_limit")
+        return !minor(f);
     return f.status != "non_blocking" || f.severity != "nit" || f.mandatoryRule ||
            f.impact != "preference" || f.scope == "unknown";
 }

@@ -1,7 +1,7 @@
 # JetBrains importer fixtures
 
 `dark.icls`, `light.icls` and `sample.theme.json` are original synthetic fixtures
-written for KetPlus tests. Copyright 2026 KetPlus contributors; licensed under
+written for FaifoCode tests. Copyright 2026 FaifoCode contributors; licensed under
 the repository's MPL-2.0 license. No IDE palette or third-party theme is copied.
 The test creates a small JAR in memory from these fixtures plus an inert fake
 `.class` resource and a plugin descriptor, under the same license. No Java code

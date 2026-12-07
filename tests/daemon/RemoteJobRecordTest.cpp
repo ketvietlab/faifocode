@@ -124,7 +124,6 @@ class RemoteJobRecordTest final : public QObject {
         h.jobs->jobChanged(job);
         h.jobs->runnerRemoved(runnerA);
         QVERIFY(h.jobs->stop(task).ok());
-        QCOMPARE(h.jobs->resolveCleanup(task).code, QStringLiteral("invalid_state"));
         QCOMPARE(h.jobs->offer(job, runnerA, 1).code, QStringLiteral("job_mismatch"));
         h.clock.advance(60 * minute);
         QCOMPARE(h.record(), ended);
@@ -149,8 +148,39 @@ class RemoteJobRecordTest final : public QObject {
                                  "disk_full", "checkout_failed"})
             QTest::addRow("failed %s", code)
                 << "failed" << -1LL << -1LL << code << "failed" << "snapshot_failed";
-        QTest::newRow("failed spawn") << "failed" << -1LL << -1LL << "spawn_failed" << "failed"
-                                      << "spawn_failed";
+        // The runner's own code is kept: launch reasons, the executor's ends, and a code this
+        // desktop does not know yet.
+        for (const char* code :
+             {"spawn_failed", "invalid_invocation", "workspace_missing", "cwd_missing",
+              "cwd_outside_workspace", "invalid_environment", "launch_too_large",
+              "runner_directory_missing", "workspace_outside_work", "runtime_directory_invalid",
+              "executor_directory_unavailable", "handshake_failed", "containment_unavailable",
+              "executor_leftover_unidentified", "timed_out", "executor_interrupted",
+              "exit_status_unknown", "expired", "a_code_not_yet_known"})
+            QTest::addRow("failed %s", code)
+                << "failed" << -1LL << -1LL << code << "failed" << code;
+        // A code this desktop, its ledger or the Relay gives a meaning of its own is not kept.
+        for (const char* code :
+             {"permission_denied", "cleanup_acknowledged", "cleanup_unverified",
+              "delivery_exhausted", "not_paired", "runner_removed", "entitlement_required",
+              "runner_unavailable", "no_matching_runner", "queue_full", "invalid_labels",
+              "idempotency_conflict", "invalid_request", "queue_expired", "exit_code", "user",
+              "deadline", "session_closed", "worker_restart"})
+            QTest::addRow("failed reserved %s", code)
+                << "failed" << -1LL << -1LL << code << "failed" << "spawn_failed";
+        // A reason that is not a code is never kept.
+        const QString tooLong = QString(65, QLatin1Char('a'));
+        const QStringList malformed = {QString(),
+                                       QStringLiteral("Cwd_Missing"),
+                                       QStringLiteral("cwd-missing"),
+                                       QStringLiteral("cwd missing"),
+                                       QStringLiteral("cwd_missing\nx"),
+                                       QStringLiteral("<b>x</b>"),
+                                       QStringLiteral("9_starts_with_a_digit"),
+                                       tooLong};
+        for (qsizetype i = 0; i < malformed.size(); ++i)
+            QTest::addRow("failed malformed %d", int(i))
+                << "failed" << -1LL << -1LL << malformed.at(i) << "failed" << "spawn_failed";
         QTest::newRow("cancelled") << "cancelled" << -1LL << 15LL << "user" << "cancelled"
                                    << "user";
         QTest::newRow("timed out") << "timed_out" << -1LL << 9LL << "deadline" << "timed_out"
@@ -183,7 +213,7 @@ class RemoteJobRecordTest final : public QObject {
             QCOMPARE(h.record().cleanupStatus, cleanup::verified);
             QCOMPARE(h.record().exitCode, value.exitCode);
 
-            // The same result without verified cleanup needs the user's attention.
+            // The same result without confirmed cleanup ends the same way; the gap is kept.
             Harness u;
             QVERIFY(u.running());
             if (stopped)
@@ -191,8 +221,8 @@ class RemoteJobRecordTest final : public QObject {
             JobResult unverified = value;
             unverified.cleanupStatus = "unverified";
             u.jobs->result(job, runnerA, unverified);
-            QCOMPARE(u.record().state, state::needsAttention);
-            QCOMPARE(u.record().reason, QStringLiteral("cleanup_unverified"));
+            QCOMPARE(u.record().state, h.record().state);
+            QCOMPARE(u.record().reason, h.record().reason);
             QCOMPARE(u.record().cleanupStatus, cleanup::unverified);
             QCOMPARE(u.record().exitCode, value.exitCode);
         }
@@ -326,10 +356,10 @@ class RemoteJobRecordTest final : public QObject {
         QVERIFY(a.running(30 * minute));
         a.jobs->peerLost(job, runnerA, a.clock.time);
         a.clock.advance(20 * minute);
-        const RemoteJobRecord attention = a.record();
-        QCOMPARE(attention.state, state::needsAttention);
+        const RemoteJobRecord ended = a.record();
+        QCOMPARE(ended.state, state::interrupted);
         a.jobs->timerFired(task, JobTimer::Deadline);
-        QCOMPARE(a.record(), attention);
+        QCOMPARE(a.record(), ended);
     }
 
     void aResultAfterTheDeadlineDecides() {

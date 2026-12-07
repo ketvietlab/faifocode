@@ -60,17 +60,21 @@ QJsonObject BackgroundTaskLedger::retry(const BackgroundTaskIntent& intent) cons
     return reply;
 }
 
-QJsonObject BackgroundTaskLedger::nonterminal() const {
+QJsonObject BackgroundTaskLedger::nonterminal(const bool includeRemoteExecutions) const {
     QSqlQuery query(database_);
-    if (!query.exec(
-            "SELECT task_id FROM managed_jobs WHERE state NOT IN "
-            "('completed','failed','cancelled','timed_out','interrupted') AND NOT EXISTS(SELECT 1 "
-            "FROM remote_jobs x WHERE x.task_id=managed_jobs.task_id AND x.revision>0) "
-            "ORDER BY sequence"))
+    query.prepare("SELECT task_id FROM managed_jobs WHERE state NOT IN "
+                  "('completed','failed','cancelled','timed_out','interrupted') AND (? OR NOT "
+                  "EXISTS(SELECT 1 "
+                  "FROM remote_jobs x WHERE x.task_id=managed_jobs.task_id AND x.revision>0)) "
+                  "ORDER BY sequence");
+    query.addBindValue(includeRemoteExecutions);
+    if (!query.exec())
         return failure("storage_error", query.lastError().text());
     QStringList ids;
     while (query.next())
         ids.append(query.value(0).toString());
+    if (query.lastError().isValid())
+        return failure("storage_error", query.lastError().text());
     query.finish();
     QJsonArray records;
     for (const auto& id : ids) {

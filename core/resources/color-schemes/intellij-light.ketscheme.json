@@ -14,7 +14,7 @@
         "author": "JetBrains s.r.o.",
         "importReport": {
             "counts": {
-                "approximated": 5,
+                "approximated": 4,
                 "mapped": 18,
                 "skipped": 164
             },
@@ -118,15 +118,15 @@
             "italic": false,
             "underline": false
         },
-        "string": {
+        "property": {
             "bold": false,
-            "fg": "#067D17",
+            "fg": "#871094",
             "italic": false,
             "underline": false
         },
-        "variable": {
+        "string": {
             "bold": false,
-            "fg": "#871094",
+            "fg": "#067D17",
             "italic": false,
             "underline": false
         }

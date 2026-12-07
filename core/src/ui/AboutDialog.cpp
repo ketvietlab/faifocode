@@ -1,7 +1,7 @@
 #include "ui/AboutDialog.h"
 
-#include "KetButton.h"
-#include "KetDialog.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 
 #include <QCoreApplication>
 #include <QLabel>
@@ -14,14 +14,14 @@ void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition) {
     Q_ASSERT(parent);
     if (!parent)
         return;
-    if (auto* open = parent->findChild<ket::Dialog*>(QStringLiteral("aboutDialog"))) {
+    if (auto* open = parent->findChild<faifo::Dialog*>(QStringLiteral("aboutDialog"))) {
         open->raise();
         open->activateWindow();
         return;
     }
     auto* lockup = new BrandLockup(edition);
     lockup->setWordSize(26);
-    auto* dialog = new ket::Dialog(QObject::tr("About %1").arg(lockup->productName()), parent);
+    auto* dialog = new faifo::Dialog(QObject::tr("About %1").arg(lockup->productName()), parent);
     dialog->setObjectName(QStringLiteral("aboutDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
 
@@ -39,8 +39,8 @@ void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition) {
     layout->addWidget(version);
     dialog->setBody(body);
 
-    auto* close = dialog->addButton(QObject::tr("Close"), ket::ButtonVariant::Primary);
-    QObject::connect(close, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
+    auto* close = dialog->addButton(QObject::tr("Close"), faifo::ButtonVariant::Primary);
+    QObject::connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
     dialog->open();
 }
 

@@ -1,11 +1,11 @@
-#include "KetAppearance.h"
-#include "KetBadge.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetSelect.h"
-#include "KetTextArea.h"
-#include "KetToggle.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoSelect.h"
+#include "FaifoTextArea.h"
+#include "FaifoToggle.h"
 #include "app/theme/SchemeLibraryPanel.h"
 #include "ui/Theme.h"
 #include <QEvent>
@@ -23,10 +23,10 @@ namespace {
 // snapshot under the report. The report continues to own both acceptance and cancellation.
 class ImportPreviewNotice final : public QObject {
   public:
-    explicit ImportPreviewNotice(ket::Dialog* dialog)
+    explicit ImportPreviewNotice(faifo::Dialog* dialog)
         : QObject(dialog), dialog_(dialog),
-          banner_(new ket::Banner(
-              ket::BannerTone::Info, {},
+          banner_(new faifo::Banner(
+              faifo::BannerTone::Info, {},
               tr("Preview only. Return to the report to accept or cancel the import."),
               dialog->parentWidget())) {
         banner_->setObjectName(QStringLiteral("schemePreviewBanner"));
@@ -43,7 +43,7 @@ class ImportPreviewNotice final : public QObject {
         connect(escape_, &QShortcut::activated, this, [this] { cancel(); });
         back->installEventFilter(this);
         dialog->parentWidget()->installEventFilter(this);
-        connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, this,
+        connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
                 [this] { place(); });
         banner_->hide();
     }
@@ -82,15 +82,15 @@ class ImportPreviewNotice final : public QObject {
     void place() {
         if (!dialog_ || !banner_ || !dialog_->parentWidget())
             return;
-        const int inset = qRound(ket::Appearance::instance().scaled(16));
+        const int inset = qRound(faifo::Appearance::instance().scaled(16));
         auto* window = dialog_->parentWidget();
         const int width = qMax(0, window->width() - 2 * inset);
         const int height = banner_->hasHeightForWidth() ? banner_->heightForWidth(width)
                                                         : banner_->sizeHint().height();
         banner_->setGeometry(inset, qMax(inset, window->height() - height - inset), width, height);
     }
-    QPointer<ket::Dialog> dialog_;
-    QPointer<ket::Banner> banner_;
+    QPointer<faifo::Dialog> dialog_;
+    QPointer<faifo::Banner> banner_;
     QShortcut* escape_;
 };
 QString dispositionLabel(ImportDisposition disposition) {
@@ -106,7 +106,7 @@ QString dispositionLabel(ImportDisposition disposition) {
 }
 } // namespace
 void SchemeLibraryPanel::chooseVariants(const SchemeImportBatch& batch) {
-    auto* dialog = new ket::Dialog(tr("Choose theme variants"), this);
+    auto* dialog = new faifo::Dialog(tr("Choose theme variants"), this);
     connect(this, &QObject::destroyed, dialog, [dialog] {
         if (dialog->property("importPreviewActive").toBool())
             dialog->show();
@@ -122,9 +122,9 @@ void SchemeLibraryPanel::chooseVariants(const SchemeImportBatch& batch) {
     scroll->setMinimumHeight(180);
     auto* options = new QWidget(scroll);
     auto* optionLayout = new QVBoxLayout(options);
-    QList<ket::Checkbox*> choices;
+    QList<faifo::Checkbox*> choices;
     for (const auto& candidate : batch.candidates) {
-        auto* check = new ket::Checkbox(candidate.scheme.name, options);
+        auto* check = new faifo::Checkbox(candidate.scheme.name, options);
         check->setChecked(true);
         choices.append(check);
         optionLayout->addWidget(check);
@@ -134,8 +134,8 @@ void SchemeLibraryPanel::chooseVariants(const SchemeImportBatch& batch) {
     layout->addWidget(scroll);
     dialog->setBody(body);
     auto* cancel = dialog->addButton(tr("Cancel"));
-    auto* next = dialog->addButton(tr("Review import"), ket::ButtonVariant::Primary);
-    connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
+    auto* next = dialog->addButton(tr("Review import"), faifo::ButtonVariant::Primary);
+    connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
     for (auto* check : choices)
         connect(check, &QAbstractButton::toggled, dialog, [choices, next] {
             bool any = false;
@@ -143,8 +143,8 @@ void SchemeLibraryPanel::chooseVariants(const SchemeImportBatch& batch) {
                 any |= option->isChecked();
             next->setEnabled(any);
         });
-    connect(next, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
-    connect(dialog, &ket::Dialog::accepted, this, [this, batch, choices] {
+    connect(next, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
+    connect(dialog, &faifo::Dialog::accepted, this, [this, batch, choices] {
         QList<SchemeImportCandidate> selected;
         for (qsizetype i = 0; i < choices.size(); ++i)
             if (choices[i]->isChecked())
@@ -153,13 +153,13 @@ void SchemeLibraryPanel::chooseVariants(const SchemeImportBatch& batch) {
         QMetaObject::invokeMethod(
             this, [this, selected] { reviewCandidates(selected); }, Qt::QueuedConnection);
     });
-    connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+    connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     dialog->open();
 }
 void SchemeLibraryPanel::reviewCandidates(const QList<SchemeImportCandidate>& candidates) {
     if (candidates.isEmpty())
         return;
-    auto* dialog = new ket::Dialog(tr("Review color scheme import"), this);
+    auto* dialog = new faifo::Dialog(tr("Review color scheme import"), this);
     connect(this, &QObject::destroyed, dialog, [dialog] {
         if (dialog->property("importPreviewActive").toBool())
             dialog->show();
@@ -201,7 +201,7 @@ void SchemeLibraryPanel::reviewCandidates(const QList<SchemeImportCandidate>& ca
     summary->setTextFormat(Qt::PlainText);
     summary->setWordWrap(true);
     layout->addWidget(summary);
-    auto* report = new ket::TextArea(body);
+    auto* report = new faifo::TextArea(body);
     report->setObjectName(QStringLiteral("schemeImportDetails"));
     report->setAccessibleName(tr("Import report details"));
     report->setMinimumLines(8);
@@ -210,12 +210,12 @@ void SchemeLibraryPanel::reviewCandidates(const QList<SchemeImportCandidate>& ca
     report->editor()->setReadOnly(true);
     layout->addWidget(report);
     if (theme_) {
-        auto* preview = new ket::Select(body);
+        auto* preview = new faifo::Select(body);
         preview->setAccessibleName(tr("Preview variant"));
         for (const auto& candidate : candidates)
             preview->addItem(candidate.scheme.name);
         layout->addWidget(preview);
-        auto* show = new ket::Button(tr("Preview on app"), ket::ButtonVariant::Secondary, body);
+        auto* show = new faifo::Button(tr("Preview on app"), faifo::ButtonVariant::Secondary, body);
         show->setObjectName(QStringLiteral("previewImportedScheme"));
         auto* notice = new ImportPreviewNotice(dialog);
         layout->addWidget(show);
@@ -227,9 +227,9 @@ void SchemeLibraryPanel::reviewCandidates(const QList<SchemeImportCandidate>& ca
     }
     dialog->setBody(body);
     auto* cancel = dialog->addButton(tr("Cancel"));
-    auto* accept = dialog->addButton(tr("Accept and import"), ket::ButtonVariant::Primary);
+    auto* accept = dialog->addButton(tr("Accept and import"), faifo::ButtonVariant::Primary);
     accept->setObjectName(QStringLiteral("acceptSchemeImport"));
-    connect(cancel, &QAbstractButton::clicked, dialog, &ket::Dialog::reject);
+    connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
     connect(accept, &QAbstractButton::clicked, this, [this, candidates, dialog] {
         QStringList added;
         for (const auto& candidate : candidates) {
@@ -260,8 +260,8 @@ void SchemeLibraryPanel::reviewCandidates(const QList<SchemeImportCandidate>& ca
             showError(tr("The schemes were imported, but could not be selected: ") +
                       theme_->schemeError());
     });
-    connect(dialog, &ket::Dialog::finished, this, [this] { emit previewFinished(); });
-    connect(dialog, &ket::Dialog::finished, dialog, &QObject::deleteLater);
+    connect(dialog, &faifo::Dialog::finished, this, [this] { emit previewFinished(); });
+    connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     dialog->open();
 }
 } // namespace ketplus

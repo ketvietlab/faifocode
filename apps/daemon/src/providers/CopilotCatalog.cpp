@@ -40,11 +40,11 @@ QString display(QString text, int limit) {
 QJsonObject entry(const QString& id, const QString& label, const QString& description,
                   bool current) {
     // This is a host approval policy, not a claim about a Copilot sandbox or mode.
-    const QJsonArray permissions{
-        QJsonObject{{"id", "workspace-write"},
-                    {"label", "Ask for permission"},
-                    {"elevated", false},
-                    {"description", "Send Copilot permission requests to KetPlus for approval."}}};
+    const QJsonArray permissions{QJsonObject{
+        {"id", "workspace-write"},
+        {"label", "Ask for permission"},
+        {"elevated", false},
+        {"description", "Send Copilot permission requests to FaifoCode for approval."}}};
     return {{"id", id},
             {"model", id},
             {"provider", "copilot"},
