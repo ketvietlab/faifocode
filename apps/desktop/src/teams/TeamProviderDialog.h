@@ -60,11 +60,10 @@ class TeamProviderForm final : public QWidget {
     [[nodiscard]] bool showsResults() const { return showsResults_; }
     [[nodiscard]] QString error() const { return error_; }
 
-    // Wrapped lines are as tall as their width makes them. A resizable QScrollArea sizes its
-    // content by heightForWidth at the content's sizeHint width and keeps at least its
-    // minimumSizeHint, so both are given at the viewport's width: the content is then exactly
-    // as tall as it needs, with no empty space to scroll into.
-    [[nodiscard]] QSize sizeHint() const override;
+    // Wrapped lines are as tall as their width makes them, which heightForWidth gives. A
+    // resizable QScrollArea keeps its content at least as tall as minimumSizeHint, and the
+    // layout's is each line wrapped at its narrowest: taller than the content at the viewport's
+    // width, so it scrolled when everything fit. The height is left to heightForWidth.
     [[nodiscard]] QSize minimumSizeHint() const override;
 
     static faifo::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team,
