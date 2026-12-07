@@ -2,6 +2,7 @@
 
 #include "agent/ProviderDisplay.h"
 
+#include "FaifoAppearance.h"
 #include "FaifoBadge.h"
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
@@ -410,18 +411,24 @@ faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
     QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);
     dialog->setCardWidth(560);
-    const auto fit = [scroll, form, anchor] {
-        QTimer::singleShot(0, scroll, [scroll, form, anchor] {
+    const auto fit = [dialog, scroll, form] {
+        QTimer::singleShot(0, scroll, [dialog, scroll, form] {
             // Wrapped text is as tall as the width it gets: measure at the viewport's width.
             const int width = scroll->viewport()->width();
             const int content = form->hasHeightForWidth() && width > 0 ? form->heightForWidth(width)
                                                                        : form->sizeHint().height();
             // The body is exactly as tall as its content, so it shrinks when the results replace
-            // the taller form, up to what the window leaves beside the dialog's header and
-            // footer at this zoom; past that it scrolls.
-            const int room =
-                qMax(team_page::px(160), anchor->window()->height() - team_page::px(300));
-            scroll->setFixedHeight(qMin(content, room));
+            // the taller form, up to what the window leaves beside the card's header, footer and
+            // margins at this zoom; past that it scrolls.
+            QWidget* card = dialog->card();
+            const int wanted = card->layout()->hasHeightForWidth()
+                                   ? card->layout()->totalHeightForWidth(card->width())
+                                   : card->sizeHint().height();
+            const int chrome = wanted - scroll->height();
+            const int margin =
+                qRound(faifo::Appearance::instance().scaled(dialog->recipe().margin));
+            const int room = dialog->parentWidget()->height() - 2 * margin - chrome;
+            scroll->setFixedHeight(qMax(team_page::px(120), qMin(content, room)));
         });
     };
     auto* cancel = dialog->addButton(tr("Cancel"));

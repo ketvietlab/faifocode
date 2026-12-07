@@ -18,6 +18,7 @@
 
 #include <QApplication>
 #include <QJsonArray>
+#include <QScrollArea>
 #include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QtTest>
@@ -324,8 +325,21 @@ class TeamProviderDialogTest final : public QObject {
             QVERIFY(row);
             QCOMPARE(row->height(), natural(row));
         }
-        auto* scroll = dialog->findChild<QWidget*>("teamDialogScroll");
+        auto* scroll = dialog->findChild<QScrollArea*>("teamDialogScroll");
         QTRY_VERIFY(scroll->height() <= natural(form) + 1);
+        // The card follows: it ends where the body does, inside the window.
+        QWidget* card = dialog->card();
+        const auto wanted = [card] {
+            return card->layout()->hasHeightForWidth()
+                       ? card->layout()->totalHeightForWidth(card->width())
+                       : card->sizeHint().height();
+        };
+        const int margin = qRound(faifo::Appearance::instance().scaled(dialog->recipe().margin));
+        QTRY_COMPARE(card->height(), qMin(wanted(), window.height() - 2 * margin));
+        QVERIFY(card->geometry().bottom() < window.height());
+        // A scroll bar only when the results do not fit.
+        QVERIFY(natural(form) > scroll->viewport()->height() ||
+                !scroll->verticalScrollBar()->isVisible());
         if (const QByteArray shots = qgetenv("KETPLUS_TEAM_PROVIDER_SHOTS"); !shots.isEmpty())
             window.grab().save(QString::fromLocal8Bit(shots) +
                                QStringLiteral("/%1-%2.png")
