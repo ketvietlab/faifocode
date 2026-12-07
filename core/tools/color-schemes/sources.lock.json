@@ -4,38 +4,58 @@
     {
       "key": "vscode",
       "repo": "microsoft/vscode",
-      "commit": "1b509615d9f84db862313485737c05e8b81d2977",
+      "commit": "ec32a0c5dc71afc3675562ea111716d85375c1f8",
       "license": "MIT",
       "author": "Microsoft Corporation",
       "files": [
         {
           "path": "LICENSE.txt",
-          "url": "https://raw.githubusercontent.com/microsoft/vscode/1b509615d9f84db862313485737c05e8b81d2977/LICENSE.txt",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/LICENSE.txt",
           "sha256": "9480271317925265e806a9a196aaa33410a962fa9d4d1e248a4a5187bc8c9df9"
         },
         {
+          "path": "extensions/theme-defaults/themes/2026-dark.json",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/2026-dark.json",
+          "sha256": "fdf32b1e8b9b3e979370a5111b947c3493d6c7d5776c4bffe3ff00022ca33cb9"
+        },
+        {
+          "path": "extensions/theme-defaults/themes/2026-light.json",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/2026-light.json",
+          "sha256": "6f02bb0ebc9c01e9a9c809b1cb2c0db0ebd7a9648937b292ad4da36da8253a59"
+        },
+        {
+          "path": "extensions/theme-defaults/themes/dark_modern.json",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/dark_modern.json",
+          "sha256": "58d4ea55a2a36f65c0d5caf033dfddc4ec7d4b3a5d8b731a84bc36001d26a339"
+        },
+        {
           "path": "extensions/theme-defaults/themes/dark_plus.json",
-          "url": "https://raw.githubusercontent.com/microsoft/vscode/1b509615d9f84db862313485737c05e8b81d2977/extensions/theme-defaults/themes/dark_plus.json",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/dark_plus.json",
           "sha256": "409f33088a5cfd6589384900ef80627787c568d367c25b12f31bc7940936e573"
         },
         {
           "path": "extensions/theme-defaults/themes/dark_vs.json",
-          "url": "https://raw.githubusercontent.com/microsoft/vscode/1b509615d9f84db862313485737c05e8b81d2977/extensions/theme-defaults/themes/dark_vs.json",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/dark_vs.json",
           "sha256": "9fc2c16761400632eac6166ff7bb0435c5190a94bffa51ec1ef19b2ce78576b2"
         },
         {
+          "path": "extensions/theme-defaults/themes/light_modern.json",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/light_modern.json",
+          "sha256": "a90d456cdd7d29fe50d4b8ccc032fd5eb5b7f40ffca7dea62c4f83eeb4760bf4"
+        },
+        {
           "path": "extensions/theme-defaults/themes/light_plus.json",
-          "url": "https://raw.githubusercontent.com/microsoft/vscode/1b509615d9f84db862313485737c05e8b81d2977/extensions/theme-defaults/themes/light_plus.json",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/light_plus.json",
           "sha256": "26fbb053bec8ce2b65706d5fcb993da8c19174cfdbf35a49b465236b5ed26203"
         },
         {
           "path": "extensions/theme-defaults/themes/light_vs.json",
-          "url": "https://raw.githubusercontent.com/microsoft/vscode/1b509615d9f84db862313485737c05e8b81d2977/extensions/theme-defaults/themes/light_vs.json",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-defaults/themes/light_vs.json",
           "sha256": "ce562a2ebec8c9a91021afb9ba7c9e8bcf4176df634fec8b77c748b42e3ce748"
         },
         {
           "path": "extensions/theme-solarized-dark/themes/solarized-dark-color-theme.json",
-          "url": "https://raw.githubusercontent.com/microsoft/vscode/1b509615d9f84db862313485737c05e8b81d2977/extensions/theme-solarized-dark/themes/solarized-dark-color-theme.json",
+          "url": "https://raw.githubusercontent.com/microsoft/vscode/ec32a0c5dc71afc3675562ea111716d85375c1f8/extensions/theme-solarized-dark/themes/solarized-dark-color-theme.json",
           "sha256": "920e68b8a62e3e6581cee8d7900af1772865e5fe2b9efe5904baa4a8a89bc445"
         }
       ],
@@ -193,20 +213,20 @@
   ],
   "schemes": [
     {
-      "slug": "vscode-dark-plus",
-      "name": "VS Code Dark+",
+      "slug": "vscode-dark-2026",
+      "name": "VS Code Dark 2026",
       "kind": "dark",
       "repository": "vscode",
-      "input": "extensions/theme-defaults/themes/dark_plus.json",
+      "input": "extensions/theme-defaults/themes/2026-dark.json",
       "sourceLabel": "VS Code",
       "manualAdjustments": []
     },
     {
-      "slug": "vscode-light-plus",
-      "name": "VS Code Light+",
+      "slug": "vscode-light-2026",
+      "name": "VS Code Light 2026",
       "kind": "light",
       "repository": "vscode",
-      "input": "extensions/theme-defaults/themes/light_plus.json",
+      "input": "extensions/theme-defaults/themes/2026-light.json",
       "sourceLabel": "VS Code",
       "manualAdjustments": []
     },

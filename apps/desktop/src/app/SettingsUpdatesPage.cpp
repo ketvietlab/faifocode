@@ -1,9 +1,9 @@
 #include "app/SettingsUpdatesPage.h"
-#include "KetBadge.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetToggle.h"
-#include "KetUpdateCard.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoToggle.h"
+#include "FaifoUpdateCard.h"
 
 #include "update/AppUpdater.h"
 
@@ -39,30 +39,30 @@ SettingsUpdatesPage::SettingsUpdatesPage(AppUpdater& updater, QWidget* parent)
     layout->addWidget(intro_);
     layout->addSpacing(14);
 
-    card_ = new ket::UpdateCard({}, this);
+    card_ = new faifo::UpdateCard({}, this);
     card_->setObjectName(QStringLiteral("updatesCard"));
-    badge_ = new ket::Badge({}, ket::BadgeTone::Neutral);
+    badge_ = new faifo::Badge({}, faifo::BadgeTone::Neutral);
     card_->addBadge(badge_);
-    restart_ = new ket::Button(tr("Restart now"), ket::ButtonVariant::Primary);
+    restart_ = new faifo::Button(tr("Restart now"), faifo::ButtonVariant::Primary);
     restart_->setObjectName(QStringLiteral("updatesRestart"));
     card_->addAction(restart_);
-    later_ = new ket::Button(tr("Later"), ket::ButtonVariant::Ghost);
+    later_ = new faifo::Button(tr("Later"), faifo::ButtonVariant::Ghost);
     later_->setObjectName(QStringLiteral("updatesLater"));
     card_->addAction(later_);
     // No release notes here: Sparkle's window shows them.
     layout->addWidget(card_);
     layout->addSpacing(14);
 
-    automaticChecks_ = new ket::Checkbox(tr("Check for updates automatically"), this);
+    automaticChecks_ = new faifo::Checkbox(tr("Check for updates automatically"), this);
     automaticChecks_->setObjectName(QStringLiteral("updatesAutomaticChecks"));
     layout->addWidget(automaticChecks_);
     layout->addSpacing(8);
-    automaticDownloads_ = new ket::Checkbox(tr("Download updates automatically"), this);
+    automaticDownloads_ = new faifo::Checkbox(tr("Download updates automatically"), this);
     automaticDownloads_->setObjectName(QStringLiteral("updatesAutomaticDownloads"));
     layout->addWidget(automaticDownloads_);
     layout->addSpacing(14);
-    auto* check = new ket::Button(tr("Check for updates"), ket::ButtonVariant::Secondary, this);
-    check->setIcon(ket::Icons::icon(u"refresh"));
+    auto* check = new faifo::Button(tr("Check for updates"), faifo::ButtonVariant::Secondary, this);
+    check->setIcon(faifo::Icons::icon(u"refresh"));
     check->setObjectName(QStringLiteral("updatesCheckNow"));
     check_ = check;
     layout->addWidget(check_, 0, Qt::AlignLeft);
@@ -100,12 +100,12 @@ void SettingsUpdatesPage::refresh() {
     const bool checks = configured && updater_.automaticallyChecksForUpdates();
     if (!configured)
         intro_->setText(tr("Updates are not configured for this build. Install new versions "
-                           "manually; ketPlus does not contact an update server."));
+                           "manually; FaifoCode does not contact an update server."));
     else if (checks)
-        intro_->setText(tr("ketPlus checks for updates every day and installs them when you "
+        intro_->setText(tr("FaifoCode checks for updates every day and installs them when you "
                            "restart."));
     else
-        intro_->setText(tr("ketPlus checks for updates when you ask and installs them when you "
+        intro_->setText(tr("FaifoCode checks for updates when you ask and installs them when you "
                            "restart."));
 
     const QString pending = updater_.pendingVersion();
@@ -113,28 +113,29 @@ void SettingsUpdatesPage::refresh() {
     card_->setVisible(configured);
     card_->setReady(downloaded);
     if (downloaded) {
-        card_->setTitle(tr("ketPlus Pro %1").arg(pending));
+        card_->setTitle(tr("FaifoCode Pro %1").arg(pending));
         badge_->setText(tr("Ready"));
-        badge_->setTone(ket::BadgeTone::Success);
+        badge_->setTone(faifo::BadgeTone::Success);
         card_->setDetail(laterVersion_ == pending
-                             ? tr("Downloaded and verified. It installs the next time ketPlus "
+                             ? tr("Downloaded and verified. It installs the next time FaifoCode "
                                   "restarts.")
                              : tr("Downloaded and verified. Restart to finish installing; "
                                   "running turns finish first."));
     } else if (!pending.isEmpty()) {
-        card_->setTitle(tr("ketPlus Pro %1").arg(pending));
+        card_->setTitle(tr("FaifoCode Pro %1").arg(pending));
         badge_->setText(tr("Available"));
-        badge_->setTone(ket::BadgeTone::Accent);
+        badge_->setTone(faifo::BadgeTone::Accent);
         card_->setDetail(tr("Check for updates to review and install it."));
     } else {
-        card_->setTitle(tr("ketPlus Pro %1").arg(QCoreApplication::applicationVersion()));
+        card_->setTitle(tr("FaifoCode Pro %1").arg(QCoreApplication::applicationVersion()));
         const QDateTime checked = updater_.lastUpdateCheck();
         badge_->setText(checked.isValid() ? tr("Up to date") : tr("Installed"));
-        badge_->setTone(ket::BadgeTone::Neutral);
-        card_->setDetail(checked.isValid() ? tr("Checked %1.")
-                                                 .arg(QLocale().toString(checked.toLocalTime(),
-                                                                         QLocale::ShortFormat))
-                                           : tr("ketPlus has not checked for updates yet."));
+        badge_->setTone(faifo::BadgeTone::Neutral);
+        card_->setDetail(checked.isValid()
+                             ? tr("Checked %1.")
+                                   .arg(QLocale(QLocale::English)
+                                            .toString(checked.toLocalTime(), QLocale::ShortFormat))
+                             : tr("FaifoCode has not checked for updates yet."));
     }
     // UpdateCard shows its action row once it has an action; hide the row with its buttons.
     restart_->parentWidget()->setVisible(downloaded && laterVersion_ != pending);

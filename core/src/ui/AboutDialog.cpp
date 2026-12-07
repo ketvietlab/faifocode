@@ -1,11 +1,11 @@
 #include "ui/AboutDialog.h"
 
 #include "AboutSourceIdentity.h"
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetDialog.h"
-#include "KetProfile.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoProfile.h"
+#include "FaifoTokens.h"
 
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -68,14 +68,14 @@ void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition,
     Q_ASSERT(parent);
     if (!parent)
         return;
-    if (auto* open = parent->findChild<ket::Dialog*>(QStringLiteral("aboutDialog"))) {
+    if (auto* open = parent->findChild<faifo::Dialog*>(QStringLiteral("aboutDialog"))) {
         open->raise();
         open->activateWindow();
         return;
     }
     auto* lockup = new BrandLockup(edition);
     lockup->setWordSize(26);
-    auto* dialog = new ket::Dialog(QObject::tr("About %1").arg(lockup->productName()), parent);
+    auto* dialog = new faifo::Dialog(QObject::tr("About %1").arg(lockup->productName()), parent);
     dialog->setObjectName(QStringLiteral("aboutDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
 
@@ -85,11 +85,12 @@ void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition,
     actions->setContentsMargins(0, 0, 0, 0);
     layout->setContentsMargins(0, 0, 0, 0);
     auto updateSpacing = [layout, actions] {
-        layout->setSpacing(qRound(ket::Appearance::instance().scaled(ket::Tokens::px(u"space-2"))));
+        layout->setSpacing(
+            qRound(faifo::Appearance::instance().scaled(faifo::Tokens::px(u"space-2"))));
         actions->setSpacing(layout->spacing());
     };
     updateSpacing();
-    QObject::connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, body,
+    QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, body,
                      updateSpacing);
     lockup->setParent(body);
     layout->addWidget(lockup, 0, Qt::AlignLeft);
@@ -121,13 +122,13 @@ void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition,
                         QObject::tr("Uncommitted changes are not included in the linked source."));
     auto addAccess = [body, actions, status](const QString& text, const QString& name,
                                              const QUrl& url) {
-        auto* button = new ket::Button(text, ket::ButtonVariant::Secondary, body);
+        auto* button = new faifo::Button(text, faifo::ButtonVariant::Secondary, body);
         button->setObjectName(name);
         button->setEnabled(!url.isEmpty());
         button->setAccessibleName(text);
         auto updateHeight = [button] { button->setMinimumHeight(button->sizeHint().height()); };
         updateHeight();
-        QObject::connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, button,
+        QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, button,
                          updateHeight);
         QObject::connect(button, &QAbstractButton::clicked, body, [status, url] {
             if (!QDesktopServices::openUrl(url))
@@ -143,25 +144,27 @@ void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition,
     layout->addLayout(actions);
     layout->addWidget(status);
     auto updateText = [version, revision, status] {
-        const auto& appearance = ket::Appearance::instance();
+        const auto& appearance = faifo::Appearance::instance();
         for (auto* label : {version, revision, status}) {
             auto palette = label->palette();
             palette.setColor(QPalette::WindowText,
-                             ket::Tokens::color(u"text-main", appearance.theme()));
+                             faifo::Tokens::color(u"text-main", appearance.theme()));
             label->setPalette(palette);
             auto font = label->font();
-            const auto family = ket::Tokens::availableFamily(u"font-sans");
+            const auto family = faifo::Tokens::availableFamily(u"font-sans");
             if (!family.isEmpty())
                 font.setFamily(family);
-            font.setPixelSize(qRound(appearance.scaled(ket::Profile::current().buttonFontPixels)));
+            font.setPixelSize(
+                qRound(appearance.scaled(faifo::Profile::current().buttonFontPixels)));
             font.setWeight(QFont::Normal);
             label->setFont(font);
         }
     };
     updateText();
-    QObject::connect(&ket::Appearance::instance(), &ket::Appearance::themeChanged, body,
+    QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, body,
                      updateText);
-    QObject::connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, body, updateText);
+    QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, body,
+                     updateText);
     auto* scroll = new AboutBody(dialog);
     scroll->setObjectName(QStringLiteral("aboutScrollArea"));
     scroll->setFrameShape(QFrame::NoFrame);
@@ -172,11 +175,11 @@ void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition,
     body->setAutoFillBackground(false);
     scroll->viewport()->setAutoFillBackground(false);
     dialog->setBody(scroll);
-    QObject::connect(&ket::Appearance::instance(), &ket::Appearance::zoomChanged, scroll,
+    QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, scroll,
                      [scroll] { scroll->updateGeometry(); });
 
-    auto* close = dialog->addButton(QObject::tr("Close"), ket::ButtonVariant::Primary);
-    QObject::connect(close, &QAbstractButton::clicked, dialog, &ket::Dialog::accept);
+    auto* close = dialog->addButton(QObject::tr("Close"), faifo::ButtonVariant::Primary);
+    QObject::connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
     dialog->open();
 }
 

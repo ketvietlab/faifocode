@@ -13,8 +13,8 @@ final class ControlIndicator {
     /// Shows the banner at the top of `screen`, the agent's work display.
     func show(apps: [String], on screen: NSScreen? = nil) {
         let text = apps.isEmpty
-            ? "KetPlus agent is using this Mac"
-            : "KetPlus agent is using \(apps.joined(separator: ", "))"
+            ? "FaifoCode agent is using this Mac"
+            : "FaifoCode agent is using \(apps.joined(separator: ", "))"
         let panel = self.panel ?? makePanel()
         label.stringValue = text
         label.sizeToFit()

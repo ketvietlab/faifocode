@@ -1,0 +1,77 @@
+#pragma once
+
+#include <QWidget>
+
+namespace faifo {
+class IconButton;
+}
+
+namespace ketplus {
+
+// The strip at the top of the window that stands in for the title bar, as in the mock's top
+// band: the conversation header's height, with the macOS window buttons on its left when the
+// window has none (mac_title_bar) and the sidebar toggle after them. The toggle keeps its place
+// in the window whichever band shows it. Dragging the band's empty space moves the window, and a
+// double-click does what a title bar's does.
+class TitleBand final : public QWidget {
+    Q_OBJECT
+
+  public:
+    // Points at 100% zoom: the conversation header's height.
+    static constexpr int kHeight = 44;
+    // Clear shows what is behind it (the sidebar); Page draws the page with a rule beneath.
+    enum class Surface { Clear, Page };
+
+    explicit TitleBand(Surface surface, QWidget* parent = nullptr);
+
+    // Where the window buttons end, in points from the window's left edge; 0 while the window
+    // keeps its title bar. Set once by the main window before it shows.
+    static void setWindowButtonsRight(qreal points);
+    [[nodiscard]] static qreal windowButtonsRight();
+    // The band's height at an interface zoom, and the toggle's left edge (from the window's)
+    // after window buttons that end at `buttonsRight` (0: none shown).
+    [[nodiscard]] static int bandHeight(qreal zoom);
+    [[nodiscard]] static qreal toggleLeft(qreal zoom, qreal buttonsRight);
+
+    // False in full screen, where macOS hides the window buttons: the toggle then takes their
+    // place at the start of the band.
+    void setWindowButtonsShown(bool shown);
+
+    [[nodiscard]] faifo::IconButton* sidebarToggle() const { return toggle_; }
+    // Names the toggle for what a click does.
+    void setSidebarOpen(bool open);
+    // Where the toggle ends, in pixels from the window's left edge.
+    [[nodiscard]] qreal toggleRight() const;
+
+    // Places `widget` at the band's right, `margin` points (at 100% zoom) from its edge, centred
+    // in its height at its size hint.
+    void setTrailing(QWidget* widget, int margin);
+
+  signals:
+    void sidebarToggleClicked();
+    // The toggle moved within the window: the window buttons were hidden or shown again.
+    void toggleMoved();
+
+  protected:
+    void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void moveEvent(QMoveEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+
+  private:
+    void relayout();
+
+    Surface surface_;
+    faifo::IconButton* toggle_{nullptr};
+    QWidget* trailing_{nullptr};
+    int trailingMargin_{0};
+    bool buttonsShown_{true};
+    QPoint pressed_;
+    bool pressing_{false};
+};
+
+} // namespace ketplus

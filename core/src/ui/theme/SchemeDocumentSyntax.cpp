@@ -1,22 +1,22 @@
 #include "ui/theme/SchemeDocumentSyntax.h"
-#include "KetSyntax.h"
+#include "FaifoSyntax.h"
 #include <QTextBlock>
 #include <QTextDocument>
 namespace ketplus {
 namespace {
-QString roleName(ket::SyntaxRole role) {
+QString roleName(faifo::SyntaxRole role) {
     switch (role) {
-    case ket::SyntaxRole::Keyword:
+    case faifo::SyntaxRole::Keyword:
         return QStringLiteral("keyword");
-    case ket::SyntaxRole::String:
+    case faifo::SyntaxRole::String:
         return QStringLiteral("string");
-    case ket::SyntaxRole::Number:
+    case faifo::SyntaxRole::Number:
         return QStringLiteral("number");
-    case ket::SyntaxRole::Type:
+    case faifo::SyntaxRole::Type:
         return QStringLiteral("type");
-    case ket::SyntaxRole::Comment:
+    case faifo::SyntaxRole::Comment:
         return QStringLiteral("comment");
-    case ket::SyntaxRole::Attribute:
+    case faifo::SyntaxRole::Attribute:
         return QStringLiteral("attribute");
     }
     return {};
@@ -58,7 +58,7 @@ class SchemeDocumentSyntax final : public QSyntaxHighlighter {
         // full-line range is needed only for an independent editor foreground.
         if (plainForeground_)
             setFormat(0, int(text.size()), foreground_);
-        const auto spans = ket::highlightLine(
+        const auto spans = faifo::highlightLine(
             text, format.property(QTextFormat::BlockCodeLanguage).toString(), state);
         for (const auto& span : spans) {
             const auto style = styles_.value(roleName(span.role));

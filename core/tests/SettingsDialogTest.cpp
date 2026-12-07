@@ -1,11 +1,11 @@
 #include "app/SettingsDialog.h"
-#include "KetAppearance.h"
-#include "KetEmptyState.h"
-#include "KetRecipes.h"
-#include "KetSegmentedControl.h"
-#include "KetSelect.h"
+#include "FaifoAppearance.h"
+#include "FaifoEmptyState.h"
+#include "FaifoRecipes.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSelect.h"
 #include "app/SettingsWorkspace.h"
-#include "ui/KetFonts.h"
+#include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include <QLabel>
 #include <QRawFont>
@@ -54,7 +54,7 @@ class TestSettingsPage final : public ketplus::SettingsPage {
 class TestWorkspace final : public ketplus::SettingsWorkspace {
   public:
     TestWorkspace(ketplus::SettingsDialog* dialog, QWidget* page)
-        : SettingsWorkspace(dialog, QStringLiteral("⌘ ,"), QStringLiteral("KÉT Sans")) {
+        : SettingsWorkspace(dialog, QStringLiteral("⌘ ,"), QStringLiteral("Porto Faifo Sans")) {
         addSection(QStringLiteral("Test"), QStringLiteral("test"), page);
     }
 };
@@ -85,7 +85,7 @@ class SettingsDialogTest final : public QObject {
 
 void SettingsDialogTest::kitLabelsKeepRecipeFontsAcrossThemeChanges() {
     ketplus::ThemeManager theme(*qApp);
-    ket::EmptyState empty({}, "Title", "Message");
+    faifo::EmptyState empty({}, "Title", "Message");
     const auto title = [&empty] {
         for (auto* label : empty.findChildren<QLabel*>())
             if (label->text() == "Title")
@@ -102,7 +102,7 @@ void SettingsDialogTest::kitLabelsKeepRecipeFontsAcrossThemeChanges() {
         for (int zoom : {100, 150, 100}) {
             theme.setInterfaceScale(14, zoom);
             QCoreApplication::processEvents();
-            const auto recipe = ket::emptyStateRecipe(ket::Appearance::instance().theme());
+            const auto recipe = faifo::emptyStateRecipe(faifo::Appearance::instance().theme());
             QCOMPARE(title->font().pixelSize(), qRound(recipe.titlePixels * zoom / 100.0));
             QCOMPARE(int(title->font().weight()), recipe.titleWeight);
         }
@@ -115,7 +115,7 @@ void SettingsDialogTest::pixelSelectPreservesRangeAndKeyboardSelection() {
     field.setRange(8, 32);
     field.setValue(17);
     field.show();
-    auto* select = field.findChild<ket::Select*>();
+    auto* select = field.findChild<faifo::Select*>();
     QVERIFY(select);
     QCOMPARE(select->currentText(), QStringLiteral("17 px"));
     QSignalSpy changes(&field, &ketplus::PixelSelect::valueChanged);
@@ -136,14 +136,18 @@ void SettingsDialogTest::pixelSelectPreservesRangeAndKeyboardSelection() {
 }
 
 void SettingsDialogTest::defaultFontResolvesWithoutPlatformFallback() {
-    ketplus::registerKetFonts();
+    ketplus::registerBundledFonts();
     ketplus::ThemeManager theme(*qApp);
     auto settings = ketplus::EditorSettings::defaults();
-    QCOMPARE(QRawFont::fromFont(settings.font()).familyName(), QStringLiteral("KET Sans Mono"));
-    QCOMPARE(QRawFont::fromFont(settings.font()).styleName(), QStringLiteral("Medium"));
-    settings.fontFamily = QStringLiteral("KÉT Sans Mono");
-    QCOMPARE(settings.normalized().fontFamily, QStringLiteral("KET Sans Mono"));
-    QCOMPARE(QRawFont::fromFont(settings.font()).familyName(), QStringLiteral("KET Sans Mono"));
+    QCOMPARE(QRawFont::fromFont(settings.font()).familyName(), QStringLiteral("Porto Faifo Mono"));
+    QCOMPARE(QRawFont::fromFont(settings.font()).styleName(), QStringLiteral("Regular"));
+    // KÉT Sans Mono, the code font of older builds, under either saved spelling.
+    for (const auto* retired : {"KÉT Sans Mono", "KET Sans Mono"}) {
+        settings.fontFamily = QString::fromUtf8(retired);
+        QCOMPARE(settings.normalized().fontFamily, QStringLiteral("Porto Faifo Mono"));
+        QCOMPARE(QRawFont::fromFont(settings.font()).familyName(),
+                 QStringLiteral("Porto Faifo Mono"));
+    }
     settings.fontFamily = QStringLiteral("Custom mono family");
     QCOMPARE(settings.normalized().fontFamily, settings.fontFamily);
 }
@@ -212,7 +216,7 @@ void SettingsDialogTest::persistsAndNormalizesAppearance() {
     QVERIFY(directory.isValid());
     QSettings storage(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     auto settings = ketplus::AppearanceSettings::defaults();
-    QCOMPARE(settings.editor.fontFamily, QStringLiteral("KET Sans Mono"));
+    QCOMPARE(settings.editor.fontFamily, QStringLiteral("Porto Faifo Mono"));
     QCOMPARE(settings.editor.fontSizePixels, 14);
     settings.interfaceFontSizePixels = 99;
     settings.interfaceZoomPercent = 113;
@@ -220,7 +224,7 @@ void SettingsDialogTest::persistsAndNormalizesAppearance() {
     settings.editor.lineHeightPixels = 17;
     settings.terminal = {16, 12};
     settings.preview = {17, 31};
-    settings.terminalFontFamily = QStringLiteral("  KET Sans Mono  ");
+    settings.terminalFontFamily = QStringLiteral("  Menlo  ");
     settings.save(storage);
     storage.sync();
 
@@ -238,12 +242,12 @@ void SettingsDialogTest::persistsAndNormalizesAppearance() {
              (ketplus::TextTypographySettings{15, 26}));
     QCOMPARE(ketplus::AppearanceSettings::defaults().terminal,
              (ketplus::TextTypographySettings{14, 24}));
-    QCOMPARE(loaded.terminalFontFamily, QStringLiteral("KET Sans Mono"));
+    QCOMPARE(loaded.terminalFontFamily, QStringLiteral("Menlo"));
 
     // The dialog has no terminal font picker, so saving it keeps the stored family.
     ketplus::ThemeManager theme(*qApp);
     ketplus::SettingsDialog dialog(loaded, theme);
-    QCOMPARE(dialog.appearanceSettings().terminalFontFamily, QStringLiteral("KET Sans Mono"));
+    QCOMPARE(dialog.appearanceSettings().terminalFontFamily, QStringLiteral("Menlo"));
 }
 
 void SettingsDialogTest::appliesThemeSelectionAtOnce() {
@@ -349,7 +353,7 @@ void SettingsDialogTest::zoomAndInterfaceSizeApplyApart() {
     QList<ketplus::AppearanceSettings> saved;
     connect(&dialog, &ketplus::SettingsDialog::appearanceSettingsSaved, &dialog,
             [&saved](const ketplus::AppearanceSettings& settings) { saved.append(settings); });
-    auto* zoom = dialog.findChild<ket::SegmentedControl*>(QStringLiteral("interfaceZoom"));
+    auto* zoom = dialog.findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"));
     auto* size = dialog.findChild<ketplus::PixelSelect*>(QStringLiteral("interfaceFontSize"));
     QVERIFY(zoom != nullptr);
     QVERIFY(size != nullptr);
@@ -374,7 +378,7 @@ void SettingsDialogTest::zoomAndInterfaceSizeApplyApart() {
     ketplus::ThemeManager theme(*qApp);
     ketplus::SettingsDialog opened(ketplus::AppearanceSettings{.interfaceZoomPercent = 90}, theme);
     QCOMPARE(
-        opened.findChild<ket::SegmentedControl*>(QStringLiteral("interfaceZoom"))->currentIndex(),
+        opened.findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"))->currentIndex(),
         0);
 }
 

@@ -3,14 +3,16 @@
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/SymbolIcon.h"
+#include "ui/TitleBand.h"
 #include <QApplication>
 
-#include "KetAvatar.h"
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetIcons.h"
-#include "KetNavItem.h"
-#include "KetUpdateCard.h"
+#include "FaifoAppearance.h"
+#include "FaifoAvatar.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoUpdateCard.h"
 #include "ui/Theme.h"
 #include "ui/TypeScale.h"
 #include "workspace/SidebarControls.h"
@@ -18,14 +20,12 @@
 
 #include <QAbstractButton>
 #include <QAction>
-#include <QButtonGroup>
 #include <QComboBox>
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
-#include <QList>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPixmap>
@@ -104,10 +104,12 @@ class SidebarResizeHandle final : public QWidget {
         startWidth_ = bar_->sidebarWidth();
     }
     void mouseMoveEvent(QMouseEvent* event) override {
+        // The edge follows the pointer below the wide-window breakpoint too.
         if (event->buttons().testFlag(Qt::LeftButton))
             bar_->setSidebarWidth(startWidth_ + qRound((event->globalPosition().x() - startX_) /
-                                                       InterfaceZoomMetrics::factor(
-                                                           chrome_geometry::zoomPercent(bar_))));
+                                                       (InterfaceZoomMetrics::factor(
+                                                            chrome_geometry::zoomPercent(bar_)) *
+                                                        bar_->widthFactor())));
     }
     void mouseReleaseEvent(QMouseEvent*) override {
         QSettings().setValue(kWidthSetting, bar_->sidebarWidth());
@@ -131,27 +133,46 @@ QIcon symbolIcon(const QByteArray& body, const QSize& size,
 
 } // namespace
 
-ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonGroup(this)) {
+ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("activityBar"));
     setProperty("kvRole", QStringLiteral("productSidebar"));
     setAttribute(Qt::WA_StyledBackground, true);
     sidebarWidth_ = qBound(kMinWidth, QSettings().value(kWidthSetting, kWidth).toInt(), kMaxWidth);
-    chrome_geometry::fixedWidth(this, sidebarWidth_);
-    shownWidth_ = width();
-
-    group_->setExclusive(true);
     auto* layout = new QVBoxLayout(this);
     chrome_geometry::margins(layout, 6, 0, 4, 0);
     chrome_geometry::spacing(layout, 0);
 
+    // The mock's top band: the window buttons (when the window has no title bar) and the
+    // sidebar toggle on the left, above the brand, and the Agent Workspace | Connections switch
+    // on the right. Files and changes open from the View menu.
+    titleBand_ = new TitleBand(TitleBand::Surface::Clear, this);
+    titleBand_->setObjectName(QStringLiteral("sidebarTitleBand"));
+    layout->addWidget(titleBand_);
+    destinationSwitch_ =
+        new faifo::SegmentedControl({tr("Agent Workspace"), tr("Connections")}, titleBand_);
+    destinationSwitch_->setObjectName(QStringLiteral("sidebarDestinationSwitch"));
+    destinationSwitch_->setAccessibleName(tr("Destination"));
+    destinationSwitch_->setIcons({QStringLiteral("chats"), QStringLiteral("network")});
+    destinationSwitch_->setIconOnly(true);
+    // 10 from the sidebar's edge, past the layout's right margin of 4.
+    titleBand_->setTrailing(destinationSwitch_, 6);
+    connect(destinationSwitch_, &faifo::SegmentedControl::activated, this, [this](int index) {
+        mode_ = index == 1 ? Mode::Remote : Mode::AgentWorkspace;
+        emit modeRequested(mode_);
+    });
+    connect(titleBand_, &TitleBand::toggleMoved, this, &ActivityBar::refreshWidth);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
+            &ActivityBar::refreshWidth);
+
     auto* brand = new QWidget(this);
     brand->setObjectName(QStringLiteral("productBrand"));
     brand->setProperty("kvRole", QStringLiteral("productBrand"));
-    chrome_geometry::fixedHeight(brand, 54); // the mock: 16 above the 24 px mark, 14 below
+    // The mock: 4 above the lockup and 14 below, at the lockup's own height at every zoom.
+    brand->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto* brandLayout = new QHBoxLayout(brand);
-    chrome_geometry::margins(brandLayout, 4, 0, 2, 0);
+    chrome_geometry::margins(brandLayout, 4, 4, 2, 14);
     chrome_geometry::spacing(brandLayout, 6);
-    // The approved ketPlus Pro lockup at the mock sidebar's 17 px wordmark; it follows the
+    // The approved FaifoCode Pro lockup at the mock sidebar's 17 px wordmark; it follows the
     // theme and the interface zoom itself.
     brandLockup_ = new BrandLockup(BrandLockup::Edition::Pro, brand);
     brandLockup_->setObjectName(QStringLiteral("productBrandLockup"));
@@ -160,32 +181,12 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     brandLayout->addStretch();
     layout->addWidget(brand);
 
-    // The mock's field-styled Quick search; it opens the command palette.
-    quickSearchButton_ = new SidebarSearchButton(tr("Quick search"), QStringLiteral("⌘ K"), this);
-    quickSearchButton_->setObjectName(QStringLiteral("quickSearchButton"));
-    connect(quickSearchButton_, &QAbstractButton::clicked, this,
-            &ActivityBar::quickSearchRequested);
-    layout->addWidget(quickSearchButton_);
+    repositoryFilter_ = new SidebarFilterField(this);
+    repositoryFilter_->setObjectName(QStringLiteral("sidebarFilterField"));
+    connect(repositoryFilter_, &SidebarFilterField::filterTextChanged, this,
+            [this](const QString& text) { repositoryList_->setFilterText(text); });
+    layout->addWidget(repositoryFilter_);
     chrome_geometry::addSpacing(layout, 8);
-
-    agentButton_ =
-        addModeButton(symbols::messagesSquare, tr("Agent Workspace"), Mode::AgentWorkspace);
-    explorerButton_ = addModeButton(symbols::folder, tr("Files & Editor"), Mode::Explorer);
-    sourceControlButton_ =
-        addModeButton(symbols::gitBranch, tr("Source Control"), Mode::SourceControl);
-    remoteButton_ = addModeButton(symbols::network, tr("Connections"), Mode::Remote);
-    explorerButton_->setObjectName(QStringLiteral("explorerActivityButton"));
-    sourceControlButton_->setObjectName(QStringLiteral("sourceControlActivityButton"));
-    agentButton_->setObjectName(QStringLiteral("agentWorkspaceActivityButton"));
-    remoteButton_->setObjectName(QStringLiteral("remoteActivityButton"));
-    const QList<ket::NavItem*> navigationButtons = {agentButton_, explorerButton_,
-                                                    sourceControlButton_, remoteButton_};
-    for (int index = 0; index < navigationButtons.size(); ++index) {
-        auto* button = navigationButtons.at(index);
-        layout->addWidget(button);
-        if (index + 1 < navigationButtons.size())
-            chrome_geometry::addSpacing(layout, 2); // the mock's destination spacing
-    }
 
     auto* contextScroll = new QScrollArea(this);
     contextScroll->setObjectName(QStringLiteral("productSidebarContext"));
@@ -244,10 +245,10 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     machineLayout->addWidget(machineSelect_, 1);
     // The mock's chevron beside the machine name opens the machine list.
     auto* machineChooser =
-        new ket::IconButton(ket::Icons::icon(ket::Icons::codeForLucide(u"chevron-down")),
-                            tr("Choose machine"), machineRow);
+        new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"chevron-down")),
+                              tr("Choose machine"), machineRow);
     machineChooser->setObjectName(QStringLiteral("productMachineChooser"));
-    machineChooser->setControlSize(ket::ControlSize::Small);
+    machineChooser->setControlSize(faifo::ControlSize::Small);
     connect(machineChooser, &QAbstractButton::clicked, machineSelect_, &QComboBox::showPopup);
     machineLayout->addWidget(machineChooser);
     repositoryAction_ = new QToolButton(machineRow);
@@ -296,7 +297,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     storageSettings->setFocusPolicy(Qt::StrongFocus);
     auto* bannerLayout = new QVBoxLayout(storageSettings);
     bannerLayout->setContentsMargins(0, 0, 0, 0);
-    storageBanner_ = new ket::Banner(ket::BannerTone::Warning, {}, {}, storageSettings);
+    storageBanner_ = new faifo::Banner(faifo::BannerTone::Warning, {}, {}, storageSettings);
     storageBanner_->setAttribute(Qt::WA_TransparentForMouseEvents);
     bannerLayout->addWidget(storageBanner_);
     connect(storageSettings, &QAbstractButton::clicked, this,
@@ -305,7 +306,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     storageNotice_->hide();
     layout->addWidget(storageNotice_);
 
-    updateReadyButton_ = new ket::UpdatePill(tr("Update ready"), {}, this);
+    updateReadyButton_ = new faifo::UpdatePill(tr("Update ready"), {}, this);
     updateReadyButton_->setObjectName(QStringLiteral("productUpdateReadyButton"));
     updateReadyButton_->setProperty("kvRole", QStringLiteral("productUpdateReady"));
     updateReadyButton_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -383,6 +384,8 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
     resizeHandle_ = new SidebarResizeHandle(this);
     resizeHandle_->raise();
 
+    refreshWidth();
+    shownWidth_ = width();
     setMode(Mode::Explorer);
 }
 
@@ -419,8 +422,8 @@ void ActivityBar::setStorageStatus(const QVariantMap& result) {
 
 void ActivityBar::setPendingUpdate(const QString& version, const bool downloaded) {
     updateReadyButton_->setDetail(downloaded
-                                      ? tr("ketPlus Pro %1 · Restart to install").arg(version)
-                                      : tr("ketPlus Pro %1 · Review and install").arg(version));
+                                      ? tr("FaifoCode Pro %1 · Restart to install").arg(version)
+                                      : tr("FaifoCode Pro %1 · Review and install").arg(version));
     updateReadyButton_->setVisible(!version.isEmpty());
 }
 
@@ -431,13 +434,13 @@ void ActivityBar::setAccount(const QString& name) {
     accountName_ = shown;
     identityButton_->setToolTip(shown);
     refreshIdentityText();
-    const QString initials = ket::Avatar::initialsOf(shown);
+    const QString initials = faifo::Avatar::initialsOf(shown);
     identityAvatar_->setText(initials.isEmpty() ? QStringLiteral("KP") : initials);
 }
 
 void ActivityBar::refreshIdentityText() {
     // A long name ends in "…" before the chevron; the tooltip keeps all of it.
-    const QString full = accountName_.isEmpty() ? tr("ketPlus") : accountName_;
+    const QString full = accountName_.isEmpty() ? tr("FaifoCode") : accountName_;
     QString name = full;
     // Before it is laid out the label has no width yet; the button's resize elides again.
     if (identityButton_->isVisible() && identityName_->width() > 0)
@@ -448,6 +451,13 @@ void ActivityBar::refreshIdentityText() {
 }
 
 bool ActivityBar::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == window() && watched != this && event->type() == QEvent::Resize) {
+        const bool narrow = window()->width() < kWideWindow;
+        if (narrow != narrow_) {
+            narrow_ = narrow;
+            refreshWidth();
+        }
+    }
     if ((watched == identityButton_ || watched == identityName_) &&
         (event->type() == QEvent::Resize || event->type() == QEvent::FontChange ||
          event->type() == QEvent::StyleChange))
@@ -460,7 +470,18 @@ void ActivityBar::setSidebarWidth(const int unscaledWidth) {
     if (bounded == sidebarWidth_)
         return;
     sidebarWidth_ = bounded;
-    chrome_geometry::fixedWidth(this, bounded);
+    refreshWidth();
+}
+
+void ActivityBar::refreshWidth() {
+    const int preferred = InterfaceZoomMetrics::geometry(qRound(sidebarWidth_ * widthFactor()),
+                                                         chrome_geometry::zoomPercent(this));
+    // The switch keeps a gap of 8 after the toggle and 10 before the sidebar's edge. The sidebar
+    // starts at the window's left edge, where the toggle is measured from.
+    const qreal zoom = faifo::Appearance::instance().zoom();
+    const int band = qRound(titleBand_->toggleRight() + faifo::Appearance::scale(8 + 10, zoom)) +
+                     destinationSwitch_->sizeHint().width();
+    setFixedWidth(qMax(preferred, band));
     syncShownWidth();
 }
 
@@ -469,6 +490,16 @@ void ActivityBar::syncShownWidth() {
         return;
     shownWidth_ = width();
     emit sidebarWidthChanged(shownWidth_);
+}
+
+void ActivityBar::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    // The window's width picks the narrow sidebar; installing twice keeps one filter.
+    if (window() != this) {
+        window()->installEventFilter(this);
+        narrow_ = window()->width() < kWideWindow;
+    }
+    refreshWidth();
 }
 
 void ActivityBar::resizeEvent(QResizeEvent* event) {
@@ -480,36 +511,9 @@ void ActivityBar::resizeEvent(QResizeEvent* event) {
 
 void ActivityBar::setMode(const Mode mode) {
     mode_ = mode;
-    switch (mode) {
-    case Mode::Explorer:
-    case Mode::Search:
-        // Search in Files opens from its shortcut and menu; it belongs to the files workspace.
-        explorerButton_->setChecked(true);
-        break;
-    case Mode::SourceControl:
-        sourceControlButton_->setChecked(true);
-        break;
-    case Mode::AgentWorkspace:
-        agentButton_->setChecked(true);
-        break;
-    case Mode::Atlas:
-        group_->setExclusive(false);
-        for (auto* button : group_->buttons())
-            button->setChecked(false);
-        group_->setExclusive(true);
-        break;
-    case Mode::Remote:
-        remoteButton_->setChecked(true);
-        break;
-    case Mode::Settings:
-        // Settings opens from the user menu, so no navigation row stays selected.
-        group_->setExclusive(false);
-        for (auto* button : group_->buttons())
-            button->setChecked(false);
-        group_->setExclusive(true);
-        break;
-    }
-    refreshIcons();
+    // Atlas belongs to the Agent Workspace; files, changes and Settings are elsewhere.
+    const bool workspace = mode == Mode::AgentWorkspace || mode == Mode::Atlas;
+    destinationSwitch_->setCurrentIndex(workspace ? 0 : mode == Mode::Remote ? 1 : -1);
 }
 
 void ActivityBar::setMachines(const QStringList& ids, const QStringList& names,
@@ -550,34 +554,12 @@ void ActivityBar::refreshMachineNotice() {
     machineNotice_->setVisible(remoteMachineSelected_ && repositoryCount_ == 0);
 }
 
-void ActivityBar::setSourceControlAvailable(const bool available) {
-    sourceControlButton_->setEnabled(available);
-    refreshIcons();
-}
-
-void ActivityBar::setSourceControlCount(const int count) {
-    sourceControlButton_->setCount(count > 0 ? std::optional<int>(count) : std::nullopt);
-}
+void ActivityBar::focusRepositoryFilter() { repositoryFilter_->focusFilter(); }
 
 void ActivityBar::setRepositories(const QVector<SidebarRepository>& repositories) {
     repositoryList_->setRepositories(repositories);
     repositoryCount_ = static_cast<int>(repositories.size());
     refreshMachineNotice();
-}
-
-ket::NavItem* ActivityBar::addModeButton(const QByteArray& symbol, const QString& label,
-                                         const Mode mode) {
-    auto* button =
-        new ket::NavItem(label, ket::Icons::codeForLucide(QString::fromLatin1(symbol)), this);
-    button->setToolTip(label);
-    button->setAccessibleName(label);
-    button->setProperty("activityMode", static_cast<int>(mode));
-    group_->addButton(button);
-    connect(button, &QAbstractButton::clicked, this, [this, mode] {
-        mode_ = mode;
-        emit modeRequested(mode);
-    });
-    return button;
 }
 
 } // namespace ketplus

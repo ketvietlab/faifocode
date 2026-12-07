@@ -1,0 +1,132 @@
+// T-1: how a conversation leaves its native thread. A provider handoff and a team's context
+// reset of the same provider take the same path: the transcript is written, the old thread is
+// kept for scoped deletion, and the next turn starts a fresh thread pointed at the transcript.
+#include "runtime/ProviderHandoff.h"
+#include "runtime/SessionHost.h"
+#include "storage/LocalJournal.h"
+
+#include <QJsonDocument>
+
+namespace ketplus::daemon {
+
+std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Session& session,
+                                                                            const QString& adapter,
+                                                                            QString* transcript,
+                                                                            QString* error) {
+    const QString sessionId = session.stored.id;
+    FreshContextUndo undo{.adapter = session.stored.adapter,
+                          .threadId = session.stored.threadId,
+                          .providerThreads = session.stored.providerThreads,
+                          .attachedToProvider = session.attachedToProvider,
+                          .lastTurnEnded = session.lastTurnEnded,
+                          .contextTokens = session.contextTokens};
+    QJsonObject threads = QJsonDocument::fromJson(session.stored.providerThreads.toUtf8()).object();
+    provider_handoff::rememberThread(threads, undo.adapter, undo.threadId);
+    *transcript = provider_handoff::writeTranscript(
+        handoffDirectory(sessionId),
+        provider_handoff::renderTranscript(
+            provider_handoff::journalEvents(*journal_, sessionId, session.stored.generation)),
+        error);
+    if (transcript->isEmpty())
+        return std::nullopt;
+    if (!undo.threadId.isEmpty())
+        sessionsByThread_.remove(undo.threadId);
+    session.stored.adapter = adapter;
+    session.stored.threadId.clear();
+    session.stored.providerThreads =
+        QString::fromUtf8(QJsonDocument(threads).toJson(QJsonDocument::Compact));
+    session.attachedToProvider = false;
+    // The fresh thread has no history yet: nothing is cold about it.
+    session.lastTurnEnded = {};
+    session.contextTokens = -1;
+    session.threadActivityRestored = true;
+    return undo;
+}
+
+void SessionHost::undoFreshContext(Session& session, const FreshContextUndo& undo) {
+    session.stored.adapter = undo.adapter;
+    session.stored.threadId = undo.threadId;
+    session.stored.providerThreads = undo.providerThreads;
+    session.attachedToProvider = undo.attachedToProvider;
+    session.lastTurnEnded = undo.lastTurnEnded;
+    session.contextTokens = undo.contextTokens;
+    if (!undo.threadId.isEmpty())
+        sessionsByThread_.insert(undo.threadId, session.stored.id);
+}
+
+QString SessionHost::takeTeamWakeTask(const QString& sessionId, const QJsonObject& agentOrigin) {
+    QString task;
+    for (const QJsonValue& entry : agentOrigin.value(QStringLiteral("agent_messages")).toArray()) {
+        const auto hint = teamWakeTasks_.constFind(
+            entry.toObject().value(QStringLiteral("message_id")).toString());
+        if (hint == teamWakeTasks_.cend() || hint->sessionId != sessionId)
+            continue;
+        task = hint->taskId;
+        teamWakeTasks_.erase(hint);
+    }
+    // A message a user's turn took, or one that failed or expired, is not waiting any more.
+    teamWakeTasks_.removeIf([&](const auto& entry) {
+        if (entry.value().sessionId != sessionId)
+            return false;
+        const auto message = journal_->agentMessage(entry.key());
+        return !message || (message->state != QStringLiteral("queued") &&
+                            message->state != QStringLiteral("held") &&
+                            message->state != QStringLiteral("releasing"));
+    });
+    return task;
+}
+
+void SessionHost::forgetTeamWakeTasks(const QJsonObject& agentOrigin) {
+    for (const QJsonValue& entry : agentOrigin.value(QStringLiteral("agent_messages")).toArray())
+        teamWakeTasks_.remove(entry.toObject().value(QStringLiteral("message_id")).toString());
+}
+
+void SessionHost::restoreThreadActivity(Session& session) {
+    if (session.threadActivityRestored)
+        return;
+    session.threadActivityRestored = true;
+    // What this daemon saw itself is newer than anything the journal can add.
+    if (session.lastTurnEnded.isValid() && session.contextTokens >= 0)
+        return;
+    const auto stored = journal_->threadActivity(session.stored.id, session.stored.generation);
+    if (!session.lastTurnEnded.isValid())
+        session.lastTurnEnded = QDateTime::fromString(stored.lastTurnEndedAt, Qt::ISODateWithMs);
+    if (session.contextTokens < 0)
+        session.contextTokens = stored.contextTokens;
+}
+
+void SessionHost::resetTeamContext(Session& session, const QString& hint) {
+    const QString sessionId = session.stored.id;
+    if (!teams_)
+        return;
+    restoreThreadActivity(session);
+    const auto plan = teams_->planContextReset(sessionId, hint, session.stored.threadId,
+                                               session.stored.currentTurnSequence,
+                                               {.lastTurnEnded = session.lastTurnEnded,
+                                                .contextTokens = session.contextTokens,
+                                                .now = clock_()});
+    if (!plan)
+        return;
+    QString transcript;
+    QString failure;
+    const auto undo = startFreshContext(session, session.stored.adapter, &transcript, &failure);
+    if (!undo) {
+        qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
+                 qUtf8Printable(failure));
+        return;
+    }
+    if (!appendEvent(session, QStringLiteral("session.context_reset"),
+                     {{QStringLiteral("reason"), plan->reason},
+                      {QStringLiteral("provider"), session.stored.adapter},
+                      {QStringLiteral("task_id"), plan->task}},
+                     &failure)) {
+        undoFreshContext(session, *undo);
+        qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
+                 qUtf8Printable(failure));
+        return;
+    }
+    session.contextResetNote = provider_handoff::contextResetNote(transcript) + plan->briefing;
+    teams_->noteContextReset(sessionId, plan->task, session.stored.currentTurnSequence);
+}
+
+} // namespace ketplus::daemon

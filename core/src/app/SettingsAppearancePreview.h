@@ -2,7 +2,7 @@
 
 #include <QWidget>
 
-namespace ket {
+namespace faifo {
 class Badge;
 }
 
@@ -36,7 +36,7 @@ class WorkspacePreview final : public QWidget {
     [[nodiscard]] int codeBlockHeight() const;
 
     QString codeFamily_;
-    ket::Badge* badge_{nullptr};
+    faifo::Badge* badge_{nullptr};
 };
 
 } // namespace ketplus

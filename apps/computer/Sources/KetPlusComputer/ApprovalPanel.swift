@@ -82,7 +82,7 @@ enum ApprovalPanel {
         let symbol = NSImage.SymbolConfiguration(pointSize: 40, weight: .regular)
         alert.icon = NSImage(systemSymbolName: "cursorarrow.click.2", accessibilityDescription: nil)?
             .withSymbolConfiguration(symbol)
-        alert.messageText = "Allow a KetPlus agent to control \(request.apps.map(\.name).joined(separator: ", "))?"
+        alert.messageText = "Allow a FaifoCode agent to control \(request.apps.map(\.name).joined(separator: ", "))?"
         var lines = [
             "Conversation \(String(ConversationToken.fileStem(request.conversation).prefix(8))) asks to see and use:",
         ]

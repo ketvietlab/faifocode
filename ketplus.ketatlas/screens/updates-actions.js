@@ -25,4 +25,4 @@ if (K.page === "settings" && K.query.get("tab") === "updates" && K.query.get("pe
     const next = { checking: K.query.get("result") === "error" ? "error" : "available", downloading: "ready" }[K.update.state()];
     if (next) setTimeout(() => K.go("settings", updateQuery(next, { result: null })), 1400);
 }
-if (K.query.get("saved") === "updated") K.toast(`Updated to KetPlus ${K.update.available}. Running agents were not interrupted.`);
+if (K.query.get("saved") === "updated") K.toast(`Updated to FaifoCode ${K.update.available}. Running agents were not interrupted.`);

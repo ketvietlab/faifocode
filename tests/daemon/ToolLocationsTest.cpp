@@ -1,0 +1,213 @@
+#include "ToolLocations.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcessEnvironment>
+#include <QTemporaryDir>
+#include <QTest>
+
+namespace tools = ketplus::tool_locations;
+
+namespace {
+bool write(const QString& path, const QByteArray& content) {
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+        return false;
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+}
+
+// An npm global prefix: <root>/codex.cmd, <root>/node.exe and the package under node_modules.
+bool makeShimTree(const QString& root, const QByteArray& packageJson,
+                  const QString& script = QStringLiteral("bin/codex.js")) {
+    return write(QDir(root).filePath(QStringLiteral("codex.cmd")), "@echo off\r\n") &&
+           write(QDir(root).filePath(QStringLiteral("node.exe")), "") &&
+           write(QDir(root).filePath(QStringLiteral("node_modules/@openai/codex/package.json")),
+                 packageJson) &&
+           write(QDir(root).filePath(QStringLiteral("node_modules/@openai/codex/") + script),
+                 "// entry\n");
+}
+} // namespace
+
+class ToolLocationsTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void aPlainExecutableStartsAsItself() {
+        const auto command =
+            tools::npmCliCommand(QStringLiteral("/usr/local/bin/codex"),
+                                 QStringLiteral("@openai/codex"), QStringLiteral("codex"));
+        QVERIFY(command);
+        QCOMPARE(command->program, QStringLiteral("/usr/local/bin/codex"));
+        QVERIFY(command->leadingArguments.isEmpty());
+    }
+
+    void aShimBecomesNodeAndThePackageScript() {
+        QTemporaryDir root;
+        QVERIFY(makeShimTree(root.path(), R"({"bin":{"codex":"bin/codex.js"}})"));
+        const auto command =
+            tools::npmCliCommand(QDir(root.path()).filePath(QStringLiteral("codex.cmd")),
+                                 QStringLiteral("@openai/codex"), QStringLiteral("codex"));
+        QVERIFY(command);
+        QCOMPARE(command->program, QDir(root.path()).filePath(QStringLiteral("node.exe")));
+        QCOMPARE(command->leadingArguments,
+                 QStringList{QDir::toNativeSeparators(
+                     QDir(root.path())
+                         .filePath(QStringLiteral("node_modules/@openai/codex/bin/codex.js")))});
+    }
+
+    void aStringBinFieldIsAccepted() {
+        QTemporaryDir root;
+        QVERIFY(makeShimTree(root.path(), R"({"bin":"bin/codex.js"})"));
+        QVERIFY(tools::npmCliCommand(QDir(root.path()).filePath(QStringLiteral("codex.cmd")),
+                                     QStringLiteral("@openai/codex"), QStringLiteral("codex")));
+    }
+
+    void aShimWithoutItsPackageIsNeverStarted() {
+        QTemporaryDir root;
+        QVERIFY(write(QDir(root.path()).filePath(QStringLiteral("codex.cmd")), "@echo off\r\n"));
+        QVERIFY(write(QDir(root.path()).filePath(QStringLiteral("node.exe")), ""));
+        QVERIFY(!tools::npmCliCommand(QDir(root.path()).filePath(QStringLiteral("codex.cmd")),
+                                      QStringLiteral("@openai/codex"), QStringLiteral("codex")));
+    }
+
+    void aMissingBinEntryOrAScriptOutsideThePackageIsRejected() {
+        QTemporaryDir other;
+        QVERIFY(makeShimTree(other.path(), R"({"bin":{"other":"bin/codex.js"}})"));
+        QVERIFY(!tools::npmCliCommand(QDir(other.path()).filePath(QStringLiteral("codex.cmd")),
+                                      QStringLiteral("@openai/codex"), QStringLiteral("codex")));
+
+        QTemporaryDir escaping;
+        QVERIFY(makeShimTree(escaping.path(), R"({"bin":{"codex":"../../../escape.js"}})"));
+        QVERIFY(write(QDir(escaping.path()).filePath(QStringLiteral("escape.js")), "// out\n"));
+        QVERIFY(!tools::npmCliCommand(QDir(escaping.path()).filePath(QStringLiteral("codex.cmd")),
+                                      QStringLiteral("@openai/codex"), QStringLiteral("codex")));
+    }
+
+    void scriptWrappersAreNotPrograms() {
+        for (const char* path : {"C:/x/node.cmd", "C:/x/node.BAT", "/x/tool.ps1"})
+            QVERIFY(tools::isScriptWrapper(QString::fromLatin1(path)));
+        for (const char* path : {"C:/x/node.exe", "/usr/bin/node", "/x/codex"})
+            QVERIFY(!tools::isScriptWrapper(QString::fromLatin1(path)));
+    }
+
+#if defined(Q_OS_WIN)
+    void aNodeCmdOnPathIsNotNode() {
+        QTemporaryDir root;
+        QVERIFY(makeShimTree(root.path(), R"({"bin":{"codex":"bin/codex.js"}})"));
+        QVERIFY(QFile::remove(QDir(root.path()).filePath(QStringLiteral("node.exe"))));
+        QTemporaryDir onPath;
+        QVERIFY(write(QDir(onPath.path()).filePath(QStringLiteral("node.cmd")), "@echo off\r\n"));
+        const QByteArray previousPath = qgetenv("PATH");
+        const QByteArray previousProgramFiles = qgetenv("ProgramFiles");
+        const QByteArray previousProgramFilesX86 = qgetenv("ProgramFiles(x86)");
+        qputenv("PATH", QDir::toNativeSeparators(onPath.path()).toLocal8Bit());
+        qputenv("ProgramFiles", QByteArray());
+        qputenv("ProgramFiles(x86)", QByteArray());
+        const auto command =
+            tools::npmCliCommand(QDir(root.path()).filePath(QStringLiteral("codex.cmd")),
+                                 QStringLiteral("@openai/codex"), QStringLiteral("codex"));
+        qputenv("PATH", previousPath);
+        qputenv("ProgramFiles", previousProgramFiles);
+        qputenv("ProgramFiles(x86)", previousProgramFilesX86);
+        QVERIFY(!command);
+    }
+#endif
+
+#if !defined(Q_OS_WIN)
+    void nodeVersionManagersBinDirectoriesAreFound() {
+        QTemporaryDir home;
+        const QDir root(home.path());
+        for (const char* version : {"v20.1.0", "v24.14.1", "v24.9.0", "v26.13.1"})
+            QVERIFY(root.mkpath(
+                QStringLiteral(".nvm/versions/node/%1/bin").arg(QLatin1String(version))));
+        // The default alias names a major version; the newest 24 is v24.14.1, not v24.9.0.
+        QVERIFY(write(root.filePath(QStringLiteral(".nvm/alias/default")), "24\n"));
+        QVERIFY(root.mkpath(QStringLiteral(".volta/bin")));
+        QVERIFY(root.mkpath(QStringLiteral("npm-prefix/bin")));
+        QVERIFY(
+            write(root.filePath(QStringLiteral(".npmrc")), "color=false\nprefix = ~/npm-prefix\n"));
+        QVERIFY(root.mkpath(QStringLiteral(".local/share/fnm/aliases/default/bin")));
+        QVERIFY(
+            root.mkpath(QStringLiteral(".local/share/fnm/node-versions/v22.0.0/installation/bin")));
+
+        const auto bin = [&](const QString& relative) {
+            return QDir::cleanPath(root.filePath(relative));
+        };
+        const QStringList expected{
+            bin(QStringLiteral(".nvm/versions/node/v24.14.1/bin")),
+            bin(QStringLiteral(".local/share/fnm/aliases/default/bin")),
+            bin(QStringLiteral(".volta/bin")),
+            bin(QStringLiteral("npm-prefix/bin")),
+            bin(QStringLiteral(".nvm/versions/node/v26.13.1/bin")),
+            bin(QStringLiteral(".nvm/versions/node/v24.9.0/bin")),
+            bin(QStringLiteral(".nvm/versions/node/v20.1.0/bin")),
+            bin(QStringLiteral(".local/share/fnm/node-versions/v22.0.0/installation/bin"))};
+        QCOMPARE(tools::nodeToolDirectories(home.path(), QProcessEnvironment()), expected);
+    }
+
+    void nvmAliasesAreFollowed() {
+        QTemporaryDir home;
+        const QDir root(home.path());
+        for (const char* version : {"v22.11.0", "v24.14.1"})
+            QVERIFY(root.mkpath(
+                QStringLiteral("nvm/versions/node/%1/bin").arg(QLatin1String(version))));
+        QVERIFY(write(root.filePath(QStringLiteral("nvm/alias/default")), "lts/*"));
+        QVERIFY(write(root.filePath(QStringLiteral("nvm/alias/lts/*")), "lts/jod"));
+        QVERIFY(write(root.filePath(QStringLiteral("nvm/alias/lts/jod")), "v22.11.0"));
+        QProcessEnvironment environment;
+        environment.insert(QStringLiteral("NVM_DIR"), root.filePath(QStringLiteral("nvm")));
+        const QStringList directories = tools::nodeToolDirectories(home.path(), environment);
+        QVERIFY(!directories.isEmpty());
+        QCOMPARE(directories.first(),
+                 QDir::cleanPath(root.filePath(QStringLiteral("nvm/versions/node/v22.11.0/bin"))));
+
+        // An alias that leaves the alias directory is ignored; every version stays listed.
+        QVERIFY(write(root.filePath(QStringLiteral("nvm/alias/default")), "../../etc"));
+        QCOMPARE(tools::nodeToolDirectories(home.path(), environment).size(), 2);
+    }
+
+    void pathGainsTheToolDirectoriesOnce() {
+        QTemporaryDir home;
+        const QDir root(home.path());
+        QVERIFY(root.mkpath(QStringLiteral(".nvm/versions/node/v24.14.1/bin")));
+        QVERIFY(root.mkpath(QStringLiteral(".nvm/versions/node/v26.13.1/bin")));
+        QVERIFY(write(root.filePath(QStringLiteral(".nvm/alias/default")), "v24.14.1"));
+        QVERIFY(root.mkpath(QStringLiteral(".local/bin")));
+        const QString nvmDefault =
+            QDir::cleanPath(root.filePath(QStringLiteral(".nvm/versions/node/v24.14.1/bin")));
+        const QString newest =
+            QDir::cleanPath(root.filePath(QStringLiteral(".nvm/versions/node/v26.13.1/bin")));
+        const QString local = QDir::cleanPath(root.filePath(QStringLiteral(".local/bin")));
+
+        const QString path = tools::pathWithToolDirectories(QStringLiteral("/usr/bin:/bin"),
+                                                            home.path(), QProcessEnvironment());
+        const QStringList entries = path.split(QLatin1Char(':'));
+        QCOMPARE(entries.mid(0, 4), (QStringList{QStringLiteral("/usr/bin"), QStringLiteral("/bin"),
+                                                 nvmDefault, local}));
+        QCOMPARE(entries.last(), newest);
+        // The default Node version comes before the others, so `env node` runs it.
+        QVERIFY(entries.indexOf(nvmDefault) < entries.indexOf(newest));
+        // Applying it again changes nothing, and an entry already there keeps its place.
+        QCOMPARE(tools::pathWithToolDirectories(path, home.path(), QProcessEnvironment()), path);
+        const QString first = newest + QStringLiteral(":/usr/bin");
+        const QStringList kept =
+            tools::pathWithToolDirectories(first, home.path(), QProcessEnvironment())
+                .split(QLatin1Char(':'));
+        QCOMPARE(kept.first(), newest);
+        QCOMPARE(kept.count(newest), 1);
+    }
+#endif
+
+    void findToolSearchesPathThenTheCommonDirectories() {
+        QVERIFY(tools::findTool(QStringLiteral("ketplus-no-such-tool-for-test")).isEmpty());
+#if !defined(Q_OS_WIN)
+        QVERIFY(tools::commonToolDirectories().contains(QStringLiteral("/usr/local/bin")));
+        QVERIFY(!tools::findTool(QStringLiteral("sh")).isEmpty());
+#endif
+    }
+};
+
+QTEST_GUILESS_MAIN(ToolLocationsTest)
+#include "ToolLocationsTest.moc"

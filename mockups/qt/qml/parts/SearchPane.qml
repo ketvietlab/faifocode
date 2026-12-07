@@ -2,10 +2,10 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
 
-// KétPlus Search, in the left column: a query across the open folder, results grouped by
+// FaifoCode Search, in the left column: a query across the open folder, results grouped by
 // file with the matching lines, and the empty state when nothing matches. Choosing a line
 // opens its file at that line in the editor (a Markdown file in Source).
 Rectangle {
@@ -19,7 +19,7 @@ Rectangle {
     property string query: "theme"
     signal lineChosen(string file, int line)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
     readonly property var results: {
         const needle = query.trim().toLowerCase()
@@ -49,47 +49,47 @@ Rectangle {
             return escape(trimmed)
         const end = at + query.trim().length
         const from = at > 16 ? at - 12 : 0
-        return (from > 0 ? "…" : "") + escape(trimmed.slice(from, at)) + "<b><font color='" + KetTheme.t.accentText + "'>"
+        return (from > 0 ? "…" : "") + escape(trimmed.slice(from, at)) + "<b><font color='" + FaifoTheme.t.accentText + "'>"
                + escape(trimmed.slice(at, end)) + "</font></b>" + escape(trimmed.slice(end))
     }
 
-    color: KetTheme.t.sidebarBg
+    color: FaifoTheme.t.sidebarBg
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        KetPaneHeader {
+        FaifoPaneHeader {
             Layout.fillWidth: true
             title: "SEARCH"
-            KetIconButton {
-                controlSize: KetTheme.ControlSize.Small
+            FaifoIconButton {
+                controlSize: FaifoTheme.ControlSize.Small
                 iconName: "refresh"
                 text: "Search again"
-                onClicked: pane.window.notify("Searched ketplus-desktop again")
+                onClicked: pane.window.notify("Searched cinder-trail again")
             }
         }
 
-        KetTextField {
+        FaifoTextField {
             id: field
             Layout.fillWidth: true
-            Layout.leftMargin: pane.px(KetTheme.t.space3)
-            Layout.rightMargin: pane.px(KetTheme.t.space3)
+            Layout.leftMargin: pane.px(FaifoTheme.t.space3)
+            Layout.rightMargin: pane.px(FaifoTheme.t.space3)
             leadingIcon: "search"
-            placeholderText: "Search in ketplus-desktop"
+            placeholderText: "Search in cinder-trail"
             text: pane.query
             onTextEdited: pane.query = text
         }
 
         Text {
             Layout.fillWidth: true
-            Layout.margins: pane.px(KetTheme.t.space3)
+            Layout.margins: pane.px(FaifoTheme.t.space3)
             visible: pane.results.length > 0
             text: pane.matchCount + (pane.matchCount === 1 ? " result in " : " results in ")
                   + pane.results.length + (pane.results.length === 1 ? " file" : " files")
-            color: KetTheme.t.textMuted
-            font.family: KetTheme.fontFamily
-            font.pixelSize: pane.px(KetTheme.t.textSm)
+            color: FaifoTheme.t.textMuted
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: pane.px(FaifoTheme.t.textSm)
         }
 
         Basic.ScrollView {
@@ -109,7 +109,7 @@ Rectangle {
                         required property var modelData
                         width: parent.width
 
-                        KetFileRow {
+                        FaifoFileRow {
                             width: parent.width
                             text: group.modelData.file
                             status: String(group.modelData.lines.length)
@@ -122,19 +122,19 @@ Rectangle {
                                 required property var modelData
                                 width: parent.width
                                 height: pane.px(24)
-                                color: tap.hovered ? KetTheme.t.surfaceHover : "transparent"
+                                color: tap.hovered ? FaifoTheme.t.surfaceHover : "transparent"
                                 Text {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
-                                    anchors.leftMargin: pane.px(KetTheme.t.space8)
-                                    anchors.rightMargin: pane.px(KetTheme.t.space3)
+                                    anchors.leftMargin: pane.px(FaifoTheme.t.space8)
+                                    anchors.rightMargin: pane.px(FaifoTheme.t.space3)
                                     anchors.verticalCenter: parent.verticalCenter
                                     elide: Text.ElideRight
                                     textFormat: Text.StyledText
                                     text: pane.marked(match.modelData.text)
-                                    color: KetTheme.t.textSecondary
-                                    font.family: KetTheme.monoFontFamily
-                                    font.pixelSize: pane.px(KetTheme.t.textSm)
+                                    color: FaifoTheme.t.textSecondary
+                                    font.family: FaifoTheme.monoFontFamily
+                                    font.pixelSize: pane.px(FaifoTheme.t.textSm)
                                 }
                                 HoverHandler { id: tap }
                                 TapHandler {
@@ -151,10 +151,10 @@ Rectangle {
             }
         }
 
-        KetEmptyState {
+        FaifoEmptyState {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: pane.px(KetTheme.t.space4)
+            Layout.margins: pane.px(FaifoTheme.t.space4)
             visible: pane.results.length === 0
             iconName: "search"
             title: pane.query.trim() === "" ? "Search the folder" : "No results"
@@ -167,5 +167,5 @@ Rectangle {
         }
     }
 
-    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: KetTheme.t.panelBorder }
+    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: FaifoTheme.t.panelBorder }
 }

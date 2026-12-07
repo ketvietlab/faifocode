@@ -1,18 +1,19 @@
 // ADR 0114 §10 (T-37): the team page's disk warning and its worktrees of done tasks. The daemon
 // measures; the page only shows it and offers each removal, which the user confirms.
-#include "KetBanner.h"
-#include "KetButton.h"
-#include "KetIcons.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoIcons.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamWorktreeDialog.h"
 
-#include "KetDialog.h"
+#include "FaifoDialog.h"
 
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QPointer>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace ketplus {
@@ -32,8 +33,12 @@ QString TeamPage::doneTasks(const QJsonObject& team) {
 }
 
 void TeamPage::readStorage() {
-    if (storagePending_ || !teams_->team(teamId_))
+    if (!teams_->team(teamId_))
         return;
+    if (storagePending_) {
+        storageStale_ = true;
+        return;
+    }
     storagePending_ = true;
     const QPointer<TeamPage> alive(this);
     teams_->request(QStringLiteral("team.storage.get"), {{QStringLiteral("team_id"), teamId_}},
@@ -41,6 +46,9 @@ void TeamPage::readStorage() {
                         if (!alive)
                             return;
                         alive->storagePending_ = false;
+                        // The daemon said it moved while this was on its way.
+                        if (std::exchange(alive->storageStale_, false))
+                            QTimer::singleShot(0, alive, [alive] { alive->readStorage(); });
                         // A daemon without teams.storage/1 refuses it: the page shows neither.
                         const QJsonObject storage =
                             error.isEmpty() ? result.value(QStringLiteral("storage")).toObject()
@@ -49,7 +57,8 @@ void TeamPage::readStorage() {
                             return;
                         alive->storage_ = storage;
                         alive->forgetStaleRemoval();
-                        alive->rebuild();
+                        // The disk shows in the banners and the done tasks' worktrees alone.
+                        alive->rebuildSections({Section::Banners, Section::DoneWorktrees});
                     });
 }
 
@@ -58,8 +67,8 @@ void TeamPage::buildDiskBanner() {
     if (warning.title.isEmpty())
         return;
     auto* banner =
-        new ket::Banner(warning.stop ? ket::BannerTone::Danger : ket::BannerTone::Warning,
-                        warning.title, warning.message, column_);
+        new faifo::Banner(warning.stop ? faifo::BannerTone::Danger : faifo::BannerTone::Warning,
+                          warning.title, warning.message, column_);
     banner->setObjectName(QStringLiteral("teamDiskBanner"));
     layout_->addWidget(banner);
 }
@@ -82,9 +91,9 @@ void TeamPage::forgetStaleRemoval() {
 void TeamPage::buildRemovalSummary() {
     if (!removalOutcome_)
         return;
-    auto* summary = new ket::Banner(removalOutcome_->kept.isEmpty() ? ket::BannerTone::Info
-                                                                    : ket::BannerTone::Warning,
-                                    team_storage::summary(*removalOutcome_), {}, column_);
+    auto* summary = new faifo::Banner(removalOutcome_->kept.isEmpty() ? faifo::BannerTone::Info
+                                                                      : faifo::BannerTone::Warning,
+                                      team_storage::summary(*removalOutcome_), {}, column_);
     summary->setObjectName(QStringLiteral("teamDoneWorktreesSummary"));
     layout_->addWidget(summary);
 }
@@ -93,20 +102,22 @@ void TeamPage::buildDoneWorktrees(const QJsonObject& team) {
     const QJsonArray worktrees = storage_.value(QStringLiteral("worktrees")).toArray();
     if (worktrees.isEmpty()) {
         // Everything was removed: the section stays for the summary of the run.
-        if (removalOutcome_) {
+        if (removalOutcome_ || hasCleanupSummary()) {
             addSection(tr("Worktrees of done tasks"), tr("None left on disk"),
                        "teamDoneWorktreesHeading");
             buildRemovalSummary();
+            buildCleanupSummary();
         }
         return;
     }
     // T-62: every listed worktree through the same removal, after one confirmation.
-    auto* removeAll = new ket::Button(tr("Remove all…"), ket::ButtonVariant::Ghost);
+    auto* removeAll = new faifo::Button(tr("Remove all…"), faifo::ButtonVariant::Ghost, column_);
     removeAll->setObjectName(QStringLiteral("teamDoneWorktreesRemoveAll"));
-    removeAll->setIcon(ket::Icons::icon(u"trash"));
-    removeAll->setEnabled(!removingAll_);
+    removeAll->setIcon(faifo::Icons::icon(u"trash"));
+    // T-23: not while the daemon cleans up, so a cleanup is never started twice.
+    removeAll->setEnabled(!removingAll_ && !cleanupRuns());
     connect(removeAll, &QAbstractButton::clicked, this, [this, worktrees] {
-        if (removingAll_)
+        if (removingAll_ || cleanupRuns())
             return;
         const QPointer<TeamPage> alive(this);
         teamWorktreeRemovalAll(
@@ -114,6 +125,12 @@ void TeamPage::buildDoneWorktrees(const QJsonObject& team) {
             [alive] {
                 if (!alive)
                     return;
+                // T-23: the daemon took the cleanup: its rows are read from it.
+                if (alive->teams_->cleanupAvailable()) {
+                    alive->storageTasks_ = QStringLiteral("-");
+                    alive->readStorage();
+                    return;
+                }
                 alive->removingAll_ = true;
                 alive->removalOutcome_.reset();
                 alive->rebuild();
@@ -135,6 +152,7 @@ void TeamPage::buildDoneWorktrees(const QJsonObject& team) {
                                      : tr("%1 worktrees on disk").arg(worktrees.size()),
                "teamDoneWorktreesHeading", removeAll);
     buildRemovalSummary();
+    buildCleanupSummary();
     auto* panel = new team_page::Panel(column_);
     panel->setObjectName(QStringLiteral("teamDoneWorktrees"));
     auto* rows = new QVBoxLayout(panel);
@@ -185,13 +203,22 @@ void TeamPage::buildDoneWorktrees(const QJsonObject& team) {
         size->setObjectName(QStringLiteral("teamDoneWorktreeSize"));
         size->setTone(QStringLiteral("text-secondary"));
         line->addWidget(size);
-        auto* remove = new ket::Button(tr("Remove…"), ket::ButtonVariant::Ghost, row);
+        auto* remove = new faifo::Button(tr("Remove…"), faifo::ButtonVariant::Ghost, row);
         remove->setObjectName(QStringLiteral("teamDoneWorktreeRemove"));
-        remove->setIcon(ket::Icons::icon(u"trash"));
+        remove->setIcon(faifo::Icons::icon(u"trash"));
         remove->setAccessibleName(tr("Remove the worktree of %1…").arg(taskId));
         remove->setEnabled(!removingAll_);
-        connect(remove, &QAbstractButton::clicked, this,
-                [this, entry] { teamWorktreeRemoval(this, teams_, teamId_, entry)->open(); });
+        // T-23: a worktree the daemon holds for a cleanup is locked, in words and an icon.
+        lockRemoval(remove, taskId, entry.value(QStringLiteral("removal")).toString());
+        connect(remove, &QAbstractButton::clicked, this, [this, entry] {
+            const QPointer<TeamPage> alive(this);
+            teamWorktreeRemoval(this, teams_, teamId_, entry, [alive] {
+                if (!alive)
+                    return;
+                alive->storageTasks_ = QStringLiteral("-");
+                alive->readStorage();
+            })->open();
+        });
         line->addWidget(remove);
         rows->addWidget(row);
     }

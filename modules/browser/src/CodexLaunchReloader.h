@@ -10,7 +10,7 @@ class QTimer;
 
 namespace ketplus::browser_tools {
 
-// Applies browser tool settings to a running Codex app-server without restarting KetPlus
+// Applies browser tool settings to a running Codex app-server without restarting FaifoCode
 // (ADR 0008). The owner reports each launch with the arguments it used; a settings change
 // (file watcher or notifySettingsChanged()) is debounced, the effective arguments are recomputed,
 // and restartRequested() is emitted only when they differ from the running process and the owner

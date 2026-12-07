@@ -1,13 +1,16 @@
-// T-92: the desktop sidebar's repository order. A repository dates from the newest turn start
-// of anything it shows, its teams' members included; the user pins repositories to the top; a
-// conversation stays in the group of the repository it was created in, whatever worktree it
-// runs in later. Offscreen, with settings in a temporary INI file and synthetic data only.
-#include "KetAppearance.h"
-#include "KetSidebarTree.h"
-#include "KetStyle.h"
+// Repository order stays independent of conversation/team activity; users can pin repositories
+// to the top. A conversation stays in the group of the repository it was created in, whatever
+// worktree it runs in later. Offscreen, with settings in a temporary INI file and synthetic data
+// only.
+#include "FaifoAppearance.h"
+#include "FaifoSidebarTree.h"
+#include "FaifoStyle.h"
+#include "SidebarDestinations.h"
 #include "agent/AgentSessionManager.h"
+#include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "app/MainWindow.h"
+#include "teams/TeamDirectory.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SidebarRepositoryList.h"
@@ -17,10 +20,14 @@
 #include <QDateTime>
 #include <QDir>
 #include <QEnterEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QMenu>
 #include <QProcess>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -91,11 +98,11 @@ class SidebarRepositoryOrderTest final : public QObject {
             paths << group->property("repositoryPath").toString();
         return paths;
     }
-    ket::SidebarRepositoryHeader* headerOf(ketplus::SidebarRepositoryList& list,
-                                           const QString& path) {
+    faifo::SidebarRepositoryHeader* headerOf(ketplus::SidebarRepositoryList& list,
+                                             const QString& path) {
         for (auto* group : list.findChildren<QWidget*>(QStringLiteral("productRepositoryGroup")))
             if (group->property("repositoryPath").toString() == path)
-                return group->findChild<ket::SidebarRepositoryHeader*>(
+                return group->findChild<faifo::SidebarRepositoryHeader*>(
                     QStringLiteral("productRepositoryGroupButton"));
         return nullptr;
     }
@@ -103,7 +110,7 @@ class SidebarRepositoryOrderTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        ket::Style::install(*qApp);
+        faifo::Style::install(*qApp);
     }
 
     void init() {
@@ -114,30 +121,25 @@ class SidebarRepositoryOrderTest final : public QObject {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_->path());
         QSettings().clear();
-        ket::Appearance::instance().setZoom(1.0);
+        faifo::Appearance::instance().setZoom(1.0);
     }
 
-    // Criterion 2: a repository holding only team members dates from their newest turn; the
-    // root cause was that recency read `conversations`, where team members never are.
-    void aTeamOnlyRepositoryWithARecentTurnSortsAboveIdleOnes() {
+    void teamActivityDoesNotPromoteItsRepository() {
         QVector<SidebarRepository> repositories{
             {.path = "/work/alpha", .name = "alpha"},
             {.path = "/work/beta", .name = "beta"},
             {.path = "/work/zed",
              .name = "zed",
              .teams = {team({member("lead", "leader", 10), member("dev", "developer", 500)})}}};
-        QCOMPARE(ketplus::sidebarRepositoryRecency(repositories.at(2)), 500);
         ketplus::sortSidebarRepositories(repositories);
-        QCOMPARE(pathsOf(repositories), (QStringList{"/work/zed", "/work/alpha", "/work/beta"}));
+        QCOMPARE(pathsOf(repositories), (QStringList{"/work/alpha", "/work/beta", "/work/zed"}));
         // The members keep the order the team gave them.
-        const QVariantList members = repositories.first().teams.first().members;
+        const QVariantList members = repositories.last().teams.first().members;
         QCOMPARE(members.at(0).toMap().value("id").toString(), QStringLiteral("lead"));
         QCOMPARE(members.at(1).toMap().value("id").toString(), QStringLiteral("dev"));
     }
 
-    // Criterion 2: a mixed repository dates from the newer of its own and its team's turns,
-    // and its own conversations keep their newest-first order.
-    void aMixedRepositoryDatesFromItsNewestTurnOfEitherKind() {
+    void conversationsKeepTheirNewestFirstOrderWithinTheRepository() {
         QVector<SidebarRepository> repositories{
             {.path = "/work/own", .name = "own", .conversations = {conversation("own-new", 300)}},
             {.path = "/work/mixed",
@@ -148,14 +150,14 @@ class SidebarRepositoryOrderTest final : public QObject {
         QCOMPARE(pathsOf(repositories), (QStringList{"/work/mixed", "/work/own"}));
         QCOMPARE(repositories.first().conversations.first().toMap().value("id").toString(),
                  QStringLiteral("newer"));
-        // Its own conversations only: older than "own", it sorts below it.
+        // Removing a team or starting a newer turn elsewhere cannot move repository groups.
         repositories[0].teams.clear();
+        repositories[1].conversations = {conversation("own-new", 900)};
         ketplus::sortSidebarRepositories(repositories);
-        QCOMPARE(pathsOf(repositories), (QStringList{"/work/own", "/work/mixed"}));
+        QCOMPARE(pathsOf(repositories), (QStringList{"/work/mixed", "/work/own"}));
     }
 
-    // Criterion 2: idle repositories follow by name, case-insensitively, then by path.
-    void idleRepositoriesFollowByName() {
+    void repositoriesFollowByName() {
         QVector<SidebarRepository> repositories{{.path = "/b/zeta", .name = "zeta"},
                                                 {.path = "/b/Alpha", .name = "Alpha"},
                                                 {.path = "/a/alpha", .name = "alpha"},
@@ -165,8 +167,85 @@ class SidebarRepositoryOrderTest final : public QObject {
                  (QStringList{"/a/alpha", "/b/Alpha", "/b/beta", "/b/zeta"}));
     }
 
-    // Criteria 3 and 5: pinned repositories lead in the order they were pinned, then recency
-    // and name; unpinning returns one to its place; pins survive a reload.
+    void activityUpdatesKeepRenderedRepositoryOrder_data() {
+        QTest::addColumn<bool>("teamMember");
+        QTest::newRow("conversation") << false;
+        QTest::newRow("team-member") << true;
+    }
+
+    // Local and daemon projections both reach setRepositories. Render the real list before
+    // and after status, selection and structural updates; keep explicit pin/unpin behavior.
+    void activityUpdatesKeepRenderedRepositoryOrder() {
+        QFETCH(bool, teamMember);
+        const QString alpha = folder("alpha");
+        const QString beta = folder("beta");
+        const QString zed = folder("zed");
+        QVector<SidebarRepository> repositories{{.path = alpha,
+                                                 .name = "alpha",
+                                                 .active = true,
+                                                 .conversations = {conversation("a", 200)},
+                                                 .pinnable = true},
+                                                {.path = beta,
+                                                 .name = "beta",
+                                                 .conversations = {conversation("b", 100)},
+                                                 .pinnable = true},
+                                                {.path = zed, .name = "zed", .pinnable = true}};
+        if (teamMember)
+            repositories[2].teams = {team({member("z", "leader", 0)})};
+        else
+            repositories[2].conversations = {conversation("z", 0)};
+
+        ketplus::SidebarRepositoryList list;
+        list.resize(260, 600);
+        list.setRepositories(repositories);
+        list.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&list));
+        const QStringList expected{alpha, beta, zed};
+        QCOMPARE(shownOrder(list), expected);
+        const QPointer<faifo::SidebarRepositoryHeader> alphaHeader = headerOf(list, alpha);
+        QVariantList& rows =
+            teamMember ? repositories[2].teams[0].members : repositories[2].conversations;
+        QVariantMap updated = rows[0].toMap();
+        updated.insert("lastTurnStartedAt", 1000);
+        updated.insert("running", true);
+        updated.insert("selected", true);
+        rows[0] = updated;
+        repositories[0].active = false;
+        repositories[2].active = true;
+        list.setRepositories(repositories);
+        QCOMPARE(shownOrder(list), expected);
+        QCOMPARE(headerOf(list, alpha), alphaHeader.data());
+
+        QSignalSpy requested(&list, &ketplus::SidebarRepositoryList::conversationRequested);
+        QAbstractButton* selected = nullptr;
+        for (auto* row : list.findChildren<QAbstractButton*>("productConversationButton"))
+            if (row->property("conversationId").toString() == QStringLiteral("z"))
+                selected = row;
+        QVERIFY(selected);
+        QVERIFY(selected->isChecked());
+        selected->click();
+        QCOMPARE(requested.size(), 1);
+        QCOMPARE(requested.first(),
+                 (QList<QVariant>{QStringLiteral("/work/z"), QStringLiteral("z")}));
+        QCOMPARE(shownOrder(list), expected);
+
+        updated.insert("title", "Updated title");
+        rows[0] = updated;
+        if (teamMember)
+            repositories[2].teams[0].name = "Updated team";
+        list.setRepositories(repositories);
+        QCOMPARE(shownOrder(list), expected);
+        list.setRepositoryPinned(zed, true);
+        list.setRepositoryPinned(alpha, true);
+        QCOMPARE(shownOrder(list), (QStringList{zed, alpha, beta}));
+        list.setRepositories(repositories);
+        QCOMPARE(shownOrder(list), (QStringList{zed, alpha, beta}));
+        list.setRepositoryPinned(zed, false);
+        QCOMPARE(shownOrder(list), expected);
+    }
+
+    // Pinned repositories lead in pin order, then name; unpinning returns one to its place.
+    // Pins survive a reload.
     void pinnedRepositoriesLeadInTheOrderTheyWerePinned() {
         const QString busy = folder("busy");
         const QString quiet = folder("quiet");
@@ -283,7 +362,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&list));
         const auto clear = [&](const QString& path, const char* state) {
             QCoreApplication::processEvents();
-            ket::SidebarRepositoryHeader* header = headerOf(list, path);
+            faifo::SidebarRepositoryHeader* header = headerOf(list, path);
             QVERIFY(header != nullptr);
             auto* mark = header->findChild<QWidget*>("productRepositoryPinMark");
             QVERIFY2(mark != nullptr, state);
@@ -302,7 +381,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         };
         clear(shortName, "short name");
         clear(longName, "long name");
-        ket::SidebarRepositoryHeader* header = headerOf(list, longName);
+        faifo::SidebarRepositoryHeader* header = headerOf(list, longName);
         QVERIFY(header->text() != full);
         QCOMPARE(header->accessibleName(), full);
         header->setExpanded(!header->isExpanded());
@@ -355,6 +434,187 @@ class SidebarRepositoryOrderTest final : public QObject {
             qEnvironmentVariable("KETPLUS_SIDEBAR_CAPTURE_NAME", "sidebar") + ".png")));
     }
 
+    void explicitPlacementSurvivesWindowChangesAndFilter_data() {
+        QTest::addColumn<bool>("noRepository");
+        QTest::newRow("known-no-repository") << true;
+        QTest::newRow("real-repository-named-repository") << false;
+    }
+    void explicitPlacementSurvivesWindowChangesAndFilter() {
+        QFETCH(bool, noRepository);
+        const auto origin = folder("repository");
+        const auto execution = folder("execution");
+        for (const auto& root :
+             noRepository ? QStringList{execution} : QStringList{origin, execution}) {
+            git(root, {"init", "-q", "-b", "main"});
+            git(root, {"commit", "-q", "--allow-empty", "-m", "fixture"});
+        }
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        window.openFolder(execution);
+        window.resize(1200, 800);
+        window.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* server = window.findChild<ketplus::CodexAppServer*>();
+        auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+        QVERIFY(server);
+        QVERIFY(list);
+        QJsonObject session{{"session_id", "placement-row"},
+                            {"session_generation", 1},
+                            {"conversation_path", origin},
+                            {"worktree_path", execution},
+                            {"sidebar_repository_path", noRepository ? QString{} : origin},
+                            {"title", "Stable placement fixture"},
+                            {"state", "idle"}};
+        emit server->daemonSessionDiscovered(session);
+        const auto row = [&]() -> QAbstractButton* {
+            for (auto* item : window.findChildren<QAbstractButton*>("productConversationButton"))
+                if (item->property("conversationId") == QStringLiteral("placement-row"))
+                    return item;
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(row() != nullptr, 10000);
+        const auto placement = noRepository ? QString{} : origin;
+        QCOMPARE(row()->property("repositoryPath").toString(), placement);
+        list->setFilterText("Stable placement");
+        QVERIFY(row());
+        row()->click();
+        QTRY_VERIFY_WITH_TIMEOUT(row() != nullptr, 10000);
+        QCOMPARE(row()->property("repositoryPath").toString(), placement);
+        QCOMPARE(list->filterText(), QStringLiteral("Stable placement"));
+        window.openFolder(origin);
+        emit server->daemonSessionDiscovered(session);
+        QTRY_VERIFY_WITH_TIMEOUT(row() != nullptr, 10000);
+        QCOMPARE(row()->property("repositoryPath").toString(), placement);
+        QCOMPARE(list->filterText(), QStringLiteral("Stable placement"));
+        // A later execution update must not rewrite a known placement of this generation.
+        session.insert("worktree_path", origin);
+        session.insert("sidebar_repository_path", execution);
+        emit server->daemonSessionDiscovered(session);
+        QTRY_VERIFY_WITH_TIMEOUT(row() != nullptr, 10000);
+        QCOMPARE(row()->property("repositoryPath").toString(), placement);
+        list->setFilterText({});
+        QTRY_VERIFY(row() != nullptr);
+        QCOMPARE(row()->property("repositoryPath").toString(), placement);
+        if (noRepository)
+            QVERIFY(!shownOrder(*list).contains(origin));
+        const auto captures = qEnvironmentVariable("KETPLUS_ORIGIN_CAPTURE_DIR");
+        if (!captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            QVERIFY(window.grab().save(QDir(captures).filePath(
+                noRepository ? QStringLiteral("local-no-repository.png")
+                             : QStringLiteral("local-repository-identity.png"))));
+        }
+    }
+
+    void teamMembersStayTogetherWhenExecutionAndTheTeamRepositoryChange() {
+        const auto origin = folder("first/repository");
+        const auto execution = folder("second/repository");
+        for (const auto& root : {origin, execution}) {
+            git(root, {"init", "-q", "-b", "main"});
+            git(root, {"commit", "-q", "--allow-empty", "-m", "fixture"});
+        }
+        const auto linked = QDir(folders_->path()).filePath("linked");
+        git(origin, {"worktree", "add", "-q", "-b", "linked", linked});
+        const auto linkedPath = QFileInfo(linked).canonicalFilePath();
+        QJsonObject team{
+            {"id", "7"},
+            {"revision", 1},
+            {"name", "Origin team"},
+            {"repository", origin},
+            {"sidebar_repository", linkedPath},
+            {"members",
+             QJsonArray{
+                 QJsonObject{{"session_id", "origin-lead"}, {"role", "leader"}, {"name", "Lead"}},
+                 QJsonObject{
+                     {"session_id", "origin-dev"}, {"role", "developer"}, {"name", "Developer"}}}}};
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        window.openFolder(execution);
+        window.resize(1200, 800);
+        window.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* server = window.findChild<ketplus::CodexAppServer*>();
+        auto* directory = window.findChild<ketplus::TeamDirectory*>();
+        auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+        QVERIFY(server);
+        QVERIFY(directory);
+        QVERIFY(list);
+        directory->setTransport(
+            [&team](const QString&, const QJsonObject&, ketplus::TeamDirectory::Reply reply) {
+                reply({{"ok", true},
+                       {"team", team},
+                       {"teams", QJsonArray{team}},
+                       {"tasks", QJsonArray{}},
+                       {"updates", QJsonArray{}},
+                       {"decisions", QJsonArray{}}},
+                      {});
+            });
+        directory->setAvailable(true);
+        for (const auto* id : {"origin-lead", "origin-dev"})
+            emit server->daemonSessionDiscovered(
+                QJsonObject{{"session_id", id},
+                            {"session_generation", 1},
+                            {"conversation_path", origin},
+                            {"worktree_path", execution},
+                            {"sidebar_repository_path", origin},
+                            {"title", QStringLiteral("Stable ") + QLatin1String(id)},
+                            {"state", "idle"}});
+        for (const QString& root : {linkedPath, execution})
+            emit server->daemonSessionDiscovered(
+                QJsonObject{{"session_id", root == linkedPath ? "legacy-solo" : "other-solo"},
+                            {"session_generation", 1},
+                            {"conversation_path", root},
+                            {"worktree_path", root},
+                            {"sidebar_repository_fallback_path", root},
+                            {"title", "Standalone fixture"},
+                            {"state", "idle"}});
+        const auto folderOfTeam = [&]() -> QWidget* {
+            for (auto* item : window.findChildren<QWidget*>("productTeamFolder"))
+                if (item->property("teamId") == QStringLiteral("7"))
+                    return item;
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(folderOfTeam() != nullptr, 10000);
+        QCOMPARE(folderOfTeam()->property("repositoryPath").toString(), origin);
+        QCOMPARE(folderOfTeam()->findChildren<QAbstractButton*>("productConversationButton").size(),
+                 2);
+        QTRY_VERIFY(headerOf(*list, origin) && headerOf(*list, execution));
+        QVERIFY(!shownOrder(*list).contains(linkedPath));
+        QCOMPARE(headerOf(*list, origin)->toolTip(), origin);
+        QCOMPARE(headerOf(*list, execution)->toolTip(), execution);
+        const auto soloGroup = [&](const QString& id) -> QString {
+            for (auto* row : window.findChildren<QWidget*>("productConversationButton"))
+                if (row->property("conversationId").toString() == id)
+                    return row->property("repositoryPath").toString();
+            return {};
+        };
+        QTRY_COMPARE(soloGroup("legacy-solo"), origin);
+        QTRY_COMPARE(soloGroup("other-solo"), execution);
+        team.insert("revision", 2);
+        team.insert("repository", execution);
+        directory->applyEvent("team.changed", {{"team", team}});
+        QTRY_VERIFY(folderOfTeam() != nullptr);
+        QCOMPARE(folderOfTeam()->property("repositoryPath").toString(), origin);
+        list->setFilterText("origin-dev");
+        QTRY_VERIFY(folderOfTeam() != nullptr);
+        auto* open = folderOfTeam()->findChild<QAbstractButton*>("productTeamFolderName");
+        QVERIFY(open);
+        open->click();
+        QTRY_VERIFY(folderOfTeam() != nullptr);
+        QCOMPARE(folderOfTeam()->property("repositoryPath").toString(), origin);
+        QCOMPARE(list->filterText(), QStringLiteral("origin-dev"));
+        QVERIFY(directory->teamOf("origin-dev"));
+        QCOMPARE(directory->teamOf("origin-dev")->value("id").toString(), QStringLiteral("7"));
+        list->setFilterText({});
+        QTRY_COMPARE(
+            folderOfTeam()->findChildren<QAbstractButton*>("productConversationButton").size(), 2);
+        const auto captures = qEnvironmentVariable("KETPLUS_ORIGIN_CAPTURE_DIR");
+        if (!captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            QVERIFY(window.grab().save(QDir(captures).filePath("local-team-stable.png")));
+        }
+    }
+
     // Criteria 4 and 5: a conversation that switches its worktree to another repository stays
     // in the group of the repository it was created in; the other repository is not promoted.
     void aConversationKeepsTheGroupItWasCreatedIn() {
@@ -369,10 +629,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         window.openFolder(alpha);
         window.resize(1200, 800);
         window.show();
-        auto* agent =
-            window.findChild<QAbstractButton*>(QStringLiteral("agentWorkspaceActivityButton"));
-        QVERIFY(agent);
-        agent->click();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         auto* appServer = window.findChild<ketplus::CodexAppServer*>();
         QVERIFY(appServer);
         const auto started = [](const qint64 seconds) {
@@ -403,6 +660,95 @@ class SidebarRepositoryOrderTest final : public QObject {
         const QStringList order = shownOrder(*list);
         QCOMPARE(order.first(), alpha);
         QVERIFY(!order.contains(beta) || order.indexOf(beta) > order.indexOf(alpha));
+    }
+
+    // A repository moved to another volume and left a link at its old path, which the daemon
+    // still names. Its conversations and team share one group, under the path it has now, and
+    // they are listed while the window shows the editor (the agent pane was never opened).
+    void aMovedRepositoryKeepsOneGroupFromTheEditor() {
+        const QString moved = folder("moved");
+        git(moved, {"init", "-q", "-b", "main"});
+        git(moved, {"commit", "-q", "--allow-empty", "-m", "start"});
+        const QString link = QDir(folders_->path()).filePath("before-move");
+        QVERIFY(QFile::link(moved, link));
+        QVERIFY(QFileInfo(link).canonicalFilePath() == moved);
+        QJsonObject team{
+            {"id", "9"},
+            {"revision", 1},
+            {"name", "Moved team"},
+            {"repository", link},
+            {"sidebar_repository", link},
+            {"members", QJsonArray{QJsonObject{
+                            {"session_id", "moved-lead"}, {"role", "leader"}, {"name", "Lead"}}}}};
+        ketplus::ThemeManager theme(*qApp);
+        ketplus::MainWindow window(theme);
+        window.openFolder(moved);
+        window.resize(1200, 800);
+        window.show();
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<ketplus::CodexAppServer*>() != nullptr, 10000);
+        auto* server = window.findChild<ketplus::CodexAppServer*>();
+        auto* directory = window.findChild<ketplus::TeamDirectory*>();
+        auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+        QVERIFY(directory);
+        QVERIFY(list);
+        directory->setTransport(
+            [&team](const QString&, const QJsonObject&, ketplus::TeamDirectory::Reply reply) {
+                reply({{"ok", true},
+                       {"team", team},
+                       {"teams", QJsonArray{team}},
+                       {"tasks", QJsonArray{}},
+                       {"updates", QJsonArray{}},
+                       {"decisions", QJsonArray{}}},
+                      {});
+            });
+        directory->setAvailable(true);
+        // One placement recorded at creation, one the daemon resolves from the navigation
+        // path, and the team's leader: all name the old path.
+        emit server->daemonSessionDiscovered({{"session_id", "moved-known"},
+                                              {"session_generation", 1},
+                                              {"conversation_path", link},
+                                              {"worktree_path", link},
+                                              {"sidebar_repository_path", link},
+                                              {"title", "Known placement"},
+                                              {"state", "idle"}});
+        emit server->daemonSessionDiscovered({{"session_id", "moved-fallback"},
+                                              {"session_generation", 1},
+                                              {"conversation_path", link},
+                                              {"worktree_path", link},
+                                              {"sidebar_repository_fallback_path", link},
+                                              {"title", "Fallback placement"},
+                                              {"state", "idle"}});
+        emit server->daemonSessionDiscovered({{"session_id", "moved-lead"},
+                                              {"session_generation", 1},
+                                              {"conversation_path", link},
+                                              {"worktree_path", link},
+                                              {"sidebar_repository_path", link},
+                                              {"title", "Moved lead"},
+                                              {"state", "idle"}});
+        const auto groupOf = [&window](const QString& id) {
+            for (auto* row :
+                 window.findChildren<QAbstractButton*>(QStringLiteral("productConversationButton")))
+                if (row->property("conversationId").toString() == id)
+                    return row->property("repositoryPath").toString();
+            return QString();
+        };
+        for (const auto* id : {"moved-known", "moved-fallback", "moved-lead"})
+            QTRY_COMPARE_WITH_TIMEOUT(groupOf(QString::fromLatin1(id)), moved, 10000);
+        const auto teamFolder = [&]() -> QWidget* {
+            for (auto* item : window.findChildren<QWidget*>("productTeamFolder"))
+                if (item->property("teamId") == QStringLiteral("9"))
+                    return item;
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(teamFolder() != nullptr, 10000);
+        QCOMPARE(teamFolder()->property("repositoryPath").toString(), moved);
+        const QStringList order = shownOrder(*list);
+        QCOMPARE(order.count(moved), 1);
+        QVERIFY(!order.contains(link));
+        // The editor kept its place: the agent pane was created for the sidebar only.
+        auto* pane = window.findChild<ketplus::AgentWorkspaceView*>();
+        QVERIFY(pane);
+        QVERIFY(!pane->isVisible());
     }
 };
 

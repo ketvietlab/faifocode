@@ -1,0 +1,2 @@
+{"name": "@demo/shapes", "exports": {".": {"types": "./src/index.ts",
+                 "default": "./dist/index.js"}, "./circle": "./src/circle.ts"}}

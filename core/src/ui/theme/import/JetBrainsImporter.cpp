@@ -29,7 +29,7 @@ JetBrainsImportResult JetBrainsImporter::importFile(const QString& path,
     const QFileInfo info(path);
     const auto root =
         rootDirectory.isEmpty() ? info.absolutePath() : QFileInfo(rootDirectory).absoluteFilePath();
-    ket::theme::io::IncludeResolver resolver(root);
+    faifo::theme::io::IncludeResolver resolver(root);
     Source source{resolver};
     const auto relativePath = QDir(root).relativeFilePath(info.absoluteFilePath());
     QByteArray bytes;
@@ -51,13 +51,13 @@ JetBrainsImportResult JetBrainsImporter::importFile(const QString& path,
 }
 JetBrainsImportResult JetBrainsImporter::importArchive(const QString& path) {
     JetBrainsImportResult result;
-    ket::theme::io::ZipArchive archive;
-    ket::theme::io::Error ioError;
+    faifo::theme::io::ZipArchive archive;
+    faifo::theme::io::Error ioError;
     if (!archive.open(path, &ioError)) {
         error(result.report, QFileInfo(path).fileName(), ioError.message);
         return result;
     }
-    ket::theme::io::IncludeResolver resolver(archive);
+    faifo::theme::io::IncludeResolver resolver(archive);
     Source source{resolver};
     const auto files = archive.files();
     QSet<QString> consumed;
@@ -82,8 +82,8 @@ JetBrainsImportResult JetBrainsImporter::importArchive(const QString& path) {
         if (!source.read(file, bytes, result.report))
             break;
         // Plugin descriptors and other XML are data only, never loaded as code.
-        ket::theme::io::XmlNode root;
-        if (!ket::theme::io::parseXml(bytes, &root, &ioError) || root.name != u"scheme") {
+        faifo::theme::io::XmlNode root;
+        if (!faifo::theme::io::parseXml(bytes, &root, &ioError) || root.name != u"scheme") {
             if (icls)
                 error(result.report, file,
                       ioError.message.isEmpty() ? QStringLiteral("Expected <scheme> root")

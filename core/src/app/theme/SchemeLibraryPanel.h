@@ -3,11 +3,11 @@
 #include <QWidget>
 
 class QVBoxLayout;
-namespace ket {
+namespace faifo {
 class Banner;
 class Button;
 class TextField;
-} // namespace ket
+} // namespace faifo
 namespace ketplus {
 class ThemeManager;
 // Catalog management is independent of the host's committed/preview theme state.
@@ -45,13 +45,13 @@ class SchemeLibraryPanel final : public QWidget {
     QWidget* preferences_{nullptr};
     QList<ColorScheme> schemes_;
     QString selectedId_;
-    ket::TextField* search_;
+    faifo::TextField* search_;
     QWidget* rows_;
     QVBoxLayout* rowLayout_;
-    ket::Banner* notice_;
-    ket::Button* export_;
-    ket::Button* duplicate_;
-    ket::Button* remove_;
+    faifo::Banner* notice_;
+    faifo::Button* export_;
+    faifo::Button* duplicate_;
+    faifo::Button* remove_;
     quint64 inspectionGeneration_{0};
 };
 } // namespace ketplus

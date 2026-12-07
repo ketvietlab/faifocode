@@ -1,5 +1,5 @@
 // Child process used by engine.mjs. Playwright fixes its browser registry
-// directory from PLAYWRIGHT_BROWSERS_PATH when it loads, so the KetPlus cache is
+// directory from PLAYWRIGHT_BROWSERS_PATH when it loads, so the FaifoCode cache is
 // handled in a separate process instead of mutating the server's environment.
 //   --probe    print the Chrome for Testing executable if a complete install exists
 //   --install  download it with Playwright's registry (install lock, retries), then print it

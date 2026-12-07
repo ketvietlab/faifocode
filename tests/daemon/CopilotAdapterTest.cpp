@@ -1,5 +1,6 @@
 #include "providers/CopilotAdapter.h"
 #include "FakeCopilot.h"
+#include "agents/AgentToolLaunch.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/ProviderErrorCode.h"
@@ -73,7 +74,7 @@ class CopilotAdapterTest final : public QObject {
             else
                 qputenv("KETPLUS_COPILOT", previous);
         });
-        const QString file = dir.filePath("copilot");
+        const QString file = dir.filePath(fixtureName("copilot"));
         QVERIFY(writeFakeCopilot(file, dir.filePath("log")));
         qputenv("KETPLUS_COPILOT", file.toUtf8());
         CopilotAdapter discovered;
@@ -85,9 +86,73 @@ class CopilotAdapterTest final : public QObject {
         CopilotAdapter explicitCli(file);
         QCOMPARE(explicitCli.executable(), file);
     }
+    void managedMcpUsesPrivateImmutableLaunchFiles() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("copilot"), log = dir.filePath("log");
+        QVERIFY(writeFakeCopilot(path, log));
+        CopilotAdapter adapter(path);
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        QString previousFile;
+        for (const auto& epoch : {QString("first"), QString("second")}) {
+            events.clear();
+            const QString secret = "synthetic-private-" + epoch;
+            auto input = params();
+            input.insert("managedTransportEpoch", epoch);
+            input.insert("agentMcpServer",
+                         agent_tools::acpServer({"synthetic-helper", "synthetic-socket",
+                                                 "synthetic-read", secret, epoch}));
+            bool accepted = false;
+            QString failure;
+            adapter.call("turn/start", input, [&](const QJsonObject& result, const QString& error) {
+                accepted = result.value("managedTransportEpoch") == epoch;
+                failure = error;
+            });
+            QTRY_VERIFY(accepted || !failure.isEmpty());
+            QVERIFY2(failure.isEmpty(), qPrintable(failure));
+            QTRY_VERIFY(completed(events));
+            QJsonArray arguments;
+            for (const auto& value : logEntries(log))
+                if (value.toObject().contains("argv"))
+                    arguments = value.toObject().value("argv").toArray();
+            qsizetype option = -1;
+            for (qsizetype index = 0; index < arguments.size(); ++index)
+                if (arguments.at(index) == "--additional-mcp-config")
+                    option = index;
+            QVERIFY(option >= 0 && option + 1 < arguments.size());
+            const auto argument = arguments.at(option + 1).toString();
+            QVERIFY(argument.startsWith('@'));
+            QVERIFY(!QJsonDocument(arguments).toJson().contains(secret.toUtf8()));
+            const auto fileName = argument.mid(1);
+            QVERIFY(previousFile.isEmpty() || fileName != previousFile);
+            QVERIFY(previousFile.isEmpty() || !QFile::exists(previousFile));
+            QFile file(fileName);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const auto launch = QJsonDocument::fromJson(file.readAll())
+                                    .object()
+                                    .value("mcpServers")
+                                    .toObject()
+                                    .value("ketplus_agents")
+                                    .toObject();
+            QVERIFY(launch.value("env").toObject().value("KETPLUS_AGENT_MUTATION_TOKEN") == secret);
+            QVERIFY((file.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup |
+                                           QFileDevice::ExeGroup | QFileDevice::ReadOther |
+                                           QFileDevice::WriteOther | QFileDevice::ExeOther)) == 0);
+            QFile recorded(log);
+            QVERIFY(recorded.open(QIODevice::ReadOnly));
+            QVERIFY(!recorded.readAll().contains(secret.toUtf8()));
+            for (const auto& row : logEntries(log))
+                for (const auto& server :
+                     row.toObject().value("params").toObject().value("mcpServers").toArray())
+                    QVERIFY(server.toObject().value("name") != "ketplus_agents");
+            previousFile = fileName;
+        }
+        QVERIFY(adapter.releaseSessionTransport("test-session"));
+        QVERIFY(!QFile::exists(previousFile));
+        QVERIFY(adapter.supportsManagedMutations());
+    }
     void streamsAndCancels() {
         QTemporaryDir dir;
-        const QString path = dir.filePath("copilot"), log = dir.filePath("log");
+        const QString path = dir.filePath(fixtureName("copilot")), log = dir.filePath("log");
         QVERIFY(writeFakeCopilot(path, log));
         CopilotAdapter adapter(path);
         QCOMPARE(adapter.name(), "copilot");
@@ -132,7 +197,7 @@ class CopilotAdapterTest final : public QObject {
     void authenticationFailures() {
         QFETCH(QString, mode);
         QTemporaryDir dir;
-        const QString path = dir.filePath("copilot");
+        const QString path = dir.filePath(fixtureName("copilot"));
         QVERIFY(writeFakeCopilot(path, dir.filePath("log"), mode));
         CopilotAdapter adapter(path);
         QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
@@ -154,7 +219,7 @@ class CopilotAdapterTest final : public QObject {
     }
     void retryStartsFreshProcess() {
         QTemporaryDir dir;
-        const QString path = dir.filePath("copilot"), log = dir.filePath("log");
+        const QString path = dir.filePath(fixtureName("copilot")), log = dir.filePath("log");
         QVERIFY(writeFakeCopilot(path, log, "auth-once"));
         CopilotAdapter adapter(path);
         QString failure;
@@ -182,7 +247,7 @@ class CopilotAdapterTest final : public QObject {
     void preservesUnrelatedFailures() {
         QFETCH(QString, mode);
         QTemporaryDir dir;
-        const QString path = dir.filePath("copilot");
+        const QString path = dir.filePath(fixtureName("copilot"));
         QVERIFY(writeFakeCopilot(path, dir.filePath("log"), mode));
         CopilotAdapter adapter(path);
         QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
@@ -197,7 +262,7 @@ class CopilotAdapterTest final : public QObject {
     }
     void doesNotAssumeResumeCapability() {
         QTemporaryDir dir;
-        const QString path = dir.filePath("copilot"), log = dir.filePath("log");
+        const QString path = dir.filePath(fixtureName("copilot")), log = dir.filePath("log");
         QVERIFY(writeFakeCopilot(path, log, "no-load"));
         CopilotAdapter adapter(path);
         QVERIFY(!adapter.supports(QString(compat::capability::threadResume)));
@@ -213,7 +278,7 @@ class CopilotAdapterTest final : public QObject {
     }
     void rejectsUnsupportedProtocolVersion() {
         QTemporaryDir dir;
-        const QString path = dir.filePath("copilot");
+        const QString path = dir.filePath(fixtureName("copilot"));
         QVERIFY(writeFakeCopilot(path, dir.filePath("log"), "unsupported"));
         CopilotAdapter adapter(path);
         QString failure;
@@ -227,7 +292,7 @@ class CopilotAdapterTest final : public QObject {
 
     void waitingPromptHasNoProcessKillTimer() {
         QTemporaryDir dir;
-        const QString path = dir.filePath("copilot");
+        const QString path = dir.filePath(fixtureName("copilot"));
         QVERIFY(writeFakeCopilot(path, dir.filePath("log")));
         CopilotAdapter adapter(path);
         QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
@@ -248,7 +313,7 @@ class CopilotAdapterTest final : public QObject {
     }
     void startupDeadlineSettlesOnce() {
         QTemporaryDir dir;
-        const QString path = dir.filePath("copilot");
+        const QString path = dir.filePath(fixtureName("copilot"));
         QVERIFY(writeFakeCopilot(path, dir.filePath("log"), "hang"));
         CopilotAdapter adapter(path);
         QSignalSpy stopped(&adapter, &ProviderAdapter::stopped);
@@ -266,7 +331,7 @@ class CopilotAdapterTest final : public QObject {
     }
     void hostRoutesCopilotTurns() {
         QTemporaryDir dir;
-        const QString path = dir.filePath("copilot");
+        const QString path = dir.filePath(fixtureName("copilot"));
         QVERIFY(writeFakeCopilot(path, dir.filePath("log")));
         LocalJournal journal(dir.filePath("journal.sqlite"));
         QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));

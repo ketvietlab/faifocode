@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Layouts
-import Ket
+import Faifo
 
 // A failure/skip notification composed from the kit toast and its public content slot.
-KetToast {
+FaifoToast {
     id: toast
     property string scheduleId: "ci"
     signal openRequested(string id)
     contentItem: RowLayout {
-        spacing: KetTheme.px(8, KetTheme.zoom)
+        spacing: FaifoTheme.px(8, FaifoTheme.zoom)
         Accessible.role: Accessible.AlertMessage
         Accessible.name: toast.text
-        KetIcon { name: "error"; box: KetTheme.px(16, KetTheme.zoom); color: toast.recipe.text }
+        FaifoIcon { name: "error"; box: FaifoTheme.px(16, FaifoTheme.zoom); color: toast.recipe.text }
         Text {
-            Layout.maximumWidth: Math.max(KetTheme.px(180, KetTheme.zoom), Math.min(KetTheme.px(650, KetTheme.zoom), (toast.parent ? toast.parent.width : 900) - KetTheme.px(220, KetTheme.zoom)))
+            Layout.maximumWidth: Math.max(FaifoTheme.px(180, FaifoTheme.zoom), Math.min(FaifoTheme.px(650, FaifoTheme.zoom), (toast.parent ? toast.parent.width : 900) - FaifoTheme.px(220, FaifoTheme.zoom)))
             text: toast.text; wrapMode: Text.Wrap
-            color: toast.recipe.text; font.family: KetTheme.fontFamily; font.pixelSize: KetTheme.px(13, KetTheme.zoom)
+            color: toast.recipe.text; font.family: FaifoTheme.fontFamily; font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
         }
-        KetButton { text: "Open schedule"; onClicked: { toast.close(); toast.openRequested(toast.scheduleId) } }
+        FaifoButton { text: "Open schedule"; onClicked: { toast.close(); toast.openRequested(toast.scheduleId) } }
     }
 }

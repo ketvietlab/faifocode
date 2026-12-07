@@ -2,7 +2,7 @@
 #include "JetBrainsMapping.h"
 
 namespace ketplus::jetbrains_detail {
-using ket::theme::io::XmlNode;
+using faifo::theme::io::XmlNode;
 namespace {
 QString optionName(const XmlNode& node) { return node.attributes.value(QStringLiteral("name")); }
 const SyntaxMapping* syntaxMapping(const QString& name) {
@@ -22,7 +22,7 @@ void mapColor(JetBrainsImportedScheme& output, const QString& source, const QStr
     const auto parsed = color(value, true);
     if (!parsed) {
         item(output.report, ImportDisposition::Skipped, source, target,
-             QStringLiteral("Invalid or empty XML color; KetPlus fallback retained"));
+             QStringLiteral("Invalid or empty XML color; FaifoCode fallback retained"));
         return;
     }
     setColor(output.scheme, target, *parsed);
@@ -50,7 +50,7 @@ void attribute(JetBrainsImportedScheme& output, const XmlNode& node, const QStri
     if (!value) {
         item(output.report, ImportDisposition::Skipped, source, {},
              QStringLiteral("No authored value; IDE baseAttributes inheritance unavailable, "
-                            "KetPlus base retained"));
+                            "FaifoCode base retained"));
         return;
     }
     if (mapping && (mapping->languageSpecific || !mapping->primary))
@@ -125,7 +125,7 @@ void attribute(JetBrainsImportedScheme& output, const XmlNode& node, const QStri
                 item(output.report, ImportDisposition::Skipped, fieldSource, {},
                      QStringLiteral("Border, strikeout or unknown effect has no equivalent"));
         } else {
-            QString reason = QStringLiteral("No equivalent KetPlus attribute property");
+            QString reason = QStringLiteral("No equivalent FaifoCode attribute property");
             if (key == u"BACKGROUND")
                 reason = QStringLiteral("Syntax backgrounds have no shared-role equivalent");
             else if (key.contains(u"FONT"))
@@ -144,9 +144,9 @@ void attribute(JetBrainsImportedScheme& output, const XmlNode& node, const QStri
 }
 } // namespace
 bool parseEditor(const QByteArray& bytes, const QString& path, JetBrainsImportedScheme& output) {
-    ket::theme::io::Error ioError;
+    faifo::theme::io::Error ioError;
     XmlNode root;
-    if (!ket::theme::io::parseXml(bytes, &root, &ioError)) {
+    if (!faifo::theme::io::parseXml(bytes, &root, &ioError)) {
         error(output.report, path,
               QStringLiteral("%1 (line %2, column %3)")
                   .arg(ioError.message)
@@ -171,7 +171,7 @@ bool parseEditor(const QByteArray& bytes, const QString& path, JetBrainsImported
     item(output.report, ImportDisposition::Approximated, path + QStringLiteral("/@parent_scheme"),
          QStringLiteral("extends"),
          QStringLiteral(
-             "IDE parent '%1' is unavailable; approximate KetPlus light/dark base replaces it")
+             "IDE parent '%1' is unavailable; approximate FaifoCode light/dark base replaces it")
              .arg(parent));
     QList<XmlNode> attributes;
     for (const auto& section : root.children) {
@@ -190,7 +190,7 @@ bool parseEditor(const QByteArray& bytes, const QString& path, JetBrainsImported
                 if (!found)
                     item(output.report, ImportDisposition::Skipped,
                          path + QStringLiteral("/colors/") + name, {},
-                         QStringLiteral("IDE color has no equivalent KetPlus token"));
+                         QStringLiteral("IDE color has no equivalent FaifoCode token"));
             }
         } else if (section.name == u"attributes")
             attributes.append(section.children);

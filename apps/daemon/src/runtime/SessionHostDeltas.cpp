@@ -1,4 +1,5 @@
 #include "protocol/DaemonProtocol.h"
+#include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 
 #include <QCryptographicHash>
@@ -47,6 +48,8 @@ SessionHost::~SessionHost() {
     teamGit_.clear();
     teamBranchNames_.clear();
     teamRemote_.clear();
+    worktreeListingReads_.clear();
+    workspaceRepositoryGit_.clear();
     teamRemoteStopping_->store(true);
     // The journal outlives this host and its media store.
     journal_->setImagePreviewWriter({});
@@ -65,6 +68,10 @@ SessionHost::~SessionHost() {
         }
     }
     deltaFlush_.stop();
+    // Destroy the dispatcher while session/journal fields still exist. QObject's
+    // child cleanup runs after C++ members have already been destroyed.
+    delete managedTasks_;
+    managedTasks_ = nullptr;
 }
 
 bool SessionHost::deferJournalEvent(Session& session, const QString& type,
@@ -129,6 +136,9 @@ bool SessionHost::deferJournalEvent(Session& session, const QString& type,
 
 bool SessionHost::appendEvent(Session& session, const QString& type,
                               const QJsonObject& providerPayload, QString* error) {
+    // Revoke even when terminal delivery is held in a journal retry queue.
+    if (type == "turn.completed" || type == "runtime.stopped" || type == "user.message")
+        session.mutationOrigin.revoke();
     // A turn's end tells readiness how the provider is doing (#170); errors gain a code.
     const QJsonObject payload = noteProviderOutcome(session, type, providerPayload);
     noteAwaitingReply(session, type, payload);

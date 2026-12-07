@@ -1,13 +1,13 @@
-import Ket
+import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket as Kit
+import Faifo as Kit
 
 Basic.AbstractButton {
     id: action
     property bool stop: false
-    readonly property var look: Kit.KetTheme.composerActionRecipe(Kit.KetTheme.dark, Kit.KetTheme.zoom, stop, !stop && enabled, hovered, down, visualFocus)
+    readonly property var look: Kit.FaifoTheme.composerActionRecipe(Kit.FaifoTheme.dark, Kit.FaifoTheme.zoom, stop, !stop && enabled, hovered, down, visualFocus)
     Layout.alignment: Qt.AlignBottom
     Layout.preferredWidth: look.size
     Layout.preferredHeight: look.size
@@ -17,10 +17,10 @@ Basic.AbstractButton {
     padding: 0
     Accessible.name: text
     contentItem: Item {
-        Kit.KetIcon {
+        Kit.FaifoIcon {
             anchors.centerIn: parent
             visible: !action.stop
-            name: Kit.KetTheme.iconForLucide("arrow-up")
+            name: Kit.FaifoTheme.iconForLucide("arrow-up")
             box: action.look.iconSize
             color: action.look.icon
         }
@@ -39,7 +39,7 @@ Basic.AbstractButton {
         border.width: action.visualFocus ? 2 : 0
         border.color: action.look.focusRing
     }
-    Kit.KetToolTip {
+    Kit.FaifoToolTip {
         visible: action.hovered
         text: action.text
     }

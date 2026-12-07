@@ -2,14 +2,17 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import Ket
+import Faifo
 import KetPlusMock
+import KetPlusMock.Native
 
-// The main sidebar: brand, Quick search, the four destinations, the machine and its
-// repositories with their conversations, the update notice and the account.
+// The main sidebar: the top band (the window buttons and the Agent Workspace | Connections
+// switch), brand, Quick search, the machine and its repositories with their conversations,
+// the update notice and the account.
 Rectangle {
     id: sidebar
     property alias brandLockup: brand
+    property alias destinationSwitch: destinations
 
     required property var window
     property var expanded: ({})
@@ -19,9 +22,12 @@ Rectangle {
     property string draggedRepository
     property point dragPoint
     property bool dragPreview: false
-    readonly property real inset: KetTheme.px(6, KetTheme.zoom)
+    readonly property real inset: FaifoTheme.px(6, FaifoTheme.zoom)
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
+    // The width the top band needs when what sits over its left (the window buttons and the
+    // sidebar toggle) ends at `left`: the switch keeps its margin and a gap from it.
+    function bandWidthAfter(left) { return left + px(8) + destinations.implicitWidth + px(10) }
 
     // `--open=repo-menu|team-menu|row-menu` opens a sidebar menu for review captures.
     function developersOf(team) { return team.members.filter(m => m.role === "developer").length }
@@ -132,11 +138,36 @@ Rectangle {
         }
     }
 
-    color: KetTheme.t.sidebarBg
+    color: FaifoTheme.t.sidebarBg
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        // The window has no title bar (Mock.titleBand): the band holds the macOS window
+        // buttons and the sidebar toggle (Main) on the left, moves the window when dragged,
+        // and switches between Agent Workspace and Connections on the right.
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.max(Mock.titleBand, sidebar.px(44))
+
+            TitleBarArea { anchors.fill: parent }
+
+            DestinationSwitch {
+                id: destinations
+                objectName: "destinationSwitch"
+                anchors.right: parent.right
+                anchors.rightMargin: sidebar.px(10)
+                anchors.verticalCenter: parent.verticalCenter
+                options: [
+                    { id: "workspace", icon: "chats", text: "Agent Workspace" },
+                    { id: "connections", icon: "network", text: "Connections" }
+                ]
+                currentIndex: sidebar.window.screen === "connections" ? 1
+                            : ["workspace", "atlas", "teams"].includes(sidebar.window.screen) ? 0 : -1
+                onActivated: index => sidebar.window.showScreen(options[index].id)
+            }
+        }
 
         // Brand.
         BrandLockup {
@@ -145,7 +176,7 @@ Rectangle {
             edition: "pro"
             size: sidebar.px(17)
             Layout.leftMargin: sidebar.px(11)
-            Layout.topMargin: sidebar.px(16)
+            Layout.topMargin: sidebar.px(4)
             Layout.bottomMargin: sidebar.px(14)
         }
 
@@ -163,26 +194,26 @@ Rectangle {
 
             background: Rectangle {
                 radius: sidebar.px(6)
-                color: search.hovered ? KetTheme.t.inputBgHover : KetTheme.t.inputBg
-                border.color: search.visualFocus ? KetTheme.t.focusBorder : KetTheme.t.inputBorder
+                color: search.hovered ? FaifoTheme.t.inputBgHover : FaifoTheme.t.inputBg
+                border.color: search.visualFocus ? FaifoTheme.t.focusBorder : FaifoTheme.t.inputBorder
                 border.width: search.visualFocus ? 2 : 1
             }
 
             contentItem: Item {
-                KetIcon {
+                FaifoIcon {
                     x: sidebar.px(9)
                     anchors.verticalCenter: parent.verticalCenter
                     name: "search"
                     box: sidebar.px(12)
-                    color: KetTheme.t.textMuted
+                    color: FaifoTheme.t.textMuted
                 }
                 Text {
                     x: sidebar.px(29)
                     anchors.verticalCenter: parent.verticalCenter
                     text: search.text
                     font.weight: Font.Medium
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.fontFamily
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: sidebar.px(12)
                 }
                 Text {
@@ -191,14 +222,15 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "⌘ K"
                     font.weight: Font.Medium
-                    color: KetTheme.t.textMuted
-                    font.family: KetTheme.fontFamily
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: sidebar.px(11)
                 }
             }
         }
 
-        // Destinations.
+        // Other destinations. Agent Workspace and Connections are the top band's switch; files
+        // and changes open from a conversation's Editor and Git views.
         Column {
             Layout.fillWidth: true
             Layout.leftMargin: sidebar.inset
@@ -208,15 +240,11 @@ Rectangle {
 
             Repeater {
                 model: [
-                    { id: "workspace", text: "Agent Workspace", icon: "chats" },
-                    { id: "editor", text: "Files & Editor", icon: "folder" },
-                    { id: "changes", text: "Source Control", icon: "branch", count: 3 },
-                    { id: "connections", text: "Connections", icon: "network" },
                     // Approved brand reference specimens.
                     { id: "brand", text: "Brand", icon: "palette" }
                 ]
 
-                KetNavItem {
+                FaifoNavItem {
                     required property var modelData
                     width: parent.width
                     font.weight: Font.Medium
@@ -225,8 +253,6 @@ Rectangle {
                     count: modelData.count || -1
                     checkable: false
                     checked: sidebar.window.screen === modelData.id
-                             || (modelData.id === "workspace"
-                                 && ["atlas", "teams"].includes(sidebar.window.screen))
                     onClicked: sidebar.window.showScreen(modelData.id)
                 }
             }
@@ -238,7 +264,7 @@ Rectangle {
             Layout.rightMargin: sidebar.inset
             Layout.topMargin: sidebar.px(8)
             Layout.preferredHeight: 1
-            color: KetTheme.t.sidebarBorder
+            color: FaifoTheme.t.sidebarBorder
         }
 
         // The machine whose repositories the list shows.
@@ -250,8 +276,8 @@ Rectangle {
                 x: sidebar.px(14)
                 anchors.verticalCenter: parent.verticalCenter
                 text: sidebar.window.machine
-                color: KetTheme.t.textSecondary
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textSecondary
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: sidebar.px(13)
                 font.weight: Font.Medium
             }
@@ -262,26 +288,26 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: sidebar.px(2)
 
-                KetIconButton {
+                FaifoIconButton {
                     id: machineButton
-                    controlSize: KetTheme.ControlSize.Small
+                    controlSize: FaifoTheme.ControlSize.Small
                     iconName: "chevron-down"
                     text: "Choose machine"
                     onClicked: machineMenu.popup(machineButton, 0, machineButton.height)
                 }
-                KetIconButton {
-                    controlSize: KetTheme.ControlSize.Small
+                FaifoIconButton {
+                    controlSize: FaifoTheme.ControlSize.Small
                     iconName: "plus"
                     text: "Open repository"
                     onClicked: sidebar.window.picker.open()
                 }
             }
 
-            KetMenu {
+            FaifoMenu {
                 id: machineMenu
                 Repeater {
                     model: Fixtures.machines
-                    KetMenuItem {
+                    FaifoMenuItem {
                         required property string modelData
                         text: modelData
                         iconName: modelData === "This Mac" ? "display" : "terminal"
@@ -290,8 +316,8 @@ Rectangle {
                         onTriggered: sidebar.window.machine = modelData
                     }
                 }
-                KetMenuSeparator {}
-                KetMenuItem {
+                FaifoMenuSeparator {}
+                FaifoMenuItem {
                     text: "Manage connections"
                     iconName: "network"
                     onTriggered: sidebar.window.showScreen("connections")
@@ -317,9 +343,10 @@ Rectangle {
                         id: repo
                         required property var modelData
                         required property int index
-                        readonly property bool open: sidebar.expanded[modelData.name] !== false
+                        readonly property bool open: sidebar.expanded[modelData.name]
+                            ?? (index === 0 || sidebar.window.repository === modelData.name)
                         readonly property bool all: !!sidebar.showAll[modelData.name]
-                        readonly property int limit: 7
+                        readonly property int limit: index === 0 ? 2 : 7
                         // Its teams come first, as folders; a conversation of a team shows there
                         // and not among the repository's own.
                         readonly property var teams: sidebar.window.teamList.filter(t => t.repository === modelData.name)
@@ -329,6 +356,15 @@ Rectangle {
                                 for (const m of t.members)
                                     taken.push(m.number)
                             return sidebar.window.conversationsOf(modelData.name).filter(c => !taken.includes(c.number))
+                        }
+                        readonly property var recent: {
+                            const rows = loose.slice(0, limit)
+                            const current = sidebar.window.conversation.number
+                            if (sidebar.window.screen === "workspace" && !rows.some(c => c.number === current)) {
+                                const active = loose.find(c => c.number === current)
+                                if (active) rows[rows.length - 1] = active
+                            }
+                            return rows
                         }
                         width: parent.width
 
@@ -346,10 +382,10 @@ Rectangle {
                             expanded: repo.open
                             selected: sidebar.window.repository === repo.modelData.name
                             count: every.length
-                            waiting: every.filter(c => [KetTheme.ConversationStatus.NeedsInput,
-                                                        KetTheme.ConversationStatus.AwaitingReply,
-                                                        KetTheme.ConversationStatus.Error].includes(statusOf(c))
-                                                       || (!!c.unread && statusOf(c) === KetTheme.ConversationStatus.Completed)).length
+                            waiting: every.filter(c => [FaifoTheme.ConversationStatus.NeedsInput,
+                                                        FaifoTheme.ConversationStatus.AwaitingReply,
+                                                        FaifoTheme.ConversationStatus.Error].includes(statusOf(c))
+                                                       || (!!c.unread && statusOf(c) === FaifoTheme.ConversationStatus.Completed)).length
                             onToggled: expanded => {
                                 const next = Object.assign({}, sidebar.expanded)
                                 next[repo.modelData.name] = expanded
@@ -381,7 +417,7 @@ Rectangle {
                                 x: sidebar.inset + repoHeader.guideLeft
                                 width: 1
                                 height: parent.height
-                                color: KetTheme.t.sidebarBorder
+                                color: FaifoTheme.t.sidebarBorder
                             }
                             Column {
                                 id: held
@@ -397,6 +433,7 @@ Rectangle {
                                         width: repo.width - 2 * sidebar.inset
                                         window: sidebar.window
                                         team: modelData
+                                        expanded: index === 0
                                         conversations: sidebar.window.conversationsOf(repo.modelData.name)
                                         dropPreview: sidebar.dragPreview && index === 0
                                         onContextMenuRequested: conversation => {
@@ -430,7 +467,7 @@ Rectangle {
                                 Repeater {
                                     model: !repo.open ? []
                                            : repo.all ? repo.loose
-                                           : repo.loose.slice(0, repo.limit)
+                                           : repo.recent
 
                                     SidebarRow {
                                         id: row
@@ -443,6 +480,7 @@ Rectangle {
                                         text: modelData.title
                                         number: modelData.number
                                         status: sidebar.window.planStatus ? sidebar.window.planStatus(modelData.number, modelData.status) : modelData.status
+                                        job: sidebar.window.jobFor ? sidebar.window.jobFor(modelData.number) : null
                                         checked: sidebar.window.screen === "workspace"
                                                  && sidebar.window.conversation.number === modelData.number
                                         worktree: modelData.worktree
@@ -488,8 +526,8 @@ Rectangle {
                                     contentItem: Text {
                                         verticalAlignment: Text.AlignVCenter
                                         text: parent.text
-                                        color: parent.hovered ? KetTheme.t.textMain : KetTheme.t.textSecondary
-                                        font.family: KetTheme.fontFamily
+                                        color: parent.hovered ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
+                                        font.family: FaifoTheme.fontFamily
                                         font.pixelSize: sidebar.px(12)
                                         font.weight: Font.Medium
                                     }
@@ -505,14 +543,14 @@ Rectangle {
         }
 
         // The journal passed its size limit; the banner opens Settings → Storage.
-        KetBanner {
+        FaifoBanner {
             id: storageBanner
             Layout.fillWidth: true
             Layout.leftMargin: sidebar.inset
             Layout.rightMargin: sidebar.inset
             Layout.bottomMargin: sidebar.px(6)
             visible: sidebar.window.storageWarning
-            tone: KetTheme.BannerTone.Warning
+            tone: FaifoTheme.BannerTone.Warning
             title: "Journal is " + Fixtures.journalStorage.totalGb.toFixed(1) + " GB"
             message: "Over its " + Fixtures.journalStorage.limitGb + " GB limit"
             Accessible.role: Accessible.Button
@@ -520,21 +558,21 @@ Rectangle {
             HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
 
-        KetUpdatePill {
+        FaifoUpdatePill {
             Layout.fillWidth: true
             Layout.leftMargin: sidebar.inset
             Layout.rightMargin: sidebar.inset
             Layout.bottomMargin: sidebar.px(6)
             visible: sidebar.window.updateReady
             text: "Update ready"
-            detail: "KétPlus Pro 1.8.0 · Restart to install"
+            detail: "FaifoCode Pro 1.8.0 · Restart to install"
             onClicked: sidebar.window.showScreen("settings/updates")
         }
 
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 1
-            color: KetTheme.t.sidebarBorder
+            color: FaifoTheme.t.sidebarBorder
         }
 
         // Account.
@@ -543,13 +581,13 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: sidebar.px(48)
             hoverEnabled: true
-            text: "An Nguyen"
+            text: Fixtures.accountName
             onClicked: accountMenu.popup(account, sidebar.px(8), -accountMenu.height)
             background: Rectangle {
-                color: account.hovered ? KetTheme.t.surfaceHover : "transparent"
+                color: account.hovered ? FaifoTheme.t.surfaceHover : "transparent"
             }
             contentItem: Item {
-                KetAvatar {
+                FaifoAvatar {
                     id: avatar
                     x: sidebar.px(13)
                     anchors.verticalCenter: parent.verticalCenter
@@ -560,46 +598,46 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     Text {
                         text: account.text
-                        color: KetTheme.t.textMain
-                        font.family: KetTheme.fontFamily
+                        color: FaifoTheme.t.textMain
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: sidebar.px(12)
                         font.weight: Font.Medium
                     }
                     Text {
                         text: "Personal workspace"
-                        color: KetTheme.t.textMuted
-                        font.family: KetTheme.fontFamily
+                        color: FaifoTheme.t.textMuted
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: sidebar.px(10)
                         font.weight: Font.Medium
                     }
                 }
-                KetIcon {
+                FaifoIcon {
                     anchors.right: parent.right
                     anchors.rightMargin: sidebar.px(16)
                     anchors.verticalCenter: parent.verticalCenter
                     name: "chevron-down"
                     box: sidebar.px(14)
-                    color: KetTheme.t.textMuted
+                    color: FaifoTheme.t.textMuted
                 }
             }
         }
     }
 
-    KetMenu {
+    FaifoMenu {
         id: accountMenu
-        KetMenuItem { text: "Settings"; iconName: "settings"; shortcut: "⌘ ,"; onTriggered: sidebar.window.showScreen("settings") }
-        KetMenuItem { text: "Account & devices"; iconName: "smartphone"; onTriggered: sidebar.window.showScreen("settings/account") }
-        KetMenuItem { text: "Compact window"; iconName: "panel-left"; shortcut: "⇧⌘M"; onTriggered: sidebar.window.setCompact(true) }
-        KetMenuItem { text: "Check for updates"; iconName: "download"; onTriggered: sidebar.window.showScreen("settings/updates") }
-        KetMenuSeparator {}
-        KetMenuItem { text: "Sign out"; iconName: "log-out"; onTriggered: sidebar.window.notify("Signed out of the demo account") }
+        FaifoMenuItem { text: "Settings"; iconName: "settings"; shortcut: "⌘ ,"; onTriggered: sidebar.window.showScreen("settings") }
+        FaifoMenuItem { text: "Account & devices"; iconName: "smartphone"; onTriggered: sidebar.window.showScreen("settings/account") }
+        FaifoMenuItem { text: "Compact window"; iconName: "shrink"; shortcut: "⇧⌘M"; onTriggered: sidebar.window.setCompact(true) }
+        FaifoMenuItem { text: "Check for updates"; iconName: "download"; onTriggered: sidebar.window.showScreen("settings/updates") }
+        FaifoMenuSeparator {}
+        FaifoMenuItem { text: "Sign out"; iconName: "log-out"; onTriggered: sidebar.window.notify("Signed out of the demo account") }
     }
 
     // A repository's New.
-    KetMenu {
+    FaifoMenu {
         id: repoMenu
         property string repository
-        KetMenuItem {
+        FaifoMenuItem {
             text: "New conversation"
             iconName: "compose"
             onTriggered: {
@@ -607,7 +645,7 @@ Rectangle {
                 sidebar.window.showScreen("workspace/welcome")
             }
         }
-        KetMenuItem {
+        FaifoMenuItem {
             text: "New team…"
             description: "A leader, developers and reviewers with one goal"
             iconName: "bot"
@@ -616,11 +654,11 @@ Rectangle {
     }
 
     // A team folder's menu.
-    KetMenu {
+    FaifoMenu {
         id: teamMenu
         property var team: null
-        KetMenuItem { text: "Open team"; iconName: "bot"; onTriggered: sidebar.window.openTeam(teamMenu.team.id) }
-        KetMenuItem {
+        FaifoMenuItem { text: "Open team"; iconName: "bot"; onTriggered: sidebar.window.openTeam(teamMenu.team.id) }
+        FaifoMenuItem {
             readonly property bool full: !!teamMenu.team && sidebar.developersOf(teamMenu.team) >= Fixtures.mostDevelopers
             text: "Add member…"
             description: full ? "A team has at most " + Fixtures.mostDevelopers + " developers" : ""
@@ -628,11 +666,11 @@ Rectangle {
             enabled: !full
             onTriggered: sidebar.window.addTeamMember(teamMenu.team.id, "")
         }
-        KetMenuSeparator {}
-        KetMenuItem { text: "Delete team…"; description: "Its conversations stay"; iconName: "trash"; danger: true; onTriggered: sidebar.window.deleteTeam(teamMenu.team.id) }
+        FaifoMenuSeparator {}
+        FaifoMenuItem { text: "Delete team…"; description: "Its conversations stay"; iconName: "trash"; danger: true; onTriggered: sidebar.window.deleteTeam(teamMenu.team.id) }
     }
 
-    KetMenu {
+    FaifoMenu {
         id: rowMenu
         // The conversation's team, and the teams of its repository it could join.
         readonly property var team: sidebar.window.teamOf(sidebar.window.conversation.number)
@@ -640,11 +678,11 @@ Rectangle {
         readonly property bool leads: !!team && team.members.some(m => m.number === sidebar.window.conversation.number && m.role !== "developer")
         readonly property bool lastDeveloper: !!team && !leads && sidebar.developersOf(team) <= 1
         readonly property var joinable: sidebar.window.teamList.filter(t => t.repository === sidebar.window.repository)
-        KetMenuItem { text: "Rename…"; iconName: "edit"; onTriggered: sidebar.window.renameDialog.open() }
-        KetMenuItem { text: "Fork conversation"; iconName: "branch"; onTriggered: sidebar.window.notify("Forked into a new conversation") }
-        KetMenuItem { text: "Change worktree…"; iconName: "branch"; onTriggered: sidebar.window.picker.open() }
-        KetMenuItem { text: "Copy reference"; iconName: "copy"; shortcut: "@agent/" + sidebar.window.conversation.number; onTriggered: sidebar.window.notify("Copied @agent/" + sidebar.window.conversation.number) }
-        KetMenuItem {
+        FaifoMenuItem { text: "Rename…"; iconName: "edit"; onTriggered: sidebar.window.renameDialog.open() }
+        FaifoMenuItem { text: "Fork conversation"; iconName: "branch"; onTriggered: sidebar.window.notify("Forked into a new conversation") }
+        FaifoMenuItem { text: "Change worktree…"; iconName: "branch"; onTriggered: sidebar.window.picker.open() }
+        FaifoMenuItem { text: "Copy reference"; iconName: "copy"; shortcut: "@agent/" + sidebar.window.conversation.number; onTriggered: sidebar.window.notify("Copied @agent/" + sidebar.window.conversation.number) }
+        FaifoMenuItem {
             visible: !!rowMenu.team
             height: visible ? implicitHeight : 0
             text: rowMenu.team ? "Remove from " + rowMenu.team.name + "…" : ""
@@ -660,7 +698,7 @@ Rectangle {
             model: rowMenu.team ? [] : rowMenu.joinable
             onObjectAdded: (index, object) => rowMenu.insertItem(5 + index, object)
             onObjectRemoved: (index, object) => rowMenu.removeItem(object)
-            KetMenuItem {
+            FaifoMenuItem {
                 required property var modelData
                 readonly property bool full: sidebar.developersOf(modelData) >= Fixtures.mostDevelopers
                 text: "Add to " + modelData.name
@@ -670,9 +708,9 @@ Rectangle {
                 onTriggered: sidebar.window.addTeamMember(modelData.id, sidebar.window.conversation.number)
             }
         }
-        KetMenuSeparator {}
-        KetMenuItem { text: "Archive"; iconName: "archive"; onTriggered: sidebar.window.notify("Conversation archived") }
-        KetMenuItem { text: "Delete…"; iconName: "trash"; danger: true; onTriggered: sidebar.window.deleteDialog.open() }
+        FaifoMenuSeparator {}
+        FaifoMenuItem { text: "Archive"; iconName: "archive"; onTriggered: sidebar.window.notify("Conversation archived") }
+        FaifoMenuItem { text: "Delete…"; iconName: "trash"; danger: true; onTriggered: sidebar.window.deleteDialog.open() }
     }
 
     // What follows the pointer while a conversation is dragged.
@@ -685,8 +723,8 @@ Rectangle {
         width: Math.min(sidebar.width - sidebar.px(24), ghostText.implicitWidth + sidebar.px(20))
         height: sidebar.px(28)
         radius: sidebar.px(6)
-        color: KetTheme.t.panelBg
-        border.color: KetTheme.t.focusBorder
+        color: FaifoTheme.t.panelBg
+        border.color: FaifoTheme.t.focusBorder
         opacity: 0.95
         readonly property string number: sidebar.dragged ? sidebar.dragged.number : ""
         readonly property string repository: sidebar.draggedRepository
@@ -700,8 +738,8 @@ Rectangle {
             x: sidebar.px(10)
             width: parent.width - sidebar.px(20)
             text: sidebar.dragged ? sidebar.dragged.title : ""
-            color: KetTheme.t.textMain
-            font.family: KetTheme.fontFamily
+            color: FaifoTheme.t.textMain
+            font.family: FaifoTheme.fontFamily
             font.pixelSize: sidebar.px(13)
             elide: Text.ElideRight
         }

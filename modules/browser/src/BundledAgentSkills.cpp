@@ -43,15 +43,15 @@ QList<BundledSkill> bundledSkills(const QString& applicationDirPath) {
     return skills;
 }
 
-QString defaultSkillInstructions(const QList<BundledSkill>& skills) {
-    if (skills.isEmpty())
+QString defaultSkillInstructions(const QList<BundledSkill>& skills, const QStringView teamRole) {
+    if (skills.isEmpty() || teamRole == u"developer" || teamRole == u"reviewer")
         return {};
     const auto when = [](const QString& name) -> QString {
         if (name == QLatin1String("ket-atlas"))
             return QStringLiteral(
                 "the user asks for a mock, mockup, clickable prototype, workflow map, KetAtlas "
                 "or atlas.json output, or you are asked to build or update a KetAtlas bundle "
-                "(including requests from the KetPlus Atlas screen).");
+                "(including requests from the FaifoCode Atlas screen).");
         if (name == QLatin1String("enterprise-grade"))
             return QStringLiteral(
                 "you design or implement UI or frontend work: screens, components, layouts, "
@@ -64,7 +64,7 @@ QString defaultSkillInstructions(const QList<BundledSkill>& skills) {
     };
     QString text = QStringLiteral(
         "[KetPlus default skills]\n"
-        "KetPlus ships these skills for every workspace. When a task matches, read that "
+        "FaifoCode ships these skills for every workspace. When a task matches, read that "
         "skill's SKILL.md before starting and follow it, reading only the reference files it "
         "points you to. Do not read them for unrelated tasks. A project or user skill with the "
         "same name takes precedence; if it is already loaded, do not read this copy.");
@@ -74,10 +74,11 @@ QString defaultSkillInstructions(const QList<BundledSkill>& skills) {
     return text + QStringLiteral("\n[/KetPlus default skills]");
 }
 
-QString defaultSkillInstructions() {
+QString defaultSkillInstructions(const QStringView teamRole) {
     if (!QCoreApplication::instance())
         return {};
-    return defaultSkillInstructions(bundledSkills(QCoreApplication::applicationDirPath()));
+    return defaultSkillInstructions(bundledSkills(QCoreApplication::applicationDirPath()),
+                                    teamRole);
 }
 
 } // namespace ketplus::agent_skills

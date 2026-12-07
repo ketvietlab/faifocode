@@ -3,6 +3,34 @@ class RemoteControlClientTest final : public QObject {
     Q_OBJECT
   private slots:
     void init() { r03::resetCredentials(); }
+    void hostPinReadFailureCannotBecomeLegacyAdoption() {
+        const QUrl origin("https://synthetic.invalid/native/ketplus");
+        FixtureTransport network;
+        ControlV2Client previous(origin);
+        EncryptedFixture fixture(previous, network);
+        RemoteControlTestAccess::pinHost(previous, "second-host", 1, fixture.hostKeys);
+        RemoteControlTestAccess::persist(previous);
+        const auto before = r03::credentials;
+        // Session restoration succeeds; only the following host-pin fetch fails.
+        r03::failReadsOf = "host-pins";
+        ControlV2Client restored(origin);
+        r03::failReadsOf.clear();
+        RemoteControlTestAccess::transport(restored, network);
+        bool answered = false;
+        RemoteControlTestAccess::hostKeys(
+            restored, [&](const QJsonObject& keys, const QString& error) {
+                answered = true;
+                QVERIFY(keys.isEmpty());
+                QVERIFY(error.contains("synthetic credential read failure"));
+            });
+        QTRY_VERIFY(answered);
+        QVERIFY(r03::credentials == before);
+        QVERIFY(RemoteControlTestAccess::hostPins(restored).isEmpty());
+        QVERIFY(!restored.signedIn());
+        ControlV2Client retried(origin);
+        QCOMPARE(RemoteControlTestAccess::hostPins(retried),
+                 RemoteControlTestAccess::hostPins(previous));
+    }
     void browserSignInReturnsOnlyTheRelayPageAndCanBeCanceled() {
         FixtureTransport network;
         ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
@@ -73,7 +101,12 @@ class RemoteControlClientTest final : public QObject {
         auto foreign = ticket;
         foreign.insert("machineId", "another-host");
         QVERIFY(!client.acceptPairing(foreign));
+        network.paths.clear();
+        network.replies.insert(prefix + "/v2/mobile/device/capabilities",
+                               QJsonObject{{"capabilities", QJsonArray{"events.forward_only/1"}}});
         QVERIFY(client.acceptPairing(ticket));
+        // Pairing lists the device's capabilities at once.
+        QTRY_VERIFY(network.paths.contains(prefix + "/v2/mobile/device/capabilities"));
         // The host's keys from the QR code are pinned with the pairing.
         QCOMPARE(RemoteControlTestAccess::hostPins(client).value("linux-host/1"),
                  host.value("fingerprint"));

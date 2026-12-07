@@ -1,7 +1,7 @@
 #include "ThemeInput.h"
 #include <QXmlStreamReader>
 
-namespace ket::theme::io {
+namespace faifo::theme::io {
 bool parseXml(const QByteArray& data, XmlNode* root, Error* error) {
     if (error)
         *error = {};
@@ -59,4 +59,4 @@ bool parseXml(const QByteArray& data, XmlNode* root, Error* error) {
     *root = std::move(result);
     return true;
 }
-} // namespace ket::theme::io
+} // namespace faifo::theme::io
