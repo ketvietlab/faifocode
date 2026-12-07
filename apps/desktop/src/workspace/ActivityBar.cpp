@@ -48,10 +48,9 @@ class MachineSelect final : public QComboBox {
   public:
     using QComboBox::QComboBox;
 
-    // Wide enough that the closed picker shows each listed machine's state whole; the
-    // machine name after it may elide.
-    QSize minimumSizeHint() const override {
-        QSize hint = QComboBox::minimumSizeHint();
+    // The width at which the closed picker shows each listed machine's state whole, the
+    // machine name after it eliding; 0 while only this Mac is listed.
+    int stateWidth() const {
         int state = 0;
         for (int i = 0; i < count(); ++i) {
             const QString closed = itemData(i, Qt::UserRole + 1).toString();
@@ -60,7 +59,7 @@ class MachineSelect final : public QComboBox {
                                         closed.section(QStringLiteral(" · "), 0, 0)));
         }
         if (state == 0)
-            return hint;
+            return 0;
         QStyleOptionComboBox option;
         initStyleOption(&option);
         constexpr int probe = 1000;
@@ -69,8 +68,7 @@ class MachineSelect final : public QComboBox {
             style()
                 ->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this)
                 .width();
-        hint.setWidth(qMax(hint.width(), state + probe - edit));
-        return hint;
+        return state + probe - edit;
     }
 
   protected:
@@ -516,9 +514,9 @@ void ActivityBar::refreshWidth() {
     // Nor so narrow that the machine picker clips a machine's state. The picker sits in a scroll
     // area, so its minimum does not reach this layout: everything beside it keeps a fixed width.
     // It is measured once shown and laid out; its resizes bring the bar back here.
-    const int picker = machineSelect_->isVisible() ? width() - machineSelect_->width() +
-                                                         machineSelect_->minimumSizeHint().width()
-                                                   : 0;
+    const int state = static_cast<const MachineSelect*>(machineSelect_)->stateWidth();
+    const int picker =
+        machineSelect_->isVisible() && state > 0 ? width() - machineSelect_->width() + state : 0;
     setFixedWidth(qMax(qMax(preferred, band), qMax(content, picker)));
     syncShownWidth();
 }
