@@ -1427,7 +1427,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             QStringLiteral("FaifoCode could not turn off computer use for this remote turn."));
     // Persist repository identity before a checkout is removed; git runs off this thread.
     rememberRepositoryIdentity(it->stored.worktreePath);
-    const bool worktreeMissing = !QFileInfo(it->stored.worktreePath).isDir();
+    const QString turnDirectory = executionDirectory(*it);
+    const bool worktreeMissing = turnDirectory != it->stored.worktreePath;
     noteWorktreesBeforeTurn(*it);
     QJsonArray input = payload.value(QStringLiteral("input")).toArray();
     if (input.isEmpty()) {
@@ -1598,7 +1599,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                    {QStringLiteral("last_event_cursor"), it->stored.lastCursor}});
     }
     if (it->stored.contextRevision > 1) {
-        const QJsonObject context{{"worktree_path", it->stored.worktreePath},
+        const QJsonObject context{{"worktree_path", turnDirectory},
                                   {"context_revision", it->stored.contextRevision}};
         input.append(QJsonObject{
             {"type", "text"},
@@ -1611,10 +1612,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (worktreeMissing)
         input.append(QJsonObject{
             {"type", "text"},
-            {"text", QStringLiteral("KetPlus: this conversation's worktree %1 no longer exists, so "
-                                    "this turn runs in %2. If you recreate a worktree for this "
-                                    "work, FaifoCode moves the conversation to it after the turn.")
-                         .arg(it->stored.worktreePath, executionDirectory(*it))}});
+            {"text", QStringLiteral("KetPlus: this conversation's worktree %1 is missing or now "
+                                    "holds another repository, so this turn runs in %2. If you "
+                                    "recreate a worktree for this work, FaifoCode moves the "
+                                    "conversation to it after the turn.")
+                         .arg(it->stored.worktreePath, turnDirectory)}});
     if (agentOrigin.isEmpty()) {
         if (teams_ && !payload.contains(QStringLiteral("schedule_id")))
             teams_->userMessageReceived(sessionId);

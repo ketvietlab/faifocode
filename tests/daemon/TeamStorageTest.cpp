@@ -507,12 +507,29 @@ class TeamStorageTest final : public QObject {
         QVERIFY(git(root.path(), {"init", "--bare", remote}) != "<failed>");
         QVERIFY(git(root.path(), {"clone", remote, main}) != "<failed>");
         QVERIFY(write(main + "/a.txt", "a\n"));
-        QVERIFY(git(main, {"add", "a.txt"}) != "<failed>");
+        QVERIFY(write(main + "/.gitignore", "ignored.txt\n"));
+        QVERIFY(git(main, {"add", "a.txt", ".gitignore"}) != "<failed>");
         QVERIFY(git(main, {"commit", "-m", "a"}) != "<failed>");
         QVERIFY(git(main, {"push", "origin", "HEAD:main"}) != "<failed>");
         QVERIFY(git(main, {"worktree", "add", "-b", "team/1/T-1", worktree}) != "<failed>");
 
         QVERIFY(team_git::removeWorktree(main, main).contains("main checkout"));
+
+        QVERIFY(write(worktree + "/a.txt", "dirty\n"));
+        QVERIFY(team_git::removeWorktree(main, worktree).contains("uncommitted"));
+        QVERIFY(git(worktree, {"restore", "a.txt"}) != "<failed>");
+
+        // Repository removal keeps a checkout with ignored files; the team's own cleanup
+        // removes them with it (checked at the end).
+        QVERIFY(write(worktree + "/ignored.txt", "build output\n"));
+        QVERIFY(team_git::worktreeRemovalRefusal(QFileInfo(worktree).canonicalFilePath())
+                    .contains("ignored files"));
+
+        QVERIFY(git(worktree, {"update-index", "--assume-unchanged", "a.txt"}) != "<failed>");
+        QVERIFY(write(worktree + "/a.txt", "keep despite the index flag\n"));
+        QVERIFY(team_git::removeWorktree(main, worktree).contains("excludes files"));
+        QVERIFY(git(worktree, {"update-index", "--no-assume-unchanged", "a.txt"}) != "<failed>");
+        QVERIFY(git(worktree, {"restore", "a.txt"}) != "<failed>");
 
         QVERIFY(write(worktree + "/new.txt", "untracked\n"));
         QString refused = team_git::removeWorktree(main, worktree);
@@ -527,6 +544,19 @@ class TeamStorageTest final : public QObject {
         QVERIFY(QFileInfo(worktree).isDir());
 
         QVERIFY(git(worktree, {"push", "origin", "team/1/T-1"}) != "<failed>");
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+        const QString nested = QDir(worktree).filePath("nested");
+        QVERIFY(QDir().mkpath(nested));
+        QProcess active;
+        active.setWorkingDirectory(nested);
+        active.start("sleep", {"30"});
+        QVERIFY(active.waitForStarted());
+        refused = team_git::removeWorktree(main, worktree);
+        active.kill();
+        QVERIFY(active.waitForFinished());
+        QVERIFY2(refused.contains("working directory"), qPrintable(refused));
+        QVERIFY(QDir(nested).exists());
+#endif
         QVERIFY(git(main, {"worktree", "lock", worktree}) != "<failed>");
         refused = team_git::removeWorktree(main, worktree);
         QVERIFY2(refused.startsWith("git worktree remove failed"), qPrintable(refused));
@@ -543,8 +573,7 @@ class TeamStorageTest final : public QObject {
 
     // T-23 criterion 1: deleting a large worktree holds no event loop. The removal the session
     // runtime asks for runs on a pool of its own; a timer on this thread keeps firing while a
-    // worktree with 20,000 ignored build files is removed, git still refuses a dirty one, and
-    // nothing is forced.
+    // clean, pushed worktree with 20,000 files is removed without force.
     void aLargeRemovalDoesNotBlockTheEventLoop() {
         QTemporaryDir root;
         const QString remote = root.filePath("remote.git");
@@ -552,20 +581,19 @@ class TeamStorageTest final : public QObject {
         const QString worktree = root.filePath("main-task");
         QVERIFY(git(root.path(), {"init", "--bare", remote}) != "<failed>");
         QVERIFY(git(root.path(), {"clone", remote, main}) != "<failed>");
-        QVERIFY(write(main + "/.gitignore", "build/\n"));
-        QVERIFY(git(main, {"add", ".gitignore"}) != "<failed>");
-        QVERIFY(git(main, {"commit", "-m", "ignore"}) != "<failed>");
+        QVERIFY(git(main, {"commit", "--allow-empty", "-m", "base"}) != "<failed>");
         QVERIFY(git(main, {"push", "origin", "HEAD:main"}) != "<failed>");
         QVERIFY(git(main, {"worktree", "add", "-b", "team/1/T-1", worktree}) != "<failed>");
-        QVERIFY(git(worktree, {"push", "origin", "team/1/T-1"}) != "<failed>");
-        // A build tree: ignored, so the worktree is clean, and big enough to take a while.
         const QByteArray content(1024, 'b');
         for (int directory = 0; directory < 200; ++directory) {
-            const QString folder = worktree + QStringLiteral("/build/d%1").arg(directory);
+            const QString folder = worktree + QStringLiteral("/payload/d%1").arg(directory);
             QVERIFY(QDir().mkpath(folder));
             for (int file = 0; file < 100; ++file)
-                QVERIFY(write(folder + QStringLiteral("/f%1.o").arg(file), content));
+                QVERIFY(write(folder + QStringLiteral("/f%1.txt").arg(file), content));
         }
+        QVERIFY(git(worktree, {"add", "payload"}) != "<failed>");
+        QVERIFY(git(worktree, {"commit", "-m", "large tracked worktree"}) != "<failed>");
+        QVERIFY(git(worktree, {"push", "origin", "team/1/T-1"}) != "<failed>");
         QVERIFY(team_git::sizeOnDisk(worktree) > 20'000'000);
 
         QThreadPool pool;
