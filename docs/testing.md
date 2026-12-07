@@ -533,6 +533,15 @@ already read changes nothing. Run it with `ketplus_team_page_tests` after changi
 
 ## Minimum verification
 
+Paired member-role contract: run `ketplus_team_remote_tests`,
+`ketplus_team_remote_cloud_tests`, `ketplus_team_protocol_tests`,
+`ketplus_team_store_tests`, `ketplus_team_reviewers_tests` and
+`ketplus_team_review_policy_tests`. Cover Developer/Reviewer/omitted role,
+strict type/enum rejection without new sessions, actor/policy injection, cached replay,
+member limits and stale member revision. The cloud fixture applies capability/owner/
+key/session/pairing refusals to settings and both assignment roles. No live provider
+is needed. See [paired-team-member-roles.md](paired-team-member-roles.md).
+
 Team leader checkout changes run `ketplus_team_leader_checkout_tests`,
 `ketplus_team_protocol_tests`, `ketplus_team_repository_tests`,
 `ketplus_team_reply_tests`, and the Agent Workspace View suite. The reply
