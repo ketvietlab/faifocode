@@ -253,7 +253,8 @@ class TeamRemoteCloudTest final : public QObject {
         int matched = 0;
         for (const auto& value : result.value("team").toObject().value("members").toArray()) {
             const auto member = value.toObject();
-            if (member.value("name") == "Second reviewer") {
+            // A phone sees a member's name as its title (T-10).
+            if (member.value("title") == "Second reviewer") {
                 QCOMPARE(member.value("role").toString(), QString("reviewer"));
                 ++matched;
             }

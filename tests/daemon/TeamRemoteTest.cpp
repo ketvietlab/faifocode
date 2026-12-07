@@ -190,7 +190,8 @@ class TeamRemoteTest final : public QObject {
         for (const auto& value : members) {
             const auto member = value.toObject();
             leaders += member.value("role") == "leader";
-            if (member.value("name") == (named ? "Added member" : "Reviewer 2")) {
+            // A phone sees a member's name as its title (T-10).
+            if (member.value("title") == (named ? "Added member" : "Reviewer 2")) {
                 QCOMPARE(member.value("role").toString(), expectedRole);
                 ++matching;
             }
