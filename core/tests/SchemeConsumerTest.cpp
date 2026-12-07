@@ -3,6 +3,7 @@
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalView.h"
 #include "ui/theme/ColorScheme.h"
+#include "ui/theme/ColorSchemeCatalog.h"
 #include <QDir>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -16,6 +17,7 @@
 #include <SciLexer.h>
 #include <Scintilla.h>
 #include <ScintillaMessages.h>
+#include <ketplus/syntax/Lexers.h>
 using namespace ketplus;
 namespace {
 constexpr unsigned int message(Scintilla::Message value) {
@@ -66,7 +68,7 @@ class SchemeConsumerTest final : public QObject {
         right->addWidget(&newTerminal, 1);
         const auto code =
             QByteArray("// Native comment and keyword parity\n#include <string>\nint main() {\n    "
-                       "const std::string name = \"ketPlus\";\n    return 42;\n}\n");
+                       "const std::string name = \"FaifoCode\";\n    return 42;\n}\n");
         for (auto* editor : {&legacy, &canonical}) {
             editor->setText(code);
             editor->configureLexerForPath(QStringLiteral("example.cpp"));
@@ -108,6 +110,16 @@ class SchemeConsumerTest final : public QObject {
             << QByteArray("json") << SCE_JSON_STRING << QStringLiteral("string");
         QTest::newRow("python-function")
             << QByteArray("python") << SCE_P_DEFNAME << QStringLiteral("function");
+        QTest::newRow("cpp-declaration")
+            << QByteArray("cpp") << SCE_C_GLOBALCLASS << QStringLiteral("declaration");
+        QTest::newRow("cpp-function")
+            << QByteArray("cpp") << syntax::identifierStyle::function << QStringLiteral("function");
+        QTest::newRow("cpp-property")
+            << QByteArray("cpp") << syntax::identifierStyle::property << QStringLiteral("property");
+        QTest::newRow("cpp-constant")
+            << QByteArray("cpp") << syntax::identifierStyle::constant << QStringLiteral("constant");
+        QTest::newRow("cpp-type-name")
+            << QByteArray("cpp") << syntax::identifierStyle::type << QStringLiteral("type");
         QTest::newRow("cpp-operator")
             << QByteArray("cpp") << SCE_C_OPERATOR << QStringLiteral("operator");
         QTest::newRow("bash-variable")
@@ -147,6 +159,97 @@ class SchemeConsumerTest final : public QObject {
             editor.applyColorScheme(scheme);
             QCOMPARE(state(), legacy);
         }
+    }
+    // An opaque scheme line highlight must not cover the code on the caret's line: the caret line
+    // is drawn under the text, its colour blended onto the editor background.
+    void caretLineStaysUnderTheText() {
+        EditorWidget editor;
+        editor.configureLexerForPath(QStringLiteral("file.cpp"));
+        auto scheme = builtinColorScheme(SchemeKind::Dark);
+        scheme.editor[QStringLiteral("bg")] = QColor(0x12, 0x13, 0x14);
+        scheme.editor[QStringLiteral("lineHighlight")] = QColor(0x24, 0x25, 0x26);
+        editor.applyColorScheme(scheme);
+        QCOMPARE(editor.send(message(Scintilla::Message::GetCaretLineBackAlpha)),
+                 sptr_t(SC_ALPHA_NOALPHA));
+        QCOMPARE(editor.send(message(Scintilla::Message::GetCaretLineBack)),
+                 sptr_t(0x24 | (0x25 << 8) | (0x26 << 16)));
+        // A translucent highlight is blended onto the background.
+        scheme.editor[QStringLiteral("lineHighlight")] = QColor(0xff, 0xff, 0xff, 0);
+        editor.applyColorScheme(scheme);
+        QCOMPARE(editor.send(message(Scintilla::Message::GetCaretLineBackAlpha)),
+                 sptr_t(SC_ALPHA_NOALPHA));
+        QCOMPARE(editor.send(message(Scintilla::Message::GetCaretLineBack)),
+                 sptr_t(0x12 | (0x13 << 8) | (0x14 << 16)));
+    }
+    void typescriptDeclarationsUseTheirOwnRole() {
+        EditorWidget editor;
+        editor.replaceAllText(QByteArrayLiteral("const forms: Record<string, number> = {};\n"
+                                                "export function load() { return forms; }\n"));
+        editor.configureLexerForPath(QStringLiteral("forms.ts"));
+        const auto styleAt = [&](int position) {
+            editor.send(message(Scintilla::Message::Colourise), 0, -1);
+            return int(editor.send(message(Scintilla::Message::GetStyleAt), position));
+        };
+        const auto fore = [&](int style) {
+            return int(editor.send(message(Scintilla::Message::StyleGetFore), style));
+        };
+        const int exportAt = int(QByteArray("const forms: Record<string, number> = {};\n").size());
+        QCOMPARE(styleAt(0), SCE_C_GLOBALCLASS);
+        QCOMPARE(styleAt(exportAt), SCE_C_WORD);
+        QCOMPARE(styleAt(13), SCE_C_WORD2);
+        QCOMPARE(styleAt(6), SCE_C_IDENTIFIER);
+        for (const auto kind : {SchemeKind::Light, SchemeKind::Dark}) {
+            const auto scheme = builtinColorScheme(kind);
+            editor.applyColorScheme(scheme);
+            QCOMPARE(fore(SCE_C_GLOBALCLASS), rgb(*scheme.syntax.value("declaration").fg));
+            QCOMPARE(fore(SCE_C_WORD), rgb(*scheme.syntax.value("keyword").fg));
+            QVERIFY(fore(SCE_C_GLOBALCLASS) != fore(SCE_C_WORD));
+        }
+        // A scheme written before the declaration role shows declarations as keywords.
+        auto older = builtinColorScheme(SchemeKind::Dark);
+        older.id = QStringLiteral("older-scheme");
+        older.syntax.remove(QStringLiteral("declaration"));
+        older.syntax[QStringLiteral("keyword")].fg = QColor(10, 20, 30);
+        editor.applyColorScheme(older);
+        QCOMPARE(fore(SCE_C_GLOBALCLASS), rgb(QColor(10, 20, 30)));
+        QCOMPARE(fore(SCE_C_WORD), rgb(QColor(10, 20, 30)));
+    }
+    void typescriptIdentifiersFollowVsCodeDark2026() {
+        EditorWidget editor;
+        const QByteArray text = "class BrowserService {\n"
+                                "  summarize(nodes) {\n"
+                                "    return Buffer.byteLength(nodes.text, LIMITS);\n"
+                                "  }\n"
+                                "}\n";
+        editor.replaceAllText(text);
+        editor.configureLexerForPath(QStringLiteral("service.ts"));
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        ColorScheme dark2026;
+        for (const auto& scheme : ColorSchemeCatalog(directory.path()).list())
+            if (scheme.id == u"builtin.vscode-dark-2026")
+                dark2026 = scheme;
+        QVERIFY(!dark2026.id.isEmpty());
+        editor.applyColorScheme(dark2026);
+        editor.send(message(Scintilla::Message::Colourise), 0, -1);
+        const auto resolved = resolveColorScheme(dark2026);
+        const auto foreAt = [&](const char* word) {
+            const auto style =
+                editor.send(message(Scintilla::Message::GetStyleAt), text.indexOf(word));
+            return int(editor.send(message(Scintilla::Message::StyleGetFore), style));
+        };
+        const auto role = [&](const char* name) { return rgb(*resolved.syntax.value(name).fg); };
+        QCOMPARE(foreAt("BrowserService"), role("type"));
+        QCOMPARE(foreAt("Buffer"), role("type"));
+        QCOMPARE(foreAt("summarize"), role("function"));
+        QCOMPARE(foreAt("byteLength"), role("function"));
+        QCOMPARE(foreAt("text"), role("property"));
+        QCOMPARE(foreAt("LIMITS"), role("constant"));
+        QCOMPARE(foreAt("nodes"), role("variable"));
+        QVERIFY(role("function") != role("variable"));
+        QVERIFY(role("type") != role("variable"));
+        QVERIFY(role("constant") != role("variable"));
+        QVERIFY(role("keyword") != role("declaration"));
     }
     void builtinsRetainLexerFontDefaults() {
         for (const auto kind : {SchemeKind::Light, SchemeKind::Dark}) {

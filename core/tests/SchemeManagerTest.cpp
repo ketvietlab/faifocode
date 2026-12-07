@@ -1,5 +1,5 @@
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 #include "ui/Theme.h"
 #include "ui/theme/ColorScheme.h"
 #include "ui/theme/ColorSchemeCatalog.h"
@@ -44,8 +44,8 @@ class SchemeManagerTest : public QObject {
     }
     void cleanup() {
         QThreadPool::globalInstance()->waitForDone();
-        ket::Appearance::instance().clearColorOverrides(ket::Theme::Light);
-        ket::Appearance::instance().clearColorOverrides(ket::Theme::Dark);
+        faifo::Appearance::instance().clearColorOverrides(faifo::Theme::Light);
+        faifo::Appearance::instance().clearColorOverrides(faifo::Theme::Dark);
         QSettings().clear();
     }
     void builtinKitDefaultsStayUntouched() {
@@ -56,9 +56,9 @@ class SchemeManagerTest : public QObject {
         QCOMPARE(overrides.value(QStringLiteral("panel-bg")), QColor(12, 23, 34));
         QCOMPARE(overrides.value(QStringLiteral("accent")), QColor(100, 110, 120));
         QVERIFY(!overrides.contains(QStringLiteral("chart-1")));
-        auto& appearance = ket::Appearance::instance();
-        QVERIFY(appearance.setColorOverrides(ket::Theme::Dark, overrides).isEmpty());
-        QCOMPARE(ket::Tokens::color(u"panel-bg", ket::Theme::Dark), QColor(12, 23, 34));
+        auto& appearance = faifo::Appearance::instance();
+        QVERIFY(appearance.setColorOverrides(faifo::Theme::Dark, overrides).isEmpty());
+        QCOMPARE(faifo::Tokens::color(u"panel-bg", faifo::Theme::Dark), QColor(12, 23, 34));
     }
     void builtinPaletteMatchesUnmodifiedKit() {
         QTemporaryDir directory;
@@ -80,7 +80,7 @@ class SchemeManagerTest : public QObject {
         ThemeManager manager(*qApp, nullptr, directory.path());
         QCOMPARE(manager.mode(), ThemeManager::Mode::Dark);
         QSignalSpy changed(&manager, &ThemeManager::themeChanged);
-        QSignalSpy kitChanged(&ket::Appearance::instance(), &ket::Appearance::themeChanged);
+        QSignalSpy kitChanged(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged);
         manager.setMode(ThemeManager::Mode::Light);
         QCOMPARE(changed.size(), 1);
         QCOMPARE(kitChanged.size(), 1);
@@ -137,7 +137,7 @@ class SchemeManagerTest : public QObject {
         bool complete = false;
         connect(&manager, &ThemeManager::themeChanged, this, [&] {
             complete = manager.colorScheme().id == u"custom" && manager.palette().dark &&
-                       ket::Tokens::color(u"panel-bg", ket::Theme::Dark) == QColor(12, 23, 34);
+                       faifo::Tokens::color(u"panel-bg", faifo::Theme::Dark) == QColor(12, 23, 34);
         });
         QVERIFY(manager.setSchemeSelection(fixed(QStringLiteral("custom"))));
         QTRY_COMPARE(changed.size(), 1);

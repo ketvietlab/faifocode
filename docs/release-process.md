@@ -64,8 +64,8 @@ Each edition keeps its own version:
 
 | Edition | Version source | Tag |
 | --- | --- | --- |
-| KétPlus (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
-| KétPlus Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
+| FaifoCode (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
+| FaifoCode Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
 
 Tags up to `cm-v0.3.6` are KetPlus CM releases from before the merge (ADR 0029)
 and stay as they are. To release:
@@ -80,7 +80,7 @@ and stay as they are. To release:
 ```sh
 git switch main
 git merge --ff-only develop
-git tag -a pro-v0.1.52 -m "KétPlus Pro 0.1.52"
+git tag -a pro-v0.1.52 -m "FaifoCode Pro 0.1.52"
 git push origin main pro-v0.1.52
 git switch develop
 ```
@@ -141,6 +141,66 @@ notes before creating an archive. Existing archive or notes destinations, includ
 dangling symlinks, are refused rather than overwritten (ADR 0082). This preflight
 does not make artifact generation transactional or safe for concurrent writers.
 
+### Building macOS Pro with Sparkle
+
+Use the opt-in `release-macos-updates` preset for a release that checks an R2
+appcast. The `dev` and `release` presets leave updates disabled by default.
+The release owner supplies `QT_ROOT` for the target architecture,
+the approved `KETPLUS_UPDATE_BASE_URL` (the public HTTPS base before channel
+and architecture), and `KETPLUS_UPDATE_PUBLIC_ED_KEY` (the Sparkle public key
+for that feed). Keep operator configuration outside this repository.
+
+Run once per channel and architecture. This example stages a production Apple
+Silicon build in fresh operator-supplied `INSTALL_STAGE` and `SIGNED_STAGE`
+directories outside the checkout.
+
+```sh
+export KETPLUS_UPDATE_CHANNEL=production
+export KETPLUS_UPDATE_ARCH=arm64
+: "${KETPLUS_UPDATE_BASE_URL:?set the approved public HTTPS base}"
+: "${KETPLUS_UPDATE_PUBLIC_ED_KEY:?export the public key for this feed}"
+UPDATE_DOWNLOAD_PREFIX="${KETPLUS_UPDATE_BASE_URL%/}/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH/"
+export KETPLUS_UPDATE_FEED_URL="${UPDATE_DOWNLOAD_PREFIX}appcast.xml"
+
+cmake --preset release-macos-updates
+cmake --build --preset release-macos-updates
+cmake --install "build/release-macos-updates/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH" \
+  --prefix "$INSTALL_STAGE" --component Runtime
+```
+
+Use `x86_64` with the corresponding Qt/toolchain for the Intel release. The
+bundle check compares `SUFeedURL` and `SUPublicEDKey` with the build settings,
+then checks that the feed ends in the selected channel and architecture and
+that the executable carries exactly that Mach-O architecture. Each pair has a
+separate build directory. For a staging build, set the update channel to
+`staging`. When targeting staging for daemon Control as well, pass the same
+production-mode and Control URL overrides described above.
+
+After the owner approves signing and notarization, stage the signed app and
+prepare its scoped feed. Use the `bin` directory of the pinned Sparkle SDK as
+`SPARKLE_BIN` and provision the Sparkle signing key through the release Keychain.
+Keep the same update prefix, channel and architecture through the R2 upload.
+
+```sh
+packaging/macos/sign-notarize-dmg.sh --app "$INSTALL_STAGE/KetPlus.app" \
+  --output "$SIGNED_STAGE/KetPlus.app" --identity "$DEVELOPER_ID_IDENTITY" \
+  --notary-profile "$NOTARY_PROFILE"
+
+UPDATE_DIR="$UPDATE_ROOT/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH"
+packaging/macos/publish-update.sh --app "$SIGNED_STAGE/KetPlus.app" \
+  --updates-dir "$UPDATE_DIR" --download-url-prefix "$UPDATE_DOWNLOAD_PREFIX" \
+  --channel "$KETPLUS_UPDATE_CHANNEL" --arch "$KETPLUS_UPDATE_ARCH" \
+  --sparkle-bin "$SPARKLE_BIN"
+
+python3 -I packaging/macos/upload-update-r2.py publish \
+  --updates-dir "$UPDATE_DIR" --download-url-prefix "$UPDATE_DOWNLOAD_PREFIX" \
+  --channel "$KETPLUS_UPDATE_CHANNEL" --arch "$KETPLUS_UPDATE_ARCH"
+```
+
+The last command is a dry run. The owner follows the R2 review and execution
+steps below before adding `--execute`. Run the publication sequence manually,
+outside the build and promotion workflows.
+
 ### Preparing a scoped macOS update
 
 `publish-update.sh` defaults to `--mode release`: strict code-signature verification,
@@ -166,21 +226,109 @@ packaging/macos/publish-update.sh --app "$STAGED_APP" \
 
 Substitute the approved distribution origin when configuring and preparing the app.
 The command only prepares files; it never uploads or authorizes publishing.
-Existing feeds must carry matching `urn:ketplus:release` channel and architecture
-metadata and scoped archive URLs. Legacy unscoped feeds require a clean scoped
-output directory and an explicit release migration; do not mix their archives.
+Existing feeds must carry matching `urn:ketplus:release` channel, architecture
+and release mode metadata and scoped archive URLs. Legacy feeds without mode or
+scope require a clean output directory and an explicit release migration. Keep
+QA and release artifacts in separate directories, even when both use HTTPS.
 Identity metadata is created only for a new feed before Sparkle generation.
 Existing appcasts are validated without rewriting any bytes, preserving namespace
-prefixes, declarations and signatures. Legacy feeds without identity are refused. Exported signing-key paths are resolved through
+prefixes, declarations and signatures. Exported signing-key paths are resolved through
 all symlinks before a filesystem-identity ancestry check (including case aliases) and before being passed to Sparkle.
 The app pins the compiled feed through its delegate: restoring an old `SUFeedURL`
 preference cannot switch the build's channel or redirect it to HTTP.
+
+Architecture-aware clients require every appcast item to carry the Sparkle
+channel `ketplus-arm64` or `ketplus-x86_64`, matching its scoped release.
+`publish-update.sh` validates the executable and adds the item channel before
+Sparkle generates or signs the feed. R2 validates the tag on every item before
+publishing or restoring an appcast.
+
+For an existing untagged feed, prepare the next release in a clean
+`<channel>/<arch>` output directory using the same approved download prefix.
+Keep the old appcast bytes for incident records. R2 can snapshot an untagged
+live feed during the switch. For rollback after the switch, use a snapshot
+with matching item tags. Older clients listen to Sparkle's default channel,
+so users of those builds need a one-time install of the first architecture-aware
+release from its signed DMG before they can receive tagged updates. Coordinate
+that transition before replacing a live untagged feed.
 
 For local update QA, follow the native-settings isolation procedure in
 [testing](testing.md#desktop-update-qa-isolation). Use only a throwaway key,
 a loopback feed and a disposable complete bundle. Never replace or relaunch the
 normal installed application. One manual update check on the real release build
 remains an owner-operated pre-release check.
+
+### Publishing the macOS update to R2
+
+Cloudflare R2 serves the static feed and update assets. The release owner maps
+the approved public HTTPS prefix to the R2 keys `<channel>/<arch>/appcast.xml`,
+`<channel>/<arch>/KetPlus-<version>.zip`, and sibling delta and release-note
+files. Snapshots are stored at
+`<channel>/<arch>/snapshots/<version>/<sha256>.xml`. Keep snapshots and every
+object they reference for the rollback window. The public route only needs to
+serve the appcast and its assets. Keep the snapshot path out of the public route
+when access is controlled by a proxy or Worker.
+
+Use Python 3 and AWS CLI v2 with `s3api put-object` support for `--if-match` and
+`--if-none-match`. The owner issues a bucket-scoped R2 S3 token with object read
+and write access and provides the expected bucket and S3 endpoint through the
+release environment. Set `KETPLUS_R2_BUCKET` and `AWS_ENDPOINT_URL_S3` there. Use
+an owner-provisioned `AWS_PROFILE` in the AWS files outside the checkout or
+inject `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` from the release secret
+store, with `AWS_SESSION_TOKEN` for temporary credentials when applicable.
+Keep these values outside the checkout, command arguments and release logs.
+
+Run this plan first with the prepared release directory and the same public
+prefix used in the app bundle. The dry run checks local inputs and lists the
+keys it would write. It works without AWS configuration and does not contact R2.
+
+```sh
+python3 -I packaging/macos/upload-update-r2.py publish \
+  --updates-dir "$UPDATE_ROOT/production/arm64" \
+  --download-url-prefix https://updates.example.invalid/production/arm64/ \
+  --channel production --arch arm64
+```
+
+Keep the prepared directory stable during publication and retain the files
+referenced by its appcast. The owner reviews the plan, confirms the signing and
+notarization checks, destination scope and staging verification, then reruns
+the same command with `--execute`. Check the public feed and its archive URLs
+after publication. Configure the public cache to honor the appcast's 60-second
+TTL (or bypass edge caching for `appcast.xml`), and verify that behavior during
+staging. Versioned assets use a one-year immutable cache policy.
+
+Execution checks R2 before uploading. Identical objects are reused and any
+content collision under an existing asset key stops the release. The tool uses
+conditional writes so a concurrent publisher cannot overwrite an asset or
+replace an appcast that changed during the run. It uploads the archives, deltas
+and notes first, saves the exact previous live appcast as a snapshot if it is
+changing, then writes `appcast.xml` last. Record the printed snapshot key in the
+release record. First publication has no previous appcast to snapshot. If an
+upload or connection fails, review the live appcast and rerun the plan before
+retrying. Unreferenced artifacts left by a failed attempt can be reused if
+their contents match.
+
+### Rolling back the macOS update feed
+
+Use a snapshot ID printed during an earlier publish or rollback. Omit the scope
+and `snapshots/` from `--snapshot` and pass only `<version>/<sha256>.xml`.
+
+```sh
+python3 -I packaging/macos/upload-update-r2.py rollback \
+  --snapshot "$SNAPSHOT_ID" \
+  --download-url-prefix https://updates.example.invalid/production/arm64/ \
+  --channel production --arch arm64
+```
+
+After reviewing the scope and snapshot, the owner adds `--execute`. The tool
+checks the snapshot's digest, metadata and referenced objects, snapshots the
+displaced live feed, then restores the prior bytes. Confirm the public appcast
+afterward and purge its edge cache if it still serves the withdrawn feed.
+Rollback withdraws the newer version from future feed checks. It does not
+reverse updates already downloaded or installed, and the app never downgrades.
+For clients already updated, publish a fixed release with a higher version.
+
+### Packaging the macOS app
 
 Packaging is not complete yet. Passing CI is necessary but does not by itself
 authorize distribution of an official binary.
@@ -224,7 +372,6 @@ The identity's private key stays in the login Keychain. The person holding the
 Apple ID creates the notary profile once per machine with
 `xcrun notarytool store-credentials ketplus-notary --apple-id <id> --team-id <team>`
 and types an app-specific password at its prompt. Neither secret enters this
-repository, the script's arguments, CMake arguments or logs. Hosting the update
-feed and rollback remain production release work. Each archive is published under a new
+repository, the script's arguments, CMake arguments or logs. Each archive is published under a new
 `PROJECT_VERSION`; the EdDSA private key stays in the release Keychain or secret
 store and never enters this repository, CI logs, or CMake arguments.

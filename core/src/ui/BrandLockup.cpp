@@ -1,7 +1,7 @@
 #include "ui/BrandLockup.h"
 
-#include "KetAppearance.h"
-#include "KetTokens.h"
+#include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 
 #include <QFontMetricsF>
 #include <QPainter>
@@ -17,8 +17,14 @@ constexpr qreal badgeGapScale = 0.3; // wordmark → badge gap / wordmark pixel 
 constexpr qreal badgeTextScale = 0.6;
 constexpr qreal letterSpacingScale = -0.015;
 
-QFont ketSansBold(qreal pixelSize) {
-    QFont font(QStringLiteral("KET Sans"));
+// The wordmark: the first part in the text colour, the second in the accent-text token.
+const QString wordmarkLead = QStringLiteral("Faifo");
+const QString wordmarkAccent = QStringLiteral("Code");
+
+QString wordmark() { return wordmarkLead + wordmarkAccent; }
+
+QFont wordmarkFont(qreal pixelSize) {
+    QFont font(QStringLiteral("Porto Faifo Sans"));
     font.setWeight(QFont::Bold);
     font.setPixelSize(qMax(1, qRound(pixelSize)));
     return font;
@@ -32,14 +38,14 @@ BrandLockup::BrandLockup(const Edition edition, QWidget* parent)
     setAttribute(Qt::WA_TranslucentBackground);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     setAccessibleName(productName());
-    auto& appearance = ket::Appearance::instance();
-    connect(&appearance, &ket::Appearance::themeChanged, this, [this] { update(); });
-    connect(&appearance, &ket::Appearance::zoomChanged, this,
+    auto& appearance = faifo::Appearance::instance();
+    connect(&appearance, &faifo::Appearance::themeChanged, this, [this] { update(); });
+    connect(&appearance, &faifo::Appearance::zoomChanged, this,
             &BrandLockup::geometryChangedByAppearance);
 }
 
 QString BrandLockup::productName() const {
-    return edition_ == Edition::Pro ? QStringLiteral("ketPlus Pro") : QStringLiteral("ketPlus");
+    return edition_ == Edition::Pro ? QStringLiteral("FaifoCode Pro") : QStringLiteral("FaifoCode");
 }
 
 void BrandLockup::setWordSize(const qreal logicalPixels) {
@@ -55,24 +61,26 @@ void BrandLockup::geometryChangedByAppearance() {
     update();
 }
 
-qreal BrandLockup::scaledWordSize() const { return ket::Appearance::instance().scaled(wordSize_); }
+qreal BrandLockup::scaledWordSize() const {
+    return faifo::Appearance::instance().scaled(wordSize_);
+}
 
 qreal BrandLockup::markSize() const { return scaledWordSize() * markScale; }
 
 QFont BrandLockup::wordFont() const {
-    QFont font = ketSansBold(scaledWordSize());
+    QFont font = wordmarkFont(scaledWordSize());
     font.setLetterSpacing(QFont::AbsoluteSpacing, scaledWordSize() * letterSpacingScale);
     return font;
 }
 
-QFont BrandLockup::badgeFont() const { return ketSansBold(scaledWordSize() * badgeTextScale); }
+QFont BrandLockup::badgeFont() const { return wordmarkFont(scaledWordSize() * badgeTextScale); }
 
 QColor BrandLockup::textColor() const {
-    return ket::Tokens::color(u"text-main", ket::Appearance::instance().theme());
+    return faifo::Tokens::color(u"text-main", faifo::Appearance::instance().theme());
 }
 
 QColor BrandLockup::brandColor() const {
-    return ket::Tokens::color(u"accent-text", ket::Appearance::instance().theme());
+    return faifo::Tokens::color(u"accent-text", faifo::Appearance::instance().theme());
 }
 
 QSizeF BrandLockup::badgeSize() const {
@@ -88,7 +96,7 @@ QSizeF BrandLockup::badgeSize() const {
 QSizeF BrandLockup::contentSize() const {
     const QFontMetricsF word(wordFont());
     const qreal width =
-        markSize() * (1 + gapScale) + word.horizontalAdvance(QStringLiteral("ketPlus")) +
+        markSize() * (1 + gapScale) + word.horizontalAdvance(wordmark()) +
         (edition_ == Edition::Pro ? scaledWordSize() * badgeGapScale + badgeSize().width() : 0);
     const qreal height = qMax(qMax(markSize(), word.height()), badgeSize().height());
     return {width, height};
@@ -107,7 +115,7 @@ QRectF BrandLockup::wordRect() const {
     const QFontMetricsF word(wordFont());
     const qreal wordHeight = word.height();
     return {markSize() * (1 + gapScale), (height() - wordHeight) / 2,
-            word.horizontalAdvance(QStringLiteral("ketPlus")), wordHeight};
+            word.horizontalAdvance(wordmark()), wordHeight};
 }
 
 QRectF BrandLockup::badgeRect() const {
@@ -135,16 +143,15 @@ void BrandLockup::paintEvent(QPaintEvent*) {
     const qreal baseline = word.top() + metrics.ascent();
     painter.setFont(font);
     painter.setPen(textColor());
-    const QString ket = QStringLiteral("ket");
-    painter.drawText(QPointF(word.left(), baseline), ket);
+    painter.drawText(QPointF(word.left(), baseline), wordmarkLead);
     painter.setPen(brandColor());
-    painter.drawText(QPointF(word.left() + metrics.horizontalAdvance(ket), baseline),
-                     QStringLiteral("Plus"));
+    painter.drawText(QPointF(word.left() + metrics.horizontalAdvance(wordmarkLead), baseline),
+                     wordmarkAccent);
 
     if (edition_ != Edition::Pro)
         return;
     const QRectF badge = badgeRect();
-    const qreal stroke = 1.5 * ket::Appearance::instance().zoom();
+    const qreal stroke = 1.5 * faifo::Appearance::instance().zoom();
     QPen pen(brandColor(), stroke);
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);

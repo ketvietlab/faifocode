@@ -850,7 +850,7 @@
           "title": "Shared mock sidebar: single-line conversations and all five navigation labels at native Medium 14 px / weight 400; tooltip worktree and collapse behavior",
           "url": "./README.md#verification",
           "state": "passed",
-          "environment": "220 Node/jsdom tests; KetPlus browser Chromium 154.0.8037.92, direct light/dark mock at 1440x900",
+          "environment": "220 Node/jsdom tests; FaifoCode browser Chromium 154.0.8037.92, direct light/dark mock at 1440x900",
           "observedAt": "2026-09-30"
         },
         {
@@ -865,7 +865,7 @@
           "title": "Main navigation spacing: 36 px rows, 4 px gaps, 18 px icons; 14 px labels retained",
           "url": "./README.md#verification",
           "state": "passed",
-          "environment": "KetPlus browser, direct mock light/dark at 1440x900; not native raster acceptance",
+          "environment": "FaifoCode browser, direct mock light/dark at 1440x900; not native raster acceptance",
           "observedAt": "2026-10-02"
         },
         {
@@ -2208,7 +2208,7 @@
     },
     "repository-picker-desktop": {
       "status": "in_review",
-      "owner": "KétPlus product UI",
+      "owner": "FaifoCode product UI",
       "tasks": [
         "Conversation repository selection mock"
       ],
@@ -2240,17 +2240,17 @@
         {
           "id": "repository-picker-tests",
           "kind": "test",
-          "title": "18 focused model/DOM tests and scoped KetPlus browser verification; mock only",
+          "title": "18 focused model/DOM tests and scoped FaifoCode browser verification; mock only",
           "url": "../tests/design/repository-picker.test.cjs",
           "state": "passed",
           "revision": "49c18f2d14d3 + prototype:942cdeeaecfc",
-          "environment": "Node 24.14.1 / jsdom 26.1.0 / KetPlus browser Chrome 155.0.8059.84; Desktop 1440x900 and iPhone 390x844 light/dark; layout 320/767/768px"
+          "environment": "Node 24.14.1 / jsdom 26.1.0 / FaifoCode browser Chrome 155.0.8059.84; Desktop 1440x900 and iPhone 390x844 light/dark; layout 320/767/768px"
         }
       ]
     },
     "repository-picker-mobile": {
       "status": "in_review",
-      "owner": "KétPlus product UI",
+      "owner": "FaifoCode product UI",
       "tasks": [
         "Conversation repository selection mock"
       ],
@@ -2282,11 +2282,11 @@
         {
           "id": "repository-picker-tests",
           "kind": "test",
-          "title": "18 focused model/DOM tests and scoped KetPlus browser verification; mock only",
+          "title": "18 focused model/DOM tests and scoped FaifoCode browser verification; mock only",
           "url": "../tests/design/repository-picker.test.cjs",
           "state": "passed",
           "revision": "49c18f2d14d3 + prototype:942cdeeaecfc",
-          "environment": "Node 24.14.1 / jsdom 26.1.0 / KetPlus browser Chrome 155.0.8059.84; Desktop 1440x900 and iPhone 390x844 light/dark; layout 320/767/768px"
+          "environment": "Node 24.14.1 / jsdom 26.1.0 / FaifoCode browser Chrome 155.0.8059.84; Desktop 1440x900 and iPhone 390x844 light/dark; layout 320/767/768px"
         }
       ]
     }

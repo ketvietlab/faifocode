@@ -1,6 +1,8 @@
 #include "runtime/SessionHost.h"
 
+#include "SidebarRepository.h"
 #include "runtime/ApprovalBroker.h"
+#include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -98,10 +100,13 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         path.size() > 4096)
         return failure("resource_context_unknown", "The file has no verified source.");
     const auto events =
-        journal_->eventsAfter(session->stored.id, session->stored.generation, cursor - 1, 1);
+        journal_
+            ->compactedEventsAfter(session->stored.id, session->stored.generation, cursor - 1, 1)
+            .events;
     if (events.isEmpty() || events.first().toObject().value("cursor").toInteger() != cursor)
         return failure("resource_context_unknown", "The source event is unavailable.");
     const auto payload = events.first().toObject().value("payload").toObject();
+    const auto contexts = journal_->sessionContexts(session->stored.id, session->stored.generation);
     for (const auto& value : payload.value("resource_refs").toArray()) {
         const auto reference = value.toObject();
         const auto revision = reference.value("context_revision").toInteger();
@@ -109,8 +114,7 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         if (revision < 1 || relative.isEmpty() || QDir::isAbsolutePath(relative) ||
             QDir::cleanPath(relative).startsWith("../"))
             continue;
-        for (const auto& contextValue :
-             journal_->sessionContexts(session->stored.id, session->stored.generation)) {
+        for (const auto& contextValue : contexts) {
             const auto context = contextValue.toObject();
             if (context.value("context_revision").toInteger() != revision)
                 continue;
@@ -125,17 +129,37 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
                     {"worktree_path", root}};
         }
     }
-    // A provider may read/edit another checkout without changing the turn's cwd.
-    // Only paths present in this exact durable event authorize that source root.
     const auto revision = payload.value("context_revision").toInteger();
+    QString recordedRoot;
+    for (const auto& value : contexts) {
+        const auto context = value.toObject();
+        if (context.value("context_revision").toInteger() == revision)
+            recordedRoot = QFileInfo(context.value("worktree_path").toString()).canonicalFilePath();
+    }
+    if (recordedRoot.isEmpty())
+        return failure("resource_context_unknown", "The source event has no verified context.");
+
+    // An outside link grants one file, scoped to the origin conversation's recorded context.
+    // In particular, it never enrolls the file's parent as a workspace.
+    const auto canonical = ReadOnlyWorkspaceFiles::canonicalRecordedFile(path);
+    if (!canonical.isEmpty() && !canonical.startsWith(recordedRoot + u'/') &&
+        journal_->recordsCompletedFileAccess(session->stored.id, session->stored.generation,
+                                             canonical)) {
+        return {{"ok", true},
+                {"event_cursor", cursor},
+                {"path", QFileInfo(canonical).fileName()},
+                {"resource_context_revision", revision},
+                {"worktree_path", recordedRoot},
+                {"external_file", canonical}};
+    }
+
     const auto item = payload.value("item").toObject();
     QStringList reported;
     for (const auto& value : item.value("changes").toArray())
         reported.append(value.toObject().value("path").toString());
     const auto type = item.value("type").toString();
     if (type == "agentMessage") {
-        // A reply can link another checkout without changing the turn's cwd.
-        // Accept only destinations recorded in this exact durable message.
+        // Preserve links inside the recorded worktree that occur in this exact message.
         static const QRegularExpression links(
             QStringLiteral(R"(\]\(\s*(?:<([^<>\r\n]+)>|([^\s()<>]+))\s*\))"));
         auto matches = links.globalMatch(item.value("text").toString());
@@ -153,13 +177,7 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
                 reported.append(linkedPath);
             } else if (!linkedPath.isEmpty() && !QDir::cleanPath(linkedPath).startsWith("../") &&
                        QDir::cleanPath(linkedPath) != "..") {
-                for (const auto& value :
-                     journal_->sessionContexts(session->stored.id, session->stored.generation)) {
-                    const auto context = value.toObject();
-                    if (context.value("context_revision").toInteger() == revision)
-                        reported.append(
-                            QDir(context.value("worktree_path").toString()).filePath(linkedPath));
-                }
+                reported.append(QDir(recordedRoot).filePath(linkedPath));
             }
         }
     }
@@ -180,26 +198,19 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
                 reported.append(input.value(key).toString());
     }
     for (const auto& candidate : reported) {
-        if (revision < 1 || !QDir::isAbsolutePath(candidate))
+        if (!candidate.startsWith(recordedRoot + u'/') || QDir::cleanPath(candidate) != candidate)
             continue;
         const auto canonical = QFileInfo(candidate).canonicalFilePath();
-        if (canonical.isEmpty())
+        if (!canonical.startsWith(recordedRoot + u'/'))
             continue;
-        QDir folder(QFileInfo(canonical).absolutePath());
-        do {
-            if (!QFileInfo::exists(folder.filePath(".git")))
-                continue;
-            const auto root = folder.canonicalPath();
-            const auto relative = QDir(root).relativeFilePath(canonical);
-            if ((path == candidate || path == canonical || path == relative) &&
-                !relative.split('/').contains(".git") && !commonDirectory(root).isEmpty())
-                return {{"ok", true},
-                        {"event_cursor", cursor},
-                        {"path", relative},
-                        {"resource_context_revision", revision},
-                        {"worktree_path", root}};
-            break;
-        } while (folder.cdUp());
+        const auto relative = QDir(recordedRoot).relativeFilePath(canonical);
+        if ((path == candidate || path == canonical || path == relative) &&
+            !relative.split('/').contains(".git", Qt::CaseInsensitive))
+            return {{"ok", true},
+                    {"event_cursor", cursor},
+                    {"path", relative},
+                    {"resource_context_revision", revision},
+                    {"worktree_path", recordedRoot}};
     }
     return failure("resource_context_unknown", "The file has no verified source.");
 }
@@ -239,54 +250,7 @@ void SessionHost::rememberRepositoryIdentity(const QString& worktree) {
 }
 
 std::optional<QString> SessionHost::sidebarRepositoryAtCreation(const QString& path) const {
-    const QFileInfo origin(path);
-    if (!origin.isDir() || !origin.isReadable())
-        return std::nullopt;
-    const auto canonicalOrigin = origin.canonicalFilePath();
-    if (canonicalOrigin.isEmpty())
-        return std::nullopt;
-    QDir directory(canonicalOrigin);
-    // No Git process on the session-create path. A linked checkout's commondir is durable
-    // evidence of its repository, while the absence of .git through the ancestors is no-repo.
-    do {
-        if (QFileInfo(directory.filePath(QStringLiteral("HEAD"))).isFile() &&
-            QFileInfo(directory.filePath(QStringLiteral("objects"))).isDir())
-            return directory.canonicalPath();
-        const QFileInfo dotGit(directory.filePath(QStringLiteral(".git")));
-        if (dotGit.isDir())
-            return directory.canonicalPath();
-        if (dotGit.exists() || dotGit.isSymLink()) {
-            QFile pointer(dotGit.filePath());
-            if (!dotGit.isFile() || pointer.size() > 4096 || !pointer.open(QIODevice::ReadOnly))
-                return std::nullopt;
-            const auto line = QString::fromUtf8(pointer.readLine()).trimmed();
-            if (!line.startsWith(QLatin1String("gitdir:")))
-                return std::nullopt;
-            const QDir gitDirectory(directory.absoluteFilePath(line.mid(7).trimmed()));
-            QFile common(gitDirectory.filePath(QStringLiteral("commondir")));
-            if (common.exists()) {
-                if (common.size() > 4096 || !common.open(QIODevice::ReadOnly))
-                    return std::nullopt;
-                const auto commonPath = QString::fromUtf8(common.readLine()).trimmed();
-                if (commonPath.isEmpty())
-                    return std::nullopt;
-                const QFileInfo root(gitDirectory.absoluteFilePath(commonPath));
-                if (!root.isDir())
-                    return std::nullopt;
-                const auto canonical = root.canonicalFilePath();
-                if (canonical.isEmpty())
-                    return std::nullopt;
-                return QFileInfo(canonical).fileName() == QLatin1String(".git")
-                           ? QFileInfo(canonical).absolutePath()
-                           : canonical;
-            }
-            // A non-linked checkout may keep its Git directory elsewhere.
-            if (QFileInfo(gitDirectory.filePath(QStringLiteral("HEAD"))).isFile())
-                return directory.canonicalPath();
-            return std::nullopt;
-        }
-    } while (directory.cdUp());
-    return QStringLiteral("");
+    return discoverSidebarRepository(path);
 }
 
 SessionHost::WorktreeListing SessionHost::readWorktreeListing(const QString& sessionWorktree,
@@ -354,6 +318,20 @@ void SessionHost::sessionWorktreesDeferred(const QJsonObject& request, const QSt
             guard,
             [guard, request, clientId, done = std::move(done),
              listing = std::move(listing)]() mutable {
+                // The conversation moved while Git listed its old checkout: list where it is
+                // now, again off this thread, rather than read Git here.
+                const auto current =
+                    guard->sessions_.constFind(request.value("session_id").toString());
+                if (current != guard->sessions_.cend()) {
+                    const auto now = current->stored.worktreePath;
+                    const auto recordedNow =
+                        QFileInfo(now).isDir() ? QString{}
+                                               : guard->journal_->worktreeRepositories().value(now);
+                    if (now != listing.sessionWorktree || recordedNow != listing.recordedRoot) {
+                        guard->sessionWorktreesDeferred(request, clientId, std::move(done));
+                        return;
+                    }
+                }
                 guard->prefetchedWorktreeListing_ = &listing;
                 const auto result = guard->handleCommand(request, clientId);
                 guard->prefetchedWorktreeListing_ = nullptr;
@@ -489,7 +467,7 @@ void SessionHost::recordWorktreeActivity(Session& session, const QString& type,
             paths.append(v.toObject().value("path").toString());
     if (paths.isEmpty())
         return;
-    const auto entries = worktrees(root);
+    const auto entries = worktreePaths_.checkouts(root);
     for (const auto& path : paths) {
         if (!QFileInfo(path).isAbsolute())
             continue;
@@ -497,8 +475,7 @@ void SessionHost::recordWorktreeActivity(Session& session, const QString& type,
         if (canonical.isEmpty())
             continue;
         QString matched;
-        for (const auto& v : entries) {
-            const auto candidate = v.toObject().value("worktree_path").toString();
+        for (const auto& candidate : entries) {
             if ((canonical == candidate || canonical.startsWith(candidate + '/')) &&
                 candidate.size() > matched.size())
                 matched = candidate;
@@ -564,6 +541,10 @@ QJsonObject SessionHost::switchRefusal(const QJsonObject& request, Session** fou
     if (!rejected.isEmpty())
         return rejected;
     *found = session;
+    if (const auto* team = leaderIntegrationTeam(session->stored.id))
+        return failure("team_integration_locked",
+                       QStringLiteral("The team leader uses the integration branch %1.")
+                           .arg(team->integrationBranch));
     const auto payload = request.value("payload").toObject();
     if (payload.value("expected_context_revision").toInteger(-1) != session->stored.contextRevision)
         return failure("stale_context", "Refresh the conversation's execution context.");
@@ -595,6 +576,9 @@ QJsonObject SessionHost::switchRefusal(const QJsonObject& request, Session** fou
 QJsonObject SessionHost::moveSessionWorktree(Session& session, const QString& target,
                                              const QString& messageId,
                                              const std::optional<QString>& knownBranch) {
+    if (workspaceWorktreeRemovalPending(target))
+        return failure("repository_busy",
+                       "This worktree is being removed. Choose another worktree.");
     const bool changed = target != session.stored.worktreePath;
     const auto revision = session.stored.contextRevision + (changed ? 1 : 0);
     QString branch = knownBranch.value_or(QString{});
@@ -662,6 +646,8 @@ void SessionHost::noteWorktreesBeforeTurn(Session& session) {
 void SessionHost::followRecreatedWorktree(Session& session) {
     const auto before = std::exchange(session.worktreesBeforeTurn, {});
     const auto used = std::exchange(session.workingWorktree, {});
+    if (leaderIntegrationTeam(session.stored.id))
+        return;
     if (session.worktreeFollowRevision != session.stored.contextRevision)
         return; // An explicit user selection takes precedence over tool activity.
     if (!used.isEmpty() && QFileInfo(used).isDir() &&

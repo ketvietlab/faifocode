@@ -123,6 +123,23 @@ const handlers = {
         K.focusDialog();
     },
     "close-activity-preview": (button) => button.closest(".modal-backdrop")?.remove(),
+    "view-recorded-text": () => {
+        document.body.insertAdjacentHTML("beforeend",
+            K.modal("notes.md — Read only", "<pre>Review the updated desktop startup flow.</pre>",
+                K.button("Close", "close-dialog")));
+        K.focusDialog();
+    },
+    "confirm-recorded-viewer": () => {
+        document.body.insertAdjacentHTML("beforeend",
+            K.modal("Open file outside the worktree?",
+                "<p>Open a copy of report.pdf with its default app?</p>",
+                K.button("Cancel", "close-dialog") + K.button("Open", "open-recorded-viewer")));
+        K.focusDialog();
+    },
+    "open-recorded-viewer": (button) => {
+        button.closest(".modal-backdrop")?.remove();
+        K.toast("Opened a copy of report.pdf.");
+    },
     "open-activity-site": () =>
         K.toast("Website activity opened: doc.qt.io/qt-6/qml-qtquick-listview.html"),
     refresh: () => K.toast("Demo snapshot refreshed."),

@@ -1,7 +1,7 @@
-#include "KetAppearance.h"
-#include "KetButton.h"
-#include "KetFieldRow.h"
-#include "KetSelect.h"
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoFieldRow.h"
+#include "FaifoSelect.h"
 #include "app/theme/SchemeLibraryPanel.h"
 #include "ui/Theme.h"
 #include <QApplication>
@@ -38,7 +38,7 @@ void SchemeLibraryPanel::syncSelection() {
     remove_->setEnabled(!selectedId_.isEmpty() && !SchemeLibrary::isBuiltinId(selectedId_));
     for (const auto& key :
          {QStringLiteral("preferredLightScheme"), QStringLiteral("preferredDarkScheme")})
-        if (auto* select = preferences_->findChild<ket::Select*>(key)) {
+        if (auto* select = preferences_->findChild<faifo::Select*>(key)) {
             const QSignalBlocker blocker(select);
             select->setCurrentIndex(select->findData(
                 key == u"preferredDarkScheme" ? state.darkSchemeId : state.lightSchemeId));
@@ -59,7 +59,7 @@ void SchemeLibraryPanel::rebuildPreferences() {
     }
     const auto state = theme_->schemeSelection();
     for (bool dark : {false, true}) {
-        auto* select = new ket::Select(preferences_);
+        auto* select = new faifo::Select(preferences_);
         select->setObjectName(dark ? QStringLiteral("preferredDarkScheme")
                                    : QStringLiteral("preferredLightScheme"));
         select->setAccessibleName(dark ? tr("Preferred dark scheme")
@@ -69,8 +69,8 @@ void SchemeLibraryPanel::rebuildPreferences() {
                 select->addItem(scheme.name, scheme.id);
         const auto selected = dark ? state.darkSchemeId : state.lightSchemeId;
         select->setCurrentIndex(select->findData(selected));
-        auto* field = new ket::FieldRow(dark ? tr("Preferred dark") : tr("Preferred light"), select,
-                                        {}, preferences_);
+        auto* field = new faifo::FieldRow(dark ? tr("Preferred dark") : tr("Preferred light"),
+                                          select, {}, preferences_);
         field->setStacked(true);
         layout->addWidget(field);
         connect(select, &QComboBox::activated, this, [this, select, dark](int index) {

@@ -1,4 +1,4 @@
-#include "KetAppearance.h"
+#include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/TranscriptNetworkPolicy.h"
 #include "ui/Theme.h"
@@ -147,8 +147,8 @@ class TranscriptSafetyTest final : public QObject {
 
     // #79: rendered answers are re-styled, not served from a stale render, when the theme changes.
     void themeChangeRestylesRenderedAnswers() {
-        auto& appearance = ket::Appearance::instance();
-        appearance.setMode(ket::Appearance::Mode::Light);
+        auto& appearance = faifo::Appearance::instance();
+        appearance.setMode(faifo::Appearance::Mode::Light);
         ketplus::AgentWorkspaceView view;
         view.applyTheme(ketplus::currentThemePalette());
         view.resize(900, 640);
@@ -167,10 +167,10 @@ class TranscriptSafetyTest final : public QObject {
         QTRY_VERIFY(document() && linkColour(document()).isValid());
         const QColor light = linkColour(document());
         // The app re-themes the view from this signal; nothing else is called.
-        appearance.setMode(ket::Appearance::Mode::Dark);
+        appearance.setMode(faifo::Appearance::Mode::Dark);
         QTRY_VERIFY(document() && linkColour(document()).isValid() &&
                     linkColour(document()) != light);
-        appearance.setMode(ket::Appearance::Mode::Light);
+        appearance.setMode(faifo::Appearance::Mode::Light);
         QTRY_COMPARE(linkColour(document()), light);
     }
 

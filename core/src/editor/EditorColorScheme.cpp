@@ -20,6 +20,10 @@ QColor over(const QColor& color, const QColor& background) {
 }
 int rgb(const QColor& color) { return color.red() | (color.green() << 8) | (color.blue() << 16); }
 } // namespace
+void EditorWidget::setCaretLineColor(const QColor& highlight, const QColor& background) {
+    send(message(Scintilla::Message::SetCaretLineBack), rgb(over(highlight, background)));
+    send(message(Scintilla::Message::SetCaretLineBackAlpha), SC_ALPHA_NOALPHA);
+}
 void EditorWidget::applyColorScheme(const ColorScheme& scheme) {
     const auto resolved = resolveColorScheme(scheme);
     auto palette = colorSchemePalette(resolved);
@@ -50,9 +54,7 @@ void EditorWidget::applyColorScheme(const ColorScheme& scheme) {
     send(message(Scintilla::Message::SetSelFore), 1,
          rgb(over(resolved.editor.value(QStringLiteral("selectionFg")),
                   over(resolved.editor.value(QStringLiteral("selection")), background))));
-    const auto highlight = resolved.editor.value(QStringLiteral("lineHighlight"));
-    send(message(Scintilla::Message::SetCaretLineBack), rgb(highlight));
-    send(message(Scintilla::Message::SetCaretLineBackAlpha), highlight.alpha());
+    setCaretLineColor(resolved.editor.value(QStringLiteral("lineHighlight")), background);
     send(message(Scintilla::Message::Colourise), 0, -1);
     viewport()->update();
 }

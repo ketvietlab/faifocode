@@ -4,8 +4,8 @@
 // Usage: ketplus_sidebar_scale_benchmark [conversations=3000] [repositories=150] [rounds=5]
 // Prints one SIDEBAR_* line per measured update, the median of `rounds` runs, in ms.
 
-#include "KetAppearance.h"
-#include "KetStyle.h"
+#include "FaifoAppearance.h"
+#include "FaifoStyle.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <QApplication>
@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
     QTemporaryDir settings;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-    ket::Style::install(app);
+    faifo::Style::install(app);
 
     const QStringList args = app.arguments();
     const int conversations = args.size() > 1 ? args.at(1).toInt() : 3000;

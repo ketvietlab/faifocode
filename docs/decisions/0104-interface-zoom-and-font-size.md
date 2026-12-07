@@ -20,7 +20,7 @@ Interface font size of 13–16 px on Typography. Jay chose the mock on 2026-11-1
   pixels were the zoom. It loads with the zoom step nearest pixels / 14 (12 → 90%,
   14 → 100%, 16 → 110%, 18 → 125%) and a 14 px interface size. The first save
   writes both keys, after which the size is read as a size.
-- The zoom alone scales geometry, kit widgets (`ket::Appearance::setZoom`) and
+- The zoom alone scales geometry, kit widgets (`faifo::Appearance::setZoom`) and
   legacy product text (`TypeScale`, QSS `font-size` literals, tooltips). The
   integer that `chrome_geometry`, `TypeScale` and the surfaces' `applyPalette`
   pass is now the zoom percent, not interface pixels.
@@ -28,12 +28,12 @@ Interface font size of 13–16 px on Typography. Jay chose the mock on 2026-11-1
   `ThemeManager::interfaceTextPixels()` is the size × zoom. Markdown follows it,
   one pixel larger (ADR 0103), also at the zoom. Kit recipes and QML text keep their
   designed steps and follow the zoom only; a text scale inside the kit would be a
-  ket-qt change.
+  faifo-qt change.
 - `ThemeManager::setInterfaceScale(size, zoom)` applies both at once. It records the
   zoom in `InterfaceZoomMetrics::current()` before changing the application font,
   because surfaces restyle on `ApplicationFontChange`, before the kit's
   `zoomChanged` fires.
-- Lite's Appearance shows the zoom as a `ket::SegmentedControl` and Typography shows
+- Lite's Appearance shows the zoom as a `faifo::SegmentedControl` and Typography shows
   the size; Pro reuses both controls in its workspace pages.
 
 ## Consequences

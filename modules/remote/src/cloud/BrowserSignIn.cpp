@@ -119,7 +119,7 @@ void BrowserSignIn::read(QTcpSocket* socket) {
         server_.close();
         respond(socket, "200 OK",
                 declined ? QStringLiteral("Sign-in was declined. You can close this tab.")
-                         : QStringLiteral("Sign-in did not finish. Return to KetPlus to try "
+                         : QStringLiteral("Sign-in did not finish. Return to FaifoCode to try "
                                           "again."));
         emit failed(declined ? QStringLiteral("Sign-in was declined.")
                              : QStringLiteral("Sign-in did not finish. Try again."));
@@ -127,20 +127,20 @@ void BrowserSignIn::read(QTcpSocket* socket) {
     }
     if (!ownState || !codePattern.match(code).hasMatch()) {
         respond(socket, "400 Bad Request",
-                QStringLiteral("This sign-in link is not for this KetPlus."));
+                QStringLiteral("This sign-in link is not for this FaifoCode."));
         return;
     }
     finished_ = true;
     expiry_.stop();
     server_.close();
     respond(socket, "200 OK",
-            QStringLiteral("You are signed in. Return to KetPlus; you can close this tab."));
+            QStringLiteral("You are signed in. Return to FaifoCode; you can close this tab."));
     emit codeReceived(code);
 }
 
 void BrowserSignIn::respond(QTcpSocket* socket, QByteArray status, const QString& message) {
     const QByteArray body =
-        QStringLiteral("<!doctype html><meta charset=\"utf-8\"><title>KetPlus</title>"
+        QStringLiteral("<!doctype html><meta charset=\"utf-8\"><title>FaifoCode</title>"
                        "<body style=\"font:16px -apple-system,system-ui,sans-serif;"
                        "margin:48px;text-align:center\"><p>%1</p></body>")
             .arg(message)

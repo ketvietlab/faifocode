@@ -2,7 +2,7 @@
 
 Ngày lập: **2026-09-13**.
 
-Đây là bộ kế hoạch thay thế phần transcript của KetPlus Desktop bằng một bề mặt giống Codex: chỉ
+Đây là bộ kế hoạch thay thế phần transcript của FaifoCode Desktop bằng một bề mặt giống Codex: chỉ
 hiện yêu cầu của người dùng, các thao tác thực sự đã làm và câu trả lời cuối. Những đoạn tự sự trung
 gian như “mình đang kiểm tra…” hoặc reasoning không nằm trong transcript.
 

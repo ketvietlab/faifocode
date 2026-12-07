@@ -1,6 +1,6 @@
-import Ket
+import Faifo
 import QtQuick
-import Ket as Kit
+import Faifo as Kit
 
 // ADR 0106: the conversation's work report as the turn ended it (mock TurnReportCard). The
 // agent reports items through work_report and the daemon merges them by key. This card groups
@@ -62,7 +62,7 @@ Rectangle {
     readonly property int staleTurns: 20
     readonly property bool needsYou: items.some(item => !closed(item) && !stale(item) && item.next && item.next.owner === "user")
 
-    function px(value) { return KetTheme.px(value, KetTheme.zoom) }
+    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     function closed(item) { return item.status === "done" || item.status === "cancelled" }
     function stale(item) { return !closed(item) && turn - (item.updated_turn || 0) >= staleTurns }
     function counted(list) { return list.filter(item => item.status !== "cancelled") }
@@ -93,8 +93,8 @@ Rectangle {
             : status === "blocked" ? "error" : status === "cancelled" ? "close" : "clock"
     }
     function statusColor(status) {
-        return status === "done" ? KetTheme.t.success : status === "active" ? KetTheme.t.accentText
-            : status === "blocked" ? KetTheme.t.danger : KetTheme.t.textMuted
+        return status === "done" ? FaifoTheme.t.success : status === "active" ? FaifoTheme.t.accentText
+            : status === "blocked" ? FaifoTheme.t.danger : FaifoTheme.t.textMuted
     }
     function statusLabel(status) {
         return ({ done: qsTr("Done"), active: qsTr("In progress"), waiting: qsTr("Waiting"),
@@ -127,8 +127,8 @@ Rectangle {
     objectName: "transcriptWorkReport"
     implicitHeight: layout.implicitHeight + (ledger ? 0 : px(32))
     radius: ledger ? 0 : px(7)
-    color: ledger ? "transparent" : KetTheme.t.panelBg
-    border.color: ledger ? "transparent" : KetTheme.t.panelBorder
+    color: ledger ? "transparent" : FaifoTheme.t.panelBg
+    border.color: ledger ? "transparent" : FaifoTheme.t.panelBorder
     Accessible.role: Accessible.Grouping
     Accessible.name: (report.title || qsTr("Work report")) + ", " + qsTr("%1 of %2 done").arg(finished).arg(total)
 
@@ -148,19 +148,19 @@ Rectangle {
                 width: parent.width - badge.width - card.px(12)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: card.px(8)
-                Kit.KetIcon { name: "bot"; box: card.px(16); color: KetTheme.t.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                Kit.FaifoIcon { name: "bot"; box: card.px(16); color: FaifoTheme.t.textSecondary; anchors.verticalCenter: parent.verticalCenter }
                 Text {
                     width: parent.width - card.px(24)
                     anchors.verticalCenter: parent.verticalCenter
                     text: card.report.title || qsTr("Work report")
                     elide: Text.ElideRight
-                    color: KetTheme.t.textMain
-                    font.family: KetTheme.fontFamily
+                    color: FaifoTheme.t.textMain
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: card.px(15)
                     font.weight: Font.DemiBold
                 }
             }
-            Kit.KetBadge {
+            Kit.FaifoBadge {
                 id: badge
                 objectName: "workReportStatus"
                 readonly property bool allDone: card.total > 0 && card.finished === card.total
@@ -171,10 +171,10 @@ Rectangle {
                 text: failed ? qsTr("Turn failed") : stopped ? qsTr("Turn stopped")
                     : card.running ? qsTr("Running") : allDone ? qsTr("All done")
                     : card.needsYou ? qsTr("Needs you") : qsTr("Turn %1").arg(card.turn)
-                tone: failed || stopped ? KetTheme.BadgeTone.Warning
-                    : card.running ? KetTheme.BadgeTone.Accent
-                    : allDone ? KetTheme.BadgeTone.Success
-                    : card.needsYou ? KetTheme.BadgeTone.Warning : KetTheme.BadgeTone.Neutral
+                tone: failed || stopped ? FaifoTheme.BadgeTone.Warning
+                    : card.running ? FaifoTheme.BadgeTone.Accent
+                    : allDone ? FaifoTheme.BadgeTone.Success
+                    : card.needsYou ? FaifoTheme.BadgeTone.Warning : FaifoTheme.BadgeTone.Neutral
             }
         }
 
@@ -182,7 +182,7 @@ Rectangle {
         Item {
             width: parent.width
             height: Math.max(bar.implicitHeight, count.implicitHeight)
-            Kit.KetProgressBar {
+            Kit.FaifoProgressBar {
                 id: bar
                 anchors.left: parent.left
                 anchors.right: count.left
@@ -206,8 +206,8 @@ Rectangle {
                     Text {
                         required property string modelData
                         text: modelData
-                        color: KetTheme.t.textSecondary
-                        font.family: KetTheme.fontFamily
+                        color: FaifoTheme.t.textSecondary
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: card.px(13)
                         font.features: { "tnum": 1 }
                     }
@@ -215,9 +215,9 @@ Rectangle {
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+        Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
 
-        Kit.KetSegmentedControl {
+        Kit.FaifoSegmentedControl {
             visible: card.ledger
             options: [qsTr("Open"), qsTr("All")]
             currentIndex: card.showClosed ? 1 : 0
@@ -247,8 +247,8 @@ Rectangle {
                     width: parent.width
                     height: card.px(36)
                     radius: card.px(5)
-                    color: groupArea.containsMouse ? KetTheme.t.surfaceHover : "transparent"
-                    border.color: groupRow.activeFocus ? KetTheme.t.focusBorder : "transparent"
+                    color: groupArea.containsMouse ? FaifoTheme.t.surfaceHover : "transparent"
+                    border.color: groupRow.activeFocus ? FaifoTheme.t.focusBorder : "transparent"
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
                     Accessible.name: group.modelData.title + ", " + card.statusLabel(state)
@@ -262,8 +262,8 @@ Rectangle {
                         width: parent.width - x - groupCount.width - card.px(20)
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: card.px(10)
-                        Kit.KetIcon { name: group.open ? "chevron-down" : "chevron-right"; box: card.px(14); color: KetTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
-                        Kit.KetIcon {
+                        Kit.FaifoIcon { name: group.open ? "chevron-down" : "chevron-right"; box: card.px(14); color: FaifoTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                        Kit.FaifoIcon {
                             name: card.statusIcon(groupRow.state)
                             box: card.px(16)
                             color: card.statusColor(groupRow.state)
@@ -275,8 +275,8 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             elide: Text.ElideRight
                             text: group.modelData.title
-                            color: KetTheme.t.textMain
-                            font.family: KetTheme.fontFamily
+                            color: FaifoTheme.t.textMain
+                            font.family: FaifoTheme.fontFamily
                             font.pixelSize: card.px(14)
                             font.weight: Font.Medium
                         }
@@ -287,12 +287,12 @@ Rectangle {
                         anchors.rightMargin: card.px(8)
                         anchors.verticalCenter: parent.verticalCenter
                         text: groupRow.counted > 0 ? card.done(group.modelData.items) + "/" + groupRow.counted : qsTr("Cancelled")
-                        color: KetTheme.t.textSecondary
-                        font.family: KetTheme.fontFamily
+                        color: FaifoTheme.t.textSecondary
+                        font.family: FaifoTheme.fontFamily
                         font.pixelSize: card.px(13)
                         font.features: { "tnum": 1 }
                     }
-                    Kit.KetToolTip { visible: groupArea.containsMouse && groupTitle.truncated; text: group.modelData.title }
+                    Kit.FaifoToolTip { visible: groupArea.containsMouse && groupTitle.truncated; text: group.modelData.title }
                     MouseArea {
                         id: groupArea
                         anchors.fill: parent
@@ -321,9 +321,9 @@ Rectangle {
                             width: parent.width
                             height: card.px(32)
                             radius: card.px(5)
-                            color: entry.expanded ? KetTheme.t.panelBgSubtle
-                                : itemArea.containsMouse ? KetTheme.t.surfaceHover : "transparent"
-                            border.color: itemRow.activeFocus ? KetTheme.t.focusBorder : "transparent"
+                            color: entry.expanded ? FaifoTheme.t.panelBgSubtle
+                                : itemArea.containsMouse ? FaifoTheme.t.surfaceHover : "transparent"
+                            border.color: itemRow.activeFocus ? FaifoTheme.t.focusBorder : "transparent"
                             activeFocusOnTab: true
                             Accessible.role: Accessible.Button
                             Accessible.name: entry.modelData.title + ", " + card.statusLabel(entry.modelData.status)
@@ -337,7 +337,7 @@ Rectangle {
                                 width: parent.width - x - ownerText.width - card.px(16)
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: card.px(8)
-                                Kit.KetIcon {
+                                Kit.FaifoIcon {
                                     name: card.statusIcon(entry.modelData.status)
                                     box: card.px(14)
                                     color: card.statusColor(entry.modelData.status)
@@ -349,19 +349,19 @@ Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: entry.modelData.title
                                     elide: Text.ElideRight
-                                    color: entry.modelData.status === "cancelled" || entry.stale ? KetTheme.t.textMuted : KetTheme.t.textMain
+                                    color: entry.modelData.status === "cancelled" || entry.stale ? FaifoTheme.t.textMuted : FaifoTheme.t.textMain
                                     font.strikeout: entry.modelData.status === "cancelled"
-                                    font.family: KetTheme.fontFamily
+                                    font.family: FaifoTheme.fontFamily
                                     font.pixelSize: card.px(13)
                                 }
-                                Kit.KetBadge {
+                                Kit.FaifoBadge {
                                     id: changeBadge
                                     objectName: "workReportItemBadge"
                                     visible: entry.change !== "" || entry.stale
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: entry.change === "new" ? qsTr("New") : entry.change !== "" ? qsTr("Updated")
                                         : qsTr("No update for %1 turns").arg(card.turn - (entry.modelData.updated_turn || 0))
-                                    tone: entry.change !== "" ? KetTheme.BadgeTone.Info : KetTheme.BadgeTone.Neutral
+                                    tone: entry.change !== "" ? FaifoTheme.BadgeTone.Info : FaifoTheme.BadgeTone.Neutral
                                 }
                             }
                             Text {
@@ -372,11 +372,11 @@ Rectangle {
                                 text: card.closed(entry.modelData) || !entry.next
                                       ? card.statusLabel(entry.modelData.status) : card.owner(entry.next.owner)
                                 color: !card.closed(entry.modelData) && !entry.stale && entry.next && entry.next.owner === "user"
-                                       ? KetTheme.t.warning : KetTheme.t.textMuted
-                                font.family: KetTheme.fontFamily
+                                       ? FaifoTheme.t.warning : FaifoTheme.t.textMuted
+                                font.family: FaifoTheme.fontFamily
                                 font.pixelSize: card.px(12)
                             }
-                            Kit.KetToolTip { visible: itemArea.containsMouse && itemTitle.truncated; text: entry.modelData.title }
+                            Kit.FaifoToolTip { visible: itemArea.containsMouse && itemTitle.truncated; text: entry.modelData.title }
                             MouseArea {
                                 id: itemArea
                                 anchors.fill: parent
@@ -407,8 +407,8 @@ Rectangle {
                                     Text {
                                         width: card.px(72)
                                         text: parent.modelData[0]
-                                        color: KetTheme.t.textMuted
-                                        font.family: KetTheme.fontFamily
+                                        color: FaifoTheme.t.textMuted
+                                        font.family: FaifoTheme.fontFamily
                                         font.pixelSize: card.px(12)
                                     }
                                     Text {
@@ -416,8 +416,8 @@ Rectangle {
                                         wrapMode: Text.Wrap
                                         textFormat: Text.PlainText
                                         text: parent.modelData[1]
-                                        color: KetTheme.t.textSecondary
-                                        font.family: KetTheme.fontFamily
+                                        color: FaifoTheme.t.textSecondary
+                                        font.family: FaifoTheme.fontFamily
                                         font.pixelSize: card.px(12)
                                     }
                                 }
@@ -429,8 +429,8 @@ Rectangle {
                                 Text {
                                     width: card.px(72)
                                     text: qsTr("Verified")
-                                    color: KetTheme.t.textMuted
-                                    font.family: KetTheme.fontFamily
+                                    color: FaifoTheme.t.textMuted
+                                    font.family: FaifoTheme.fontFamily
                                     font.pixelSize: card.px(12)
                                 }
                                 Flow {
@@ -438,7 +438,7 @@ Rectangle {
                                     spacing: card.px(6)
                                     Repeater {
                                         model: entry.modelData.verified || []
-                                        Kit.KetBadge { required property string modelData; text: card.check(modelData); tone: KetTheme.BadgeTone.Success }
+                                        Kit.FaifoBadge { required property string modelData; text: card.check(modelData); tone: FaifoTheme.BadgeTone.Success }
                                     }
                                 }
                             }
@@ -454,8 +454,8 @@ Rectangle {
                     width: parent.width
                     height: card.px(28)
                     radius: card.px(5)
-                    color: earlierArea.containsMouse ? KetTheme.t.surfaceHover : "transparent"
-                    border.color: earlierRow.activeFocus ? KetTheme.t.focusBorder : "transparent"
+                    color: earlierArea.containsMouse ? FaifoTheme.t.surfaceHover : "transparent"
+                    border.color: earlierRow.activeFocus ? FaifoTheme.t.focusBorder : "transparent"
                     activeFocusOnTab: visible
                     Accessible.role: Accessible.Button
                     Accessible.name: earlierText.text
@@ -467,14 +467,14 @@ Rectangle {
                         x: card.px(30)
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: card.px(8)
-                        Kit.KetIcon { name: group.earlierOpen ? "chevron-down" : "chevron-right"; box: card.px(12); color: KetTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                        Kit.FaifoIcon { name: group.earlierOpen ? "chevron-down" : "chevron-right"; box: card.px(12); color: FaifoTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
                         Text {
                             id: earlierText
                             anchors.verticalCenter: parent.verticalCenter
                             text: group.earlierOpen ? qsTr("Hide earlier finished items")
                                 : qsTr("Finished earlier (%1)").arg(group.folded.length)
-                            color: KetTheme.t.textMuted
-                            font.family: KetTheme.fontFamily
+                            color: FaifoTheme.t.textMuted
+                            font.family: FaifoTheme.fontFamily
                             font.pixelSize: card.px(12)
                         }
                     }
@@ -489,7 +489,7 @@ Rectangle {
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: KetTheme.t.panelBorder }
+        Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
 
         // While a turn runs: its live activity. Otherwise the next step and who takes it; in the
         // transcript it opens the Report tab.
@@ -507,8 +507,8 @@ Rectangle {
             width: parent.width
             height: card.px(card.ledger ? 20 : 28)
             radius: card.px(5)
-            color: footerArea.containsMouse ? KetTheme.t.surfaceHover : "transparent"
-            border.color: footer.activeFocus ? KetTheme.t.focusBorder : "transparent"
+            color: footerArea.containsMouse ? FaifoTheme.t.surfaceHover : "transparent"
+            border.color: footer.activeFocus ? FaifoTheme.t.focusBorder : "transparent"
             activeFocusOnTab: opens
             Accessible.role: opens ? Accessible.Button : Accessible.StaticText
             Accessible.name: opens ? (label.length > 0 ? label + ". " : "") + qsTr("Open the report") : label
@@ -520,21 +520,21 @@ Rectangle {
                 width: parent.width - x - when.width - card.px(20)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: card.px(8)
-                Kit.KetActivityIndicator {
+                Kit.FaifoActivityIndicator {
                     objectName: "workReportActivity"
                     visible: card.running
                     running: card.animate
                     anchors.verticalCenter: parent.verticalCenter
                 }
-                Kit.KetIcon { visible: footer.opens; name: "chevron-right"; box: card.px(14); color: KetTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                Kit.FaifoIcon { visible: footer.opens; name: "chevron-right"; box: card.px(14); color: FaifoTheme.t.textMuted; anchors.verticalCenter: parent.verticalCenter }
                 Text {
                     width: parent.width - (footer.opens || card.running ? card.px(24) : 0)
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     text: footer.label
-                    color: KetTheme.t.textSecondary
-                    font.family: KetTheme.fontFamily
+                    color: FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
                     font.pixelSize: card.px(13)
                 }
             }
@@ -544,8 +544,8 @@ Rectangle {
                 anchors.rightMargin: card.ledger ? 0 : card.px(8)
                 anchors.verticalCenter: parent.verticalCenter
                 text: card.running ? qsTr("Now") : card.ledger ? qsTr("Updated in turn %1").arg(card.turn) : qsTr("Open report")
-                color: KetTheme.t.textMuted
-                font.family: KetTheme.fontFamily
+                color: FaifoTheme.t.textMuted
+                font.family: FaifoTheme.fontFamily
                 font.pixelSize: card.px(12)
             }
             MouseArea {

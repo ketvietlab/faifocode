@@ -1,12 +1,12 @@
 #!/bin/sh
-# Export the approved ketPlus brand rasters for both editions from the 1024 px mark
-# (assets/brand/ketplus-mark.png) and KÉT Sans Bold. Writes, per edition:
+# Export the approved FaifoCode brand rasters for both editions from the 1024 px mark
+# (assets/brand/ketplus-mark.png) and Porto Faifo Sans Bold. Writes, per edition:
 #   macOS .icns (16–512 @1x/@2x), a PNG-backed Windows .ico, the 1024 px window icon PNG and
 #   the Linux hicolor set (16–512): core/assets/linux/hicolor (Lite), packaging/linux/hicolor
 #   (Pro). Jay's decision: both editions share one icon; "Pro" appears only in the lockup.
 # Pro also gets the DMG lockup (packaging/macos/dmg-lockup.png).
 # macOS tools: swiftc (AppKit/CoreText), sips, iconutil; Python 3 writes the ICOs.
-# KET_SANS_BOLD=/path/KETSans-Bold.ttf skips the download of the pinned KÉT Sans release.
+# WORDMARK_FONT=/path/PortoFaifoSans-Bold.ttf skips the download of the pinned Porto Faifo release.
 # Terminal keeps its own icon: core/assets/icons/generate-terminal-icon.sh.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -14,14 +14,14 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mark="$root/assets/brand/ketplus-mark.png"
 
-if [ -z "${KET_SANS_BOLD:-}" ]; then
-    # The same pinned archive as core/cmake/KetFonts.cmake.
-    curl -fsSL -o "$work/ket-sans.zip" \
-        https://github.com/ketvietlab/ket-sans-font/releases/download/v1.1.0/KETSans-1.100.zip
-    echo "cc977aefc90a67bf6ba392b4845deae6750abbbb29a02097d4a848eedd25e34f  $work/ket-sans.zip" |
+if [ -z "${WORDMARK_FONT:-}" ]; then
+    # The Porto Faifo 1.1.1 Sans archive the approved lockup rasters are drawn with.
+    curl -fsSL -o "$work/pf-sans.zip" \
+        https://github.com/ketvietlab/porto-faifo/releases/download/v1.1.1/PFSans-1.1.1.zip
+    echo "aae6d9f4f40bede041790cb259427230656ba4dd95177d67e33995c6cd492f0c  $work/pf-sans.zip" |
         shasum -a 256 -c - >/dev/null
-    unzip -q "$work/ket-sans.zip" -d "$work/ket-sans"
-    KET_SANS_BOLD=$(find "$work/ket-sans" -name KETSans-Bold.ttf | head -n 1)
+    unzip -q "$work/pf-sans.zip" -d "$work/pf-sans"
+    WORDMARK_FONT=$(find "$work/pf-sans" -name PortoFaifoSans-Bold.ttf | head -n 1)
 fi
 swiftc -O -o "$work/render" "$root/assets/icons/render-brand.swift"
 render() { "$work/render" "$@"; }
@@ -42,7 +42,7 @@ export_edition() {
     out="$work/$edition"
     mkdir -p "$out"
     for size in 16 32 48 64 128 256 512 1024; do
-        render icon "$edition" "$mark" "$KET_SANS_BOLD" "$size" "$out/$size.png"
+        render icon "$edition" "$mark" "$WORDMARK_FONT" "$size" "$out/$size.png"
     done
     cp "$out/1024.png" "$brand_dir/ketplus-app-icon.png"
     iconset="$out/KetPlus.iconset"
@@ -79,11 +79,11 @@ export_edition pro "$root/assets/brand" "$root/assets/icons" ketplus-pro \
     "$root/packaging/linux/hicolor"
 # README lockups, @2x of a 48 px wordmark, one per GitHub colour scheme.
 for theme in light dark; do
-    render lockup lite "$mark" "$KET_SANS_BOLD" 96 "$theme" \
+    render lockup lite "$mark" "$WORDMARK_FONT" 96 "$theme" \
         "$root/core/assets/brand/ketplus-lockup-$theme.png"
-    render lockup pro "$mark" "$KET_SANS_BOLD" 96 "$theme" \
+    render lockup pro "$mark" "$WORDMARK_FONT" 96 "$theme" \
         "$root/assets/brand/ketplus-pro-lockup-$theme.png"
 done
 # The DMG installs Pro; its background is dark, so the lockup uses the dark-theme colours.
 # 2× the sidebar's 17 px wordmark, drawn at half size on the 660 × 420 pt background.
-render lockup pro "$mark" "$KET_SANS_BOLD" 34 dark "$root/packaging/macos/dmg-lockup.png"
+render lockup pro "$mark" "$WORDMARK_FONT" 34 dark "$root/packaging/macos/dmg-lockup.png"

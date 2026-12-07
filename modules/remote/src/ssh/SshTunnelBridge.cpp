@@ -26,12 +26,14 @@ void SshTunnel::locate() {
             hostKeyStatus_ = HostKeyStatus::Verified;
             remoteSocket_ = probe.socketPath;
             if (!probe.present) {
-                fail(State::DaemonSocketMissing, "The KetPlus daemon is not running on the host.");
+                fail(State::DaemonSocketMissing,
+                     "The FaifoCode daemon is not running on the host.");
                 return;
             }
             switch (probe.token) {
             case DaemonProbe::Token::Missing:
-                fail(State::DaemonSocketMissing, "KetPlus daemon not installed or not initialised");
+                fail(State::DaemonSocketMissing,
+                     "FaifoCode daemon not installed or not initialised");
                 return;
             case DaemonProbe::Token::Permissive:
                 fail(State::DaemonTokenInsecure,

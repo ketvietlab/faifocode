@@ -1,6 +1,6 @@
-# Contributing to KétPlus
+# Contributing to FaifoCode
 
-Contributions to both KétPlus (Lite) and KétPlus Pro are welcome: bug reports,
+Contributions to both FaifoCode (Lite) and FaifoCode Pro are welcome: bug reports,
 documentation, tests, accessibility improvements, and focused code changes.
 Both desktop editions are developed in this public repository. Mobile apps and
 hosted services are proprietary and outside its scope.

@@ -1,4 +1,4 @@
-#include "KetToast.h"
+#include "FaifoToast.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/ToastAvoidanceOwner.h"
 
@@ -43,7 +43,7 @@ void AgentWorkspaceView::stopToastAvoidance() {
     toastAvoidanceTeardown_ = true;
     if (toastHost_ && toastHost_->property(ownerProperty).value<QObject*>() == this) {
         toastHost_->setProperty(ownerProperty, QVariant());
-        ket::Toast::setBottomAvoidance(toastHost_, 0);
+        faifo::Toast::setBottomAvoidance(toastHost_, 0);
     }
     for (const auto& ancestor : toastAncestors_)
         if (ancestor)
@@ -58,7 +58,7 @@ void AgentWorkspaceView::updateToastAvoidance() {
     if (toastHost_ != host) {
         if (toastHost_ && toastHost_->property(ownerProperty).value<QObject*>() == this) {
             toastHost_->setProperty(ownerProperty, QVariant());
-            ket::Toast::setBottomAvoidance(toastHost_, 0);
+            faifo::Toast::setBottomAvoidance(toastHost_, 0);
         }
         toastHost_ = host;
     }
@@ -68,14 +68,14 @@ void AgentWorkspaceView::updateToastAvoidance() {
     if (!isVisible() || !composer || !composer->isVisible()) {
         if (host->property(ownerProperty).value<QObject*>() == this) {
             host->setProperty(ownerProperty, QVariant());
-            ket::Toast::setBottomAvoidance(host, 0);
+            faifo::Toast::setBottomAvoidance(host, 0);
         }
         return;
     }
     const QPointF sceneTop = composer->mapToScene(QPointF());
     const int top = container_->mapTo(host, QPoint()).y() + qFloor(sceneTop.y());
     host->setProperty(ownerProperty, QVariant::fromValue<QObject*>(this));
-    ket::Toast::setBottomAvoidance(host, qMax(0, host->height() - top));
+    faifo::Toast::setBottomAvoidance(host, qMax(0, host->height() - top));
 }
 
 } // namespace ketplus

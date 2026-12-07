@@ -7,6 +7,8 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include <algorithm>
+
 namespace ketplus {
 namespace {
 
@@ -121,27 +123,47 @@ QRegularExpression buildSearchExpression(const WorkspaceSearchOptions& options, 
     return expression;
 }
 
+namespace {
+
+bool matchesGlob(const QString& relativePath, QString glob) {
+    if (glob.endsWith(QLatin1Char('/'))) {
+        glob += QStringLiteral("**");
+    }
+    const QRegularExpression expression = globToExpression(glob);
+    if (glob.contains(QLatin1Char('/'))) {
+        return expression.match(relativePath).hasMatch();
+    }
+    // A glob without a slash matches a name anywhere: "*.cpp" a file, "build" a folder.
+    const QStringList names = relativePath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    return std::any_of(names.cbegin(), names.cend(), [&expression](const QString& name) {
+        return expression.match(name).hasMatch();
+    });
+}
+
+} // namespace
+
+// Comma-separated globs: a file must match one of the plain ones, when there are any, and
+// none of those written with a leading `!`.
 bool matchesIncludePatterns(const QString& relativePath, const QString& patterns) {
     const QStringList globs = patterns.split(QLatin1Char(','), Qt::SkipEmptyParts);
-    bool hasGlob = false;
+    bool hasInclude = false;
+    bool included = false;
     for (QString glob : globs) {
         glob = glob.trimmed();
+        if (glob.startsWith(QLatin1Char('!'))) {
+            glob = glob.mid(1).trimmed();
+            if (!glob.isEmpty() && matchesGlob(relativePath, glob)) {
+                return false;
+            }
+            continue;
+        }
         if (glob.isEmpty()) {
             continue;
         }
-        hasGlob = true;
-        if (glob.endsWith(QLatin1Char('/'))) {
-            glob += QStringLiteral("**");
-        }
-        // A glob without a slash matches the file name anywhere, like "*.cpp".
-        const QString subject = glob.contains(QLatin1Char('/'))
-                                    ? relativePath
-                                    : relativePath.section(QLatin1Char('/'), -1);
-        if (globToExpression(glob).match(subject).hasMatch()) {
-            return true;
-        }
+        hasInclude = true;
+        included = included || matchesGlob(relativePath, glob);
     }
-    return !hasGlob;
+    return !hasInclude || included;
 }
 
 QList<WorkspaceSearchMatch> searchText(const QString& text, const QRegularExpression& expression,

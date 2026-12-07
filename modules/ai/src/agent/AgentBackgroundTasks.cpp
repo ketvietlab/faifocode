@@ -14,6 +14,10 @@ namespace {
 QString state(const QVariantMap& task) {
     return task.value("state", task.value("status")).toString();
 }
+bool live(const QVariantMap& task) {
+    static const QSet<QString> states{"queued", "starting", "running", "stopping"};
+    return states.contains(state(task));
+}
 bool terminal(const QVariantMap& task) {
     static const QSet<QString> states{"completed", "failed",    "cancelled",
                                       "stopped",   "timed_out", "interrupted"};
@@ -34,7 +38,10 @@ QVariantList merge(const QVariantList& base, const QVariantList& incoming) {
         else if (found->toMap().value("revision").toLongLong() <=
                  task.value("revision").toLongLong()) {
             const auto previous = found->toMap().value("completion").toMap();
-            if (previous.value("status") == "delivered" || previous.value("status") == "suppressed")
+            const auto incomingStatus = task.value("completion").toMap().value("status");
+            if ((previous.value("status") == "delivered" ||
+                 previous.value("status") == "suppressed") &&
+                (incomingStatus.toString().isEmpty() || incomingStatus == "pending"))
                 task.insert("completion", previous);
             *found = task;
         }
@@ -45,6 +52,34 @@ QVariantList merge(const QVariantList& base, const QVariantList& incoming) {
     return tasks;
 }
 } // namespace
+
+QVariantMap backgroundJobSummary(const QVariantList& tasks) {
+    int count = 0, queued = 0;
+    QString title;
+    for (const auto& value : tasks) {
+        const auto task = value.toMap();
+        // A job stopping toward cancellation has its completion wake suppressed.
+        if (!live(task) ||
+            (state(task) == "stopping" && task.value("terminal_target") == "cancelled"))
+            continue;
+        ++count;
+        queued += state(task) == "queued";
+        if (title.isEmpty())
+            title = task.value("title").toString();
+    }
+    if (count == 0)
+        return {};
+    return {{"liveJobs", count}, {"queuedJobs", queued}, {"jobTitle", title}};
+}
+
+QVariantMap backgroundJobSummary(const QJsonObject& daemonSummary) {
+    const int count = daemonSummary.value("live_jobs").toInt();
+    if (count <= 0)
+        return {};
+    return {{"liveJobs", count},
+            {"queuedJobs", daemonSummary.value("queued_jobs").toInt()},
+            {"jobTitle", daemonSummary.value("job_title").toString()}};
+}
 
 QVariantMap AgentSessionManager::backgroundTaskState(const QString& worktreePath) const {
     const auto session = sessions_.value(normalizedPath(worktreePath));
@@ -173,10 +208,6 @@ void AgentSessionManager::refreshBackgroundTaskMetadata(const SessionPtr& sessio
 
 void AgentSessionManager::stopBackgroundTask(const QString& path, const QString& id) {
     callBackgroundTask(path, id, "stop");
-}
-void AgentSessionManager::resolveBackgroundTaskCleanup(const QString& path, const QString& id,
-                                                       qint64 revision) {
-    callBackgroundTask(path, id, "resolve_cleanup", {{"revision", revision}});
 }
 void AgentSessionManager::readBackgroundTaskOutput(const QString& path, const QString& id,
                                                    const QString& cursor, quint64 request) {

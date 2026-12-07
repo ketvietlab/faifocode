@@ -14,7 +14,7 @@ phase 7 release packaging, deployment and device installation, and Repo Memory i
 
 Baseline: public `ketplus/integration`, commit `698f0510`, the two-edition source
 layout from ADR 0029. `core/` builds independently of Pro. Shared components are
-consumed from ket-qt, pinned to `d47638214f80695524cd2724996674da7afdbb6a`.
+consumed from faifo-qt, pinned to `d47638214f80695524cd2724996674da7afdbb6a`.
 The native references are `mockups/qt` and `mockups/terminal` (ADR 0033–34).
 
 ## Manual delivery checklist

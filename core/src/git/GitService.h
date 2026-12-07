@@ -21,21 +21,30 @@ class GitService final : public QObject {
     [[nodiscard]] bool isAvailable() const noexcept;
     [[nodiscard]] const GitSnapshot& snapshot() const noexcept;
     [[nodiscard]] const QVector<GitWorktree>& worktrees() const noexcept;
+    [[nodiscard]] static QString canonicalEntryPath(const QString& path);
 
     void setWorkspacePath(const QString& path);
     void refresh();
     void scheduleRefresh(int delayMilliseconds = 400);
     void stageFile(const QString& filePath);
     void unstageFile(const QString& filePath);
+    // Drops the working tree changes of a file: a tracked one is restored from the index, a new
+    // one moves to the Trash. Finishes with mutationFinished("discard", ...).
+    void discardFile(const QString& filePath);
     void commitStaged(const QString& message);
     [[nodiscard]] bool mutationRunning() const { return mutationRunning_; }
     void requestDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
+    // The staged copy of a file, which the editor's change bars compare with. Answers with
+    // baseContentReady: a new file Git does not track yet has an empty base, and a file outside
+    // the repository or ignored has none.
+    void requestBaseContent(const QString& filePath);
 
   signals:
     void snapshotChanged(const ketplus::GitSnapshot& snapshot);
     void worktreesChanged(const QVector<ketplus::GitWorktree>& worktrees);
     void diffReady(const QString& filePath, ketplus::GitDiffMode mode, const QString& diff,
                    const QString& error);
+    void baseContentReady(const QString& filePath, bool hasBase, const QByteArray& content);
     void mutationRunningChanged(bool running);
     void mutationFinished(const QString& operation, bool ok, const QString& error);
     void errorOccurred(const QString& message);
@@ -46,9 +55,9 @@ class GitService final : public QObject {
 
     void runGit(const QStringList& arguments, const QString& workingDirectory,
                 CommandCallback callback, int timeoutMilliseconds = 10000);
+    [[nodiscard]] QStringList repositoryArguments() const;
     [[nodiscard]] bool isUntracked(const QString& relativePath) const;
     void watchGitState();
-    static QString canonicalEntryPath(const QString& path);
     void mutateFile(const QString& filePath, bool stage);
     void runMutation(const QString& operation, const QStringList& arguments);
     bool mutationRunning_{false};
@@ -62,7 +71,7 @@ class GitService final : public QObject {
     quint64 refreshGeneration_{0};
     // Only the newest diff request is answered; an older reply would replace it.
     quint64 diffGeneration_{0};
-    // Git commands run outside KetPlus (terminal, agents) change the index, HEAD and reflog
+    // Git commands run outside FaifoCode (terminal, agents) change the index, HEAD and reflog
     // in the repository's git dir; watching it keeps Source Control current.
     QString gitDirectory_;
     QFileSystemWatcher gitStateWatcher_;

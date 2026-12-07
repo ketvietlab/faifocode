@@ -1,6 +1,5 @@
 #include "runtime/ManagedTaskBridge.h"
 #include "providers/ProviderAdapter.h"
-#include "runner/entry/RemoteCleanup.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RunsOnRequest.h"
 #include "runtime/ManagedTaskSpec.h"
@@ -36,9 +35,15 @@ ManagedTaskBridge::ManagedTaskBridge(SessionHost* host)
         const auto type = event.value("event_type").toString();
         if (type == "user.message" || type == "turn.completed" || type == "runtime.error" ||
             type == "approval.resolved" || type == "question.answered" || type == "session.deleted")
-            timer_.start();
+            ensurePolling();
     });
-    connect(host_, &SessionHost::teamEvent, this, [this] { timer_.start(); });
+    connect(host_, &SessionHost::teamEvent, this, [this] { ensurePolling(); });
+}
+
+void ManagedTaskBridge::ensurePolling() {
+    // Event bursts must not push back an already scheduled delivery poll.
+    if (!timer_.isActive())
+        timer_.start();
 }
 
 void ManagedTaskBridge::setRemoteJobs(runner::entry::RemoteJobPort* port) {
@@ -88,11 +93,6 @@ bool ManagedTaskBridge::initialize(QString* error) {
 void ManagedTaskBridge::command(const QJsonObject& request, const QString& clientId, Done done,
                                 bool agentCaller, std::optional<AgentMutationGrant> origin) {
     const auto type = request.value("message_type").toString();
-    if (type == "session.task.resolve_cleanup" && (agentCaller || clientId == "cloud-control-v2")) {
-        done(
-            failure("forbidden", "Cleanup acknowledgement requires the authenticated local user."));
-        return;
-    }
     if (!error_.isEmpty()) {
         done(failure("registry_unavailable", error_));
         return;
@@ -170,13 +170,6 @@ void ManagedTaskBridge::command(const QJsonObject& request, const QString& clien
         done(runtime_->stop(id, owner, localAdministration));
     else if (type == "session.task.output")
         done(runtime_->output(id, owner, payload.value("cursor").toString(), localAdministration));
-    else if (const auto code = type == "session.task.resolve_cleanup" && remoteJobs_
-                                   ? runner::entry::resolveRemoteCleanup(*remoteJobs_, id, payload,
-                                                                         authorized, clientId)
-                                   : std::nullopt)
-        remote(code);
-    else if (type == "session.task.resolve_cleanup")
-        done(runtime_->resolveCleanup(id, payload.value("revision").toInteger(-1), clientId));
     else
         done(failure("unknown_command", "Unknown managed task operation."));
 }
@@ -256,6 +249,9 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         const auto admitted = validateManagedTask(payload, context);
         if (!admitted.error.isEmpty())
             done(failure(admitted.errorCode, admitted.error));
+        else if (host_->workspaceWorktreeRemovalPending(admitted.execution.value("cwd").toString()))
+            done(failure("repository_busy",
+                         "This worktree is being removed. Choose another worktree."));
         else if (const auto refused =
                      remoteRefusal(remoteJobs_, admitted.intent, admitted.execution);
                  !refused.isEmpty())
