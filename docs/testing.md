@@ -1511,6 +1511,27 @@ capabilities reject start with `containment_unavailable`; do not lower host
 policy to make the suite pass. A read-only cgroup mount alone, PGID cleanup or
 same-UID delegation is not migration-containment evidence.
 
+Namespace setup errors keep `containment_unavailable` and exit status 125, and add
+bounded `stage`/`op` fields: non-root admission, user-namespace unshare, setgroups/UID/GID
+map open or write, the combined mount/PID/cgroup unshare, mount propagation, the job
+mounts (`job_mounts` validate, open and mount), the locking namespace (`lock_namespace`,
+`lock_*_map`, `lock_cwd`) and the namespace-init and cgroup steps. Mapping failures keep the
+failing operation's errno across descriptor cleanup; a short write reports EIO and root
+refusal EPERM. These labels name the failed operation, not the host policy behind it. On
+Ubuntu 24.04 the user-namespace step fails with EACCES until
+`kernel.apparmor_restrict_unprivileged_userns` is 0, which the Linux CI job sets.
+
+`ketplus_linux_isolation_diagnostics_tests` is a Linux-only fault-injection unit suite. Its
+test subprocesses link the actual isolation source with test-only syscall wrappers: no
+namespace, mount or workload descendant is created, and setup stops at an injected fork
+failure. It checks each initial failure stage, errno preservation when close overwrites
+errno, and the unchanged refusal status. It needs no privileged guest and is not a
+production-executor acceptance test:
+
+```sh
+ctest --test-dir build/daemon-dev -R '^ketplus_linux_isolation_diagnostics_tests$' --output-on-failure
+```
+
 The owner-Stop and concurrent-fork timeout cases retain bounded state/timing
 diagnostics on failure. Set `KETPLUS_MANAGED_TASK_DIAGNOSTICS=1` to include those
 diagnostics in a passing control too. They report lifecycle milestones, the
