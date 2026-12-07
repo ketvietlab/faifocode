@@ -1454,6 +1454,13 @@ its last job ends without a wake, as after the user's Stop. The ledger
 suite also injects prune failure and reopens tombstones to verify expired requests
 cannot execute again after defaults change.
 
+A successful descendant wakes its parked managed child both with free slots and with its
+root's four slots occupied. One row gates the fake provider's first start reply, because
+the provider logs a turn before the host has its ID: the test waits for the ID the host
+observed before it injects the completion, with the original time limits. On failure it
+prints the parent, leaf and child-session state; the native executor reconnect case prints
+its completion and persisted receipts.
+
 ```sh
 cmake --build build/daemon-dev --target ketplus_managed_task_host_tests ketplus_managed_task_ipc_tests
 ctest --test-dir build/daemon-dev -R 'ketplus_managed_task_(host|ipc)_tests' --output-on-failure
