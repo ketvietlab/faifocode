@@ -71,6 +71,10 @@ elif "--entitlements" in args:
         self.assertTrue(node[node.index("--entitlements") + 1].endswith("ketplus-browser-node.entitlements"))
         helper = next(call for call in calls if call[-1].endswith("/Helpers/faifoagent"))
         self.assertNotIn("--entitlements", helper)
+        # Keychain items written before the rename trust this identifier (ADR 0141).
+        self.assertEqual(helper[helper.index("--identifier") + 1], "ketplus_daemon")
+        node = next(call for call in calls if call[-1].endswith("/bin/node"))
+        self.assertNotIn("--identifier", node)
         self.assertFalse(any(call[-1].endswith("/foreign") for call in calls))
         for call in calls:
             self.assertIn("--timestamp", call)

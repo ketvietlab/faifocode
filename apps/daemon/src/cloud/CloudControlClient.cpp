@@ -261,10 +261,17 @@ void CloudControlClient::request(const QByteArray& method, const QString& path,
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("X-KetPlus-Control-Version", "2");
+    // ADR 0141: both names until the relay reads the new one.
+    request.setRawHeader("X-FaifoCode-Control-Version", "2");
     if (!bearer.isEmpty())
         request.setRawHeader("Authorization", "Bearer " + bearer.toUtf8());
-    for (auto it = headers.cbegin(); it != headers.cend(); ++it)
+    for (auto it = headers.cbegin(); it != headers.cend(); ++it) {
         request.setRawHeader(it.key(), it.value());
+        // ADR 0141: each X-KetPlus-* header also goes as X-FaifoCode-* until the relay reads the
+        // new names.
+        if (it.key().startsWith("X-KetPlus-"))
+            request.setRawHeader("X-FaifoCode-" + it.key().mid(10), it.value());
+    }
     QByteArray encoded;
     if (body.isObject()) {
         encoded = QJsonDocument(body.toObject()).toJson(QJsonDocument::Compact);

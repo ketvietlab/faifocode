@@ -77,9 +77,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   The shared data directory is `Ketsuite/FaifoCode` and settings use the names
   `FaifoCode Pro`, `FaifoCode Lite` and `FaifoTerm`; each moves or copies what the
   KetPlus names held on first start, deferring the data directory while a daemon
-  from before still holds it (`core/src/core/LegacyAppData.h`). Bundle identifiers,
-  Linux package and unit names, keychain items and `X-KetPlus-*` headers still use the old
-  name until their migration lands. The relay and session-key protocol constants
+  from before still holds it (`core/src/core/LegacyAppData.h`). Relay requests send
+  `X-FaifoCode-*` headers beside the `X-KetPlus-*` ones. Linux package and unit names
+  still use the old name until their migration lands. Bundle identifiers, the
+  FaifoAgent signing identifier and credential storage names keep the KetPlus name for
+  good (ADR 0141): Sparkle updates, macOS permissions and Keychain access depend on them. The relay and session-key protocol constants
   (`ketplus.control.v2`, `ketplus.atlas.v1`, `ketplus-session-key-v1`) never change.
   Sparkle updates keep the installed folder name, so an existing `KetPlus.app` stays
   under that name until it is reinstalled from a DMG.

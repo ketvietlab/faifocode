@@ -116,6 +116,16 @@ keeps_foreign_signature() {
     codesign --verify --strict "$1" 2>/dev/null
 }
 
+# ADR 0141: a helper without an Info.plist takes its file name as its code-signing identifier,
+# and login-keychain items trust the identifier of the helper that wrote them (the daemon's
+# relay credentials and Claude key). A helper renamed by the FaifoCode rename keeps the
+# identifier it had, so an update still reads them without a Keychain prompt.
+legacy_identifier() {
+    case "${1#"$app/"}" in
+    Contents/Helpers/faifoagent) echo ketplus_daemon ;;
+    esac
+}
+
 # Deepest paths first, so nested code is sealed before whatever contains it.
 by_depth() {
     awk -F/ '{ print NF "\t" $0 }' | sort -rn | cut -f2-
@@ -132,7 +142,8 @@ while IFS= read -r file; do
     elif keeps_foreign_signature "$file"; then
         echo "    keep  ${file#"$app/"}"
     else
-        sign --preserve-metadata=entitlements "$file"
+        identifier="$(legacy_identifier "$file")"
+        sign --preserve-metadata=entitlements ${identifier:+--identifier "$identifier"} "$file"
     fi
 done < <(find "$app/Contents" -type f | by_depth)
 

@@ -471,6 +471,7 @@ if(FAIFOCODE_CM_BUILD_APP)
     set_target_properties(faifocode_cm PROPERTIES
         OUTPUT_NAME "${faifocode_output_name}"
         MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode"
+        # ADR 0141: an installed identity; it keeps the KetPlus name.
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.cm"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -560,6 +561,7 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     set_target_properties(faifocode_terminal_app PROPERTIES
         OUTPUT_NAME "FaifoTerm"
         MACOSX_BUNDLE_BUNDLE_NAME "FaifoTerm"
+        # ADR 0141: an installed identity; it keeps the KetPlus name.
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.terminal"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"

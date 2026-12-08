@@ -7,6 +7,7 @@ import Foundation
 /// whose running turn was started remotely, and per-conversation audit logs.
 /// modules/computer derives the same paths (ADR 0030).
 public struct AgentPaths: Sendable {
+    // ADR 0141: an installed identity; it keeps the KetPlus name.
     public static let bundleIdentifier = "dev.ketplus.computer"
     public static let protocolVersion = "computer.v0"
 

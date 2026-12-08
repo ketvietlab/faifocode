@@ -165,6 +165,7 @@ struct RelayServer {
             while (QWebSocket* socket = server.nextPendingConnection()) {
                 authorization = socket->request().rawHeader("Authorization");
                 version = socket->request().rawHeader("X-KetPlus-Control-Version");
+                faifoCodeVersion = socket->request().rawHeader("X-FaifoCode-Control-Version");
                 path = socket->requestUrl().path();
                 QObject::connect(socket, &QWebSocket::textMessageReceived, socket,
                                  [this](const QString& text) { received.append(text); });
@@ -181,6 +182,7 @@ struct RelayServer {
     QPointer<QWebSocket> peer;
     QByteArray authorization;
     QByteArray version;
+    QByteArray faifoCodeVersion;
     QString path;
     QStringList received;
 };
@@ -258,6 +260,7 @@ void RunnerPeerLoopbackTest::relaySocketOpensAndReadsReady() {
     QTRY_COMPARE_WITH_TIMEOUT(events.events, QStringList{QStringLiteral("opened")}, 5'000);
     QCOMPARE(relay.authorization, QByteArray("Bearer TOKEN-SECRET-1"));
     QCOMPARE(relay.version, QByteArray("2"));
+    QCOMPARE(relay.faifoCodeVersion, QByteArray("2"));
     QCOMPARE(relay.path, QStringLiteral("/control/v2/relay"));
     QVERIFY(relay.peer);
     relay.peer->sendTextMessage(

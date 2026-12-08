@@ -361,6 +361,7 @@ endif()
 set_target_properties(faifocode_pro PROPERTIES
     OUTPUT_NAME "${faifocode_pro_output_name}"
     MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode Pro"
+    # ADR 0141: an installed identity; it keeps the KetPlus name.
     MACOSX_BUNDLE_GUI_IDENTIFIER "dev.ketplus.editor"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"

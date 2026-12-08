@@ -73,6 +73,7 @@ class SecretService final : public CredentialBackend {
         return true;
     }
     static QMap<QString, QString> attributes(const QString& service) {
+        // ADR 0141: an installed identity; it keeps the KetPlus name.
         return {{"application", "dev.ketplus.control"}, {"service", service}, {"format", "1"}};
     }
     QString openSession(QString* error) const {

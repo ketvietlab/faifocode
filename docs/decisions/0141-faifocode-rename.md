@@ -59,11 +59,13 @@ Rename in steps, each its own pull request:
    per-application data directory rewritten, and that directory moves the same way.
    The old settings store stays for a downgrade. A directory set with
    `FAIFOCODE_DAEMON_DATA_DIR`, Linux units and SSH installs keep their paths until
-   step 6.
-6. **Identifiers with migration.** Bundle identifiers, keychain items, Linux packages
-   and units move with code that copies or moves existing state on first start. Relay
-   requests send `X-FaifoCode-*` headers beside the `X-KetPlus-*` ones until the
-   relay reads the new names.
+   step 7.
+6. **Relay headers.** Requests to the relay send each `X-KetPlus-*` header again as
+   `X-FaifoCode-*` until the relay reads the new names; the relay ignores headers it
+   does not know. Dropping the old names is a later release.
+7. **Linux packages and units.** The `ketplus-pro` and `ketplus-runner` packages, the
+   `ketplus-daemon.service` user unit, its data path and the runner's state directory
+   move with packages that replace the old ones and units that take over from them.
 
 The compatibility readers of steps 2 to 5 are removed one release after they ship.
 Names that belong to a dependency the build does not own keep theirs: the
@@ -78,6 +80,29 @@ points here:
 - the WebSocket subprotocols `ketplus.control.v2` and `ketplus.atlas.v1`, including
   the Atlas tunnel's authenticated data;
 - the `dev.ketplus.remote.control.*` storage namespace.
+
+These installed identities keep the KetPlus name too, because something that already
+runs on users' machines finds or trusts them by it:
+
+- the bundle identifier `dev.ketplus.editor` of FaifoCode Pro. Sparkle finds the new
+  application in an update by the installed one's name or bundle identifier; the
+  installed name is still `KetPlus` on existing installs and the update's is
+  `FaifoCode Pro`, so only the identifier connects them. Changing it would end
+  automatic updates for every existing install;
+- the bundle identifiers `com.ketsuite.ketplus.cm` (FaifoCode), `com.ketsuite.ketplus.terminal`
+  (FaifoTerm) and `dev.ketplus.computer` (FaifoComputer): macOS keys privacy
+  permissions such as Accessibility and Screen Recording to them, so a new identifier
+  would ask every user to grant them again;
+- the code-signing identifier `ketplus_daemon` of `Contents/Helpers/faifoagent`
+  (`packaging/macos/sign-notarize-dmg.sh`). A helper without an Info.plist is
+  otherwise identified by its file name, and the login-keychain items FaifoAgent
+  writes trust the identifier of the helper that wrote them; FaifoAgent reads them
+  without a Keychain prompt, so a new identifier would lose the relay credentials
+  and the Claude key on update;
+- the credential storage names `dev.ketplus.credentials.v1.*` (macOS Keychain), the
+  `dev.ketplus.control` Secret Service attribute and `vn.ketviet.ketplus.claude-api`.
+  They hold the relay credentials of every paired device; renaming them is a
+  migration of secrets for a name only the Keychain Access app shows.
 
 ## Consequences
 

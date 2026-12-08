@@ -115,6 +115,8 @@ void RelayWakeups::connectNow() {
         QNetworkRequest request(self->url_);
         request.setRawHeader("Authorization", "Bearer " + token.toUtf8());
         request.setRawHeader("X-KetPlus-Control-Version", "2");
+        // ADR 0141: both names until the relay reads the new one.
+        request.setRawHeader("X-FaifoCode-Control-Version", "2");
         QWebSocketHandshakeOptions options;
         options.setSubprotocols({relayProtocol});
         socket->open(request, options);

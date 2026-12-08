@@ -353,7 +353,9 @@ signature is incomplete.
 `packaging/macos/sign-notarize-dmg.sh` turns that DMG into one Gatekeeper opens
 on other Macs. It signs the app inside-out with a Developer ID Application
 identity and the hardened runtime: bundled `node` gets
-`ketplus-browser-node.entitlements`, and nested code already signed by another
+`ketplus-browser-node.entitlements`, `Contents/Helpers/faifoagent` keeps its
+code-signing identifier `ketplus_daemon` so the Keychain items it wrote before the
+FaifoCode rename stay readable (ADR 0141), and nested code already signed by another
 team's Developer ID keeps that signature. It notarizes and staples the app
 itself, then signs, notarizes and staples the DMG. The app needs its own ticket:
 Gatekeeper assesses the copy in `/Applications`, and without a stapled ticket

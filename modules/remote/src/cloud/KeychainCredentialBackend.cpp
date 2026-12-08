@@ -76,6 +76,7 @@ class Keychain final : public CredentialBackend {
     CFMutableDictionaryRef query(const QString& service, SecKeychainRef keychain) {
         auto values = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
                                                 &kCFTypeDictionaryValueCallBacks);
+        // ADR 0141: an installed identity; it keeps the KetPlus name.
         Owned name(string(QStringLiteral("dev.ketplus.credentials.v1.") + service));
         CFDictionarySetValue(values, kSecClass, kSecClassGenericPassword);
         CFDictionarySetValue(values, kSecAttrService, name.value);
