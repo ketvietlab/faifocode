@@ -1302,7 +1302,10 @@ frameless window (`imageWindow`) over the desktop's whole window. The workspace 
 window inside a widget container, and a popup cannot leave it, so before this the viewer
 covered only the transcript. The window follows the desktop window's geometry
 (`AgentWorkspaceView::hostWindowGeometry`) while it is open, also through full screen, and
-carries its own toast for Copy and Download.
+carries its own toast for Copy and Download. macOS can show that window a little smaller than
+asked; the viewer is not drawn until the window covers the desktop window (or 200 ms pass), and
+a window that drifts off it is put back at once, so the viewer never opens short of the right
+and bottom edges and then jumps to full size.
 
 ## Pending conversation settings and file actions
 

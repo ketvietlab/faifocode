@@ -2521,6 +2521,15 @@ void AgentWorkspaceViewTest::imageViewerOpensTheRowsImages() {
     QTRY_VERIFY(over->isVisible());
     QCOMPARE(over->geometry(), view.window()->geometry());
     QVERIFY(over != view.quickView());
+    // The viewer is drawn once its window covers the desktop's window. A window the window
+    // manager shows smaller is put back at once, not on the next follow tick.
+    QTRY_VERIFY(over->property("placed").toBool());
+    auto* overQuick = qobject_cast<QQuickWindow*>(over);
+    QVERIFY(overQuick);
+    QCOMPARE(overQuick->contentItem()->opacity(), 1.0);
+    const QRect host = view.window()->geometry();
+    over->setGeometry(host.adjusted(0, 0, -20, -20));
+    QTRY_COMPARE_WITH_TIMEOUT(over->geometry(), host, 150);
     QCOMPARE(viewer->property("width").toReal(), qreal(over->width()));
     // Copy puts the picture on the clipboard and says so.
     QGuiApplication::clipboard()->clear();
