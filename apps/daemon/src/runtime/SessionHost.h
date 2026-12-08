@@ -820,6 +820,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void forgetTeamWakeTasks(const QJsonObject& agentOrigin);
     // ADR 0114 §2: the one directory a team's reviewer may write in during a review round.
     [[nodiscard]] QString reviewScratchDirectory(const QString& sessionId) const;
+    [[nodiscard]] QString reviewScratchRoot() const;
+    // A review in flight for the reviewer, or a turn of it that runs, keeps its scratch.
+    [[nodiscard]] bool reviewScratchInUse(const QString& sessionId) const;
+    // Removes every scratch, and anything else under the root, that nothing uses.
+    void sweepReviewScratch();
+    void scheduleReviewScratchSweep();
+    bool reviewScratchSweepPending_{false};
     QTemporaryDir attachmentDirectory_;
     McpMediaStore mediaStore_;
     // Whether each provider can start a turn (#170); observed failures persist next to the journal.

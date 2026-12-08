@@ -446,6 +446,9 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     // ADR 0027: every conversation has a number; older journals are backfilled once.
     agents_ = new AgentBroker(journal_, static_cast<AgentHostPort*>(this), this);
     startTeams();
+    // ADR 0114 §2: scratch of reviewers deleted, gone from their team, or between reviews
+    // while no daemon ran. A review still in flight is asked again and keeps its own.
+    sweepReviewScratch();
     for (const Session& session : std::as_const(sessions_)) {
         QString numberError;
         if (journal_

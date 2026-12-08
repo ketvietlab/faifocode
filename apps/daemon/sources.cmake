@@ -270,6 +270,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/agents/AgentBrokerTeams.cpp
     src/storage/LocalJournalWorkReports.cpp
     src/runtime/SessionHostReviewers.cpp
+    src/runtime/SessionHostReviewScratch.cpp
     src/runtime/SessionHostTeams.cpp
     src/runtime/SessionHostSchedules.cpp
     src/runtime/SessionHostAgentSchedules.cpp

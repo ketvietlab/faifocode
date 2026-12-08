@@ -1146,7 +1146,11 @@ in plan mode, and a `PreToolUse` hook refuses every tool but reading and the age
 server, also against settings allow rules. A team's review round runs under
 the guard's verify profile instead (ADR 0067, `review-guard.mjs`): commands in the
 provider sandbox with writes limited to `review-scratch/<session id>` and the
-temporary directories, and a `PreToolUse` hook that refuses changes to the work. Review requests never join a
+temporary directories, and a `PreToolUse` hook that refuses changes to the work. The
+scratch directory lives only while the team has a review in flight for that reviewer
+or a turn of it runs (`SessionHostReviewScratch.cpp`): it is removed when the round
+ends, when the reviewer leaves its team or its conversation is deleted, and at startup
+for every entry under `review-scratch` that no review in flight uses. Review requests never join a
 user turn. The verdict line of the reply, whether it is the final answer or an
 `agents_send` reply, decides whether the working agent starts a fix turn or the
 reply is only recorded. `session.reviewer.get/set` are local IPC operations; Desktop

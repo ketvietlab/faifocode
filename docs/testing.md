@@ -476,6 +476,8 @@ A team reviewer's verify turn writes only in its scratch directory (ADR 0067). B
 -clonedSourcePackagesDirPath <scratch>/SourcePackages`, and run a script that writes into
 its own tree (for example a font or asset generator) in a copy of the checkout in the
 scratch directory. The turn points the usual cache variables into the scratch directory.
+The scratch lasts for the review round only: the daemon removes it when the round ends, so
+nothing in it carries over to the next round.
 
 Atlas tunnel completion (`faifocode_atlas_live_tunnel_tests`, ADR 0084) exercises
 per-frame, half-window and delayed full-window credits against a synthetic

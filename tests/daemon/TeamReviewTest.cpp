@@ -493,14 +493,15 @@ class TeamReviewTest final : public QObject {
         QCOMPARE(round.value("review_profile").toString(), QStringLiteral("verify"));
         const QByteArray log = agent_test::logText(fixture.claudeLog);
         QVERIFY(log.contains("\"reviewProfile\": \"verify\""));
-        const QString scratch =
-            QFileInfo(QFileInfo(fixture.journal->databasePath())
-                          .dir()
-                          .filePath(QStringLiteral("review-scratch/") + reviewer))
+        const QString root =
+            QFileInfo(QFileInfo(fixture.journal->databasePath()).dir().filePath("review-scratch"))
                 .canonicalFilePath();
-        QVERIFY2(!scratch.isEmpty() && QFileInfo(scratch).isDir(), qPrintable(scratch));
+        QVERIFY2(!root.isEmpty(), qPrintable(root));
+        const QString scratch = root + QLatin1Char('/') + reviewer;
         QVERIFY2(log.contains(("\"scratchDirectory\": \"" + scratch + "\"").toUtf8()),
                  log.constData());
+        // The pass ended with its verdict and its last turn: the scratch goes with it.
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(scratch), 8000);
         if (verdict == QStringLiteral("blocked")) {
             // Asked twice, never as findings: the owner received nothing of the review.
             QCOMPARE(fixture.journal->agentMessagesOf(reviewer, 1, 10).size(), 2);
@@ -518,6 +519,118 @@ class TeamReviewTest final : public QObject {
             QCOMPARE(received.first().state, QStringLiteral("delivered"));
             QVERIFY(received.first().body.contains("found issues"));
         }
+    }
+
+    // ADR 0114 §2: a reviewer's scratch lives as long as a review of it is in flight. A
+    // restart removes every other one, and a reviewer that leaves its team takes its own.
+    void reviewScratchIsKeptOnlyForAReviewInFlight() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open(true));
+        const QString repository = fixture.directory.filePath("shop");
+        QVERIFY(QDir().mkpath(repository));
+        git(repository, {"init", "-q", "-b", "integration"});
+        git(repository, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
+                         "--allow-empty", "-m", "start"});
+        const auto command = [&](const QString& type, const QJsonObject& payload) {
+            return fixture.host->handleCommand(agent_test::request(type, payload), "desktop-test");
+        };
+        const QJsonObject created = command(
+            "team.create",
+            {{"repository", repository},
+             {"name", "Shop"},
+             {"integration_branch", "integration"},
+             {"plan",
+              QJsonObject{{"leader", QJsonObject{{"provider", "codex"}}},
+                          {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                          {"reviewers", QJsonArray{QJsonObject{{"provider", "claude"}},
+                                                   QJsonObject{{"provider", "claude"}}}}}}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const QString teamId = created.value("team").toObject().value("id").toString();
+        QString developer;
+        QStringList reviewers;
+        for (const QJsonValue& member :
+             created.value("team").toObject().value("members").toArray()) {
+            const QString role = member.toObject().value("role").toString();
+            const QString sessionId = member.toObject().value("session_id").toString();
+            if (role == QStringLiteral("developer"))
+                developer = sessionId;
+            if (role == QStringLiteral("reviewer"))
+                reviewers.append(sessionId);
+        }
+        QCOMPARE(reviewers.size(), 2);
+        QVERIFY(command("team.task.create", {{"team_id", teamId},
+                                             {"title", "Cart no-findings"},
+                                             {"criteria", QJsonArray{"Adds an item"}}})
+                    .value("ok")
+                    .toBool());
+        const QJsonObject assigned = command(
+            "team.task.assign", {{"team_id", teamId}, {"task_id", "T-1"}, {"owner", developer}});
+        QVERIFY2(assigned.value("ok").toBool(), qPrintable(agent_test::text(assigned)));
+        const QString worktree = assigned.value("task").toObject().value("worktree").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") >= 1, 8000);
+        QVERIFY(fixture
+                    .agents(developer, "agents.team_task_update",
+                            {{"task_id", "T-1"}, {"state", "in_progress"}})
+                    .value("ok")
+                    .toBool());
+        QFile file(QDir(worktree).filePath("cart.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("cart\n");
+        file.close();
+        git(worktree, {"add", "cart.txt"});
+        git(worktree,
+            {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "Cart"});
+        // Paused, the review is bound to its reviewer but its request is held.
+        QVERIFY(
+            command("team.update", {{"team_id", teamId}, {"paused", true}}).value("ok").toBool());
+        QVERIFY(fixture
+                    .agents(developer, "agents.team_task_update",
+                            {{"task_id", "T-1"}, {"state", "in_review"}})
+                    .value("ok")
+                    .toBool());
+        const auto reviewing = [&] {
+            const QJsonArray reviewSlots = command("team.get", {{"team_id", teamId}})
+                                               .value("team")
+                                               .toObject()
+                                               .value("reviews")
+                                               .toArray();
+            for (const QJsonValue& slot : reviewSlots)
+                if (!slot.toObject().value("reviewing").toString().isEmpty())
+                    return slot.toObject().value("reviewer").toString();
+            return QString{};
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!reviewing().isEmpty(), 8000);
+        const QString busy = reviewing();
+        const QString idle = reviewers.at(0) == busy ? reviewers.at(1) : reviewers.at(0);
+
+        const QDir root(
+            QFileInfo(fixture.journal->databasePath()).dir().filePath("review-scratch"));
+        const auto fill = [&](const QString& name) {
+            QVERIFY(root.mkpath(name + "/build"));
+            QFile output(root.filePath(name + "/build/out.log"));
+            QVERIFY(output.open(QIODevice::WriteOnly));
+            output.write("built\n");
+        };
+        fill(busy);
+        fill(idle);
+        fill(QStringLiteral("deleted-reviewer"));
+        QFile stray(root.filePath("stray.txt"));
+        QVERIFY(stray.open(QIODevice::WriteOnly));
+        stray.close();
+
+        // A restart keeps the scratch of the review in flight and removes the rest.
+        fixture.restart(true);
+        QVERIFY(QFileInfo::exists(root.filePath(busy + "/build/out.log")));
+        QVERIFY(!QFileInfo::exists(root.filePath(idle)));
+        QVERIFY(!QFileInfo::exists(root.filePath("deleted-reviewer")));
+        QVERIFY(!QFileInfo::exists(root.filePath("stray.txt")));
+
+        // The reviewer leaves its team: its review goes to the other one, its scratch goes.
+        const QJsonObject removed =
+            command("team.member.remove", {{"team_id", teamId}, {"session_id", busy}});
+        QVERIFY2(removed.value("ok").toBool(), qPrintable(agent_test::text(removed)));
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(root.filePath(busy)), 8000);
+        QTRY_COMPARE_WITH_TIMEOUT(reviewing(), idle, 8000);
     }
 
     // faifocode#295: a Codex reviewer reviews with the team's Full access, and the daemon compares
