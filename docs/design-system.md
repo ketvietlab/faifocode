@@ -161,7 +161,7 @@ fails when a step finds nothing. For example, Typography at 125%:
 
 ```sh
 QT_QPA_PLATFORM=offscreen KETPLUS_CAPTURE=typography.png KETPLUS_CAPTURE_ZOOM=125 \
-  KETPLUS_CAPTURE_STEPS='Edit/Settings…;click:Typography' "KetPlus CM.app/Contents/MacOS/KetPlus CM" <folder>
+  KETPLUS_CAPTURE_STEPS='Edit/Settings…;click:Typography' "FaifoCode.app/Contents/MacOS/FaifoCode" <folder>
 ```
 
 Such captures verify rendering, not installed bundle signing, deployment or device

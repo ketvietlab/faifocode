@@ -1,6 +1,6 @@
 # Agent instructions
 
-These instructions apply to the entire public `ketplus` repository. It builds two
+These instructions apply to the entire public `faifocode` repository (formerly `ketplus`). It builds two
 editions from one source tree (ADR 0029): FaifoCode (`KETPLUS_EDITION=lite`, the
 editor in `core/`) and FaifoCode Pro (`pro`).
 

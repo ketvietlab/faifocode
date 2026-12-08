@@ -163,7 +163,7 @@ class TeamProviderSwitchTest final : public QObject {
         QVERIFY(QFileInfo::exists(transcript));
         QVERIFY(logText(transcript).contains("First question"));
         const QByteArray claudeSeen = logText(fixture.claudeLog);
-        QVERIFY(claudeSeen.contains("[KetPlus handoff]"));
+        QVERIFY(claudeSeen.contains("[FaifoCode handoff]"));
         QVERIFY(claudeSeen.contains(transcript.toUtf8()));
         QVERIFY(!memberOf(team(fixture, created), developer).contains("pending_switch"));
         QVERIFY(updateKinds(fixture, created).contains("provider_switched"));

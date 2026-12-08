@@ -1,0 +1,54 @@
+# 0141: Rename KetPlus to FaifoCode
+
+Status: accepted
+Date: 2026-12-08
+
+## Context
+
+The product is called FaifoCode (Lite) and FaifoCode Pro. The repository, which was
+`ketvietlab/ketplus`, is now `ketvietlab/faifocode`; GitHub redirects the old URLs.
+The source tree still used the KetPlus name in roughly 3,300 places: text people
+and agents read, bundle and package names, code identifiers, and identifiers that
+existing installs depend on (data directory, settings, bundle identifiers, keychain
+items, relay headers, Linux packages and units).
+
+Some of those names are not labels but inputs to cryptography or protocol
+negotiation with services and paired devices that already run.
+
+## Decision
+
+Rename in three steps, each its own pull request:
+
+1. **What people and agents see.** Window and dialog text, agent instruction
+   markers (`[FaifoCode …]`), bundle and executable names (`FaifoCode Pro.app`,
+   `FaifoCode.app`, `FaifoTerm.app`, `FaifoComputer.app`; `faifocode-pro` and
+   `faifocode` on Linux, `FaifoCodePro.exe` and `FaifoCode.exe` on Windows), package,
+   DMG volume and update archive names, repository URLs and documentation. Readers of
+   old data keep accepting the old text: journals with `[KetPlus agent message]` and
+   color schemes labelled `KetPlus`.
+2. **Code identifiers.** Namespaces, CMake targets and options, environment
+   variables and file names. Old `KETPLUS_*` options and environment variables are
+   read for one release.
+3. **Identifiers with migration.** The data directory, settings, bundle
+   identifiers, keychain items, Linux packages and units move with code that copies
+   or moves existing state on first start. Relay requests send `X-FaifoCode-*`
+   headers beside the `X-KetPlus-*` ones until the relay reads the new names.
+
+These constants keep the KetPlus name permanently, each marked with a comment that
+points here:
+
+- `ketplus-session-key-v1` (HKDF info) and the `"ketplus"` element of the
+  wrapped-session-key signing input in `CloudCrypto.cpp`;
+- the WebSocket subprotocols `ketplus.control.v2` and `ketplus.atlas.v1`, including
+  the Atlas tunnel's authenticated data;
+- the `dev.ketplus.remote.control.*` storage namespace.
+
+## Consequences
+
+- Changing any of the constants above would make stored session keys undecryptable
+  and break every paired device, runner and relay connection, so they stay as they
+  are even after the rest of the tree is renamed.
+- The Sparkle build used here does not rename an installed application, so an
+  update keeps the installed folder name. A `KetPlus.app` updated in place runs the
+  FaifoCode build under its old folder name until it is reinstalled from a DMG.
+- The `KetPlus Syntax` library keeps its name; it lives in its own repository.

@@ -519,7 +519,7 @@ Loader {
         }
     }
 
-    // Detail the journal compacted (ketvietlab/ketplus#128).
+    // Detail the journal compacted (ketvietlab/faifocode#128).
     Component {
         id: note
         Note {

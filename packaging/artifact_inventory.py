@@ -176,9 +176,9 @@ def spdx(inv):
                       "copyrightText": "NOASSERTION",
                       "comment": "Symlink checksum covers link text." if entry["type"] == "symlink" else "Staged file bytes."})
     return {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
-            "name": "KetPlus staged inventory " + inv["platform"],
+            "name": "FaifoCode staged inventory " + inv["platform"],
             "documentNamespace": "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, object_digest(inv))),
-            "creationInfo": {"created": inv["created"], "creators": ["Tool: KetPlus artifact inventory"]},
+            "creationInfo": {"created": inv["created"], "creators": ["Tool: FaifoCode artifact inventory"]},
             "documentComment": "Engineering evidence; no publication authorization. Source: " + inv["sourceCommit"],
             "packages": packages, "files": files, "relationships": relationships}
 

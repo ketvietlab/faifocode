@@ -11,7 +11,7 @@ beyond it, and the last allowed pass keeps minor findings on the task.
 
 Status: accepted (Jay, 2026-11-10 for the rules marked *decided*; the open points
 below were fixed in this ADR with the recommendation of epic #450). Implements
-ketvietlab/ketplus#450; this record is #454.
+ketvietlab/faifocode#450; this record is #454.
 
 See also: ADR 0027 (agent messaging), ADR 0067 (Reviewer agent), ADR 0030
 (integration branch), ADR 0107 (conversation tags), ADR 0111 (worktrees belong to
@@ -553,7 +553,7 @@ background job and its completion or notice wakes the member (ADR 0127 §7a): th
 ends its turn on the job, and the watchdog counts it as at work while it owns a job that
 has not ended and looks again a stall period later, since a job the user stops ends as
 cancelled and wakes no one. A job's wake leaves a wait the member set: that wait names
-something else. For what KetPlus does not track, such as a
+something else. For what FaifoCode does not track, such as a
 deployment or another conversation, a leader or developer calls `team_wait` with what it
 waits for and 1 to 60 minutes, then ends its turn. The wait is an entry in Updates. Until it ends the
 watchdog treats that member as at work: it is not nudged and the leader is not woken on
@@ -969,7 +969,7 @@ conversation never reaches that point.
 
 ## Prompt-prefix reuse across providers
 
-Keep the KetPlus-controlled prefix stable within each **(provider, role)** pair.
+Keep the FaifoCode-controlled prefix stable within each **(provider, role)** pair.
 Put stable policy and tool definitions first, in a deterministic order. Put
 conversation identity, team name and goal, lane, worktree, task and delivery
 state after the shared material. Keep role permissions and instruction
@@ -983,7 +983,7 @@ On the audited Codex path, [`SessionHostTurns.cpp`](../../apps/daemon/src/runtim
 sets `developerInstructions` on `thread/start` and `thread/resume`.
 [`CodexAdapter.cpp`](../../apps/daemon/src/providers/CodexAdapter.cpp)
 adds applicable browser and response guidance before forwarding those parameters.
-This is KetPlus host guidance. Codex's repository `AGENTS.md` discovery is
+This is FaifoCode host guidance. Codex's repository `AGENTS.md` discovery is
 independent. Turn input carries dynamic deliveries and handoff material.
 [`SessionHostAgents.cpp`](../../apps/daemon/src/runtime/SessionHostAgents.cpp)
 and [`AgentInstructions.cpp`](../../apps/daemon/src/agents/AgentInstructions.cpp)

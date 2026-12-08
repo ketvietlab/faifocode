@@ -92,7 +92,7 @@ QString cleanPath(const QString& path) {
 
 void execOrWarn(QSqlQuery& query, const char* action) {
     if (!query.exec())
-        qWarning().noquote() << "KetPlus: conversation worktree" << action
+        qWarning().noquote() << "FaifoCode: conversation worktree" << action
                              << "failed:" << query.lastError().text();
 }
 

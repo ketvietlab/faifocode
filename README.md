@@ -7,8 +7,8 @@
   </picture>
 </p>
 
-FaifoCode is an early-stage, fast, lightweight, cross-platform text editor for
-Windows, macOS, and Linux. One source tree builds two editions:
+FaifoCode (formerly KetPlus) is an early-stage, fast, lightweight, cross-platform
+text editor for Windows, macOS, and Linux. One source tree builds two editions:
 
 | Edition | Product | Contents |
 | --- | --- | --- |
@@ -88,9 +88,9 @@ explicit cold build is required; normal builds should keep them between runs.
 Run the development build:
 
 ```sh
-open build/dev/KetPlus.app         # macOS
-./build/dev/KetPlus                # Linux
-build\\dev\\KetPlus.exe          # Windows
+open "build/dev/FaifoCode Pro.app"       # macOS
+./build/dev/faifocode-pro            # Linux
+build\\dev\\FaifoCodePro.exe          # Windows
 ```
 
 Mermaid blocks in Markdown preview and assistant chat messages are optional. To enable them, install the
@@ -146,7 +146,7 @@ list is collected on a background thread when Spotlight opens and reused for
 30 seconds. It skips hidden, dependency and build folders and stops at 50,000
 files. File contents are never indexed and no file watcher runs.
 
-The editor follows KetPlus CM 0.2.0: line, selection, comment and case commands;
+The editor follows FaifoCode 0.2.0: line, selection, comment and case commands;
 multi-cursor editing; view options such as wrap, whitespace, guides, ruler,
 folding and zoom; bookmarks and go to line or symbol; a command palette
 (`Ctrl+Shift+P`) built from the menu bar; back/forward caret history; split

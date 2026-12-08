@@ -21,7 +21,7 @@ The routing policy from `modules/browser/BrowserAgentInstructions`, the
 1. **Safari.** When a task specifically needs Safari or WebKit (Safari-only
    behaviour, rendering or bugs, or the user asks for Safari), the agent may
    drive Safari with computer use and says why. This also applies when the
-   KetPlus browser tools are disabled.
+   FaifoCode browser tools are disabled.
 2. **Native desktop applications** that are not web browsers.
 
 Everything else in ADR 0013 stands. Chrome, Chromium and other browser work
@@ -33,7 +33,7 @@ through Safari or any other browser.
 ## Consequences
 
 This amends ADR 0013's guidance; it is still model guidance, not an
-enforcement layer. KetPlus does not add or remove provider tools. Computer
+enforcement layer. FaifoCode does not add or remove provider tools. Computer
 use keeps the provider's own availability and permission prompts, and a
 Safari session is not covered by the browser origin proxy. The "use Safari"
 judgement is left to the agent, which must state its reason, so a user can

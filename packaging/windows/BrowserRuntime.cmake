@@ -1,6 +1,6 @@
 # The browser.v0 runtime for the Windows desktop (ADR 0009): the pinned node.exe, the apps/browser
 # production dependencies and the skill, installed in lib\ketplus\ketplus-browser where
-# findBundledBrowserRuntime looks beside bin\KetPlus.exe. No browser is bundled: the runtime uses
+# findBundledBrowserRuntime looks beside bin\FaifoCodePro.exe. No browser is bundled: the runtime uses
 # the installed Microsoft Edge or Google Chrome, or downloads Chrome for Testing on first need,
 # and reports BROWSER_UNAVAILABLE with the reason when neither works.
 # Included from WindowsDeploy.cmake for the Pro desktop only.

@@ -571,12 +571,12 @@ class TeamAgentToolsTest final : public QObject {
             }
         }
         const QString instructions = policy.value("instructions").toString();
-        QVERIFY(instructions.contains("[KetPlus team]"));
+        QVERIFY(instructions.contains("[FaifoCode team]"));
         QVERIFY(instructions.contains("Your team role is leader."));
         QVERIFY(!instructions.contains("Ship the cart"));
         QVERIFY(!instructions.contains("This conversation is #"));
         const QString prompt = policy.value("prompt").toString();
-        QVERIFY(prompt.contains("[KetPlus conversation context]"));
+        QVERIFY(prompt.contains("[FaifoCode conversation context]"));
         QVERIFY(prompt.contains("You are the leader of team"));
         QVERIFY(prompt.contains("Ship the cart"));
         // Developers and the reviewer wait for work.

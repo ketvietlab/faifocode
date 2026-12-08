@@ -82,7 +82,7 @@ from `observe` instead of from the fixture.
   in screenshots while `observe` already reported new text, because Qt stops
   painting a hidden window. With hidden windows raised, an ordinary window over
   the whole display no longer hid it: the first screenshot raised KétChat and
-  showed its current window, KetPlus stayed the front app, and the next
+  showed its current window, FaifoCode stayed the front app, and the next
   screenshot needed no raise. `swift test` has 33 tests, including coverage.
 - Not yet verified: a turn started from the desktop app, displays with
   different scale factors, and a display that disconnects during a turn.

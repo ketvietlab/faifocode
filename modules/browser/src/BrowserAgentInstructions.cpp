@@ -58,7 +58,7 @@ QString browserAgentInstructions(const bool available) {
                   "Continue "
                   "work that does not need a browser. "
                   "Do not claim to have inspected, interacted with or captured a page.");
-    return QStringLiteral("[KetPlus browser policy]\n") + status +
+    return QStringLiteral("[FaifoCode browser policy]\n") + status +
            QStringLiteral(
                "\nTo check a web project's behaviour, prefer its own end-to-end or browser "
                "tests: when the project already has such a setup (Playwright, Cypress, "
@@ -83,12 +83,12 @@ QString browserAgentInstructions(const bool available) {
                "Never use computer use to drive Chrome, Edge, Firefox or another browser in place "
                "of ketplus_browser. "
                "This policy supersedes earlier FaifoCode browser availability guidance."
-               "\n[/KetPlus browser policy]");
+               "\n[/FaifoCode browser policy]");
 }
 
 QString agentReadingInstructions() {
     return QStringLiteral(
-        "[KetPlus reading policy]\n"
+        "[FaifoCode reading policy]\n"
         "Every byte a tool prints stays in the conversation context, so read narrowly. "
         "Search with rg (file names with rg --files or rg -l, text with rg -n) before opening "
         "files, then read only the line ranges you need (for example sed -n '120,180p' file) "
@@ -97,12 +97,12 @@ QString agentReadingInstructions() {
         "MCP schemas or tool descriptions; call the tool you need. Cap long command output with "
         "head, tail or rg filters. A browser observation is a summary by default; request "
         "detail \"full\" only when the summary lacks what the task needs."
-        "\n[/KetPlus reading policy]");
+        "\n[/FaifoCode reading policy]");
 }
 
 QString agentMermaidInstructions() {
     return QStringLiteral(
-        "[KetPlus Mermaid guidance]\n"
+        "[FaifoCode Mermaid guidance]\n"
         "When a Mermaid diagram helps explain the task, make it compact and readable. "
         "Preserve the meaning, arrow direction and important relationships; do not delete "
         "dependencies just to make the layout prettier. Follow the user's requested notation. "
@@ -122,7 +122,7 @@ QString agentMermaidInstructions() {
         "main flow is easy to follow. If a rendering tool is available, inspect the rendered "
         "diagram and refine it; do not claim visual verification without rendering. "
         "Do not install tools or call another paid model merely to polish a diagram."
-        "\n[/KetPlus Mermaid guidance]");
+        "\n[/FaifoCode Mermaid guidance]");
 }
 
 QString hostAgentInstructions(const bool browserAvailable, const QStringView teamRole) {

@@ -30,11 +30,11 @@ QString agentInstructions(const bool computerAvailable) {
                   "FaifoCode computer use is off or unavailable for this conversation. If a task "
                   "needs control of a native app, report that limitation and the need to enable "
                   "Settings > Computer use, and continue work that does not need it.");
-    return QStringLiteral("[KetPlus computer policy]\n") + status +
+    return QStringLiteral("[FaifoCode computer policy]\n") + status +
            QStringLiteral(
                "\nDo not drive the desktop by any other means: no provider-native computer use, "
                "AppleScript or osascript UI scripting, cliclick or other input automation."
-               "\n[/KetPlus computer policy]");
+               "\n[/FaifoCode computer policy]");
 }
 
 } // namespace ketplus::computer_tools

@@ -19,7 +19,7 @@ K.pairDialog = () => {
     if (stage === "add-connection")
         return K.modal(
             "Add a connection",
-            `<p class="help">Choose what you want to connect.</p><div class="connection-choices"><button type="button" class="connection-choice" data-action="pair-device">${K.icon("smartphone")}<span><strong>Phone or tablet</strong><small>Let KetPlus Mobile access this Mac.</small></span>${K.icon("chevron-right")}</button><button type="button" class="connection-choice" data-action="remote-add">${K.icon("monitor")}<span><strong>Linux machine</strong><small>Use a remote repository from this desktop.</small></span>${K.icon("chevron-right")}</button></div>`,
+            `<p class="help">Choose what you want to connect.</p><div class="connection-choices"><button type="button" class="connection-choice" data-action="pair-device">${K.icon("smartphone")}<span><strong>Phone or tablet</strong><small>Let FaifoCode App access this Mac.</small></span>${K.icon("chevron-right")}</button><button type="button" class="connection-choice" data-action="remote-add">${K.icon("monitor")}<span><strong>Linux machine</strong><small>Use a remote repository from this desktop.</small></span>${K.icon("chevron-right")}</button></div>`,
         );
     if (stage === "forget") return "";
     if (stage === "signin")
@@ -42,7 +42,7 @@ K.pairDialog = () => {
     if (stage === "details")
         return K.modal(
             K.deviceName(K.deviceId()),
-            `<p>KetPlus App · Paired with this Mac</p><p class="help">You can revoke this device at any time.</p>`,
+            `<p>FaifoCode App · Paired with this Mac</p><p class="help">You can revoke this device at any time.</p>`,
             `${K.button("Close", "close-dialog")}${K.button("Revoke access", "revoke-prompt", "unplug", "danger")}`,
         );
     if (stage === "confirm")
@@ -65,7 +65,7 @@ K.pairDialog = () => {
         );
     return K.modal(
         "Connect your phone",
-        `<div class="pair-copy"><h2>Take your workspace with you.</h2><p>In KetPlus on your phone, choose <b>Scan QR code</b>.</p></div><div class="pair-qr"><img src="../assets/pairing-demo.svg" width="180" height="180" alt="Synthetic pairing code; no live service"></div><p class="pair-timer">Code expires in 04:59 · Demo snapshot</p><ol class="pair-steps"><li>Scan this code.</li><li>Compare the confirmation codes.</li><li>Approve this device on your Mac.</li></ol><p class="demo-note">Closing or declining cancels this pairing ticket.</p>`,
+        `<div class="pair-copy"><h2>Take your workspace with you.</h2><p>In FaifoCode on your phone, choose <b>Scan QR code</b>.</p></div><div class="pair-qr"><img src="../assets/pairing-demo.svg" width="180" height="180" alt="Synthetic pairing code; no live service"></div><p class="pair-timer">Code expires in 04:59 · Demo snapshot</p><ol class="pair-steps"><li>Scan this code.</li><li>Compare the confirmation codes.</li><li>Approve this device on your Mac.</li></ol><p class="demo-note">Closing or declining cancels this pairing ticket.</p>`,
         `${K.button("Expire code", "expire-pair", null, "ghost")}${K.button("Simulate scan", "simulate-scan", "scan-qr", "primary")}`,
     );
 };
@@ -94,7 +94,7 @@ K.views.connections = () => {
     const deviceRows = K.demo.devices
         .map(
             (id) =>
-                `<div class="device-row"><span class="device-icon">${K.icon("smartphone")}</span><span class="device-description"><b>${K.deviceName(id)}</b><small>KetPlus App · Paired</small></span><span class="spacer"></span>${K.button("Details", "device-details", null, "ghost", `data-device="${id}"`)}${K.button("Revoke access", "revoke-prompt", "unplug", "ghost danger", `data-device="${id}"`)}</div>`,
+                `<div class="device-row"><span class="device-icon">${K.icon("smartphone")}</span><span class="device-description"><b>${K.deviceName(id)}</b><small>FaifoCode App · Paired</small></span><span class="spacer"></span>${K.button("Details", "device-details", null, "ghost", `data-device="${id}"`)}${K.button("Revoke access", "revoke-prompt", "unplug", "ghost danger", `data-device="${id}"`)}</div>`,
         )
         .join("");
     const content = signedIn
@@ -107,7 +107,7 @@ K.views.connections = () => {
                     <div class="connections-signin">${K.button("Sign in", "open-signin", "arrow-right", "primary")}<span>Use your KetSuite account to get started.</span></div>
                     <div class="connections-local-note">${K.icon("monitor")}<span>Your local workspace keeps working.<br>Sign in when you’re ready to connect a device.</span></div>
                 </div>
-                <div class="connections-scene" role="img" aria-label="FaifoCode Agent Workspace on a Mac and KetPlus Mobile on a phone">
+                <div class="connections-scene" role="img" aria-label="FaifoCode Agent Workspace on a Mac and FaifoCode App on a phone">
                     <div class="connections-scene-content" aria-hidden="true">
                         <div class="connection-desktop"><div class="connection-desktop-bar"><span class="connection-window-dots"><i></i><i></i><i></i></span><span>${K.icon("monitor")} This Mac</span></div><img class="connection-screen" data-theme-variant="light" src="../assets/connections/desktop-question.png" width="1280" height="760" alt=""><img class="connection-screen" data-theme-variant="dark" src="../assets/connections/desktop-question-dark.png" width="1280" height="760" alt=""></div>
                         <div class="connection-phone"><img class="connection-screen" data-theme-variant="light" src="../assets/connections/mobile-question.png" width="393" height="852" alt=""><img class="connection-screen" data-theme-variant="dark" src="../assets/connections/mobile-question-dark.png" width="393" height="852" alt=""></div>
@@ -115,7 +115,7 @@ K.views.connections = () => {
                     </div>
                 </div>
             </div>
-            <section class="connections-setup" aria-labelledby="connection-setup-title"><div class="connections-setup-heading"><h2 id="connection-setup-title">From this Mac to your phone</h2><p>Three steps. You approve the connection.</p></div><ol><li><span>01</span><div><h3>Sign in on this Mac</h3><p>Use the same KetSuite account on both devices.</p></div></li><li><span>02</span><div><h3>Scan with KetPlus Mobile</h3><p>Open the app on your phone and scan the pairing code.</p></div></li><li><span>03</span><div><h3>Confirm, then continue</h3><p>Match the codes and approve your phone on this Mac.</p></div></li></ol></section>
+            <section class="connections-setup" aria-labelledby="connection-setup-title"><div class="connections-setup-heading"><h2 id="connection-setup-title">From this Mac to your phone</h2><p>Three steps. You approve the connection.</p></div><ol><li><span>01</span><div><h3>Sign in on this Mac</h3><p>Use the same KetSuite account on both devices.</p></div></li><li><span>02</span><div><h3>Scan with FaifoCode App</h3><p>Open the app on your phone and scan the pairing code.</p></div></li><li><span>03</span><div><h3>Confirm, then continue</h3><p>Match the codes and approve your phone on this Mac.</p></div></li></ol></section>
             <div class="connections-control-note">${K.icon("shield")}<p>You choose which devices can connect. Review or revoke their access here at any time.</p></div>
         </div>`;
     const permitted = K.query.get("dialog") === "signin" || signedIn;

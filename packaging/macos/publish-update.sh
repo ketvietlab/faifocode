@@ -1,5 +1,5 @@
 #!/bin/bash
-# ADR 0019: prepares a Sparkle update for an installed (signed, notarized) KetPlus.app.
+# ADR 0019: prepares a Sparkle update for an installed (signed, notarized) FaifoCode Pro.app.
 #
 # It archives the app, signs the archive with the EdDSA private key, and regenerates the appcast
 # in an updates directory. It never uploads anything: publishing the directory to the host behind
@@ -12,7 +12,7 @@ set -euo pipefail
 
 usage() {
     cat >&2 <<'EOF'
-usage: publish-update.sh --app KetPlus.app --updates-dir DIR --download-url-prefix URL
+usage: publish-update.sh --app "FaifoCode Pro.app" --updates-dir DIR --download-url-prefix URL
                          --sparkle-bin DIR --channel staging|production --arch arm64|x86_64 [--release-notes FILE] [--ed-key-file FILE]
 
   --channel              Explicit staging or production channel.
@@ -112,7 +112,7 @@ else
     echo "publish-update: local QA mode; distribution trust is not checked. Do not publish these artifacts." >&2
 fi
 
-archive="$updates_dir/KetPlus-$version.zip"
+archive="$updates_dir/FaifoCode-$version.zip"
 [[ ! -e "$archive" && ! -L "$archive" ]] ||
     fail "$archive already exists; every release needs a new version"
 notes_destination=""
@@ -120,8 +120,8 @@ if [[ -n "$release_notes" ]]; then
     [[ -f "$release_notes" && -r "$release_notes" ]] ||
         fail "release notes must be a readable file: $release_notes"
     case "$release_notes" in
-    *.html) notes_destination="$updates_dir/KetPlus-$version.html" ;;
-    *.md) notes_destination="$updates_dir/KetPlus-$version.md" ;;
+    *.html) notes_destination="$updates_dir/FaifoCode-$version.html" ;;
+    *.md) notes_destination="$updates_dir/FaifoCode-$version.md" ;;
     *) fail "release notes must be .html or .md" ;;
     esac
     [[ ! -e "$notes_destination" && ! -L "$notes_destination" ]] ||

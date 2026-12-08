@@ -1,11 +1,11 @@
-# KetPlus performance checkpoint — Git changes panel — 2026-09-09
+# FaifoCode performance checkpoint — Git changes panel — 2026-09-09
 
 ## Environment
 
 - Base revision reported by the benchmark: `b35aac2`
 - Source state: working tree with the staged/unstaged Source Control panel applied
 - Build: Release, AppleClang
-- KetPlus: 0.1.0
+- FaifoCode: 0.1.0
 - Qt: 6.11.1
 - OS: macOS 26.2, Darwin 25.2.0
 - Hardware: Apple M1 Pro, 10 CPU cores, 32 GiB RAM
@@ -60,7 +60,7 @@ staging appears in both logical groups, and that:
 - the staged diff compares `HEAD` with the index;
 - the unstaged diff compares the index with the working tree;
 - untracked files use a read-only no-index diff;
-- no Git command exposed by KetPlus mutates the repository.
+- no Git command exposed by FaifoCode mutates the repository.
 
 The full test suite passes: 5/5 test executables.
 

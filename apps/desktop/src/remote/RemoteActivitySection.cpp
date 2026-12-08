@@ -488,7 +488,7 @@ void RemoteActivitySection::showAll() {
 
 void RemoteActivitySection::showDevice(const QString& deviceId, const QString& name,
                                        std::function<void()> revoke) {
-    runDialog(name, deviceId, QStringLiteral("KetPlus App · Paired with this Mac"),
+    runDialog(name, deviceId, QStringLiteral("FaifoCode App · Paired with this Mac"),
               std::move(revoke));
 }
 

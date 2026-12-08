@@ -49,10 +49,10 @@ QJsonObject validManifest() {
     };
 }
 
-// A fake KetPlus.app/Contents with MacOS/, Helpers/ketplus_daemon's dir and the runtime.
+// A fake FaifoCode Pro.app/Contents with MacOS/, Helpers/ketplus_daemon's dir and the runtime.
 struct FakeBundle final {
     QTemporaryDir root{QDir::tempPath() + QStringLiteral("/KetPlus bundle-XXXXXX")};
-    QString contents() const { return root.filePath(QStringLiteral("KetPlus.app/Contents")); }
+    QString contents() const { return root.filePath(QStringLiteral("FaifoCode Pro.app/Contents")); }
     QString macos() const { return contents() + QStringLiteral("/MacOS"); }
     QString helpers() const { return contents() + QStringLiteral("/Helpers"); }
     QString resources() const { return contents() + QStringLiteral("/Resources"); }
@@ -320,8 +320,8 @@ class BundledBrowserRuntimeTest final : public QObject {
         }
 
         const QString text = defaultSkillInstructions(bundledSkills(bundle.macos()));
-        QVERIFY(text.startsWith(QStringLiteral("[KetPlus default skills]\n")));
-        QVERIFY(text.endsWith(QStringLiteral("\n[/KetPlus default skills]")));
+        QVERIFY(text.startsWith(QStringLiteral("[FaifoCode default skills]\n")));
+        QVERIFY(text.endsWith(QStringLiteral("\n[/FaifoCode default skills]")));
         QVERIFY(text.contains(QStringLiteral("- ket-atlas (%1): when the user asks for a mock")
                                   .arg(bundledSkills(bundle.macos()).at(0).file)));
         QVERIFY(text.contains(QStringLiteral("has not named or supplied a design system")));

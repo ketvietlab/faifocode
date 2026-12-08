@@ -3,7 +3,7 @@
 > Historical snapshot: the findings and status below describe the original
 > report scope, not the latest remediation state. See the
 > [current remediation register](remediation-status.md) for reviewed merge evidence
-> and remaining gates. The [accepted report version](https://github.com/ketvietlab/ketplus/blob/05ee9a8ad4adb57870b610f659052c6e03a024d1/docs/security-audit/public-surfaces.md)
+> and remaining gates. The [accepted report version](https://github.com/ketvietlab/faifocode/blob/05ee9a8ad4adb57870b610f659052c6e03a024d1/docs/security-audit/public-surfaces.md)
 > remains available unchanged; this annotation does not revise its conclusions.
 
 Audit date: 2026-11-16. Task: T-2. Audited integration commit:
@@ -157,7 +157,7 @@ browser, Computer, Atlas readiness and update decisions/contracts.
 - **Offline evidence:** licensing records missing exact Qt third-party notices,
   notice access in About, and release license-policy automation. The Linux SPDX
   generator does now exist, so the blanket “no release SBOM” sentence is stale;
-  however its package list contains only KetPlus, Qt and AppImage runtime, with
+  however its package list contains only FaifoCode, Qt and AppImage runtime, with
   explicit comments retaining publication gates. It does not enumerate all
   bundled Node/npm/native libraries, fonts and other transitive components.
   Public source pins and npm integrity fields were reviewed; these do not prove

@@ -1,6 +1,6 @@
 # FaifoComputer
 
-`KetPlus Computer.app` (`dev.ketplus.computer`) is the only FaifoCode process that
+`FaifoComputer.app` (`dev.ketplus.computer`) is the only FaifoCode process that
 captures the screen or posts input, so macOS attributes Screen Recording and
 Accessibility to it. It also enforces who may control what (ADR 0030). Input runs
 in the background, so the user keeps their pointer and front app (ADR 0031).
@@ -12,7 +12,7 @@ providers launch. It never captures or clicks itself.
 provider ── stdio ──> ketplus-computer-mcp   (env: KETPLUS_COMPUTER_CONVERSATION / _TOKEN from the daemon)
                         │ computer.v0: newline JSON, conversation + HMAC token
                         ▼ <FaifoCode data>/computer/agent.sock   (0700 directory, peer UID checked)
-                      KetPlus Computer.app   (opened with `open -g -a`, parent launchd)
+                      FaifoComputer.app   (opened with `open -g -a`, parent launchd)
                         ├─ grants per conversation and app (native approval panel)
                         ├─ tiers: blocked / view_only / click_only / full, plus the user's deniedApps
                         ├─ ScreenCaptureKit: only granted apps; FaifoCode, own panels and menu bar excluded
@@ -52,7 +52,7 @@ user could already read it. Without a host key (FaifoCode never opened) it exits
 with `UNAUTHORIZED`. For example:
 
 ```sh
-claude mcp add ketplus-computer -- "<KetPlus.app>/Contents/Helpers/KetPlus Computer.app/Contents/MacOS/ketplus-computer-mcp" --local-client claude-code
+claude mcp add ketplus-computer -- "<FaifoCode Pro.app>/Contents/Helpers/FaifoComputer.app/Contents/MacOS/ketplus-computer-mcp" --local-client claude-code
 ```
 
 Files in `<FaifoCode data>/computer` (`KETPLUS_COMPUTER_DIR`):
@@ -69,10 +69,10 @@ Files in `<FaifoCode data>/computer` (`KETPLUS_COMPUTER_DIR`):
 ```sh
 cd apps/computer
 swift test
-scripts/build-app.sh --identity <codesigning SHA-1>   # → dist/KetPlus Computer.app
+scripts/build-app.sh --identity <codesigning SHA-1>   # → dist/FaifoComputer.app
 ```
 
-The desktop CMake build runs the same script into `KetPlus.app/Contents/Helpers`
+The desktop CMake build runs the same script into `FaifoCode Pro.app/Contents/Helpers`
 (`KETPLUS_COMPUTER_SIGN_IDENTITY`). TCC keys grants to the designated
 requirement (bundle ID and team), so a real identity keeps them across rebuilds.
 An ad-hoc signature resets them.
@@ -90,15 +90,15 @@ clicks the real pointer. Do not type or use the mouse while it runs.
 ```sh
 scripts/build-app.sh --testing --identity <sha1>   # adds KETPLUS_COMPUTER_TEST_APPROVAL (test builds only)
 scripts/build-fixture.sh
-node scripts/e2e.mjs "dist/KetPlus Computer.app" "dist/KetPlus Computer Fixture.app" [--manual-esc]
+node scripts/e2e.mjs "dist/FaifoComputer.app" "dist/FaifoComputer Fixture.app" [--manual-esc]
 ```
 
 To check the real approval panel, run against a release build, for example the
-one inside the desktop build's `KetPlus.app/Contents/Helpers`, and answer the
+one inside the desktop build's `FaifoCode Pro.app/Contents/Helpers`, and answer the
 panel when asked (Deny, Esc, Allow):
 
 ```sh
-node scripts/approval-check.mjs "<KetPlus.app>/Contents/Helpers/KetPlus Computer.app" "dist/KetPlus Computer Fixture.app"
+node scripts/approval-check.mjs "<FaifoCode Pro.app>/Contents/Helpers/FaifoComputer.app" "dist/FaifoComputer Fixture.app"
 ```
 
 The test build must already hold both TCC grants. With `--manual-esc`, the

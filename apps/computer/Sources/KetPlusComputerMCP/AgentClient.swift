@@ -93,7 +93,7 @@ final class AgentClient {
         }
     }
 
-    /// KetPlus Computer.app/Contents/MacOS/ketplus-computer-mcp -> KetPlus Computer.app
+    /// FaifoComputer.app/Contents/MacOS/ketplus-computer-mcp -> FaifoComputer.app
     private func agentBundle() -> URL {
         let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
         return executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

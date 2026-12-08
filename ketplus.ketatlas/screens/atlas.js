@@ -22,7 +22,7 @@ K.views["atlas-library"] = () =>
                       "Just now",
                   ],
                   [
-                      "KetPlus Mobile",
+                      "FaifoCode App",
                       "Connect and continue working from your phone.",
                       "mobile",
                       "8 screens",

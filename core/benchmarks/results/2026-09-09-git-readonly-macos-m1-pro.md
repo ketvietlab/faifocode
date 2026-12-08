@@ -1,11 +1,11 @@
-# KetPlus performance checkpoint — read-only Git — 2026-09-09
+# FaifoCode performance checkpoint — read-only Git — 2026-09-09
 
 ## Environment
 
 - Base revision reported by the benchmark: `d1b5ca0`
 - Source state: working tree with the read-only Git integration applied
 - Build: Release, AppleClang
-- KetPlus: 0.1.0
+- FaifoCode: 0.1.0
 - Qt: 6.11.1
 - OS: macOS 26.2, Darwin 25.2.0
 - Hardware: Apple M1 Pro, 10 CPU cores, 32 GiB RAM

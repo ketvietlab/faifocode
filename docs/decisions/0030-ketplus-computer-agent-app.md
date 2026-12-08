@@ -1,4 +1,4 @@
-# 0030: KetPlus Computer agent app for native desktop control
+# 0030: FaifoComputer agent app for native desktop control
 
 Status: accepted
 Date: 2026-10-19
@@ -9,7 +9,7 @@ Input became background-first in
 ## Context
 
 ADR 0014 lets agents use computer use for Safari and native desktop
-applications, but KetPlus supplies no such tool. The Claude sidecar injects only
+applications, but FaifoCode supplies no such tool. The Claude sidecar injects only
 `ketplus_browser` and loads no user MCP configuration. Claude Code's built-in
 `computer-use` server requires an interactive CLI session and a claude.ai login,
 so the Agent SDK cannot reach it. The Claude API `computer_toolset_20260801`
@@ -24,12 +24,12 @@ reset the grant.
 
 ## Decision
 
-- **A separate app owns the desktop.** `KetPlus Computer.app` (bundle ID
+- **A separate app owns the desktop.** `FaifoComputer.app` (bundle ID
   `dev.ketplus.computer`) is a signed Swift application with its own source
   tree under `apps/computer`. Only it calls ScreenCaptureKit, CGEvent and
   AXUIElement, and only it holds the TCC grants. It ships nested in
-  `KetPlus.app/Contents/Helpers`, is signed with the same team identity, and
-  is updated with KetPlus (ADR 0019). LaunchServices starts it so that it is
+  `FaifoCode Pro.app/Contents/Helpers`, is signed with the same team identity, and
+  is updated with FaifoCode (ADR 0019). LaunchServices starts it so that it is
   its own responsible process. It shares no code with other Ketsuite
   products.
 - **A thin MCP front.** Providers launch `ketplus-computer-mcp`, a stdio MCP
@@ -44,7 +44,7 @@ reset the grant.
 - **The toolset follows the API's tool names.** Member tools use the
   `computer_toolset_20260801` names and inputs (`screenshot`, `zoom`,
   `left_click`, `type`, `key`, `scroll`, `left_click_drag`, `wait` and the
-  rest). A later API-key driver can then reuse the agent app. KetPlus adds
+  rest). A later API-key driver can then reuse the agent app. FaifoCode adds
   `list_apps`, `request_access`, and `observe`/`act`. `observe` returns an
   accessibility snapshot with node references, and a stale reference fails, as
   in `browser.v0`. Coordinates refer to the returned image; the agent app scales
@@ -58,7 +58,7 @@ reset the grant.
     `ketplus_browser`. Terminals and IDEs accept clicks only.
     Finder and System Settings show an elevated warning. Keychain Access,
     password managers and a user deny list are refused.
-  - Capture is filtered to the windows of granted applications. KetPlus
+  - Capture is filtered to the windows of granted applications. FaifoCode
     windows and the approval panel are always excluded.
   - `type` and `key` are refused while secure event input is active or a secure
     text field has focus.
@@ -68,7 +68,7 @@ reset the grant.
   - Every action is journaled to the conversation with before and after
     thumbnails.
 - **No remote-initiated control in the first release.** The daemon withholds
-  the token for turns started from KetPlus App or another remote client,
+  the token for turns started from FaifoCode App or another remote client,
   because no local user can press Esc.
 - **Provider permission integration.** The agent app is the enforcement point.
   The Claude sidecar may therefore allow `mcp__ketplus_computer__*` only when
@@ -81,7 +81,7 @@ reset the grant.
 
 Swift becomes a build language for one target. CMake builds it with Ninja, and
 signing covers the nested app. Developers grant the two TCC permissions once to
-`KetPlus Computer`, independently of provider CLIs and daemon restarts. The
+`FaifoComputer`, independently of provider CLIs and daemon restarts. The
 agent app and the MCP front share a versioned local protocol, `computer.v0`,
 which must be specified and tested before the tools are injected. ADR 0014's
 routing text changes from "provider computer use" to `ketplus_computer`.
@@ -93,27 +93,27 @@ the per-app grants and the window filter, but is not eliminated.
 
 Implementation started with a spike: a signed agent app with `screenshot` and
 `left_click`, driven by a provider's MCP client. The spike had to show the TCC
-prompt naming `KetPlus Computer`, the grant surviving relaunch and upgrade, and
+prompt naming `FaifoComputer`, the grant surviving relaunch and upgrade, and
 the latency and token cost of each step. It met these criteria, so the decision
 was accepted. The results follow.
 
 ## Spike results (2026-10-19, macOS 26.2, `apps/computer`)
 
-- System Settings lists "KetPlus Computer" as its own Screen Recording entry.
+- System Settings lists "FaifoComputer" as its own Screen Recording entry.
   When the MCP front starts the agent with `open -g -a`, the agent's parent is
   launchd (`parentPid` 1).
 - The agent was signed with Developer ID (designated requirement: bundle ID
   plus team). The Screen Recording grant stayed valid after the CDHash changed
   and after the agent was relaunched.
-- Capture excluded a full-screen KetPlus window (`dev.ketplus.editor`). The
-  menu bar still shows KetPlus's menus while KetPlus is frontmost, so P1 must
+- Capture excluded a full-screen FaifoCode window (`dev.ketplus.editor`). The
+  menu bar still shows FaifoCode's menus while FaifoCode is frontmost, so P1 must
   also crop or filter the menu bar.
 - A 1372x887 PNG is about 0.5 MB and about 1.6k image tokens. A screenshot
   takes about 180–200 ms with the agent running and about 450–530 ms when the
   call also launches it.
 - Claude Code 2.1.278 ran `claude -p` with `--mcp-config` and
   `--allowedTools mcp__ketplus_computer__screenshot`, received the 1372x887
-  image and described the visible windows. It reported that no KetPlus
+  image and described the visible windows. It reported that no FaifoCode
   transcript was visible, and the run cost US$0.06. When Claude's process tree
   started the stopped agent, the agent still ran under launchd and kept its
   Screen Recording grant.
@@ -129,7 +129,7 @@ was accepted. The results follow.
 
 The first implementation refines the decision as follows.
 
-- **Tokens.** The daemon creates `<KetPlus data>/computer/host.key` (0600). It
+- **Tokens.** The daemon creates `<FaifoCode data>/computer/host.key` (0600). It
   passes `KETPLUS_COMPUTER_CONVERSATION` and
   `KETPLUS_COMPUTER_TOKEN = hex(HMAC-SHA256(key, "computer.v0:" + id))` to the
   front. The agent recomputes the token on every request. It needs no session
@@ -139,7 +139,7 @@ The first implementation refines the decision as follows.
   remote client and removes it for a local one, after the busy check. The agent
   refuses a marked conversation. A failed write for a remote turn fails the turn
   while the feature is on. A missed removal only leaves control off.
-- **Capture** includes only the granted applications. Excluding KetPlus was not
+- **Capture** includes only the granted applications. Excluding FaifoCode was not
   enough, because the menu bar of the frontmost app still leaked into the image.
   The menu bar is therefore not captured, and keyboard shortcuts replace it.
   The source rectangle is pinned to the whole display. Without it, a filter
@@ -194,7 +194,7 @@ The first implementation refines the decision as follows.
 ## Alternatives considered
 
 - Reusing KetViewer's capture and input code. KetViewer is a separate commercial
-  product with its own release cycle, and coupling the two would tie KetPlus
+  product with its own release cycle, and coupling the two would tie FaifoCode
   releases to it.
 - An MCP server that captures in-process. It is simpler, but TCC would attribute
   access to whichever provider CLI or daemon launched it.

@@ -31,7 +31,7 @@ app.mainMenu = mainMenu
 let target = Target()
 let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 220),
                       styleMask: [.titled], backing: .buffered, defer: false)
-window.title = "KetPlus Computer fixture"
+window.title = "FaifoComputer fixture"
 window.level = .floating
 // The agent captures the primary display, so the fixture opens there, not on the
 // display the user happens to be working on.

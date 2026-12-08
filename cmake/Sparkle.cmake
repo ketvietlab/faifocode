@@ -5,7 +5,7 @@
 # that this build is not configured. The private signing key never enters this repository or
 # the build: release tooling signs archives outside CMake (packaging/macos/publish-update.sh).
 set(KETPLUS_UPDATE_FEED_URL "" CACHE STRING
-    "HTTPS appcast URL compiled into KetPlus.app; empty disables in-app updates")
+    "HTTPS appcast URL compiled into FaifoCode Pro.app; empty disables in-app updates")
 set(KETPLUS_UPDATE_PUBLIC_ED_KEY "" CACHE STRING
     "Base64 Ed25519 public key that verifies update archives; required with the feed URL")
 set(KETPLUS_UPDATE_CHANNEL "" CACHE STRING

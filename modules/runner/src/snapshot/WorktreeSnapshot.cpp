@@ -16,10 +16,10 @@ namespace {
 
 // Identity and date are fixed so the same tree always gives the same commit id.
 const QStringList snapshotIdentity{
-    QStringLiteral("GIT_AUTHOR_NAME=KetPlus snapshot"),
+    QStringLiteral("GIT_AUTHOR_NAME=FaifoCode snapshot"),
     QStringLiteral("GIT_AUTHOR_EMAIL=snapshot@ketplus.invalid"),
     QStringLiteral("GIT_AUTHOR_DATE=@1 +0000"),
-    QStringLiteral("GIT_COMMITTER_NAME=KetPlus snapshot"),
+    QStringLiteral("GIT_COMMITTER_NAME=FaifoCode snapshot"),
     QStringLiteral("GIT_COMMITTER_EMAIL=snapshot@ketplus.invalid"),
     QStringLiteral("GIT_COMMITTER_DATE=@1 +0000"),
 };
@@ -294,7 +294,7 @@ Result<Snapshot> createSnapshot(const SnapshotRequest& request, const GitTool& t
     // commit-tree checks the tree exists; the commit it writes is new, never a repository one.
     commit.extraEnvironment << alternate;
     commit.arguments = {QStringLiteral("commit-tree"), snapshot.tree, QStringLiteral("-m"),
-                        QStringLiteral("KetPlus worktree snapshot")};
+                        QStringLiteral("FaifoCode worktree snapshot")};
     const auto committed = git.run(commit);
     if (!committed)
         return committed.error();

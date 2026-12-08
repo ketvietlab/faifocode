@@ -7,14 +7,14 @@ Date: 2026-09-15
 
 Stage 0 (`0008-codex-browser-tools-stage-0.md`) launches `apps/browser` from a
 source checkout with a user-installed Node, `npm ci` and a Playwright Chromium
-download. Packaged KetPlus users have none of these. Browser tools can only be
+download. Packaged FaifoCode users have none of these. Browser tools can only be
 default-on if the product carries everything needed to start the browser.v0
 server, without a network round-trip before the first session when a Chromium
 browser is already installed.
 
 ## Decision
 
-**Bundle the runtime in the app.** `KetPlus.app/Contents/Resources/ketplus-browser/`
+**Bundle the runtime in the app.** `FaifoCode Pro.app/Contents/Resources/ketplus-browser/`
 holds the tree below. It is not in `Contents/Helpers`: codesign treats every file
 under Helpers as nested code, so signing the app fails on the first JavaScript or
 license file there.
@@ -59,7 +59,7 @@ runtime.json                     {name, version, nodeVersion, node, protocols:["
   build-host node >= 22 only to run the script.
 - **Browser selection, no Chromium in the bundle.** At the first session the
   server picks, in order: installed Google Chrome, installed Microsoft Edge, a
-  KetPlus-managed Chrome for Testing in `KETPLUS_BROWSER_CACHE` (default
+  FaifoCode-managed Chrome for Testing in `KETPLUS_BROWSER_CACHE` (default
   `$GenericDataLocation/Ketsuite/KetPlus/browser-runtime/chrome`). Chrome for
   Testing is downloaded only when neither system browser exists, through
   Playwright's registry (its pinned revision, retries and install lock) in a
@@ -123,7 +123,7 @@ Chrome for Testing are not redistributed. See `docs/licensing.md`.
   (`com.apple.security.cs.allow-jit`,
   `com.apple.security.cs.allow-unsigned-executable-memory`), which match Node's
   own notarized builds. Those entitlements apply to
-  `Contents/Resources/ketplus-browser/bin/node` only, never to KetPlus or
+  `Contents/Resources/ketplus-browser/bin/node` only, never to FaifoCode or
   `ketplus_daemon`. CMake only copies the runtime and does not sign anything:
   the release signing pipeline must sign `bin/node` with these entitlements
   (`codesign --options runtime --timestamp --entitlements

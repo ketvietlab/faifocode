@@ -11,9 +11,9 @@ The daemon drives three agent CLIs, and none of them is version-checked today:
 |---|---|---|---|
 | Codex | user-installed `codex` (ADR 0003: not bundled) | whatever is on `PATH` or a well-known path | `app-server --stdio`, JSON-RPC, `experimentalApi: true` |
 | Cursor | user-installed `agent` (ADR 0003: not bundled), self-updating | same | ACP `protocolVersion: 1`, plus `agent models` text output |
-| Claude | Agent SDK `0.3.281` with native Claude Code `2.1.281`, bundled | fixed per KetPlus release | SDK API inside the sidecar |
+| Claude | Agent SDK `0.3.281` with native Claude Code `2.1.281`, bundled | fixed per FaifoCode release | SDK API inside the sidecar |
 
-Codex and Cursor can therefore be older or newer than the build KetPlus was
+Codex and Cursor can therefore be older or newer than the build FaifoCode was
 developed against. Compatibility is handled case by case: a `thread/turns/list`
 fallback to `thread/read` keyed on `-32601`, a visible error for
 `thread/compact/start`, a Cursor `[fast=false]` model-value special case.
@@ -69,7 +69,7 @@ One daemon-owned manifest,
 as a Qt resource. Per provider it lists:
 
 - `minimum`: oldest supported version.
-- `tested`: versions KetPlus was verified with; the highest is the newest tested.
+- `tested`: versions FaifoCode was verified with; the highest is the newest tested.
 - `update` and, for Codex, `update_homebrew`: the command shown to the user. The
   Homebrew command is used when the executable resolves into `Cellar` or
   `Caskroom`.
@@ -96,11 +96,11 @@ Support status follows from the detected version:
 | `outdated` | below `minimum` | do not start; show the update command |
 | `unknown` | version could not be parsed | run, show a warning |
 | `missing` | no executable | existing launch error |
-| `bundled` | Claude | always the version KetPlus ships |
+| `bundled` | Claude | always the version FaifoCode ships |
 
 ### Support window and cadence
 
-- KetPlus supports CLI releases from the last three months. The manifest is
+- FaifoCode supports CLI releases from the last three months. The manifest is
   reviewed monthly: `minimum` moves to the release about three months back and
   the newest verified release is added to `tested`.
 - Initial values (2026-09-25): Codex minimum `0.142.1` (2026-06-25), tested
@@ -166,7 +166,7 @@ cases stay where they are because they are not version differences:
 
 - Unknown notifications are ignored and counted in diagnostics.
 - Unknown server requests get a defined safe answer (decline) instead of a
-  stall, and the turn shows that KetPlus could not handle the request.
+  stall, and the turn shows that FaifoCode could not handle the request.
 - Unknown item types are rendered as a generic row with their type name, not
   dropped.
 - Required fields missing from a known message are reported as a protocol
@@ -243,7 +243,7 @@ the feature. ADR 0003's rollover stays the path for major changes.
 - Adding a provider release is a routine change: snapshot, test, manifest.
 - A version probe adds a short process launch before each provider start.
 - Claude is unaffected by user installs but only gains models and features
-  when KetPlus bumps the bundled SDK, which needs a regular bump cadence.
+  when FaifoCode bumps the bundled SDK, which needs a regular bump cadence.
 
 ## Alternatives considered
 

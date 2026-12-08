@@ -58,7 +58,7 @@ Summary metadata describes the current group head; the envelope cursor remains
 the original durable event cursor for existing replay/window fencing.
 
 Groups contain consecutive commands, file changes, web searches and text-only
-KetPlus browser steps in one turn. A first eligible tool already has a stable
+FaifoCode browser steps in one turn. A first eligible tool already has a stable
 group identity based on its first cursor. A late completion keeps that identity;
 it does not join a newer group across an intervening message or approval.
 Assistant items, approvals, screenshots and visual comparisons break the run.
@@ -71,7 +71,7 @@ read the same. Families are:
   or listings (`list:<n>` for a command that lists `n` folders, so a group counts
   its steps once and its folders in full);
 - `webFetch`, `toolsLoaded`, `skill` and `taskStopped` for those text-only tool steps;
-- `browser` for KetPlus browser steps;
+- `browser` for FaifoCode browser steps;
 - `tool:<server>` for any other MCP server's step (`ketplus_agents`, `node_repl`), with
   Claude's `mcp__server__tool` names read as that server;
 - `subagent` for a spawned subagent and `subagent.step` for later messages and

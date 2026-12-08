@@ -1,13 +1,13 @@
-# 0034: The KetPlus Terminal mock runs the shipped terminal
+# 0034: The FaifoTerm mock runs the shipped terminal
 
 Status: accepted
 Date: 2026-11-06
 
 ## Context
 
-KetPlus Terminal (`core/src/terminal_app`) is a standalone native terminal. Its
+FaifoTerm (`core/src/terminal_app`) is a standalone native terminal. Its
 grid, PTY, search and selection already ship in `core/src/terminal`; only its
-window and colours predate Két Design System. The KétPlus Pro mock
+window and colours predate Két Design System. The FaifoCode Pro mock
 (`mockups/qt`, ADR 0033) is Qt Quick with fixtures and cannot host the
 QWidget terminal.
 
@@ -36,4 +36,4 @@ QWidget terminal.
 - **Redraw the terminal in QML with fake output.** Repeatable captures, but a
   second terminal implementation that drifts from the shipped one.
 - **A Terminal screen inside `mockups/qt`.** Ties the standalone app's design
-  to the KétPlus Pro shell.
+  to the FaifoCode Pro shell.

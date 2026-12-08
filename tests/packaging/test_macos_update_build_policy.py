@@ -31,7 +31,7 @@ class MacOSUpdateBuildPolicyTest(unittest.TestCase):
             'project(UpdateFixture NONE)\n'
             f'include("{ROOT}/cmake/Sparkle.cmake")\n'
             'file(WRITE "${CMAKE_BINARY_DIR}/updates-enabled" "${KETPLUS_UPDATES_ENABLED}")\n')
-        self.bundle = self.root / "KetPlus.app"
+        self.bundle = self.root / "FaifoCode Pro.app"
         self.contents = self.bundle / "Contents"
         (self.contents / "MacOS").mkdir(parents=True)
 

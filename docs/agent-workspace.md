@@ -678,7 +678,7 @@ current-window value.
   stored for that conversation, and optional force-delete for those worktrees.
   The card says what else goes (T-60): Codex and Claude threads only this
   conversation used are deleted with it; other providers, such as Cursor, keep
-  their own history, which lives outside KetPlus-owned paths, and the conversation
+  their own history, which lives outside FaifoCode-owned paths, and the conversation
   is deleted locally instead of being refused (see `docs/daemon-architecture.md`).
   Deletion failures open a visible error dialog even when the status bar is
   hidden. Confirmation keeps the original worktree/conversation identity;
@@ -859,7 +859,7 @@ presentation remains the existing provider-specific behavior. See
 Settings → Computer use is off by default. It is stored as
 `computer-tools.json` (`enabled`, `deniedApps`, `display`) beside `browser-tools.json`;
 `KETPLUS_COMPUTER_TOOLS_CONFIG` overrides the path. When the setting is on and
-`KetPlus Computer.app` is present, each Claude query and each Cursor ACP
+`FaifoComputer.app` is present, each Claude query and each Cursor ACP
 session/new or session/load receives a `ketplus_computer` stdio server. The
 server's environment carries `KETPLUS_COMPUTER_CONVERSATION` and
 `KETPLUS_COMPUTER_TOKEN`, the HMAC of the conversation ID under
@@ -1056,7 +1056,7 @@ app process. Existing processes do not pick up this setting:
 
 ```sh
 KETPLUS_CHAT_LAYOUT_TRACE=/tmp/ketplus-chat-live.jsonl \
-  build/dev/KetPlus.app/Contents/MacOS/KetPlus /path/to/repository
+  "build/dev/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro" /path/to/repository
 ```
 
 The opt-in trace appends numeric layout state, message indices/lengths, message

@@ -57,6 +57,6 @@ output.write_bytes(header + b"".join(entries) + b"".join(data for _, data in ima
 PYICO
 }
 case "${1:-all}" in
-    all|terminal) export_icon ketplus-terminal ketplus-terminal-icon KetPlusTerminal ;;
+    all|terminal) export_icon ketplus-terminal ketplus-terminal-icon FaifoTerm ;;
     *) echo "Usage: $0 [all|terminal]" >&2; exit 2 ;;
 esac

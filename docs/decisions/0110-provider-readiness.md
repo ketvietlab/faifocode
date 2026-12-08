@@ -4,7 +4,7 @@ Status: accepted (2026-11-10, #170).
 
 ## Context
 
-KetPlus learned that a provider could not work only after a turn had failed. It
+FaifoCode learned that a provider could not work only after a turn had failed. It
 then showed the provider's raw text. Settings → Providers showed only the CLI
 version check (ADR 0015). The provider setup guide in the mock (#169) needs to
 know, before a turn starts, whether each provider is installed, current and
@@ -12,8 +12,8 @@ signed in. It also needs the commands that fix each problem.
 
 The constraints in #170:
 - reading the state must start no turn and spend no quota;
-- KetPlus never runs install or login commands;
-- KetPlus never reads or stores provider credentials.
+- FaifoCode never runs install or login commands;
+- FaifoCode never reads or stores provider credentials.
 
 ## Decision
 
@@ -21,7 +21,7 @@ Each provider in `provider.runtime_status` gets a `readiness` object:
 
 - `state`, in this order of precedence:
   1. `missing` from the version check; Claude reports `runtime_missing`, because its
-     SDK ships inside KetPlus and a missing sidecar means a damaged install;
+     SDK ships inside FaifoCode and a missing sidecar means a damaged install;
   2. `outdated` from the version check;
   3. a failure the provider reported: `signed_out`, `expired`, `key_rejected` or
      `limit_reached`;
@@ -43,7 +43,7 @@ The sign-in probes:
   A missing file or a file without that field means `signed_out`; an unreadable
   file says nothing.
 - **Claude:** no probe. Claude Code keeps its sign-in in the Keychain, which
-  KetPlus does not read. Instead, the sidecar's `provider.authentication` source is
+  FaifoCode does not read. Instead, the sidecar's `provider.authentication` source is
   recorded when a query starts:
   - `none` changes nothing. It only says no API key was used, and a Claude
     subscription sign-in reports it too (ADR 0026), so treating it as
@@ -109,7 +109,7 @@ its guide still names them after the conversation switches.
 - Settings → Providers shows the guide's badge and rows, then the guide card, for
   each provider that cannot start a turn. A capacity or plan error concerns one
   model and stays in the conversation.
-- A command is copied, or typed into a terminal without Return. KetPlus never
+- A command is copied, or typed into a terminal without Return. FaifoCode never
   runs it. The card's Check again sends `recheck: true`; when the same guide comes
   back, it shows the guide's `still` text.
 - In the Agent Workspace, a provider that cannot start a turn (not installed, too

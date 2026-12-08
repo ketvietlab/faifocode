@@ -80,14 +80,14 @@ QWidget* iconNote(const char* icon, const int size, const QString& value, QWidge
 
 } // namespace
 
-// This Mac's Agent Workspace and a phone running KetPlus Mobile, both waiting on the same kind of
+// This Mac's Agent Workspace and a phone running FaifoCode App, both waiting on the same kind of
 // question: captures of the two mocks (mockups/qt/assets/connections), painted as in the mock.
 class ConnectionsScene final : public QWidget {
   public:
     explicit ConnectionsScene(QWidget* parent) : QWidget(parent) {
         setObjectName(QStringLiteral("remoteConnectionsScene"));
         setAccessibleName(
-            QStringLiteral("FaifoCode Agent Workspace on a Mac and KetPlus Mobile on a phone"));
+            QStringLiteral("FaifoCode Agent Workspace on a Mac and FaifoCode App on a phone"));
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setNarrow(false);
     }
@@ -354,7 +354,7 @@ RemoteConnectionsIntro::RemoteConnectionsIntro(QWidget* parent) : QWidget(parent
     chrome_geometry::verticalSpacing(steps_, 22);
     const std::pair<const char*, const char*> stepTexts[] = {
         {"Sign in on this Mac", "Use the same KetSuite account on both devices."},
-        {"Scan with KetPlus Mobile", "Open the app on your phone and scan the pairing code."},
+        {"Scan with FaifoCode App", "Open the app on your phone and scan the pairing code."},
         {"Confirm, then continue", "Match the codes and approve your phone on this Mac."}};
     for (int index = 0; index < 3; ++index) {
         auto* cell = new QWidget(this);

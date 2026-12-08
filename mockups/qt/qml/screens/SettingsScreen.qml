@@ -587,7 +587,7 @@ Item {
     }
 
     // The daemon journal: what it holds, how long full detail is kept, the size limit and
-    // its warning, and compaction. See ketvietlab/ketplus issue "Journal grows without bound".
+    // its warning, and compaction. See ketvietlab/faifocode issue "Journal grows without bound".
     Component {
         id: storage
         Column {

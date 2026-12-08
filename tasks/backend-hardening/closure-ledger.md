@@ -24,7 +24,7 @@ next domain, rather than waiting for every unrelated draft to merge first.
 
 | Issue / plan area | Established evidence | Required before closure | Owner / next action |
 | --- | --- | --- | --- |
-| #71 / H3.1 | CLOSED after #277 merged `b3af8ed5`; author Pro 103/103, independent daemon 55/55; all five criteria checked | [Closure evidence](https://github.com/ketvietlab/ketplus/issues/71#issuecomment-6717547995); H3.4 remains separate | None; current issue is #68 |
+| #71 / H3.1 | CLOSED after #277 merged `b3af8ed5`; author Pro 103/103, independent daemon 55/55; all five criteria checked | [Closure evidence](https://github.com/ketvietlab/faifocode/issues/71#issuecomment-6717547995); H3.4 remains separate | None; current issue is #68 |
 | #65 / H2.1–2 | IPC/token fixes prepared in #263/#264/#266 | Review/merge; finish permissions, single instance, slow clients, reassembly, reconnect and compatibility criteria | #2739 after the current #68 queue; no claim these checks are complete |
 | #66–67 / H2.3–4 | Append/fork/recovery fixes through #250 merged; turn acceptance #262 and media fork #254 pending | Two-client/late-event/handoff, approval/question/task and destructive-lifecycle acceptance; integrated tests | #2739, queued after the current closure target |
 | #68 / H1.1–4 | Storage/GC/transaction fixes through #252 merged; #253–255 merged via #255 `691d18c4`; combined #272–274 merged `c3490da5` after independent daemon56/56 | Remaining delete/fork bounds, schema/failure/crash and media race/ownership acceptance; exact-head review and integration | #2739; completing the migration-copy package does not close this issue |

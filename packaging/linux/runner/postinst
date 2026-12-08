@@ -28,7 +28,7 @@ if ! getent group "$account" >/dev/null; then
 fi
 if ! getent passwd "$account" >/dev/null; then
     useradd --system --gid "$account" --home-dir "$base/home" --no-create-home \
-        --shell /usr/sbin/nologin --comment "KetPlus runner" "$account"
+        --shell /usr/sbin/nologin --comment "FaifoCode runner" "$account"
     remember account
 fi
 install -d -o "$account" -g "$account" -m 0700 "$base/home" "$base/state" \

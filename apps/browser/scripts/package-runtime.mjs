@@ -159,7 +159,7 @@ function writeNotices(stage, nodeLicense) {
   const sections = [
     "# FaifoCode browser runtime third-party notices",
     "",
-    "This directory is distributed inside KetPlus.app. The browser.v0 server source",
+    "This directory is distributed inside FaifoCode Pro.app. The browser.v0 server source",
     "(`src/`, `.claude/skills/ketplus-browser/`) is proprietary FaifoCode code. The",
     "components below are redistributed under their own licenses; full texts are in",
     "`licenses/`. No browser binary is included: FaifoCode uses the installed Google",

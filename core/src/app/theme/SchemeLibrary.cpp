@@ -82,12 +82,13 @@ bool SchemeLibrary::isBuiltinId(const QString& id) {
 QString SchemeLibrary::sourceLabel(const ColorScheme& scheme) {
     const auto label = scheme.metadata.value(QStringLiteral("sourceLabel")).toString();
     if (label == u"VS Code" || label == u"JetBrains" || label == u"Community" ||
-        label == u"KetPlus")
+        label == u"FaifoCode")
         return label;
     const auto app = scheme.metadata.value(QStringLiteral("sourceApp")).toString();
     if (app == u"VS Code" || app == u"JetBrains")
         return app;
-    return QStringLiteral("KetPlus");
+    // Built-in schemes, and schemes saved before the rename that say "KetPlus".
+    return QStringLiteral("FaifoCode");
 }
 QString SchemeLibrary::diagnosticText(const QList<SchemeDiagnostic>& diagnostics) {
     QStringList lines;

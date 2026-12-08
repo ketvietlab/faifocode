@@ -7,9 +7,9 @@ project(
     LANGUAGES C CXX
 )
 
-option(KETPLUS_CM_BUILD_APP "Build the KetPlus CM desktop application" ON)
-option(KETPLUS_CM_BUILD_TESTS "Build KetPlus CM tests" ON)
-option(KETPLUS_CM_BUILD_BENCHMARKS "Build KetPlus CM performance benchmarks" OFF)
+option(KETPLUS_CM_BUILD_APP "Build the FaifoCode desktop application" ON)
+option(KETPLUS_CM_BUILD_TESTS "Build FaifoCode tests" ON)
+option(KETPLUS_CM_BUILD_BENCHMARKS "Build FaifoCode performance benchmarks" OFF)
 if(APPLE)
     option(KETPLUS_CM_BUILD_TERMINAL_APP
         "Build the standalone FaifoTerm application" ON
@@ -391,14 +391,14 @@ add_library(KetPlusCM::settings_ui ALIAS ketplus_settings_ui)
 if(KETPLUS_CM_BUILD_APP)
     set(ketplus_platform_sources)
     if(APPLE)
-        set(ketplus_macos_icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/KetPlus.icns")
+        set(ketplus_macos_icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/FaifoCode.icns")
         set_source_files_properties(
             "${ketplus_macos_icon}"
             PROPERTIES MACOSX_PACKAGE_LOCATION "Resources"
         )
         list(APPEND ketplus_platform_sources "${ketplus_macos_icon}")
     elseif(WIN32)
-        list(APPEND ketplus_platform_sources assets/icons/KetPlus.rc)
+        list(APPEND ketplus_platform_sources assets/icons/FaifoCode.rc)
     endif()
 
     # The Lite window, shared by the app and ketplus_lite_window_tests.
@@ -455,11 +455,11 @@ if(KETPLUS_CM_BUILD_APP)
     )
 
     if(APPLE)
-        set(ketplus_output_name "KetPlus CM")
+        set(ketplus_output_name "FaifoCode")
     elseif(WIN32)
-        set(ketplus_output_name "KetPlusCM")
+        set(ketplus_output_name "FaifoCode")
     else()
-        set(ketplus_output_name "ketplus-cm")
+        set(ketplus_output_name "faifocode")
     endif()
 
     set_target_properties(ketplus_cm PROPERTIES
@@ -471,7 +471,7 @@ if(KETPLUS_CM_BUILD_APP)
     )
 
     if(APPLE)
-        set_target_properties(ketplus_cm PROPERTIES MACOSX_BUNDLE_ICON_FILE "KetPlus.icns")
+        set_target_properties(ketplus_cm PROPERTIES MACOSX_BUNDLE_ICON_FILE "FaifoCode.icns")
     endif()
 
     install(TARGETS ketplus_cm
@@ -479,9 +479,9 @@ if(KETPLUS_CM_BUILD_APP)
         RUNTIME DESTINATION bin
     )
 
-    set(ketplus_app_licenses "share/licenses/ketplus-cm")
+    set(ketplus_app_licenses "share/licenses/faifocode")
     if(APPLE)
-        set(ketplus_app_licenses "KetPlus CM.app/Contents/Resources/licenses")
+        set(ketplus_app_licenses "FaifoCode.app/Contents/Resources/licenses")
     endif()
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE" THIRD_PARTY_NOTICES.md
         DESTINATION "${ketplus_app_licenses}")
@@ -497,7 +497,7 @@ if(KETPLUS_CM_BUILD_APP)
 endif()
 
 if(APPLE AND KETPLUS_CM_BUILD_APP AND KETPLUS_CM_BUILD_TERMINAL_APP)
-    set(ketplus_terminal_app_icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/KetPlusTerminal.icns")
+    set(ketplus_terminal_app_icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/FaifoTerm.icns")
     set_source_files_properties(
         "${ketplus_terminal_app_icon}"
         PROPERTIES MACOSX_PACKAGE_LOCATION "Resources"
@@ -551,12 +551,12 @@ if(APPLE AND KETPLUS_CM_BUILD_APP AND KETPLUS_CM_BUILD_TERMINAL_APP)
     )
 
     set_target_properties(ketplus_terminal_app PROPERTIES
-        OUTPUT_NAME "KetPlus Terminal"
+        OUTPUT_NAME "FaifoTerm"
         MACOSX_BUNDLE_BUNDLE_NAME "FaifoTerm"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.terminal"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
-        MACOSX_BUNDLE_ICON_FILE "KetPlusTerminal.icns"
+        MACOSX_BUNDLE_ICON_FILE "FaifoTerm.icns"
         MACOSX_BUNDLE_INFO_PLIST
             "${CMAKE_CURRENT_SOURCE_DIR}/src/terminal_app/Info.plist.in"
     )
@@ -564,7 +564,7 @@ if(APPLE AND KETPLUS_CM_BUILD_APP AND KETPLUS_CM_BUILD_TERMINAL_APP)
     install(TARGETS ketplus_terminal_app BUNDLE DESTINATION .)
     # The bundle ships on its own, so it carries the notices and every license text they name.
     # Installed before the bundle is signed below.
-    set(ketplus_terminal_licenses "KetPlus Terminal.app/Contents/Resources/licenses")
+    set(ketplus_terminal_licenses "FaifoTerm.app/Contents/Resources/licenses")
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE" THIRD_PARTY_NOTICES.md
         DESTINATION "${ketplus_terminal_licenses}"
     )
@@ -581,7 +581,7 @@ if(APPLE AND KETPLUS_CM_BUILD_APP AND KETPLUS_CM_BUILD_TERMINAL_APP)
     install(SCRIPT "${ketplus_terminal_deploy_script}")
     install(CODE [[
         set(terminal_bundle
-            "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/KetPlus Terminal.app"
+            "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/FaifoTerm.app"
         )
         set(cocoa_plugin
             "${terminal_bundle}/Contents/PlugIns/platforms/libqcocoa.dylib"
@@ -600,7 +600,7 @@ if(APPLE AND KETPLUS_CM_BUILD_APP AND KETPLUS_CM_BUILD_TERMINAL_APP)
             RESULT_VARIABLE bundle_sign_result
         )
         if(NOT bundle_sign_result EQUAL 0)
-            message(FATAL_ERROR "Unable to ad-hoc sign KetPlus Terminal.app")
+            message(FATAL_ERROR "Unable to ad-hoc sign FaifoTerm.app")
         endif()
     ]])
 endif()

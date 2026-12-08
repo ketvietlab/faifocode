@@ -8,4 +8,4 @@ case "${1-}" in
     --daemon) shift; exec "$prefix/bin/ketplus_daemon" "$@" ;;
     --build-info) exec "$prefix/bin/ketplus_daemon" --build-info ;;
 esac
-exec "$prefix/bin/KetPlus" "$@"
+exec "$prefix/bin/faifocode-pro" "$@"

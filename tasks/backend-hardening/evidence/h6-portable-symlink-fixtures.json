@@ -1,7 +1,7 @@
 {
   "scope": "H6 test fixture portability only; no production/UI change",
   "baseline": {
-    "run": "https://github.com/ketvietlab/ketplus/actions/runs/42393055458",
+    "run": "https://github.com/ketvietlab/faifocode/actions/runs/42393055458",
     "head": "5fa91c0dde3e19edc00ecbe2f764390aa47c77c7",
     "windows_job": 128464564932,
     "failures": [
@@ -25,7 +25,7 @@
   "validation": {
     "local_lite_first": "16/16 PASS, 14.96s",
     "hosted_fixed": {
-      "run": "https://github.com/ketvietlab/ketplus/actions/runs/42393872638",
+      "run": "https://github.com/ketvietlab/faifocode/actions/runs/42393872638",
       "head": "7834290d",
       "windows_job": 128466993904,
       "GitParserTest": "11/11 PASS",
@@ -45,7 +45,7 @@
       "Release_build": "PASS"
     },
     "hosted_cleanup": {
-      "run": "https://github.com/ketvietlab/ketplus/actions/runs/42394780036",
+      "run": "https://github.com/ketvietlab/faifocode/actions/runs/42394780036",
       "head": "d55390c5",
       "Windows_Git": "11/11 PASS",
       "Windows_Navigation": "12/12 PASS; no QTemporaryDir cleanup warning",

@@ -198,7 +198,7 @@ for line in sys.stdin:
         session_id = params.get('sessionId')
         blocks = params.get('prompt') or []
         policy = blocks[0].get('text', '') if blocks else ''
-        if policy.startswith('[KetPlus browser policy]'):
+        if policy.startswith('[FaifoCode browser policy]'):
             log('policy:' + json.dumps({'instructions': policy, 'blocks': blocks[1:]}))
             blocks = blocks[1:]
         parts = []

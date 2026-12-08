@@ -75,7 +75,10 @@ void SchemeLibraryTest::recognizesReservedNamespacesAndSourceMetadata() {
     scheme.metadata = {{QStringLiteral("sourceApp"), QStringLiteral("JetBrains")}};
     QCOMPARE(SchemeLibrary::sourceLabel(scheme), QStringLiteral("JetBrains"));
     scheme.metadata = {};
-    QCOMPARE(SchemeLibrary::sourceLabel(scheme), QStringLiteral("KetPlus"));
+    QCOMPARE(SchemeLibrary::sourceLabel(scheme), QStringLiteral("FaifoCode"));
+    // A scheme saved before the rename still reads as FaifoCode.
+    scheme.metadata = {{QStringLiteral("sourceLabel"), QStringLiteral("KetPlus")}};
+    QCOMPARE(SchemeLibrary::sourceLabel(scheme), QStringLiteral("FaifoCode"));
 }
 void SchemeLibraryTest::selectionSyncKeepsBuiltinsReadOnly() {
     QTemporaryDir root;

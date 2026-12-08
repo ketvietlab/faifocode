@@ -5,7 +5,7 @@ import Faifo
 import KetPlusMock
 
 // Connections before sign-in: what connecting gives (this Mac's Agent Workspace and
-// KetPlus Mobile answering the same question), the three pairing steps and who stays in
+// FaifoCode App answering the same question), the three pairing steps and who stays in
 // control. The scene shows captures of the two mocks (assets/connections, see README).
 Column {
     id: intro
@@ -170,7 +170,7 @@ Column {
             }
         }
 
-        // This Mac's Agent Workspace and KetPlus Mobile, both waiting on the same kind of
+        // This Mac's Agent Workspace and FaifoCode App, both waiting on the same kind of
         // question: the scene the copy promises.
         Rectangle {
             id: scene
@@ -184,7 +184,7 @@ Column {
                 GradientStop { position: 0.7; color: FaifoTheme.t.pageBg }
             }
             Accessible.role: Accessible.Graphic
-            Accessible.name: "FaifoCode Agent Workspace on a Mac and KetPlus Mobile on a phone"
+            Accessible.name: "FaifoCode Agent Workspace on a Mac and FaifoCode App on a phone"
 
             Item {
                 id: desktop
@@ -304,7 +304,7 @@ Column {
         Repeater {
             model: [
                 { title: "Sign in on this Mac", text: "Use the same KetSuite account on both devices." },
-                { title: "Scan with KetPlus Mobile", text: "Open the app on your phone and scan the pairing code." },
+                { title: "Scan with FaifoCode App", text: "Open the app on your phone and scan the pairing code." },
                 { title: "Confirm, then continue", text: "Match the codes and approve your phone on this Mac." }
             ]
             Row {

@@ -17,9 +17,9 @@ class SigningCliTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="ketplus-sign-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.source = self.root / "staged app/KetPlus.app"
-        self.output = self.root / "signed app/KetPlus.app"
-        for relative in ["MacOS/KetPlus", "Helpers/ketplus_daemon",
+        self.source = self.root / "staged app/FaifoCode Pro.app"
+        self.output = self.root / "signed app/FaifoCode Pro.app"
+        for relative in ["MacOS/FaifoCode Pro", "Helpers/ketplus_daemon",
                          "Resources/ketplus-browser/bin/node", "Resources/foreign"]:
             path = self.source / "Contents" / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -30,7 +30,7 @@ class SigningCliTest(unittest.TestCase):
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
                         SIGN_CALLS=str(self.calls))
         self.stub("ditto", "import shutil,sys\nshutil.copytree(sys.argv[1], sys.argv[2])\n")
-        self.stub("defaults", "print('KetPlus')\n")
+        self.stub("defaults", "print('FaifoCode Pro')\n")
         self.stub("hdiutil", "raise SystemExit('app mode must not mount a DMG')\n")
         self.stub("xcrun", "raise SystemExit('sign-only must not contact Apple services')\n")
         self.stub("codesign", '''import json,os,sys
@@ -77,8 +77,8 @@ elif "--entitlements" in args:
             self.assertEqual(call[call.index("--options") + 1], "runtime")
             self.assertEqual(call[call.index("--sign") + 1], IDENTITY)
             self.assertNotIn("--deep", call)
-        self.assertEqual((self.source / "Contents/MacOS/KetPlus").read_bytes(),
-                         (self.output / "Contents/MacOS/KetPlus").read_bytes())
+        self.assertEqual((self.source / "Contents/MacOS/FaifoCode Pro").read_bytes(),
+                         (self.output / "Contents/MacOS/FaifoCode Pro").read_bytes())
 
     def test_rejects_ad_hoc_identity_before_copying(self):
         result = self.run_sign(identity="-")
@@ -122,9 +122,9 @@ if args[0] == "convert":
     Path(args[args.index("-o") + 1]).touch()
 elif args[0] == "attach":
     mount = Path(args[args.index("-mountpoint") + 1])
-    shutil.copytree(os.environ["SIGN_SOURCE_APP"], mount / "KetPlus.app")
+    shutil.copytree(os.environ["SIGN_SOURCE_APP"], mount / "FaifoCode Pro.app")
 elif args[0] == "detach":
-    shutil.rmtree(Path(args[-1]) / "KetPlus.app")
+    shutil.rmtree(Path(args[-1]) / "FaifoCode Pro.app")
 ''')
         dmg = self.root / "unsigned.dmg"
         dmg.touch()
@@ -137,7 +137,7 @@ elif args[0] == "detach":
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(output.exists())
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-        self.assertTrue(calls[-2][-1].endswith("/mount/KetPlus.app"))
+        self.assertTrue(calls[-2][-1].endswith("/mount/FaifoCode Pro.app"))
         self.assertEqual(calls[-1][-1], str(output))
         self.assertIn("--timestamp", calls[-1])
         self.assertEqual(calls[-1][calls[-1].index("--sign") + 1], IDENTITY)

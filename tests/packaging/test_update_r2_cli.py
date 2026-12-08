@@ -93,13 +93,13 @@ class UpdateR2Test(unittest.TestCase):
 
     def prepare(self, version="1.2.3", mode="release", channel="production", arch="arm64",
                 prefix=PREFIX, include_delta=False):
-        archive = f"KetPlus-{version}.zip"
+        archive = f"FaifoCode-{version}.zip"
         (self.local / archive).write_bytes(b"synthetic zip")
-        (self.local / f"KetPlus-{version}.md").write_text("embedded synthetic notes")
+        (self.local / f"FaifoCode-{version}.md").write_text("embedded synthetic notes")
         delta = ""
         if include_delta:
-            (self.local / "KetPlus1-0.delta").write_bytes(b"delta")
-            delta = (f'<sparkle:deltas><enclosure url="{prefix}KetPlus1-0.delta" length="5" '
+            (self.local / "FaifoCode1-0.delta").write_bytes(b"delta")
+            delta = (f'<sparkle:deltas><enclosure url="{prefix}FaifoCode1-0.delta" length="5" '
                      'sparkle:deltaFrom="1.0"/></sparkle:deltas>')
         mode_node = f"<ketplus:releaseMode>{mode}</ketplus:releaseMode>" if mode else ""
         feed = (f'<rss xmlns:ketplus="urn:ketplus:release" '
@@ -131,7 +131,7 @@ class UpdateR2Test(unittest.TestCase):
     def test_dry_run_is_offline(self):
         self.env.pop("AWS_ENDPOINT_URL_S3")
         result = self.run_cli()
-        self.assertIn(SCOPE + "KetPlus-1.2.3.zip", result.stdout)
+        self.assertIn(SCOPE + "FaifoCode-1.2.3.zip", result.stdout)
         self.assertIn("Write last " + SCOPE + "appcast.xml", result.stdout)
         self.assertFalse(self.calls.exists())
 
@@ -139,9 +139,9 @@ class UpdateR2Test(unittest.TestCase):
         self.prepare(include_delta=True)
         self.run_cli("--execute")
         self.assertEqual([(key, mime) for key, mime, *_ in self.writes()], [
-            (SCOPE + "KetPlus-1.2.3.zip", "application/zip"),
-            (SCOPE + "KetPlus1-0.delta", "application/octet-stream"),
-            (SCOPE + "KetPlus-1.2.3.md", "text/markdown; charset=utf-8"),
+            (SCOPE + "FaifoCode-1.2.3.zip", "application/zip"),
+            (SCOPE + "FaifoCode1-0.delta", "application/octet-stream"),
+            (SCOPE + "FaifoCode-1.2.3.md", "text/markdown; charset=utf-8"),
             (SCOPE + "appcast.xml", "application/rss+xml"),
         ])
         for _, _, cache, condition, _ in self.writes()[:-1]:
@@ -170,7 +170,7 @@ class UpdateR2Test(unittest.TestCase):
         data = self.prepare(include_delta=True)
         feed = self.local / "appcast.xml"
         wrong_scope = b"https://updates.example.invalid/staging/arm64/"
-        feed.write_bytes(data.replace(PREFIX.encode() + b"KetPlus1-0.delta", wrong_scope + b"KetPlus1-0.delta"))
+        feed.write_bytes(data.replace(PREFIX.encode() + b"FaifoCode1-0.delta", wrong_scope + b"FaifoCode1-0.delta"))
         self.run_cli("--execute", success=False)
         feed.write_bytes(data.replace(b"</item>", b"<sparkle:releaseNotesLink>" + wrong_scope +
                                       b"notes.html</sparkle:releaseNotesLink></item>"))
@@ -202,7 +202,7 @@ class UpdateR2Test(unittest.TestCase):
 
     def test_same_size_different_archive_is_refused_without_writes(self):
         self.remote.mkdir(parents=True)
-        archive = self.remote / "KetPlus-1.2.3.zip"
+        archive = self.remote / "FaifoCode-1.2.3.zip"
         archive.write_bytes(b"different zip")
         result = self.run_cli("--execute", success=False)
         self.assertIn("immutable R2 object differs", result.stderr)
@@ -220,7 +220,7 @@ class UpdateR2Test(unittest.TestCase):
         self.run_cli("--execute")
         new = self.prepare("2.0")
         self.calls.unlink()
-        self.env["FAKE_R2_FAIL_KEY"] = SCOPE + "KetPlus-2.0.md"
+        self.env["FAKE_R2_FAIL_KEY"] = SCOPE + "FaifoCode-2.0.md"
         result = self.run_cli("--execute", success=False)
         self.assertNotIn(self.env["AWS_ENDPOINT_URL_S3"], result.stderr + result.stdout)
         self.assertNotIn(self.env["AWS_SECRET_ACCESS_KEY"], result.stderr + result.stdout)
@@ -229,10 +229,10 @@ class UpdateR2Test(unittest.TestCase):
         self.env.pop("FAKE_R2_FAIL_KEY")
         self.run_cli("--execute")
         self.assertEqual((self.remote / "appcast.xml").read_bytes(), new)
-        self.assertNotIn(SCOPE + "KetPlus-2.0.zip", [write[0] for write in self.writes()])
+        self.assertNotIn(SCOPE + "FaifoCode-2.0.zip", [write[0] for write in self.writes()])
 
     def test_concurrent_objects_cannot_be_overwritten(self):
-        for name in ("KetPlus-1.2.3.zip", "appcast.xml"):
+        for name in ("FaifoCode-1.2.3.zip", "appcast.xml"):
             with self.subTest(name=name):
                 self.env["FAKE_R2_CONFLICT_KEY"] = SCOPE + name
                 result = self.run_cli("--execute", success=False)
@@ -269,7 +269,7 @@ class UpdateR2Test(unittest.TestCase):
         self.assertFalse(self.calls.exists())
         self.run_cli("--execute", snapshot=snapshot)
         self.assertEqual((self.remote / "appcast.xml").read_bytes(), old)
-        self.assertTrue((self.remote / "KetPlus-2.0.zip").is_file())
+        self.assertTrue((self.remote / "FaifoCode-2.0.zip").is_file())
         self.assertEqual([write[0] for write in self.writes()], [
             SCOPE + "snapshots/2.0/" + hashlib.sha256(new).hexdigest() + ".xml",
             SCOPE + "appcast.xml",
@@ -280,7 +280,7 @@ class UpdateR2Test(unittest.TestCase):
         self.run_cli("--execute")
         new = self.prepare("2.0")
         self.run_cli("--execute")
-        (self.remote / "KetPlus-1.2.3.zip").unlink()
+        (self.remote / "FaifoCode-1.2.3.zip").unlink()
         self.calls.unlink()
         snapshot = "1.2.3/" + hashlib.sha256(old).hexdigest() + ".xml"
         self.run_cli("--execute", snapshot=snapshot, success=False)

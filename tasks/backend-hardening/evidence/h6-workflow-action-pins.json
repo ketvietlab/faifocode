@@ -71,7 +71,7 @@
     "real signing/notarization, publication, install or deploy"
   ],
   "hosted_initial_browser": {
-    "run": "https://github.com/ketvietlab/ketplus/actions/runs/42392428619",
+    "run": "https://github.com/ketvietlab/faifocode/actions/runs/42392428619",
     "head": "98804950",
     "passed": 53,
     "failed": 1,
@@ -84,7 +84,7 @@
     "production_guard": "unchanged; nonzero rejection and explicit allow-stale/restage controls retained"
   },
   "hosted_corrected": {
-    "run": "https://github.com/ketvietlab/ketplus/actions/runs/42393055458",
+    "run": "https://github.com/ketvietlab/faifocode/actions/runs/42393055458",
     "head": "5fa91c0dde3e19edc00ecbe2f764390aa47c77c7",
     "browser": "PASS",
     "Lite_macos": "PASS",

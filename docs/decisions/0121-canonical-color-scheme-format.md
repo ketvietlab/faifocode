@@ -1,11 +1,11 @@
-# ADR 0121: Canonical KetPlus color scheme format
+# ADR 0121: Canonical FaifoCode color scheme format
 
 Status: accepted
 Date: 2026-11-13
 
 ## Context
 
-KetPlus needs editable, installable color schemes and can accept imperfect
+FaifoCode needs editable, installable color schemes and can accept imperfect
 imports from VS Code and JetBrains. Their formats and rendering models differ;
 runtime dependence on either would couple persistence and consumers to an
 external application. Existing consumers use a shared ThemePalette.

@@ -1,6 +1,6 @@
 # Licensing and distribution
 
-This document records the license boundary for KetPlus CM and the direct
+This document records the license boundary for FaifoCode and the direct
 dependencies used by this repository. It is an engineering compliance record,
 not legal advice.
 
@@ -8,12 +8,12 @@ not legal advice.
 
 | Repository or product | Visibility | License |
 | --- | --- | --- |
-| `ketplus` / KetPlus CM | Public | MPL 2.0 |
+| `faifocode` / FaifoCode | Public | MPL 2.0 |
 | `ketplus-desktop` / FaifoCode | Private | Proprietary |
 | the private mobile app | Private | Proprietary |
 | Ketsuite cloud services and daemon | Private | Proprietary |
 
-KetPlus CM contains the native editor, workspace explorer, Git integration,
+FaifoCode contains the native editor, workspace explorer, Git integration,
 terminal, and local document preview. AI Workspace, provider adapters,
 KetRouter integration, account and entitlement code, remote sessions, and the
 daemon do not belong in this repository.
@@ -58,7 +58,7 @@ Release packages must include this repository's `LICENSE`,
 `THIRD_PARTY_NOTICES.md`, the dependency license texts under
 `third_party/licenses`, Qt notices for the exact deployed build, and an SPDX
 SBOM. Linux packages that add Qt WebEngine require a separate Chromium notice
-audit; KetPlus CM currently does not depend on Qt WebEngine.
+audit; FaifoCode currently does not depend on Qt WebEngine.
 
 ## Release gates
 

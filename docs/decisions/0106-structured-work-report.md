@@ -1,4 +1,4 @@
-# ADR 0106: The agent reports work through a tool and KetPlus renders it
+# ADR 0106: The agent reports work through a tool and FaifoCode renders it
 
 Status: accepted (Jay, 2026-11-10). Extends ADR 0027. Implements #404; mock #403.
 

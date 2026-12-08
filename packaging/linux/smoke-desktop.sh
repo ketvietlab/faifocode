@@ -42,7 +42,7 @@ check_linkage() {
     linkage_ok=0
   fi
 }
-for executable in "$prefix/bin/KetPlus" "$prefix/bin/ketplus_daemon" "$prefix/libexec/QtWebEngineProcess"; do
+for executable in "$prefix/bin/faifocode-pro" "$prefix/bin/ketplus_daemon" "$prefix/libexec/QtWebEngineProcess"; do
   check_linkage "$executable"
 done
 while IFS= read -r library; do

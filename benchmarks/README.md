@@ -1,4 +1,4 @@
-# KetPlus benchmarks
+# FaifoCode benchmarks
 
 Performance is measured after each meaningful feature group so regressions are
 visible while they are still easy to diagnose. Results are only comparable when
@@ -92,7 +92,7 @@ This stress case uses synthetic transcripts and never calls an AI model. It
 records aggregate process CPU/RSS plus per-instance idle, conversation-switch,
 and scroll costs. The default retains 6,000 messages across 30 conversations.
 
-The script builds KetPlus in Release mode, runs the in-process editor workload,
+The script builds FaifoCode in Release mode, runs the in-process editor workload,
 the Qt Quick Agent Workspace workload three times, then measures native
 application startup on macOS with empty, plain-text, generic-highlighted, and
 language-highlighted files. Raw output is stored under `benchmarks/results/`.

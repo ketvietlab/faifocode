@@ -1,4 +1,4 @@
-# KetPlus benchmarks
+# FaifoCode benchmarks
 
 Performance is measured after each meaningful feature group so regressions are
 visible while they are still easy to diagnose. Results are only comparable when
@@ -10,7 +10,7 @@ Run the complete suite from the repository root:
 ./benchmarks/run.sh
 ```
 
-The script builds KetPlus in Release mode, runs the in-process editor workload,
+The script builds FaifoCode in Release mode, runs the in-process editor workload,
 then measures native application startup on macOS with empty, plain-text,
 generic-highlighted, and language-highlighted files. Raw output is stored under
 `benchmarks/results/`.

@@ -8,6 +8,7 @@
 namespace ketplus::daemon {
 namespace {
 QByteArray aad(const QString& channel, bool daemon, quint64 sequence) {
+    // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
     return "ketplus.atlas.v1\n" + channel.toUtf8() + (daemon ? "\ndaemon\n" : "\ndevice\n") +
            QByteArray::number(sequence);
 }

@@ -49,30 +49,30 @@ The base/head/draft chain is checked against GitHub at final publication.
 
 | PR | Layer | Head | Base |
 | --- | --- | --- | --- |
-| [207](https://github.com/ketvietlab/ketplus/pull/207) | Fonts / zoom | `feat/kit-zoom-foundation` | `integration` |
-| [208](https://github.com/ketvietlab/ketplus/pull/208) | Symbol renderer | `feat/ui-stack-symbols` | `feat/kit-zoom-foundation` |
-| [209](https://github.com/ketvietlab/ketplus/pull/209) | Terminal UI | `feat/ui-stack-terminal` | `feat/ui-stack-symbols` |
-| [210](https://github.com/ketvietlab/ketplus/pull/210) | Lite shell | `feat/ui-stack-lite-shell` | `feat/ui-stack-terminal` |
-| [211](https://github.com/ketvietlab/ketplus/pull/211) | Lite controls | `feat/ui-stack-lite-panes` | `feat/ui-stack-lite-shell` |
-| [213](https://github.com/ketvietlab/ketplus/pull/213) | Lite models / Git / preview | `feat/ui-stack-lite-models` | `feat/ui-stack-lite-panes` |
-| [214](https://github.com/ketvietlab/ketplus/pull/214) | Pro QML foundation | `feat/ui-stack-pro-foundation` | `feat/ui-stack-lite-models` |
-| [215](https://github.com/ketvietlab/ketplus/pull/215) | Pro sidebar | `feat/ui-stack-pro-sidebar` | `feat/ui-stack-pro-foundation` |
-| [216](https://github.com/ketvietlab/ketplus/pull/216) | Header / composer | `feat/ui-stack-pro-composer` | `feat/ui-stack-pro-sidebar` |
-| [218](https://github.com/ketvietlab/ketplus/pull/218) | Transcript | `feat/ui-stack-pro-transcript` | `feat/ui-stack-pro-composer` |
-| [219](https://github.com/ketvietlab/ketplus/pull/219) | Activity | `feat/ui-stack-pro-activity` | `feat/ui-stack-pro-transcript` |
-| [221](https://github.com/ketvietlab/ketplus/pull/221) | Runtime notices | `feat/ui-stack-pro-notices` | `feat/ui-stack-pro-activity` |
-| [222](https://github.com/ketvietlab/ketplus/pull/222) | Questions / approvals / tasks | `feat/ui-stack-pro-cards` | `feat/ui-stack-pro-notices` |
-| [224](https://github.com/ketvietlab/ketplus/pull/224) | Remove sidebar worktree rail | `feat/ui-stack-sidebar-cleanup` | `feat/ui-stack-pro-cards` |
-| [225](https://github.com/ketvietlab/ketplus/pull/225) | Overlays / compact window | `feat/ui-stack-pro-overlays` | `feat/ui-stack-sidebar-cleanup` |
-| [226](https://github.com/ketvietlab/ketplus/pull/226) | Worktrees / Connections | `feat/ui-stack-pro-workspaces` | `feat/ui-stack-pro-overlays` |
-| [227](https://github.com/ketvietlab/ketplus/pull/227) | Settings | `feat/ui-stack-pro-settings` | `feat/ui-stack-pro-workspaces` |
-| [229](https://github.com/ketvietlab/ketplus/pull/229) | Atlas workspace | `feat/ui-stack-pro-atlas` | `feat/ui-stack-pro-settings` |
-| [231](https://github.com/ketvietlab/ketplus/pull/231) | Shared font / theme cleanup | `feat/ui-stack-foundation-cleanup` | `feat/ui-stack-pro-atlas` |
-| [232](https://github.com/ketvietlab/ketplus/pull/232) | Application icons | `feat/ui-stack-brand-assets` | `feat/ui-stack-foundation-cleanup` |
-| [233](https://github.com/ketvietlab/ketplus/pull/233) | Provider operation aliases / checklist | `feat/ui-stack-completion-ledger` | `feat/ui-stack-brand-assets` |
-| [236](https://github.com/ketvietlab/ketplus/pull/236) | Explicit held-message release | `feat/ui-stack-held-messages` | `feat/ui-stack-completion-ledger` |
-| [238](https://github.com/ketvietlab/ketplus/pull/238) | Atlas result receipts | `feat/ui-stack-atlas-receipts` | `feat/ui-stack-held-messages` |
-| [239](https://github.com/ketvietlab/ketplus/pull/239) | UI / history regression fixtures | `feat/ui-stack-regression-fixtures` | `feat/ui-stack-atlas-receipts` |
+| [207](https://github.com/ketvietlab/faifocode/pull/207) | Fonts / zoom | `feat/kit-zoom-foundation` | `integration` |
+| [208](https://github.com/ketvietlab/faifocode/pull/208) | Symbol renderer | `feat/ui-stack-symbols` | `feat/kit-zoom-foundation` |
+| [209](https://github.com/ketvietlab/faifocode/pull/209) | Terminal UI | `feat/ui-stack-terminal` | `feat/ui-stack-symbols` |
+| [210](https://github.com/ketvietlab/faifocode/pull/210) | Lite shell | `feat/ui-stack-lite-shell` | `feat/ui-stack-terminal` |
+| [211](https://github.com/ketvietlab/faifocode/pull/211) | Lite controls | `feat/ui-stack-lite-panes` | `feat/ui-stack-lite-shell` |
+| [213](https://github.com/ketvietlab/faifocode/pull/213) | Lite models / Git / preview | `feat/ui-stack-lite-models` | `feat/ui-stack-lite-panes` |
+| [214](https://github.com/ketvietlab/faifocode/pull/214) | Pro QML foundation | `feat/ui-stack-pro-foundation` | `feat/ui-stack-lite-models` |
+| [215](https://github.com/ketvietlab/faifocode/pull/215) | Pro sidebar | `feat/ui-stack-pro-sidebar` | `feat/ui-stack-pro-foundation` |
+| [216](https://github.com/ketvietlab/faifocode/pull/216) | Header / composer | `feat/ui-stack-pro-composer` | `feat/ui-stack-pro-sidebar` |
+| [218](https://github.com/ketvietlab/faifocode/pull/218) | Transcript | `feat/ui-stack-pro-transcript` | `feat/ui-stack-pro-composer` |
+| [219](https://github.com/ketvietlab/faifocode/pull/219) | Activity | `feat/ui-stack-pro-activity` | `feat/ui-stack-pro-transcript` |
+| [221](https://github.com/ketvietlab/faifocode/pull/221) | Runtime notices | `feat/ui-stack-pro-notices` | `feat/ui-stack-pro-activity` |
+| [222](https://github.com/ketvietlab/faifocode/pull/222) | Questions / approvals / tasks | `feat/ui-stack-pro-cards` | `feat/ui-stack-pro-notices` |
+| [224](https://github.com/ketvietlab/faifocode/pull/224) | Remove sidebar worktree rail | `feat/ui-stack-sidebar-cleanup` | `feat/ui-stack-pro-cards` |
+| [225](https://github.com/ketvietlab/faifocode/pull/225) | Overlays / compact window | `feat/ui-stack-pro-overlays` | `feat/ui-stack-sidebar-cleanup` |
+| [226](https://github.com/ketvietlab/faifocode/pull/226) | Worktrees / Connections | `feat/ui-stack-pro-workspaces` | `feat/ui-stack-pro-overlays` |
+| [227](https://github.com/ketvietlab/faifocode/pull/227) | Settings | `feat/ui-stack-pro-settings` | `feat/ui-stack-pro-workspaces` |
+| [229](https://github.com/ketvietlab/faifocode/pull/229) | Atlas workspace | `feat/ui-stack-pro-atlas` | `feat/ui-stack-pro-settings` |
+| [231](https://github.com/ketvietlab/faifocode/pull/231) | Shared font / theme cleanup | `feat/ui-stack-foundation-cleanup` | `feat/ui-stack-pro-atlas` |
+| [232](https://github.com/ketvietlab/faifocode/pull/232) | Application icons | `feat/ui-stack-brand-assets` | `feat/ui-stack-foundation-cleanup` |
+| [233](https://github.com/ketvietlab/faifocode/pull/233) | Provider operation aliases / checklist | `feat/ui-stack-completion-ledger` | `feat/ui-stack-brand-assets` |
+| [236](https://github.com/ketvietlab/faifocode/pull/236) | Explicit held-message release | `feat/ui-stack-held-messages` | `feat/ui-stack-completion-ledger` |
+| [238](https://github.com/ketvietlab/faifocode/pull/238) | Atlas result receipts | `feat/ui-stack-atlas-receipts` | `feat/ui-stack-held-messages` |
+| [239](https://github.com/ketvietlab/faifocode/pull/239) | UI / history regression fixtures | `feat/ui-stack-regression-fixtures` | `feat/ui-stack-atlas-receipts` |
 
 The activity-alias layer renders `ScheduleWakeup` as a scheduled wake-up and
 `EnterPlanMode` as entering plan mode, with running/completed labels. This is

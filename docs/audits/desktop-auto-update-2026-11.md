@@ -26,7 +26,7 @@ but explanatory Settings copy still uses the old spelling (L1 below).
 | Interrupted/corrupt download | partly verified-by-test | Tampered ZIP was refused before extraction. Interrupted/resumed network download was not exercised. |
 | Disk-full/read-only/translocation | not verified | Disk guards stayed above 15 GiB; that is not an actual ENOSPC test. Read-only and App Translocation cases remain untested. |
 | Staging/production and architecture | verified-by-reading | Operator conventions only; M3/M4. No deployed feed or cross-architecture client was contacted. |
-| UI/naming/release notes | verified-by-reading | Integration fixes card titles/bundle names, but explanatory Settings copy still uses KetPlus (L1). UI binding failed; API hook stands in for the click. Real generated release notes/appcast naming needs the owner's manual check. |
+| UI/naming/release notes | verified-by-reading | Integration fixes card titles/bundle names, but explanatory Settings copy still uses FaifoCode (L1). UI binding failed; API hook stands in for the click. Real generated release notes/appcast naming needs the owner's manual check. |
 | Linux | verified-by-reading | apps/desktop/src/update/AppUpdater.cpp:20–37 supplies DisabledAppUpdater without Sparkle; ADR 0019 leaves Linux manual. AppImage/package-manager installation was not tested; no in-app Linux updater is established here. |
 | Lite versus Pro | verified-by-reading | Root CMakeLists.txt:19–33 returns after core for Lite. The audited shell updater is macOS Pro; this does not certify a Lite update channel. |
 
@@ -111,7 +111,7 @@ audit did not edit or clean the real preference domain.
 
 Reference: apps/desktop/src/app/SettingsUpdatesPage.cpp:103,105,108,120,137
 at integration `b5621483033e`. The card titles and bundle metadata use ketPlus Pro,
-but descriptions still say KetPlus. A user can see inconsistent product names
+but descriptions still say FaifoCode. A user can see inconsistent product names
 on the same Updates page. Verification: source reading; no code fix in this
 change. Include these descriptions in the existing branding follow-up and the
 release owner's manual naming check.

@@ -105,13 +105,13 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/descriptionForeground",
             "targetPath": "ui.chrome.textDisabled"
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/panel.border",
             "targetPath": "ui.chrome.border"
         },
@@ -183,7 +183,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/foreground",
             "targetPath": "ui.list.fg"
         },
@@ -249,13 +249,13 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorCursor.foreground",
             "targetPath": "terminal.cursor"
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.selectionBackground",
             "targetPath": "terminal.selection"
         },
@@ -369,379 +369,379 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/activityBar.activeBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/activityBar.activeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/activityBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/activityBar.dropBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/activityBar.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/activityBarBadge.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/activityBarBadge.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/badge.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/badge.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/button.secondaryBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/button.secondaryForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/button.secondaryHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/charts.blue",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/charts.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/charts.green",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/charts.lines",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/charts.orange",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/charts.purple",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/charts.red",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/charts.yellow",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/debugConsole.errorForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/debugConsole.infoForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/debugConsole.sourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/debugConsole.warningForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/debugConsoleInputIcon.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/debugExceptionWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/debugExceptionWidget.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/debugToolBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/dropdown.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/dropdown.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/dropdown.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.findMatchBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.findMatchHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.findRangeHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.focusedStackFrameHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.hoverHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.inactiveSelectionBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.inlineValuesBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.inlineValuesForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.lineHighlightBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.rangeHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.selectionHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.stackFrameHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.wordHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editor.wordHighlightStrongBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorActiveLineNumber.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorBracketHighlight.foreground1",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorBracketHighlight.foreground2",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorBracketHighlight.foreground3",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorBracketHighlight.foreground4",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorBracketHighlight.foreground5",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorBracketHighlight.foreground6",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorBracketHighlight.unexpectedBracket.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorBracketMatch.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorBracketMatch.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorCodeLens.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorError.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorError.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorGroup.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorGroup.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorGroup.dropBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorGroupHeader.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorGroupHeader.noTabsBackground",
             "targetPath": ""
         },
@@ -753,463 +753,463 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorGroupHeader.tabsBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorGutter.addedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorGutter.deletedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorGutter.modifiedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorHint.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorHint.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorHoverWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorHoverWidget.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorIndentGuide.activeBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorIndentGuide.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorInlayHint.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorInlayHint.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorLineNumber.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorLink.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorMarkerNavigation.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorMarkerNavigationError.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorMarkerNavigationWarning.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.addedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.currentContentForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.deletedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.errorForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.findMatchForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.incomingContentForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.infoForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.modifiedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.rangeHighlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.selectionHighlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.warningForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.wordHighlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorOverviewRuler.wordHighlightStrongForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorRuler.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorSuggestWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorSuggestWidget.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorSuggestWidget.focusHighlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorSuggestWidget.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorSuggestWidget.highlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorSuggestWidget.selectedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorSuggestWidget.selectedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorWarning.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorWarning.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorWhitespace.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/editorWidget.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/extensionButton.prominentBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/extensionButton.prominentForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/extensionButton.prominentHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/gitDecoration.conflictingResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/gitDecoration.deletedResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/gitDecoration.ignoredResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/gitDecoration.modifiedResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/gitDecoration.stageDeletedResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/gitDecoration.stageModifiedResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/gitDecoration.submoduleResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/gitDecoration.untrackedResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/input.placeholderForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/inputOption.activeBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/inputOption.activeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/inputOption.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/inputValidation.errorBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/inputValidation.errorBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/inputValidation.infoBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/inputValidation.infoBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/inputValidation.warningBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/inputValidation.warningBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/keybindingLabel.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/keybindingLabel.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/keybindingLabel.bottomBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/keybindingLabel.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/list.dropBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/list.errorForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/list.focusBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/list.focusForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/list.focusHighlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/list.highlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/list.hoverForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/list.inactiveFocusBackground",
             "targetPath": ""
         },
@@ -1227,655 +1227,655 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/list.warningForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/merge.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/merge.currentContentBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/merge.currentHeaderBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/merge.incomingContentBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/merge.incomingHeaderBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimap.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimap.errorHighlight",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimap.findMatchHighlight",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimap.selectionHighlight",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimap.warningHighlight",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimapGutter.addedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimapGutter.deletedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimapGutter.modifiedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimapSlider.activeBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimapSlider.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/minimapSlider.hoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.buttonBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.buttonForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.buttonHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.errorBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.errorForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.infoBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.infoForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.warningBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notification.warningForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notificationCenter.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notificationCenterHeader.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notificationCenterHeader.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notificationLink.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notificationToast.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notifications.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notifications.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/notifications.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/panelTitle.activeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/panelTitle.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/panelTitle.inactiveForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekView.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewEditor.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewEditor.matchHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewEditorGutter.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewResult.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewResult.fileForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewResult.lineForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewResult.matchHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewResult.selectionBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewResult.selectionForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewTitle.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewTitleDescription.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/peekViewTitleLabel.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/pickerGroup.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/pickerGroup.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/progressBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/quickInputList.focusBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/quickInputList.focusForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/sash.hoverBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/scrollbar.shadow",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/scrollbarSlider.activeBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/scrollbarSlider.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/scrollbarSlider.hoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/selection.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/sideBarSectionHeader.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/sideBarTitle.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBar.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBar.debuggingBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBar.debuggingForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBar.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBar.noFolderBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBar.noFolderForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBarItem.activeBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBarItem.errorBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBarItem.errorForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBarItem.hoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBarItem.prominentBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBarItem.prominentHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBarItem.warningBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/statusBarItem.warningForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.activeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.activeBorderTop",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.hoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.hoverBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.lastPinnedBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.unfocusedActiveBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.unfocusedActiveBorderTop",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.unfocusedActiveForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.unfocusedHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.unfocusedHoverBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tab.unfocusedInactiveForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/terminal.tab.activeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/textBlockQuote.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/textBlockQuote.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/textCodeBlock.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/textLink.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/textLink.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/textPreformat.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/textSeparator.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/titleBar.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/titleBar.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/titleBar.inactiveBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/titleBar.inactiveForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/tree.indentGuidesStroke",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/walkThrough.embeddedEditorBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/welcomePage.buttonBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/welcomePage.buttonHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/nord-color-theme.json/colors/widget.shadow",
             "targetPath": ""
         },

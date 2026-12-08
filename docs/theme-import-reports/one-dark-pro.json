@@ -51,7 +51,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.background",
             "targetPath": "editor.gutterBg"
         },
@@ -75,7 +75,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.background",
             "targetPath": "ui.chrome.panelBackground"
         },
@@ -87,7 +87,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.foreground",
             "targetPath": "ui.chrome.textMain"
         },
@@ -99,13 +99,13 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/descriptionForeground",
             "targetPath": "ui.chrome.textDisabled"
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/panel.border",
             "targetPath": "ui.chrome.border"
         },
@@ -129,7 +129,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/panel.border",
             "targetPath": "ui.sidebar.border"
         },
@@ -165,7 +165,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.foreground",
             "targetPath": "ui.list.fg"
         },
@@ -189,7 +189,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/descriptionForeground",
             "targetPath": "ui.tab.inactiveFg"
         },
@@ -207,7 +207,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/button.background",
             "targetPath": "ui.button.hover"
         },
@@ -225,7 +225,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorCursor.foreground",
             "targetPath": "terminal.cursor"
         },
@@ -339,409 +339,409 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/actionBar.toggledBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/activityBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/activityBar.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/activityBarBadge.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/activityBarBadge.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentSessionReadIndicator.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentSessionSelectedBadge.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentSessionSelectedUnfocusedBadge.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentStatusIndicator.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agents.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsBadge.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsBadge.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsChatInput.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsChatInput.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsChatInput.focusBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsChatInput.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsChatInput.placeholderForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsGradient.tintColor",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsNewSessionButton.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsNewSessionButton.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsNewSessionButton.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsNewSessionButton.hoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsPanel.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsPanel.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsPanel.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsUnreadBadge.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/agentsUnreadBadge.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/badge.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/button.secondaryBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/button.secondaryForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.avatarBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.avatarForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.checkpointSeparator",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.editedFileForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.linesAddedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.linesRemovedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.requestBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.requestBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.requestBubbleBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.requestBubbleHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.requestCodeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.slashCommandBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.slashCommandForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/chat.thinkingShimmer",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/checkbox.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/debugToolBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/dropdown.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/dropdown.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.findMatchBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.findMatchBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.findMatchHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.linkedEditingBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.selectionHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.selectionHighlightBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.wordHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.wordHighlightBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.wordHighlightStrongBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editor.wordHighlightStrongBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorBracketHighlight.foreground1",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorBracketHighlight.foreground2",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorBracketHighlight.foreground3",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorBracketMatch.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorBracketMatch.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorCursor.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorError.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorGroup.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorGroup.emptyBackground",
             "targetPath": ""
         },
@@ -753,283 +753,283 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorGutter.addedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorGutter.deletedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorGutter.modifiedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorHoverWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorHoverWidget.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorHoverWidget.highlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorIndentGuide.activeBackground1",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorIndentGuide.background1",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorInlayHint.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorInlayHint.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorLineNumber.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorMarkerNavigation.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorMinimap.inlineChatInserted",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorOverviewRuler.addedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorOverviewRuler.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorOverviewRuler.deletedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorOverviewRuler.inlineChatInserted",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorOverviewRuler.inlineChatRemoved",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorOverviewRuler.modifiedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorRuler.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorStickyScroll.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorStickyScroll.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorStickyScroll.shadow",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorStickyScrollGutter.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorStickyScrollHover.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorSuggestWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorSuggestWidget.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorSuggestWidget.selectedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorWarning.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorWhitespace.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/editorWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/git.blame.editorDecorationForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/gitDecoration.ignoredResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChat.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChat.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChat.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChat.shadow",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChatDiff.inserted",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChatDiff.removed",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChatInput.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChatInput.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChatInput.focusBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/inlineChatInput.placeholderForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/list.focusBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/list.focusForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/list.highlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/list.hoverForeground",
             "targetPath": ""
         },
@@ -1047,439 +1047,439 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/list.warningForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/menu.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/menu.separatorBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/minimap.chatEditHighlight",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/minimapGutter.addedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/minimapGutter.deletedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/minimapGutter.modifiedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/modernActivityBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/modernActivityBar.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/modernActivityBar.inactiveBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/modernPanel.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/modernUI.inactiveShellBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/modernUI.shellBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/multiDiffEditor.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/multiDiffEditor.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/multiDiffEditor.headerBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/panelSectionHeader.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/peekViewEditor.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/peekViewEditor.matchHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/peekViewEditorStickyScroll.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/peekViewEditorStickyScrollGutter.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/peekViewResult.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.foreground1",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.foreground2",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.foreground3",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.foreground4",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.foreground5",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.historyItemBaseRefColor",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.historyItemHoverAdditionsForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.historyItemHoverDefaultLabelBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.historyItemHoverDefaultLabelForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.historyItemHoverDeletionsForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.historyItemHoverLabelForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.historyItemRefColor",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scmGraph.historyItemRemoteRefColor",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scrollbar.shadow",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scrollbarSlider.activeBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scrollbarSlider.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/scrollbarSlider.hoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/settings.focusedRowBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/settings.headerForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/sideBarSectionHeader.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/sideBarStickyScroll.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/sideBarStickyScroll.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/sideBarStickyScroll.shadow",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/statusBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/statusBar.debuggingBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/statusBar.debuggingBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/statusBar.debuggingForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/statusBar.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/statusBar.noFolderBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/statusBarItem.remoteBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/statusBarItem.remoteForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/surface.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/surface.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/tab.activeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/tab.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/tab.hoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/tab.unfocusedHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/terminal.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/terminalStickyScroll.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/terminalStickyScroll.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/terminalStickyScrollHover.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/textBlockQuote.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/textBlockQuote.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/textLink.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/textPreformat.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/titleBar.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/titleBar.inactiveBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/titleBar.inactiveForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/tree.indentGuidesStroke",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/walkThrough.embeddedEditorBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "themes/OneDark-Pro.json/colors/welcomePage.tileHoverBackground",
             "targetPath": ""
         },

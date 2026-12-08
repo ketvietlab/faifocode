@@ -30,7 +30,7 @@ Qt application shell
         -> PTY process backend
             -> forkpty (macOS/Linux)
             -> ConPTY (Windows 10 1809+)
-    -> reusable settings shell from KetPlus CM
+    -> reusable settings shell from FaifoCode
         -> shared appearance snapshot and built-in theme preview
         -> private pages remain consumer-owned through SettingsPage
 ```
@@ -276,7 +276,7 @@ Cursor translate their own streams into canonical events. Codex remains the defa
 provider. A Claude adapter can run beside it: the daemon supervises a Claude Agent SDK
 sidecar, normalizes its stream into the same journal events, and Desktop only
 selects the provider. The sidecar is packaged as JavaScript plus production
-`node_modules` in `KetPlus.app/Contents/Resources/claude-sidecar` (not
+`node_modules` in `FaifoCode Pro.app/Contents/Resources/claude-sidecar` (not
 `Contents/Helpers`; codesign treats every file there as nested code). It does
 not ship a second Node: the daemon launches `index.mjs` with the bundled
 `ketplus-browser` Node at `Contents/Resources/ketplus-browser/bin/node`.
@@ -469,8 +469,8 @@ ADR 0014.
 
 ## Computer use
 
-`apps/computer` builds `KetPlus Computer.app` (Swift), a separately signed app
-nested in `KetPlus.app/Contents/Helpers`. It is the only FaifoCode process that
+`apps/computer` builds `FaifoComputer.app` (Swift), a separately signed app
+nested in `FaifoCode Pro.app/Contents/Helpers`. It is the only FaifoCode process that
 captures the screen or posts input, so macOS attributes Screen Recording and
 Accessibility to it. It also enforces per-conversation app grants, app tiers,
 the control lease and the kill switch. Input runs in the background through the

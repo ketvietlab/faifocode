@@ -66,7 +66,7 @@ class ComputerProviderIntegrationTest final : public QObject {
         QTemporaryDir root;
         QVERIFY(!qEnvironmentVariable("KETPLUS_COMPUTER_TOOLS_CONFIG").isEmpty());
         QVERIFY(!qEnvironmentVariable("KETPLUS_COMPUTER_DIR").isEmpty());
-        const QString app = root.filePath(QStringLiteral("KetPlus Computer.app"));
+        const QString app = root.filePath(QStringLiteral("FaifoComputer.app"));
         const QString front = app + QStringLiteral("/") + QLatin1String(computer::frontExecutable);
         QVERIFY(QDir().mkpath(QFileInfo(front).absolutePath()));
         QFile script(front);
@@ -119,7 +119,7 @@ class ComputerProviderIntegrationTest final : public QObject {
 
             const QJsonObject server = computerServer(logged(log, "browser:").last(), claude);
             const QString policy = logged(log, "policy:").last().value("instructions").toString();
-            QCOMPARE(policy.count("[KetPlus computer policy]"), 1);
+            QCOMPARE(policy.count("[FaifoCode computer policy]"), 1);
             if (!enabled) {
                 QVERIFY(server.isEmpty());
                 QVERIFY(policy.contains("off or unavailable"));

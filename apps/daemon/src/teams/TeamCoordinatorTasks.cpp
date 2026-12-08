@@ -64,7 +64,7 @@ QString TeamCoordinator::actorName(const Team& team, const QString& actor) const
     if (actor == QStringLiteral("user"))
         return QStringLiteral("the user");
     if (actor == QStringLiteral("daemon"))
-        return QStringLiteral("KetPlus");
+        return QStringLiteral("FaifoCode");
     const Member* member = team.member(actor);
     return member ? member->name : actor;
 }

@@ -1,6 +1,6 @@
 # SSH installer verification
 
-Issue [#666](https://github.com/ketvietlab/ketplus/issues/666), ADR 0124.
+Issue [#666](https://github.com/ketvietlab/faifocode/issues/666), ADR 0124.
 Production installation remains disabled until the release owner supplies the
 dedicated Ed25519 public key. No release, signing secret or production key was
 created or published by this change.
@@ -74,7 +74,7 @@ unrelated editor modules; it does not replace a full platform release build.
 
 ## Rendered consent
 
-Light/dark captures are linked in [PR #667](https://github.com/ketvietlab/ketplus/pull/667)
+Light/dark captures are linked in [PR #667](https://github.com/ketvietlab/faifocode/pull/667)
 using the earlier evidence commit; no PNG assets remain in this change's final tree.
 Both captures are from the final QA fixture, with synthetic host/key data. The
 rendered description fits without clipping and its normal-text contrast is at

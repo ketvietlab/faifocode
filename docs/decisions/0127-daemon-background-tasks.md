@@ -31,7 +31,7 @@ This ADR records the contract set by the team leader. The accompanying
 fault-injection matrix, not a claim that the new runtime exists. Its vocabulary
 describes constraints and the leader-defined response schema; it does not invent
 a new serialized child-agent config, executor protocol or cursor encoding.
-Those must reuse the existing KetPlus mechanisms and be reviewed with their
+Those must reuse the existing FaifoCode mechanisms and be reviewed with their
 implementations.
 
 ## Decision
@@ -39,7 +39,7 @@ implementations.
 ### 1. Authority and scope
 
 The durable daemon job registry is the sole source of truth. V1 supports
-`process` jobs and `agent` jobs managed by KetPlus. Provider adapters call the
+`process` jobs and `agent` jobs managed by FaifoCode. Provider adapters call the
 same API; an open Claude query, a provider snapshot and the team watchdog never
 own this lifecycle. The watchdog may detect a stall, but must not infer a job's
 result or replay its execution.
@@ -62,7 +62,7 @@ Start accepts `client_request_id`, `kind`, `title`, a typed execution spec and
 `timeout_ms`. A process spec supplies exactly one of an argv invocation or an
 explicit shell command, plus `cwd` and an environment delta. Shell interpretation
 must be explicit; argv is not silently joined into shell text. An agent spec
-supplies child-turn configuration through KetPlus's managed-agent mechanism.
+supplies child-turn configuration through FaifoCode's managed-agent mechanism.
 
 The managed-agent `execution` object is
 `{provider?: string, model?: string, effort?: string, prompt: string, cwd?: string}`.
@@ -121,7 +121,7 @@ The registry also preserves the start uniqueness key and sufficient comparison
 information to enforce retries. A process identity includes a verifiable birth
 identity and executor lease identity. PID alone never authorizes adoption or
 signalling; process group ids alone do not solve reuse either. Managed agent
-identity identifies its child session/generation/turn through KetPlus's executor.
+identity identifies its child session/generation/turn through FaifoCode's executor.
 
 Signalling binds a kernel target before validating its recorded birth: a pidfd
 on Linux, or a task audit token on macOS. The macOS token is obtained through a
@@ -510,14 +510,14 @@ can retry at least once under the same event ID. The unique durable wake ID dedu
 acceptance across restart. Once dispatch has been claimed, recovery interrupts an
 uncertain dispatch rather than risking a second provider turn.
 
-A job's wake leaves a `team_wait` the member set: the wait names something KetPlus does
+A job's wake leaves a `team_wait` the member set: the wait names something FaifoCode does
 not track, such as a deployment, and nothing ties it to the job. The team watchdog counts
 a member that owns a queued, starting, running or stopping job as at work, so ending a
 turn on a job is a valid way to wait. While only such jobs hold the team, the watchdog
 looks again each stall period: a job the user stops ends as cancelled and wakes no one,
 and no turn's end would start the watch again. Agent and team instructions say to
 start long builds and tests as jobs and end the turn rather than guess minutes;
-`team_wait` stays for what KetPlus does not track, such as a deployment or another
+`team_wait` stays for what FaifoCode does not track, such as a deployment or another
 conversation's answer.
 
 **Not covered.** A running job that makes no progress gets no notice. The daemon has no

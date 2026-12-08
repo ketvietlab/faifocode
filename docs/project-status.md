@@ -60,11 +60,17 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   entries, the `BrandLockup` wordmark ("Faifo" in the text colour, "Code" in the accent),
   the README and DMG lockups, the messages that name the app or its daemon, the Relay
   (FaifoCode Relay) and the Pro plan. The standalone terminal shows as FaifoTerm and the
-  computer-use helper as FaifoComputer. The mark, bundle identifiers, executables and
-  bundle file names (`KetPlus.app`, `KetPlus Terminal.app`, `KetPlus Computer.app`),
-  `ketplus-daemon`/`ketplusctl`, settings, data paths, package and DMG volume names,
-  credential-store labels, agent message markers, the KetPlus CM and KetPlus Syntax
-  libraries and the mobile app keep the ketplus names.
+  computer-use helper as FaifoComputer. The bundles are `FaifoCode Pro.app`,
+  `FaifoCode.app`, `FaifoTerm.app` and `FaifoComputer.app`; packages, DMG volumes and
+  update archives are named FaifoCode, and agent message markers read `[FaifoCode …]`
+  (journals with the old `[KetPlus …]` markers still replay). Code identifiers
+  (`ketplus_*` targets, `KetPlusCM::*`, `KETPLUS_*`), executables such as
+  `ketplus_daemon`/`ketplusctl`, bundle identifiers, settings, data paths, Linux
+  package and unit names, keychain items and `X-KetPlus-*` headers still use the old
+  name until their migration lands. The relay and session-key protocol constants
+  (`ketplus.control.v2`, `ketplus.atlas.v1`, `ketplus-session-key-v1`) never change.
+  Sparkle updates keep the installed folder name, so an existing `KetPlus.app` stays
+  under that name until it is reinstalled from a DMG.
 - Linux Pro build-only AppImage/deb assembly uses native Ubuntu 24.04 Docker
   recipes, Qt/QML/WebEngine deployment, bundled browser/sidecar runtimes, fixed
   production build identity, checksums and an SDK-free offline smoke. Both amd64
@@ -937,7 +943,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Codex screenshots render in the transcript gallery; Claude/Cursor gallery
   parity remains separate from MCP tool availability.
 - macOS computer use (ADR 0030): `apps/computer` builds the separately signed
-  `KetPlus Computer.app`, nested in `Contents/Helpers`. It owns the TCC grants
+  `FaifoComputer.app`, nested in `Contents/Helpers`. It owns the TCC grants
   and serves the `ketplus_computer` MCP front. It enforces per-conversation app
   approval, tiers, capture of granted apps only, a single control lease, the
   Stop button and Esc kill switch, and an audit log. Input is background-first
@@ -1007,7 +1013,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   has no fork operation; forking from an earlier message is not offered yet.
 - Worktrees have no workspace of their own (ADR 0111); conversations create
   and switch them. Settings is a full workspace page rather than a modal popup while
-  continuing to reuse the public KetPlus CM settings controls and persistence.
+  continuing to reuse the public FaifoCode settings controls and persistence.
 - Streaming presentation is coalesced, offscreen Markdown work is deferred, and
   an anchored live response can retain its displayed source while the user reads
   above the bottom. Inactive session/view data use soft count/text budgets.
@@ -1029,7 +1035,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   (ADR 0029).
 - Desktop product zoom scales fonts, spacing, control heights and icons together;
   appearance saves synchronize open windows and refresh chat monospace fonts.
-- Shared appearance settings from KetPlus CM are applied across the private
+- Shared appearance settings from FaifoCode are applied across the private
   shell, including editor/diff views, Markdown preview, and both standard and
   Agent Workspace terminal surfaces.
 - Deterministic Pro integration suite on macOS and Linux CI.
@@ -1087,8 +1093,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper without a resolvable
   `codex.js` refuses arguments containing quotes or percent signs.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
-  `KetPlus.exe`, `ketplus_daemon.exe`, `ketplusctl.exe` and the Pro test executables.
-  Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `KetPlus.exe` stays up, auto-starts
+  `FaifoCodePro.exe`, `ketplus_daemon.exe`, `ketplusctl.exe` and the Pro test executables.
+  Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCodePro.exe` stays up, auto-starts
   `ketplus_daemon.exe` and the daemon creates its state under `%LOCALAPPDATA%`. POSIX-only runner
   code (`apps/runner` and the peer-session runner suite) is not built on Windows; computer use reports itself unsupported and the daemon stores credentials with
   DPAPI. MSVC links with `/INCREMENTAL:NO` to keep build trees small.

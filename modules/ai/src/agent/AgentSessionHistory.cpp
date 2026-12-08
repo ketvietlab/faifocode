@@ -78,7 +78,7 @@ void AgentSessionManager::hydrateConversation(const SessionPtr& session, bool lo
             if (!error.isEmpty()) {
                 session->historyError = error;
                 session->historyErrorNewer = false;
-                qWarning().noquote() << "KetPlus: conversation attach failed:" << error;
+                qWarning().noquote() << "FaifoCode: conversation attach failed:" << error;
                 emitHistoryState(session);
                 emit errorOccurred(QStringLiteral("Unable to load conversation: %1").arg(error));
                 updateState(session,
@@ -296,27 +296,28 @@ void AgentSessionManager::loadHistoryPage(const SessionPtr& session) {
     const auto cursor = session->historyCursor;
     const quint64 selectionGeneration = session->selectionGeneration;
     const quint64 requestGeneration = ++session->historyRequestGeneration;
-    readHistoryPage(
-        session, cursor,
-        [this, session, threadId, cursor, selectionGeneration,
-         requestGeneration](QJsonArray turns, QString next, QString error) {
-            if (session->threadId != threadId ||
-                session->selectionGeneration != selectionGeneration ||
-                session->historyRequestGeneration != requestGeneration || !isActiveSession(session))
-                return;
-            session->historyLoading = false;
-            if (error.isEmpty() && !next.isEmpty() && next == cursor)
-                error = QStringLiteral("History cursor did not advance. Please retry.");
-            if (!error.isEmpty()) {
-                session->historyError = error;
-                session->historyErrorNewer = false;
-                qWarning().noquote() << "KetPlus: transcript history page failed (older):" << error;
-                emitHistoryState(session);
-                return;
-            }
-            session->historyCursor = next;
-            hydrateHistory(session, {{"turns", turns}});
-        });
+    readHistoryPage(session, cursor,
+                    [this, session, threadId, cursor, selectionGeneration,
+                     requestGeneration](QJsonArray turns, QString next, QString error) {
+                        if (session->threadId != threadId ||
+                            session->selectionGeneration != selectionGeneration ||
+                            session->historyRequestGeneration != requestGeneration ||
+                            !isActiveSession(session))
+                            return;
+                        session->historyLoading = false;
+                        if (error.isEmpty() && !next.isEmpty() && next == cursor)
+                            error = QStringLiteral("History cursor did not advance. Please retry.");
+                        if (!error.isEmpty()) {
+                            session->historyError = error;
+                            session->historyErrorNewer = false;
+                            qWarning().noquote()
+                                << "FaifoCode: transcript history page failed (older):" << error;
+                            emitHistoryState(session);
+                            return;
+                        }
+                        session->historyCursor = next;
+                        hydrateHistory(session, {{"turns", turns}});
+                    });
 }
 
 void AgentSessionManager::copyConversation(const QString& worktreePath) {

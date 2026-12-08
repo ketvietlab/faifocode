@@ -5,14 +5,14 @@ Date: 2026-09-10
 
 ## Context
 
-KetPlus has a public editor distribution and a proprietary full desktop product.
+FaifoCode has a public editor distribution and a proprietary full desktop product.
 The full product needs the editor implementation without duplicating source or
 allowing private behavior to leak into the public repository. MPL 2.0 obligations
 must remain explicit for modified public files.
 
 ## Decision
 
-KetPlus CM lives in the public `ketplus` repository under MPL 2.0. The private
+FaifoCode lives in the public `faifocode` repository (then `ketplus`) under MPL 2.0. The private
 `ketplus-desktop` repository consumes an exact production-tagged CM commit as the
 `vendor/ketplus-cm` Git submodule and links exported `KetPlusCM::*` CMake targets.
 Private implementations remain in separate private files and modules.

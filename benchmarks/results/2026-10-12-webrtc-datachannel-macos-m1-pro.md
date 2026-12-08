@@ -12,7 +12,7 @@ The findings document for this run is no longer in this repository.
 - TURN: coturn 4.18.0 listening on 127.0.0.1:3479, long-term credentials, and
   for the iOS TLS runs on 127.0.0.1:5349 with a throwaway self-signed
   certificate. It relayed over the Mac's LAN address unless noted
-- Browser: HeadlessChrome 154 driven through the KetPlus browser tools
+- Browser: HeadlessChrome 154 driven through the FaifoCode browser tools
 - iOS: the private mobile spike (a private mobile interoperability client) with
   `stasel/WebRTC` 154.0.0 on an iPhone 17 Pro simulator, iOS 26.5
 - OS: macOS 26.2, Darwin 25.2.0

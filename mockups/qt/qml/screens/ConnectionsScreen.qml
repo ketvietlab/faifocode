@@ -18,7 +18,7 @@ Item {
     property bool machinesOnly: false
     property bool devicesOnly: false
     readonly property int recentLimit: devicesOnly ? 3 : 5
-    property var phones: [{ name: "iPhone 16", detail: "KetPlus App · Paired" }]
+    property var phones: [{ name: "iPhone 16", detail: "FaifoCode App · Paired" }]
     // ADR 0118's states: Connecting, Connected, Reconnecting, Offline; `error` names a failure.
     property var machines: [
         { name: "cinder-build", detail: "Ubuntu 24.04 LTS · Cinder Trail build and tests", via: "SSH", state: "Connected", fingerprint: "SHA256:9f2cQx0aA1bB2cC3dD4eE5fF6gG7hH8iI9jJ0kKa41e", error: "" },
@@ -311,7 +311,7 @@ Item {
                 width: parent.width
                 iconName: "smartphone"
                 title: "No phone paired"
-                message: "Pair the KetPlus App to follow and steer conversations from your phone."
+                message: "Pair the FaifoCode App to follow and steer conversations from your phone."
                 actionText: "Pair a phone"
                 onActionTriggered: pairDialog.open()
             }
@@ -466,7 +466,7 @@ Item {
 
     FaifoMenu {
         id: addMenu
-        FaifoMenuItem { text: "Pair a phone or tablet"; description: "Scan a code with the KetPlus App"; iconName: "smartphone"; onTriggered: pairDialog.open() }
+        FaifoMenuItem { text: "Pair a phone or tablet"; description: "Scan a code with the FaifoCode App"; iconName: "smartphone"; onTriggered: pairDialog.open() }
         FaifoMenuItem { text: "Connect a Linux machine"; description: "Over SSH or the FaifoCode Relay"; iconName: "terminal"; onTriggered: linuxDialog.open() }
     }
 
@@ -490,7 +490,7 @@ Item {
                 font.pixelSize: screen.px(13)
             }
             PairText { text: screen.pairClaimed ? "Is this your phone?" : "Take your workspace with you."; color: FaifoTheme.t.textMain; font.pixelSize: screen.px(17); font.weight: Font.DemiBold }
-            PairText { text: screen.pairClaimed ? "Compare the code on both devices." : "In KetPlus on your phone, choose Scan QR code." }
+            PairText { text: screen.pairClaimed ? "Compare the code on both devices." : "In FaifoCode on your phone, choose Scan QR code." }
             Item { width: 1; height: screen.px(12) }
             Grid {
                 visible: !screen.pairClaimed
@@ -524,7 +524,7 @@ Item {
                         screen.pairClaimed = true
                         return
                     }
-                    screen.phones = screen.phones.concat([{ name: "iPad Air", detail: "KetPlus App · Paired just now" }])
+                    screen.phones = screen.phones.concat([{ name: "iPad Air", detail: "FaifoCode App · Paired just now" }])
                     pairDialog.accept()
                     screen.window.notify("iPad Air paired")
                 }
@@ -541,7 +541,7 @@ Item {
             spacing: screen.px(12)
             Text {
                 visible: screen.activityDevice !== ""
-                text: "KetPlus App · Paired · Last seen 2 minutes ago"
+                text: "FaifoCode App · Paired · Last seen 2 minutes ago"
                 color: FaifoTheme.t.textSecondary
                 font.family: FaifoTheme.fontFamily
                 font.pixelSize: screen.px(13)

@@ -11,7 +11,7 @@ The repository and licensing split is (ADR 0029):
 
 | Repository or product | Visibility | License |
 | --- | --- | --- |
-| `ketplus` / FaifoCode (Lite) and FaifoCode Pro | Public | MPL 2.0 |
+| `faifocode` / FaifoCode (Lite) and FaifoCode Pro | Public | MPL 2.0 |
 | the private mobile app | Private | Proprietary |
 | Ketsuite cloud services (hosted service, gateway, accounts, KétRouter) | Private | Proprietary |
 
@@ -185,7 +185,7 @@ Mermaid CLI: https://github.com/mermaid-js/mermaid-cli
 
 `apps/browser` is not linked into FaifoCode, but macOS Release bundles built with
 `KETPLUS_BUNDLE_BROWSER_RUNTIME` (default ON) redistribute it as a separate
-helper process in `KetPlus.app/Contents/Resources/ketplus-browser`
+helper process in `FaifoCode Pro.app/Contents/Resources/ketplus-browser`
 (on Windows, the Pro package installs the same tree in `lib\ketplus\ketplus-browser` with the
 same pinned Node.js, as `node.exe`, and copies its notices to
 `share\licenses\ketplus\browser-runtime`)
@@ -216,7 +216,7 @@ dependencies, so it adds no third-party notices.
 
 ### Default agent skills
 
-`assets/agent-skills` is copied to `KetPlus.app/Contents/Resources/agent-skills`
+`assets/agent-skills` is copied to `FaifoCode Pro.app/Contents/Resources/agent-skills`
 (ADR 0021). `ket-atlas`, `enterprise-grade` and `ket-design-system` are
 © KETVIET JSC under MIT; each ships with its `LICENSE`.
 
@@ -235,7 +235,7 @@ An older artifact remains incomplete until rebuilt and audited.
 
 Every macOS build copies
 `apps/daemon/providers/claude-sidecar` production dependencies into
-`KetPlus.app/Contents/Resources/claude-sidecar`. That tree includes the
+`FaifoCode Pro.app/Contents/Resources/claude-sidecar`. That tree includes the
 Claude Agent SDK and its platform CLI (`@anthropic-ai/claude-agent-sdk`,
 © Anthropic PBC; use is subject to
 [Anthropic's legal agreements](https://code.claude.com/docs/en/legal-and-compliance)).

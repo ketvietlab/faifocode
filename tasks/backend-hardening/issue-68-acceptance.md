@@ -1,7 +1,7 @@
 # Issue 68 acceptance dossier
 
 Owner: #3329 (from #2739). Reviewer: #2739, single pass. Updated: 2026-11-09.
-Original issue: https://github.com/ketvietlab/ketplus/issues/68
+Original issue: https://github.com/ketvietlab/faifocode/issues/68
 
 This maps the original seven criteria to evidence. All seven are accepted and the
 issue is closed; the limits below and the ACL follow-up #323 stay open. The

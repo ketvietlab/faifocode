@@ -1,5 +1,5 @@
 #!/bin/bash
-# Signs a staged KetPlus.app or the app inside a DMG with a Developer ID,
+# Signs a staged FaifoCode Pro.app or the app inside a DMG with a Developer ID,
 # notarizes and staples the app, then signs, notarizes and staples the DMG so Gatekeeper opens
 # both on other Macs without a warning or a long first-launch check.
 #
@@ -18,7 +18,7 @@ usage() {
     cat >&2 <<'EOF'
 usage: sign-notarize-dmg.sh --dmg KetPlus.dmg --identity "Developer ID Application: ..."
                             --notary-profile PROFILE [--output signed.dmg] [--skip-notarize]
-       sign-notarize-dmg.sh --app KetPlus.app --identity "Developer ID Application: ..."
+       sign-notarize-dmg.sh --app "FaifoCode Pro.app" --identity "Developer ID Application: ..."
                             [--output signed.app] [--notary-profile PROFILE] [--skip-notarize]
 
   --dmg             Unsigned DMG produced by `cmake --build <dir> --target package`.
@@ -86,8 +86,8 @@ else
     hdiutil resize -quiet -size 2g "$work/rw.dmg"
     mkdir "$mount"
     hdiutil attach -quiet -nobrowse -noverify -noautoopen -owners on -mountpoint "$mount" "$work/rw.dmg"
-    app="$mount/KetPlus.app"
-    [[ -d "$app" ]] || { echo "error: KetPlus.app is not at the DMG root" >&2; exit 1; }
+    app="$mount/FaifoCode Pro.app"
+    [[ -d "$app" ]] || { echo "error: FaifoCode Pro.app is not at the DMG root" >&2; exit 1; }
 fi
 
 # Apple's timestamp service occasionally fails a request; retry before giving up.

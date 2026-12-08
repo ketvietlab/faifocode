@@ -7,7 +7,7 @@
 
 #include <optional>
 
-// ADR 0009: the browser.v0 runtime shipped inside KetPlus.app at
+// ADR 0009: the browser.v0 runtime shipped inside FaifoCode Pro.app at
 // Contents/Resources/ketplus-browser (pinned Node, production node_modules, skill, runtime.json).
 namespace ketplus::browser_tools {
 

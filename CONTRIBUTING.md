@@ -7,8 +7,8 @@ hosted services are proprietary and outside its scope.
 
 ## Start with an issue
 
-Search the [existing issues](https://github.com/ketvietlab/ketplus/issues) and
-[open pull requests](https://github.com/ketvietlab/ketplus/pulls) before starting.
+Search the [existing issues](https://github.com/ketvietlab/faifocode/issues) and
+[open pull requests](https://github.com/ketvietlab/faifocode/pulls) before starting.
 For a bug, include the edition, version or commit, OS/architecture, minimal
 reproduction, expected result, and actual result. Use synthetic files and
 redacted logs. For a feature, describe the user problem and an example workflow.
@@ -27,7 +27,7 @@ Fork this repository, clone your fork, and add this repository as `upstream`:
 ```sh
 git clone https://github.com/YOUR-USERNAME/ketplus.git
 cd ketplus
-git remote add upstream https://github.com/ketvietlab/ketplus.git
+git remote add upstream https://github.com/ketvietlab/faifocode.git
 git fetch upstream integration
 git switch -c fix/describe-your-change upstream/integration
 ```
@@ -82,6 +82,7 @@ decisions under `docs/decisions/`. Before committing, run:
 ```sh
 git diff --check
 python3 tests/hygiene/test_public_tree.py
+python3 tests/hygiene/test_product_name.py
 ```
 
 Review new and untracked files as well as the diff before staging them. The
@@ -107,7 +108,7 @@ The project names and artwork have separate
 ## Open a pull request
 
 Push your branch to your fork and open a pull request with **base `integration`**
-in `ketvietlab/ketplus`. GitHub may select a different base by default; check it.
+in `ketvietlab/faifocode`. GitHub may select a different base by default; check it.
 Use an English title and description so external contributors can follow review.
 Explain the problem, resulting behavior, issue link, and validation. State
 limitations plainly and include synthetic UI evidence when relevant. The pull

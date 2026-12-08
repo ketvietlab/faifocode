@@ -36,7 +36,7 @@ cp "$root/assets/brand/ketplus-mark-256.png" "$root/core/assets/brand/ketplus-ma
 export_edition() {
     edition="$1"   # lite | pro
     brand_dir="$2" # where ketplus-app-icon.png goes
-    icon_dir="$3"  # where KetPlus.icns / KetPlus.ico go
+    icon_dir="$3"  # where FaifoCode.icns / FaifoCode.ico go
     icon_name="$4" # Linux icon name (the .desktop Icon= value)
     hicolor="$5"   # Linux hicolor theme directory
     out="$work/$edition"
@@ -45,14 +45,14 @@ export_edition() {
         render icon "$edition" "$mark" "$WORDMARK_FONT" "$size" "$out/$size.png"
     done
     cp "$out/1024.png" "$brand_dir/ketplus-app-icon.png"
-    iconset="$out/KetPlus.iconset"
+    iconset="$out/FaifoCode.iconset"
     mkdir "$iconset"
     for size in 16 32 128 256 512; do
         cp "$out/$size.png" "$iconset/icon_${size}x${size}.png"
         cp "$out/$((size * 2)).png" "$iconset/icon_${size}x${size}@2x.png"
     done
-    iconutil -c icns "$iconset" -o "$icon_dir/KetPlus.icns"
-    python3 -I - "$out" "$icon_dir/KetPlus.ico" <<'PYICO'
+    iconutil -c icns "$iconset" -o "$icon_dir/FaifoCode.icns"
+    python3 -I - "$out" "$icon_dir/FaifoCode.ico" <<'PYICO'
 import pathlib, struct, sys
 work, output = map(pathlib.Path, sys.argv[1:])
 sizes = (16, 32, 48, 64, 128, 256)

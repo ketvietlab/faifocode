@@ -1,8 +1,8 @@
-# KetPlus performance checkpoint — five apps × six conversations — 2026-09-09
+# FaifoCode performance checkpoint — five apps × six conversations — 2026-09-09
 
 ## Scenario
 
-- 5 independent KetPlus benchmark processes, tiled in a 3 × 2 grid
+- 5 independent FaifoCode benchmark processes, tiled in a 3 × 2 grid
 - 1 synthetic repository per process
 - 6 resident conversations per repository
 - 200 retained messages per conversation

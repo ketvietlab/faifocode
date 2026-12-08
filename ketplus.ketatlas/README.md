@@ -4,7 +4,7 @@
 > ([ADR 0033](../docs/decisions/0033-qt-design-mock.md)). This bundle is kept as a
 > record of earlier decisions and is no longer updated.
 
-Interactive desktop mock aligned with the latest fetched KetPlus Mobile design and
+Interactive desktop mock aligned with the latest fetched FaifoCode App design and
 implemented desktop features. **10 current screens, 21 workflows, 260 nodes, 339 transitions.**
 All product UI copy is English, including the signed-out “Sign in” CTA.
 

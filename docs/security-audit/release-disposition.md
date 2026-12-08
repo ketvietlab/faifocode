@@ -3,7 +3,7 @@
 > Historical snapshot: the findings and status below describe the original
 > report scope, not the latest remediation state. See the
 > [current remediation register](remediation-status.md) for reviewed merge evidence
-> and remaining gates. The [accepted report version](https://github.com/ketvietlab/ketplus/blob/90e5ca47dcd5931c0f8f0bcc42c28f960ce3d41d/docs/security-audit/release-disposition.md)
+> and remaining gates. The [accepted report version](https://github.com/ketvietlab/faifocode/blob/90e5ca47dcd5931c0f8f0bcc42c28f960ce3d41d/docs/security-audit/release-disposition.md)
 > remains available unchanged; this annotation does not revise its conclusions.
 
 Plan date: 2026-11-16. Task: T-3. Status: proposed work and pending decisions;
@@ -12,14 +12,14 @@ publication readiness is **not established** by this document.
 This plan uses two accepted reports.
 [T-2's public-surface audit](public-surfaces.md), report head
 `05ee9a8ad4adb57870b610f659052c6e03a024d1`, was accepted in
-[review round 2](https://github.com/ketvietlab/ketplus/pull/705#issuecomment-6909286234).
-[PR #705](https://github.com/ketvietlab/ketplus/pull/705) merged into `integration`
+[review round 2](https://github.com/ketvietlab/faifocode/pull/705#issuecomment-6909286234).
+[PR #705](https://github.com/ketvietlab/faifocode/pull/705) merged into `integration`
 at `769e45b75157a82e45d9c5abf2b5cfcb4dc83ef3`.
 
-[T-1's accepted daemon/agent audit](https://github.com/ketvietlab/ketplus/blob/9cf3a535d1eeadcb3c70c78ad61455a179648cbb/docs/security-audit/daemon-agent.md),
+[T-1's accepted daemon/agent audit](https://github.com/ketvietlab/faifocode/blob/9cf3a535d1eeadcb3c70c78ad61455a179648cbb/docs/security-audit/daemon-agent.md),
 English report head `9cf3a535d1eeadcb3c70c78ad61455a179648cbb`, was accepted in
-[review round 1](https://github.com/ketvietlab/ketplus/pull/706#issuecomment-6909585411).
-[PR #706](https://github.com/ketvietlab/ketplus/pull/706) merged into `integration`
+[review round 1](https://github.com/ketvietlab/faifocode/pull/706#issuecomment-6909585411).
+[PR #706](https://github.com/ketvietlab/faifocode/pull/706) merged into `integration`
 at `eaafe6b32fb3550b02e8aaca7dbab04cb0da58b8`.
 Both reports audit implementation baseline
 `7c12c773372b1d63eae867b7a6f8dcfefb6cdbbb`; accepting or merging them did not fix
@@ -54,7 +54,7 @@ verified scope restriction, evidence at the release candidate, and reviewer sign
 
 The finding IDs, severities, conditions and original source locations are retained
 in [T-2's accepted report](public-surfaces.md#findings) and
-[T-1's accepted report](https://github.com/ketvietlab/ketplus/blob/9cf3a535d1eeadcb3c70c78ad61455a179648cbb/docs/security-audit/daemon-agent.md).
+[T-1's accepted report](https://github.com/ketvietlab/faifocode/blob/9cf3a535d1eeadcb3c70c78ad61455a179648cbb/docs/security-audit/daemon-agent.md).
 This register proposes work; it does not expand conditional findings into claims
 of an unauthenticated exploit.
 

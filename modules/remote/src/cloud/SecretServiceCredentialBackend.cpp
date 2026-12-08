@@ -141,7 +141,7 @@ class SecretService final : public CredentialBackend {
             return valid(reply, "", error);
         }
         const QVariantMap properties{
-            {itemInterface + ".Label", "KetPlus credentials"},
+            {itemInterface + ".Label", "FaifoCode credentials"},
             {itemInterface + ".Attributes", QVariant::fromValue(attributes(service))}};
         const auto reply = call(collectionPath, collectionInterface, "CreateItem",
                                 {properties, QVariant::fromValue(secret), true});

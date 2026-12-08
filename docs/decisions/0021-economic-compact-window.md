@@ -7,7 +7,7 @@ Date: 2026-10-07
 
 Physical context capacity and a useful working-context budget are different. A
 model can accept about one million tokens while a session asks its runtime to
-compact earlier. KetPlus owns the policy shared by Codex and Claude; the provider
+compact earlier. FaifoCode owns the policy shared by Codex and Claude; the provider
 owns compaction, its summary, and the actual threshold after model resolution.
 
 Phone-driven sessions often have longer gaps between requests. A warm prompt
@@ -46,7 +46,7 @@ and [Anthropic prompt caching](https://platform.claude.com/docs/en/build-with-cl
 system blocks and messages. A 1-hour entry refreshes on reuse and costs 2×
 ordinary input to write under standard API pricing. Treat only the Claude Code
 core as a candidate for sharing globally within the applicable cache scope.
-KetPlus role instructions and conversation history require matching prefixes
+FaifoCode role instructions and conversation history require matching prefixes
 and compatible scope. The CLI chooses the effective breakpoints and lifetime.
 The 1-hour setting and cross-member reuse have no controlled measurement here.
 
@@ -59,7 +59,7 @@ can derive a key from session identity, use an override or omit it. It also
 describes session-header affinity for ChatGPT. The installed executable and
 backend determine the effective behavior. A resumed thread preserves native
 conversation identity. A new member thread or provider switch has no
-KetPlus-provided promise of the same routing key.
+FaifoCode-provided promise of the same routing key.
 [ADR 0114](0114-agent-teams.md#prompt-prefix-reuse-across-providers) traces the
 host instructions and their differences between members.
 
@@ -123,7 +123,7 @@ Do not use `maxContext` or change physical model capacity.
 - A JSON integer from 100,000 through 1,000,000 selects a window. This portable
   range matches Claude's CLI range; the provider further clamps to its model.
 - An omitted field inherits the persisted request; a new session inherits the
-  provider's configuration. `null` removes KetPlus's override and inherits saved
+  provider's configuration. `null` removes FaifoCode's override and inherits saved
   CLI/user settings or environment overrides that the provider normally honors.
 - Strings, suffixes, fractions, booleans, zero and out-of-range values fail with
   `invalid_compact_window` before creating/queuing a turn.
@@ -173,7 +173,7 @@ is unchanged.
 
 Codex re-enters `thread/resume` before the next turn when the requested window
 differs from the loaded thread's request. An unchanged policy reuses the thread.
-Removing an override resumes without KetPlus's compact config.
+Removing an override resumes without FaifoCode's compact config.
 
 Claude query reuse includes the window in its launch identity. Changing it
 requires a fresh query. The daemon and sidecar reject that change while live or
@@ -221,7 +221,7 @@ shortly before its prompt cache expires.
 
 ### Boundaries and observation
 
-KetPlus changes the policy at idle turn boundaries. The knobs above do **not**
+FaifoCode changes the policy at idle turn boundaries. The knobs above do **not**
 guarantee that native auto-compaction only happens at a turn boundary: a provider
 can compact during its own request/tool loop. Codex's post-turn threshold knob
 does not establish a cross-provider boundary-only guarantee. That stricter mode
@@ -237,7 +237,7 @@ selection and its decision-reason indicators remain subsequent work.
 
 Plans, todos and durable decisions should live in workspace files that providers
 can re-read after compaction. Do not silently synthesize a second memory system
-or replace native compaction with KetPlus transcript summarization.
+or replace native compaction with FaifoCode transcript summarization.
 
 ## Consequences
 

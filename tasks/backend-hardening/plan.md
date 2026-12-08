@@ -977,8 +977,8 @@ The relay rollout gate remains external and does not block this provider work.
   Evidence and source/log hashes: `evidence/h3-provider-stderr-flood-qt.json`.
 - [x] #7705 passed final #277 head `5880b17d`, independently reproducing both
   mutations and passing focused 5/5 plus daemon 55/55. #277 merged `b3af8ed5`.
-- [x] Close [#71](https://github.com/ketvietlab/ketplus/issues/71) with all five
-  criteria and the [closure evidence](https://github.com/ketvietlab/ketplus/issues/71#issuecomment-6717547995).
+- [x] Close [#71](https://github.com/ketvietlab/faifocode/issues/71) with all five
+  criteria and the [closure evidence](https://github.com/ketvietlab/faifocode/issues/71#issuecomment-6717547995).
   Request/waiter admission and absent-response deadlines stay H3.4/#74; no broader
   platform, live-provider, installation or deployment claim.
 - [x] Remove the pushed stderr worktree/build after ownership and clean-state checks.

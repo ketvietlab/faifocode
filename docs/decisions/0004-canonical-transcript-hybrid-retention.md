@@ -5,7 +5,7 @@ negotiate event forwarding
 
 ## Decision
 
-KetPlus uses a provider-neutral, versioned transcript event stream. Provider identifiers and raw
+FaifoCode uses a provider-neutral, versioned transcript event stream. Provider identifiers and raw
 payload details are references inside normalized events; they are not the primary transcript key.
 The stable identity is `(workspace, machine, session, generation, cursor, turn_sequence)`.
 

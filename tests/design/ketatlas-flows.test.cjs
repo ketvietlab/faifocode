@@ -179,7 +179,7 @@ test("Atlas control opens a worktree list and tracks running viewers across conv
     stopping.tick(650);
     const stopped = stopping.follow();
     assert.equal(stopped.document.querySelector(".atlas-header-count"), null);
-    assert.match(stopped.document.querySelector('[role="status"].atlas-panel-notice').textContent, /stopped from KétPlus/);
+    assert.match(stopped.document.querySelector('[role="status"].atlas-panel-notice').textContent, /stopped from FaifoCode/);
 });
 test("Atlas Edit opens the selected bundle in FaifoCode and returns to the same conversation", () => {
     const list = screen("screens/workspace.html?conversation=navigation&panel=atlas");
@@ -190,7 +190,7 @@ test("Atlas Edit opens the selected bundle in FaifoCode and returns to the same 
     assert.equal(editor.K.page, "atlas-builder");
     assert.equal(editor.K.bundle, "desktop");
     assert.equal(editor.K.query.get("fromConversation"), "navigation");
-    assert.match(editor.document.querySelector(".atlas-map-toolbar strong").textContent, /KétPlus Desktop/);
+    assert.match(editor.document.querySelector(".atlas-map-toolbar strong").textContent, /FaifoCode Desktop/);
     assert.ok(editor.document.querySelector(".atlas-flow-sidebar"));
     editor.click('[data-action="toggle-atlas-flows"]');
     assert.equal(editor.document.querySelector(".builder-map").classList.contains("flows-open"), true);
@@ -230,7 +230,7 @@ test("Atlas badge follows worktree ownership while another worktree remains acti
     running.K.go("workspace", { tree: "feature-onboarding", panel: "atlas" });
     const otherTree = running.follow();
     assert.equal(otherTree.document.querySelector(".atlas-header-count").textContent, "1");
-    assert.match(otherTree.document.querySelector(".atlas-other-worktrees").textContent, /KétPlus Desktop/);
+    assert.match(otherTree.document.querySelector(".atlas-other-worktrees").textContent, /FaifoCode Desktop/);
     otherTree.click('.atlas-other-worktrees [data-action="atlas-stop"]');
     const stopping = otherTree.follow();
     assert.equal(stopping.document.querySelector(".atlas-header-count").textContent, "1");
@@ -578,21 +578,21 @@ test("failed revoke retains paired device", () => {
 test("Atlas identity is preserved and scope copy does not guarantee isolation", () => {
     const a = screen("screens/atlas-library.html");
     const mobile = [...a.document.querySelectorAll(".atlas-card")].find((n) =>
-        n.textContent.includes("KetPlus Mobile"),
+        n.textContent.includes("FaifoCode App"),
     );
     mobile.click();
     const builder = a.follow();
     assert.equal(builder.K.bundle, "mobile");
     assert.match(
         builder.document.querySelector(".builder-conversation-title").textContent,
-        /KetPlus Mobile/,
+        /FaifoCode App/,
     );
     builder.K.go("atlas-preview");
     const preview = builder.follow();
     assert.equal(preview.K.bundle, "mobile");
     assert.match(
         preview.document.querySelector(".atlas-preview-bar").textContent,
-        /KetPlus Mobile/,
+        /FaifoCode App/,
     );
 });
 test("archive conversation is reversible from Settings without rerunning turn", () => {
@@ -1276,7 +1276,7 @@ test("no-result model search keeps the compact draft and recovers when cleared",
     a.input("#model-search", "");
     assert.equal(a.document.querySelector("#model-search-empty").hidden, true);
 });
-test("connections artwork shows real desktop and KetPlus Mobile captures for each theme", () => {
+test("connections artwork shows real desktop and FaifoCode App captures for each theme", () => {
     const s = screen("screens/connections.html?state=signed-out");
     for (const [frame, size] of [[".connection-desktop", [1280, 760]], [".connection-phone", [786, 1704]]]) {
         const shots = [...s.document.querySelectorAll(`${frame} > img.connection-screen`)];
