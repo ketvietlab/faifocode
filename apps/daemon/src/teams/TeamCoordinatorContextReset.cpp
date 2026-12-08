@@ -1,6 +1,7 @@
 // T-1: a member woken by its team starts a fresh native context at a task boundary or past
 // the team's turn threshold, or when the provider's cache has gone cold, so its context does
-// not grow with every wake.
+// not grow with every wake. ADR 0141: the context it leaves for another task is kept, and a
+// return to that task resumes it while the same rules would not have ended it.
 #include "teams/TeamContextReset.h"
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRules.h"
@@ -10,7 +11,8 @@ namespace faifocode::daemon::teams {
 std::optional<TeamCoordinator::ContextResetPlan>
 TeamCoordinator::planContextReset(const QString& sessionId, const QString& taskHint,
                                   const QString& thread, const qint64 turnSequence,
-                                  const context_reset::ThreadActivity& activity) {
+                                  const context_reset::ThreadActivity& activity,
+                                  const QString& adapter) {
     Team* team = mutableTeamOf(sessionId);
     const Member* member = team ? team->member(sessionId) : nullptr;
     // The leader is never reset and keeps no context mark (ADR 0114 §11 as amended).
@@ -23,10 +25,37 @@ TeamCoordinator::planContextReset(const QString& sessionId, const QString& taskH
     const std::optional<ContextMark> was = mark;
     const QString reason =
         context_reset::decide(*team, *member, mark, task, thread, turnSequence, activity);
-    if (!reason.isEmpty())
-        return ContextResetPlan{.reason = reason,
-                                .task = task,
-                                .briefing = context_reset::briefing(*team, *member, task)};
+    if (!reason.isEmpty()) {
+        ContextResetPlan plan{
+            .reason = reason,
+            .task = task,
+            .briefing = context_reset::briefing(*team, *member, task),
+            .resume = std::nullopt,
+            .next = {.task = task, .thread = {}, .since = turnSequence, .parked = mark->parked}};
+        QHash<QString, ParkedContext>& parked = plan.next.parked;
+        // ADR 0141: the context left for another task is kept for a return to it.
+        if (reason == context_reset::taskChanged && !mark->task.isEmpty() && !thread.isEmpty() &&
+            !adapter.isEmpty())
+            parked.insert(mark->task, {.adapter = adapter,
+                                       .thread = thread,
+                                       .turns = turnSequence - mark->since,
+                                       .lastTurnEnded = activity.lastTurnEnded,
+                                       .contextTokens = activity.contextTokens});
+        context_reset::keepParked(*team, parked);
+        if (const auto kept = parked.constFind(task); kept != parked.cend()) {
+            if (reason == context_reset::taskChanged &&
+                context_reset::resumable(*team, *kept, adapter, activity.now)) {
+                plan.reason = context_reset::taskReturned;
+                plan.briefing = context_reset::resumeNote(*team, *member, task);
+                plan.resume = *kept;
+                plan.next.thread = kept->thread;
+                plan.next.since = turnSequence - kept->turns;
+            }
+            // Resumed, or past resuming: either way the task's context is the current one.
+            parked.remove(task);
+        }
+        return plan;
+    }
     if (mark && mark != was) {
         const Team before = *team;
         team->contexts.insert(sessionId, *mark);
@@ -37,14 +66,13 @@ TeamCoordinator::planContextReset(const QString& sessionId, const QString& taskH
     return std::nullopt;
 }
 
-void TeamCoordinator::noteContextReset(const QString& sessionId, const QString& task,
-                                       const qint64 turnSequence) {
+void TeamCoordinator::noteContextReset(const QString& sessionId, const ContextResetPlan& plan) {
     Team* team = mutableTeamOf(sessionId);
     const Member* member = team ? team->member(sessionId) : nullptr;
     if (!member || member->role == role::leader)
         return;
     const Team before = *team;
-    team->contexts.insert(sessionId, {.task = task, .thread = {}, .since = turnSequence});
+    team->contexts.insert(sessionId, plan.next);
     if (commit(*team, before, QStringLiteral("daemon"), {}))
         qWarning("Unable to store the fresh context of a member of team %lld.",
                  static_cast<long long>(before.id));

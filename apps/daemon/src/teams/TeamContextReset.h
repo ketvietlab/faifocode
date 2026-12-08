@@ -10,6 +10,11 @@ inline const QString taskChanged = QStringLiteral("task_changed");
 inline const QString thresholdReached = QStringLiteral("threshold");
 inline const QString contextSize = QStringLiteral("context_size");
 inline const QString cacheCold = QStringLiteral("cache_cold");
+// ADR 0141: not a reset. The member returns to a task it left for another, and the turn
+// resumes the context it had for that task (session.context_resumed).
+inline const QString taskReturned = QStringLiteral("task_returned");
+// The most contexts a member keeps for tasks it left; the oldest is let go past it.
+inline constexpr qsizetype maximumParkedContexts = 4;
 // A context this large (input, cache read and cache write of the last request) is dearer to
 // write back into a cold cache than the briefing that replaces it. Measured over three days of
 // local transcripts: after an idle of more than 60 minutes, 184 of 243 Claude requests rewrote
@@ -39,8 +44,22 @@ inline constexpr qsizetype briefingHistory = 5;
 // context holds minimumColdContextTokens or more.
 [[nodiscard]] bool cacheWentCold(const Team& team, const ThreadActivity& activity);
 
+// ADR 0141: whether the context a member left for its task can be resumed by `adapter` at
+// `now`: the same provider, and none of the reset rules would end it (the turn threshold
+// counted in its own turns, the size threshold, a cold cache).
+[[nodiscard]] bool resumable(const Team& team, const ParkedContext& parked, const QString& adapter,
+                             const QDateTime& now);
+// The parked contexts a member may still return to: those of the team's tasks that are not
+// done, at most maximumParkedContexts, the most recently left kept.
+void keepParked(const Team& team, QHash<QString, ParkedContext>& parked);
+// The note a resumed context begins with, at most maximumBriefingBytes of UTF-8: the task it
+// returns to as it is now, its last review and the changes since, and the last history
+// entries.
+[[nodiscard]] QString resumeNote(const Team& team, const Member& member, const QString& task);
+
 // The briefing, at most maximumBriefingBytes of UTF-8: the goal, the member's role and lane,
-// its task (state, round, criteria and the last history entries), and where to read more.
+// its task (state, round, criteria, its last review with the command for the changes since,
+// and the last history entries), and where to read more.
 // Only for developers and reviewers: the leader is never reset.
 [[nodiscard]] QString briefing(const Team& team, const Member& member, const QString& task);
 

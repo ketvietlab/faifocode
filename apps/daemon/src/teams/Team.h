@@ -140,13 +140,27 @@ struct ThreadActivity final {
 };
 } // namespace context_reset
 
+// ADR 0141: the native context a member left for another task, kept so the team's next turn
+// for that task resumes it: the provider and thread, how many turns it had run, when its
+// last turn ended and how large its context was then (the reset rules judge it on return).
+struct ParkedContext final {
+    QString adapter;
+    QString thread;
+    qint64 turns{0};
+    QDateTime lastTurnEnded;
+    qint64 contextTokens{-1};
+    bool operator==(const ParkedContext&) const = default;
+};
+
 // T-1: what a member's current native context began with: the task it was for (empty: none
 // yet), the native thread it is (empty until the provider names the fresh one), and the
-// conversation's turn count before its first turn.
+// conversation's turn count before its first turn. `parked` holds, by task, the contexts it
+// left for another task that may still be resumed (ADR 0141).
 struct ContextMark final {
     QString task;
     QString thread;
     qint64 since{0};
+    QHash<QString, ParkedContext> parked;
     bool operator==(const ContextMark&) const = default;
 };
 

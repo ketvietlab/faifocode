@@ -161,9 +161,19 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
     } else if (type == "session.context_reset") {
         // T-1: a turn the team started began a fresh native context with the same provider.
         title = "Started a fresh context";
-        detail = data.value("reason").toString() == QLatin1String("task_changed")
-                     ? QStringLiteral("New task; the transcript stays readable")
-                     : QStringLiteral("Turn threshold reached; the transcript stays readable");
+        const QString reason = data.value("reason").toString();
+        detail = (reason == QLatin1String("task_changed")   ? QStringLiteral("New task")
+                  : reason == QLatin1String("context_size") ? QStringLiteral("Context size reached")
+                  : reason == QLatin1String("cache_cold")
+                      ? QStringLiteral("The provider's cache went cold")
+                      : QStringLiteral("Turn threshold reached")) +
+                 QStringLiteral("; the transcript stays readable");
+    } else if (type == "session.context_resumed") {
+        // ADR 0141: a team member is back on a task it left, and its context for it continues.
+        const QString task = data.value("task_id").toString();
+        title = task.isEmpty() ? QStringLiteral("Resumed an earlier context")
+                               : QStringLiteral("Resumed the context of ") + task;
+        detail = QStringLiteral("Back on this task; what it worked on since stays readable");
     } else if (type == "session.renamed") {
         title = "Conversation renamed";
         detail = data.value("title").toString();

@@ -415,10 +415,23 @@ QJsonObject toJson(const Team& team) {
     for (const Member& member : team.members)
         members.append(toJson(member));
     QJsonObject contexts;
-    for (auto it = team.contexts.constBegin(); it != team.contexts.constEnd(); ++it)
-        contexts.insert(it.key(), QJsonObject{{QStringLiteral("task"), it->task},
-                                              {QStringLiteral("thread"), it->thread},
-                                              {QStringLiteral("since"), it->since}});
+    for (auto it = team.contexts.constBegin(); it != team.contexts.constEnd(); ++it) {
+        QJsonObject mark{{QStringLiteral("task"), it->task},
+                         {QStringLiteral("thread"), it->thread},
+                         {QStringLiteral("since"), it->since}};
+        QJsonObject parked;
+        for (auto entry = it->parked.constBegin(); entry != it->parked.constEnd(); ++entry)
+            parked.insert(entry.key(),
+                          QJsonObject{{QStringLiteral("adapter"), entry->adapter},
+                                      {QStringLiteral("thread"), entry->thread},
+                                      {QStringLiteral("turns"), entry->turns},
+                                      {QStringLiteral("last_turn_ended"),
+                                       entry->lastTurnEnded.toString(Qt::ISODateWithMs)},
+                                      {QStringLiteral("context_tokens"), entry->contextTokens}});
+        if (!parked.isEmpty())
+            mark.insert(QStringLiteral("parked"), parked);
+        contexts.insert(it.key(), mark);
+    }
     QJsonArray tasks;
     int done = 0;
     for (const Task& task : team.tasks) {
@@ -571,9 +584,23 @@ Team teamFromJson(const QJsonObject& json) {
     const QJsonObject contexts = json.value(QStringLiteral("contexts")).toObject();
     for (auto it = contexts.constBegin(); it != contexts.constEnd(); ++it) {
         const QJsonObject mark = it.value().toObject();
-        team.contexts.insert(it.key(), {.task = mark.value(QStringLiteral("task")).toString(),
-                                        .thread = mark.value(QStringLiteral("thread")).toString(),
-                                        .since = mark.value(QStringLiteral("since")).toInteger()});
+        ContextMark read{.task = mark.value(QStringLiteral("task")).toString(),
+                         .thread = mark.value(QStringLiteral("thread")).toString(),
+                         .since = mark.value(QStringLiteral("since")).toInteger()};
+        const QJsonObject parked = mark.value(QStringLiteral("parked")).toObject();
+        for (auto entry = parked.constBegin(); entry != parked.constEnd(); ++entry) {
+            const QJsonObject context = entry.value().toObject();
+            const ParkedContext kept{
+                .adapter = context.value(QStringLiteral("adapter")).toString(),
+                .thread = context.value(QStringLiteral("thread")).toString(),
+                .turns = context.value(QStringLiteral("turns")).toInteger(),
+                .lastTurnEnded = QDateTime::fromString(
+                    context.value(QStringLiteral("last_turn_ended")).toString(), Qt::ISODateWithMs),
+                .contextTokens = context.value(QStringLiteral("context_tokens")).toInteger(-1)};
+            if (!kept.thread.isEmpty() && !kept.adapter.isEmpty())
+                read.parked.insert(entry.key(), kept);
+        }
+        team.contexts.insert(it.key(), read);
     }
     team.planApproved = json.value(QStringLiteral("plan_approved")).toBool();
     team.leaderStarted = json.value(QStringLiteral("leader_started")).toBool();

@@ -1,6 +1,7 @@
 // T-1: how a conversation leaves its native thread. A provider handoff and a team's context
 // reset of the same provider take the same path: the transcript is written, the old thread is
 // kept for scoped deletion, and the next turn starts a fresh thread pointed at the transcript.
+// ADR 0141: a team member returning to a task instead resumes the thread it left for it.
 #include "runtime/ProviderHandoff.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -39,6 +40,32 @@ std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Sess
     // The fresh thread has no history yet: nothing is cold about it.
     session.lastTurnEnded = {};
     session.contextTokens = -1;
+    session.threadActivityRestored = true;
+    return undo;
+}
+
+SessionHost::FreshContextUndo SessionHost::resumeContext(Session& session, const QString& thread,
+                                                         const QDateTime& lastTurnEnded,
+                                                         const qint64 contextTokens) {
+    FreshContextUndo undo{.adapter = session.stored.adapter,
+                          .threadId = session.stored.threadId,
+                          .providerThreads = session.stored.providerThreads,
+                          .attachedToProvider = session.attachedToProvider,
+                          .lastTurnEnded = session.lastTurnEnded,
+                          .contextTokens = session.contextTokens};
+    // Both threads stay listed for scoped deletion: the one left now, and the one resumed,
+    // which a fresh context or an earlier switch retired.
+    QJsonObject threads = QJsonDocument::fromJson(session.stored.providerThreads.toUtf8()).object();
+    provider_handoff::rememberThread(threads, undo.adapter, undo.threadId);
+    if (!undo.threadId.isEmpty())
+        sessionsByThread_.remove(undo.threadId);
+    session.stored.threadId = thread;
+    session.stored.providerThreads =
+        QString::fromUtf8(QJsonDocument(threads).toJson(QJsonDocument::Compact));
+    sessionsByThread_.insert(thread, session.stored.id);
+    session.attachedToProvider = false;
+    session.lastTurnEnded = lastTurnEnded;
+    session.contextTokens = contextTokens;
     session.threadActivityRestored = true;
     return undo;
 }
@@ -104,11 +131,30 @@ void SessionHost::resetTeamContext(Session& session, const QString& hint) {
                                                session.stored.currentTurnSequence,
                                                {.lastTurnEnded = session.lastTurnEnded,
                                                 .contextTokens = session.contextTokens,
-                                                .now = clock_()});
+                                                .now = clock_()},
+                                               session.stored.adapter);
     if (!plan)
         return;
-    QString transcript;
     QString failure;
+    if (plan->resume) {
+        const auto undo = resumeContext(session, plan->resume->thread, plan->resume->lastTurnEnded,
+                                        plan->resume->contextTokens);
+        if (!appendEvent(session, QStringLiteral("session.context_resumed"),
+                         {{QStringLiteral("reason"), plan->reason},
+                          {QStringLiteral("provider"), session.stored.adapter},
+                          {QStringLiteral("task_id"), plan->task}},
+                         &failure)) {
+            sessionsByThread_.remove(plan->resume->thread);
+            undoFreshContext(session, undo);
+            qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
+                     qUtf8Printable(failure));
+            return;
+        }
+        session.contextResetNote = plan->briefing;
+        teams_->noteContextReset(sessionId, *plan);
+        return;
+    }
+    QString transcript;
     const auto undo = startFreshContext(session, session.stored.adapter, &transcript, &failure);
     if (!undo) {
         qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
@@ -126,7 +172,7 @@ void SessionHost::resetTeamContext(Session& session, const QString& hint) {
         return;
     }
     session.contextResetNote = provider_handoff::contextResetNote(transcript) + plan->briefing;
-    teams_->noteContextReset(sessionId, plan->task, session.stored.currentTurnSequence);
+    teams_->noteContextReset(sessionId, *plan);
 }
 
 } // namespace faifocode::daemon

@@ -384,7 +384,7 @@ LocalJournal::ThreadActivityRecord LocalJournal::threadActivity(const QString& s
             QStringLiteral("FROM %1 WHERE session_id = ? AND generation = ? AND cursor > "
                            "COALESCE((SELECT MAX(cursor) FROM %1 WHERE session_id = ? AND "
                            "generation = ? AND event_type IN ('session.context_reset',"
-                           "'session.provider_changed')), 0) ")
+                           "'session.context_resumed','session.provider_changed')), 0) ")
                 .arg(table);
         const auto run = [&](const QString& sql) {
             QSqlQuery query(database_);
