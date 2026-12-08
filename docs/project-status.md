@@ -15,7 +15,7 @@ milestone changes state.
 
 Tombstone catalog hardening (ADR 0091) adds bounded, opt-in keyset pages and
 revision-fenced shared transport consumption by Desktop refresh and
-`ketplusctl sessions`. Concurrent mutation/reopen invalidates a cursor; retries
+`faifoctl sessions`. Concurrent mutation/reopen invalidates a cursor; retries
 are capped and CLI history is spooled privately. Legacy catalogs exceeding the bounded
 response return an explicit upgrade error. This is backend/transport work;
 live-catalog bounds and the remaining #68 acceptance gates stay open. Incremental discovery now requests only live sessions
@@ -70,9 +70,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   variables are `FAIFOCODE_*`; each entry point moves an old `KETPLUS_*` variable to
   its new name at start (`core/src/core/LegacyEnvironment.h`). The MCP servers are
   `faifocode_agents`, `faifocode_browser` and `faifocode_computer`; journal readers
-  still recognise the old `ketplus_*` names. Executables such as
-  `ketplus_daemon`/`ketplusctl`, bundle identifiers, settings, data paths, Linux
-  package and unit names, keychain items and `X-KetPlus-*` headers still use the old
+  still recognise the old `ketplus_*` names. The daemon shows as FaifoAgent; its
+  executables are `faifoagent` and `faifoctl` and its local endpoint `faifoagent-v0`.
+  The desktop app still reaches a daemon on the old `ketplus-daemon-v0` endpoint, and
+  the SSH installer upgrades runtimes installed under the old executable names.
+  Bundle identifiers, settings, data paths, Linux package and unit names, keychain items and `X-KetPlus-*` headers still use the old
   name until their migration lands. The relay and session-key protocol constants
   (`ketplus.control.v2`, `ketplus.atlas.v1`, `ketplus-session-key-v1`) never change.
   Sparkle updates keep the installed folder name, so an existing `KetPlus.app` stays
@@ -980,7 +982,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Cold inactive conversations are metadata-only;
   older daemons retain compatibility compact replay.
 - Independent Linux headless daemon build and versioned runtime packaging
-  (0.1.29), systemd user unit, authenticated `ketplusctl`, browser-approved
+  (0.1.29), systemd user unit, authenticated `faifoctl`, browser-approved
   device authorization and a durable zero-session workspace catalog. ADR 0119
   records the remote composition (one `MachineBackend` for the local socket,
   the hosted service and SSH; machine binding; connection states; the SSH trust
@@ -1099,9 +1101,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper without a resolvable
   `codex.js` refuses arguments containing quotes or percent signs.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
-  `FaifoCodePro.exe`, `ketplus_daemon.exe`, `ketplusctl.exe` and the Pro test executables.
+  `FaifoCodePro.exe`, `faifoagent.exe`, `faifoctl.exe` and the Pro test executables.
   Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCodePro.exe` stays up, auto-starts
-  `ketplus_daemon.exe` and the daemon creates its state under `%LOCALAPPDATA%`. POSIX-only runner
+  `faifoagent.exe` and the daemon creates its state under `%LOCALAPPDATA%`. POSIX-only runner
   code (`apps/runner` and the peer-session runner suite) is not built on Windows; computer use reports itself unsupported and the daemon stores credentials with
   DPAPI. MSVC links with `/INCREMENTAL:NO` to keep build trees small.
   Not verified: the desktop shell with a visible window (workspace, Agent Workspace, terminal,

@@ -57,8 +57,8 @@ K.remoteSshDaemon = outdated => K.surface(`<div class="remote-section-head"><div
     ? "dev-server runs daemon 0.1.29; this desktop needs 0.1.47 or newer. Upgrade it, then connect again. Running turns on the server finish first."
     : "SSH works, but dev-server has no FaifoCode Daemon for this user. Install it once; it runs as a systemd user service."}</p></div>${K.button("Back", "remote-ssh", "arrow-left", "ghost")}</div>
 ${K.remoteSshCommand(outdated ? "Upgrade on dev-server" : "Install on dev-server", outdated
-    ? ["ketplusctl upgrade --wait-idle"]
-    : ["curl -fsSL https://ketplus.example/install-daemon.sh | sh", "systemctl --user enable --now ketplus-daemon", "ketplusctl workspace add ~/src/api-service"])}
+    ? ["faifoctl upgrade --wait-idle"]
+    : ["curl -fsSL https://ketplus.example/install-daemon.sh | sh", "systemctl --user enable --now ketplus-daemon", "faifoctl workspace add ~/src/api-service"])}
 <p class="remote-help">FaifoCode does not run these for you. Check the script before running it, or install the archive by hand.</p>
 <div class="remote-action-row">${K.button("Connect again", "remote-ssh-retry", "refresh-cw", "primary")}</div>`);
 

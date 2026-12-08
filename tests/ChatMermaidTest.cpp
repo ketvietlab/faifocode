@@ -757,7 +757,7 @@ class ChatMermaidTest final : public QObject {
                               "A --> AD[(\"Database A\")]\n"
                               "B --> BD[(\"Database B\")]\n"
                               "C --> CD[(\"Database theo tenant\")]\n"
-                              "D[\"Daemon · giữ dữ liệu cũ\"] <--> A")
+                              "D[\"FaifoAgent · giữ dữ liệu cũ\"] <--> A")
             << QStringLiteral("Danh tính");
     }
 

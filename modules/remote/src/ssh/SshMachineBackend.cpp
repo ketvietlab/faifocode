@@ -12,7 +12,7 @@ namespace faifocode::remote::ssh {
 namespace {
 
 QString missingIdentity() {
-    return QStringLiteral("The FaifoCode daemon on this host does not name its identity. Update "
+    return QStringLiteral("FaifoAgent on this host does not name its identity. Update "
                           "FaifoCode on the host, then connect again.");
 }
 
@@ -44,9 +44,9 @@ QString SshMachineBackend::reasonFor(const SshTunnel::State state) {
     case SshTunnel::State::HostKeyRejected:
         return QStringLiteral("The host's SSH key was not trusted.");
     case SshTunnel::State::DaemonSocketMissing:
-        return QStringLiteral("FaifoCode daemon not installed or not running on this host.");
+        return QStringLiteral("FaifoAgent not installed or not running on this host.");
     case SshTunnel::State::DaemonTokenInsecure:
-        return QStringLiteral("The FaifoCode daemon token on this host is readable by other users. "
+        return QStringLiteral("FaifoAgent token on this host is readable by other users. "
                               "Make it owner-only (chmod 600), then connect again.");
     }
     return {};

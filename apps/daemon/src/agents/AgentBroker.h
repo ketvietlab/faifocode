@@ -86,7 +86,7 @@ class AgentHostPort {
         return {{QStringLiteral("ok"), false},
                 {QStringLiteral("error_code"), QStringLiteral("unsupported_operation")},
                 {QStringLiteral("error_message"),
-                 QStringLiteral("This daemon cannot create agent schedules.")}};
+                 QStringLiteral("This FaifoAgent cannot create agent schedules.")}};
     }
     virtual QJsonObject teamOperation(const QString& sessionId, const QString& operation,
                                       const QJsonObject& payload) {

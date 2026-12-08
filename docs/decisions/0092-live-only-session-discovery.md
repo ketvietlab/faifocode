@@ -30,7 +30,7 @@ returns `session_catalog_too_large`, never a truncated success.
 
 Incremental Desktop discovery makes one such request, keeps its reconnect epoch
 fence and event-gap replay, and ignores all deletion fields. Initial/reconnect
-refresh and `ketplusctl sessions` keep the complete revision-fenced paged reader.
+refresh and `faifoctl sessions` keep the complete revision-fenced paged reader.
 Live `session.deleted` events also keep their existing generation-scoped handling.
 No UI layout, rendering or ownership changes are involved.
 

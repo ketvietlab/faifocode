@@ -43,7 +43,7 @@ complete. The existing check of the whole frame against the wire limit stays.
   - an id that is empty, not a string, or longer than 1,024 bytes.
 
 The shared transport reader (`readSessionCatalog`, used by Desktop refresh and
-`ketplusctl sessions`) asks for live pages after the deletion walk. Discovery
+`faifoctl sessions`) asks for live pages after the deletion walk. Discovery
 uses the new `readLiveSessions`. The conversation list of a Linux machine in
 Connections (`MachineCatalog`, over SSH or the daemon route) asks for the same
 pages and stops at a page that does not move forward.

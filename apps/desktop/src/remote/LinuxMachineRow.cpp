@@ -118,7 +118,7 @@ QString linuxMachineBadgeText(const LinuxMachine& machine, const bool backendsAt
     case LinuxMachine::Error::AuthenticationFailed:
         return tr("SSH key refused");
     case LinuxMachine::Error::DaemonNotInstalled:
-        return tr("Daemon not installed");
+        return tr("FaifoAgent not installed");
     case LinuxMachine::Error::IdentityChanged:
         return tr("Identity changed");
     case LinuxMachine::Error::Other:
@@ -318,7 +318,7 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
     QObject::connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
     const QPointer<LinuxMachineModel> guard(model);
     if (machine.route == LinuxMachine::Route::Ssh && model->backendsAttached()) {
-        auto* manage = dialog->addButton(tr("Manage daemon…"), faifo::ButtonVariant::Ghost);
+        auto* manage = dialog->addButton(tr("Manage FaifoAgent…"), faifo::ButtonVariant::Ghost);
         manage->setObjectName(QStringLiteral("linuxDetailsManageDaemon"));
         QObject::connect(manage, &QAbstractButton::clicked, dialog, [guard, machine, dialog] {
             if (guard)
@@ -427,7 +427,7 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
         trustedIdentity->setText(current->id);
         trustedIdentity->setFont(mono);
         presentedIdentity->setText(current->presentedIdentity.isEmpty()
-                                       ? tr("None: the daemon named no identity")
+                                       ? tr("None: FaifoAgent named no identity")
                                        : current->presentedIdentity);
         presentedIdentity->setFont(current->presentedIdentity.isEmpty() ? plain : mono);
         presentedIdentity->setProperty("remoteTone", QStringLiteral("danger"));

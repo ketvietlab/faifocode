@@ -23,7 +23,7 @@ FaifoCode is distributed from `ketsuite.com/products/ketplus`. The unavailable
 ```text
 ketplus/                         public, MPL-2.0 (ADR 0029)
   core/                          editor, workspace, Git, terminal, preview; Lite app
-  apps/{desktop,daemon,browser}/ Pro shell, daemon and ketplusctl, browser runtime
+  apps/{desktop,daemon,browser}/ Pro shell, daemon and faifoctl, browser runtime
   modules/{ai,atlas,browser,remote}/
   packaging/  docs/  tests/
 

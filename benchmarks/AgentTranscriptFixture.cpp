@@ -390,7 +390,7 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
              {"durationMs", 200},
              {"exitCode", 0}});
         journal.tool({{"type", "commandExecution"},
-                      {"command", "cmake --build build --target ketplus_daemon"},
+                      {"command", "cmake --build build --target faifoagent"},
                       {"aggregatedOutput",
                        "[412/980] Building CXX object apps/daemon/CMakeFiles/…/LocalJournal.cpp.o\n"
                        "[413/980] Building CXX object apps/daemon/CMakeFiles/…/SessionHost.cpp.o"},

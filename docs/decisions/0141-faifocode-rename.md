@@ -35,13 +35,23 @@ Rename in steps, each its own pull request:
    the runner refuses job environment variables with either prefix. The MCP servers
    become `faifocode_agents`, `faifocode_browser` and `faifocode_computer`; readers
    of journals written before keep recognising `ketplus_*` tool calls.
-4. **Identifiers with migration.** Executables and their install paths, the data
+4. **FaifoAgent.** The daemon is named FaifoAgent in everything people read. Its
+   executables become `faifoagent` and `faifoctl` (`.exe` on Windows; macOS ships
+   `Contents/Helpers/faifoagent`), and its local socket or pipe `faifoagent-v0`.
+   The desktop app tries the old `ketplus-daemon-v0` endpoint when the new one is
+   absent and keeps using a daemon found there until it stops, so the usual
+   version handshake retires it when idle. The SSH probe and installer accept a
+   runtime installed under the old names, and Linux installs keep `ketplus_daemon`
+   and `ketplusctl` as links for one release. Internal names (`apps/daemon`, the
+   `faifocode::daemon` namespace, `faifocode_daemon_*` targets, `daemon.*` methods)
+   stay.
+5. **Identifiers with migration.** The data
    directory, settings, bundle identifiers, keychain items, Linux packages and units
    move with code that copies or moves existing state on first start. Relay
    requests send `X-FaifoCode-*` headers beside the `X-KetPlus-*` ones until the
    relay reads the new names.
 
-The compatibility readers of steps 2 and 3 are removed one release after they ship.
+The compatibility readers of steps 2 to 4 are removed one release after they ship.
 Names that belong to a dependency the build does not own keep theirs: the
 `ketplus::syntax` library, its `KETPLUS_SYNTAX_*` options and the FetchContent
 cache directories.

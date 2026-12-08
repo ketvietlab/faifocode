@@ -33,7 +33,8 @@ QString MachineBackend::unsupportedReason(const Feature feature) const {
     if (connectionState() != ConnectionState::Connected)
         return tr("Available once this machine is connected.");
     if (feature == Feature::SessionPreparation)
-        return tr("Update the remote daemon and Relay to attach files before the first message.");
+        return tr(
+            "Update the remote FaifoAgent and Relay to attach files before the first message.");
     Q_UNUSED(feature);
     return tr("Not available on Linux machines yet.");
 }

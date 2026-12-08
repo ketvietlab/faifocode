@@ -40,18 +40,17 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
         readiness.value("install_command").toString(copilotInstallCommand(platform));
     QVariantList steps;
     if (missing) {
-        steps << step(tr("Install GitHub Copilot CLI on the machine running the FaifoCode daemon."),
-                      install);
+        steps << step(tr("Install GitHub Copilot CLI on the machine running FaifoAgent."), install);
         if (install.startsWith("npm "))
             steps << step(tr("The npm installation requires Node.js 22 or later."));
-        steps << step(tr("For another install location, set the daemon's --copilot absolute "
+        steps << step(tr("For another install location, set FaifoAgent's --copilot absolute "
                          "path or FAIFOCODE_COPILOT environment variable."));
     }
-    steps << step(tr("Sign in on the machine running the FaifoCode daemon with your GitHub "
+    steps << step(tr("Sign in on the machine running FaifoAgent with your GitHub "
                      "Copilot account."),
                   login)
           << step(tr("For headless use, configure COPILOT_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN "
-                     "in the daemon's environment. FaifoCode does not store these credentials."))
+                     "in FaifoAgent's environment. FaifoCode does not store these credentials."))
           << step(tr("Check again, then retry. Your message stays in the composer."));
     QVariantList details;
     if (missing) {
@@ -77,8 +76,8 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
         {"badge", missing ? tr("Not installed") : tr("Not signed in")},
         {"reason",
          missing
-             ? tr("FaifoCode couldn't find GitHub Copilot CLI on the machine running the daemon.")
-             : tr("Run copilot login in a terminal on the machine running the FaifoCode daemon, "
+             ? tr("FaifoCode couldn't find GitHub Copilot CLI on the machine running FaifoAgent.")
+             : tr("Run copilot login in a terminal on the machine running FaifoAgent, "
                   "then retry. Authentication belongs to Copilot CLI.")},
         {"error", message.section('\n', 0, 0)},
         {"source", "FaifoCode"},
@@ -88,8 +87,8 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
         {"secondaryAction", "switch:codex"},
         {"steps", steps},
         {"rows", details},
-        {"still", tr("Run copilot --version on the daemon's machine. If it works there, "
-                     "check --copilot or restart the daemon to refresh its environment.")},
+        {"still", tr("Run copilot --version on FaifoAgent's machine. If it works there, "
+                     "check --copilot or restart FaifoAgent to refresh its environment.")},
         {"ready", tr("GitHub Copilot is ready")}};
 }
 } // namespace faifocode::provider_setup

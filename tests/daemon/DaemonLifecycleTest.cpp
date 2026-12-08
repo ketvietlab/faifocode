@@ -803,7 +803,7 @@ class DaemonLifecycleTest final : public QObject {
         const auto baseline = journal.sessionHead(id).cursor;
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -974,7 +974,7 @@ class DaemonLifecycleTest final : public QObject {
         }
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -1109,7 +1109,7 @@ class DaemonLifecycleTest final : public QObject {
                 "item/agentMessage/delta",
                 {{"threadId", "thread-1"}, {"itemId", item}, {"delta", "kept"}});
         QVERIFY2(elapsed.elapsed() < 500,
-                 "A busy writer must not block the daemon for the SQLite timeout.");
+                 "A busy writer must not block FaifoAgent for the SQLite timeout.");
         QCOMPARE(journal.eventsAfter(id, 1, baseline).size(), 0);
         QVERIFY(writer.rollback());
         QTRY_COMPARE_WITH_TIMEOUT(journal.eventsAfter(id, 1, baseline).size(), 2, 4000);

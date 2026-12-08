@@ -83,7 +83,7 @@ void ClaudeCredentials::handle(const QString& operation, const QJsonObject& payl
         if (accountUsage_)
             accountUsage_->handle(operation.mid(10), payload, std::move(reply));
         else
-            reply({}, QStringLiteral("Update the daemon to configure organization analytics."));
+            reply({}, QStringLiteral("Update FaifoAgent to configure organization analytics."));
         return;
     }
     QString error;

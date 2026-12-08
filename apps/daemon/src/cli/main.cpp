@@ -13,9 +13,9 @@
 int main(int argc, char** argv) {
     faifocode::importLegacyEnvironment();
     QCoreApplication app(argc, argv);
-    QCoreApplication::setApplicationName("ketplusctl");
+    QCoreApplication::setApplicationName("faifoctl");
     QCommandLineParser parser;
-    parser.setApplicationDescription("Manage a running FaifoCode daemon without a Desktop UI.");
+    parser.setApplicationDescription("Manage a running FaifoAgent without a Desktop UI.");
     parser.addHelpOption();
     parser.addOptions({{"socket", "Local socket path.", "path"},
                        {"token-file", "Owner-only local token file.", "path"},
@@ -132,7 +132,8 @@ int main(int argc, char** argv) {
     QTimer deadline;
     deadline.setSingleShot(true);
     QObject::connect(&deadline, &QTimer::timeout, &app, [&] {
-        QTextStream(stderr) << "Daemon operation timed out. Check the service and socket paths.\n";
+        QTextStream(stderr)
+            << "FaifoAgent operation timed out. Check the service and socket paths.\n";
         app.quit();
     });
     deadline.start(seconds * 1000);

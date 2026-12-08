@@ -55,7 +55,7 @@ column is type/length checked before Qt reads it; an invalid/missing revision
 fails closed.
 
 The shared remote `SessionCatalogReader` is used by Desktop refresh and
-`ketplusctl sessions`. Incremental discovery uses the live-only request in
+`faifoctl sessions`. Incremental discovery uses the live-only request in
 [ADR 0092](0092-live-only-session-discovery.md). It reads one page at a time, checks row
 types/order, byte/row limits and cursor progress, and streams each valid page to
 its consumer. A missing version is a legacy fallback only on the first reply.
@@ -68,7 +68,7 @@ the exact generation and idempotent across retries.
 The CLI writes tombstones to an automatically removed, private temporary file,
 resetting it on each retry. Only a complete successful walk is streamed to stdout
 as the existing single JSON object, using 64-KiB reads. This preserves the output
-contract without retaining all tombstones in RAM. Raw `ketplusctl call
+contract without retaining all tombstones in RAM. Raw `faifoctl call
 session.list` remains a single RPC and accepts explicit paging payloads.
 
 A walk still visits all retained tombstones. Delta/since synchronization and total

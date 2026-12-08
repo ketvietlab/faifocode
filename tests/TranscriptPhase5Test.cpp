@@ -860,9 +860,10 @@ void AgentWorkspaceViewTest::copiesMessageSourcesAndCodeBlocks() {
 void AgentWorkspaceViewTest::listCodeBlocksStayInTheirItem() {
     using faifocode::agent_message::qtMarkdownSource;
     // A reply giving a command per step, as a tight list.
-    const QString steps = QStringLiteral("Run:\n\n1. Restart the daemon:\n   ```\n   pkill daemon\n"
-                                         "   ```\n2. Open the app:\n   ```sh\n   open App.app\n"
-                                         "   ```\n3. Install.\n\nDone.");
+    const QString steps =
+        QStringLiteral("Run:\n\n1. Restart FaifoAgent:\n   ```\n   pkill faifoagent\n"
+                       "   ```\n2. Open the app:\n   ```sh\n   open App.app\n"
+                       "   ```\n3. Install.\n\nDone.");
     QTextDocument document;
     document.setMarkdown(qtMarkdownSource(steps));
     struct Row {
@@ -875,10 +876,13 @@ void AgentWorkspaceViewTest::listCodeBlocksStayInTheirItem() {
         rows.append({block.text(), block.textList() ? block.textList()->itemNumber(block) + 1 : 0,
                      block.blockFormat().hasProperty(QTextFormat::BlockCodeFence)});
     QCOMPARE(rows.size(), 7);
-    const QList<std::tuple<QString, int, bool>> expected{
-        {"Run:", 0, false},          {"Restart the daemon:", 1, false}, {"pkill daemon", 0, true},
-        {"Open the app:", 2, false}, {"open App.app", 0, true},         {"Install.", 3, false},
-        {"Done.", 0, false}};
+    const QList<std::tuple<QString, int, bool>> expected{{"Run:", 0, false},
+                                                         {"Restart FaifoAgent:", 1, false},
+                                                         {"pkill faifoagent", 0, true},
+                                                         {"Open the app:", 2, false},
+                                                         {"open App.app", 0, true},
+                                                         {"Install.", 3, false},
+                                                         {"Done.", 0, false}};
     for (qsizetype index = 0; index < rows.size(); ++index) {
         QCOMPARE(rows.at(index).text, std::get<0>(expected.at(index)));
         QCOMPARE(rows.at(index).number, std::get<1>(expected.at(index)));

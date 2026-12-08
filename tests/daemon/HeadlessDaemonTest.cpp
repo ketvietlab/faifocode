@@ -768,7 +768,7 @@ class HeadlessDaemonTest final : public QObject {
         // Clean stop: the console event ends the loop and the process exits normally.
         if (!::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, static_cast<DWORD>(daemon.processId())) ||
             !daemon.waitForFinished(10000))
-            QSKIP("No console is shared with the daemon, so CTRL_BREAK cannot be delivered.");
+            QSKIP("No console is shared with FaifoAgent, so CTRL_BREAK cannot be delivered.");
         QCOMPARE(daemon.exitStatus(), QProcess::NormalExit);
         QCOMPARE(daemon.exitCode(), 0);
 #else
@@ -846,7 +846,7 @@ class HeadlessDaemonTest final : public QObject {
 #endif
     }
 
-    // ketplusctl runner commands reach the daemon over its socket. This daemon is not
+    // faifoctl runner commands reach the daemon over its socket. This daemon is not
     // enrolled, so no Relay offers runners: each answers runner_unavailable and calls nothing.
     void runnerCommandsAnswerThroughTheSocket() {
 #if defined(Q_OS_UNIX)

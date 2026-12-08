@@ -63,30 +63,31 @@ inline QJsonArray tools() {
                         "timeout is 1 second to 24 hours. A job that is interrupted is not run "
                         "again."}};
     const auto taskId = string(
-        "Task id returned by background_task_start/list; ownership is checked by the daemon.");
+        "Task id returned by background_task_start/list; ownership is checked by FaifoAgent.");
     return {
-        tool("background_task_start",
-             "Start daemon-owned background work. Choose kind process or agent and its matching "
-             "execution_spec. "
-             "Use one stable client_request_id per intended job and reuse the exact spec when "
-             "retrying; "
-             "the daemon prevents duplicate launches. Existing permissions still apply. Terminal "
-             "results queue a follow-up for this conversation, and so does a job that needs "
-             "attention or stays queued; progress does not. Start long builds and tests this way "
-             "and end your turn; do not poll or guess how long to wait.",
-             object({{"client_request_id",
-                      string("Stable request key, at most 128 UTF-8 bytes. Reuse on retry.")},
-                     {"kind",
-                      QJsonObject{{"type", "string"}, {"enum", QJsonArray{"process", "agent"}}}},
-                     {"title", string("Short description, at most 256 UTF-8 bytes.")},
-                     {"execution_spec", QJsonObject{{"oneOf", QJsonArray{process, agent}}}},
-                     {"runs_on", runsOn},
-                     {"timeout_ms",
-                      QJsonObject{{"type", "integer"},
-                                  {"minimum", 1},
-                                  {"maximum", 9007199254740991.0},
-                                  {"description", "Positive timeout in milliseconds."}}}},
-                    {"client_request_id", "kind", "title", "execution_spec", "timeout_ms"})),
+        tool(
+            "background_task_start",
+            "Start FaifoAgent-owned background work. Choose kind process or agent and its matching "
+            "execution_spec. "
+            "Use one stable client_request_id per intended job and reuse the exact spec when "
+            "retrying; "
+            "FaifoAgent prevents duplicate launches. Existing permissions still apply. Terminal "
+            "results queue a follow-up for this conversation, and so does a job that needs "
+            "attention or stays queued; progress does not. Start long builds and tests this way "
+            "and end your turn; do not poll or guess how long to wait.",
+            object(
+                {{"client_request_id",
+                  string("Stable request key, at most 128 UTF-8 bytes. Reuse on retry.")},
+                 {"kind",
+                  QJsonObject{{"type", "string"}, {"enum", QJsonArray{"process", "agent"}}}},
+                 {"title", string("Short description, at most 256 UTF-8 bytes.")},
+                 {"execution_spec", QJsonObject{{"oneOf", QJsonArray{process, agent}}}},
+                 {"runs_on", runsOn},
+                 {"timeout_ms", QJsonObject{{"type", "integer"},
+                                            {"minimum", 1},
+                                            {"maximum", 9007199254740991.0},
+                                            {"description", "Positive timeout in milliseconds."}}}},
+                {"client_request_id", "kind", "title", "execution_spec", "timeout_ms"})),
         tool("background_task_list",
              "Page this owner's complete registry, including terminal jobs. "
              "Return next_cursor unchanged; refetch from the first page on a stale cursor.",
@@ -128,7 +129,7 @@ inline QString instructions() {
         "client_request_id, kind, title, execution_spec and timeout_ms. A process spec uses "
         "argv or explicit_shell_command, plus cwd and env_delta ({} when none); an agent spec "
         "uses prompt and optional provider/model/effort/cwd. Reuse the same request key and "
-        "exact spec on retry. The daemon binds ownership and enforces existing permissions. "
+        "exact spec on retry. FaifoAgent binds ownership and enforces existing permissions. "
         "Native Claude background/subagent tools are disabled. "
         "Agent prompt/model/effort intent maps to a managed agent spec. Native subagent_type, "
         "fork/remote isolation and workflow script caches have no direct equivalent: explain "

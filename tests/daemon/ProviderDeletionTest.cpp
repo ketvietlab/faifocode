@@ -69,7 +69,7 @@ class ProviderDeletionTest final : public QObject {
         SessionHost host(&journal, &adapter);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -172,7 +172,7 @@ class ProviderDeletionTest final : public QObject {
         SessionHost host(&journal, &adapter);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == journal.databasePath())
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -521,7 +521,7 @@ class ProviderDeletionTest final : public QObject {
         QVERIFY(journal.isOpen());
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == journal.databasePath())
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -623,7 +623,7 @@ class ProviderDeletionTest final : public QObject {
         const auto unrelatedBefore = journal->eventsAfter(stored.id, 1, 0);
         const auto connection = [&] {
             for (const auto& name : QSqlDatabase::connectionNames())
-                if (name.startsWith("ketplus-daemon-") &&
+                if (name.startsWith("faifoagent-") &&
                     QSqlDatabase::database(name).databaseName() == path)
                     return QSqlDatabase::database(name);
             return QSqlDatabase();
@@ -698,7 +698,7 @@ class ProviderDeletionTest final : public QObject {
         QVERIFY(journal.isOpen());
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -743,7 +743,7 @@ class ProviderDeletionTest final : public QObject {
         QVERIFY(journal.upsertSession(session));
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -989,7 +989,7 @@ class ProviderDeletionTest final : public QObject {
         SessionHost host(&journal, &adapter);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -1071,7 +1071,7 @@ class ProviderDeletionTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(warm, 5000);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());

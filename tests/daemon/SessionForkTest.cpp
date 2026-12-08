@@ -94,7 +94,7 @@ QString text(const QJsonObject& object) {
 
 QSqlDatabase journalConnection(const QString& path) {
     for (const auto& name : QSqlDatabase::connectionNames())
-        if (name.startsWith("ketplus-daemon-") &&
+        if (name.startsWith("faifoagent-") &&
             QSqlDatabase::database(name).databaseName() == path)
             return QSqlDatabase::database(name);
     return {};
@@ -236,7 +236,7 @@ class SessionForkTest final : public QObject {
         const auto backup = dir.filePath("backup-refs");
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -412,7 +412,7 @@ class SessionForkTest final : public QObject {
         QVERIFY(journal.upsertSession(source));
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -477,7 +477,7 @@ class SessionForkTest final : public QObject {
         QVERIFY(journal.upsertSession(source));
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -772,7 +772,7 @@ class SessionForkTest final : public QObject {
         QVERIFY(cursor > 2);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -880,7 +880,7 @@ class SessionForkTest final : public QObject {
         const auto history = journal.eventsAfter("source", 1, 0);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("ketplus-daemon-") &&
+            if (name.startsWith("faifoagent-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());

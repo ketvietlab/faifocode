@@ -280,7 +280,7 @@ bool removesTeamWorktrees(const faifo::Dialog* dialog) {
 
 QString teamWorktreesSummary(const QJsonObject& answer) {
     if (!answer.value(QStringLiteral("worktrees")).isObject())
-        return tr("Its worktrees stay: this FaifoCode daemon does not remove them.");
+        return tr("Its worktrees stay: this FaifoAgent does not remove them.");
     const QJsonObject worktrees = answer.value(QStringLiteral("worktrees")).toObject();
     const auto removed = worktrees.value(QStringLiteral("removed")).toArray().size();
     const auto kept = worktrees.value(QStringLiteral("kept")).toArray().size();

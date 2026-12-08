@@ -139,7 +139,7 @@ void ScheduleRunner::abandonRunsWithoutATurn(
         run.status = documents::RunStatus::Failed;
         run.finishedAt = stamp(now);
         run.errorCode = QString::fromLatin1(runtimeStoppedCode);
-        run.errorMessage = QStringLiteral("The daemon stopped before this run finished.");
+        run.errorMessage = QStringLiteral("FaifoAgent stopped before this run finished.");
         if (!store_.saveRun(run))
             continue;
         runtime_.emitRun(run);

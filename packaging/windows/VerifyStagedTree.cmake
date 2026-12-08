@@ -9,7 +9,7 @@ endif()
 get_filename_component(STAGE "${STAGE}" ABSOLUTE)
 
 foreach(required
-        bin/ketplus_daemon.exe bin/ketplusctl.exe bin/Qt6Core.dll bin/libcrypto-3-x64.dll
+        bin/faifoagent.exe bin/faifoctl.exe bin/Qt6Core.dll bin/libcrypto-3-x64.dll
         bin/vcruntime140.dll bin/msvcp140.dll plugins/sqldrivers/qsqlite.dll
         share/licenses/ketplus/LICENSE share/licenses/ketplus/THIRD_PARTY_NOTICES.md
         lib/ketplus/claude-sidecar/index.mjs)
@@ -63,23 +63,23 @@ if(EXISTS "${STAGE}/bin/vc_redist.x64.exe")
 endif()
 
 set(ENV{PATH} "$ENV{SystemRoot}\\System32;$ENV{SystemRoot}")
-execute_process(COMMAND "${STAGE}/bin/ketplus_daemon.exe" --build-info
+execute_process(COMMAND "${STAGE}/bin/faifoagent.exe" --build-info
     OUTPUT_VARIABLE build_info RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
-    message(FATAL_ERROR "ketplus_daemon --build-info failed (${result}); a DLL is probably missing")
+    message(FATAL_ERROR "faifoagent --build-info failed (${result}); a DLL is probably missing")
 endif()
 string(JSON product_version GET "${build_info}" product_version)
 if(FAIFOCODE_VERSION AND NOT product_version STREQUAL FAIFOCODE_VERSION)
     message(FATAL_ERROR "Daemon reports ${product_version}, expected ${FAIFOCODE_VERSION}")
 endif()
-execute_process(COMMAND "${STAGE}/bin/ketplus_daemon.exe" --check-runtime RESULT_VARIABLE result
+execute_process(COMMAND "${STAGE}/bin/faifoagent.exe" --check-runtime RESULT_VARIABLE result
     OUTPUT_QUIET)
 if(NOT result EQUAL 0)
-    message(FATAL_ERROR "ketplus_daemon --check-runtime failed (${result}): a Qt plugin is missing")
+    message(FATAL_ERROR "faifoagent --check-runtime failed (${result}): a Qt plugin is missing")
 endif()
-execute_process(COMMAND "${STAGE}/bin/ketplusctl.exe" --help RESULT_VARIABLE result OUTPUT_QUIET)
+execute_process(COMMAND "${STAGE}/bin/faifoctl.exe" --help RESULT_VARIABLE result OUTPUT_QUIET)
 if(NOT result EQUAL 0)
-    message(FATAL_ERROR "ketplusctl --help failed (${result})")
+    message(FATAL_ERROR "faifoctl --help failed (${result})")
 endif()
 if(EXISTS "${browser_runtime}/runtime.json")
     # The bundled node.exe must start the entry FaifoCode launches (src/mcp.mjs) and answer an MCP

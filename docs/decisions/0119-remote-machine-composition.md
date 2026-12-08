@@ -267,7 +267,7 @@ to another user's socket.
   other users is refused (`DaemonTokenInsecure`).
 - The SSH route is the user's own access to their own account, so it needs no
   FaifoCode account, pairing or hosted service. Approvals on that host are answered by
-  whoever holds that SSH access, exactly as `ketplusctl` on the host would.
+  whoever holds that SSH access, exactly as `faifoctl` on the host would.
 
 ### Hosted-service backend
 

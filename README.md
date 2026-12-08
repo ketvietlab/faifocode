@@ -224,7 +224,7 @@ Performance baselines and the repeatable Release-mode benchmark suite live in
 ```text
 core/               editor, workspace, Git, terminal, preview (both editions; Lite app)
 apps/desktop/       FaifoCode Pro desktop shell and executable
-apps/daemon/        local and headless Linux daemon, ketplusctl
+apps/daemon/        local and headless Linux daemon, faifoctl
 apps/browser/       bundled browser runtime for agent tools
 apps/computer/      FaifoComputer, the macOS computer-use helper app (Swift)
 modules/ai/         Agent Workspace and provider transports

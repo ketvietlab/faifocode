@@ -995,8 +995,7 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
         [window = QPointer<MainWindow>(this)](const QString& type, const QJsonObject& payload,
                                               SettingsTeamsPage::Reply reply) {
             if (!window || window->teams_ == nullptr) {
-                reply({},
-                      SettingsTeamsPage::tr("Teams need a FaifoCode Daemon that supports them."));
+                reply({}, SettingsTeamsPage::tr("Teams need a FaifoAgent that supports them."));
                 return;
             }
             window->teams_->request(type, payload, std::move(reply));

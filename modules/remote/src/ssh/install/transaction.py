@@ -24,6 +24,21 @@ class Refused(Exception):
     pass
 
 
+# ADR 0141: hosts set up before FaifoAgent use KETPLUS_ variables, and runtimes installed then
+# name their executables ketplus_daemon and ketplusctl. Remove one release after the rename.
+LEGACY_EXECUTABLES = {'faifoagent': 'ketplus_daemon', 'faifoctl': 'ketplusctl'}
+
+
+def environment(name):
+    return os.environ.get('FAIFOCODE_' + name) or os.environ.get('KETPLUS_' + name)
+
+
+def executable(runtime, name):
+    path = runtime / 'bin' / name
+    legacy = runtime / 'bin' / LEGACY_EXECUTABLES[name]
+    return legacy if not path.exists() and legacy.exists() else path
+
+
 def require(ok, message):
     if not ok:
         raise Refused(message)
@@ -136,7 +151,7 @@ def safe_extract(archive, destination):
         require(all(not any(str(PurePosixPath(n).parent).startswith(link + '/') or
                             str(PurePosixPath(n).parent) == link for link in links)
                     for n in names), 'Archive entry traverses a link.')
-        require('bin/ketplus_daemon' in names and 'bin/ketplusctl' in names,
+        require('bin/faifoagent' in names and 'bin/faifoctl' in names,
                 'The archive is not a complete daemon runtime.')
         for item in entries:
             target = destination / item.name
@@ -162,7 +177,7 @@ class Transaction:
         self.root = self.home / '.local/opt/ketplus'
         self.current = self.root / 'current'
         self.receipt = self.root / 'ssh-install.json'
-        self.data = Path(os.environ.get('FAIFOCODE_DAEMON_DATA_DIR') or
+        self.data = Path(environment('DAEMON_DATA_DIR') or
                          str(Path(os.environ.get('XDG_DATA_HOME') or self.home / '.local/share') /
                              'Ketsuite/KetPlus'))
         # Custom daemon.env needs manual installation: do not reinterpret shell/environment
@@ -173,15 +188,16 @@ class Transaction:
             require(not (config / 'systemd/user/ketplus-daemon.service').exists(),
                     'An existing user service must be managed manually, not replaced by an SSH process.')
         self.socket = Path(description['socket'])
-        self.token = Path(os.environ.get('FAIFOCODE_DAEMON_TOKEN_FILE') or
+        self.token = Path(environment('DAEMON_TOKEN_FILE') or
                           str(self.data / 'daemon/local.token'))
-        self.state = Path(os.environ.get('FAIFOCODE_DAEMON_STATE') or
+        self.state = Path(environment('DAEMON_STATE') or
                           str(self.data / 'daemon/journal.sqlite3'))
-        self.env = dict(os.environ, FAIFOCODE_DAEMON_DATA_DIR=str(self.data),
-                        FAIFOCODE_DAEMON_SOCKET=str(self.socket),
-                        FAIFOCODE_DAEMON_TOKEN_FILE=str(self.token),
-                        FAIFOCODE_DAEMON_STATE=str(self.state),
-                        FAIFOCODE_DISABLE_DAEMON_AUTOSTART='1')
+        settings = {'DAEMON_DATA_DIR': str(self.data), 'DAEMON_SOCKET': str(self.socket),
+                    'DAEMON_TOKEN_FILE': str(self.token), 'DAEMON_STATE': str(self.state),
+                    'DISABLE_DAEMON_AUTOSTART': '1'}
+        # Both names: the previous runtime's control tool may predate FaifoAgent.
+        self.env = dict(os.environ, **{prefix + name: value for name, value in settings.items()
+                                       for prefix in ('FAIFOCODE_', 'KETPLUS_')})
         # A profile is identified during preflight and must not change after consent.
         self.profile = hashlib.sha256(json.dumps([str(self.home), str(self.root), str(self.data),
                          str(self.socket), str(self.token), str(self.state)]).encode()).hexdigest()
@@ -257,7 +273,8 @@ class Transaction:
                     'The daemon socket is not owned by this account.')
             pid = peer_pid(self.socket)
             command = Path('/proc') / str(pid) / 'cmdline'
-            require(str(self.previous / 'bin/ketplus_daemon').encode() in command.read_bytes().split(b'\0')[:2],
+            require(str(executable(self.previous, 'faifoagent')).encode() in
+                    command.read_bytes().split(b'\0')[:2],
                     'The socket belongs to a different daemon. Nothing was changed.')
             self.old_pid = pid
         require(not self.socket.is_symlink(), 'The daemon socket is a symbolic link.')
@@ -286,7 +303,7 @@ class Transaction:
         if not self.socket.exists() and self.old_pid is None:
             return
         if self.socket.exists():
-            cli = str(self.previous / 'bin/ketplusctl')
+            cli = str(executable(self.previous, 'faifoctl'))
             operation = 'daemon.prepare_upgrade' if replacement else 'daemon.stop_if_idle'
             payload = json.dumps({'replacement_version': replacement}) if replacement else '{}'
             result = json.loads(run([cli, '--timeout', '20', 'call', operation, payload], self.env))
@@ -315,7 +332,7 @@ class Transaction:
                 require(token.write(value) == len(value), 'Unable to initialise the private local credential.')
         # No service manager, shell, login, provider invocation or remote enrolment is involved.
         # Existing user data is kept in place; no credentials cross this SSH channel.
-        child = subprocess.Popen([str(directory / 'bin/ketplus_daemon'), '--socket', str(self.socket),
+        child = subprocess.Popen([str(executable(directory, 'faifoagent')), '--socket', str(self.socket),
                      '--state', str(self.state), '--token-file', str(self.token)],
                      env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
@@ -366,20 +383,20 @@ class Transaction:
             runtime = self.stage / 'runtime'
             runtime.mkdir(mode=0o700)
             safe_extract(archive, runtime)
-            owned(runtime / 'bin/ketplus_daemon')
-            owned(runtime / 'bin/ketplusctl')
-            info = json.loads(run([str(runtime / 'bin/ketplus_daemon'), '--build-info'], self.env))
+            owned(runtime / 'bin/faifoagent')
+            owned(runtime / 'bin/faifoctl')
+            info = json.loads(run([str(runtime / 'bin/faifoagent'), '--build-info'], self.env))
             require(info.get('product_version') == artifact['version'] and
                     info.get('build_revision') == artifact['revision'] and
                     info.get('control_url') == artifact['control_url'], 'The daemon build identity differs.')
-            run([str(runtime / 'bin/ketplus_daemon'), '--check-runtime'], self.env)
+            run([str(runtime / 'bin/faifoagent'), '--check-runtime'], self.env)
             candidate = self.root / (artifact['version'] + '-' + artifact['revision'] + '-' + artifact['architecture'])
             require(not candidate.exists() and not candidate.is_symlink(),
                     'This runtime directory already exists; nothing was overwritten.')
             receipt = {'schema': 1, 'profile': self.profile, 'version': artifact['version'],
                        'inventory': inventory(runtime), 'directory': candidate.name,
                        'binaries': {name: file_hash(runtime / 'bin' / name)
-                                    for name in ('ketplus_daemon', 'ketplusctl')}}
+                                    for name in ('faifoagent', 'faifoctl')}}
             encoded_receipt = json.dumps(receipt)
             require(len(encoded_receipt.encode()) <= 16 * 1024 ** 2, 'The runtime inventory is too large.')
             self.stop_old(artifact['version'])

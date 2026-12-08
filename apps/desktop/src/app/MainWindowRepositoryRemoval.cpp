@@ -157,7 +157,8 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                 if (!daemon->hasFeature(feature) || window->selectedMachineId_ != "local") {
                     window->pendingRepositoryRemovals_.remove(path);
                     window->statusBar()->showMessage(
-                        tr("Reconnect to the local daemon to remove the repository."), 9000);
+                        tr("Reconnect to FaifoAgent on this computer to remove the repository."),
+                        9000);
                     return;
                 }
                 daemon->call(

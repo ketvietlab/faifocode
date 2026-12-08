@@ -37,8 +37,8 @@ approval guards still decide whether each replay row is eligible.
 The generic CLI can inspect the local policy without a Desktop UI:
 
 ```sh
-ketplusctl call storage.retention.read
-ketplusctl call storage.retention.apply '{"expected_revision":0,"policy":{"full_detail_days":90,"automatic_detail_retention":true}}'
+faifoctl call storage.retention.read
+faifoctl call storage.retention.apply '{"expected_revision":0,"policy":{"full_detail_days":90,"automatic_detail_retention":true}}'
 ```
 
 Use the actual revision returned by read.

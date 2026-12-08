@@ -403,7 +403,7 @@ class SettingsStoragePageTest final : public QObject {
     void failedOrConflictingSaveRequiresReload_data() {
         QTest::addColumn<QString>("error");
         QTest::addColumn<QJsonObject>("response");
-        QTest::newRow("disconnect") << QString("Daemon disconnected") << QJsonObject{};
+        QTest::newRow("disconnect") << QString("FaifoAgent disconnected") << QJsonObject{};
         QTest::newRow("conflict") << QString{}
                                   << QJsonObject{{"ok", false}, {"error_code", "policy_conflict"}};
         QTest::newRow("storage-error")

@@ -19,7 +19,7 @@ class SigningCliTest(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.source = self.root / "staged app/FaifoCode Pro.app"
         self.output = self.root / "signed app/FaifoCode Pro.app"
-        for relative in ["MacOS/FaifoCode Pro", "Helpers/ketplus_daemon",
+        for relative in ["MacOS/FaifoCode Pro", "Helpers/faifoagent",
                          "Resources/ketplus-browser/bin/node", "Resources/foreign"]:
             path = self.source / "Contents" / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -69,7 +69,7 @@ elif "--entitlements" in args:
         node = next(call for call in calls if call[-1].endswith("/bin/node"))
         self.assertIn("--entitlements", node)
         self.assertTrue(node[node.index("--entitlements") + 1].endswith("ketplus-browser-node.entitlements"))
-        helper = next(call for call in calls if call[-1].endswith("/Helpers/ketplus_daemon"))
+        helper = next(call for call in calls if call[-1].endswith("/Helpers/faifoagent"))
         self.assertNotIn("--entitlements", helper)
         self.assertFalse(any(call[-1].endswith("/foreign") for call in calls))
         for call in calls:

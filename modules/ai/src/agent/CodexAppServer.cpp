@@ -58,15 +58,17 @@ void CodexAppServer::call(const QString& method, const QJsonObject& params,
         return;
     }
     if (method.startsWith(QStringLiteral("daemon/storage"))) {
-        callback({}, QStringLiteral("Storage settings require an updated local FaifoCode daemon."));
+        callback(
+            {}, QStringLiteral("Storage settings require an updated FaifoAgent on this computer."));
         return;
     }
     if (method.startsWith(QStringLiteral("daemon/agentOptions/"))) {
-        callback({}, QStringLiteral("Agent options require a local FaifoCode daemon."));
+        callback({}, QStringLiteral("Agent options require FaifoAgent on this computer."));
         return;
     }
     if (method.startsWith(QStringLiteral("provider/claudeCredentials/"))) {
-        callback({}, QStringLiteral("Claude API key settings require a local FaifoCode daemon."));
+        callback({},
+                 QStringLiteral("Claude API key settings require FaifoAgent on this computer."));
         return;
     }
     // displayText and clientMessageId only tell the daemon what to journal; Codex rejects them.

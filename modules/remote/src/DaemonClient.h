@@ -62,6 +62,9 @@ class DaemonClient final : public QObject {
     void adoptConnection(QLocalSocket* socket);
 
     [[nodiscard]] static QString defaultSocketPath();
+    // Where a daemon from before FaifoAgent listens (ADR 0141), tried when the default socket
+    // has no server. DaemonPaths::legacySocket() by default; tests point it elsewhere.
+    void setLegacySocketPath(const QString& path) { legacySocketPath_ = path; }
     [[nodiscard]] static QString defaultStatePath();
     [[nodiscard]] static QString defaultTokenPath();
 
@@ -109,6 +112,8 @@ class DaemonClient final : public QObject {
     // ~/Library/Logs/KetPlus/daemon.log, rotated once past 8 MiB; empty if it cannot be made.
     [[nodiscard]] static QString daemonLogPath();
     void launchDaemon();
+    bool tryLegacySocket();
+    void useCurrentSocket();
     // A new socket for the daemon connection, already attached to this client.
     QLocalSocket* newSocket();
     void authenticate();
@@ -137,6 +142,9 @@ class DaemonClient final : public QObject {
     QHash<QString, QueuedCall> pending_;
     QList<QueuedCall> queued_;
     QString socketPath_;
+    QString currentSocketPath_;
+    QString legacySocketPath_;
+    bool onLegacySocket_{false};
     QString tokenPath_;
     QString statePath_;
     QString clientId_;

@@ -86,7 +86,7 @@ bool confineDaemonProcessTree(QString* error) {
     static HANDLE job = createKillOnCloseJob();
     if (job == nullptr || !::AssignProcessToJobObject(job, ::GetCurrentProcess())) {
         if (error)
-            *error = QStringLiteral("Unable to place the daemon in a kill-on-close job object.");
+            *error = QStringLiteral("Unable to place FaifoAgent in a kill-on-close job object.");
         return false;
     }
     return true;

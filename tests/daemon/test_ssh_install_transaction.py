@@ -47,7 +47,7 @@ class InstallerTransactionTests(unittest.TestCase):
                 pid = int(pid_file.read_text())
                 command = (Path('/proc') / str(pid) / 'cmdline').read_bytes().split(b'\0')
                 if any(arg.startswith(str(self.root).encode() + b'/') and
-                       arg.endswith(b'/bin/ketplus_daemon') for arg in command[:2]):
+                       arg.endswith(b'/bin/faifoagent') for arg in command[:2]):
                     os.kill(pid, signal.SIGTERM)
                     for _ in range(100):
                         if not pid_file.exists():
@@ -96,8 +96,8 @@ class InstallerTransactionTests(unittest.TestCase):
                "print(json.dumps({'ok':True}))\n").encode()
         output = io.BytesIO()
         with tarfile.open(fileobj=output, mode='w:gz') as archive:
-            for name, data in members or [('bin/ketplus_daemon', daemon),
-                                          ('bin/ketplusctl', cli)]:
+            for name, data in members or [('bin/faifoagent', daemon),
+                                          ('bin/faifoctl', cli)]:
                 item = tarfile.TarInfo(name)
                 item.size = len(data)
                 item.mode = 0o755
@@ -218,10 +218,50 @@ class InstallerTransactionTests(unittest.TestCase):
             time.sleep(.02)
         self.assertTrue((self.home / 'daemon.sock').exists())
 
+    def test_upgrade_replaces_a_runtime_from_before_faifoagent(self):
+        # ADR 0141: a runtime installed before the rename names its executables ketplus_daemon
+        # and ketplusctl. Make the installed one look like that, run it under that name, and
+        # upgrade it.
+        self.installed()
+        self.assertEqual(subprocess.run([str(self.root / 'current/bin/faifoctl')], env=self.env,
+                                        stdout=subprocess.DEVNULL, timeout=5).returncode, 0)
+        for _ in range(100):
+            if not (self.home / 'daemon.sock').exists():
+                break
+            time.sleep(.02)
+        runtime = (self.root / 'current').resolve()
+        (runtime / 'bin/faifoagent').rename(runtime / 'bin/ketplus_daemon')
+        (runtime / 'bin/faifoctl').rename(runtime / 'bin/ketplusctl')
+        receipt = json.loads((self.root / 'ssh-install.json').read_text())
+        receipt['inventory'] = transaction.inventory(runtime)
+        receipt['binaries'] = {name: transaction.file_hash(runtime / 'bin' / name)
+                               for name in ('ketplus_daemon', 'ketplusctl')}
+        (self.root / 'ssh-install.json').write_text(json.dumps(receipt))
+        result, rows = self.call(self.request(b'', action='start'), b'commit\n')
+        self.assertEqual(result.returncode, 0, rows)
+        for _ in range(100):
+            if (self.home / 'daemon.sock').exists():
+                break
+            time.sleep(.02)
+        self.assertTrue((self.home / 'daemon.sock').exists())
+
+        archive = self.archive(version='1.2.4')
+        result, rows = self.call(self.request(archive, action='upgrade', version='1.2.4'),
+                                 archive + b'commit\n')
+        self.assertEqual(result.returncode, 0, rows)
+        installed = json.loads((self.root / 'ssh-install.json').read_text())
+        self.assertEqual(installed['version'], '1.2.4')
+        self.assertEqual(sorted(installed['binaries']), ['faifoagent', 'faifoctl'])
+        for _ in range(100):
+            if (self.home / 'daemon.sock').exists():
+                break
+            time.sleep(.02)
+        self.assertTrue((self.home / 'daemon.sock').exists())
+
     def test_start_stopped_managed_daemon_keeps_receipt(self):
         self.installed()
         receipt = (self.root / 'ssh-install.json').read_bytes()
-        stopped = subprocess.run([str(self.root / 'current/bin/ketplusctl')], env=self.env,
+        stopped = subprocess.run([str(self.root / 'current/bin/faifoctl')], env=self.env,
                                  stdout=subprocess.DEVNULL, timeout=5)
         self.assertEqual(stopped.returncode, 0)
         for _ in range(100):
@@ -297,7 +337,7 @@ class InstallerTransactionTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, rows)
         self.assertIn({'phase': 'rolled_back'}, rows)
         self.assertEqual((self.root / 'ssh-install.json').read_bytes(), before)
-        self.assertTrue((self.root / 'current/bin/ketplus_daemon').exists())
+        self.assertTrue((self.root / 'current/bin/faifoagent').exists())
 
     def test_preexisting_version_directory_is_preserved_on_failure(self):
         archive = self.archive()
@@ -331,7 +371,7 @@ class InstallerTransactionTests(unittest.TestCase):
 
     def test_symlink_traversal_hardlinks_and_devices_are_rejected(self):
         for kind, target in [(tarfile.SYMTYPE, '../../escape'),
-                             (tarfile.LNKTYPE, 'bin/ketplus_daemon'), (tarfile.FIFOTYPE, '')]:
+                             (tarfile.LNKTYPE, 'bin/faifoagent'), (tarfile.FIFOTYPE, '')]:
             archive = self.home / 'package.tar.gz'
             with tarfile.open(archive, 'w:gz') as package:
                 member = tarfile.TarInfo('lib/link')

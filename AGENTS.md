@@ -95,7 +95,7 @@ still takes colours or metrics from that stylesheet or from `ThemePalette`:
 - `core/`: editor, documents, workspace, Git, preview, terminal, settings, and
   shared UI; the Lite application. Used by both editions.
 - `apps/desktop`: Pro executable shell, windows, menus, tabs, and composition.
-- `apps/daemon`: local and headless Linux daemon and `ketplusctl`.
+- `apps/daemon`: local and headless Linux daemon and `faifoctl`.
 - `apps/runner`: `ketplus-runner`, the process on a Linux build node: state directory,
   registration, pairing, access tokens, heartbeat, and `run`, which takes jobs and runs them.
 - `apps/browser`: bundled browser runtime, a separate helper process.

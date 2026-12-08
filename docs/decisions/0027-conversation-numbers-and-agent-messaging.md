@@ -183,7 +183,7 @@ a later phase.
   sender from it, and tool arguments never name the sender. Tokens are not
   journaled, deletion revokes them, and providers are restarted with the daemon.
 - The MCP server is a mode of the daemon executable
-  (`ketplus_daemon --mcp-agents`), so messaging does not depend on Node. It opens
+  (`faifoagent --mcp-agents`), so messaging does not depend on Node. It opens
   a short authenticated connection per tool call: providers keep one server per
   thread, and idle servers must not hold the daemon's limited local connection
   slots. It uses the endpoint's absolute path, not one resolved from the

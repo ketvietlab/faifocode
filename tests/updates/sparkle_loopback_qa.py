@@ -89,11 +89,11 @@ def active_turn_probe(args, bundle, root, env):
         yield lambda: None
         return
     if not args.ctl or not args.fake_codex or args.fake_codex.name != "codex":
-        raise ValueError("Supply ketplusctl and the executable fake provider named codex together")
+        raise ValueError("Supply faifoctl and the executable fake provider named codex together")
     fake_codex = args.fake_codex.resolve(strict=True)
     if not fake_codex.is_relative_to(root.parent):
         raise ValueError("Use a mock provider in the disposable QA workspace")
-    daemon_executable = bundle / "Contents" / "Helpers" / "ketplus_daemon"
+    daemon_executable = bundle / "Contents" / "Helpers" / "faifoagent"
     daemon_env = dict(env, PATH=f"{fake_codex.parent}:/usr/bin:/bin")
     del daemon_env["DYLD_INSERT_LIBRARIES"]
     build_info = subprocess.check_output([str(daemon_executable), "--build-info"],

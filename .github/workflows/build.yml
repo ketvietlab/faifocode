@@ -70,8 +70,8 @@ jobs:
       - name: Stage complete runtime and inspect build information
         run: |
           cmake --install build/daemon --prefix "$RUNNER_TEMP/ketplus-daemon"
-          env -u LD_LIBRARY_PATH "$RUNNER_TEMP/ketplus-daemon/bin/ketplus_daemon" --check-runtime
-          "$RUNNER_TEMP/ketplus-daemon/bin/ketplus_daemon" --build-info
+          env -u LD_LIBRARY_PATH "$RUNNER_TEMP/ketplus-daemon/bin/faifoagent" --check-runtime
+          "$RUNNER_TEMP/ketplus-daemon/bin/faifoagent" --build-info
           cpack --config build/daemon/CPackConfig.cmake -B build/packages
       - name: Verify installed daemon and CLI in a clean Ubuntu runtime
         run: |

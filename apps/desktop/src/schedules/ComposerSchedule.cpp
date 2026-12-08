@@ -481,7 +481,7 @@ bool ComposerSchedule::send() {
         return true;
     }
     if (client_ == nullptr) {
-        lastError_ = QStringLiteral("Schedules need a FaifoCode Daemon that supports them.");
+        lastError_ = QStringLiteral("Schedules need a FaifoAgent that supports them.");
         draftKept_ = true;
         publish();
         emit sendFailed(lastError_);

@@ -116,10 +116,14 @@ class SshTunnelTest : public QObject {
                                                         probe.socketPath)
                           : QString();
         };
-        QCOMPARE(resolve(), "missing " + dir.filePath("run/ketplus-daemon-v0"));
-        QLocalServer server;
-        QVERIFY(server.listen(dir.filePath("run/ketplus-daemon-v0")));
+        QCOMPARE(resolve(), "missing " + dir.filePath("run/faifoagent-v0"));
+        // A host set up before FaifoAgent still serves the old socket name (ADR 0141).
+        QLocalServer legacy;
+        QVERIFY(legacy.listen(dir.filePath("run/ketplus-daemon-v0")));
         QCOMPARE(resolve(), "present " + dir.filePath("run/ketplus-daemon-v0"));
+        QLocalServer server;
+        QVERIFY(server.listen(dir.filePath("run/faifoagent-v0")));
+        QCOMPARE(resolve(), "present " + dir.filePath("run/faifoagent-v0"));
         // A socket without its token: not installed or not initialised.
         QCOMPARE(probe.token, DaemonProbe::Token::Missing);
 
@@ -591,7 +595,7 @@ class SshTunnelTest : public QObject {
         QVERIFY(QFile::remove(fixture.path("local.token")));
         tunnel.open();
         QTRY_COMPARE_WITH_TIMEOUT(tunnel.state(), SshTunnel::State::DaemonSocketMissing, patience);
-        QCOMPARE(tunnel.lastError(), "FaifoCode daemon not installed or not initialised");
+        QCOMPARE(tunnel.lastError(), "FaifoAgent not installed or not initialised");
         QCOMPARE(fixture.daemonConnections.size(), 0);
         tunnel.close();
     }

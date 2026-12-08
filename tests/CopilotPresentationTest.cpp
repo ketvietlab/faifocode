@@ -67,7 +67,7 @@ class CopilotPresentationTest final : public QObject {
         QVERIFY(missing.value("blocking").toBool());
         QCOMPARE(missing.value("steps").toList().first().toMap().value("command").toString(),
                  install);
-        QVERIFY(missing.value("reason").toString().contains("machine running the daemon"));
+        QVERIFY(missing.value("reason").toString().contains("machine running FaifoAgent"));
         const auto signedOut = provider_setup::copilotGuide(runtime("signed_out"), {}, platform);
         QVERIFY(!signedOut.value("blocking").toBool()); // Credentials can change outside FaifoCode.
         QCOMPARE(signedOut.value("steps").toList().first().toMap().value("command").toString(),

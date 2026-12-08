@@ -23,7 +23,7 @@ ClaudeCredentials::Storage ClaudeCredentials::keychainStorage(const QString& pro
     };
     const auto errorText = [](OSStatus code) {
         return QStringLiteral("Keychain access failed (%1). Unlock the login keychain and allow "
-                              "the signed FaifoCode daemon to access its Claude credential.")
+                              "the signed FaifoAgent to access its Claude credential.")
             .arg(code);
     };
     return {[query, errorText](QString* error) {

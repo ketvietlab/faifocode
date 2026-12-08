@@ -5,7 +5,7 @@
   CMake does not sign; the release signing pipeline must apply this file to node.
   V8 generates machine code at runtime, so a hardened-runtime signature needs
   JIT. These match the entitlements Node.js uses for its own notarized builds.
-  Do not apply them to KetPlus or ketplus_daemon.
+  Do not apply them to KetPlus or faifoagent.
 -->
 <plist version="1.0">
 <dict>

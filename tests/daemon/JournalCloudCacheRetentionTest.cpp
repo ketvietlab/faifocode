@@ -44,7 +44,7 @@ class Fixture {
     }
     QSqlDatabase connection() const {
         for (const auto& n : QSqlDatabase::connectionNames())
-            if (n.startsWith("ketplus-daemon-") && QSqlDatabase::database(n).databaseName() == path)
+            if (n.startsWith("faifoagent-") && QSqlDatabase::database(n).databaseName() == path)
                 return QSqlDatabase::database(n);
         return {};
     }

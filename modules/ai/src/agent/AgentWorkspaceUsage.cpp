@@ -9,7 +9,8 @@ void AgentWorkspaceView::requestClaudeAccountUsage() {
     emit claudeAccountUsageChanged();
     if (!claudeUsageRequester_) {
         claudeAccountUsage_ = {
-            {"error", tr("Connect to the updated local daemon to load organization usage.")}};
+            {"error",
+             tr("Connect to the updated FaifoAgent on this computer to load organization usage.")}};
         emit claudeAccountUsageChanged();
         return;
     }

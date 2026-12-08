@@ -1,10 +1,10 @@
 [Unit]
-Description=FaifoCode headless agent daemon
+Description=FaifoAgent, the headless FaifoCode agent service
 After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/opt/ketplus/current/bin/ketplus_daemon
+ExecStart=%h/.local/opt/ketplus/current/bin/faifoagent
 Environment=FAIFOCODE_DAEMON_DATA_DIR=%h/.local/share/Ketsuite/KetPlus
 Environment=FAIFOCODE_DAEMON_SOCKET=%t/ketplus-daemon-v0
 Environment=PATH=%h/.local/bin:%h/.local/opt/ketplus/current/bin:/usr/local/bin:/usr/bin:/bin

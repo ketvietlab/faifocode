@@ -100,7 +100,7 @@ void CloudControlClient::ensureDaemonCredential(ReadyCallback callback) {
                         credential.value(QStringLiteral("expiresAt")).toString(), Qt::ISODate);
                     finishCredentialWaiters(!daemonToken_.isEmpty(),
                                             daemonToken_.isEmpty()
-                                                ? QStringLiteral("Missing daemon credential.")
+                                                ? QStringLiteral("Missing FaifoAgent credential.")
                                                 : QString{});
                 });
         });

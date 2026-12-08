@@ -11,7 +11,7 @@ test("removes every SDK copy and treats an absent id as idempotent", async () =>
   assert.equal(count, 4);
   await deleteSessionCopies(async () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); }, "session-1");
 });
-test("SDK and permission failures stay failures so the daemon can retry", async () => {
+test("SDK and permission failures stay failures so FaifoAgent can retry", async () => {
   await assert.rejects(deleteSessionCopies(null, "session-1"), /cannot delete/);
   await assert.rejects(deleteSessionCopies(async () => { throw new Error("permission denied"); }, "session-1"), /permission denied/);
   await assert.rejects(deleteSessionCopies(async () => {}, "session-1"), /more copies/);

@@ -156,7 +156,7 @@ void AgentSessionManager::syncArchived(const SessionPtr& session) {
                 return;
             current->archiveSyncPending = false;
             if (!error.isEmpty()) {
-                qWarning("agent: archive state was not sent to the daemon: %s", qPrintable(error));
+                qWarning("agent: archive state was not sent to FaifoAgent: %s", qPrintable(error));
                 return;
             }
             if (current->archived != archived) {

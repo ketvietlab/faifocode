@@ -111,15 +111,16 @@ void CodexAppServer::readDaemonTranscriptWindow(const QString& sessionId, const 
     // reader chasing a daemon upgrade for what is usually a session this process
     // has not registered yet.
     if (!daemon_) {
-        callback({}, QStringLiteral("The FaifoCode daemon is not connected."));
+        callback({}, QStringLiteral("FaifoAgent is not connected."));
         return;
     }
     if (!daemonHasTranscriptWindow_) {
-        callback({}, QStringLiteral("This daemon does not support bounded transcript windows."));
+        callback({},
+                 QStringLiteral("This FaifoAgent does not support bounded transcript windows."));
         return;
     }
     if (found == daemonSessions_.end()) {
-        callback({}, QStringLiteral("This conversation is not attached to the daemon yet."));
+        callback({}, QStringLiteral("This conversation is not attached to FaifoAgent yet."));
         return;
     }
     const qint64 afterCursor = params.value("after_cursor").toInteger(0);
@@ -130,7 +131,7 @@ void CodexAppServer::readDaemonTranscriptWindow(const QString& sessionId, const 
     const bool initial = params.value("before_cursor").toInteger() == 0 && afterCursor == 0 &&
                          !preserveLiveBuffer && !params.value("raw_activity_details").toBool();
     if (afterCursor > 0 && !daemonHasTranscriptAfterCursor_) {
-        callback({}, QStringLiteral("This daemon does not support newer transcript pages."));
+        callback({}, QStringLiteral("This FaifoAgent does not support newer transcript pages."));
         return;
     }
     const auto generation = found->generation;
@@ -157,7 +158,7 @@ void CodexAppServer::readDaemonTranscriptWindow(const QString& sessionId, const 
             }
             QString failure = error;
             if (failure.isEmpty() && !validWindow(result, sessionId, generation, afterCursor))
-                failure = QStringLiteral("Invalid daemon transcript window.");
+                failure = QStringLiteral("Invalid FaifoAgent transcript window.");
             if (!failure.isEmpty()) {
                 finishDaemonTranscriptWindow(sessionId, generation, epoch, initial, result, failure,
                                              std::move(callback));

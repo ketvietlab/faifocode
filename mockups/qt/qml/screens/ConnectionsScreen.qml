@@ -601,7 +601,7 @@ Item {
     }
 
     // The app's "Connect a Linux machine": SSH (free) with the user's own keys and a
-    // first-use host key, or the FaifoCode Relay (Pro) pairing link from ketplusctl. No password.
+    // first-use host key, or the FaifoCode Relay (Pro) pairing link from faifoctl. No password.
     FaifoDialog {
         id: linuxDialog
         title: "Connect a Linux machine"
@@ -658,14 +658,14 @@ Item {
             visible: screen.linuxMode === 1
             Layout.fillWidth: true
             label: "Pairing link"
-            help: "Run ketplusctl pairing create on the machine and paste the ketplus:// link it shows."
+            help: "Run faifoctl pairing create on the machine and paste the ketplus:// link it shows."
             FaifoTextField { width: parent.width; echoMode: TextInput.Password; placeholderText: "ketplus://pair?ticket=…&secret=…" }
         }
         Text {
             visible: screen.linuxMode === 1 && screen.linuxLinkChecked
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: "Compare the first six characters of claimDigest shown by ketplusctl pairing status: 7F3A9C"
+            text: "Compare the first six characters of claimDigest shown by faifoctl pairing status: 7F3A9C"
             color: FaifoTheme.t.textSecondary; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13)
         }
         FaifoCheckbox { id: identityMatch; visible: screen.linuxMode === 1 && screen.linuxLinkChecked; text: "I checked the identity on both machines." }

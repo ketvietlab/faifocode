@@ -16,7 +16,7 @@ using namespace faifocode::daemon;
 namespace {
 QSqlDatabase journalConnection(const QString& path) {
     for (const auto& name : QSqlDatabase::connectionNames())
-        if (name.startsWith("ketplus-daemon-") &&
+        if (name.startsWith("faifoagent-") &&
             QSqlDatabase::database(name).databaseName() == path)
             return QSqlDatabase::database(name);
     return {};
@@ -340,7 +340,7 @@ class JournalStartupTest final : public QObject {
             QVERIFY(journal.isOpen());
             QSqlDatabase db;
             for (const auto& name : QSqlDatabase::connectionNames())
-                if (name.startsWith("ketplus-daemon-") &&
+                if (name.startsWith("faifoagent-") &&
                     QSqlDatabase::database(name).databaseName() == path)
                     db = QSqlDatabase::database(name);
             QVERIFY(db.isOpen());

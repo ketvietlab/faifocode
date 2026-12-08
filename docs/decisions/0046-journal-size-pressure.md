@@ -59,8 +59,8 @@ journal, deployment or device-installation acceptance follows from this backend.
 Example local administration (replace the expected revision with the read result):
 
 ```sh
-ketplusctl call storage.size.read
-ketplusctl call storage.size.apply '{"expected_revision":0,"policy":{"limit_bytes":5000000000,"warning_percent":80}}'
+faifoctl call storage.size.read
+faifoctl call storage.size.apply '{"expected_revision":0,"policy":{"limit_bytes":5000000000,"warning_percent":80}}'
 ```
 
 The explicit save enables eligible recent-detail pressure when the configured

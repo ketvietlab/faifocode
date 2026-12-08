@@ -35,8 +35,8 @@ cmake -S . -B build/daemon -G Ninja \
 cmake --build build/daemon --parallel 4
 ctest --test-dir build/daemon --output-on-failure --parallel 2
 cmake --install build/daemon --prefix "$PWD/build/daemon-stage"
-env -u LD_LIBRARY_PATH build/daemon-stage/bin/ketplus_daemon --check-runtime
-build/daemon-stage/bin/ketplus_daemon --build-info
+env -u LD_LIBRARY_PATH build/daemon-stage/bin/faifoagent --check-runtime
+build/daemon-stage/bin/faifoagent --build-info
 cpack --config build/daemon/CPackConfig.cmake -B build/packages
 ```
 
@@ -48,7 +48,7 @@ Qt libraries/plugins, the Claude sidecar, agent skills, notices and a systemd
 user unit. Test the installed tree in a clean runtime without the Qt SDK.
 Qt 6.11's default QPA plugins are explicitly excluded; the acceptance helper
 also rejects a staged `plugins/platforms` directory.
-`--check-runtime` verifies the SQLite plugin; `ketplusctl doctor` separately
+`--check-runtime` verifies the SQLite plugin; `faifoctl doctor` separately
 checks provider availability. Node and provider CLIs are external runtime
 dependencies. Optional agent browser tools require a separately staged canonical
 browser runtime; it is not included in this daemon package.
@@ -85,7 +85,7 @@ The supplied unit uses:
 
 | Setting | Value |
 | --- | --- |
-| Executable | `%h/.local/opt/ketplus/current/bin/ketplus_daemon` |
+| Executable | `%h/.local/opt/ketplus/current/bin/faifoagent` |
 | Data | `%h/.local/share/Ketsuite/KetPlus` |
 | Socket | `%t/ketplus-daemon-v0` |
 | Optional environment | `%h/.config/ketplus/daemon.env` |
@@ -115,11 +115,11 @@ Provider login is distinct from FaifoCode account login.
 
 ```sh
 export FAIFOCODE_DAEMON_SOCKET="$XDG_RUNTIME_DIR/ketplus-daemon-v0"
-~/.local/opt/ketplus/current/bin/ketplusctl doctor
-~/.local/opt/ketplus/current/bin/ketplusctl login
-~/.local/opt/ketplus/current/bin/ketplusctl workspace add /srv/repositories/project
-~/.local/opt/ketplus/current/bin/ketplusctl workspace list
-~/.local/opt/ketplus/current/bin/ketplusctl pairing create
+~/.local/opt/ketplus/current/bin/faifoctl doctor
+~/.local/opt/ketplus/current/bin/faifoctl login
+~/.local/opt/ketplus/current/bin/faifoctl workspace add /srv/repositories/project
+~/.local/opt/ketplus/current/bin/faifoctl workspace list
+~/.local/opt/ketplus/current/bin/faifoctl pairing create
 ```
 
 `login` prints an approval URL and an eight-character confirmation code. Open the
@@ -128,7 +128,7 @@ code, then approve. The daemon polls with a private device code plus a PKCE S256
 verifier for at most ten minutes. No browser or loopback listener runs on the
 server. The page never receives the polling secret. Replays, wrong installation,
 wrong verifier, expired grants and revoked users cannot issue credentials.
-To cancel a pending login, use `ketplusctl call remote.sign_in.cancel`.
+To cancel a pending login, use `faifoctl call remote.sign_in.cancel`.
 
 Workspace registration accepts an existing absolute Git worktree root, and is
 local-administration only. It persists even when there are no conversations, so
@@ -137,18 +137,18 @@ unregistration. Paths are encrypted in remote metadata; the hosted service does 
 the filesystem path as a routing identifier.
 
 Enter the pairing ticket/code in the iOS app (or a future Desktop pairing UI).
-Inspect the pending claim with `ketplusctl pairing status TICKET_ID`. For a claim
+Inspect the pending claim with `faifoctl pairing status TICKET_ID`. For a claim
 whose keys reproduce its digest it prints `claim_verified: true`, the
 `confirmation_code` to compare with the code the phone shows, and the
 `claim_digest`; an unverified claim has no code and cannot be approved. Approve
-that exact claim with `ketplusctl pairing approve TICKET_ID CLAIM_DIGEST`. The daemon refuses the
+that exact claim with `faifoctl pairing approve TICKET_ID CLAIM_DIGEST`. The daemon refuses the
 approval when the ticket's digest changed or does not match the claimed keys,
 and pins the device only on this machine.
 Enrollment is account authentication; pairing separately grants the device
 access to host-wrapped session keys. Revoke a ticket or device with
-`ketplusctl pairing revoke TICKET_ID` / `ketplusctl device revoke DEVICE_ID`.
+`faifoctl pairing revoke TICKET_ID` / `faifoctl device revoke DEVICE_ID`.
 
-`ketplusctl sessions` lists local sessions. `ketplusctl call OPERATION -` reads
+`faifoctl sessions` lists local sessions. `faifoctl call OPERATION -` reads
 an authenticated local command payload from stdin. This CLI never starts a
 daemon automatically and must run as the daemon's OS user.
 
@@ -195,7 +195,7 @@ Remaining follow-ups:
   (D-4). Granting it is work in the private auth service; until then the hosted service
   route is available only where that service grants it, and SSH needs no
   account.
-- **Remote daemon install over SSH.** A host without `ketplus_daemon` is
+- **Remote daemon install over SSH.** A host without `faifoagent` is
   reported as "daemon not installed"; installing or upgrading the daemon over
   the SSH route is not implemented. Install it on the host as described above.
 
@@ -284,4 +284,4 @@ catalog scope in a `worktree.configuration.read` result (ADR 0119, decision C).
 Desktop composes it through ADR 0119's `MachineBackend` like the other routes;
 `tests/MachineEndToEndTest.cpp` drives that composition end to end against the
 loopback hosted service of `tests/daemon/SyntheticRelay.h`, and over SSH through a
-loopback sshd to a real `ketplus_daemon` with a fake provider.
+loopback sshd to a real `faifoagent` with a fake provider.

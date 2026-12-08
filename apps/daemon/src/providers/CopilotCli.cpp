@@ -142,7 +142,7 @@ QStringList wellKnownCandidates(const DiscoveryContext& context) {
 QString missingExecutableMessage() {
     return QStringLiteral(
         "GitHub Copilot CLI was not found. Install Copilot CLI using the GitHub installation "
-        "instructions, then retry. For a custom install, set the daemon's --copilot path.\n\n"
+        "instructions, then retry. For a custom install, set FaifoAgent's --copilot path.\n\n"
         "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/"
         "install-copilot-cli");
 }
@@ -276,8 +276,8 @@ bool isAuthenticationFailure(const Failure& failure) {
 QString notAuthenticatedMessage() {
     return QStringLiteral(
         "GitHub Copilot CLI needs sign-in. Run `copilot login` in a terminal on the machine "
-        "running the FaifoCode daemon, then retry. For headless use, configure a supported "
-        "Copilot token in that daemon's environment.");
+        "running FaifoAgent, then retry. For headless use, configure a supported "
+        "Copilot token in that FaifoAgent's environment.");
 }
 
 QString authenticationGuidance(const Failure& failure) {
