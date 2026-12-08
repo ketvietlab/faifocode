@@ -9,6 +9,7 @@
 
 #include <QDir>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTest>
 #include <QTimeZone>
@@ -996,6 +997,15 @@ class TeamContextResetTest final : public QObject {
     // ADR 0142, through the daemon: a developer that leaves T-1 for T-2 and is then woken for
     // T-1 again resumes T-1's thread, with a session.context_resumed event and the note.
     void aDeveloperResumesItsThreadOnReturn() {
+        // The fake Codex logs each prompt it is given.
+        const QByteArray inputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        const auto restore = qScopeGuard([inputLog] {
+            if (inputLog.isNull())
+                qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+            else
+                qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", inputLog);
+        });
         agent_test::Fixture fixture;
         QVERIFY(fixture.open());
         const auto command = [&](const QString& type, const QJsonObject& payload) {
@@ -1096,7 +1106,7 @@ class TeamContextResetTest final : public QObject {
                 QCOMPARE(payload.value("task_id").toString(), QStringLiteral("T-1"));
             }
         }
-        // The fake Codex logs each prompt it is given: the resumed turn's begins with the note.
+        // The resumed turn's prompt begins with the note.
         QVERIFY(agent_test::logText(fixture.codexLog).contains("[FaifoCode context resumed]"));
         // It stays there for the next wake.
         wake("And again");
