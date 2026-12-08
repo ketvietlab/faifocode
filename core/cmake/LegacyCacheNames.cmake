@@ -6,11 +6,14 @@
 # names until the runtime names move; KETPLUS_SYNTAX_* belong to the ketplus-syntax library.
 get_cmake_property(faifocode_legacy_cache_variables CACHE_VARIABLES)
 foreach(faifocode_legacy_name IN LISTS faifocode_legacy_cache_variables)
-    if(NOT faifocode_legacy_name MATCHES "^KETPLUS_(.+)$" OR
-       faifocode_legacy_name MATCHES "^KETPLUS_(SYNTAX_.*|CONTROL_URL|NODE_CACHE)$")
+    if(NOT faifocode_legacy_name MATCHES "^KETPLUS_(.+)$")
         continue()
     endif()
+    # Read the match before the next MATCHES resets CMAKE_MATCH_1.
     set(faifocode_new_name "FAIFOCODE_${CMAKE_MATCH_1}")
+    if(faifocode_legacy_name MATCHES "^KETPLUS_(SYNTAX_.*|CONTROL_URL|NODE_CACHE)$")
+        continue()
+    endif()
     get_property(faifocode_legacy_type CACHE "${faifocode_legacy_name}" PROPERTY TYPE)
     if(faifocode_legacy_type STREQUAL "INTERNAL")
         continue()
