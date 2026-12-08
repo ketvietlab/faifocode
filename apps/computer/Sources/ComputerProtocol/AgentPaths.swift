@@ -20,7 +20,13 @@ public struct AgentPaths: Sendable {
 
     public static func standard(environment: [String: String] = ProcessInfo.processInfo.environment) -> AgentPaths {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let dataRoot = support.appendingPathComponent("Ketsuite/KetPlus", isDirectory: true)
+        // productDataDirectory() in core/LegacyAppData.h: Ketsuite/FaifoCode, or Ketsuite/KetPlus
+        // while only the directory from before the rename exists (ADR 0141).
+        let current = support.appendingPathComponent("Ketsuite/FaifoCode", isDirectory: true)
+        let legacy = support.appendingPathComponent("Ketsuite/KetPlus", isDirectory: true)
+        let files = FileManager.default
+        let dataRoot = !files.fileExists(atPath: current.path) && files.fileExists(atPath: legacy.path)
+            ? legacy : current
         let directory = environment["FAIFOCODE_COMPUTER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? dataRoot.appendingPathComponent("computer", isDirectory: true)

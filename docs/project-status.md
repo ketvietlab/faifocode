@@ -74,7 +74,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   executables are `faifoagent` and `faifoctl` and its local endpoint `faifoagent-v0`.
   The desktop app still reaches a daemon on the old `ketplus-daemon-v0` endpoint, and
   the SSH installer upgrades runtimes installed under the old executable names.
-  Bundle identifiers, settings, data paths, Linux package and unit names, keychain items and `X-KetPlus-*` headers still use the old
+  The shared data directory is `Ketsuite/FaifoCode` and settings use the names
+  `FaifoCode Pro`, `FaifoCode Lite` and `FaifoTerm`; each moves or copies what the
+  KetPlus names held on first start, deferring the data directory while a daemon
+  from before still holds it (`core/src/core/LegacyAppData.h`). Bundle identifiers,
+  Linux package and unit names, keychain items and `X-KetPlus-*` headers still use the old
   name until their migration lands. The relay and session-key protocol constants
   (`ketplus.control.v2`, `ketplus.atlas.v1`, `ketplus-session-key-v1`) never change.
   Sparkle updates keep the installed folder name, so an existing `KetPlus.app` stays

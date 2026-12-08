@@ -51,7 +51,7 @@ QString DeclarationIndex::defaultStorePath() {
     if (!overridden.isEmpty())
         return overridden;
     return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) +
-           QStringLiteral("/KetPlus/declarations.sqlite");
+           QStringLiteral("/FaifoCode/declarations.sqlite");
 }
 
 DeclarationIndex& DeclarationIndex::shared() {

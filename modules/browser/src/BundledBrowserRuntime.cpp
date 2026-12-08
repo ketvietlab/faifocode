@@ -1,4 +1,5 @@
 #include "BundledBrowserRuntime.h"
+#include "core/LegacyAppData.h"
 
 #include <QDir>
 #include <QFile>
@@ -97,10 +98,10 @@ std::optional<BundledRuntime> findBundledBrowserRuntime(const QString& applicati
 }
 
 QString defaultBrowserCacheDir() {
-    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    const QString base = productDataDirectory();
     if (base.isEmpty())
         return {};
-    return QDir(base).filePath(QStringLiteral("Ketsuite/KetPlus/browser-runtime/chrome"));
+    return QDir(base).filePath(QStringLiteral("browser-runtime/chrome"));
 }
 
 BundledRuntimeProvider::BundledRuntimeProvider(QString applicationDirPath, QString browserCacheDir)

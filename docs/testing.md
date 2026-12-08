@@ -162,14 +162,16 @@ a Windows version of the first test must set `USERPROFILE`, which
 
 Open, edit and save, Git status and the Markdown preview are covered by
 automated offscreen tests that ran on Windows: `faifocode_lite_window_tests` (a
-real Git repository opened in the window), `faifocode_tests` document save
-(`faifocode_legacy_environment_tests` moves pre-rename `KETPLUS_*` variables),
+real Git repository opened in the window), `faifocode_tests` document save,
 `faifocode_editor_file_refresh_tests`, `faifocode_git_tests`,
 `faifocode_git_changes_panel_tests` and `faifocode_preview_tests`. Theme includes
 from a UNC share (`\\localhost\C$`) run in `faifocode_theme_input_tests`. The
 case with a filesystem root as the source (`C:\` or `/`) writes a scratch
 directory there, so it runs only with `FAIFOCODE_TEST_WRITE_FILESYSTEM_ROOT=1`
 and is skipped otherwise. Rendering Mermaid needs the external `mmdc` tool.
+The rename compatibility of ADR 0141 has its own core tests:
+`faifocode_legacy_environment_tests` moves pre-rename `KETPLUS_*` variables, and
+`faifocode_legacy_app_data_tests` moves the pre-rename data directory and settings.
 
 Launching the app for a smoke check needs a desktop. An ssh session has none,
 so the default `windows` Qt platform plugin aborts at startup. Deploy the

@@ -1,7 +1,9 @@
+#include "DaemonPaths.h"
 #include "app/ApplicationAttributes.h"
 #include "app/MainWindow.h"
 #include "app/QaSettingsIsolation.h"
 #include "app/RepositoryRouter.h"
+#include "core/LegacyAppData.h"
 #include "core/LegacyEnvironment.h"
 #include "remote/LinuxMachines.h"
 #include "ui/InterfaceFont.h"
@@ -36,8 +38,9 @@ int main(int argc, char* argv[]) {
     QElapsedTimer startupTimer;
     startupTimer.start();
 
-    const auto settingsName = QStringLiteral("KetPlus");
-    if (const auto error = faifocode::configureQaSettingsIsolation(settingsName, settingsName);
+    const auto organization = QStringLiteral("Ketsuite");
+    const auto application = QStringLiteral("FaifoCode Pro");
+    if (const auto error = faifocode::configureQaSettingsIsolation(organization, application);
         !error.isEmpty()) {
         std::fprintf(stderr, "FaifoCode QA settings isolation failed: %s\n", qPrintable(error));
         return 1;
@@ -80,11 +83,12 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 #endif
-    // The name keeps the settings location of existing installs; users see FaifoCode Pro.
-    QCoreApplication::setApplicationName(settingsName);
+    // The names place settings and per-application data; before the rename both were
+    // "KetPlus" (ADR 0141).
+    QCoreApplication::setApplicationName(application);
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode Pro"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
-    QCoreApplication::setOrganizationName(settingsName);
+    QCoreApplication::setOrganizationName(organization);
     // Matches packaging/linux/ketplus-pro.desktop, so Wayland compositors use its name and icon.
     QGuiApplication::setDesktopFileName(QStringLiteral("ketplus-pro"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-app-icon.png")));
@@ -98,6 +102,11 @@ int main(int argc, char* argv[]) {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, profile);
         QCoreApplication::setApplicationName(QStringLiteral("KetPlus-Profile-") +
                                              QString::number(qHash(QDir(profile).absolutePath())));
+    } else if (!qEnvironmentVariableIsSet("FAIFOCODE_QA_SETTINGS_DIR")) {
+        // ADR 0141: settings and data from before the rename, before anything reads them.
+        faifocode::importLegacyApplicationData(QStringLiteral("KetPlus"),
+                                               QStringLiteral("KetPlus"));
+        faifocode::remote::DaemonPaths::moveLegacyDataDirectory();
     }
 
     faifocode::ThemeManager theme(app);

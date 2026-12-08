@@ -5,7 +5,7 @@ add_library(faifocode_computer_tools STATIC
     src/ComputerToolLaunch.cpp
     src/ComputerToolLaunch.h
 )
-target_link_libraries(faifocode_computer_tools PUBLIC Qt6::Core)
+target_link_libraries(faifocode_computer_tools PUBLIC Qt6::Core PRIVATE FaifoCodeCM::core)
 target_include_directories(faifocode_computer_tools PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )

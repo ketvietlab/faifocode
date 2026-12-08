@@ -1,4 +1,5 @@
 #include "ssh/SshTunnel.h"
+#include "core/LegacyAppData.h"
 #include "ssh/SshProcess.h"
 #include <QDir>
 #include <QFile>
@@ -88,8 +89,7 @@ SshTarget SshTarget::fromJson(const QJsonObject& value) {
 }
 
 QString SshTunnel::defaultKnownHostsFile() {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
-           "/Ketsuite/KetPlus/ssh/known_hosts";
+    return productDataDirectory() + QStringLiteral("/ssh/known_hosts");
 }
 
 SshTunnel::SshTunnel(SshTarget target, Options options, QObject* parent)

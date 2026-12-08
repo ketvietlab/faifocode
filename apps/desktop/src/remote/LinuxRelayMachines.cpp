@@ -1,4 +1,5 @@
 #include "remote/LinuxRelayMachines.h"
+#include "core/LegacyAppData.h"
 
 #include "control/RelayMachineBackend.h"
 
@@ -60,8 +61,8 @@ QString LinuxRelayMachines::outboxFile(const QString& relayId) {
     // The relay id is the Relay's own name for the host; hashed so it is a safe file name.
     const auto name =
         QCryptographicHash::hash(relayId.toUtf8(), QCryptographicHash::Sha256).toHex().left(32);
-    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
-           QStringLiteral("/Ketsuite/KetPlus/relay/outbox-%1.json").arg(QString::fromLatin1(name));
+    return productDataDirectory() +
+           QStringLiteral("/relay/outbox-%1.json").arg(QString::fromLatin1(name));
 }
 
 LinuxRelayMachines::LinuxRelayMachines(LinuxMachineModel* model, LinkFactory links, QObject* parent)

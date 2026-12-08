@@ -45,13 +45,27 @@ Rename in steps, each its own pull request:
    and `ketplusctl` as links for one release. Internal names (`apps/daemon`, the
    `faifocode::daemon` namespace, `faifocode_daemon_*` targets, `daemon.*` methods)
    stay.
-5. **Identifiers with migration.** The data
-   directory, settings, bundle identifiers, keychain items, Linux packages and units
-   move with code that copies or moves existing state on first start. Relay
+5. **Data and settings.** The data directory FaifoCode Pro shares with FaifoAgent
+   moves from `<GenericDataLocation>/Ketsuite/KetPlus` to `Ketsuite/FaifoCode`
+   (`core/src/core/LegacyAppData.h`). It moves when the desktop app starts, when it
+   is about to start FaifoAgent and when FaifoAgent starts on its own, and only while
+   no daemon holds the journal lock inside it; until then every reader keeps using
+   the old directory. On macOS and Linux the old path is left as a link to the new
+   one, so a path read before the move, or a downgraded build, still reaches the
+   data. The applications take new settings names: organization `Ketsuite` and
+   application `FaifoCode Pro`, `FaifoCode Lite` or `FaifoTerm` (they were `KetPlus`
+   for both in Pro, `KetPlus CM` and `KetPlus Terminal`). On first start an empty
+   settings store copies every key of the old one, with paths into the old
+   per-application data directory rewritten, and that directory moves the same way.
+   The old settings store stays for a downgrade. A directory set with
+   `FAIFOCODE_DAEMON_DATA_DIR`, Linux units and SSH installs keep their paths until
+   step 6.
+6. **Identifiers with migration.** Bundle identifiers, keychain items, Linux packages
+   and units move with code that copies or moves existing state on first start. Relay
    requests send `X-FaifoCode-*` headers beside the `X-KetPlus-*` ones until the
    relay reads the new names.
 
-The compatibility readers of steps 2 to 4 are removed one release after they ship.
+The compatibility readers of steps 2 to 5 are removed one release after they ship.
 Names that belong to a dependency the build does not own keep theirs: the
 `ketplus::syntax` library, its `KETPLUS_SYNTAX_*` options and the FetchContent
 cache directories.

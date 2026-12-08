@@ -416,6 +416,16 @@ void DaemonClient::launchDaemon() {
     if (executable.isEmpty()) {
         return;
     }
+#if !defined(Q_OS_WIN)
+    // ADR 0141: nothing answers, so no daemon holds the journal from before the rename and its
+    // directory can move. The old path stays a link to the new one, so paths read before the
+    // move still work. Windows moves it only when the app starts, before any path is read.
+    if (statePath_ == defaultStatePath() && tokenPath_ == defaultTokenPath() &&
+        DaemonPaths::moveLegacyDataDirectory()) {
+        statePath_ = defaultStatePath();
+        tokenPath_ = defaultTokenPath();
+    }
+#endif
     QProcess process;
     process.setProgram(executable);
     process.setArguments({QStringLiteral("--socket"), socketPath_, QStringLiteral("--state"),

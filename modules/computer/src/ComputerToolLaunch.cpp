@@ -1,4 +1,5 @@
 #include "ComputerToolLaunch.h"
+#include "core/LegacyAppData.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -17,10 +18,7 @@ constexpr QFileDevice::Permissions ownerOnlyFile = QFileDevice::ReadOwner | QFil
 constexpr QFileDevice::Permissions ownerOnlyDirectory = ownerOnlyFile | QFileDevice::ExeOwner;
 constexpr qint64 maximumSettingsBytes = 64 * 1024;
 
-QString dataRoot() {
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation))
-        .filePath(QStringLiteral("Ketsuite/KetPlus"));
-}
+QString dataRoot() { return productDataDirectory(); }
 
 bool ensurePrivateDirectory(const QString& directory) {
     return QDir().mkpath(directory) && QFile::setPermissions(directory, ownerOnlyDirectory);

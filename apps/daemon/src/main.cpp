@@ -1,3 +1,4 @@
+#include "DaemonPaths.h"
 #include "agents/AgentMcpServer.h"
 #include "cloud/CloudControlClient.h"
 #include "core/LegacyEnvironment.h"
@@ -99,6 +100,10 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
+    // ADR 0141: started on its own, without the desktop app's paths, move the data directory
+    // from before the rename while no other daemon holds it.
+    if (!parser.isSet(QStringLiteral("state")) && !parser.isSet(QStringLiteral("token-file")))
+        faifocode::remote::DaemonPaths::moveLegacyDataDirectory();
     DaemonConfiguration configuration = DaemonService::defaultConfiguration();
     if (parser.isSet(QStringLiteral("socket"))) {
         configuration.socketName = parser.value(QStringLiteral("socket"));
