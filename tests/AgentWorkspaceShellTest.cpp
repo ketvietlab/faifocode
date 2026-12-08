@@ -870,8 +870,10 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(productSurface->testAttribute(Qt::WA_StyledBackground));
         QCOMPARE(sidebar->grab().toImage().pixelColor(1, 1),
                  QColor(theme.palette().sidebarBackground));
-        // A 1440 pt window is below the 1600 pt breakpoint: 240 less 15%.
-        const int narrowWidth = qRound(ketplus::ActivityBar::kWidth * 0.85);
+        // A 1440 pt window is below the 1600 pt breakpoint: the default width less 15%.
+        // Never narrower than the sidebar's own content (the FaifoCode lockup).
+        const int narrowWidth = qMax(qRound(ketplus::ActivityBar::kWidth * 0.85),
+                                     sidebar->layout()->minimumSize().width());
         QCOMPARE(sidebar->width(), narrowWidth);
         QCOMPARE(sidebar->minimumWidth(), narrowWidth);
         QCOMPARE(sidebar->maximumWidth(), narrowWidth);

@@ -206,9 +206,9 @@ class MachineEndToEndTest final : public QObject {
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
         ActivityBar bar;
         bar.applyPalette(theme.palette(), 100);
-        bar.resize(240, 760);
+        bar.resize(ActivityBar::kWidth, 760);
         bar.show();
-        QCOMPARE(bar.width(), 240);
+        QCOMPARE(bar.width(), ActivityBar::kWidth);
         auto* picker = machinePicker(&bar);
         QVERIFY(picker);
         for (auto state : {LinuxMachine::State::Connected, LinuxMachine::State::Connecting,
@@ -234,6 +234,8 @@ class MachineEndToEndTest final : public QObject {
             const QRect text = picker->style()->subControlRect(
                 QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, picker);
             QVERIFY(picker->fontMetrics().horizontalAdvance(stateLabel) <= text.width());
+            // The default width holds or widens just enough for the state.
+            QVERIFY(bar.width() >= ActivityBar::kWidth);
             QVERIFY(picker->geometry().right() < bar.width());
             QVERIFY(picker->parentWidget()->rect().contains(picker->geometry()));
             if (state == LinuxMachine::State::Reconnecting) {
