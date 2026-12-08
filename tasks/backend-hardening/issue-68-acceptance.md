@@ -112,7 +112,7 @@ acceptance gate is still atomic session-delete work.
 one bounded batch of bulky history; any remainder gets a `session_history_purge`
 marker in the same transaction. `SessionHost` drains it one pass per event-loop
 turn; tombstone retention waits for the marker. Release daemon build, fixture
-checkpointed before timing (`KETPLUS_RUN_DELETE_BACKLOG_TESTS=1`):
+checkpointed before timing (`FAIFOCODE_RUN_DELETE_BACKLOG_TESTS=1`):
 
 | Rows per event table / chunk bytes | Delete command | Purge passes | Slowest pass |
 | --- | --- | --- | --- |
@@ -137,7 +137,7 @@ Whole-history fork copied every row in one synchronous transaction: 1,899 ms
 for 100k and 2,952 ms for 300k rows per event table with 256 MiB chunks. The
 fork now copies one read snapshot in bounded passes; begin 3–7 ms, finish
 0–1 ms, slowest pass 17 / 73 / 29 ms for 1k / 100k / 300k (Release daemon,
-`KETPLUS_RUN_FORK_BACKLOG_TESTS=1`). Total copy time roughly doubles (5.7 s at
+`FAIFOCODE_RUN_FORK_BACKLOG_TESTS=1`). Total copy time roughly doubles (5.7 s at
 300k) without a long stall. Daemon suite 57/57. Newer schema, low space,
 interruption beyond fork staging, media races and steady-state bounds remain.
 

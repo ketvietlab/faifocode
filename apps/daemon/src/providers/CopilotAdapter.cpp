@@ -152,7 +152,7 @@ QString CopilotAdapter::prepareManagedMcpLaunch(const QJsonObject& params) {
         environment.insert(entry.value("name").toString(), entry.value("value"));
     }
     const auto name = server.value("name").toString();
-    if (name != "ketplus_agents" || server.value("command").toString().isEmpty())
+    if (name != "faifocode_agents" || server.value("command").toString().isEmpty())
         return "mutation_refresh_unavailable: Invalid Copilot managed MCP bootstrap.";
     const QJsonObject launch{{"command", server.value("command")},
                              {"args", server.value("args")},
@@ -175,7 +175,7 @@ QJsonArray CopilotAdapter::sessionMcpServers(const QJsonArray& servers) const {
         return servers;
     QJsonArray result;
     for (const auto& server : servers)
-        if (server.toObject().value("name") != "ketplus_agents")
+        if (server.toObject().value("name") != "faifocode_agents")
             result.append(server);
     return result;
 }

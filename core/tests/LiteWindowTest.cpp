@@ -712,18 +712,18 @@ class LiteWindowTest final : public QObject {
         window.openFolder(workspace_.path());
         window.show();
         const auto saved = out.filePath(QStringLiteral("terminal.png"));
-        qputenv("KETPLUS_CAPTURE_STEPS", "View/Terminal");
+        qputenv("FAIFOCODE_CAPTURE_STEPS", "View/Terminal");
         faifocode::runReviewCapture(theme, window, saved);
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(saved), 5000);
         QVERIFY(window.findChild<faifocode::TerminalPanel*>() != nullptr);
 
         // A step that finds nothing fails the capture instead of saving the wrong state.
         const auto missing = out.filePath(QStringLiteral("missing.png"));
-        qputenv("KETPLUS_CAPTURE_STEPS", "View/No Such Panel");
+        qputenv("FAIFOCODE_CAPTURE_STEPS", "View/No Such Panel");
         faifocode::runReviewCapture(theme, window, missing);
         QTest::qWait(2000);
         QVERIFY(!QFile::exists(missing));
-        qunsetenv("KETPLUS_CAPTURE_STEPS");
+        qunsetenv("FAIFOCODE_CAPTURE_STEPS");
     }
 
     // Closing the window remembers its folder and file tabs; the next window reopens them

@@ -1355,7 +1355,7 @@ class DaemonLifecycleTest final : public QObject {
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
         QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));
         CodexAdapter adapter(executable);
-        // Browser tools disabled / unresolved: nothing injected, so a `ketplus_browser` server
+        // Browser tools disabled / unresolved: nothing injected, so a `faifocode_browser` server
         // can only come from the user's ~/.codex/config.toml.
         adapter.setBrowserArgumentsProvider([] { return QStringList{}; });
         SessionHost host(&journal, &adapter);
@@ -1387,12 +1387,12 @@ class DaemonLifecycleTest final : public QObject {
         QCOMPARE(
             events(sessionId, "provider.request_declined").first()["payload"]["reason"].toString(),
             "unsupported_elicitation");
-        // The tagged ketplus_browser approval waits for a card instead of being auto-accepted.
+        // The tagged faifocode_browser approval waits for a card instead of being auto-accepted.
         QTRY_COMPARE_WITH_TIMEOUT(events(sessionId, "approval.requested").size(), 1, 2000);
         QVERIFY(!logText().contains("response:browser:"));
         const QJsonObject card =
             events(sessionId, "approval.requested").first()["payload"].toObject();
-        QCOMPARE(card.value(QStringLiteral("server_name")).toString(), "ketplus_browser");
+        QCOMPARE(card.value(QStringLiteral("server_name")).toString(), "faifocode_browser");
         const QJsonObject resolved = host.handleCommand(
             request(QStringLiteral("approval.resolve"), QStringLiteral("resolve-untrusted"),
                     {{QStringLiteral("approval_id"), card.value("approval_id")},
@@ -1416,10 +1416,10 @@ class DaemonLifecycleTest final : public QObject {
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
         QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));
         CodexAdapter adapter(executable);
-        // Browser tools resolved: the launch carries FaifoCode' own ketplus_browser server.
+        // Browser tools resolved: the launch carries FaifoCode' own faifocode_browser server.
         adapter.setBrowserArgumentsProvider([] {
             return QStringList{QStringLiteral("-c"),
-                               QStringLiteral("mcp_servers.ketplus_browser.command=\"node\"")};
+                               QStringLiteral("mcp_servers.faifocode_browser.command=\"node\"")};
         });
         SessionHost host(&journal, &adapter);
         const auto logText = [&providerLog] {
@@ -1445,7 +1445,7 @@ class DaemonLifecycleTest final : public QObject {
             QVERIFY(started.value(QStringLiteral("ok")).toBool());
             const QString sessionId = started.value(QStringLiteral("session_id")).toString();
 
-            // ketplus_browser is approved without a card; unsupported requests are declined
+            // faifocode_browser is approved without a card; unsupported requests are declined
             // in their own response shape and journaled as a notice.
             QTRY_VERIFY_WITH_TIMEOUT(
                 logText().contains(R"(response:browser:{"action": "accept", "content": {}})"),
@@ -1505,7 +1505,7 @@ class DaemonLifecycleTest final : public QObject {
         CodexAdapter adapter(executable);
         adapter.setBrowserArgumentsProvider([] {
             return QStringList{QStringLiteral("-c"),
-                               QStringLiteral("mcp_servers.ketplus_browser.command=\"node\"")};
+                               QStringLiteral("mcp_servers.faifocode_browser.command=\"node\"")};
         });
         SessionHost host(&journal, &adapter);
         const auto toolCalls = [&providerLog] {
@@ -1540,7 +1540,7 @@ class DaemonLifecycleTest final : public QObject {
         runTurn(QStringLiteral("browser-tool"));
         QTRY_COMPARE_WITH_TIMEOUT(toolCalls().size(), 1, 2000);
         const QJsonObject call = toolCalls().first();
-        QCOMPARE(call.value(QStringLiteral("server")).toString(), "ketplus_browser");
+        QCOMPARE(call.value(QStringLiteral("server")).toString(), "faifocode_browser");
         QCOMPARE(call.value(QStringLiteral("tool")).toString(), "browser_close_all_sessions");
         QVERIFY(call.value(QStringLiteral("threadId")).toString().startsWith("thread-"));
 
@@ -1593,7 +1593,7 @@ class DaemonLifecycleTest final : public QObject {
              {QStringLiteral("item"),
               QJsonObject{{"id", "capture-1"},
                           {"type", "mcpToolCall"},
-                          {"server", "ketplus_browser"},
+                          {"server", "faifocode_browser"},
                           {"tool", "browser_capture"},
                           {"status", "completed"},
                           {"result", QJsonObject{{"content", QJsonArray{QJsonObject{
@@ -2635,8 +2635,8 @@ class DaemonLifecycleTest final : public QObject {
     }
 
     void liveCodexDaemonSmoke() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_RUN_LIVE_DAEMON_TEST")) {
-            QSKIP("Set KETPLUS_RUN_LIVE_DAEMON_TEST=1 to make an authenticated model call.");
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_RUN_LIVE_DAEMON_TEST")) {
+            QSKIP("Set FAIFOCODE_RUN_LIVE_DAEMON_TEST=1 to make an authenticated model call.");
         }
 
         QTemporaryDir directory;
@@ -2657,7 +2657,7 @@ class DaemonLifecycleTest final : public QObject {
             "session.start_turn", "live-turn",
             {{"worktree_path", directory.path()},
              {"prompt",
-              "Reply with exactly KETPLUS_DAEMON_LIVE_OK. Do not use tools or modify files."},
+              "Reply with exactly FAIFOCODE_DAEMON_LIVE_OK. Do not use tools or modify files."},
              {"options", QJsonObject{{"model", "gpt-5.6-luna"}, {"effort", "medium"}}}}));
         QTRY_VERIFY_WITH_TIMEOUT(client.hasResponse("live-turn"), 20'000);
         const QJsonObject accepted = client.takeResponse("live-turn").value("payload").toObject();
@@ -2690,7 +2690,7 @@ class DaemonLifecycleTest final : public QObject {
             }
         }
         QVERIFY2(liveError.isEmpty(), qPrintable(liveError));
-        QVERIFY2(reply.contains("KETPLUS_DAEMON_LIVE_OK"), qPrintable(reply));
+        QVERIFY2(reply.contains("FAIFOCODE_DAEMON_LIVE_OK"), qPrintable(reply));
     }
 };
 

@@ -91,7 +91,7 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
 
     panel.focusChanges();
     QCOMPARE(tree->currentItem(), changedFile);
-    const auto capture = qEnvironmentVariable("KETPLUS_GIT_PANEL_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_GIT_PANEL_CAPTURE");
     if (!capture.isEmpty())
         QVERIFY(panel.grab().save(capture));
     QSignalSpy diffRequested(&panel, &faifocode::GitChangesPanel::diffRequested);

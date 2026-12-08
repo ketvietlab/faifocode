@@ -330,7 +330,7 @@ void AgentWorkspaceView::installMermaid() {
                     mermaidInstallError_ =
                         code == 0 && status == QProcess::NormalExit
                             ? tr("Installation completed. If the preview is still unavailable, "
-                                 "check KETPLUS_MMDC and PATH.")
+                                 "check FAIFOCODE_MMDC and PATH.")
                             : tr("Installation failed (exit %1).\n%2")
                                   .arg(code)
                                   .arg(mermaidInstallOutput_);

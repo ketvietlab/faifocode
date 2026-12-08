@@ -13,7 +13,7 @@ Item {
     required property bool pending
     required property var answerData
     required property var questions
-    // What it asks to use ("Command", "ketplus_browser.browser_open") and how it ended.
+    // What it asks to use ("Command", "faifocode_browser.browser_open") and how it ended.
     property string tool: ""
     property string status: ""
 

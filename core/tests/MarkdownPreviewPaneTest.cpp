@@ -189,9 +189,9 @@ void MarkdownPreviewPaneTest::appliesCustomDocumentTypography() {
 }
 
 void MarkdownPreviewPaneTest::explainsHowToInstallMissingMmdc() {
-    const bool overrideWasSet = qEnvironmentVariableIsSet("KETPLUS_MMDC");
-    const QByteArray previousOverride = qgetenv("KETPLUS_MMDC");
-    qputenv("KETPLUS_MMDC", QByteArray("/definitely/missing/mmdc"));
+    const bool overrideWasSet = qEnvironmentVariableIsSet("FAIFOCODE_MMDC");
+    const QByteArray previousOverride = qgetenv("FAIFOCODE_MMDC");
+    qputenv("FAIFOCODE_MMDC", QByteArray("/definitely/missing/mmdc"));
     {
         faifocode::MarkdownPreviewPane preview;
         preview.setSource(QStringLiteral("```mermaid\nflowchart LR\nA --> B\n```"),
@@ -206,9 +206,9 @@ void MarkdownPreviewPaneTest::explainsHowToInstallMissingMmdc() {
         QVERIFY(browser->toPlainText().contains(QStringLiteral("flowchart LR")));
     }
     if (overrideWasSet) {
-        qputenv("KETPLUS_MMDC", previousOverride);
+        qputenv("FAIFOCODE_MMDC", previousOverride);
     } else {
-        qunsetenv("KETPLUS_MMDC");
+        qunsetenv("FAIFOCODE_MMDC");
     }
 }
 
@@ -232,11 +232,11 @@ void MarkdownPreviewPaneTest::discoversMmdcInstalledByNvm() {
 
     const QByteArray previousHome = qgetenv("HOME");
     const QByteArray previousPath = qgetenv("PATH");
-    const bool overrideWasSet = qEnvironmentVariableIsSet("KETPLUS_MMDC");
-    const QByteArray previousOverride = qgetenv("KETPLUS_MMDC");
+    const bool overrideWasSet = qEnvironmentVariableIsSet("FAIFOCODE_MMDC");
+    const QByteArray previousOverride = qgetenv("FAIFOCODE_MMDC");
     qputenv("HOME", temporaryHome.path().toUtf8());
     qputenv("PATH", QByteArray("/usr/bin:/bin"));
-    qunsetenv("KETPLUS_MMDC");
+    qunsetenv("FAIFOCODE_MMDC");
     QString discoveredPath;
     {
         faifocode::MermaidRenderer renderer;
@@ -245,9 +245,9 @@ void MarkdownPreviewPaneTest::discoversMmdcInstalledByNvm() {
     qputenv("HOME", previousHome);
     qputenv("PATH", previousPath);
     if (overrideWasSet) {
-        qputenv("KETPLUS_MMDC", previousOverride);
+        qputenv("FAIFOCODE_MMDC", previousOverride);
     } else {
-        qunsetenv("KETPLUS_MMDC");
+        qunsetenv("FAIFOCODE_MMDC");
     }
 
     QCOMPARE(discoveredPath, executablePath);
@@ -291,9 +291,9 @@ printf '%s' '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><r
     QVERIFY(executable.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                       QFileDevice::ExeOwner));
 
-    const bool overrideWasSet = qEnvironmentVariableIsSet("KETPLUS_MMDC");
-    const QByteArray previousOverride = qgetenv("KETPLUS_MMDC");
-    qputenv("KETPLUS_MMDC", executablePath.toUtf8());
+    const bool overrideWasSet = qEnvironmentVariableIsSet("FAIFOCODE_MMDC");
+    const QByteArray previousOverride = qgetenv("FAIFOCODE_MMDC");
+    qputenv("FAIFOCODE_MMDC", executablePath.toUtf8());
     {
         faifocode::MarkdownPreviewPane preview;
         faifocode::ThemePalette darkPalette;
@@ -327,9 +327,9 @@ printf '%s' '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><r
         QTRY_VERIFY(preview.findChild<faifocode::MermaidDiagramDialog*>() != nullptr);
     }
     if (overrideWasSet) {
-        qputenv("KETPLUS_MMDC", previousOverride);
+        qputenv("FAIFOCODE_MMDC", previousOverride);
     } else {
-        qunsetenv("KETPLUS_MMDC");
+        qunsetenv("FAIFOCODE_MMDC");
     }
 #endif
 }
@@ -360,9 +360,9 @@ void MarkdownPreviewPaneTest::rendersMermaidThroughACmdShimInAFolderWithSpaces()
     QCOMPARE(executable.write(script), script.size());
     executable.close();
 
-    const bool overrideWasSet = qEnvironmentVariableIsSet("KETPLUS_MMDC");
-    const QByteArray previousOverride = qgetenv("KETPLUS_MMDC");
-    qputenv("KETPLUS_MMDC", QDir::toNativeSeparators(executablePath).toUtf8());
+    const bool overrideWasSet = qEnvironmentVariableIsSet("FAIFOCODE_MMDC");
+    const QByteArray previousOverride = qgetenv("FAIFOCODE_MMDC");
+    qputenv("FAIFOCODE_MMDC", QDir::toNativeSeparators(executablePath).toUtf8());
     {
         faifocode::MarkdownPreviewPane preview;
         const QString uniqueNode = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -387,9 +387,9 @@ void MarkdownPreviewPaneTest::rendersMermaidThroughACmdShimInAFolderWithSpaces()
             15000);
     }
     if (overrideWasSet) {
-        qputenv("KETPLUS_MMDC", previousOverride);
+        qputenv("FAIFOCODE_MMDC", previousOverride);
     } else {
-        qunsetenv("KETPLUS_MMDC");
+        qunsetenv("FAIFOCODE_MMDC");
     }
 #endif
 }

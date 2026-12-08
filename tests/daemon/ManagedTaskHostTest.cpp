@@ -558,7 +558,7 @@ class ManagedTaskHostTest final : public QObject {
         QString id;
         const auto diagnostics = qScopeGuard([&] {
             if (!QTest::currentTestFailed() &&
-                !qEnvironmentVariableIsSet("KETPLUS_MANAGED_TASK_DIAGNOSTICS"))
+                !qEnvironmentVariableIsSet("FAIFOCODE_MANAGED_TASK_DIAGNOSTICS"))
                 return;
             const auto record =
                 journal.backgroundTasks().get(id, {"owner", 1, {}}).value("task").toObject();

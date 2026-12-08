@@ -61,9 +61,9 @@ test("explicit engine preferences do not fall back", async () => {
   assert.equal((await selectEngine({ preference: "bundled", cacheDir: "/cache", probes })).name, "bundled");
   assert.equal((await selectEngine({ preference: "chrome", probes })).executablePath, "/c");
   assert.deepEqual(await selectEngine({ preference: "playwright", probes }), { name: "playwright", source: "playwright-cache", executablePath: null });
-  assert.equal(enginePreference({ KETPLUS_BROWSER_ENGINE: " MSEdge " }), "msedge");
+  assert.equal(enginePreference({ FAIFOCODE_BROWSER_ENGINE: " MSEdge " }), "msedge");
   assert.equal(enginePreference({}), "auto");
-  assert.throws(() => enginePreference({ KETPLUS_BROWSER_ENGINE: "firefox" }), { code: "BROWSER_UNAVAILABLE" });
+  assert.throws(() => enginePreference({ FAIFOCODE_BROWSER_ENGINE: "firefox" }), { code: "BROWSER_UNAVAILABLE" });
 });
 
 test("cache and system paths follow the platform conventions", () => {
@@ -173,7 +173,7 @@ test("package-runtime refuses dangerous --out directories", async () => {
   const check = (out) => {
     try {
       execFileSync(process.execPath, [path.join(appDir, "scripts", "package-runtime.mjs"), "--out", out], {
-        env: { PATH: process.env.PATH, HOME: os.homedir(), TMPDIR: os.tmpdir(), KETPLUS_PACKAGE_RUNTIME_CHECK_OUT_ONLY: "1" },
+        env: { PATH: process.env.PATH, HOME: os.homedir(), TMPDIR: os.tmpdir(), FAIFOCODE_PACKAGE_RUNTIME_CHECK_OUT_ONLY: "1" },
         stdio: "pipe",
       });
       return 0;
@@ -198,9 +198,9 @@ test("Settings probe follows engine selection and never installs a browser", asy
   }
   const probes = fakeProbes();
   assert.deepEqual((await probeEngine({ env: {}, probes })).downloadRequired, true);
-  assert.equal((await probeEngine({ env: { KETPLUS_BROWSER_DOWNLOAD: "0" }, probes })).available, false);
-  assert.equal((await probeEngine({ env: { KETPLUS_BROWSER_ENGINE: "chrome" }, probes })).available, false);
-  assert.equal((await probeEngine({ env: { KETPLUS_BROWSER_ENGINE: "playwright" }, probes })).available, false);
-  assert.equal((await probeEngine({ env: { KETPLUS_BROWSER_ENGINE: "invalid" }, probes })).available, false);
+  assert.equal((await probeEngine({ env: { FAIFOCODE_BROWSER_DOWNLOAD: "0" }, probes })).available, false);
+  assert.equal((await probeEngine({ env: { FAIFOCODE_BROWSER_ENGINE: "chrome" }, probes })).available, false);
+  assert.equal((await probeEngine({ env: { FAIFOCODE_BROWSER_ENGINE: "playwright" }, probes })).available, false);
+  assert.equal((await probeEngine({ env: { FAIFOCODE_BROWSER_ENGINE: "invalid" }, probes })).available, false);
   assert.ok(!probes.calls.some((call) => call.startsWith("install:")));
 });

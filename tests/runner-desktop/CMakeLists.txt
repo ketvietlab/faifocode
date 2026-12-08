@@ -1,6 +1,6 @@
 # The real ketplus-runner against the desktop daemon's real remote job parts, over a fake Relay
 # and real WebRTC on this machine. Linux with job containment, a Debug build with
-# FAIFOCODE_ENABLE_REMOTE_DEMO=ON, and KETPLUS_RUN_RUNNER_DESKTOP_E2E=1; it skips otherwise.
+# FAIFOCODE_ENABLE_REMOTE_DEMO=ON, and FAIFOCODE_RUN_RUNNER_DESKTOP_E2E=1; it skips otherwise.
 # Label runner_desktop_e2e; not part of the fast set.
 qt_add_executable(faifocode_runner_desktop_e2e_tests
     DesktopEnd.cpp DesktopEnd.h

@@ -5,6 +5,6 @@ execute_process(COMMAND "${FAIFOCODE_DAEMON}" --build-info
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "Daemon build-info failed: ${error}")
 endif()
-faifocode_verify_control_build_info("${info}" "${KETPLUS_CONTROL_URL}"
+faifocode_verify_control_build_info("${info}" "${FAIFOCODE_CONTROL_URL}"
     "${FAIFOCODE_PRODUCTION_RELEASE}")
 message(STATUS "Daemon control build-info matches the configured policy")

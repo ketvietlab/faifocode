@@ -26,7 +26,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
-      KETPLUS_SPIKE_TURN_URL: turn:spike:spike@127.0.0.1:3479
+      FAIFOCODE_SPIKE_TURN_URL: turn:spike:spike@127.0.0.1:3479
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

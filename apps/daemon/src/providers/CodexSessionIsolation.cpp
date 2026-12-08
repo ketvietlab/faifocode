@@ -43,7 +43,7 @@ bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& p
     worker->isolatedWorker_ = true;
     worker->setBrowserArgumentsProvider(browserArgumentsProvider_);
     const auto agentEnvironment =
-        params.value("config").toObject().value("mcp_servers.ketplus_agents.env").toObject();
+        params.value("config").toObject().value("mcp_servers.faifocode_agents.env").toObject();
     const bool mutationExpected =
         !agentEnvironment.value(QLatin1String(agent_tools::mutationVariable)).toString().isEmpty();
     sessionWorkers_.insert(session, {worker, epoch, {}, {}, true, mutationExpected});
@@ -151,7 +151,7 @@ void CodexAdapter::confirmIsolatedMcp(const QString& session, const QString& epo
             }
             for (const auto value : status.value("data").toArray()) {
                 const auto server = value.toObject();
-                if (server.value("name") != "ketplus_agents")
+                if (server.value("name") != "faifocode_agents")
                     continue;
                 if (!server.value("toolsError").toString().isEmpty()) {
                     done({}, "The agent MCP transport failed discovery.");

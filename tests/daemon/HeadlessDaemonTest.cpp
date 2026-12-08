@@ -180,17 +180,17 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(prepareCredential(path, kind));
         const auto endpoint = directory.filePath("fake.sock");
         QMap<QByteArray, QByteArray> saved;
-        for (const auto& key : {"KETPLUS_DAEMON_TOKEN_FILE", "KETPLUS_DAEMON_SOCKET",
-                                "KETPLUS_DISABLE_DAEMON_AUTOSTART"})
+        for (const auto& key : {"FAIFOCODE_DAEMON_TOKEN_FILE", "FAIFOCODE_DAEMON_SOCKET",
+                                "FAIFOCODE_DISABLE_DAEMON_AUTOSTART"})
             saved.insert(key, qgetenv(key));
         const auto restore = qScopeGuard([&] {
             for (auto it = saved.cbegin(); it != saved.cend(); ++it)
                 it.value().isNull() ? qunsetenv(it.key().constData())
                                     : qputenv(it.key().constData(), it.value());
         });
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", path.toUtf8());
-        qputenv("KETPLUS_DAEMON_SOCKET", endpoint.toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", path.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", endpoint.toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         QList<QJsonObject> received;
         int closed = 0;
         QLocalServer server;
@@ -591,11 +591,11 @@ class HeadlessDaemonTest final : public QObject {
         const QByteArray script =
             "#!/bin/sh\n"
             "case \" $* \" in\n"
-            "  *\" worktree $KETPLUS_TEST_PAUSE_REPOSITORY_GIT \"*)\n"
-            "    : > \"$KETPLUS_TEST_REPOSITORY_GIT_MARKER\"\n"
-            "    while [ ! -f \"$KETPLUS_TEST_REPOSITORY_GIT_GATE\" ]; do sleep 0.02; done;;\n"
+            "  *\" worktree $FAIFOCODE_TEST_PAUSE_REPOSITORY_GIT \"*)\n"
+            "    : > \"$FAIFOCODE_TEST_REPOSITORY_GIT_MARKER\"\n"
+            "    while [ ! -f \"$FAIFOCODE_TEST_REPOSITORY_GIT_GATE\" ]; do sleep 0.02; done;;\n"
             "esac\n"
-            "exec \"$KETPLUS_TEST_REPOSITORY_REAL_GIT\" \"$@\"\n";
+            "exec \"$FAIFOCODE_TEST_REPOSITORY_REAL_GIT\" \"$@\"\n";
         QCOMPARE(wrapper.write(script), script.size());
         wrapper.close();
         QVERIFY(wrapper.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
@@ -611,16 +611,16 @@ class HeadlessDaemonTest final : public QObject {
         const auto restore = qScopeGuard([&] {
             (void)releaseGit();
             qputenv("PATH", originalPath);
-            qunsetenv("KETPLUS_TEST_PAUSE_REPOSITORY_GIT");
-            qunsetenv("KETPLUS_TEST_REPOSITORY_GIT_MARKER");
-            qunsetenv("KETPLUS_TEST_REPOSITORY_GIT_GATE");
-            qunsetenv("KETPLUS_TEST_REPOSITORY_REAL_GIT");
+            qunsetenv("FAIFOCODE_TEST_PAUSE_REPOSITORY_GIT");
+            qunsetenv("FAIFOCODE_TEST_REPOSITORY_GIT_MARKER");
+            qunsetenv("FAIFOCODE_TEST_REPOSITORY_GIT_GATE");
+            qunsetenv("FAIFOCODE_TEST_REPOSITORY_REAL_GIT");
         });
         qputenv("PATH", bin.toUtf8() + ':' + originalPath);
-        qputenv("KETPLUS_TEST_REPOSITORY_GIT_MARKER", marker.toUtf8());
-        qputenv("KETPLUS_TEST_REPOSITORY_GIT_GATE", gate.toUtf8());
-        qputenv("KETPLUS_TEST_REPOSITORY_REAL_GIT", realGit.toUtf8());
-        qputenv("KETPLUS_TEST_PAUSE_REPOSITORY_GIT", "list");
+        qputenv("FAIFOCODE_TEST_REPOSITORY_GIT_MARKER", marker.toUtf8());
+        qputenv("FAIFOCODE_TEST_REPOSITORY_GIT_GATE", gate.toUtf8());
+        qputenv("FAIFOCODE_TEST_REPOSITORY_REAL_GIT", realGit.toUtf8());
+        qputenv("FAIFOCODE_TEST_PAUSE_REPOSITORY_GIT", "list");
         QJsonObject preview;
         const auto repository = QFileInfo(main).canonicalFilePath();
         const auto canonicalLinked = QFileInfo(linked).canonicalFilePath();
@@ -635,7 +635,7 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(QFile::remove(marker));
         QVERIFY(QFile::remove(gate));
 
-        qputenv("KETPLUS_TEST_PAUSE_REPOSITORY_GIT", "remove");
+        qputenv("FAIFOCODE_TEST_PAUSE_REPOSITORY_GIT", "remove");
         QJsonObject applied;
         host.handleCommandDeferred(removal(repository, preview), "admin",
                                    [&](const auto& result) { applied = result; });
@@ -655,13 +655,13 @@ class HeadlessDaemonTest final : public QObject {
     }
 
     void clientAndServiceUseTheSameConfiguredPaths() {
-        const auto previous = qgetenv("KETPLUS_DAEMON_DATA_DIR");
+        const auto previous = qgetenv("FAIFOCODE_DAEMON_DATA_DIR");
         const auto restore = qScopeGuard([&] {
-            previous.isNull() ? qunsetenv("KETPLUS_DAEMON_DATA_DIR")
-                              : qputenv("KETPLUS_DAEMON_DATA_DIR", previous);
+            previous.isNull() ? qunsetenv("FAIFOCODE_DAEMON_DATA_DIR")
+                              : qputenv("FAIFOCODE_DAEMON_DATA_DIR", previous);
         });
         QTemporaryDir directory;
-        qputenv("KETPLUS_DAEMON_DATA_DIR", directory.path().toUtf8());
+        qputenv("FAIFOCODE_DAEMON_DATA_DIR", directory.path().toUtf8());
         const auto configuration = DaemonService::defaultConfiguration();
         QCOMPARE(configuration.socketName, faifocode::remote::DaemonPaths::socket());
         QCOMPARE(configuration.statePath, directory.filePath("daemon/journal.sqlite3"));
@@ -675,21 +675,21 @@ class HeadlessDaemonTest final : public QObject {
         QTemporaryDir directory("/tmp/kp-identity-XXXXXX");
         QVERIFY(directory.isValid());
         auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_DAEMON_DATA_DIR", directory.path());
-        environment.insert("KETPLUS_DAEMON_SOCKET", directory.filePath("socket"));
+        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", directory.path());
+        environment.insert("FAIFOCODE_DAEMON_SOCKET", directory.filePath("socket"));
         QMap<QByteArray, QByteArray> saved;
-        for (const auto& key : {"KETPLUS_DAEMON_TOKEN_FILE", "KETPLUS_DAEMON_SOCKET",
-                                "KETPLUS_DAEMON_DATA_DIR", "KETPLUS_DISABLE_DAEMON_AUTOSTART"})
+        for (const auto& key : {"FAIFOCODE_DAEMON_TOKEN_FILE", "FAIFOCODE_DAEMON_SOCKET",
+                                "FAIFOCODE_DAEMON_DATA_DIR", "FAIFOCODE_DISABLE_DAEMON_AUTOSTART"})
             saved.insert(key, qgetenv(key));
         const auto restore = qScopeGuard([&] {
             for (auto it = saved.cbegin(); it != saved.cend(); ++it)
                 it.value().isNull() ? qunsetenv(it.key().constData())
                                     : qputenv(it.key().constData(), it.value());
         });
-        qputenv("KETPLUS_DAEMON_DATA_DIR", directory.path().toUtf8());
-        qputenv("KETPLUS_DAEMON_SOCKET", directory.filePath("socket").toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", directory.filePath("daemon/local.token").toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_DATA_DIR", directory.path().toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", directory.filePath("socket").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", directory.filePath("daemon/local.token").toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const auto fingerprintOfOneRun = [&]() -> QString {
             QProcess daemon;
             daemon.setProcessEnvironment(environment);
@@ -726,9 +726,9 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(directory.isValid());
         QProcess daemon;
         auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_DAEMON_DATA_DIR", directory.path());
+        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", directory.path());
         // A named-pipe name, not a path; unique so a stray daemon cannot answer.
-        environment.insert("KETPLUS_DAEMON_SOCKET",
+        environment.insert("FAIFOCODE_DAEMON_SOCKET",
                            "kp-test-" + QUuid::createUuid().toString(QUuid::Id128));
         daemon.setProcessEnvironment(environment);
         // Its own process group, so CTRL_BREAK reaches the daemon and not this test.
@@ -796,8 +796,8 @@ class HeadlessDaemonTest final : public QObject {
         }
         QProcess daemon;
         auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_DAEMON_DATA_DIR", directory.path());
-        environment.insert("KETPLUS_DAEMON_SOCKET", directory.filePath("socket"));
+        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", directory.path());
+        environment.insert("FAIFOCODE_DAEMON_SOCKET", directory.filePath("socket"));
         daemon.setProcessEnvironment(environment);
         daemon.start(FAIFOCODE_TEST_DAEMON,
                      {"--codex", "/nonexistent/codex", "--claude", "/nonexistent/claude",
@@ -854,8 +854,8 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(directory.isValid());
         QProcess daemon;
         auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_DAEMON_DATA_DIR", directory.path());
-        environment.insert("KETPLUS_DAEMON_SOCKET", directory.filePath("socket"));
+        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", directory.path());
+        environment.insert("FAIFOCODE_DAEMON_SOCKET", directory.filePath("socket"));
         daemon.setProcessEnvironment(environment);
         daemon.start(FAIFOCODE_TEST_DAEMON,
                      {"--codex", "/nonexistent/codex", "--claude", "/nonexistent/claude",

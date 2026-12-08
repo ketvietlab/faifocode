@@ -395,13 +395,13 @@ class SidebarRepositoryOrderTest final : public QObject {
         clear(longName, "long name, left");
     }
 
-    // Evidence for the pull request, only when KETPLUS_SIDEBAR_CAPTURE names a folder: the
+    // Evidence for the pull request, only when FAIFOCODE_SIDEBAR_CAPTURE names a folder: the
     // sidebar of the report (idle repositories, then one whose conversations are all team
-    // members), with one repository pinned when KETPLUS_SIDEBAR_CAPTURE_PIN is set.
+    // members), with one repository pinned when FAIFOCODE_SIDEBAR_CAPTURE_PIN is set.
     void captureForThePullRequest() {
-        const QString target = qEnvironmentVariable("KETPLUS_SIDEBAR_CAPTURE");
+        const QString target = qEnvironmentVariable("FAIFOCODE_SIDEBAR_CAPTURE");
         if (target.isEmpty())
-            QSKIP("Set KETPLUS_SIDEBAR_CAPTURE to a folder to write the captures.");
+            QSKIP("Set FAIFOCODE_SIDEBAR_CAPTURE to a folder to write the captures.");
         QVector<SidebarRepository> repositories;
         for (const QString& name : {"api-server", "atlas", "design-kit", "docs-site", "ketplus"})
             repositories.append({.path = folder(name), .name = name, .pinnable = true});
@@ -421,17 +421,17 @@ class SidebarRepositoryOrderTest final : public QObject {
         bar.resize(300, 560);
         bar.show();
         auto* list = bar.repositoryList();
-        if (qEnvironmentVariableIsSet("KETPLUS_SIDEBAR_CAPTURE_PIN"))
+        if (qEnvironmentVariableIsSet("FAIFOCODE_SIDEBAR_CAPTURE_PIN"))
             list->setRepositoryPinned(
                 repositories
-                    .at(qEnvironmentVariableIntValue("KETPLUS_SIDEBAR_CAPTURE_PIN") == 2 ? 1 : 3)
+                    .at(qEnvironmentVariableIntValue("FAIFOCODE_SIDEBAR_CAPTURE_PIN") == 2 ? 1 : 3)
                     .path,
                 true);
         bar.setRepositories(repositories);
         QTest::qWait(200);
         QDir().mkpath(target);
         QVERIFY(list->grab().save(QDir(target).filePath(
-            qEnvironmentVariable("KETPLUS_SIDEBAR_CAPTURE_NAME", "sidebar") + ".png")));
+            qEnvironmentVariable("FAIFOCODE_SIDEBAR_CAPTURE_NAME", "sidebar") + ".png")));
     }
 
     void explicitPlacementSurvivesWindowChangesAndFilter_data() {
@@ -497,7 +497,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         QCOMPARE(row()->property("repositoryPath").toString(), placement);
         if (noRepository)
             QVERIFY(!shownOrder(*list).contains(origin));
-        const auto captures = qEnvironmentVariable("KETPLUS_ORIGIN_CAPTURE_DIR");
+        const auto captures = qEnvironmentVariable("FAIFOCODE_ORIGIN_CAPTURE_DIR");
         if (!captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
             QVERIFY(window.grab().save(QDir(captures).filePath(
@@ -608,7 +608,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         list->setFilterText({});
         QTRY_COMPARE(
             folderOfTeam()->findChildren<QAbstractButton*>("productConversationButton").size(), 2);
-        const auto captures = qEnvironmentVariable("KETPLUS_ORIGIN_CAPTURE_DIR");
+        const auto captures = qEnvironmentVariable("FAIFOCODE_ORIGIN_CAPTURE_DIR");
         if (!captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
             QVERIFY(window.grab().save(QDir(captures).filePath("local-team-stable.png")));

@@ -1,6 +1,6 @@
 // Scroll benchmark: drives the real transcript with synthesized wheel/flick input
 // over a daemon journal supplied on the command line, and records frame timing.
-// With KETPLUS_CHAT_LAYOUT_TRACE set it also produces the trace that
+// With FAIFOCODE_CHAT_LAYOUT_TRACE set it also produces the trace that
 // benchmarks/transcript-scroll-metrics.py reduces to the M1/M2 scroll metrics.
 //
 // The journal is the operator's own data: it is copied into a temporary state
@@ -152,12 +152,12 @@ int main(int argc, char** argv) {
                     {"conversations",
                      QVariantList{QVariantMap{
                          {"id", sessionId}, {"threadId", sessionId}, {"title", "bench"}}}}});
-    qputenv("KETPLUS_DAEMON_SOCKET",
+    qputenv("FAIFOCODE_DAEMON_SOCKET",
             QString("kpsb-%1").arg(QCoreApplication::applicationPid()).toUtf8());
-    qputenv("KETPLUS_DAEMON_STATE", state.filePath("journal.sqlite3").toUtf8());
-    qputenv("KETPLUS_DAEMON_TOKEN_FILE", state.filePath("local.token").toUtf8());
-    qputenv("KETPLUS_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
-    qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+    qputenv("FAIFOCODE_DAEMON_STATE", state.filePath("journal.sqlite3").toUtf8());
+    qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", state.filePath("local.token").toUtf8());
+    qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+    qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     DaemonService service({state.filePath("journal.sqlite3"), state.filePath("local.token"),
                            QString("kpsb-%1").arg(QCoreApplication::applicationPid()),
                            "/nonexistent/ketplus-bench-codex"});

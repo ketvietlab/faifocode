@@ -196,7 +196,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
     }
 
     void transcriptPerfBenchmark() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_RUN_PERF_BENCHMARK"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_RUN_PERF_BENCHMARK"))
             QSKIP("Opt-in transcript model benchmark");
         QFETCH(int, flushEvery);
         const int historyRows = 300;
@@ -353,7 +353,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
     void streamBenchmark_data() {
         QTest::addColumn<int>("historyRows");
         QTest::addColumn<bool>("coalesced");
-        if (!qEnvironmentVariableIsSet("KETPLUS_RUN_STREAM_BENCHMARK")) {
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_RUN_STREAM_BENCHMARK")) {
             QTest::newRow("disabled") << 0 << true;
             return;
         }
@@ -365,7 +365,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
     }
 
     void streamBenchmark() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_RUN_STREAM_BENCHMARK"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_RUN_STREAM_BENCHMARK"))
             QSKIP("Opt-in synthetic Release render benchmark; no provider calls");
         QFETCH(int, historyRows);
         QFETCH(bool, coalesced);

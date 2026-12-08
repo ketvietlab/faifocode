@@ -389,7 +389,7 @@ QVariantMap ketplusBrowserMessage(const QJsonObject& item, const bool completed)
     const QJsonValue safePayload = sanitizedJson(item);
     QString title = browserStepTitle(operation, safePayload.toObject(), completed);
     if (title.isEmpty())
-        title = QStringLiteral("%1 ketplus_browser · %2")
+        title = QStringLiteral("%1 faifocode_browser · %2")
                     .arg(completed ? QStringLiteral("Used") : QStringLiteral("Using"),
                          sanitizedText(label));
     QVariantList images;
@@ -707,7 +707,7 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed) {
                          size.isEmpty() ? path : size, resource);
     }
     if (type == QStringLiteral("mcpToolCall") &&
-        item.value(QStringLiteral("server")).toString() == QLatin1String(browser_tools::serverName))
+        browser_tools::isServerName(item.value(QStringLiteral("server")).toString()))
         return ketplusBrowserMessage(item, completed);
     if (type == QStringLiteral("mcpToolCall") || type == QStringLiteral("dynamicToolCall")) {
         const QString subtype = semanticToolSubtype(item);
@@ -819,7 +819,7 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed) {
         title += retainedTextSuffix(item);
         auto entry = message(QStringLiteral("tool"), url, QStringLiteral("Activity"), {}, id);
         entry.insert(QStringLiteral("subtype"), subtype);
-        // The MCP server, for the group line's "Used node_repl, ketplus_agents".
+        // The MCP server, for the group line's "Used node_repl, faifocode_agents".
         if (type == QStringLiteral("mcpToolCall"))
             entry.insert(
                 QStringLiteral("activityFacts"),

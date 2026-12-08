@@ -168,7 +168,7 @@ class DesktopEnd::Signals final : public link::SignalOut {
 DesktopEnd::DesktopEnd(const QUrl& relay, const QString& root, const QString& worktree)
     : m_root(root) {
     // The Relay socket's address is read once, when the client is made.
-    qputenv("KETPLUS_CONTROL_URL", relay.toString().toUtf8());
+    qputenv("FAIFOCODE_CONTROL_URL", relay.toString().toUtf8());
     QDir().mkpath(root);
     m_journal = std::make_unique<daemon::LocalJournal>(QDir(root).filePath("journal.sqlite"));
     m_registry.emplace(m_journal->backgroundTasks());

@@ -82,15 +82,15 @@ export class BrowserService {
     retainArtifacts = false,
     nativeCaptureRoot = path.join(os.tmpdir(), `ketplus-browser-native-${process.getuid?.() ?? "user"}`),
     // { preference, cacheDir, allowDownload, probes }; defaults come from
-    // KETPLUS_BROWSER_ENGINE, KETPLUS_BROWSER_CACHE and KETPLUS_BROWSER_DOWNLOAD.
+    // FAIFOCODE_BROWSER_ENGINE, FAIFOCODE_BROWSER_CACHE and FAIFOCODE_BROWSER_DOWNLOAD.
     engine = {},
   } = {}) {
     this.artifactsDir = path.resolve(artifactsDir);
     this.nativeCaptureRoot = path.resolve(nativeCaptureRoot);
     this.engineOptions = {
-      preference: engine.preference ?? process.env.KETPLUS_BROWSER_ENGINE,
-      cacheDir: engine.cacheDir ?? (process.env.KETPLUS_BROWSER_CACHE || defaultBrowserCacheDir()),
-      allowDownload: engine.allowDownload ?? process.env.KETPLUS_BROWSER_DOWNLOAD !== "0",
+      preference: engine.preference ?? process.env.FAIFOCODE_BROWSER_ENGINE,
+      cacheDir: engine.cacheDir ?? (process.env.FAIFOCODE_BROWSER_CACHE || defaultBrowserCacheDir()),
+      allowDownload: engine.allowDownload ?? process.env.FAIFOCODE_BROWSER_DOWNLOAD !== "0",
       probes: engine.probes,
     };
     this.engine = null;
@@ -170,7 +170,7 @@ export class BrowserService {
 
   safePreference() {
     try {
-      return enginePreference({ KETPLUS_BROWSER_ENGINE: this.engineOptions.preference });
+      return enginePreference({ FAIFOCODE_BROWSER_ENGINE: this.engineOptions.preference });
     } catch {
       return "invalid";
     }
@@ -184,7 +184,7 @@ export class BrowserService {
     }
     const engine = await selectEngine({
       ...this.engineOptions,
-      preference: enginePreference({ KETPLUS_BROWSER_ENGINE: this.engineOptions.preference }),
+      preference: enginePreference({ FAIFOCODE_BROWSER_ENGINE: this.engineOptions.preference }),
       probes: this.engineOptions.probes ?? undefined,
     });
     // Playwright gives every launch a temporary user data dir; never a personal profile.
@@ -195,7 +195,7 @@ export class BrowserService {
       return browser;
     } catch (error) {
       if (engine.name === "playwright" && /Executable doesn't exist/.test(String(error?.message))) {
-        throw new BrowserApiError("BROWSER_UNAVAILABLE", "Playwright Chromium is not installed; run `npm run install:browser` or use KETPLUS_BROWSER_ENGINE=auto");
+        throw new BrowserApiError("BROWSER_UNAVAILABLE", "Playwright Chromium is not installed; run `npm run install:browser` or use FAIFOCODE_BROWSER_ENGINE=auto");
       }
       throw error;
     }

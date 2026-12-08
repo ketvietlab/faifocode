@@ -485,7 +485,7 @@ void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows() {
     // The composer's box keeps its own ring outside the column.
     QVERIFY(composerX >= summaryX);
     // Opt-in capture for the pull request, dark and at the default zoom.
-    const QString capture = qEnvironmentVariable("KETPLUS_RUN_STATUS_CAPTURE");
+    const QString capture = qEnvironmentVariable("FAIFOCODE_RUN_STATUS_CAPTURE");
     if (!capture.isEmpty() && zoom == 1.0 && width == 900) {
         auto& mode = faifo::Appearance::instance();
         const auto previousMode = mode.mode();
@@ -830,7 +830,7 @@ void AgentWorkspaceViewTest::copiesMessageSourcesAndCodeBlocks() {
     auto* answerButton = childNamed(delegateAt(transcript, 3), "copyMessageButton");
     QCOMPARE(answerButton->findChild<QObject*>("ketToolTip")->property("text").toString(),
              QStringLiteral("Copy answer"));
-    if (const auto capture = qEnvironmentVariable("KETPLUS_ANSWER_COPY_CAPTURE");
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_ANSWER_COPY_CAPTURE");
         !capture.isEmpty()) {
         QTest::qWait(150);
         QVERIFY(view.quickView()->grabWindow().save(capture));
@@ -1789,7 +1789,7 @@ void AgentWorkspaceViewTest::runningGroupHeadingFollowsItsLatestStep() {
     QTRY_COMPARE(transcript->opacity(), 1.0);
     QQuickItem* heading = nullptr;
     QTRY_VERIFY((heading = findVisualItem(root, "transcriptGroupSummary")) != nullptr);
-    const QString capture = qEnvironmentVariable("KETPLUS_GROUP_HEADING_CAPTURE");
+    const QString capture = qEnvironmentVariable("FAIFOCODE_GROUP_HEADING_CAPTURE");
     const auto grab = [&](const QString& state) {
         if (capture.isEmpty())
             return;

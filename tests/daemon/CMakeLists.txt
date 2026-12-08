@@ -74,7 +74,7 @@ function(faifocode_add_daemon_test target source)
         endif()
     endif()
     set_tests_properties(${target} PROPERTIES ENVIRONMENT
-        "KETPLUS_DISABLE_DAEMON_AUTOSTART=1;KETPLUS_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-browser-tools.json;KETPLUS_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer-tools.json;KETPLUS_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer")
+        "FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1;FAIFOCODE_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-browser-tools.json;FAIFOCODE_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer-tools.json;FAIFOCODE_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer")
 endfunction()
 
 qt_add_executable(faifocode_daemon_client_upgrade_policy_tests DaemonClientUpgradePolicyTest.cpp)
@@ -281,7 +281,7 @@ faifocode_add_daemon_test(faifocode_remote_output_spool_tests RemoteOutputSpoolT
 target_link_libraries(faifocode_remote_output_spool_tests PRIVATE faifocode_daemon_runner_output)
 # Signed builds may run PCRE2 without JIT; cloud projection must stay linear there too.
 set_tests_properties(faifocode_daemon_cloud_privacy_tests PROPERTIES ENVIRONMENT
-    "KETPLUS_DISABLE_DAEMON_AUTOSTART=1;KETPLUS_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/ketplus_daemon_cloud_privacy_tests-browser-tools.json;KETPLUS_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/ketplus_daemon_cloud_privacy_tests-computer-tools.json;KETPLUS_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/ketplus_daemon_cloud_privacy_tests-computer;QT_ENABLE_REGEXP_JIT=0")
+    "FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1;FAIFOCODE_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/ketplus_daemon_cloud_privacy_tests-browser-tools.json;FAIFOCODE_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/ketplus_daemon_cloud_privacy_tests-computer-tools.json;FAIFOCODE_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/ketplus_daemon_cloud_privacy_tests-computer;QT_ENABLE_REGEXP_JIT=0")
 faifocode_add_daemon_test(faifocode_daemon_activity_groups_tests DaemonActivityGroupsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_transcript_window_tests DaemonTranscriptWindowTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_workspace_files_tests DaemonWorkspaceFilesTest.cpp)

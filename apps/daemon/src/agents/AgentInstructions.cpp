@@ -21,8 +21,8 @@ QString toolInstructions() {
     return QStringLiteral(
                "[FaifoCode agent messaging]\n"
                "FaifoCode conversations (Claude, Codex or Cursor) have their own "
-               "numbers, written #NNNN or @agent/NNNN. The ketplus_agents MCP server (tool "
-               "names may have the mcp__ketplus_agents__ prefix) lets you contact them: "
+               "numbers, written #NNNN or @agent/NNNN. The faifocode_agents MCP server (tool "
+               "names may have the mcp__faifocode_agents__ prefix) lets you contact them: "
                "agents_list finds conversations by number, title, provider or repository; "
                "agents_send sends a message to a number; agents_inbox lists messages addressed "
                "to you; agents_whoami returns your own number. Contact another conversation only "
@@ -348,7 +348,7 @@ QString referenceText(const QList<AgentConversation>& conversations) {
     return QStringLiteral("[FaifoCode conversation references]\n"
                           "The user's text names these FaifoCode conversations by number, as #NNNN "
                           "or @agent/NNNN. Contact "
-                          "them with the ketplus_agents tools only when the user asks you to; "
+                          "them with the faifocode_agents tools only when the user asks you to; "
                           "a number like this can also be an issue or pull request.\n") +
            lines.join(QLatin1Char('\n')) + QStringLiteral("\n[/FaifoCode conversation references]");
 }

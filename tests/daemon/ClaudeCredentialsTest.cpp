@@ -105,14 +105,14 @@ class ClaudeCredentialsTest : public QObject {
         QVERIFY(tokenFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
         QCOMPARE(tokenFile.write(token), token.size());
         tokenFile.close();
-        const auto oldSocket = qgetenv("KETPLUS_DAEMON_SOCKET");
-        const auto oldToken = qgetenv("KETPLUS_DAEMON_TOKEN_FILE");
+        const auto oldSocket = qgetenv("FAIFOCODE_DAEMON_SOCKET");
+        const auto oldToken = qgetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
         const auto restore = qScopeGuard([&] {
-            qputenv("KETPLUS_DAEMON_SOCKET", oldSocket);
-            qputenv("KETPLUS_DAEMON_TOKEN_FILE", oldToken);
+            qputenv("FAIFOCODE_DAEMON_SOCKET", oldSocket);
+            qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", oldToken);
         });
-        qputenv("KETPLUS_DAEMON_SOCKET", socketPath.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socketPath.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
         LocalJournal journal(directory.filePath("journal.sqlite3"));
         CodexAdapter codex("/missing-provider");
         SessionHost host(&journal, &codex);

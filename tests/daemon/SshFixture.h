@@ -103,19 +103,20 @@ struct SshFixture {
         ecdsaKey.knownHostsName = knownName();
         writeFile(path("local.token"), token);
         QFile::setPermissions(path("local.token"), QFile::ReadOwner | QFile::WriteOwner);
-        writeFile(path("sshd_config"),
-                  QStringLiteral("ListenAddress 127.0.0.1:%1\nHostKey %2\nHostKey %2_ecdsa\n"
-                                 "PidFile %3\n"
-                                 "AuthorizedKeysFile %4\nStrictModes no\nUsePAM no\n"
-                                 "PasswordAuthentication no\nKbdInteractiveAuthentication no\n"
-                                 "PubkeyAuthentication yes\nAllowUsers %5\n"
-                                 "SetEnv KETPLUS_DAEMON_SOCKET=%6 KETPLUS_DAEMON_TOKEN_FILE=%7%9\n"
-                                 "LogLevel ERROR\nBanner %8\n")
-                      .arg(port)
-                      .arg(path("host"), path("sshd.pid"), path("authorized_keys"), user,
-                           path("daemon.sock"), path("local.token"), path("banner"))
-                      .arg(extraServerEnvironment)
-                      .toUtf8());
+        writeFile(
+            path("sshd_config"),
+            QStringLiteral("ListenAddress 127.0.0.1:%1\nHostKey %2\nHostKey %2_ecdsa\n"
+                           "PidFile %3\n"
+                           "AuthorizedKeysFile %4\nStrictModes no\nUsePAM no\n"
+                           "PasswordAuthentication no\nKbdInteractiveAuthentication no\n"
+                           "PubkeyAuthentication yes\nAllowUsers %5\n"
+                           "SetEnv FAIFOCODE_DAEMON_SOCKET=%6 FAIFOCODE_DAEMON_TOKEN_FILE=%7%9\n"
+                           "LogLevel ERROR\nBanner %8\n")
+                .arg(port)
+                .arg(path("host"), path("sshd.pid"), path("authorized_keys"), user,
+                     path("daemon.sock"), path("local.token"), path("banner"))
+                .arg(extraServerEnvironment)
+                .toUtf8());
         writeFile(path("ssh_config"),
                   QStringLiteral("Host fixture\n  HostName 127.0.0.1\n  Port %1\n  User %2\n"
                                  "  IdentityFile %3\n  IdentitiesOnly yes\n  IdentityAgent none\n"

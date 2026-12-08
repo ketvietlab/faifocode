@@ -46,7 +46,7 @@ int emitCatalog(const QString& shape) {
         for (int i = 0; i < 1024; ++i)
             if (!write(shape == "flood-stdout" ? output : error, QByteArray(64 * 1024, 'x')))
                 return 2;
-        QFile completed(qEnvironmentVariable("KETPLUS_TEST_CATALOG_COMPLETED_FILE"));
+        QFile completed(qEnvironmentVariable("FAIFOCODE_TEST_CATALOG_COMPLETED_FILE"));
         if (!completed.open(QIODevice::WriteOnly) || completed.write("done") != 4)
             return 2;
     } else if (shape == "timeout") {
@@ -74,15 +74,15 @@ class CursorCatalogBoundsTest final : public QObject {
         QFETCH(bool, accepted);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QByteArray previous = qgetenv("KETPLUS_TEST_CATALOG_SHAPE");
-        const QByteArray previousMarker = qgetenv("KETPLUS_TEST_CATALOG_COMPLETED_FILE");
+        const QByteArray previous = qgetenv("FAIFOCODE_TEST_CATALOG_SHAPE");
+        const QByteArray previousMarker = qgetenv("FAIFOCODE_TEST_CATALOG_COMPLETED_FILE");
         const auto restore = qScopeGuard([&] {
-            qputenv("KETPLUS_TEST_CATALOG_SHAPE", previous);
-            qputenv("KETPLUS_TEST_CATALOG_COMPLETED_FILE", previousMarker);
+            qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", previous);
+            qputenv("FAIFOCODE_TEST_CATALOG_COMPLETED_FILE", previousMarker);
         });
-        qputenv("KETPLUS_TEST_CATALOG_SHAPE", shape.toUtf8());
+        qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", shape.toUtf8());
         const QString completed = directory.filePath("completed");
-        qputenv("KETPLUS_TEST_CATALOG_COMPLETED_FILE", completed.toUtf8());
+        qputenv("FAIFOCODE_TEST_CATALOG_COMPLETED_FILE", completed.toUtf8());
         CursorAdapter adapter(QCoreApplication::applicationFilePath());
         int calls = 0;
         QJsonArray catalog;
@@ -115,9 +115,10 @@ class CursorCatalogBoundsTest final : public QObject {
     }
     void channelsAreDrainedBeforeExit() {
         QFETCH(QString, shape);
-        const QByteArray previous = qgetenv("KETPLUS_TEST_CATALOG_SHAPE");
-        const auto restore = qScopeGuard([&] { qputenv("KETPLUS_TEST_CATALOG_SHAPE", previous); });
-        qputenv("KETPLUS_TEST_CATALOG_SHAPE", shape.toUtf8());
+        const QByteArray previous = qgetenv("FAIFOCODE_TEST_CATALOG_SHAPE");
+        const auto restore =
+            qScopeGuard([&] { qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", previous); });
+        qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", shape.toUtf8());
         CursorAdapter adapter(QCoreApplication::applicationFilePath());
         int calls = 0;
         for (int i = 0; i < 3; ++i)
@@ -144,9 +145,10 @@ class CursorCatalogBoundsTest final : public QObject {
         QCOMPARE(retained, 0);
     }
     void timeoutSettlesAllWaitersOnce() {
-        const QByteArray previous = qgetenv("KETPLUS_TEST_CATALOG_SHAPE");
-        const auto restore = qScopeGuard([&] { qputenv("KETPLUS_TEST_CATALOG_SHAPE", previous); });
-        qputenv("KETPLUS_TEST_CATALOG_SHAPE", "timeout");
+        const QByteArray previous = qgetenv("FAIFOCODE_TEST_CATALOG_SHAPE");
+        const auto restore =
+            qScopeGuard([&] { qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", previous); });
+        qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", "timeout");
         CursorAdapter adapter(QCoreApplication::applicationFilePath());
         int calls = 0;
         QList<QJsonArray> results;
@@ -194,7 +196,7 @@ class CursorCatalogBoundsTest final : public QObject {
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     if (app.arguments().mid(1) == QStringList{"models"})
-        return emitCatalog(qEnvironmentVariable("KETPLUS_TEST_CATALOG_SHAPE"));
+        return emitCatalog(qEnvironmentVariable("FAIFOCODE_TEST_CATALOG_SHAPE"));
     CursorCatalogBoundsTest test;
     return QTest::qExec(&test, argc, argv);
 }

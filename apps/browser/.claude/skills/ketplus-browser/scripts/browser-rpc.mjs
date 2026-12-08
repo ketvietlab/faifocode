@@ -32,8 +32,8 @@ export async function connect({ allowedOrigins, artifactsDir, env = {} } = {}) {
     stdio: ["pipe", "pipe", "inherit"],
     env: {
       ...process.env,
-      ...(allowedOrigins?.length ? { KETPLUS_BROWSER_ALLOWED_ORIGINS: allowedOrigins.join(",") } : {}),
-      ...(artifactsDir ? { KETPLUS_BROWSER_ARTIFACTS: artifactsDir } : {}),
+      ...(allowedOrigins?.length ? { FAIFOCODE_BROWSER_ALLOWED_ORIGINS: allowedOrigins.join(",") } : {}),
+      ...(artifactsDir ? { FAIFOCODE_BROWSER_ARTIFACTS: artifactsDir } : {}),
       ...env,
     },
   });

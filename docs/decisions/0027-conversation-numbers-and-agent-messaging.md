@@ -172,7 +172,7 @@ a later phase.
 
 - The daemon mints a random 256-bit capability token per conversation
   generation for the life of the daemon process and passes it in the
-  environment of that conversation's `ketplus_agents` MCP server. Codex and
+  environment of that conversation's `faifocode_agents` MCP server. Codex and
   Cursor receive that configuration over their JSON-RPC connection. The Claude
   Agent SDK passes `mcpServers` to the CLI as `--mcp-config` JSON, so on macOS
   the token is visible in that process's arguments to local users. Accepted
@@ -204,7 +204,7 @@ a later phase.
 
 ### Agent tools
 
-`ketplus_agents` exposes:
+`faifocode_agents` exposes:
 
 - `agents_whoami`: own number, title, provider, model and worktree.
 - `agents_list({query?, limit?})`: non-deleted conversations on this host with
@@ -216,24 +216,24 @@ a later phase.
   or one message in full by `message_id`.
 
 Injection follows ADR 0011 and ADR 0013 and receives the same approval treatment
-as `ketplus_browser`:
+as `faifocode_browser`:
 
-- **Claude**: `mcpServers` on every query beside `ketplus_browser`. Routing
-  instructions are appended to the system prompt. `mcp__ketplus_agents__*` is
+- **Claude**: `mcpServers` on every query beside `faifocode_browser`. Routing
+  instructions are appended to the system prompt. `mcp__faifocode_agents__*` is
   granted only when the daemon injected the server.
 - **Cursor**: ACP `mcpServers` on `session/new` and `session/load`. Routing goes
   in the leading host text block, and the same `providerIdentifier` check
   applies.
 - **Codex**: per-thread `config` on `thread/start`, `thread/resume` and
-  `thread/fork`, with dotted keys `mcp_servers.ketplus_agents.{command,args,env}`.
+  `thread/fork`, with dotted keys `mcp_servers.faifocode_agents.{command,args,env}`.
   Routing goes in `developerInstructions`. A metadata-only probe against Codex
   0.162.1, with no model turn, verified the following. Two threads in one
   app-server launched separate server processes, each with its own `env`, and a
   process-level server stayed present beside them. A nested `mcp_servers` object
   in the same field replaced the process-level table, so it must not be used:
-  it would drop `ketplus_browser`. A second probe confirmed that
+  it would drop `faifocode_browser`. A second probe confirmed that
   `default_tools_approval_mode` and the compact window are accepted together in
-  per-thread config. The daemon also approves a `ketplus_agents` MCP
+  per-thread config. The daemon also approves a `faifocode_agents` MCP
   elicitation for a thread it injected. Per-thread config on `thread/fork`
   could not be probed without a model turn (Codex has no rollout to fork); the
   fork's own config is sent there and again on the fork's first resume.
@@ -319,7 +319,7 @@ and confirmed the following with no approval prompts:
 
 - Codex called `agents_send` with `expect_reply` and woke the idle Claude
   conversation. Claude's final answer returned as the reply and woke Codex.
-- Claude loaded `mcp__ketplus_agents__agents_send` through its tool search and
+- Claude loaded `mcp__faifocode_agents__agents_send` through its tool search and
   sent a notice that woke Codex.
 - Both transcripts recorded the `sent` and `replied` notices.
 - After a daemon restart, the resumed Codex thread called `agents_whoami` and

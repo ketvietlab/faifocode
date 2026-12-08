@@ -28,7 +28,7 @@ struct ToolLaunch final {
     QString source;         // provider name, e.g. "source-checkout"
 };
 
-// `-c mcp_servers.ketplus_browser.{command,args,cwd,env}=…` for a resolved launch. Env names
+// `-c mcp_servers.faifocode_browser.{command,args,cwd,env}=…` for a resolved launch. Env names
 // outside [A-Z0-9_] are dropped (they would be written as TOML bare keys); cwd is emitted only
 // when the launch has a working directory.
 [[nodiscard]] QStringList mcpServerConfigArguments(const ToolLaunch& launch);

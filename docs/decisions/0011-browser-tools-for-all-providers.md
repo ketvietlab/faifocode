@@ -24,7 +24,7 @@ scope and source-checkout prerequisites in ADR 0008.
   ACP load response retains the requested session ID. Browser changes apply to
   Claude and Cursor on the next turn; active turns keep their captured policy.
 - No per-call approval is added for the injected browser server. Claude grants
-  `mcp__ketplus_browser__*` only when the daemon injected that server. Cursor
+  `mcp__faifocode_browser__*` only when the daemon injected that server. Cursor
   checks its per-session injection state and the CLI's structured
   `rawInput.providerIdentifier` / `toolName`; it never trusts a display title.
   Other MCP tools retain normal permission handling. This does not change the

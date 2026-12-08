@@ -24,7 +24,7 @@
 
 // The runner's command runner on Linux with the real job executor, its Linux policy and the job's
 // mounts. It needs a user session with delegated cgroup v2 and unprivileged user namespaces, so
-// it runs only with KETPLUS_RUN_LINUX_JOB_TESTS=1.
+// it runs only with FAIFOCODE_RUN_LINUX_JOB_TESTS=1.
 using namespace faifocode::runner;
 using namespace faifocode::runner::exec;
 
@@ -267,8 +267,8 @@ class RunnerLinuxJobTest : public QObject {
 
   private slots:
     void initTestCase() {
-        if (qEnvironmentVariable("KETPLUS_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
-            QSKIP("set KETPLUS_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
+        if (qEnvironmentVariable("FAIFOCODE_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
+            QSKIP("set FAIFOCODE_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
         QVERIFY(QFileInfo(program).isExecutable());
     }
 

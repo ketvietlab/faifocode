@@ -69,7 +69,7 @@ bool privateDirectory(const QString& path, const uid_t owner, QString* error) {
 QString StateDirectory::resolve(const QString& option, const Environment& environment) {
     if (!option.isEmpty())
         return QDir::cleanPath(QDir::current().absoluteFilePath(option));
-    const QString configured = environment.variable("KETPLUS_RUNNER_STATE_DIR");
+    const QString configured = environment.variable("FAIFOCODE_RUNNER_STATE_DIR");
     if (!configured.isEmpty())
         return QDir::cleanPath(QDir::current().absoluteFilePath(configured));
     const QString xdg = environment.variable("XDG_STATE_HOME");

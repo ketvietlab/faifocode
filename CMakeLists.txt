@@ -56,20 +56,20 @@ option(FAIFOCODE_BUILD_BENCHMARKS "Build FaifoCode performance benchmarks" OFF)
 option(FAIFOCODE_ENABLE_REMOTE_DEMO "Enable Debug-only synthetic remote-control data" OFF)
 # The relay (Control API) the daemon talks to: the standalone FaifoCode runtime, which serves
 # /v2/... at the root of its own host. Only a Debug build with the remote demo reads
-# KETPLUS_CONTROL_URL from the environment, so a Release build meant for any other relay must
+# FAIFOCODE_CONTROL_URL from the environment, so a Release build meant for any other relay must
 # name it here. `ketplus_daemon --build-info` and the bundle check report the one compiled in.
 include(cmake/FaifoCodeProductionControl.cmake)
 faifocode_configure_production_control()
-set(KETPLUS_CONTROL_URL "https://ketplus-staging.ketviet.vn" CACHE STRING
+set(FAIFOCODE_CONTROL_URL "https://ketplus-staging.ketviet.vn" CACHE STRING
     "Relay (Control API) base URL compiled into the daemon")
-if(NOT KETPLUS_CONTROL_URL MATCHES "^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*$" AND
-   NOT KETPLUS_CONTROL_URL MATCHES
+if(NOT FAIFOCODE_CONTROL_URL MATCHES "^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*$" AND
+   NOT FAIFOCODE_CONTROL_URL MATCHES
        "^http://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?(/[A-Za-z0-9._~-]+)*$")
     message(FATAL_ERROR
-        "KETPLUS_CONTROL_URL must be https://host[:port][/path], or http:// on loopback; "
-        "got '${KETPLUS_CONTROL_URL}'")
+        "FAIFOCODE_CONTROL_URL must be https://host[:port][/path], or http:// on loopback; "
+        "got '${FAIFOCODE_CONTROL_URL}'")
 endif()
-message(STATUS "FaifoCode daemon relay: ${KETPLUS_CONTROL_URL}")
+message(STATUS "FaifoCode daemon relay: ${FAIFOCODE_CONTROL_URL}")
 if(FAIFOCODE_BUILD_DESKTOP)
     include(cmake/Sparkle.cmake)
 endif()
@@ -198,7 +198,7 @@ if(FAIFOCODE_BUILD_TESTS)
     set_tests_properties(faifocode_production_control_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_test(NAME faifocode_daemon_control_build_info_tests
         COMMAND "${CMAKE_COMMAND}" "-DFAIFOCODE_DAEMON=$<TARGET_FILE:ketplus_daemon>"
-            "-DKETPLUS_CONTROL_URL=${KETPLUS_CONTROL_URL}"
+            "-DFAIFOCODE_CONTROL_URL=${FAIFOCODE_CONTROL_URL}"
             "-DFAIFOCODE_PRODUCTION_RELEASE=${FAIFOCODE_PRODUCTION_RELEASE}"
             -P "${PROJECT_SOURCE_DIR}/tests/packaging/DaemonControlBuildInfoTest.cmake")
     set_tests_properties(faifocode_daemon_control_build_info_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

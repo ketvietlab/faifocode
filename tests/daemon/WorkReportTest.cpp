@@ -751,7 +751,7 @@ class WorkReportTest final : public QObject {
             "Do not add a progress matrix or call work_report"));
     }
 
-    // Each provider asks for the report only when it was given the ketplus_agents server.
+    // Each provider asks for the report only when it was given the faifocode_agents server.
     void providersAskForTheReportOnlyWithTheirAgentServer_data() {
         QTest::addColumn<bool>("endpoint");
         QTest::newRow("agent server") << true;

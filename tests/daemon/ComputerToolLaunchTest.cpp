@@ -113,8 +113,8 @@ class ComputerToolLaunchTest final : public QObject {
         const auto launch = computer::launchForConversation(settings, "c1", helpers, directory);
         QVERIFY(launch);
         QCOMPARE(launch->command, computer::findFrontExecutable(helpers));
-        QCOMPARE(launch->env.value("KETPLUS_COMPUTER_CONVERSATION"), QStringLiteral("c1"));
-        QCOMPARE(launch->env.value("KETPLUS_COMPUTER_TOKEN"),
+        QCOMPARE(launch->env.value("FAIFOCODE_COMPUTER_CONVERSATION"), QStringLiteral("c1"));
+        QCOMPARE(launch->env.value("FAIFOCODE_COMPUTER_TOKEN"),
                  computer::mintToken(computer::ensureHostKey(directory), "c1"));
         // The desktop app (Contents/MacOS) finds the same nested app through ../Helpers.
         const QString macos = root.filePath(QStringLiteral("MacOS"));
@@ -125,23 +125,23 @@ class ComputerToolLaunchTest final : public QObject {
     void serversMergeWithoutReplacingOthers() {
         computer::Launch launch;
         launch.command = QStringLiteral("/app/ketplus-computer-mcp");
-        launch.env.insert(QStringLiteral("KETPLUS_COMPUTER_TOKEN"), QStringLiteral("t"));
-        const QJsonObject browser{{"ketplus_browser", QJsonObject{{"command", "node"}}}};
+        launch.env.insert(QStringLiteral("FAIFOCODE_COMPUTER_TOKEN"), QStringLiteral("t"));
+        const QJsonObject browser{{"faifocode_browser", QJsonObject{{"command", "node"}}}};
         QCOMPARE(computer::withClaudeMcpServer(browser, std::nullopt), browser);
         const QJsonObject claude = computer::withClaudeMcpServer(browser, launch);
-        QVERIFY(claude.contains("ketplus_browser"));
-        QCOMPARE(claude.value("ketplus_computer").toObject().value("command").toString(),
+        QVERIFY(claude.contains("faifocode_browser"));
+        QCOMPARE(claude.value("faifocode_computer").toObject().value("command").toString(),
                  launch.command);
-        QCOMPARE(claude.value("ketplus_computer")
+        QCOMPARE(claude.value("faifocode_computer")
                      .toObject()
                      .value("env")
                      .toObject()
-                     .value("KETPLUS_COMPUTER_TOKEN"),
+                     .value("FAIFOCODE_COMPUTER_TOKEN"),
                  QJsonValue("t"));
         const QJsonArray acp = computer::withAcpMcpServer(
-            QJsonArray{QJsonObject{{"name", "ketplus_browser"}}}, launch);
+            QJsonArray{QJsonObject{{"name", "faifocode_browser"}}}, launch);
         QCOMPARE(acp.size(), 2);
-        QCOMPARE(acp.last().toObject().value("name").toString(), "ketplus_computer");
+        QCOMPARE(acp.last().toObject().value("name").toString(), "faifocode_computer");
         QCOMPARE(acp.last()
                      .toObject()
                      .value("env")
@@ -150,7 +150,7 @@ class ComputerToolLaunchTest final : public QObject {
                      .toObject()
                      .value("name")
                      .toString(),
-                 "KETPLUS_COMPUTER_TOKEN");
+                 "FAIFOCODE_COMPUTER_TOKEN");
     }
 
     void remoteTurnMarkerFollowsTheClient() {

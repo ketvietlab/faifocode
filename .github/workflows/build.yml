@@ -104,12 +104,12 @@ jobs:
       - name: Browser protocol and socket regression tests
         working-directory: apps/browser
         env:
-          KETPLUS_BROWSER_ENGINE: playwright
+          FAIFOCODE_BROWSER_ENGINE: playwright
         run: npm test
       - name: Stage and smoke the bundled browser runtime
         working-directory: apps/browser
         env:
-          KETPLUS_BROWSER_ENGINE: playwright
+          FAIFOCODE_BROWSER_ENGINE: playwright
         run: |
           out="$RUNNER_TEMP/ketplus-browser-runtime"
           node scripts/package-runtime.mjs --out "$out"

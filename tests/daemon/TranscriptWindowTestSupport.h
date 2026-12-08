@@ -34,24 +34,24 @@ using namespace faifocode::agent_message;
 namespace {
 struct Environment final {
     QTemporaryDir directory{QDir::tempPath() + QStringLiteral("/kptw-XXXXXX")};
-    QByteArray socket = qgetenv("KETPLUS_DAEMON_SOCKET");
-    QByteArray state = qgetenv("KETPLUS_DAEMON_STATE");
-    QByteArray token = qgetenv("KETPLUS_DAEMON_TOKEN_FILE");
-    QByteArray executable = qgetenv("KETPLUS_DAEMON_EXECUTABLE");
+    QByteArray socket = qgetenv("FAIFOCODE_DAEMON_SOCKET");
+    QByteArray state = qgetenv("FAIFOCODE_DAEMON_STATE");
+    QByteArray token = qgetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
+    QByteArray executable = qgetenv("FAIFOCODE_DAEMON_EXECUTABLE");
     Environment() {
-        qputenv("KETPLUS_DAEMON_SOCKET", directory.filePath("daemon.sock").toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", directory.filePath("journal.sqlite3").toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", directory.filePath("local.token").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", directory.filePath("daemon.sock").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", directory.filePath("journal.sqlite3").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", directory.filePath("local.token").toUtf8());
         // The service is hosted in-process below. Still advertise an executable
         // so the production client regards the daemon transport as available
         // before its asynchronous hello completes.
-        qputenv("KETPLUS_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
     }
     ~Environment() {
-        for (const auto& entry :
-             {qMakePair("KETPLUS_DAEMON_SOCKET", socket), qMakePair("KETPLUS_DAEMON_STATE", state),
-              qMakePair("KETPLUS_DAEMON_TOKEN_FILE", token),
-              qMakePair("KETPLUS_DAEMON_EXECUTABLE", executable)}) {
+        for (const auto& entry : {qMakePair("FAIFOCODE_DAEMON_SOCKET", socket),
+                                  qMakePair("FAIFOCODE_DAEMON_STATE", state),
+                                  qMakePair("FAIFOCODE_DAEMON_TOKEN_FILE", token),
+                                  qMakePair("FAIFOCODE_DAEMON_EXECUTABLE", executable)}) {
             if (entry.second.isNull())
                 qunsetenv(entry.first);
             else

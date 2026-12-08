@@ -468,7 +468,7 @@ class SessionForkTest final : public QObject {
     }
     void journalForkBacklogCharacterization() {
         QFETCH(int, rows);
-        if (rows > 2049 && !qEnvironmentVariableIsSet("KETPLUS_RUN_FORK_BACKLOG_TESTS"))
+        if (rows > 2049 && !qEnvironmentVariableIsSet("FAIFOCODE_RUN_FORK_BACKLOG_TESTS"))
             QSKIP("Opt-in synthetic backlog characterization");
         QTemporaryDir dir;
         const auto path = dir.filePath("journal.sqlite");

@@ -243,10 +243,10 @@ class CopilotToolsTest final : public QObject {
         const auto servers = setup["mcpServers"].toArray();
         QVERIFY(!servers.isEmpty());
         const auto server = servers.first().toObject();
-        QCOMPARE(server["name"], "ketplus_browser");
+        QCOMPARE(server["name"], "faifocode_browser");
         QCOMPARE(server["command"], node);
         for (const auto& env : server["env"].toArray())
-            if (env.toObject()["name"] == "KETPLUS_BROWSER_TURN_END_FILE")
+            if (env.toObject()["name"] == "FAIFOCODE_BROWSER_TURN_END_FILE")
                 signal = env.toObject()["value"].toString();
         QVERIFY(!signal.isEmpty());
         if (ending == "setup-fail") {
@@ -296,7 +296,7 @@ class CopilotToolsTest final : public QObject {
                 const auto load =
                     records(log, "session/load").last().toObject()["params"].toObject();
                 for (const auto& value : load["mcpServers"].toArray())
-                    QVERIFY(value.toObject()["name"] != "ketplus_browser");
+                    QVERIFY(value.toObject()["name"] != "faifocode_browser");
                 const auto unavailable = records(log, "session/prompt")
                                              .last()
                                              .toObject()["params"]

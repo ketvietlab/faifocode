@@ -5,17 +5,17 @@ Date: 2026-09-25
 
 ## Context
 
-ADR 0013 routes real-browser work to `ketplus_browser` and tells agents to
+ADR 0013 routes real-browser work to `faifocode_browser` and tells agents to
 report a limitation instead of falling back to any other browser or
 automation. Agents read that as a ban on computer use (provider tools that
 control the desktop screen and input), including for Safari, which
-`ketplus_browser` cannot drive because it is Chromium only, and for native
+`faifocode_browser` cannot drive because it is Chromium only, and for native
 applications that have nothing to do with a web browser.
 
 ## Decision
 
 The routing policy from `modules/browser/BrowserAgentInstructions`, the
-`ketplus_browser` MCP initialize instructions and the built-in
+`faifocode_browser` MCP initialize instructions and the built-in
 `ketplus-browser` skill allow computer use in two cases:
 
 1. **Safari.** When a task specifically needs Safari or WebKit (Safari-only
@@ -25,8 +25,8 @@ The routing policy from `modules/browser/BrowserAgentInstructions`, the
 2. **Native desktop applications** that are not web browsers.
 
 Everything else in ADR 0013 stands. Chrome, Chromium and other browser work
-stays on `ketplus_browser`. Computer use must not drive Chrome, Edge, Firefox or
-another browser in its place. A failing or missing `ketplus_browser` is still
+stays on `faifocode_browser`. Computer use must not drive Chrome, Edge, Firefox or
+another browser in its place. A failing or missing `faifocode_browser` is still
 reported rather than worked around. Origin denials must not be bypassed
 through Safari or any other browser.
 
@@ -41,8 +41,8 @@ see when the exception was taken.
 
 ## Alternatives considered
 
-- Keep the ban and add WebKit to `ketplus_browser`. That would keep the origin
+- Keep the ban and add WebKit to `faifocode_browser`. That would keep the origin
   proxy in force for Safari-engine checks, but Playwright's WebKit is not
   Safari and would not reproduce Safari-only behaviour or bugs.
 - Allow computer use for any browser. That would bypass the origin policy and
-  evidence rules of `ketplus_browser` for Chromium tasks it already supports.
+  evidence rules of `faifocode_browser` for Chromium tasks it already supports.

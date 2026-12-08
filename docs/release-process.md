@@ -93,7 +93,7 @@ commit.
 Production Pro desktop DMGs and Linux daemon packages use
 `https://api.ketplus.app`. The `release` and `daemon-release` presets enable
 `FAIFOCODE_PRODUCTION_RELEASE=ON`; a manual configure must pass that flag explicitly.
-It selects the production URL and refuses a conflicting `KETPLUS_CONTROL_URL`.
+It selects the production URL and refuses a conflicting `FAIFOCODE_CONTROL_URL`.
 Bundle verification checks the daemon's `--build-info`, rejects another URL and
 rejects a runtime-overridable production daemon. For example:
 
@@ -107,7 +107,7 @@ Developer/QA configurations retain the staging default until the staging domain
 cutover is approved. A generic `CMAKE_BUILD_TYPE=Release` without the production
 flag remains available for explicitly configured staging and isolated local QA.
 Use a fresh build directory and explicitly pass both
-`-DFAIFOCODE_PRODUCTION_RELEASE=OFF` and the intended `-DKETPLUS_CONTROL_URL=...`;
+`-DFAIFOCODE_PRODUCTION_RELEASE=OFF` and the intended `-DFAIFOCODE_CONTROL_URL=...`;
 see the [staging/QA DMG commands](development.md#developer-packages).
 Turning production mode off in an existing production build does not reset its
 cached control URL. Never repurpose that directory for staging/QA; verify the
@@ -154,7 +154,7 @@ does not make artifact generation transactional or safe for concurrent writers.
 Use the opt-in `release-macos-updates` preset for a release that checks an R2
 appcast. The `dev` and `release` presets leave updates disabled by default.
 The release owner supplies `QT_ROOT` for the target architecture,
-the approved `KETPLUS_UPDATE_BASE_URL` (the public HTTPS base before channel
+the approved `FAIFOCODE_UPDATE_BASE_URL` (the public HTTPS base before channel
 and architecture), and `FAIFOCODE_UPDATE_PUBLIC_ED_KEY` (the Sparkle public key
 for that feed). Keep operator configuration outside this repository.
 
@@ -165,9 +165,9 @@ directories outside the checkout.
 ```sh
 export FAIFOCODE_UPDATE_CHANNEL=production
 export FAIFOCODE_UPDATE_ARCH=arm64
-: "${KETPLUS_UPDATE_BASE_URL:?set the approved public HTTPS base}"
+: "${FAIFOCODE_UPDATE_BASE_URL:?set the approved public HTTPS base}"
 : "${FAIFOCODE_UPDATE_PUBLIC_ED_KEY:?export the public key for this feed}"
-UPDATE_DOWNLOAD_PREFIX="${KETPLUS_UPDATE_BASE_URL%/}/$FAIFOCODE_UPDATE_CHANNEL/$FAIFOCODE_UPDATE_ARCH/"
+UPDATE_DOWNLOAD_PREFIX="${FAIFOCODE_UPDATE_BASE_URL%/}/$FAIFOCODE_UPDATE_CHANNEL/$FAIFOCODE_UPDATE_ARCH/"
 export FAIFOCODE_UPDATE_FEED_URL="${UPDATE_DOWNLOAD_PREFIX}appcast.xml"
 
 cmake --preset release-macos-updates
@@ -280,7 +280,7 @@ when access is controlled by a proxy or Worker.
 Use Python 3 and AWS CLI v2 with `s3api put-object` support for `--if-match` and
 `--if-none-match`. The owner issues a bucket-scoped R2 S3 token with object read
 and write access and provides the expected bucket and S3 endpoint through the
-release environment. Set `KETPLUS_R2_BUCKET` and `AWS_ENDPOINT_URL_S3` there. Use
+release environment. Set `FAIFOCODE_R2_BUCKET` and `AWS_ENDPOINT_URL_S3` there. Use
 an owner-provisioned `AWS_PROFILE` in the AWS files outside the checkout or
 inject `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` from the release secret
 store, with `AWS_SESSION_TOKEN` for temporary credentials when applicable.

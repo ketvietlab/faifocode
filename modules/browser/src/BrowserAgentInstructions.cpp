@@ -8,11 +8,11 @@ QString browserAgentInstructions(const bool available) {
     const QString status =
         available
             ? QStringLiteral(
-                  "FaifoCode has supplied the ketplus_browser MCP server for this session. "
+                  "FaifoCode has supplied the faifocode_browser MCP server for this session. "
                   "For tasks requiring a real browser (opening web pages, interacting with web UI, "
                   "checking rendered layouts, screenshots or visual comparisons), use its "
                   "browser_* "
-                  "and visual_compare tools. Tool names may have the mcp__ketplus_browser__ "
+                  "and visual_compare tools. Tool names may have the mcp__faifocode_browser__ "
                   "prefix. "
                   "Start with browser_capabilities if needed, then browser_create_session, "
                   "browser_open, browser_observe, browser_act, and observe again. Use nodeRef and "
@@ -64,7 +64,7 @@ QString browserAgentInstructions(const bool available) {
                "tests: when the project already has such a setup (Playwright, Cypress, "
                "Puppeteer or similar, with its configuration or scripts in the repository), "
                "write and run tests with the project's own runner and scripts. Use "
-               "ketplus_browser when the project has no such setup, or for what its tests do "
+               "faifocode_browser when the project has no such setup, or for what its tests do "
                "not cover: looking at a page while you work, a one-off or special interaction, "
                "screenshots or visual comparison as evidence."
                "\nApart from the project's own tests and the Safari case below, do not discover "
@@ -76,12 +76,12 @@ QString browserAgentInstructions(const bool available) {
                "NAVIGATION_DENIED, REQUEST_DENIED or ORIGIN_NOT_PERMITTED, report the required "
                "origin; do not widen access or bypass the policy through any other browser."
                "\nComputer use (desktop screen and input control) is allowed in two cases. "
-               "(1) Safari: ketplus_browser drives Chromium only, so when a task specifically "
+               "(1) Safari: faifocode_browser drives Chromium only, so when a task specifically "
                "needs Safari or WebKit (Safari-only behaviour, rendering or bugs, or the user "
                "asks for Safari), drive Safari with computer use and say why. "
                "(2) Native desktop applications that are not web browsers. "
                "Never use computer use to drive Chrome, Edge, Firefox or another browser in place "
-               "of ketplus_browser. "
+               "of faifocode_browser. "
                "This policy supersedes earlier FaifoCode browser availability guidance."
                "\n[/FaifoCode browser policy]");
 }

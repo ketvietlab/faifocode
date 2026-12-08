@@ -17,7 +17,7 @@ struct Environment;
 
 class StateDirectory {
   public:
-    // --state-dir, then KETPLUS_RUNNER_STATE_DIR, then $XDG_STATE_HOME/ketplus-runner, then
+    // --state-dir, then FAIFOCODE_RUNNER_STATE_DIR, then $XDG_STATE_HOME/ketplus-runner, then
     // ~/.local/state/ketplus-runner. Relative XDG_STATE_HOME is ignored as the spec requires.
     [[nodiscard]] static QString resolve(const QString& option, const Environment& environment);
 

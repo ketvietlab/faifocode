@@ -71,8 +71,8 @@ class ManagedAtlasViewersTest final : public QObject {
     void init() {
         root_ = std::make_unique<QTemporaryDir>();
         QVERIFY(root_->isValid());
-        oldCli_ = qgetenv("KETPLUS_KETATLAS_CLI");
-        oldRecord_ = qgetenv("KETPLUS_ATLAS_FIXTURE_RECORD");
+        oldCli_ = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        oldRecord_ = qgetenv("FAIFOCODE_ATLAS_FIXTURE_RECORD");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, root_->path());
         QFile source(QFINDTESTDATA("fixtures/fake-atlas-managed.sh"));
@@ -81,12 +81,12 @@ class ManagedAtlasViewersTest final : public QObject {
         QVERIFY(write(cli, source.readAll()));
         QVERIFY(QFile::setPermissions(cli, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                                QFileDevice::ExeOwner));
-        qputenv("KETPLUS_KETATLAS_CLI", cli.toUtf8());
-        qputenv("KETPLUS_ATLAS_FIXTURE_RECORD", root_->path().toUtf8());
+        qputenv("FAIFOCODE_KETATLAS_CLI", cli.toUtf8());
+        qputenv("FAIFOCODE_ATLAS_FIXTURE_RECORD", root_->path().toUtf8());
     }
     void cleanup() {
-        restore("KETPLUS_KETATLAS_CLI", oldCli_);
-        restore("KETPLUS_ATLAS_FIXTURE_RECORD", oldRecord_);
+        restore("FAIFOCODE_KETATLAS_CLI", oldCli_);
+        restore("FAIFOCODE_ATLAS_FIXTURE_RECORD", oldRecord_);
         root_.reset();
     }
     void consent_data() {
@@ -243,11 +243,11 @@ class ManagedAtlasViewersTest final : public QObject {
         QFETCH(QString, input);
         QFETCH(QString, kind);
         QFETCH(bool, afterConsent);
-        if (!qEnvironmentVariableIsSet("KETPLUS_ATLAS_NONREGULAR_WORKER")) {
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_ATLAS_NONREGULAR_WORKER")) {
             // Keep a blocking-open regression from hanging the test runner itself.
             QProcess child;
             auto environment = QProcessEnvironment::systemEnvironment();
-            environment.insert("KETPLUS_ATLAS_NONREGULAR_WORKER", "1");
+            environment.insert("FAIFOCODE_ATLAS_NONREGULAR_WORKER", "1");
             environment.insert("QT_QPA_PLATFORM", "offscreen");
             child.setProcessEnvironment(environment);
             child.setProcessChannelMode(QProcess::MergedChannels);
@@ -432,7 +432,7 @@ class ManagedAtlasViewersTest final : public QObject {
                 }
             }
         }
-        if (const auto dir = qEnvironmentVariable("KETPLUS_ATLAS_PERMISSION_CAPTURE_DIR");
+        if (const auto dir = qEnvironmentVariable("FAIFOCODE_ATLAS_PERMISSION_CAPTURE_DIR");
             !dir.isEmpty()) {
             QVERIFY(QDir().mkpath(dir));
             for (const auto mode :

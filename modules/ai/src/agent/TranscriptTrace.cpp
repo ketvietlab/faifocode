@@ -13,7 +13,7 @@ namespace {
 
 struct Sink final {
     Sink() {
-        const auto path = qEnvironmentVariable("KETPLUS_CHAT_LAYOUT_TRACE");
+        const auto path = qEnvironmentVariable("FAIFOCODE_CHAT_LAYOUT_TRACE");
         if (path.isEmpty())
             return;
         file.setFileName(path);
@@ -25,10 +25,9 @@ struct Sink final {
         // Per-frame records fill the default budget in seconds, and a capture
         // that stops early reads as a scroll that settled. Raise it for a
         // measurement session rather than editing this line.
-        limit =
-            qint64(
-                qEnvironmentVariableIntegerValue("KETPLUS_CHAT_LAYOUT_TRACE_MAX_MB").value_or(8)) *
-            1024 * 1024;
+        limit = qint64(qEnvironmentVariableIntegerValue("FAIFOCODE_CHAT_LAYOUT_TRACE_MAX_MB")
+                           .value_or(8)) *
+                1024 * 1024;
     }
     QMutex mutex;
     QFile file;
@@ -58,7 +57,7 @@ void write(const QString& event, QVariantMap values) {
         if (!trace.truncated) {
             trace.truncated = true;
             qWarning("Chat layout trace reached %lld MB and stopped; raise "
-                     "KETPLUS_CHAT_LAYOUT_TRACE_MAX_MB to capture a longer run",
+                     "FAIFOCODE_CHAT_LAYOUT_TRACE_MAX_MB to capture a longer run",
                      trace.limit / (1024 * 1024));
         }
         return;

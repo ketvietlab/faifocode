@@ -41,8 +41,8 @@ for line in sys.stdin:
             options = [{'optionId':'allow-custom','kind':'allow_once'}, {'optionId':'always-custom','kind':'allow_always'}, {'optionId':'deny-custom','kind':'reject_once'}]
             if text == 'no-options': options = []
             if text == 'always-only': options = [options[1]]
-            identity = {'providerIdentifier':'ketplus_browser','toolName':'browser_capture'}
-            emit({'jsonrpc':'2.0','id':77,'method':'session/request_permission','params':{'sessionId':'unknown' if text == 'foreign' else session,'options':options,'toolCall':{'toolCallId':'capture','kind':'other','title':'mcp__ketplus_browser__browser_capture','rawInput':identity}}})
+            identity = {'providerIdentifier':'faifocode_browser','toolName':'browser_capture'}
+            emit({'jsonrpc':'2.0','id':77,'method':'session/request_permission','params':{'sessionId':'unknown' if text == 'foreign' else session,'options':options,'toolCall':{'toolCallId':'capture','kind':'other','title':'mcp__faifocode_browser__browser_capture','rawInput':identity}}})
     elif method == 'session/cancel': reply(pending, {'stopReason':'cancelled'})
     elif method is None and id == 77:
         if msg.get('result',{}).get('outcome',{}).get('optionId') == 'allow-custom':

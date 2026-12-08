@@ -200,7 +200,7 @@ class NativeJobExecutorTest final : public QObject {
             Executor executor;
             const auto diagnostics = qScopeGuard([&] {
                 if (!QTest::currentTestFailed() &&
-                    !qEnvironmentVariableIsSet("KETPLUS_MANAGED_TASK_DIAGNOSTICS"))
+                    !qEnvironmentVariableIsSet("FAIFOCODE_MANAGED_TASK_DIAGNOSTICS"))
                     return;
                 // This guard runs before Executor's destructor can reconnect or stop it.
                 auto summary = executor.startupDiagnostics;

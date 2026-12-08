@@ -151,7 +151,7 @@ class AcpAdapter : public ProviderAdapter {
     QSet<QString> startingSessions_;
     // Sessions given the FaifoCode browser server, with the file that signals their turn ends.
     QHash<QString, QString> browserSessions_;
-    // ADR 0027: each conversation's ketplus_agents server and routing as SessionHost supplied
+    // ADR 0027: each conversation's faifocode_agents server and routing as SessionHost supplied
     // them, and the sessions whose ACP session received that server.
     QHash<QString, QJsonObject> agentServers_;
     QHash<QString, QString> agentInstructions_;

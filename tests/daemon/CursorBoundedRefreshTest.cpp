@@ -65,7 +65,7 @@ struct Cleanup {
             QTest::qWait(20);
         if (!exited(log))
             qCritical("Owned bounded-probe process cleanup was not confirmed.");
-        const auto evidence = qEnvironmentVariable("KETPLUS_BOUNDED_TEST_EVENTS");
+        const auto evidence = qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_EVENTS");
         if (!evidence.isEmpty() && !QFile::copy(log, evidence))
             qWarning("Could not preserve the process-only probe evidence.");
     }
@@ -131,27 +131,27 @@ class CursorBoundedRefreshTest final : public QObject {
     }
 
     void realHistoryAndMcpReplacementWithoutRecall() {
-        const auto mode = qEnvironmentVariable("KETPLUS_CURSOR_BOUNDED_REFRESH");
+        const auto mode = qEnvironmentVariable("FAIFOCODE_CURSOR_BOUNDED_REFRESH");
         if (mode != "D-3" && mode != "D-7" && mode != "cursor-extra-10" && mode != "control")
             QSKIP("Requires explicit quota authorization or a no-model control opt-in.");
 #ifndef Q_OS_UNIX
         QSKIP("This bounded owned-process observer requires Unix.");
 #endif
-        const auto binary = qEnvironmentVariable("KETPLUS_CURSOR_TEST_BINARY");
+        const auto binary = qEnvironmentVariable("FAIFOCODE_CURSOR_TEST_BINARY");
         QVERIFY(QFileInfo(binary).isExecutable());
         const auto python = QStandardPaths::findExecutable("python3");
         QVERIFY(!python.isEmpty());
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto root = QFileInfo(directory.path()).canonicalFilePath();
-        const auto proposal = qEnvironmentVariable("KETPLUS_CURSOR_APPROVED_PROPOSAL");
-        const bool attested = qEnvironmentVariable("KETPLUS_CURSOR_ATTESTED_PROBE") == "1";
-        const auto purpose = qEnvironmentVariable("KETPLUS_CURSOR_TEST_PURPOSE");
-        const auto inventoryOrigin = qEnvironmentVariable("KETPLUS_CURSOR_INVENTORY_ORIGIN");
+        const auto proposal = qEnvironmentVariable("FAIFOCODE_CURSOR_APPROVED_PROPOSAL");
+        const bool attested = qEnvironmentVariable("FAIFOCODE_CURSOR_ATTESTED_PROBE") == "1";
+        const auto purpose = qEnvironmentVariable("FAIFOCODE_CURSOR_TEST_PURPOSE");
+        const auto inventoryOrigin = qEnvironmentVariable("FAIFOCODE_CURSOR_INVENTORY_ORIGIN");
         QVERIFY(inventoryOrigin.isEmpty() || inventoryOrigin == "extra-ordinal-2");
         const bool inventoryProbe = !inventoryOrigin.isEmpty();
         const auto model =
-            qEnvironmentVariable("KETPLUS_CURSOR_TEST_MODEL", "claude-haiku-5-5-low");
+            qEnvironmentVariable("FAIFOCODE_CURSOR_TEST_MODEL", "claude-haiku-5-5-low");
         QVERIFY(model == "claude-haiku-5-5-low" || model == "composer-2.5");
         QVERIFY(model != "composer-2.5" || mode == "control" || mode == "cursor-extra-10");
         // Attested text-only history validation still issues no mutation grant.
@@ -171,11 +171,11 @@ class CursorBoundedRefreshTest final : public QObject {
             QVERIFY(attested && (mode == "control" || mode == "cursor-extra-10"));
             QCOMPARE(model, "composer-2.5");
             QCOMPARE(purpose, "injected_epoch_inventory");
-            QVERIFY(qEnvironmentVariable("KETPLUS_CURSOR_READ_OWN_HISTORY").isEmpty());
-            QFile ledger(qEnvironmentVariable("KETPLUS_BOUNDED_TEST_LEDGER"));
+            QVERIFY(qEnvironmentVariable("FAIFOCODE_CURSOR_READ_OWN_HISTORY").isEmpty());
+            QFile ledger(qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_LEDGER"));
             QVERIFY(ledger.open(QIODevice::ReadOnly));
             const auto budget = QJsonDocument::fromJson(ledger.readAll()).object();
-            const int owner = qEnvironmentVariableIntValue("KETPLUS_BOUNDED_TEST_OWNER");
+            const int owner = qEnvironmentVariableIntValue("FAIFOCODE_BOUNDED_TEST_OWNER");
             QVERIFY(owner > 0);
             QCOMPARE(budget.value("owner_conversation").toInt(), owner);
             QCOMPARE(budget.value("scope").toString(), "cursor-extra-10");
@@ -192,14 +192,14 @@ class CursorBoundedRefreshTest final : public QObject {
             QVERIFY(!ownHistory.isEmpty());
             QCOMPARE(cursor.value("session_id").toString(), ownHistory);
         }
-        if (qEnvironmentVariable("KETPLUS_CURSOR_READ_OWN_HISTORY") == "1") {
+        if (qEnvironmentVariable("FAIFOCODE_CURSOR_READ_OWN_HISTORY") == "1") {
             // An official read of only this probe's ID; never a model retry or
             // a scan of personal history. Control mode intercepts every prompt.
             QVERIFY(attested && mode == "control");
-            QFile ledger(qEnvironmentVariable("KETPLUS_BOUNDED_TEST_LEDGER"));
+            QFile ledger(qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_LEDGER"));
             QVERIFY(ledger.open(QIODevice::ReadOnly));
             const auto budget = QJsonDocument::fromJson(ledger.readAll()).object();
-            const int owner = qEnvironmentVariableIntValue("KETPLUS_BOUNDED_TEST_OWNER");
+            const int owner = qEnvironmentVariableIntValue("FAIFOCODE_BOUNDED_TEST_OWNER");
             QVERIFY(owner > 0);
             QCOMPARE(budget.value("owner_conversation").toInt(), owner);
             QCOMPARE(budget.value("decision").toString(), "D-3");
@@ -223,17 +223,17 @@ class CursorBoundedRefreshTest final : public QObject {
                     {"model", model},
                     {"purpose", purpose},
                     {"inventory_resume", inventoryProbe ? ownHistory : QString{}},
-                    {"origin_summary", qEnvironmentVariable("KETPLUS_CURSOR_ORIGIN_SUMMARY")},
+                    {"origin_summary", qEnvironmentVariable("FAIFOCODE_CURSOR_ORIGIN_SUMMARY")},
                     {"authorization_reference",
-                     qEnvironmentVariable("KETPLUS_CURSOR_EXTRA_REFERENCE")},
+                     qEnvironmentVariable("FAIFOCODE_CURSOR_EXTRA_REFERENCE")},
                     {"approval_log", proposal.isEmpty() ? QString{} : proposal + "/events.jsonl"},
                     {"attestation", attested},
                     {"approved_session", approvedSession},
                     {"observer_epochs", QJsonObject{{"one", QUuid::createUuid().toString()},
                                                     {"two", QUuid::createUuid().toString()}}},
-                    {"ledger", qEnvironmentVariable("KETPLUS_BOUNDED_TEST_LEDGER")},
-                    {"head", qEnvironmentVariable("KETPLUS_BOUNDED_TEST_HEAD")},
-                    {"owner", qEnvironmentVariableIntValue("KETPLUS_BOUNDED_TEST_OWNER")}})
+                    {"ledger", qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_LEDGER")},
+                    {"head", qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_HEAD")},
+                    {"owner", qEnvironmentVariableIntValue("FAIFOCODE_BOUNDED_TEST_OWNER")}})
                 .toJson()));
         const auto wrapper = root + "/cursor-bounded";
         const auto fixture = QString::fromUtf8(FAIFOCODE_CURSOR_LIVE_FIXTURE);

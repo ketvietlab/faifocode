@@ -50,7 +50,7 @@ a successful empty result retains the requested session id [A1].
 
 ### Executable discovery
 
-The daemon accepts `--copilot <path>` and `KETPLUS_COPILOT`. Resolve in this order:
+The daemon accepts `--copilot <path>` and `FAIFOCODE_COPILOT`. Resolve in this order:
 
 1. Explicit daemon option.
 2. Environment override.
@@ -173,7 +173,7 @@ needs a fixture before the exemption is enabled.
 Apply ADR 0013's ACP routing: prepend a separate host-owned context block based
 on captured injection state, preserve user text/images, and keep the block out
 of user-authored journal text. Send explicit unavailable guidance when needed.
-Reuse the per-conversation `KETPLUS_BROWSER_TURN_END_FILE` signal and write it
+Reuse the per-conversation `FAIFOCODE_BROWSER_TURN_END_FILE` signal and write it
 when a turn ends, fails or is cancelled, so the worker closes leftover browser
 sessions. Keep the origin proxy, absolute worker paths and isolated profiles;
 Copilot owns its child MCP workers. Routing instructions guide model behavior;

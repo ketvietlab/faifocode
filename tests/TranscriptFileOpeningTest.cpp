@@ -41,10 +41,11 @@ class TranscriptFileOpeningTest final : public QObject {
         QVERIFY(settings_.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
-        qputenv("KETPLUS_DAEMON_SOCKET", settings_.filePath("isolated.sock").toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", settings_.filePath("isolated-token").toUtf8());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", settings_.filePath("worktrees.sqlite").toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", settings_.filePath("isolated.sock").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", settings_.filePath("isolated-token").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                settings_.filePath("worktrees.sqlite").toUtf8());
     }
 
     void cleanup() {
@@ -318,9 +319,9 @@ class TranscriptFileOpeningTest final : public QObject {
         const auto socket = directory.filePath("ipc.sock");
         const auto token = directory.filePath("ipc.token");
         auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_DAEMON_DATA_DIR", directory.path());
+        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", directory.path());
         environment.insert(
-            "KETPLUS_FAKE_CODEX_FILE_READS",
+            "FAIFOCODE_FAKE_CODEX_FILE_READS",
             QString::fromUtf8(QJsonDocument(recordedFiles).toJson(QJsonDocument::Compact)));
         QProcess daemon;
         daemon.setProcessEnvironment(environment);
@@ -336,13 +337,13 @@ class TranscriptFileOpeningTest final : public QObject {
             }
         });
         QTRY_VERIFY2(QFile::exists(token), daemon.readAllStandardError().constData());
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
-        qputenv("KETPLUS_DAEMON_EXECUTABLE", QByteArray(FAIFOCODE_TEST_DAEMON));
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QByteArray(FAIFOCODE_TEST_DAEMON));
         const auto restoreEnvironment = qScopeGuard([this] {
-            qputenv("KETPLUS_DAEMON_SOCKET", settings_.filePath("isolated.sock").toUtf8());
-            qputenv("KETPLUS_DAEMON_TOKEN_FILE", settings_.filePath("isolated-token").toUtf8());
-            qunsetenv("KETPLUS_DAEMON_EXECUTABLE");
+            qputenv("FAIFOCODE_DAEMON_SOCKET", settings_.filePath("isolated.sock").toUtf8());
+            qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", settings_.filePath("isolated-token").toUtf8());
+            qunsetenv("FAIFOCODE_DAEMON_EXECUTABLE");
         });
         faifocode::remote::DaemonClient client;
         QTRY_VERIFY(client.isReady());

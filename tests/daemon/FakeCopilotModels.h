@@ -27,8 +27,8 @@ inline QJsonObject copilotModelFixture(const QString& mode, const QString& curre
 }
 
 inline int runFakeCopilotModels() {
-    const QString mode = qEnvironmentVariable("KETPLUS_TEST_COPILOT_MODEL_SHAPE");
-    const QString logPath = qEnvironmentVariable("KETPLUS_TEST_COPILOT_MODEL_LOG");
+    const QString mode = qEnvironmentVariable("FAIFOCODE_TEST_COPILOT_MODEL_SHAPE");
+    const QString logPath = qEnvironmentVariable("FAIFOCODE_TEST_COPILOT_MODEL_LOG");
     QFile input, output, error;
     if (!input.open(stdin, QIODevice::ReadOnly) || !output.open(stdout, QIODevice::WriteOnly) ||
         !error.open(stderr, QIODevice::WriteOnly))

@@ -331,7 +331,7 @@ class JournalStartupTest final : public QObject {
             "are several times slower on NTFS");
         QFETCH(int, rows);
         QFETCH(int, sessions);
-        if (rows > 1000 && !qEnvironmentVariableIsSet("KETPLUS_RUN_STARTUP_BACKLOG_TESTS"))
+        if (rows > 1000 && !qEnvironmentVariableIsSet("FAIFOCODE_RUN_STARTUP_BACKLOG_TESTS"))
             QSKIP("Opt-in synthetic backlog characterization");
         QTemporaryDir dir;
         const auto path = dir.filePath("journal.sqlite");

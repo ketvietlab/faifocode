@@ -78,7 +78,7 @@ AgentSessionManager::AgentSessionManager(QObject* parent)
 AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent)
     : QObject(parent), server_(server),
       worktreeStore_(std::make_unique<ConversationWorktreeStore>(
-          qEnvironmentVariable("KETPLUS_CONVERSATION_WORKTREES"))) {
+          qEnvironmentVariable("FAIFOCODE_CONVERSATION_WORKTREES"))) {
     activityGroups_ = new ActivityGroupLoader(
         [this](const QString& session, const QJsonObject& params,
                ActivityGroupLoader::Reply reply) {

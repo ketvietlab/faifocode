@@ -209,7 +209,7 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
                                         .arg(logo->width())
                                         .arg(logo->parentItem()->width())
                                         .arg(zoom)));
-            const auto capture = qEnvironmentVariable("KETPLUS_THEME_AUTHORITY_CAPTURE");
+            const auto capture = qEnvironmentVariable("FAIFOCODE_THEME_AUTHORITY_CAPTURE");
             if (!capture.isEmpty()) {
                 QTest::qWait(60);
                 QVERIFY(view.quickView()->grabWindow().save(

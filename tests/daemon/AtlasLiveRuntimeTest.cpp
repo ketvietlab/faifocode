@@ -47,20 +47,20 @@ class AtlasLiveRuntimeTest final : public QObject {
         QVERIFY(QFile::copy(QFINDTESTDATA("fixtures/fake-atlas-static.py"), cli));
         QVERIFY(QFile::setPermissions(cli, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                                QFileDevice::ExeOwner));
-        const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
-        const auto oldRecord = qgetenv("KETPLUS_ATLAS_FIXTURE_RECORD");
-        const auto oldHold = qgetenv("KETPLUS_ATLAS_FIXTURE_HOLD_VERSION");
+        const auto oldCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        const auto oldRecord = qgetenv("FAIFOCODE_ATLAS_FIXTURE_RECORD");
+        const auto oldHold = qgetenv("FAIFOCODE_ATLAS_FIXTURE_HOLD_VERSION");
         const auto restore = qScopeGuard([&] {
             const auto put = [](const char* name, const QByteArray& value) {
                 value.isNull() ? qunsetenv(name) : qputenv(name, value);
             };
-            put("KETPLUS_KETATLAS_CLI", oldCli);
-            put("KETPLUS_ATLAS_FIXTURE_RECORD", oldRecord);
-            put("KETPLUS_ATLAS_FIXTURE_HOLD_VERSION", oldHold);
+            put("FAIFOCODE_KETATLAS_CLI", oldCli);
+            put("FAIFOCODE_ATLAS_FIXTURE_RECORD", oldRecord);
+            put("FAIFOCODE_ATLAS_FIXTURE_HOLD_VERSION", oldHold);
         });
-        qputenv("KETPLUS_KETATLAS_CLI", QFile::encodeName(cli));
-        qputenv("KETPLUS_ATLAS_FIXTURE_RECORD", QFile::encodeName(root.path()));
-        qputenv("KETPLUS_ATLAS_FIXTURE_HOLD_VERSION", "1");
+        qputenv("FAIFOCODE_KETATLAS_CLI", QFile::encodeName(cli));
+        qputenv("FAIFOCODE_ATLAS_FIXTURE_RECORD", QFile::encodeName(root.path()));
+        qputenv("FAIFOCODE_ATLAS_FIXTURE_HOLD_VERSION", "1");
         AtlasDescriptor atlas;
         atlas.path = root.filePath("atlas.json");
         atlas.directory = root.path();
@@ -105,32 +105,32 @@ class AtlasLiveRuntimeTest final : public QObject {
 #else
         QFETCH(QString, mode);
         QFETCH(bool, accepted);
-        const auto previousCli = qgetenv("KETPLUS_KETATLAS_CLI");
-        const auto previousMode = qgetenv("KETPLUS_TEST_ATLAS_READY_MODE");
-        const auto previousMarker = qgetenv("KETPLUS_TEST_ATLAS_READY_MARKER");
+        const auto previousCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        const auto previousMode = qgetenv("FAIFOCODE_TEST_ATLAS_READY_MODE");
+        const auto previousMarker = qgetenv("FAIFOCODE_TEST_ATLAS_READY_MARKER");
         const auto restore = qScopeGuard([&] {
             if (previousCli.isNull())
-                qunsetenv("KETPLUS_KETATLAS_CLI");
+                qunsetenv("FAIFOCODE_KETATLAS_CLI");
             else
-                qputenv("KETPLUS_KETATLAS_CLI", previousCli);
+                qputenv("FAIFOCODE_KETATLAS_CLI", previousCli);
             if (previousMode.isNull())
-                qunsetenv("KETPLUS_TEST_ATLAS_READY_MODE");
+                qunsetenv("FAIFOCODE_TEST_ATLAS_READY_MODE");
             else
-                qputenv("KETPLUS_TEST_ATLAS_READY_MODE", previousMode);
+                qputenv("FAIFOCODE_TEST_ATLAS_READY_MODE", previousMode);
             if (previousMarker.isNull())
-                qunsetenv("KETPLUS_TEST_ATLAS_READY_MARKER");
+                qunsetenv("FAIFOCODE_TEST_ATLAS_READY_MARKER");
             else
-                qputenv("KETPLUS_TEST_ATLAS_READY_MARKER", previousMarker);
+                qputenv("FAIFOCODE_TEST_ATLAS_READY_MARKER", previousMarker);
         });
         const QString cli = QFileInfo(QString::fromUtf8(__FILE__))
                                 .dir()
                                 .filePath("../fixtures/fake-atlas-daemon-readiness.py");
         QVERIFY(QFileInfo(cli).isExecutable());
-        qputenv("KETPLUS_KETATLAS_CLI", QFile::encodeName(cli));
+        qputenv("FAIFOCODE_KETATLAS_CLI", QFile::encodeName(cli));
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString marker = root.filePath("process-ready-to-stop");
-        qputenv("KETPLUS_TEST_ATLAS_READY_MARKER", QFile::encodeName(marker));
+        qputenv("FAIFOCODE_TEST_ATLAS_READY_MARKER", QFile::encodeName(marker));
         AtlasDescriptor atlas;
         atlas.path = root.filePath("atlas.json");
         atlas.directory = root.path();
@@ -148,7 +148,7 @@ class AtlasLiveRuntimeTest final : public QObject {
         // Rejected output can be repaired by starting a fresh owned process.
         const QStringList attempts = accepted ? QStringList{mode} : QStringList{mode, "valid-lf"};
         for (const auto& attempt : attempts) {
-            qputenv("KETPLUS_TEST_ATLAS_READY_MODE", attempt.toUtf8());
+            qputenv("FAIFOCODE_TEST_ATLAS_READY_MODE", attempt.toUtf8());
             QPointer<AtlasLiveRuntime> runtime = new AtlasLiveRuntime;
             const auto cleanup = qScopeGuard([&] {
                 if (runtime) {
@@ -192,7 +192,7 @@ class AtlasLiveRuntimeTest final : public QObject {
 #endif
     }
     void realCliOwnsStaticViewerAndReattachesWithoutChangingSource() {
-        if (qEnvironmentVariable("KETPLUS_KETATLAS_CLI").isEmpty())
+        if (qEnvironmentVariable("FAIFOCODE_KETATLAS_CLI").isEmpty())
             QSKIP("Set an isolated KetAtlas 0.5.2 CLI to run the real-process test.");
         QTemporaryDir root;
         QVERIFY(root.isValid());

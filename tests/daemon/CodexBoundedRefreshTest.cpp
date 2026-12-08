@@ -42,15 +42,15 @@ bool reserve(const QString& path, const QString& model) {
     auto codex = ledger.value("codex").toObject();
     if (ledger.value("decision") != "D-3" || ledger.value("maximum_per_provider").toInt() != 1 ||
         ledger.value("owner_conversation").toInt() !=
-            qEnvironmentVariableIntValue("KETPLUS_BOUNDED_TEST_OWNER") ||
-        qEnvironmentVariable("KETPLUS_BOUNDED_TEST_HEAD").isEmpty() ||
+            qEnvironmentVariableIntValue("FAIFOCODE_BOUNDED_TEST_OWNER") ||
+        qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_HEAD").isEmpty() ||
         ledger.value("recall_allowed").toBool(true) || ledger.value("retry_allowed").toBool(true) ||
         codex.value("sent_or_uncertain").toInt(-1) != 0)
         return false;
     // Reserve before delivery. Errors and timeouts never refund or retry it.
     codex.insert("sent_or_uncertain", 1);
     codex.insert("model", model);
-    codex.insert("head", qEnvironmentVariable("KETPLUS_BOUNDED_TEST_HEAD"));
+    codex.insert("head", qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_HEAD"));
     codex.insert("auth_route", "inherited-provider-bootstrap");
     codex.insert("status", "reserved_before_delivery");
     ledger.insert("codex", codex);
@@ -106,7 +106,7 @@ struct Cleanup {
             QTest::qWait(20);
         if (!exited(log))
             qCritical("Owned bounded-probe process cleanup was not confirmed.");
-        const auto evidence = qEnvironmentVariable("KETPLUS_BOUNDED_TEST_EVENTS");
+        const auto evidence = qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_EVENTS");
         if (!evidence.isEmpty() && !QFile::copy(log, evidence))
             qWarning("Could not preserve the process-only probe evidence.");
     }
@@ -114,7 +114,7 @@ struct Cleanup {
 QJsonObject inventory(CodexAdapter& adapter, const QString& id) {
     const auto result = call(adapter, "mcpServerStatus/list", {{"threadId", id}, {"limit", 100}});
     for (const auto& row : result.value("data").toArray())
-        if (row.toObject().value("name") == "ketplus_agents")
+        if (row.toObject().value("name") == "faifocode_agents")
             return row.toObject().value("tools").toObject();
     return {};
 }
@@ -136,13 +136,13 @@ class CodexBoundedRefreshTest final : public QObject {
     Q_OBJECT
   private slots:
     void completedSyntheticTurnSurvivesOwnedTransportReplacement() {
-        if (qEnvironmentVariable("KETPLUS_CODEX_BOUNDED_REFRESH") != "D-3")
+        if (qEnvironmentVariable("FAIFOCODE_CODEX_BOUNDED_REFRESH") != "D-3")
             QSKIP("Requires explicit quota authorization and an unconsumed external ledger.");
 #ifndef Q_OS_UNIX
         QSKIP("This bounded owned-process observer requires Unix.");
 #endif
-        const auto binary = qEnvironmentVariable("KETPLUS_CODEX_TEST_BINARY");
-        const auto ledger = qEnvironmentVariable("KETPLUS_BOUNDED_TEST_LEDGER");
+        const auto binary = qEnvironmentVariable("FAIFOCODE_CODEX_TEST_BINARY");
+        const auto ledger = qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_LEDGER");
         QVERIFY(QFileInfo(binary).isExecutable());
         QVERIFY(QFileInfo(ledger).isFile());
         const QString model = "gpt-6-luna";
@@ -189,7 +189,7 @@ class CodexBoundedRefreshTest final : public QObject {
         auto setup = [&](const QString& epoch, const QString& id = QString{}) {
             auto config = agent_tools::codexConfig({python, "synthetic-socket", "synthetic-read",
                                                     "synthetic-mutation-" + epoch, epoch});
-            config.insert("mcp_servers.ketplus_agents.args",
+            config.insert("mcp_servers.faifocode_agents.args",
                           QJsonArray{fixture, "--worker-log", log});
             config.insert("features.shell_tool", false);
             config.insert("features.multi_agent", false);

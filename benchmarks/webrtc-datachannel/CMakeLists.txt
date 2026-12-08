@@ -48,17 +48,17 @@ target_link_libraries(faifocode_webrtc_spike PRIVATE LibDataChannel::LibDataChan
 
 enable_testing()
 add_test(NAME webrtc_p2p COMMAND faifocode_webrtc_spike p2p --bulk-mib 64)
-# Relay-only paths need a TURN server: KETPLUS_SPIKE_TURN_URL=turn:user:password@host:3478.
-if(DEFINED ENV{KETPLUS_SPIKE_TURN_URL})
+# Relay-only paths need a TURN server: FAIFOCODE_SPIKE_TURN_URL=turn:user:password@host:3478.
+if(DEFINED ENV{FAIFOCODE_SPIKE_TURN_URL})
     add_test(NAME webrtc_turn_udp
-        COMMAND faifocode_webrtc_spike relay "$ENV{KETPLUS_SPIKE_TURN_URL}" --bulk-mib 64)
+        COMMAND faifocode_webrtc_spike relay "$ENV{FAIFOCODE_SPIKE_TURN_URL}" --bulk-mib 64)
     if(FAIFOCODE_SPIKE_USE_NICE)
         add_test(NAME webrtc_turn_tcp
-            COMMAND faifocode_webrtc_spike relay "$ENV{KETPLUS_SPIKE_TURN_URL}?transport=tcp" --bulk-mib 64)
+            COMMAND faifocode_webrtc_spike relay "$ENV{FAIFOCODE_SPIKE_TURN_URL}?transport=tcp" --bulk-mib 64)
     else()
         # libjuice cannot reach a TURN server over TCP; the relay-only connection must not form.
         add_test(NAME webrtc_turn_tcp_unsupported
-            COMMAND faifocode_webrtc_spike relay "$ENV{KETPLUS_SPIKE_TURN_URL}?transport=tcp"
+            COMMAND faifocode_webrtc_spike relay "$ENV{FAIFOCODE_SPIKE_TURN_URL}?transport=tcp"
                     --expect-no-connection --connect-seconds 8)
     endif()
 endif()

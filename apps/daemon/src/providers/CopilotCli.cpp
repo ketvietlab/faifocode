@@ -153,7 +153,7 @@ DiscoveryResult findExecutable(const QString& explicitPath, const DiscoveryConte
                context.isRunnableFile(path);
     };
     const QString override = explicitPath.isEmpty()
-                                 ? environmentValue(context, QStringLiteral("KETPLUS_COPILOT"))
+                                 ? environmentValue(context, QStringLiteral("FAIFOCODE_COPILOT"))
                                  : explicitPath;
     if (!override.isEmpty()) {
         const QString path = normalizedPath(override, context.platform);
@@ -161,7 +161,7 @@ DiscoveryResult findExecutable(const QString& explicitPath, const DiscoveryConte
             return {path, {}};
         return {{},
                 QStringLiteral("GitHub Copilot CLI override is not a runnable absolute file "
-                               "path. Check --copilot or KETPLUS_COPILOT.\n\n%1")
+                               "path. Check --copilot or FAIFOCODE_COPILOT.\n\n%1")
                     .arg(missingExecutableMessage())};
     }
     QSet<QString> visited;

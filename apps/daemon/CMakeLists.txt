@@ -74,9 +74,9 @@ target_include_directories(faifocode_daemon_core PUBLIC
 target_include_directories(faifocode_daemon_core PRIVATE
     "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/modules/ai/src>"
 )
-# CloudControlClient only honours a KETPLUS_CONTROL_URL environment variable behind this
+# CloudControlClient only honours a FAIFOCODE_CONTROL_URL environment variable behind this
 # define, so a Debug daemon can reach the loopback Control API. Every other build uses the
-# KETPLUS_CONTROL_URL cache entry compiled into FaifoCodeProductVersion.h.
+# FAIFOCODE_CONTROL_URL cache entry compiled into FaifoCodeProductVersion.h.
 target_compile_definitions(faifocode_daemon_core PUBLIC
     $<$<AND:$<BOOL:${FAIFOCODE_ENABLE_REMOTE_DEMO}>,$<CONFIG:Debug>>:FAIFOCODE_REMOTE_DEMO_AVAILABLE=1>
 )
@@ -138,7 +138,7 @@ add_custom_target(faifocode_build_identity
 add_executable(ketplus_daemon src/main.cpp)
 add_dependencies(ketplus_daemon faifocode_build_identity)
 target_include_directories(ketplus_daemon PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(ketplus_daemon PRIVATE faifocode_daemon_core)
+target_link_libraries(ketplus_daemon PRIVATE faifocode_daemon_core FaifoCodeCM::core)
 faifocode_enable_warnings(ketplus_daemon)
 
 if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -246,7 +246,7 @@ if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
 endif()
 
 add_executable(ketplusctl src/cli/main.cpp)
-target_link_libraries(ketplusctl PRIVATE faifocode_remote)
+target_link_libraries(ketplusctl PRIVATE faifocode_remote FaifoCodeCM::core)
 faifocode_enable_warnings(ketplusctl)
 install(TARGETS ketplusctl RUNTIME DESTINATION bin COMPONENT Runtime)
 

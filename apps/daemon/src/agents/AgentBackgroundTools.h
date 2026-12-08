@@ -121,7 +121,7 @@ inline QString operationFor(const QString& name) {
 inline QString instructions() {
     return QStringLiteral(
         "[FaifoCode background tasks]\n"
-        "Use background_task_start/list/get/stop/output on ketplus_agents for managed "
+        "Use background_task_start/list/get/stop/output on faifocode_agents for managed "
         "background processes and delegated agents when the tools are available. "
         "If start/stop are absent, this transport has no mutation grant; use available "
         "foreground tools and read-only list/get/output. Start takes "

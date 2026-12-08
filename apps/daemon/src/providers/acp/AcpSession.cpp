@@ -15,7 +15,7 @@ void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString
         // The agent keeps this server across turns; finishTurn signals it to close what the
         // finished turn left open.
         turnEndFile = browser_tools::turnEndSignalFile(
-            launch->env.value(QStringLiteral("KETPLUS_BROWSER_ARTIFACTS")), ketplusSessionId);
+            launch->env.value(QStringLiteral("FAIFOCODE_BROWSER_ARTIFACTS")), ketplusSessionId);
         if (!turnEndFile.isEmpty())
             launch->env.insert(QLatin1String(browser_tools::turnEndFileVariable), turnEndFile);
     }
@@ -25,7 +25,7 @@ void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString
     const auto computer = computer_tools::launchFromUserSettings(
         ketplusSessionId, QCoreApplication::applicationDirPath());
     QJsonArray servers = computer_tools::withAcpMcpServer(browserServers, computer);
-    // ADR 0027: the conversation's own ketplus_agents server, when SessionHost supplied one.
+    // ADR 0027: the conversation's own faifocode_agents server, when SessionHost supplied one.
     const QJsonObject agentServer = agentServers_.value(ketplusSessionId);
     if (!agentServer.isEmpty())
         servers.append(agentServer);

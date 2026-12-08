@@ -18,7 +18,7 @@ async function fixture(t) {
     export function query({prompt, options}) {
       console.log(JSON.stringify({method:'test.options', params:{
         extraArgs:options.extraArgs, hasEnv:Object.hasOwn(options,'env'),
-        hasSettings:Object.hasOwn(options,'settings'), marker:options.env?.KETPLUS_TEST_KEEP_ENV,
+        hasSettings:Object.hasOwn(options,'settings'), marker:options.env?.FAIFOCODE_TEST_KEEP_ENV,
         backgroundDisabled:options.env?.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS,
       }}));
       return (async function* () {
@@ -29,7 +29,7 @@ async function fixture(t) {
     }
   `);
   const child = spawn(process.execPath, [path.join(dir, 'index.mjs')], {
-    stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, KETPLUS_TEST_KEEP_ENV: 'preserved' },
+    stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAIFOCODE_TEST_KEEP_ENV: 'preserved' },
   });
   const events = []; let stderr = '';
   child.stderr.on('data', b => stderr += b);

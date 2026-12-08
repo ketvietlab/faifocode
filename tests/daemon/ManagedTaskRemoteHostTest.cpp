@@ -21,7 +21,7 @@ using runner::entry::RemoteJobPort;
 namespace {
 
 // Set in a copy of this test that runs where no local executor is installed.
-constexpr auto withoutExecutor = "KETPLUS_REMOTE_HOST_TEST_WITHOUT_EXECUTOR";
+constexpr auto withoutExecutor = "FAIFOCODE_REMOTE_HOST_TEST_WITHOUT_EXECUTOR";
 
 QJsonObject command(SessionHost& host, const QString& type, const QJsonObject& payload = {}) {
     auto result = std::make_shared<QJsonObject>();

@@ -81,12 +81,12 @@ class Environment {
              token.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) &&
              token.write(QByteArray(43, 'k')) == 43;
         token.close();
-        for (const char* key : {"KETPLUS_DAEMON_SOCKET", "KETPLUS_DAEMON_TOKEN_FILE",
-                                "KETPLUS_DISABLE_DAEMON_AUTOSTART"})
+        for (const char* key : {"FAIFOCODE_DAEMON_SOCKET", "FAIFOCODE_DAEMON_TOKEN_FILE",
+                                "FAIFOCODE_DISABLE_DAEMON_AUTOSTART"})
             saved.insert(key, qgetenv(key));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     }
     ~Environment() {
         for (auto it = saved.cbegin(); it != saved.cend(); ++it)

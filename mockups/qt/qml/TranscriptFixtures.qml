@@ -27,7 +27,7 @@ import FaifoCodeMock
 // Steps (TranscriptActivityItem) by item type and tool:
 //   commandExecution                     command / read / search / list (Codex commandActions)
 //   Read, Write, Edit / fileChange       read / create / edit / delete / move
-//   ketplus_browser.*                    browser       webSearch, WebSearch, WebFetch  web
+//   faifocode_browser.*                    browser       webSearch, WebSearch, WebFetch  web
 //   mcpToolCall, mcp__*                  mcp           imageView  image
 //   imageGeneration                      generate      reasoning  thinking
 //   sleep, Monitor, ScheduleWakeup       wait          ToolSearch, TaskStop  tool
@@ -265,7 +265,7 @@ QtObject {
         ] },
         { type: "approval", tool: "Command", state: "pending", reason: "Codex wants to run a command outside the workspace sandbox (network access).",
           command: "git push origin feat/journal-storage" },
-        { type: "approval", tool: "ketplus_browser.browser_open", state: "approved", command: "http://localhost:5173/settings/storage" },
+        { type: "approval", tool: "faifocode_browser.browser_open", state: "approved", command: "http://localhost:5173/settings/storage" },
         { type: "activity", summary: "Edited 3 files", steps: [
             { kind: "edit", title: "Edited", detail: "apps/daemon/src/storage/LocalJournal.cpp  +64 −2", expanded: true,
               diff: "@@ -794,6 +794,14 @@ bool LocalJournal::pruneRetention() {\n     QSqlQuery query(database_);\n+    // Return free pages while idle; a full VACUUM runs once to switch modes.\n+    if (freePageShare() > 0.25 && !query.exec(QStringLiteral(\"PRAGMA incremental_vacuum(2048)\")))\n+        return false;\n     const QStringList statements{\n" },
@@ -273,12 +273,12 @@ QtObject {
             { kind: "move", title: "Moved", detail: "docs/journal.md → docs/daemon-journal.md" },
             { kind: "delete", title: "Deleted", detail: "apps/daemon/src/storage/OldRetention.cpp  −120" }
         ] },
-        { type: "activity", summary: "Used ketplus_browser 3 times, used node_repl, used ketplus_agents", steps: [
+        { type: "activity", summary: "Used faifocode_browser 3 times, used node_repl, used faifocode_agents", steps: [
             { kind: "browser", title: "Opened", detail: "localhost:5173/settings/storage" },
             { kind: "browser", title: "Observed the page", detail: "Storage · 4 meters" },
             { kind: "browser", title: "Captured", detail: "1440 × 900", images: [shot("settings")], expanded: true },
             { kind: "mcp", title: "Used node_repl", detail: "js · format the size table", duration: "0.4 s" },
-            { kind: "mcp", title: "Used ketplus_agents", detail: "agents_list · 12 conversations", status: "failed",
+            { kind: "mcp", title: "Used faifocode_agents", detail: "agents_list · 12 conversations", status: "failed",
               error: "agents_list: the daemon closed the connection" }
         ] },
         { type: "activity", summary: "Searched the web, viewed and generated images, waited", steps: [
@@ -312,7 +312,7 @@ QtObject {
               output: "services/tenant/src/create.ts:18\nservices/gateway/src/routes/tenant.ts:42" },
             { kind: "command", title: "Ran", detail: "sed -n 1,80p services/tenant/src/create.ts" },
             { kind: "subagent", title: "Ran a subagent", detail: "Task · Trace the staging tenant flow · 9 steps" },
-            { kind: "browser", title: "Used ketplus_browser", detail: "browser_observe · staging admin" }
+            { kind: "browser", title: "Used faifocode_browser", detail: "browser_observe · staging admin" }
         ] },
         { type: "approval", tool: "Cursor tool", state: "approved", command: "rg -n \"tenant\" services/gateway" },
         { type: "answer", markdown: "A staging tenant is created in **two steps**:\n\n1. `POST /tenants` in the gateway validates the slug.\n2. `createTenant()` provisions the schema and seeds the admin user." },

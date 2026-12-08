@@ -73,7 +73,7 @@ class RelayClient {
 };
 
 // The Relay compiled into this build. A Debug build with the remote demo also takes
-// KETPLUS_CONTROL_URL (https, or http on loopback), as the daemon does. Invalid when the
+// FAIFOCODE_CONTROL_URL (https, or http on loopback), as the daemon does. Invalid when the
 // build names none.
 [[nodiscard]] QUrl compiledRelayUrl();
 

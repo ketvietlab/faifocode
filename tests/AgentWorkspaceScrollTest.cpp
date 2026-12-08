@@ -163,8 +163,8 @@ void AgentWorkspaceViewTest::streamingTableKeepsReadingParagraph() {
     const double before = markerY();
     QVERIFY(qAbs(before + offset) < 1);
     const QString capturePath =
-        qEnvironmentVariable("KETPLUS_REFLOW_CAPTURE") + "." + QTest::currentDataTag();
-    if (qEnvironmentVariableIsSet("KETPLUS_REFLOW_CAPTURE")) {
+        qEnvironmentVariable("FAIFOCODE_REFLOW_CAPTURE") + "." + QTest::currentDataTag();
+    if (qEnvironmentVariableIsSet("FAIFOCODE_REFLOW_CAPTURE")) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         QVERIFY(view.quickView()->grabWindow().save(capturePath + ".before.png"));
     }
@@ -177,7 +177,7 @@ void AgentWorkspaceViewTest::streamingTableKeepsReadingParagraph() {
         qAbs(markerY() - before) < 2,
         qPrintable(QString("Reading paragraph moved from %1 to %2 px").arg(before).arg(markerY())));
     QVERIFY(!transcript->property("followTail").toBool());
-    if (qEnvironmentVariableIsSet("KETPLUS_REFLOW_CAPTURE"))
+    if (qEnvironmentVariableIsSet("FAIFOCODE_REFLOW_CAPTURE"))
         QVERIFY(view.quickView()->grabWindow().save(capturePath + ".after.png"));
 
     // Opening a context panel also reflows the text within the same message.
@@ -1059,9 +1059,9 @@ void AgentWorkspaceViewTest::measuredHeightsAreReusedPerWidth() {
 
 // Flicks upward through a 60-turn history whose older pages arrive five frames
 // after each request. Asserts the prefetch contract and prints the measurements
-// (set KETPLUS_PREFETCH_BASELINE=1 to only measure, e.g. against the old QML).
+// (set FAIFOCODE_PREFETCH_BASELINE=1 to only measure, e.g. against the old QML).
 void AgentWorkspaceViewTest::historyPrefetchChainsThroughLongHistoryWithMomentum() {
-    const bool baseline = qEnvironmentVariableIsSet("KETPLUS_PREFETCH_BASELINE");
+    const bool baseline = qEnvironmentVariableIsSet("FAIFOCODE_PREFETCH_BASELINE");
     faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
@@ -1154,7 +1154,7 @@ void AgentWorkspaceViewTest::historyPrefetchChainsThroughLongHistoryWithMomentum
         auto* row = delegateForKey(transcript, anchor.value("key").toString());
         const double before = row ? row->mapToItem(transcript, QPointF()).y() : 0;
         const bool moving = transcript->property("moving").toBool();
-        const bool traceMomentum = qEnvironmentVariableIsSet("KETPLUS_PREFETCH_TRACE");
+        const bool traceMomentum = qEnvironmentVariableIsSet("FAIFOCODE_PREFETCH_TRACE");
         const auto momentumState = [&](const char* stage) {
             if (traceMomentum)
                 qInfo().noquote()

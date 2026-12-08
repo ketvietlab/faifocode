@@ -108,7 +108,7 @@ QJsonObject start(const QString& session, const QString& cwd, const QString& epo
             {"resume", resume},
             {"prompt", prompt},
             {"permission", "workspace-write"},
-            {"agentMcpServer", QJsonObject{{"name", "ketplus_agents"},
+            {"agentMcpServer", QJsonObject{{"name", "faifocode_agents"},
                                            {"command", "fixture-only"},
                                            {"args", QJsonArray{}},
                                            {"env", QJsonArray{QJsonObject{{"name", "FIXTURE_EPOCH"},

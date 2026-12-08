@@ -108,9 +108,9 @@ class R2:
         endpoint = self.env.get("AWS_ENDPOINT_URL_S3", "")
         if not re.fullmatch(r"https://[a-z0-9]+(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com/?", endpoint):
             raise ValueError("set AWS_ENDPOINT_URL_S3 to the owner's HTTPS R2 S3 endpoint")
-        self.bucket = self.env.get("KETPLUS_R2_BUCKET", "")
+        self.bucket = self.env.get("FAIFOCODE_R2_BUCKET", "")
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", self.bucket):
-            raise ValueError("set KETPLUS_R2_BUCKET to the owner's R2 bucket name")
+            raise ValueError("set FAIFOCODE_R2_BUCKET to the owner's R2 bucket name")
         checkout = Path(__file__).resolve().parents[2]
         for variable, filename in (("AWS_CONFIG_FILE", "config"), ("AWS_SHARED_CREDENTIALS_FILE", "credentials")):
             location = self.env.get(variable, str(Path.home() / ".aws" / filename))

@@ -47,7 +47,7 @@ class TranscriptSafetyTest final : public QObject {
         QVERIFY(directory_.isValid());
         // The trace opens once per process, on first use, so it is named before any view exists.
         tracePath_ = directory_.filePath("layout-trace.jsonl");
-        qputenv("KETPLUS_CHAT_LAYOUT_TRACE", tracePath_.toUtf8());
+        qputenv("FAIFOCODE_CHAT_LAYOUT_TRACE", tracePath_.toUtf8());
     }
 
     void modelOutputCannotReachTheNetwork() {

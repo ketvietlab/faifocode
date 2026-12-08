@@ -47,7 +47,7 @@ void AgentWorkspaceViewTest::browserEvidenceStaysVisible() {
     QJsonObject item{
         {"id", "browser-evidence"},
         {"type", "mcpToolCall"},
-        {"server", "ketplus_browser"},
+        {"server", "faifocode_browser"},
         {"tool", tool},
         {"status", "completed"},
         {"arguments", QJsonObject{{"sessionId", "internal-session-id"}}},
@@ -65,7 +65,7 @@ void AgentWorkspaceViewTest::browserEvidenceStaysVisible() {
         auto row = faifocode::agent_message::activityMessage(
             {{"id", id},
              {"type", "mcpToolCall"},
-             {"server", "ketplus_browser"},
+             {"server", "faifocode_browser"},
              {"tool", "browser_close_session"},
              {"status", "completed"},
              {"arguments", QJsonObject{{"sessionId", "internal-session-id"}}}},
@@ -111,7 +111,7 @@ void AgentWorkspaceViewTest::browserEvidenceStaysVisible() {
     auto* thumbnail = findVisualItem(gallery, "messageAttachmentImage");
     QVERIFY(thumbnail);
     QTRY_COMPARE(thumbnail->property("status").toInt(), 1);
-    const auto capture = qEnvironmentVariable("KETPLUS_BROWSER_TRANSCRIPT_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_BROWSER_TRANSCRIPT_CAPTURE");
     if (!capture.isEmpty()) {
         QTest::qWait(150);
         QVERIFY(view.quickView()->grabWindow().save(capture + "-" + tool + ".png"));
@@ -481,7 +481,7 @@ void AgentWorkspaceViewTest::browserStepsReadAsTheMock_data() {
                                << "Compared with the reference: no pixels differ"
                                << "Comparing with the reference";
     QTest::newRow("other") << "browser_pages" << QJsonObject{} << QJsonObject{}
-                           << "Used ketplus_browser · pages" << "Using ketplus_browser · pages";
+                           << "Used faifocode_browser · pages" << "Using faifocode_browser · pages";
 }
 
 void AgentWorkspaceViewTest::browserStepsReadAsTheMock() {
@@ -490,8 +490,9 @@ void AgentWorkspaceViewTest::browserStepsReadAsTheMock() {
     QFETCH(QJsonObject, result);
     QFETCH(QString, completed);
     QFETCH(QString, running);
-    const QJsonObject item{{"id", "step"}, {"type", "mcpToolCall"},  {"server", "ketplus_browser"},
-                           {"tool", tool}, {"arguments", arguments}, {"result", result}};
+    const QJsonObject item{
+        {"id", "step"}, {"type", "mcpToolCall"},  {"server", "faifocode_browser"},
+        {"tool", tool}, {"arguments", arguments}, {"result", result}};
     const auto done = faifocode::agent_message::activityMessage(item, true);
     QCOMPARE(done.value("title").toString(), completed);
     QVERIFY(!done.value("title").toString().contains("hidden"));
@@ -620,7 +621,7 @@ void AgentWorkspaceViewTest::browserStepsCollapseAroundEvidence() {
     QVERIFY(image.save(imagePath));
     const auto step = [](const QString& id, const QString& tool) {
         auto row = faifocode::agent_message::activityMessage(
-            {{"id", id}, {"type", "mcpToolCall"}, {"server", "ketplus_browser"}, {"tool", tool}},
+            {{"id", id}, {"type", "mcpToolCall"}, {"server", "faifocode_browser"}, {"tool", tool}},
             true);
         row.insert("messageKey", id);
         row.insert("turnId", "browser-turn");
@@ -654,7 +655,7 @@ void AgentWorkspaceViewTest::browserStepsCollapseAroundEvidence() {
     QCOMPARE(model->get(0).value("messageKey").toString(), "open");
     QCOMPARE(model->sourceCount(), rows.size());
     QCOMPARE(model->get(0).value("groupSummary").toString(),
-             QStringLiteral("Used ketplus_browser 7 times"));
+             QStringLiteral("Used faifocode_browser 7 times"));
     QVERIFY(view.transcriptCopyText().contains("Observed the page"));
     QVERIFY(view.transcriptCopyText().contains("Inspected the page"));
     auto* root = view.quickView()->rootObject();
@@ -692,7 +693,7 @@ void AgentWorkspaceViewTest::browserStepsCollapseAroundEvidence() {
     QCOMPARE(lightbox->property("imageSource").toUrl().toLocalFile(), imagePath);
     QVERIFY(QMetaObject::invokeMethod(lightbox, "close"));
     QTRY_VERIFY(!lightbox->property("visible").toBool());
-    const QString capturePrefix = qEnvironmentVariable("KETPLUS_BROWSER_GROUP_CAPTURE");
+    const QString capturePrefix = qEnvironmentVariable("FAIFOCODE_BROWSER_GROUP_CAPTURE");
     if (!capturePrefix.isEmpty()) {
         QTest::qWait(150);
         QVERIFY(
@@ -816,7 +817,7 @@ void AgentWorkspaceViewTest::transcriptAtlasLayout() {
     QCOMPARE(view.messageModel()->get(1).value("groupSummary").toString(),
              QString("Read 3 files, ran a command, searched code, used the browser"));
     QVERIFY(view.messageModel()->get(2).value("groupRole").toString().isEmpty());
-    const auto capture = qEnvironmentVariable("KETPLUS_ATLAS_TRANSCRIPT_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_ATLAS_TRANSCRIPT_CAPTURE");
     if (!capture.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         QTest::qWait(150);
@@ -848,7 +849,7 @@ void AgentWorkspaceViewTest::transcriptRendererInteractionMatrix() {
     view.applyTheme(palette);
     view.resize(1200, 900);
     view.show();
-    const auto capturePrefix = qEnvironmentVariable("KETPLUS_RENDERER_CAPTURE");
+    const auto capturePrefix = qEnvironmentVariable("FAIFOCODE_RENDERER_CAPTURE");
     if (!capturePrefix.isEmpty()) {
         view.raise();
         view.activateWindow();
@@ -986,7 +987,7 @@ void AgentWorkspaceViewTest::transcriptRendererInteractionMatrix() {
     QTRY_COMPARE(image->property("status").toInt(), 3);
     QVERIFY(frame->isVisible());
     QVERIFY(frame->height() > 0);
-    const auto capture = qEnvironmentVariable("KETPLUS_RENDERER_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_RENDERER_CAPTURE");
     if (!capture.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         auto* transcript = findVisualItem(root, "agentTranscript");
@@ -1071,7 +1072,7 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
         QVERIFY(!completed.value("running").toBool());
     }
     {
-        // ketplus_browser (ADR 0008): inline screenshot -> owner-only media file, no base64 in
+        // faifocode_browser (ADR 0008): inline screenshot -> owner-only media file, no base64 in
         // rows.
         QImage pixel(2, 2, QImage::Format_ARGB32);
         pixel.fill(Qt::red);
@@ -1083,7 +1084,7 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
         const QJsonObject capture{
             {"id", "capture"},
             {"type", "mcpToolCall"},
-            {"server", "ketplus_browser"},
+            {"server", "faifocode_browser"},
             {"tool", "browser_capture"},
             {"status", "completed"},
             {"arguments", QJsonObject{{"sessionId", "s1"}, {"pageId", "p1"}, {"fullPage", false}}},
@@ -1137,7 +1138,7 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
         const auto act = faifocode::agent_message::activityMessage(
             {{"id", "act"},
              {"type", "mcpToolCall"},
-             {"server", "ketplus_browser"},
+             {"server", "faifocode_browser"},
              {"tool", "browser_open"},
              {"arguments",
               QJsonObject{{"sessionId", "s1"}, {"url", "http://127.0.0.1:5173/?token=hidden"}}},
@@ -1212,7 +1213,7 @@ void AgentWorkspaceViewTest::activityGalleryLoadsInBatches() {
     auto* more = findVisualItem(gallery, "expandMessageImages");
     QVERIFY(more);
     QCOMPARE(more->property("text").toString(), QString("+47"));
-    const auto capture = qEnvironmentVariable("KETPLUS_GALLERY_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_GALLERY_CAPTURE");
     if (!capture.isEmpty()) {
         QTest::qWait(150);
         QVERIFY(view.quickView()->grabWindow().save(capture + "-collapsed.png"));
@@ -1305,7 +1306,7 @@ void AgentWorkspaceViewTest::describedCommandsReadAboveTheirCommand() {
     const QSet<QString> descriptions{commands[0].first, commands[1].first, commands[2].first};
     QVERIFY(descriptions.contains(title->property("text").toString()));
     QCOMPARE(input->property("text").toString(), commands[0].second);
-    const auto capture = qEnvironmentVariable("KETPLUS_COMMAND_ROWS_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_COMMAND_ROWS_CAPTURE");
     if (!capture.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         QTest::qWait(150);
@@ -1401,15 +1402,15 @@ void AgentWorkspaceViewTest::retainedToolTextNoticeRemainsVisible_data() {
     QTest::addColumn<bool>("arguments");
     QTest::newRow("structured") << QString("mcpToolCall") << QString("structured") << false;
     QTest::newRow("structured-browser")
-        << QString("mcpToolCall") << QString("ketplus_browser") << false;
+        << QString("mcpToolCall") << QString("faifocode_browser") << false;
     QTest::newRow("structured-arguments")
         << QString("dynamicToolCall") << QString("synthetic") << true;
     QTest::newRow("mcp") << QString("mcpToolCall") << QString("synthetic") << false;
-    QTest::newRow("browser") << QString("mcpToolCall") << QString("ketplus_browser") << false;
+    QTest::newRow("browser") << QString("mcpToolCall") << QString("faifocode_browser") << false;
     QTest::newRow("dynamic") << QString("dynamicToolCall") << QString("synthetic") << false;
     QTest::newRow("arguments-mcp") << QString("mcpToolCall") << QString("synthetic") << true;
     QTest::newRow("arguments-browser")
-        << QString("mcpToolCall") << QString("ketplus_browser") << true;
+        << QString("mcpToolCall") << QString("faifocode_browser") << true;
     QTest::newRow("arguments-dynamic")
         << QString("dynamicToolCall") << QString("synthetic") << true;
 }

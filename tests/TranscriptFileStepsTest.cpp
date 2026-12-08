@@ -124,8 +124,8 @@ void AgentWorkspaceViewTest::fileStepsOpenTheirDiffInline() {
     QCOMPARE(
         findVisualItem(diffs.at(1), "transcriptFileDiffLines")->property("language").toString(),
         QStringLiteral("h"));
-    // KETPLUS_FILE_DIFF_CAPTURE=<prefix> saves both open diffs in light and dark.
-    if (const QString capture = qEnvironmentVariable("KETPLUS_FILE_DIFF_CAPTURE");
+    // FAIFOCODE_FILE_DIFF_CAPTURE=<prefix> saves both open diffs in light and dark.
+    if (const QString capture = qEnvironmentVariable("FAIFOCODE_FILE_DIFF_CAPTURE");
         !capture.isEmpty()) {
         auto& appearance = faifo::Appearance::instance();
         const auto previous = appearance.mode();

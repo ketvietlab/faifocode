@@ -2,6 +2,7 @@
 #include "app/MainWindow.h"
 #include "app/QaSettingsIsolation.h"
 #include "app/RepositoryRouter.h"
+#include "core/LegacyEnvironment.h"
 #include "remote/LinuxMachines.h"
 #include "ui/InterfaceFont.h"
 #include "ui/Theme.h"
@@ -31,6 +32,7 @@
 #include <functional>
 
 int main(int argc, char* argv[]) {
+    faifocode::importLegacyEnvironment();
     QElapsedTimer startupTimer;
     startupTimer.start();
 
@@ -88,9 +90,9 @@ int main(int argc, char* argv[]) {
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-app-icon.png")));
     // Benchmarks and captures against large fixtures: preferences and per-app data live in this
     // directory, so a run never reads or overwrites the installed app's windows, repositories or
-    // conversation worktrees. Point KETPLUS_DAEMON_* at a separate daemon as well.
-    if (const QString profile = qEnvironmentVariable("KETPLUS_PROFILE_DIR");
-        !profile.isEmpty() && !qEnvironmentVariableIsSet("KETPLUS_QA_SETTINGS_DIR")) {
+    // conversation worktrees. Point FAIFOCODE_DAEMON_* at a separate daemon as well.
+    if (const QString profile = qEnvironmentVariable("FAIFOCODE_PROFILE_DIR");
+        !profile.isEmpty() && !qEnvironmentVariableIsSet("FAIFOCODE_QA_SETTINGS_DIR")) {
         QDir().mkpath(profile);
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, profile);
@@ -196,18 +198,18 @@ int main(int argc, char* argv[]) {
     }
     // Benchmarks of a large install open Agent Workspace, which lists every conversation, without
     // a keystroke that would take the focus from whatever the user is doing.
-    if (qEnvironmentVariableIsSet("KETPLUS_BENCHMARK_AGENT_WORKSPACE")) {
+    if (qEnvironmentVariableIsSet("FAIFOCODE_BENCHMARK_AGENT_WORKSPACE")) {
         if (auto* action = window->findChild<QAction*>(QStringLiteral("agentWorkspaceAction")))
             action->setChecked(true);
     }
     // Scheduled update checks start once a window is up, so they never delay launch.
     QTimer::singleShot(0, &app, [] { faifocode::AppUpdater::instance().start(); });
 
-    if (qEnvironmentVariableIsSet("KETPLUS_BENCHMARK_STARTUP")) {
+    if (qEnvironmentVariableIsSet("FAIFOCODE_BENCHMARK_STARTUP")) {
         QTimer::singleShot(0, &app, [&app, &startupTimer] {
             const double elapsedMilliseconds =
                 static_cast<double>(startupTimer.nsecsElapsed()) / 1'000'000.0;
-            std::fprintf(stderr, "KETPLUS_STARTUP_MS=%.3f\n", elapsedMilliseconds);
+            std::fprintf(stderr, "FAIFOCODE_STARTUP_MS=%.3f\n", elapsedMilliseconds);
             app.quit();
         });
     }

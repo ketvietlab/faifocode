@@ -25,7 +25,7 @@
 # Without a private journal, generate a synthetic one (no real data) and point
 # Mermaid at a stub renderer so diagrams go through their loading state:
 #   faifocode_synthetic_transcript_journal /tmp/synth 120 3
-#   KETPLUS_MMDC=benchmarks/stub-mmdc.sh run-transcript-scroll.sh \
+#   FAIFOCODE_MMDC=benchmarks/stub-mmdc.sh run-transcript-scroll.sh \
 #       --journal /tmp/synth/journal.sqlite3 --title-substr synthetic-scroll
 set -euo pipefail
 
@@ -82,7 +82,7 @@ for binary in "${arm_binaries[@]}"; do
 done
 
 export QT_QPA_PLATFORM="$platform"
-export KETPLUS_DISABLE_DAEMON_AUTOSTART=1
+export FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1
 
 for round in $(seq 1 "$rounds"); do
     for scenario in $scenarios; do
@@ -93,7 +93,7 @@ for round in $(seq 1 "$rounds"); do
             mkdir -p "$run_dir"
             title_args=()
             [[ -n "$title" ]] && title_args=(--title-substr "$title")
-            KETPLUS_CHAT_LAYOUT_TRACE="$run_dir/layout-trace.jsonl" \
+            FAIFOCODE_CHAT_LAYOUT_TRACE="$run_dir/layout-trace.jsonl" \
                 "${arm_binaries[$i]}" "$journal" "$scenario" "$run_dir" \
                 "${title_args[@]}" >"$run_dir/run.log" 2>&1 \
                 && status=0 || status=$?

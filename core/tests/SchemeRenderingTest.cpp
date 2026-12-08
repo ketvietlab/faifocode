@@ -60,15 +60,15 @@ class SchemeRenderingTest : public QObject {
         QCOMPARE(changes.size(), 0);
     }
     void mermaidCacheTracksTheColorConfiguration() {
-        const auto previous = qgetenv("KETPLUS_MMDC");
-        const bool wasSet = qEnvironmentVariableIsSet("KETPLUS_MMDC");
+        const auto previous = qgetenv("FAIFOCODE_MMDC");
+        const bool wasSet = qEnvironmentVariableIsSet("FAIFOCODE_MMDC");
         const auto restore = qScopeGuard([&] {
             if (wasSet)
-                qputenv("KETPLUS_MMDC", previous);
+                qputenv("FAIFOCODE_MMDC", previous);
             else
-                qunsetenv("KETPLUS_MMDC");
+                qunsetenv("FAIFOCODE_MMDC");
         });
-        qputenv("KETPLUS_MMDC", "/missing/mmdc");
+        qputenv("FAIFOCODE_MMDC", "/missing/mmdc");
         QTemporaryDir directory;
         ThemeManager manager(*qApp, nullptr, directory.path());
         manager.setMode(ThemeManager::Mode::Light);

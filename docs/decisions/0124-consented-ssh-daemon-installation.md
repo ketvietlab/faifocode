@@ -27,7 +27,7 @@ installation, SSH configuration change or service enrolment is included.
 The release owner's decision is GitHub Releases in **ketvietlab/faifocode**, with a
 dedicated ketPlus Ed25519 release key. The owner holds the private key; a future
 Linux packaging/release job signs through repository secret
-`KETPLUS_RELEASE_SIGNING_KEY`. This task documents that contract only: it does
+`FAIFOCODE_RELEASE_SIGNING_KEY`. This task documents that contract only: it does
 not add a secret, publish a release or enable a signing workflow.
 
 Desktop resolves its own product version, not `latest`, to tag `v<version>` and

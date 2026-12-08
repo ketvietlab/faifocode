@@ -111,21 +111,21 @@ class RunnerExecNativeTest : public QObject {
   private slots:
     void initTestCase() {
 #ifdef Q_OS_LINUX
-        if (qEnvironmentVariable("KETPLUS_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
-            QSKIP("set KETPLUS_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
+        if (qEnvironmentVariable("FAIFOCODE_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
+            QSKIP("set FAIFOCODE_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
 #endif
         QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)).isExecutable());
     }
 
     // A variable of the runner's process is not inherited: only the request's environment is.
     void environmentIsExactlyTheRequests() {
-        qputenv("KETPLUS_STRAY_VARIABLE", "stray");
+        qputenv("FAIFOCODE_STRAY_VARIABLE", "stray");
         Native n;
         QVERIFY(n.runner->admit());
         n.runner->launch(n.shell(QStringLiteral(
-            "printf '%s|%s|%s' \"${KETPLUS_STRAY_VARIABLE-unset}\" \"${HOME-unset}\" \"$JOB\"")));
+            "printf '%s|%s|%s' \"${FAIFOCODE_STRAY_VARIABLE-unset}\" \"${HOME-unset}\" \"$JOB\"")));
         QVERIFY(n.finished());
-        qunsetenv("KETPLUS_STRAY_VARIABLE");
+        qunsetenv("FAIFOCODE_STRAY_VARIABLE");
         QCOMPARE(n.output, QByteArray("unset|unset|job value"));
         QCOMPARE(n.exits.first().exitCode, 0);
     }

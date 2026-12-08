@@ -162,7 +162,7 @@ class Transaction:
         self.root = self.home / '.local/opt/ketplus'
         self.current = self.root / 'current'
         self.receipt = self.root / 'ssh-install.json'
-        self.data = Path(os.environ.get('KETPLUS_DAEMON_DATA_DIR') or
+        self.data = Path(os.environ.get('FAIFOCODE_DAEMON_DATA_DIR') or
                          str(Path(os.environ.get('XDG_DATA_HOME') or self.home / '.local/share') /
                              'Ketsuite/KetPlus'))
         # Custom daemon.env needs manual installation: do not reinterpret shell/environment
@@ -173,15 +173,15 @@ class Transaction:
             require(not (config / 'systemd/user/ketplus-daemon.service').exists(),
                     'An existing user service must be managed manually, not replaced by an SSH process.')
         self.socket = Path(description['socket'])
-        self.token = Path(os.environ.get('KETPLUS_DAEMON_TOKEN_FILE') or
+        self.token = Path(os.environ.get('FAIFOCODE_DAEMON_TOKEN_FILE') or
                           str(self.data / 'daemon/local.token'))
-        self.state = Path(os.environ.get('KETPLUS_DAEMON_STATE') or
+        self.state = Path(os.environ.get('FAIFOCODE_DAEMON_STATE') or
                           str(self.data / 'daemon/journal.sqlite3'))
-        self.env = dict(os.environ, KETPLUS_DAEMON_DATA_DIR=str(self.data),
-                        KETPLUS_DAEMON_SOCKET=str(self.socket),
-                        KETPLUS_DAEMON_TOKEN_FILE=str(self.token),
-                        KETPLUS_DAEMON_STATE=str(self.state),
-                        KETPLUS_DISABLE_DAEMON_AUTOSTART='1')
+        self.env = dict(os.environ, FAIFOCODE_DAEMON_DATA_DIR=str(self.data),
+                        FAIFOCODE_DAEMON_SOCKET=str(self.socket),
+                        FAIFOCODE_DAEMON_TOKEN_FILE=str(self.token),
+                        FAIFOCODE_DAEMON_STATE=str(self.state),
+                        FAIFOCODE_DISABLE_DAEMON_AUTOSTART='1')
         # A profile is identified during preflight and must not change after consent.
         self.profile = hashlib.sha256(json.dumps([str(self.home), str(self.root), str(self.data),
                          str(self.socket), str(self.token), str(self.state)]).encode()).hexdigest()

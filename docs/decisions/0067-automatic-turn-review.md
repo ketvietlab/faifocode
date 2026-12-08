@@ -42,7 +42,7 @@ Every turn the broker starts for a review request runs under a **review guard**,
 whatever the reviewer conversation's own mode is. Claude runs it in
 `permissionMode: plan`, and the sidecar denies every tool that asks for permission
 instead of forwarding a prompt. That covers `ExitPlanMode`, edits, Bash and MCP
-tools other than `ketplus_agents`. Read, search and the agents server stay
+tools other than `faifocode_agents`. Read, search and the agents server stay
 available. The user therefore cannot accidentally grant a reviewer write, push,
 merge or approve access from a prompt.
 
@@ -76,7 +76,7 @@ Nothing is reverted. If nothing changed, the verdict counts as usual.
 Residual risk, accepted: the check sees only the reviewed worktree and branch. It does
 not detect what the reviewer does with the user's credentials elsewhere: pushes to other
 branches or repositories, `gh pr merge`, a pull request review or comment, browser
-actions (`ketplus_browser` approves itself under Codex), or reading or sending secrets.
+actions (`faifocode_browser` approves itself under Codex), or reading or sending secrets.
 A pull request merged that way shows up later on the board, not as a tamper notice. A
 change the working conversation itself makes while the review runs also voids it.
 
@@ -110,8 +110,8 @@ clients can set neither:
   (ADR 0114 §2). It has no sending conversation, which no conversation can imitate.
   The reviewer checks acceptance criteria that need builds, tests and screenshots.
   Claude runs in `permissionMode: default` and decides every tool call without a
-  prompt. It may read and search, run commands, use `ketplus_agents` and
-  `ketplus_browser`, and edit files only inside its scratch directory
+  prompt. It may read and search, run commands, use `faifocode_agents` and
+  `faifocode_browser`, and edit files only inside its scratch directory
   (`review-scratch/<session id>` next to the journal, removed with the session). It
   is refused, with a message that a review cannot do it, edits outside the scratch
   directory; git commands that commit, push, merge, rebase, reset, switch or check

@@ -150,7 +150,7 @@ official Mermaid CLI and restart FaifoCode (or edit the document again):
 npm install -g @mermaid-js/mermaid-cli
 ```
 
-FaifoCode also checks `KETPLUS_MMDC` when a custom `mmdc` executable path is needed.
+FaifoCode also checks `FAIFOCODE_MMDC` when a custom `mmdc` executable path is needed.
 
 Diagrams look as they do on mermaid.live: the ELK layout, the neo look and the redux
 (light) or redux-dark theme, configured in `resources/mermaid/` and described in

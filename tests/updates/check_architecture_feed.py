@@ -49,7 +49,7 @@ def probe(server, source, executable_name, appcast, allowed):
         executable = bundle / "Contents/MacOS" / executable_name
         result = subprocess.run([str(executable), "--expect-offer" if allowed else "--expect-no-offer"],
                                 env=dict(os.environ, HOME=str(root), CFFIXED_USER_HOME=str(root),
-                                         KETPLUS_QA_SETTINGS_DIR=str(root / "settings")),
+                                         FAIFOCODE_QA_SETTINGS_DIR=str(root / "settings")),
                                 capture_output=True, text=True, timeout=15)
         if result.returncode or server.requests != ["/appcast.xml"]:
             raise RuntimeError(result.stdout + result.stderr + f"requests: {server.requests}")

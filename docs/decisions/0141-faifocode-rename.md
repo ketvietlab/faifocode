@@ -17,7 +17,7 @@ negotiation with services and paired devices that already run.
 
 ## Decision
 
-Rename in three steps, each its own pull request:
+Rename in steps, each its own pull request:
 
 1. **What people and agents see.** Window and dialog text, agent instruction
    markers (`[FaifoCode …]`), bundle and executable names (`FaifoCode Pro.app`,
@@ -26,15 +26,25 @@ Rename in three steps, each its own pull request:
    DMG volume and update archive names, repository URLs and documentation. Readers of
    old data keep accepting the old text: journals with `[KetPlus agent message]` and
    color schemes labelled `KetPlus`.
-2. **Code identifiers.** Namespaces, CMake targets and options, environment
-   variables and file names. Old `KETPLUS_*` options and environment variables are
-   read for one release.
-3. **Identifiers with migration.** The data directory, settings, bundle
-   identifiers, keychain items, Linux packages and units move with code that copies
-   or moves existing state on first start. Environment variables, executables and
-   MCP server names are renamed here too; old environment variables are read for one
-   release. Relay requests send `X-FaifoCode-*`
-   headers beside the `X-KetPlus-*` ones until the relay reads the new names.
+2. **Code identifiers.** The C++ namespace, CMake targets, functions, options and
+   file names. A configure reads an old `KETPLUS_*` cache option once into its
+   `FAIFOCODE_*` name and warns (`core/cmake/LegacyCacheNames.cmake`).
+3. **Runtime names without stored state.** Environment variables become
+   `FAIFOCODE_*`: each entry point moves an old `KETPLUS_*` variable to its new name
+   before anything reads the environment (`core/src/core/LegacyEnvironment.h`), and
+   the runner refuses job environment variables with either prefix. The MCP servers
+   become `faifocode_agents`, `faifocode_browser` and `faifocode_computer`; readers
+   of journals written before keep recognising `ketplus_*` tool calls.
+4. **Identifiers with migration.** Executables and their install paths, the data
+   directory, settings, bundle identifiers, keychain items, Linux packages and units
+   move with code that copies or moves existing state on first start. Relay
+   requests send `X-FaifoCode-*` headers beside the `X-KetPlus-*` ones until the
+   relay reads the new names.
+
+The compatibility readers of steps 2 and 3 are removed one release after they ship.
+Names that belong to a dependency the build does not own keep theirs: the
+`ketplus::syntax` library, its `KETPLUS_SYNTAX_*` options and the FetchContent
+cache directories.
 
 These constants keep the KetPlus name permanently, each marked with a comment that
 points here:

@@ -75,7 +75,7 @@ class LoopbackDaemon {
         const QString data = fixture_.path("data");
         QFile::remove(fixture_.path("local.token"));
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_DAEMON_DATA_DIR", data);
+        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", data);
         process_.setProcessEnvironment(environment);
         process_.setProcessChannelMode(QProcess::ForwardedErrorChannel);
         process_.start(FAIFOCODE_TEST_DAEMON,
@@ -120,9 +120,9 @@ bool pick(ActivityBar* bar, const QString& machineId) {
     return true;
 }
 
-// With KETPLUS_E2E_SCREENSHOTS set to a folder, saves what the user sees for the PR.
+// With FAIFOCODE_E2E_SCREENSHOTS set to a folder, saves what the user sees for the PR.
 void screenshot(QWidget* widget, const QString& name) {
-    const QString folder = qEnvironmentVariable("KETPLUS_E2E_SCREENSHOTS");
+    const QString folder = qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS");
     if (folder.isEmpty() || widget == nullptr)
         return;
     // A toast names this run's temporary folder; it is not part of the flow.
@@ -135,7 +135,7 @@ void screenshot(QWidget* widget, const QString& name) {
 
 // The Connections page as the window shows it, with this flow's Linux machine rows.
 void screenshotConnections(LinuxMachines* machines, const QString& name) {
-    if (qEnvironmentVariable("KETPLUS_E2E_SCREENSHOTS").isEmpty())
+    if (qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS").isEmpty())
         return;
     RemoteControlView page;
     page.linuxMachines()->setMachines(machines);
@@ -147,7 +147,7 @@ void screenshotConnections(LinuxMachines* machines, const QString& name) {
 
 // The picker's open list, as the user sees it.
 void screenshotPicker(ActivityBar* bar, const QString& name) {
-    if (qEnvironmentVariable("KETPLUS_E2E_SCREENSHOTS").isEmpty())
+    if (qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS").isEmpty())
         return;
     auto* picker = machinePicker(bar);
     picker->showPopup();
@@ -253,9 +253,9 @@ class MachineEndToEndTest final : public QObject {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         // This Mac's daemon is never this user's running one.
-        qputenv("KETPLUS_DAEMON_DATA_DIR", QDir(settings_.path()).filePath("daemon").toUtf8());
-        qputenv("KETPLUS_DAEMON_SOCKET", QDir(settings_.path()).filePath("no-daemon").toUtf8());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES",
+        qputenv("FAIFOCODE_DAEMON_DATA_DIR", QDir(settings_.path()).filePath("daemon").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", QDir(settings_.path()).filePath("no-daemon").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
                 QDir(settings_.path()).filePath("conversation-worktrees.sqlite").toUtf8());
     }
 

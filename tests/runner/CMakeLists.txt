@@ -64,7 +64,7 @@ target_link_libraries(faifocode_runner_run_tests PRIVATE
 add_test(NAME faifocode_runner_run_tests COMMAND faifocode_runner_run_tests)
 set_tests_properties(faifocode_runner_run_tests PROPERTIES TIMEOUT 180)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET ketplus_job_executor)
-    # Real jobs through the run loop; they run only with KETPLUS_RUN_LINUX_JOB_TESTS=1.
+    # Real jobs through the run loop; they run only with FAIFOCODE_RUN_LINUX_JOB_TESTS=1.
     target_sources(faifocode_runner_run_tests PRIVATE RunnerRunLinuxTest.cpp)
     target_compile_definitions(faifocode_runner_run_tests PRIVATE
         FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:ketplus_job_executor>")
@@ -129,7 +129,7 @@ add_test(NAME faifocode_runner_exec_tests COMMAND faifocode_runner_exec_tests)
 
 # The command runner over the real job executor of this build, on macOS and Linux: environment,
 # cwd, output, kill and restart cleanup with real processes in temporary directories. On Linux it
-# needs a prepared user session and runs only with KETPLUS_RUN_LINUX_JOB_TESTS=1.
+# needs a prepared user session and runs only with FAIFOCODE_RUN_LINUX_JOB_TESTS=1.
 if((APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND TARGET faifocode_runner_exec_native)
     qt_add_executable(faifocode_runner_exec_native_tests RunnerExecNativeTest.cpp)
     faifocode_enable_warnings(faifocode_runner_exec_native_tests)
@@ -143,7 +143,7 @@ if((APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND TARGET faifocode_runner_exe
 endif()
 
 # Linux job containment with the real executor: the policy, the job's mounts seen from inside and
-# outside, stop and restart cleanup. Runs only with KETPLUS_RUN_LINUX_JOB_TESTS=1.
+# outside, stop and restart cleanup. Runs only with FAIFOCODE_RUN_LINUX_JOB_TESTS=1.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET faifocode_runner_exec_native)
     qt_add_executable(faifocode_runner_linux_job_tests RunnerLinuxJobTest.cpp)
     faifocode_enable_warnings(faifocode_runner_linux_job_tests)
@@ -159,7 +159,7 @@ endif()
 # Real jobs through `run` as the runner's main wires it (RunnerAssembly::create), with the job
 # executor beside the test binary, the fake Relay over HTTP and a paired desktop the test plays;
 # then a runner killed during its job and started again. Runs only with
-# KETPLUS_RUN_LINUX_JOB_TESTS=1.
+# FAIFOCODE_RUN_LINUX_JOB_TESTS=1.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET ketplus_job_executor)
     qt_add_executable(faifocode_runner_assembly_linux_tests
         RunnerAssemblyLinuxTest.cpp RunnerAssemblyRig.cpp RunnerAssemblyRig.h)

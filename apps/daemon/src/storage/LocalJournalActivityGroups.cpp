@@ -59,7 +59,9 @@ QString family(const QJsonObject& payload) {
         if (tool == "browser_capture" || tool.startsWith(QStringLiteral("visual_compare")) ||
             item.value("arguments").toObject().value("includeScreenshot").toBool())
             return {};
-        if (server.contains("ketplus_browser") && tool.startsWith("browser_"))
+        // Journals from before the FaifoCode rename name the server ketplus_browser (ADR 0141).
+        if ((server.contains("faifocode_browser") || server.contains("ketplus_browser")) &&
+            tool.startsWith("browser_"))
             return "browser";
         const auto operation =
             tool.toLower().section(QStringLiteral("__"), -1).section(QLatin1Char('.'), -1);
@@ -172,8 +174,8 @@ bool regroupInternalSteps(QSqlDatabase& database, QString* error) {
             "CREATE TEMP TABLE activity_regroup AS SELECT DISTINCT a.session_id,a.generation "
             "FROM activity_items a JOIN replay_events e ON e.session_id=a.session_id AND "
             "e.generation=a.generation AND e.item_id=a.item_id WHERE e.event_type IN "
-            "('item.started','item.updated','item.completed') AND e.payload LIKE "
-            "'%ketplus_agents%'")))
+            "('item.started','item.updated','item.completed') AND (e.payload LIKE "
+            "'%ketplus_agents%' OR e.payload LIKE '%faifocode_agents%')")))
         return failed();
     for (const auto table : {"activity_items", "activity_summaries", "activity_files",
                              "activity_files_backfill", "activity_heads"}) {

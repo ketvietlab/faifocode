@@ -601,7 +601,7 @@ blocked (including permissive modes and foreground-to-background transitions).
 If the pinned SDK cannot enforce this, the provider lane must report the blocker
 to the leader; migration is not complete.
 
-The shared `ketplus_agents` MCP server exposes the five tools above to Claude,
+The shared `faifocode_agents` MCP server exposes the five tools above to Claude,
 Codex, Cursor and other ACP adapters. The bound conversation token preserves
 discovery/read scope; it must not authorize start/stop by itself. Mutation needs
 a separate origin capability bound to session, generation, turn, policy and

@@ -51,20 +51,20 @@ class AtlasAccessTest final : public QObject {
         QVERIFY(QFile::copy(QFINDTESTDATA("fixtures/fake-atlas-static.py"), cli));
         QVERIFY(QFile::setPermissions(cli, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                                QFileDevice::ExeOwner));
-        const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
-        const auto oldRecord = qgetenv("KETPLUS_ATLAS_FIXTURE_RECORD");
-        const auto oldHold = qgetenv("KETPLUS_ATLAS_FIXTURE_HOLD_VERSION");
+        const auto oldCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        const auto oldRecord = qgetenv("FAIFOCODE_ATLAS_FIXTURE_RECORD");
+        const auto oldHold = qgetenv("FAIFOCODE_ATLAS_FIXTURE_HOLD_VERSION");
         const auto restore = qScopeGuard([&] {
             const auto put = [](const char* name, const QByteArray& value) {
                 value.isNull() ? qunsetenv(name) : qputenv(name, value);
             };
-            put("KETPLUS_KETATLAS_CLI", oldCli);
-            put("KETPLUS_ATLAS_FIXTURE_RECORD", oldRecord);
-            put("KETPLUS_ATLAS_FIXTURE_HOLD_VERSION", oldHold);
+            put("FAIFOCODE_KETATLAS_CLI", oldCli);
+            put("FAIFOCODE_ATLAS_FIXTURE_RECORD", oldRecord);
+            put("FAIFOCODE_ATLAS_FIXTURE_HOLD_VERSION", oldHold);
         });
-        qputenv("KETPLUS_KETATLAS_CLI", QFile::encodeName(cli));
-        qputenv("KETPLUS_ATLAS_FIXTURE_RECORD", QFile::encodeName(root.path()));
-        qunsetenv("KETPLUS_ATLAS_FIXTURE_HOLD_VERSION");
+        qputenv("FAIFOCODE_KETATLAS_CLI", QFile::encodeName(cli));
+        qputenv("FAIFOCODE_ATLAS_FIXTURE_RECORD", QFile::encodeName(root.path()));
+        qunsetenv("FAIFOCODE_ATLAS_FIXTURE_HOLD_VERSION");
         LocalJournal journal(root.filePath("journal.db"));
         StoredSession session;
         session.id = "atlas-session";

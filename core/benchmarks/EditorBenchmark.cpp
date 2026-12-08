@@ -147,7 +147,7 @@ int main(int argc, char* argv[]) {
                 measure(5, [&] { editor.setText(fiftyMebibytes); }), 5, fiftyMebibytes.size());
 
     QByteArray searchable = tenMebibytes;
-    static const QByteArray needle = "KETPLUS_UNIQUE_NEEDLE";
+    static const QByteArray needle = "FAIFOCODE_UNIQUE_NEEDLE";
     searchable.replace(searchable.size() - needle.size(), needle.size(), needle);
     editor.setText(searchable);
     printMetric(

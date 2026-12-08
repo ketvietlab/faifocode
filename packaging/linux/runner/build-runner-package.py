@@ -215,7 +215,7 @@ def main():
     if args.revision < 1:
         raise ValueError("--revision must be 1 or more")
     cache = read_cache(args.build)
-    if cache.get("KETPLUS_CONTROL_URL") != args.expected_control_url:
+    if cache.get("FAIFOCODE_CONTROL_URL") != args.expected_control_url:
         raise ValueError("The requested control URL does not match the configured build")
     if loopback_http(args.expected_control_url) != args.test_only:
         raise ValueError("A loopback http Relay is for a --test-only package, and only it")

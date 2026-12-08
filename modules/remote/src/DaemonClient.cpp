@@ -380,7 +380,7 @@ QString DaemonClient::daemonLogPath() {
 }
 
 void DaemonClient::launchDaemon() {
-    if (adopted_ || launched_ || qEnvironmentVariableIsSet("KETPLUS_DISABLE_DAEMON_AUTOSTART")) {
+    if (adopted_ || launched_ || qEnvironmentVariableIsSet("FAIFOCODE_DISABLE_DAEMON_AUTOSTART")) {
         return;
     }
     const QString executable = daemonExecutable();
@@ -647,7 +647,7 @@ void DaemonClient::failPending(const QString& reason) {
 }
 
 QString DaemonClient::daemonExecutable() {
-    const QString configured = qEnvironmentVariable("KETPLUS_DAEMON_EXECUTABLE").trimmed();
+    const QString configured = qEnvironmentVariable("FAIFOCODE_DAEMON_EXECUTABLE").trimmed();
     if (!configured.isEmpty() && QFileInfo(configured).isExecutable()) {
         return QFileInfo(configured).absoluteFilePath();
     }

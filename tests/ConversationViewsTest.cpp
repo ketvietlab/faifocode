@@ -131,7 +131,8 @@ class ConversationViewsTest final : public QObject {
         QCoreApplication::setApplicationName(QStringLiteral("KetPlus"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", settings_.filePath("worktrees.sqlite").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                settings_.filePath("worktrees.sqlite").toUtf8());
 
         const QString root = repository_.path();
         QVERIFY(run(root, {"init", "-q", "-b", "main"}));
@@ -222,14 +223,14 @@ class ConversationViewsTest final : public QObject {
         QCOMPARE(chatOnly.chatWidth, 600);
     }
 
-    // With KETPLUS_CONVERSATION_VIEWS_CAPTURE set to a folder, saves the Editor view of a
+    // With FAIFOCODE_CONVERSATION_VIEWS_CAPTURE set to a folder, saves the Editor view of a
     // 1728 x 1117 window (a 16-inch MacBook Pro) as it opens (editor-default.png), after the
     // explorer and the conversation are dragged wider (editor-dragged.png) and after another
     // file opens from the explorer (editor-opened.png).
     void captureEditorViewWidths() {
-        const QString folder = qEnvironmentVariable("KETPLUS_CONVERSATION_VIEWS_CAPTURE");
+        const QString folder = qEnvironmentVariable("FAIFOCODE_CONVERSATION_VIEWS_CAPTURE");
         if (folder.isEmpty())
-            QSKIP("KETPLUS_CONVERSATION_VIEWS_CAPTURE is not set");
+            QSKIP("FAIFOCODE_CONVERSATION_VIEWS_CAPTURE is not set");
         QVERIFY(QDir().mkpath(folder));
         const QString notes = repository_.filePath("notes");
         QVERIFY(QDir().mkpath(notes));

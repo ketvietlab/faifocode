@@ -53,7 +53,8 @@ class WindowChromeTest final : public QObject {
         QCoreApplication::setApplicationName(QStringLiteral("KetPlus"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", settings_.filePath("worktrees.sqlite").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                settings_.filePath("worktrees.sqlite").toUtf8());
     }
     void init() { QSettings().clear(); }
 

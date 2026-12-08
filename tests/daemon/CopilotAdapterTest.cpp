@@ -67,16 +67,16 @@ class CopilotAdapterTest final : public QObject {
     }
     void validatesExplicitPathAndEnvironmentPrecedence() {
         QTemporaryDir dir;
-        const auto previous = qgetenv("KETPLUS_COPILOT");
+        const auto previous = qgetenv("FAIFOCODE_COPILOT");
         const auto restore = qScopeGuard([&] {
             if (previous.isNull())
-                qunsetenv("KETPLUS_COPILOT");
+                qunsetenv("FAIFOCODE_COPILOT");
             else
-                qputenv("KETPLUS_COPILOT", previous);
+                qputenv("FAIFOCODE_COPILOT", previous);
         });
         const QString file = dir.filePath(fixtureName("copilot"));
         QVERIFY(writeFakeCopilot(file, dir.filePath("log")));
-        qputenv("KETPLUS_COPILOT", file.toUtf8());
+        qputenv("FAIFOCODE_COPILOT", file.toUtf8());
         CopilotAdapter discovered;
         QCOMPARE(discovered.executable(), file);
         CopilotAdapter invalid(dir.filePath("not-installed"));
@@ -131,9 +131,10 @@ class CopilotAdapterTest final : public QObject {
                                     .object()
                                     .value("mcpServers")
                                     .toObject()
-                                    .value("ketplus_agents")
+                                    .value("faifocode_agents")
                                     .toObject();
-            QVERIFY(launch.value("env").toObject().value("KETPLUS_AGENT_MUTATION_TOKEN") == secret);
+            QVERIFY(launch.value("env").toObject().value("FAIFOCODE_AGENT_MUTATION_TOKEN") ==
+                    secret);
             QVERIFY((file.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup |
                                            QFileDevice::ExeGroup | QFileDevice::ReadOther |
                                            QFileDevice::WriteOther | QFileDevice::ExeOther)) == 0);
@@ -143,7 +144,7 @@ class CopilotAdapterTest final : public QObject {
             for (const auto& row : logEntries(log))
                 for (const auto& server :
                      row.toObject().value("params").toObject().value("mcpServers").toArray())
-                    QVERIFY(server.toObject().value("name") != "ketplus_agents");
+                    QVERIFY(server.toObject().value("name") != "faifocode_agents");
             previousFile = fileName;
         }
         QVERIFY(adapter.releaseSessionTransport("test-session"));

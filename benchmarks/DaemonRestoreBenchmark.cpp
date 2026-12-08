@@ -123,10 +123,10 @@ int main(int argc, char* argv[]) {
         return 2;
     }
 
-    qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-    qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-    qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
-    qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+    qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+    qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+    qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
+    qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
 
     DaemonService service(
         {state, token, socket, QStringLiteral("/nonexistent/ketplus-benchmark-codex")});
@@ -153,9 +153,9 @@ int main(int argc, char* argv[]) {
     std::printf("DAEMON_RESTORE_MS=%lld\n", static_cast<long long>(restoreMs));
 
     QSettings().clear();
-    qunsetenv("KETPLUS_DAEMON_SOCKET");
-    qunsetenv("KETPLUS_DAEMON_STATE");
-    qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-    qunsetenv("KETPLUS_DISABLE_DAEMON_AUTOSTART");
+    qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+    qunsetenv("FAIFOCODE_DAEMON_STATE");
+    qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
+    qunsetenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART");
     return restoredMessages == expectedMessages ? 0 : 2;
 }

@@ -212,8 +212,8 @@ class RemoteJobEntryTest final : public QObject {
         names.insert("env_delta", env);
         QTest::newRow("65 names") << names << qint64(60'000);
         QJsonObject reserved = base;
-        reserved.insert("env_delta", QJsonObject{{"KETPLUS_TOKEN", "v"}});
-        QTest::newRow("KETPLUS_ name") << reserved << qint64(60'000);
+        reserved.insert("env_delta", QJsonObject{{"FAIFOCODE_TOKEN", "v"}});
+        QTest::newRow("FAIFOCODE_ name") << reserved << qint64(60'000);
         QJsonObject large = base;
         large.insert("env_delta", QJsonObject{{"BIG", QString(32 * 1024, u'v')}});
         QTest::newRow("env over 32 KiB") << large << qint64(60'000);
@@ -250,10 +250,10 @@ class RemoteJobEntryTest final : public QObject {
         Worktree w;
         e.h.relay.offered = false;
         QJsonObject spec = execution(w.inside);
-        spec.insert("env_delta", QJsonObject{{"KETPLUS_TOKEN", "x"}});
+        spec.insert("env_delta", QJsonObject{{"FAIFOCODE_TOKEN", "x"}});
         const QJsonObject reply = e.entry->admit(intentFor("remote"), spec);
         QCOMPARE(reply.value("error_code").toString(), QStringLiteral("invalid_request"));
-        QVERIFY(!reply.value("error_message").toString().contains("KETPLUS_TOKEN"));
+        QVERIFY(!reply.value("error_message").toString().contains("FAIFOCODE_TOKEN"));
         QVERIFY(e.entry->admit(intentFor("remote", linuxLabels, 0), execution(w.inside))
                     .value("error_code") == QStringLiteral("invalid_request"));
         QCOMPARE(e.h.f.count("SELECT count(*) FROM managed_jobs"), 0);

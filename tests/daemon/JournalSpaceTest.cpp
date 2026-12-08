@@ -113,7 +113,7 @@ class JournalSpaceTest final : public QObject {
         QVERIFY(!memory.diskUsage());
     }
     void migratesNineGiBAndChecksRetainedBytes() {
-        if (qEnvironmentVariable("KETPLUS_JOURNAL_SCALE_9GIB") != "1")
+        if (qEnvironmentVariable("FAIFOCODE_JOURNAL_SCALE_9GIB") != "1")
             QSKIP("Opt in with benchmarks/run-journal-scale.sh; needs 24 GiB free disk.");
         constexpr qint64 gib = 1024LL * 1024 * 1024;
         const QString root = QCoreApplication::applicationDirPath();

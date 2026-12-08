@@ -32,14 +32,14 @@ class RelayPreparationHostTest final : public QObject {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         QVERIFY(QSettings().fileName().startsWith(settings_.path()));
         QVERIFY(!QSettings().contains("workspace/lastRoot"));
-        oldData_ = qgetenv("KETPLUS_DAEMON_DATA_DIR");
-        qputenv("KETPLUS_DAEMON_DATA_DIR", settings_.filePath("data").toUtf8());
+        oldData_ = qgetenv("FAIFOCODE_DAEMON_DATA_DIR");
+        qputenv("FAIFOCODE_DAEMON_DATA_DIR", settings_.filePath("data").toUtf8());
     }
     void cleanupTestCase() {
         if (oldData_.isNull())
-            qunsetenv("KETPLUS_DAEMON_DATA_DIR");
+            qunsetenv("FAIFOCODE_DAEMON_DATA_DIR");
         else
-            qputenv("KETPLUS_DAEMON_DATA_DIR", oldData_);
+            qputenv("FAIFOCODE_DAEMON_DATA_DIR", oldData_);
     }
     void encryptedPreparationPublishesOnlyTheCreatorKeyBeforeAcknowledgement_data() {
         QTest::addColumn<int>("routingStatus");
@@ -66,13 +66,13 @@ class RelayPreparationHostTest final : public QObject {
         LocalJournal journal(root.filePath("journal.sqlite"));
         QVERIFY(journal.rememberWorktree(canonical));
         const auto providerLog = root.filePath("provider.log");
-        const auto oldInputLog = qgetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
-        qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", "1");
+        const auto oldInputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
         const auto restoreInputLog = qScopeGuard([&] {
             if (oldInputLog.isNull())
-                qunsetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
+                qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
             else
-                qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", oldInputLog);
+                qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", oldInputLog);
         });
         QVERIFY(writeFakeCodex(root.filePath(fixtureName("fake-codex")), providerLog));
         CodexAdapter provider(root.filePath(fixtureName("fake-codex")));

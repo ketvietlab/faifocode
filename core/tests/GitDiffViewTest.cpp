@@ -251,7 +251,7 @@ void GitDiffViewTest::aLongLineScrollsSidewaysAndOpensQuickly() {
     QApplication::sendEvent(table->viewport(), &swipe);
     QCOMPARE(scrollBar->value(), before - 120);
 
-    const auto capture = qEnvironmentVariable("KETPLUS_DIFF_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_DIFF_CAPTURE");
     if (!capture.isEmpty()) {
         scrollBar->setValue(scrollBar->maximum() / 2 + 37);
         QVERIFY(view.grab().save(capture));

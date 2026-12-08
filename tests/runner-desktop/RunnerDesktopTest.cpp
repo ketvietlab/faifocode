@@ -16,7 +16,7 @@ namespace cleanup = faifocode::daemon::runner::jobs::cleanup;
 
 // The real ketplus-runner and the desktop daemon's real remote job parts, over a fake Relay on
 // this machine and real WebRTC without ICE servers. Linux with job containment only, and only
-// with KETPLUS_RUN_RUNNER_DESKTOP_E2E=1. Each scenario states its limit; the whole suite stays
+// with FAIFOCODE_RUN_RUNNER_DESKTOP_E2E=1. Each scenario states its limit; the whole suite stays
 // under five minutes.
 class RunnerDesktopTest final : public QObject {
     Q_OBJECT
@@ -46,10 +46,10 @@ class RunnerDesktopTest final : public QObject {
 #if !defined(Q_OS_LINUX)
         QSKIP("the runner contains jobs on Linux only");
 #elif !defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
-        QSKIP("the runner and desktop read KETPLUS_CONTROL_URL only in a remote demo build");
+        QSKIP("the runner and desktop read FAIFOCODE_CONTROL_URL only in a remote demo build");
 #else
-        if (qEnvironmentVariable("KETPLUS_RUN_RUNNER_DESKTOP_E2E") != QStringLiteral("1"))
-            QSKIP("set KETPLUS_RUN_RUNNER_DESKTOP_E2E=1 in a prepared Linux user session");
+        if (qEnvironmentVariable("FAIFOCODE_RUN_RUNNER_DESKTOP_E2E") != QStringLiteral("1"))
+            QSKIP("set FAIFOCODE_RUN_RUNNER_DESKTOP_E2E=1 in a prepared Linux user session");
         QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_RUNNER_PATH)).isExecutable());
         QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)).isExecutable());
         // The runner's own containment checks, as `run` makes them before taking a job.

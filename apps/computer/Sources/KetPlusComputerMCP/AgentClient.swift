@@ -19,8 +19,8 @@ final class AgentClient {
 
     init(environment: [String: String] = ProcessInfo.processInfo.environment, localClient: String? = nil) throws {
         guard let localClient else {
-            conversation = environment["KETPLUS_COMPUTER_CONVERSATION"] ?? ""
-            token = environment["KETPLUS_COMPUTER_TOKEN"] ?? ""
+            conversation = environment["FAIFOCODE_COMPUTER_CONVERSATION"] ?? ""
+            token = environment["FAIFOCODE_COMPUTER_TOKEN"] ?? ""
             return
         }
         guard let local = ConversationToken.localConversation(localClient) else {
@@ -82,8 +82,8 @@ final class AgentClient {
         // -g keeps the user's frontmost app; -a goes through LaunchServices, which does not
         // pass this process's environment, so forward the directory override explicitly.
         var arguments = ["-g"]
-        if let directory = ProcessInfo.processInfo.environment["KETPLUS_COMPUTER_DIR"], !directory.isEmpty {
-            arguments += ["--env", "KETPLUS_COMPUTER_DIR=\(directory)"]
+        if let directory = ProcessInfo.processInfo.environment["FAIFOCODE_COMPUTER_DIR"], !directory.isEmpty {
+            arguments += ["--env", "FAIFOCODE_COMPUTER_DIR=\(directory)"]
         }
         process.arguments = arguments + ["-a", agentBundle().path]
         try process.run()

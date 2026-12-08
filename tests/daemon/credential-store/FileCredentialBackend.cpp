@@ -11,7 +11,7 @@ namespace {
 // process restart without consulting a user's native credential store.
 class FileCredentialBackend final : public CredentialBackend {
     QString path(const QString& service, QString* error) const {
-        const QString root = qEnvironmentVariable("KETPLUS_DAEMON_DATA_DIR");
+        const QString root = qEnvironmentVariable("FAIFOCODE_DAEMON_DATA_DIR");
         static const QRegularExpression validService(QStringLiteral("^[A-Za-z0-9_.-]{1,200}$"));
         if (root.isEmpty() || !QDir::isAbsolutePath(root) || !QDir(root).exists() ||
             !validService.match(service).hasMatch()) {

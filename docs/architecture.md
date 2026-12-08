@@ -194,7 +194,7 @@ Qt application shell
   flow and executable picker. The conversation list offers an explicit 0.6.1
   update after a managed-viewer version error. Opening an Atlas never installs
   software by itself. `ketatlas` and `npm` are looked up first in the Settings or
-  `KETPLUS_KETATLAS_CLI` override (`ketatlas` only), then in PATH, then in
+  `FAIFOCODE_KETATLAS_CLI` override (`ketatlas` only), then in PATH, then in
   Homebrew, then in each `~/.nvm` Node version from the newest version number
   down (`AtlasProcess::toolSearchPaths`).
 - A conversation header opens an Atlas list in the Agent detail tabs. The sidebar
@@ -360,7 +360,7 @@ CLI's `#!/usr/bin/env node` finds the default version's `node`. The daemon the
 desktop starts inherits that `PATH`.
 
 A Cursor adapter can run beside Codex and Claude when the user-installed
-Cursor CLI is available. Discovery uses `PATH`, `KETPLUS_CURSOR_AGENT`,
+Cursor CLI is available. Discovery uses `PATH`, `FAIFOCODE_CURSOR_AGENT`,
 Unix `~/.local/bin/agent`, and on native Windows
 `%LOCALAPPDATA%\cursor-agent\agent.cmd` (the installer often skips PATH for
 GUI processes). The daemon spawns `agent --model <id> acp` when a model other than Auto is
@@ -379,7 +379,7 @@ reported as `limit_reached` with `resets_at` at local midnight of that day, and
 a plan refusal puts the CLI-login explanation in front of Cursor's text. The CLI is never
 bundled; authentication stays with `agent login` or `CURSOR_API_KEY` /
 `CURSOR_AUTH_TOKEN`. The daemon does not call ACP `authenticate`. Override the
-binary with `--cursor` or `KETPLUS_CURSOR_AGENT`.
+binary with `--cursor` or `FAIFOCODE_CURSOR_AGENT`.
 
 ### Provider CLI compatibility
 
@@ -461,10 +461,10 @@ ACP context block. The user prompt, attachments and daemon journal are unchanged
 The existing large provider transports receive only a call to this shared policy;
 policy text and composition live in the browser module. See ADR 0013 for limits.
 The policy sends a web project with its own end-to-end setup (Playwright, Cypress,
-Puppeteer or similar) to those tests first, and `ketplus_browser` covers projects
+Puppeteer or similar) to those tests first, and `faifocode_browser` covers projects
 without one and what tests do not (looking at a page, special interaction,
 screenshots, visual comparison). The policy allows computer use only for Safari (which the Chromium-only
-`ketplus_browser` cannot drive) and for native apps that are not browsers; see
+`faifocode_browser` cannot drive) and for native apps that are not browsers; see
 ADR 0014.
 
 ## Computer use
@@ -495,7 +495,7 @@ resumes the same thread in the selected cwd, after copying the newest persisted
 project transcript there; returning to a former cwd must not restore stale history.
 The sidecar independently rejects a cwd change while legacy native background
 tasks drain. New managed jobs use the daemon registry of ADR 0127 with immutable
-job cwd; the shared `ketplus_agents` MCP tools bind every provider to that API.
+job cwd; the shared `faifocode_agents` MCP tools bind every provider to that API.
 Claude native background/subagent entry points are disabled through the pinned
 SDK settings, tool exclusions and deny hooks. Completion is delivered by the
 daemon's durable owner-wake boundary, not by keeping a Claude query alive.

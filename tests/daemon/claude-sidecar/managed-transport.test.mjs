@@ -14,7 +14,7 @@ import { appendFileSync } from 'node:fs';
 import { once } from 'node:events';
 const note = entry => appendFileSync(process.env.FIXTURE_LOG, JSON.stringify(entry)+'\n');
 export function query({prompt,options}) {
-  const epoch = options.mcpServers.ketplus_agents.env.KETPLUS_AGENT_TRANSPORT_EPOCH;
+  const epoch = options.mcpServers.faifocode_agents.env.FAIFOCODE_AGENT_TRANSPORT_EPOCH;
   note({event:'query',epoch,resume:options.resume || '',helper:options.settings.apiKeyHelper,
     disabled:options.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS});
   const code = "const fs=require('node:fs');const note=event=>fs.appendFileSync(process.env.FIXTURE_LOG,JSON.stringify({event,epoch:process.env.FIXTURE_EPOCH})+'\\n');note('spawned');process.stdout.write('ready');process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>{note('exit');process.exit(0);},100));";
@@ -27,9 +27,9 @@ export function query({prompt,options}) {
     async initializationResult() { await ready; return {hook_on_failure_supported:true}; },
     async setMcpServers() {
       note({event:'mcp_ack',epoch});
-      return {added:['ketplus_agents'],removed:[],errors:epoch==='mcp-fail'?{ketplus_agents:'fixture'}:{}};
+      return {added:['faifocode_agents'],removed:[],errors:epoch==='mcp-fail'?{faifocode_agents:'fixture'}:{}};
     },
-    async mcpServerStatus() { return [{name:'ketplus_agents',status:'connected'}]; },
+    async mcpServerStatus() { return [{name:'faifocode_agents',status:'connected'}]; },
     close() { if (!closed) { closed=true;child.stdin.end(); }
       if (epoch==='close-fail') throw new Error('Fixture close failed'); },
     async *[Symbol.asyncIterator]() {
@@ -74,8 +74,8 @@ async function fixture() {
       process.stdin.write(JSON.stringify({id,method:'turn/start',params:{sessionId:'owner',
         cwd:directory,prompt:'fixture',resume,managedTransportEpoch:epoch,
         authentication:{enabled:true,key:'sk-ant-test-fixture'},
-        mcpServers:{ketplus_agents:{type:'stdio',command:'fixture',
-          env:{KETPLUS_AGENT_TRANSPORT_EPOCH:epoch}}}}})+'\n');
+        mcpServers:{faifocode_agents:{type:'stdio',command:'fixture',
+          env:{FAIFOCODE_AGENT_TRANSPORT_EPOCH:epoch}}}}})+'\n');
     },
     async close() {
       process.stdin.end();

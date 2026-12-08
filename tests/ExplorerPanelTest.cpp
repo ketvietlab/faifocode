@@ -522,7 +522,7 @@ void ExplorerPanelTest::runningAgentTurnNamesItsSender() {
     bar.applyPalette(theme.palette());
     bar.resize(bar.width(), 400);
     bar.show();
-    const auto capture = qEnvironmentVariable("KETPLUS_SIDEBAR_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_SIDEBAR_CAPTURE");
     if (!capture.isEmpty())
         QVERIFY(bar.grab().save(capture));
     QVERIFY(conversation->stateText().contains(QStringLiteral("from #4821")));
@@ -653,7 +653,7 @@ void ExplorerPanelTest::drawsNoTagsAndUsesAuthoritativeStorageWarning() {
                       Qt::LeftButton);
     QCOMPARE(opened.size(), 1);
     QCOMPARE(opened.first().first().toString(), QString("storage"));
-    const auto capture = qEnvironmentVariable("KETPLUS_STORAGE_SIDEBAR_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_STORAGE_SIDEBAR_CAPTURE");
     if (!capture.isEmpty()) {
         QCoreApplication::processEvents();
         QVERIFY(bar.grab().save(capture));

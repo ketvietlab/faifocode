@@ -381,11 +381,11 @@ import os
 import sys
 import time
 if "diff-index" not in sys.argv or "-p" not in sys.argv:
-    os.execv(os.environ["KETPLUS_TEST_REAL_GIT"], sys.argv)
+    os.execv(os.environ["FAIFOCODE_TEST_REAL_GIT"], sys.argv)
 sys.stdout.buffer.write(b"x" * (512 * 1024 + 1))
 sys.stdout.buffer.flush()
 time.sleep(2)
-with open(os.environ["KETPLUS_TEST_GIT_FINISHED"], "wb"):
+with open(os.environ["FAIFOCODE_TEST_GIT_FINISHED"], "wb"):
     pass
 sys.stdout.buffer.write(b"remaining output\n")
 )PY";
@@ -394,11 +394,11 @@ sys.stdout.buffer.write(b"remaining output\n")
     const QByteArray previousPath = qgetenv("PATH");
     const auto restoreEnvironment = qScopeGuard([&] {
         qputenv("PATH", previousPath);
-        qunsetenv("KETPLUS_TEST_REAL_GIT");
-        qunsetenv("KETPLUS_TEST_GIT_FINISHED");
+        qunsetenv("FAIFOCODE_TEST_REAL_GIT");
+        qunsetenv("FAIFOCODE_TEST_GIT_FINISHED");
     });
-    qputenv("KETPLUS_TEST_REAL_GIT", QFile::encodeName(realGit));
-    qputenv("KETPLUS_TEST_GIT_FINISHED", QFile::encodeName(marker));
+    qputenv("FAIFOCODE_TEST_REAL_GIT", QFile::encodeName(realGit));
+    qputenv("FAIFOCODE_TEST_GIT_FINISHED", QFile::encodeName(marker));
     qputenv("PATH", QFile::encodeName(commands.path()) + ':' + previousPath);
     verifyOversized();
     QVERIFY(!QFileInfo::exists(marker));

@@ -230,13 +230,13 @@ class TeamReviewSettingsTest final : public QObject {
         QTRY_VERIFY(!dialog);
     }
 
-    // With KETPLUS_TEAM_REVIEW_CAPTURE set to a folder, saves New team at its review rows and
+    // With FAIFOCODE_TEAM_REVIEW_CAPTURE set to a folder, saves New team at its review rows and
     // the team's Review settings, in light and dark, beside the mock's `--open=new-team` and
     // `--open=team-review`.
     void captureForReview() {
-        const QString folder = qEnvironmentVariable("KETPLUS_TEAM_REVIEW_CAPTURE");
+        const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_REVIEW_CAPTURE");
         if (folder.isEmpty())
-            QSKIP("KETPLUS_TEAM_REVIEW_CAPTURE is not set.");
+            QSKIP("FAIFOCODE_TEAM_REVIEW_CAPTURE is not set.");
         auto& appearance = faifo::Appearance::instance();
         for (const auto& [mode, suffix] : {std::pair(faifo::Appearance::Mode::Light, "light"),
                                            std::pair(faifo::Appearance::Mode::Dark, "dark")}) {

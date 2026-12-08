@@ -437,7 +437,7 @@ instead of the mock's dashed one.
 ## Agent messaging between conversations
 
 Flow `agent-messaging`. Implemented natively per ADR 0027: the daemon numbers every
-conversation and its `ketplus_agents` MCP server lets an agent message another one by number.
+conversation and its `faifocode_agents` MCP server lets an agent message another one by number.
 The mock shows the Desktop projection only.
 
 - Conversations are referenced as `@agent/NNNN`. `#` is not used, because `#1234` also reads as

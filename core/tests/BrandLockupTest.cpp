@@ -225,7 +225,7 @@ class BrandLockupTest : public QObject {
                     QVERIFY(window.rect().contains(
                         QRect(button->mapTo(&window, QPoint()), button->size())));
                 }
-                const QString output = qEnvironmentVariable("KETPLUS_ABOUT_CAPTURE_DIR");
+                const QString output = qEnvironmentVariable("FAIFOCODE_ABOUT_CAPTURE_DIR");
                 if (!output.isEmpty() && (percent == 100 || percent == 125)) {
                     window.resize(700, 720);
                     scroll->verticalScrollBar()->setValue(0);

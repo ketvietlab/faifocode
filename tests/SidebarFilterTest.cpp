@@ -315,7 +315,7 @@ class SidebarFilterTest final : public QObject {
                 previousBottom = groupBottom;
             }
             qInfo().noquote() << "query=" << query << geometry.join('\n');
-            const QString capture = qEnvironmentVariable("KETPLUS_SIDEBAR_LAYOUT_CAPTURE");
+            const QString capture = qEnvironmentVariable("FAIFOCODE_SIDEBAR_LAYOUT_CAPTURE");
             if (!capture.isEmpty() && query == "Needle") {
                 QVERIFY(QDir().mkpath(capture));
                 QVERIFY(sidebar.grab().save(capture + QStringLiteral("/filtered-%1-%2-%3.png")
@@ -371,7 +371,7 @@ class SidebarFilterTest final : public QObject {
                             // Wrapped empty-state text has a width-dependent height; the
                             // actual child bounds above are the invariant, not sizeHint().
                             const QString capture =
-                                qEnvironmentVariable("KETPLUS_SIDEBAR_LAYOUT_CAPTURE");
+                                qEnvironmentVariable("FAIFOCODE_SIDEBAR_LAYOUT_CAPTURE");
                             if (!capture.isEmpty() && !remote &&
                                 mode == faifo::Appearance::Mode::Dark && zoom == 125 &&
                                 query == "Needle" && width == 240) {
@@ -504,7 +504,7 @@ class SidebarFilterTest final : public QObject {
         QTRY_VERIFY(!clear->isVisible());
         QCOMPARE(shownGroups(*sidebar.repositoryList()).size(), 3);
         field->clearFocus();
-        const auto capture = qEnvironmentVariable("KETPLUS_SIDEBAR_FILTER_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_SIDEBAR_FILTER_CAPTURE");
         if (!capture.isEmpty())
             QVERIFY(sidebar.grab().save(QDir(capture).filePath("vi-placeholder-live-zoom.png")));
         field->setText("no synthetic match");
@@ -543,7 +543,7 @@ class SidebarFilterTest final : public QObject {
             field->mapTo(&sidebar, QPoint(field->width() - 1, field->height() - 1))));
         QVERIFY2(sidebar.repositoryList()->layoutProblems().isEmpty(),
                  qPrintable(sidebar.repositoryList()->layoutProblems().join("; ")));
-        const auto capture = qEnvironmentVariable("KETPLUS_SIDEBAR_FILTER_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_SIDEBAR_FILTER_CAPTURE");
         if (!capture.isEmpty()) {
             QDir().mkpath(capture);
             QVERIFY(sidebar.grab().save(

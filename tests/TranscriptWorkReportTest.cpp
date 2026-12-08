@@ -191,7 +191,7 @@ void AgentWorkspaceViewTest::turnEndShowsTheTurnsWorkReport() {
     QTRY_COMPARE(opened.count(), 1);
     click(findVisibleItem(root, "headerWorkReportButton"));
     QTRY_COMPARE(opened.count(), 2);
-    const auto capture = qEnvironmentVariable("KETPLUS_WORK_REPORT_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_WORK_REPORT_CAPTURE");
     if (!capture.isEmpty()) {
         card->setProperty("openItem", "c");
         QTest::qWait(120);
@@ -472,7 +472,7 @@ void AgentWorkspaceViewTest::workReportPaneFollowsItsConversation() {
     QVERIFY(!findVisibleItem(card, "workReportFooter")->property("opens").toBool());
     QCOMPARE(findVisibleItem(card, "workReportFooter")->property("label").toString(),
              QStringLiteral("No outstanding recorded items"));
-    if (const auto capture = qEnvironmentVariable("KETPLUS_WORK_REPORT_PANE_CAPTURE");
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_WORK_REPORT_PANE_CAPTURE");
         !capture.isEmpty()) {
         QTest::qWait(120);
         QVERIFY(pane.quickView()->grabWindow().save(capture));
@@ -539,7 +539,7 @@ void AgentWorkspaceViewTest::changesPaneListsTheWorktreeChanges() {
     QVERIFY(open != nullptr);
     QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
     QCOMPARE(sourceControl.count(), 1);
-    if (const auto capture = qEnvironmentVariable("KETPLUS_CHANGES_PANE_CAPTURE");
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_CHANGES_PANE_CAPTURE");
         !capture.isEmpty()) {
         QTest::qWait(120);
         QVERIFY(pane.quickView()->grabWindow().save(capture));
@@ -588,9 +588,9 @@ void AgentWorkspaceViewTest::runningTurnKeepsWorkReportPending() {
 // #404 "Done when": the card, the running card and the Report tab rendered from the mock's
 // fixture in light and dark at 100% and 125%, for a side-by-side check with mockups/qt
 // (workspace/report, workspace/report-running and workspace/report-details). Without
-// KETPLUS_WORK_REPORT_PARITY_DIR it still checks that every cell lays out at its zoom.
+// FAIFOCODE_WORK_REPORT_PARITY_DIR it still checks that every cell lays out at its zoom.
 void AgentWorkspaceViewTest::workReportCapturesMatchTheMock() {
-    const QString directory = qEnvironmentVariable("KETPLUS_WORK_REPORT_PARITY_DIR");
+    const QString directory = qEnvironmentVariable("FAIFOCODE_WORK_REPORT_PARITY_DIR");
     auto& appearance = faifo::Appearance::instance();
     const QJsonObject report = mockReport();
     const auto rows = faifocode::agent_message::daemonWindowMessages(

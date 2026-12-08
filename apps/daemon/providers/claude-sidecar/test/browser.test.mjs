@@ -51,10 +51,10 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
       return {
         async *[Symbol.asyncIterator]() {
           const prompt = (await input[Symbol.asyncIterator]().next()).value.message.content;
-          const browser = await options.canUseTool("mcp__ketplus_browser__browser_open", { url: "http://localhost" });
+          const browser = await options.canUseTool("mcp__faifocode_browser__browser_open", { url: "http://localhost" });
           const other = await options.canUseTool("mcp__other__browser_open", {});
-          const similar = await options.canUseTool("mcp__ketplus_browser_extra__browser_open", {});
-          const computer = await options.canUseTool("mcp__ketplus_computer__screenshot", {});
+          const similar = await options.canUseTool("mcp__faifocode_browser_extra__browser_open", {});
+          const computer = await options.canUseTool("mcp__faifocode_computer__screenshot", {});
           yield { type: "result", session_id: "thread-1", result: JSON.stringify({
             mcpServers: options.mcpServers, allowedTools: options.allowedTools,
             skills: options.skills, settingSources: options.settingSources,
@@ -75,9 +75,9 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
   const lines = createInterface({ input: child.stdout });
   const iterator = lines[Symbol.asyncIterator]();
   const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
-  const server = { type: "stdio", command: "/test/node", args: ["/test/mcp.mjs"], env: { KETPLUS_BROWSER_ALLOWED_ORIGINS: "loopback" } };
+  const server = { type: "stdio", command: "/test/node", args: ["/test/mcp.mjs"], env: { FAIFOCODE_BROWSER_ALLOWED_ORIGINS: "loopback" } };
   const computerServer = { type: "stdio", command: "/test/ketplus-computer-mcp", args: [],
-    env: { KETPLUS_COMPUTER_CONVERSATION: "session-1", KETPLUS_COMPUTER_TOKEN: "t" } };
+    env: { FAIFOCODE_COMPUTER_CONVERSATION: "session-1", FAIFOCODE_COMPUTER_TOKEN: "t" } };
   const teamSkills = ["ketplusdev", "ketvietdev", "ketplus-browser"];
   const cases = [
     { id: 1, browser: true, computer: true },
@@ -88,13 +88,13 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
   ];
   for (const { id, browser: enabled, computer, teamRole, cwd = root } of cases) {
     const mcpServers = {
-      ...(enabled ? { ketplus_browser: server } : {}),
-      ...(computer ? { ketplus_computer: computerServer } : {}),
+      ...(enabled ? { faifocode_browser: server } : {}),
+      ...(computer ? { faifocode_computer: computerServer } : {}),
     };
     send({ id, method: "turn/start", params: {
       sessionId: "session-1", prompt: "Inspect", resume: "thread-1", permission: "workspace-write",
       mcpServers, teamRole, cwd,
-      browserInstructions: enabled ? "Use ketplus_browser." : "FaifoCode browser is unavailable; do not fall back.",
+      browserInstructions: enabled ? "Use faifocode_browser." : "FaifoCode browser is unavailable; do not fall back.",
     } });
     const approvals = [];
     let answer;
@@ -111,12 +111,12 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
     }
     assert.deepEqual(answer.mcpServers, mcpServers);
     assert.deepEqual(answer.allowedTools, [
-      ...(enabled ? ["mcp__ketplus_browser__*"] : []),
-      ...(computer ? ["mcp__ketplus_computer__*"] : []),
+      ...(enabled ? ["mcp__faifocode_browser__*"] : []),
+      ...(computer ? ["mcp__faifocode_computer__*"] : []),
     ]);
     assert.equal(answer.prompt, "Inspect");
     assert.deepEqual(answer.systemPrompt, { type: "preset", preset: "claude_code",
-      append: enabled ? "Use ketplus_browser." : "FaifoCode browser is unavailable; do not fall back." });
+      append: enabled ? "Use faifocode_browser." : "FaifoCode browser is unavailable; do not fall back." });
     assert.deepEqual(answer.skills, teamRole ? [
       ...teamSkills,
       ...(teamRole === "leader" ? ["enterprise-grade", "ket-design-system"] : []),

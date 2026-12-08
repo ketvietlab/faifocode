@@ -27,7 +27,7 @@ class ManagedBackgroundEndToEndTest final : public QObject {
   private slots:
     void initTestCase() {
 #ifdef Q_OS_LINUX
-        if (qEnvironmentVariable("KETPLUS_RUN_LINUX_JOB_TESTS") != "1")
+        if (qEnvironmentVariable("FAIFOCODE_RUN_LINUX_JOB_TESTS") != "1")
             QSKIP("Use an exclusively owned delegated Linux reference guest.");
 #endif
     }
@@ -65,9 +65,9 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         token.close();
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-        qputenv("KETPLUS_DAEMON_SOCKET", ipc->fullServerName().toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", ipc->fullServerName().toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
 
         CodexAppServer desktop;
         AgentSessionManager manager(&desktop);

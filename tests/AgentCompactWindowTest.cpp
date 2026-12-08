@@ -106,7 +106,7 @@ void AgentWorkspaceViewTest::manualCompactWindow() {
     QTRY_VERIFY(!apply->isEnabled());
     view.setConversationConfiguration(accepted);
     QTRY_VERIFY(apply->isEnabled());
-    const auto capture = qEnvironmentVariable("KETPLUS_COMPACT_WINDOW_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_COMPACT_WINDOW_CAPTURE");
     if (!capture.isEmpty())
         qInfo() << "Compact window renderer" << QGuiApplication::platformName()
                 << view.quickView()->rendererInterface()->graphicsApi() << "DPR"

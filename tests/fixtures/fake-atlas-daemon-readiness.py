@@ -12,13 +12,13 @@ if sys.argv[1:] == ["--version"]:
 
 port = sys.argv[sys.argv.index("--port") + 1]
 banner = f"KetAtlas: http://127.0.0.1:{port}"
-mode = os.environ["KETPLUS_TEST_ATLAS_READY_MODE"]
+mode = os.environ["FAIFOCODE_TEST_ATLAS_READY_MODE"]
 if mode == "on-stop":
     def stopped(_signum, _frame):
         print(banner, flush=True)
         raise SystemExit(0)
     signal.signal(signal.SIGTERM, stopped)
-    Path(os.environ["KETPLUS_TEST_ATLAS_READY_MARKER"]).touch()
+    Path(os.environ["FAIFOCODE_TEST_ATLAS_READY_MARKER"]).touch()
 elif mode == "valid-split":
     sys.stdout.write(banner[:-1])
     sys.stdout.flush()

@@ -31,8 +31,9 @@ class WorktreePickerTest : public QObject {
         QTemporaryDir directory;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-        qputenv("KETPLUS_DAEMON_SOCKET", directory.filePath("isolated.sock").toUtf8());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", directory.filePath("worktrees.sqlite").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", directory.filePath("isolated.sock").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                directory.filePath("worktrees.sqlite").toUtf8());
         const auto first = directory.filePath("first");
         const auto second = directory.filePath("second");
         QDir().mkpath(first);
@@ -67,9 +68,9 @@ class WorktreePickerTest : public QObject {
         QTemporaryDir directory;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
-        qputenv("KETPLUS_DAEMON_SOCKET", directory.filePath("isolated-switch.sock").toUtf8());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", directory.filePath("switches.sqlite").toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", directory.filePath("isolated-switch.sock").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES", directory.filePath("switches.sqlite").toUtf8());
         const auto a = directory.filePath("repo-a"), b = directory.filePath("repo-b");
         for (const auto& root : {a, b}) {
             QVERIFY(QDir().mkpath(root));
@@ -138,9 +139,10 @@ class WorktreePickerTest : public QObject {
         QTemporaryDir directory;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-        qputenv("KETPLUS_DAEMON_SOCKET", directory.filePath("isolated.sock").toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", directory.filePath("worktrees.sqlite").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", directory.filePath("isolated.sock").toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                directory.filePath("worktrees.sqlite").toUtf8());
         const auto first = directory.filePath("first");
         const auto second = directory.filePath("linked");
         QDir().mkpath(first);

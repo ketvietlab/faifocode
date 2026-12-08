@@ -1,7 +1,7 @@
 // ADR 0127: native Claude task ownership is drain-only. New work belongs to
 // the daemon registry, independently of the lifetime of an SDK query.
 const nativeAgentTools = ["Agent", "Task", "Workflow"];
-const refusal = "Native Claude background tasks and subagents are disabled. Use ketplus_agents background_task_start with kind process or agent; existing permissions still apply.";
+const refusal = "Native Claude background tasks and subagents are disabled. Use faifocode_agents background_task_start with kind process or agent; existing permissions still apply.";
 
 export function backgroundDecision(tool, input) {
   if (nativeAgentTools.includes(tool) || input?.run_in_background)

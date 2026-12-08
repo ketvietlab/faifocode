@@ -43,7 +43,7 @@ class DeclarationIndex final {
 
     explicit DeclarationIndex(QString storePath);
     DeclarationIndex(QString storePath, Limits limits);
-    // The index of this process, in the per-user cache directory (KETPLUS_DECLARATION_STORE
+    // The index of this process, in the per-user cache directory (FAIFOCODE_DECLARATION_STORE
     // names another file).
     [[nodiscard]] static DeclarationIndex& shared();
     [[nodiscard]] static QString defaultStorePath();

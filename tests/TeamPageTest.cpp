@@ -263,9 +263,9 @@ class TeamPageTest final : public QObject {
     // What a live team writes: choices that are sentences, long lanes and paths, an update
     // that is a paragraph and one that is a single unbreakable word. Nothing may leave the page.
     void captureDecisionCardAtEachZoom() {
-        const QString directory = qEnvironmentVariable("KETPLUS_TEAM_DECISION_GRABS");
+        const QString directory = qEnvironmentVariable("FAIFOCODE_TEAM_DECISION_GRABS");
         if (directory.isEmpty())
-            QSKIP("Set KETPLUS_TEAM_DECISION_GRABS to capture native Qt evidence.");
+            QSKIP("Set FAIFOCODE_TEAM_DECISION_GRABS to capture native Qt evidence.");
 
         auto& appearance = faifo::Appearance::instance();
         const auto oldMode = appearance.mode();
@@ -373,7 +373,7 @@ class TeamPageTest final : public QObject {
                               {"text", QString("src/sample/").repeated(20)}}}}});
         TeamPage page(teams_.get(), "7", "/work/shop");
         page.show();
-        const QString grabs = qEnvironmentVariable("KETPLUS_TEAM_PAGE_GRABS");
+        const QString grabs = qEnvironmentVariable("FAIFOCODE_TEAM_PAGE_GRABS");
         for (const int width : {480, 620, 800, 1024, 1440}) {
             page.resize(width, 900);
             QTRY_COMPARE(page.updates().size(), 2);
@@ -478,7 +478,7 @@ class TeamPageTest final : public QObject {
     }
 
     // T-23: two reviewers, each with its own review and queue; no queue banner, and either
-    // one may be removed. KETPLUS_TEAM_REVIEWERS_CAPTURE (a folder) saves the page, the New team
+    // one may be removed. FAIFOCODE_TEAM_REVIEWERS_CAPTURE (a folder) saves the page, the New team
     // dialog with two reviewers and the second reviewer's dialog beside the mock's.
     void twoReviewersShowTheirOwnReviews_data() {
         QTest::addColumn<bool>("dark");
@@ -524,7 +524,7 @@ class TeamPageTest final : public QObject {
         QVERIFY(remove);
         QVERIFY(remove->isEnabled());
 
-        const QString capture = qEnvironmentVariable("KETPLUS_TEAM_REVIEWERS_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_REVIEWERS_CAPTURE");
         const QString name = dark ? QStringLiteral("dark") : QStringLiteral("light");
         if (!capture.isEmpty())
             window.grab().save(QStringLiteral("%1/app-team-two-%2.png").arg(capture, name));
@@ -939,7 +939,7 @@ class TeamPageTest final : public QObject {
         tasks.replace(0, long1);
         team.insert("tasks", tasks);
         start(team);
-        const QString grabs = qEnvironmentVariable("KETPLUS_TEAM_PAGE_GRABS");
+        const QString grabs = qEnvironmentVariable("FAIFOCODE_TEAM_PAGE_GRABS");
         for (const QSize size : {QSize(1024, 640), QSize(520, 560)}) {
             QWidget window;
             window.resize(size);
@@ -1004,7 +1004,7 @@ class TeamPageTest final : public QObject {
         auto* prose = clip->findChild<faifo::MarkdownText*>();
         QVERIFY(prose && prose->isVisibleTo(dialog));
         const int top = prose->mapTo(clip, QPoint()).y();
-        const QString grabs = qEnvironmentVariable("KETPLUS_TEAM_PAGE_GRABS");
+        const QString grabs = qEnvironmentVariable("FAIFOCODE_TEAM_PAGE_GRABS");
         if (!grabs.isEmpty())
             window.grab().save(grabs + "/task-prose.png");
         QVERIFY2(top >= 0 && top < team_page::px(20),
@@ -1096,7 +1096,7 @@ class TeamPageTest final : public QObject {
         auto* all = dialog->findChild<faifo::Button*>("teamTaskDescriptionAll");
         QVERIFY(all->isVisibleTo(dialog));
         QCOMPARE(all->text(), remote::team_language::text(language, "Team", "Show all"));
-        const QString grabs = qEnvironmentVariable("KETPLUS_TEAM_PAGE_GRABS");
+        const QString grabs = qEnvironmentVariable("FAIFOCODE_TEAM_PAGE_GRABS");
         if (!grabs.isEmpty()) {
             QVERIFY(QDir().mkpath(grabs));
             QVERIFY(window.grab().save(grabs + "/task-" + QTest::currentDataTag() + ".png"));
@@ -1190,7 +1190,7 @@ class TeamPageTest final : public QObject {
     }
 
     // ADR 0114, open point 2: the header's turns and the team's budget dialog, in both themes,
-    // inside the window. KETPLUS_TEAM_BUDGET_CAPTURE (a folder) saves them beside the mock's.
+    // inside the window. FAIFOCODE_TEAM_BUDGET_CAPTURE (a folder) saves them beside the mock's.
     void theTeamsBudgetFitsInBothThemes_data() {
         QTest::addColumn<bool>("dark");
         QTest::newRow("light") << false;
@@ -1210,7 +1210,7 @@ class TeamPageTest final : public QObject {
         QTRY_VERIFY(turns && turns->isVisible());
         const QRect frame(QPoint(0, 0), window.size());
         QVERIFY(frame.contains(QRect(turns->mapTo(&window, QPoint()), turns->size())));
-        const QString capture = qEnvironmentVariable("KETPLUS_TEAM_BUDGET_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_BUDGET_CAPTURE");
         const QString name = dark ? QStringLiteral("dark") : QStringLiteral("light");
         auto* dialog = TeamTurnBudgetForm::present(&page, teams_.get(), *teams_->team("7"));
         auto* field = dialog->findChild<faifo::TextField*>("teamTurnBudget");
@@ -1224,7 +1224,7 @@ class TeamPageTest final : public QObject {
 
     // ADR 0114: a long goal on the team page, folded under the heading with Show more and its
     // mention named after its conversation, as the mock's team page, in both themes.
-    // KETPLUS_TEAM_GOAL_CAPTURE (a folder) saves it folded and open beside the mock's.
+    // FAIFOCODE_TEAM_GOAL_CAPTURE (a folder) saves it folded and open beside the mock's.
     void theFoldedGoalFitsInBothThemes_data() {
         QTest::addColumn<bool>("dark");
         QTest::newRow("light") << false;
@@ -1262,7 +1262,7 @@ class TeamPageTest final : public QObject {
         QVERIFY(goal()->accessibleDescription().contains("Finish the repository picker"));
         const QRect frame(QPoint(0, 0), window.size());
         QVERIFY(frame.contains(QRect(goal()->mapTo(&window, QPoint()), goal()->size())));
-        const QString capture = qEnvironmentVariable("KETPLUS_TEAM_GOAL_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_GOAL_CAPTURE");
         const QString name = dark ? QStringLiteral("dark") : QStringLiteral("light");
         if (!capture.isEmpty())
             QVERIFY(window.grab().save(capture + "/app-team-page-" + name + ".png"));

@@ -132,7 +132,7 @@ class LinuxJobExecutorTest final : public QObject {
     Q_OBJECT
   private slots:
     void initTestCase() {
-        if (qEnvironmentVariable("KETPLUS_RUN_LINUX_JOB_TESTS") != "1")
+        if (qEnvironmentVariable("FAIFOCODE_RUN_LINUX_JOB_TESTS") != "1")
             QSKIP("Opt-in: use an exclusively owned delegated Linux reference guest.");
         QString error;
         QVERIFY2(executor::linuxContainmentAvailable(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH),
@@ -208,11 +208,11 @@ while True:
 
     void durableStartRetryOutputAndVerifiedCompletion() {
         QTemporaryDir directory;
-        qputenv("KETPLUS_FIXTURE_INHERITED", "from-daemon");
-        qputenv("KETPLUS_FIXTURE_REMOVE", "remove-me");
+        qputenv("FAIFOCODE_FIXTURE_INHERITED", "from-daemon");
+        qputenv("FAIFOCODE_FIXTURE_REMOVE", "remove-me");
         const auto restore = qScopeGuard([] {
-            qunsetenv("KETPLUS_FIXTURE_INHERITED");
-            qunsetenv("KETPLUS_FIXTURE_REMOVE");
+            qunsetenv("FAIFOCODE_FIXTURE_INHERITED");
+            qunsetenv("FAIFOCODE_FIXTURE_REMOVE");
         });
         Fixture fixture(directory.path());
         QString error;
@@ -221,10 +221,10 @@ while True:
         auto execution = fixture.execution(
             {"/bin/sh", "-c",
              "printf once >> marker; "
-             "printf '%s/%s/%s' \"$KETPLUS_FIXTURE_INHERITED\" \"$KETPLUS_FIXTURE_DELTA\" "
-             "\"${KETPLUS_FIXTURE_REMOVE-unset}\""});
-        execution.insert("env_delta", QJsonObject{{"KETPLUS_FIXTURE_DELTA", "delta"},
-                                                  {"KETPLUS_FIXTURE_REMOVE", QJsonValue::Null}});
+             "printf '%s/%s/%s' \"$FAIFOCODE_FIXTURE_INHERITED\" \"$FAIFOCODE_FIXTURE_DELTA\" "
+             "\"${FAIFOCODE_FIXTURE_REMOVE-unset}\""});
+        execution.insert("env_delta", QJsonObject{{"FAIFOCODE_FIXTURE_DELTA", "delta"},
+                                                  {"FAIFOCODE_FIXTURE_REMOVE", QJsonValue::Null}});
         const auto started = fixture.start(request, execution);
         QVERIFY2(started.value("ok").toBool(),
                  qPrintable(started.value("error_message").toString()));
@@ -303,7 +303,7 @@ print(json.dumps(attempts), flush=True)
         QString id;
         const auto diagnostics = qScopeGuard([&] {
             if (!QTest::currentTestFailed() &&
-                !qEnvironmentVariableIsSet("KETPLUS_MANAGED_TASK_DIAGNOSTICS"))
+                !qEnvironmentVariableIsSet("FAIFOCODE_MANAGED_TASK_DIAGNOSTICS"))
                 return;
             const auto record = fixture.task(id);
             QJsonObject summary{{"elapsed_ms", elapsed.elapsed()},

@@ -85,7 +85,7 @@ class TeamDecisionViewTest final : public QObject {
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
         faifo::Style::install(*qApp);
-        const QString theme = qEnvironmentVariable("KETPLUS_TEAM_DECISION_THEME");
+        const QString theme = qEnvironmentVariable("FAIFOCODE_TEAM_DECISION_THEME");
         if (theme == "light")
             faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
         else if (theme == "dark")
@@ -304,7 +304,7 @@ class TeamDecisionViewTest final : public QObject {
         QCOMPARE(actor->y(), actorY);
         window.resize(width, 650);
         QTest::qWait(20);
-        const QString capture = qEnvironmentVariable("KETPLUS_TEAM_DECISION_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_DECISION_CAPTURE");
         if (!capture.isEmpty()) {
             QVERIFY(QDir().mkpath(capture));
             QVERIFY(window.grab().save(
@@ -490,7 +490,7 @@ class TeamDecisionViewTest final : public QObject {
         QTRY_VERIFY(open && open->isVisible());
         open->setFocus();
         QTRY_VERIFY(open->hasFocus());
-        const QString capture = qEnvironmentVariable("KETPLUS_TEAM_DECISION_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_DECISION_CAPTURE");
         if (!capture.isEmpty()) {
             QVERIFY(QDir().mkpath(capture));
             QVERIFY(page.grab().save(

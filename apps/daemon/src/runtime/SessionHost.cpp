@@ -2575,7 +2575,7 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
         }
         // Browser tools never prompt (ADR 0008). The launch config already sets
         // `default_tools_approval_mode = "approve"`; this covers a Codex that ignores it. A
-        // `ketplus_browser` server FaifoCode did not inject (user config) gets a card like any
+        // `faifocode_browser` server FaifoCode did not inject (user config) gets a card like any
         // other.
         if (codex_requests::isInjectedBrowserToolApproval(
                 params, adapter_->launchedBrowserArguments(session->stored.threadId))) {

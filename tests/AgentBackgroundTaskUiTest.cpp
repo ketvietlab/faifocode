@@ -113,9 +113,9 @@ void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
     QCOMPARE(names, (QStringList{"Created", "Timeout", "When it ends"}));
     QVERIFY(rows.at(0).toList().value(1).toString().startsWith(QStringLiteral("3m 1")));
     QCOMPARE(rows.at(1).toList().value(1).toString(), QStringLiteral("30m"));
-    // KETPLUS_JOB_WAIT_CAPTURE_DIR saves the sidebar and the opened job, to set beside
+    // FAIFOCODE_JOB_WAIT_CAPTURE_DIR saves the sidebar and the opened job, to set beside
     // FaifoCodeMock --screen=workspace/job-running --open=job.
-    const auto captures = qEnvironmentVariable("KETPLUS_JOB_WAIT_CAPTURE_DIR");
+    const auto captures = qEnvironmentVariable("FAIFOCODE_JOB_WAIT_CAPTURE_DIR");
     const auto capture = [&](const QString& name) {
         if (captures.isEmpty())
             return;
@@ -332,7 +332,7 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
     QVERIFY(bar->height() < view.height());
     auto* scroll = findVisualItem(root, "backgroundTaskRows");
     QVERIFY(scroll);
-    const auto captures = qEnvironmentVariable("KETPLUS_BACKGROUND_CAPTURE_DIR");
+    const auto captures = qEnvironmentVariable("FAIFOCODE_BACKGROUND_CAPTURE_DIR");
     if (!captures.isEmpty()) {
         QVERIFY(QDir().mkpath(captures));
         QTest::qWait(100);

@@ -802,13 +802,13 @@ class AgentMessagingTest final : public QObject {
     }
 
     void providersReceiveTheirOwnAgentServer() {
-        const auto oldInputLog = qgetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
-        qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", "1");
+        const auto oldInputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
         const auto restoreInputLog = qScopeGuard([oldInputLog] {
             if (oldInputLog.isNull())
-                qunsetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
+                qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
             else
-                qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", oldInputLog);
+                qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", oldInputLog);
         });
         Fixture fixture;
         QVERIFY(fixture.open(true));
@@ -821,18 +821,18 @@ class AgentMessagingTest final : public QObject {
         for (const auto& session : {claude, codex, cursor})
             QVERIFY(fixture.payloads(session, "runtime.error").isEmpty());
         const QByteArray claudeLog = logText(fixture.claudeLog);
-        QVERIFY(claudeLog.contains("\"ketplus_agents\""));
+        QVERIFY(claudeLog.contains("\"faifocode_agents\""));
         QVERIFY(claudeLog.contains(fixture.host->agentToken(claude).toUtf8()));
         QVERIFY(claudeLog.contains("--mcp-agents"));
         QVERIFY(claudeLog.contains(("This conversation is #" + fixture.number(claude)).toUtf8()));
         const QByteArray codexLog = logText(fixture.codexLog);
-        QVERIFY(codexLog.contains("\"mcp_servers.ketplus_agents.env\""));
-        QVERIFY(codexLog.contains("\"mcp_servers.ketplus_agents.default_tools_approval_mode\""));
+        QVERIFY(codexLog.contains("\"mcp_servers.faifocode_agents.env\""));
+        QVERIFY(codexLog.contains("\"mcp_servers.faifocode_agents.default_tools_approval_mode\""));
         QVERIFY(codexLog.contains(fixture.host->agentToken(codex).toUtf8()));
         QVERIFY(!codexLog.contains("\"mcp_servers\": {"));
         QVERIFY(codexLog.contains(("This conversation is #" + fixture.number(codex)).toUtf8()));
         const QByteArray cursorLog = logText(fixture.cursorLog);
-        QVERIFY(cursorLog.contains("\"ketplus_agents\""));
+        QVERIFY(cursorLog.contains("\"faifocode_agents\""));
         QVERIFY(cursorLog.contains(fixture.host->agentToken(cursor).toUtf8()));
         QVERIFY(cursorLog.contains(("This conversation is #" + fixture.number(cursor)).toUtf8()));
     }
@@ -914,10 +914,10 @@ class AgentMessagingTest final : public QObject {
         // The injected server's environment names the token and the absolute endpoint.
         QByteArray providerLog;
         QTRY_VERIFY_WITH_TIMEOUT((providerLog = logText(directory.filePath("codex.log")))
-                                     .contains("KETPLUS_AGENT_TOKEN"),
+                                     .contains("FAIFOCODE_AGENT_TOKEN"),
                                  5000);
         QVERIFY(providerLog.contains(directory.filePath("daemon.sock").toUtf8()));
-        const QRegularExpression tokenPattern("\"KETPLUS_AGENT_TOKEN\": \"([0-9a-f]{64})\"");
+        const QRegularExpression tokenPattern("\"FAIFOCODE_AGENT_TOKEN\": \"([0-9a-f]{64})\"");
         const QString token = tokenPattern.match(QString::fromUtf8(providerLog)).captured(1);
         QVERIFY(!token.isEmpty());
 

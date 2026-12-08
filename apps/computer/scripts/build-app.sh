@@ -21,8 +21,8 @@ while [[ $# -gt 0 ]]; do
         --identity) identity="${2:-}"; shift 2 ;;
         --out) out="${2:-}"; shift 2 ;;
         --scratch) scratch="${2:-}"; shift 2 ;;
-        # Lets KETPLUS_COMPUTER_TEST_APPROVAL answer the approval panel. Never for release.
-        --testing) flags=(-Xswiftc -DKETPLUS_COMPUTER_TESTING); shift ;;
+        # Lets FAIFOCODE_COMPUTER_TEST_APPROVAL answer the approval panel. Never for release.
+        --testing) flags=(-Xswiftc -DFAIFOCODE_COMPUTER_TESTING); shift ;;
         *) usage ;;
     esac
 done

@@ -61,7 +61,7 @@ class BrowserProviderIntegrationTest final : public QObject {
             bool configured = available;
             adapter.setBrowserArgumentsProvider([&configured] {
                 return configured
-                           ? QStringList{"-c", "mcp_servers.ketplus_browser.command=\"node\""}
+                           ? QStringList{"-c", "mcp_servers.faifocode_browser.command=\"node\""}
                            : QStringList{};
             });
             for (const QString& method :
@@ -125,7 +125,7 @@ class BrowserProviderIntegrationTest final : public QObject {
         QFETCH(bool, claude);
         QTemporaryDir root;
         const QString config = browser::settingsFilePath();
-        QVERIFY(!qEnvironmentVariable("KETPLUS_BROWSER_TOOLS_CONFIG").isEmpty());
+        QVERIFY(!qEnvironmentVariable("FAIFOCODE_BROWSER_TOOLS_CONFIG").isEmpty());
         const QString app = root.filePath(QStringLiteral("apps/browser"));
         writeFile(app + QStringLiteral("/src/mcp.mjs"));
         QVERIFY(QDir().mkpath(app + QStringLiteral("/node_modules/@modelcontextprotocol/server")));
@@ -247,14 +247,14 @@ class BrowserProviderIntegrationTest final : public QObject {
             QJsonObject server;
             if (claude) {
                 QCOMPARE(seen.last().size(), step < 3 ? 1 : 0);
-                server = seen.last().value("ketplus_browser").toObject();
+                server = seen.last().value("faifocode_browser").toObject();
             } else {
                 QCOMPARE(seen.last().value("cwd").toString(), root.path());
                 const auto servers = seen.last().value("mcpServers").toArray();
                 QCOMPARE(servers.size(), step < 3 ? 1 : 0);
                 if (!servers.isEmpty()) {
                     server = servers.first().toObject();
-                    QCOMPARE(server.value("name").toString(), "ketplus_browser");
+                    QCOMPARE(server.value("name").toString(), "faifocode_browser");
                 }
             }
             if (step >= 3)
@@ -267,15 +267,15 @@ class BrowserProviderIntegrationTest final : public QObject {
                     env.insert(entry.toObject().value("name").toString(),
                                entry.toObject().value("value"));
             }
-            QCOMPARE(env.value("KETPLUS_BROWSER_ALLOWED_ORIGINS").toString(),
+            QCOMPARE(env.value("FAIFOCODE_BROWSER_ALLOWED_ORIGINS").toString(),
                      settings.allowedOrigins);
-            QVERIFY(!env.value("KETPLUS_BROWSER_ARTIFACTS").toString().isEmpty());
+            QVERIFY(!env.value("FAIFOCODE_BROWSER_ARTIFACTS").toString().isEmpty());
             // Claude closes the server with its query; Cursor keeps it, so the finished turn
             // is signalled through a file of this conversation's own.
             const QString signal = env.value(browser::turnEndFileVariable).toString();
             QCOMPARE(signal.isEmpty(), claude);
             if (!claude) {
-                QVERIFY(signal.startsWith(env.value("KETPLUS_BROWSER_ARTIFACTS").toString()));
+                QVERIFY(signal.startsWith(env.value("FAIFOCODE_BROWSER_ARTIFACTS").toString()));
                 QFile file(signal);
                 QVERIFY(file.open(QIODevice::ReadOnly));
                 bool numeric = false;

@@ -420,7 +420,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     // The sidebar lists every repository's conversations in every mode. A window that opens in
     // the editor still loads them; the agent pane stays hidden until it is opened.
     QTimer::singleShot(0, this, [this] { ensureAgentSessions(); });
-    if (qEnvironmentVariableIsSet("KETPLUS_OPEN_REMOTE_WORKSPACE")) {
+    if (qEnvironmentVariableIsSet("FAIFOCODE_OPEN_REMOTE_WORKSPACE")) {
         QTimer::singleShot(0, this, [this] { setRemoteWorkspaceVisible(true); });
     }
 }

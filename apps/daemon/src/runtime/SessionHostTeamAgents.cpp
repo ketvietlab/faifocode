@@ -1,4 +1,4 @@
-// ADR 0114: the team_* tools of the ketplus_agents server. The daemon checks the caller's
+// ADR 0114: the team_* tools of the faifocode_agents server. The daemon checks the caller's
 // role for every call; a role that may not act is refused with the role that may.
 #include "runtime/SessionHost.h"
 

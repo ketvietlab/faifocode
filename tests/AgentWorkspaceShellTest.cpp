@@ -87,10 +87,10 @@ QQuickItem* visualItemNamed(QQuickItem* item, const QString& name) {
     return nullptr;
 }
 
-// KETPLUS_DIALOG_CAPTURE_DIR=<dir> saves `<name>-light.png` and `<name>-dark.png` of a dialog
+// FAIFOCODE_DIALOG_CAPTURE_DIR=<dir> saves `<name>-light.png` and `<name>-dark.png` of a dialog
 // card over `target`, for the side by side with the mock (#422).
 void captureDialog(QWidget& target, const QString& name, faifocode::ThemeManager* theme = nullptr) {
-    const QString directory = qEnvironmentVariable("KETPLUS_DIALOG_CAPTURE_DIR");
+    const QString directory = qEnvironmentVariable("FAIFOCODE_DIALOG_CAPTURE_DIR");
     if (directory.isEmpty())
         return;
     for (const bool dark : {false, true}) {
@@ -129,7 +129,7 @@ class AgentWorkspaceShellTest final : public QObject {
   private slots:
     void initTestCase() {
         QVERIFY(conversationWorktrees_.isValid());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES",
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
                 QDir(conversationWorktrees_.path())
                     .filePath(QStringLiteral("conversation-worktrees.sqlite"))
                     .toUtf8());
@@ -192,7 +192,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QTRY_VERIFY(toast.y() < initialToastY);
         QTRY_VERIFY(toast.geometry().bottom() < composerTop() - gap);
         const auto capture = [&](const QString& state) {
-            const QString directory = qEnvironmentVariable("KETPLUS_TOAST_CAPTURES");
+            const QString directory = qEnvironmentVariable("FAIFOCODE_TOAST_CAPTURES");
             if (!directory.isEmpty()) {
                 QVERIFY(QDir().mkpath(directory));
                 // QWidget::grab excludes embedded native QQuickView pixels. Compose
@@ -287,7 +287,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(!scope->isVisible());
         QVERIFY(expand->isVisible());
         QVERIFY(expand->mapToScene(QPointF(expand->width(), 0)).x() <= view->width());
-        const auto capture = qEnvironmentVariable("KETPLUS_COMPACT_UI_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_COMPACT_UI_CAPTURE");
         if (!capture.isEmpty()) {
             QTest::qWait(60);
             QVERIFY(view->quickView()->grabWindow().save(capture));
@@ -926,7 +926,7 @@ class AgentWorkspaceShellTest final : public QObject {
         auto* agentWorkspace = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agentWorkspace);
         QVERIFY(!agentWorkspace->productSidebarVisible());
-        const auto capture = qEnvironmentVariable("KETPLUS_PRODUCT_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_PRODUCT_CAPTURE");
         if (!capture.isEmpty()) {
             agentWorkspace->setSessionState("Transcript integration", "Ready", false);
             agentWorkspace->resetMessages(
@@ -1248,15 +1248,15 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir settings;
         QTemporaryDir workspace;
         // Never the installed app's daemon: a socket where none listens.
-        const QByteArray oldData = qgetenv("KETPLUS_DAEMON_DATA_DIR");
-        const QByteArray oldSocket = qgetenv("KETPLUS_DAEMON_SOCKET");
-        qputenv("KETPLUS_DAEMON_DATA_DIR", settings.path().toUtf8());
-        qputenv("KETPLUS_DAEMON_SOCKET", (settings.path() + "/no-daemon").toUtf8());
+        const QByteArray oldData = qgetenv("FAIFOCODE_DAEMON_DATA_DIR");
+        const QByteArray oldSocket = qgetenv("FAIFOCODE_DAEMON_SOCKET");
+        qputenv("FAIFOCODE_DAEMON_DATA_DIR", settings.path().toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", (settings.path() + "/no-daemon").toUtf8());
         const auto restore = qScopeGuard([&] {
-            oldData.isNull() ? qunsetenv("KETPLUS_DAEMON_DATA_DIR")
-                             : qputenv("KETPLUS_DAEMON_DATA_DIR", oldData);
-            oldSocket.isNull() ? qunsetenv("KETPLUS_DAEMON_SOCKET")
-                               : qputenv("KETPLUS_DAEMON_SOCKET", oldSocket);
+            oldData.isNull() ? qunsetenv("FAIFOCODE_DAEMON_DATA_DIR")
+                             : qputenv("FAIFOCODE_DAEMON_DATA_DIR", oldData);
+            oldSocket.isNull() ? qunsetenv("FAIFOCODE_DAEMON_SOCKET")
+                               : qputenv("FAIFOCODE_DAEMON_SOCKET", oldSocket);
         });
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
@@ -2004,7 +2004,7 @@ class AgentWorkspaceShellTest final : public QObject {
         const QPoint valueStart = bases->lineEdit()->geometry().topLeft() + QPoint(1, 1);
         QCOMPARE(field.pixelColor(valueStart),
                  static_cast<faifo::Select*>(bases)->recipe().background);
-        if (const auto screenshot = qEnvironmentVariable("KETPLUS_WORKTREE_DIALOG_SCREENSHOT");
+        if (const auto screenshot = qEnvironmentVariable("FAIFOCODE_WORKTREE_DIALOG_SCREENSHOT");
             !screenshot.isEmpty())
             QVERIFY(host.grab().save(screenshot));
         captureDialog(host, QStringLiteral("create-worktree"));
@@ -2061,7 +2061,7 @@ class AgentWorkspaceShellTest final : public QObject {
                 const QColor centre = image.pixelColor(
                     (QPointF(indicator.center()) * image.devicePixelRatio()).toPoint());
                 QCOMPARE(centre, conversationExisting->palette().color(QPalette::Text));
-                if (const auto capture = qEnvironmentVariable("KETPLUS_RADIO_SCREENSHOT");
+                if (const auto capture = qEnvironmentVariable("FAIFOCODE_RADIO_SCREENSHOT");
                     !capture.isEmpty())
                     QVERIFY(host.grab().save(capture + (dark ? ".dark.png" : ".light.png")));
             }
@@ -2111,7 +2111,8 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(!conversationConfirm->isEnabled());
         conversationName->setText(QStringLiteral("develop"));
         QTRY_VERIFY(conversationConfirm->isEnabled());
-        if (const auto screenshot = qEnvironmentVariable("KETPLUS_CONVERSATION_DIALOG_SCREENSHOT");
+        if (const auto screenshot =
+                qEnvironmentVariable("FAIFOCODE_CONVERSATION_DIALOG_SCREENSHOT");
             !screenshot.isEmpty())
             QVERIFY(host.grab().save(screenshot));
         captureDialog(host, QStringLiteral("new-conversation"));

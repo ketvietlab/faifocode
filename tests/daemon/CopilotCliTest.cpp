@@ -36,7 +36,7 @@ class CopilotCliTest final : public QObject {
   private slots:
     void explicitOverrideWins() {
         DiscoveryFixture fixture;
-        fixture.context.environment.insert("KETPLUS_COPILOT", "/environment/copilot");
+        fixture.context.environment.insert("FAIFOCODE_COPILOT", "/environment/copilot");
         fixture.context.environment.insert("PATH", "/path");
         fixture.runnable = {"/explicit/copilot", "/environment/copilot", "/path/copilot"};
         const auto result = findExecutable("/explicit/copilot", fixture.context);
@@ -47,7 +47,7 @@ class CopilotCliTest final : public QObject {
 
     void environmentOverrideWins() {
         DiscoveryFixture fixture;
-        fixture.context.environment.insert("KETPLUS_COPILOT", "/environment/copilot");
+        fixture.context.environment.insert("FAIFOCODE_COPILOT", "/environment/copilot");
         fixture.context.environment.insert("PATH", "/path");
         fixture.runnable = {"/environment/copilot", "/path/copilot"};
         QCOMPARE(findExecutable({}, fixture.context).executable,
@@ -68,7 +68,7 @@ class CopilotCliTest final : public QObject {
         QFETCH(QString, explicitPath);
         QFETCH(QString, environmentPath);
         DiscoveryFixture fixture;
-        fixture.context.environment.insert("KETPLUS_COPILOT", environmentPath);
+        fixture.context.environment.insert("FAIFOCODE_COPILOT", environmentPath);
         fixture.context.environment.insert("PATH", "/valid");
         fixture.runnable = {"/valid/copilot", "copilot"};
         const auto result = findExecutable(explicitPath, fixture.context);

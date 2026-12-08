@@ -59,7 +59,7 @@ endif()
 
 # A Release daemon cannot be pointed elsewhere at run time, so the relay compiled into the
 # bundle must be the one this build was configured for.
-if(FAIFOCODE_PRODUCTION_RELEASE OR (DEFINED KETPLUS_CONTROL_URL AND NOT KETPLUS_CONTROL_URL STREQUAL ""))
+if(FAIFOCODE_PRODUCTION_RELEASE OR (DEFINED FAIFOCODE_CONTROL_URL AND NOT FAIFOCODE_CONTROL_URL STREQUAL ""))
     execute_process(
         COMMAND "${daemon}" --build-info
         RESULT_VARIABLE build_info_result
@@ -71,7 +71,7 @@ if(FAIFOCODE_PRODUCTION_RELEASE OR (DEFINED KETPLUS_CONTROL_URL AND NOT KETPLUS_
         message(FATAL_ERROR "Bundled daemon cannot report its build: ${build_info_error}")
     endif()
     include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/FaifoCodeProductionControl.cmake")
-    faifocode_verify_control_build_info("${build_info}" "${KETPLUS_CONTROL_URL}"
+    faifocode_verify_control_build_info("${build_info}" "${FAIFOCODE_CONTROL_URL}"
         "${FAIFOCODE_PRODUCTION_RELEASE}")
 endif()
 

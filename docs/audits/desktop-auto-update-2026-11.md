@@ -81,7 +81,7 @@ remote HTTP is accepted by the application's transport policy.
 
 ### M5 — Medium: isolated HOME does not isolate native macOS settings
 
-Status: addressed by Desktop's explicit `KETPLUS_QA_SETTINGS_DIR` mode. See
+Status: addressed by Desktop's explicit `FAIFOCODE_QA_SETTINGS_DIR` mode. See
 [Desktop update QA isolation](../testing.md#desktop-update-qa-isolation) for the
 startup procedure and regression test.
 
@@ -229,7 +229,7 @@ acceptance because they did not download the fixture.
 
 The follow-up ran on macOS 26.2 arm64 with Sparkle 2.10.0. The staged Debug
 Pro Runtime included the daemon and helpers. The app used
-`KETPLUS_QA_SETTINGS_DIR` and a separate bundle identifier per fixture. An
+`FAIFOCODE_QA_SETTINGS_DIR` and a separate bundle identifier per fixture. An
 external test-only trigger requested a background check in the real Desktop
 updater. Both the RSS and archives were signed with a throwaway EdDSA key and
 served over HTTP loopback. The source bundle was N (0.1.52). Candidate versions

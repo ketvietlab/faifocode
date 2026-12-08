@@ -82,7 +82,7 @@ concurrent insertion behind the cursor, rollback/reopen fences, bounded retries,
 discovery, CLI output above 1 MiB, reconnect epoch, escaped-identity byte budget,
 mixed generations, removed cursor
 row, actual prepared query plan and SQL read/type failures have focused tests.
-Large 100k/300k fixtures require `KETPLUS_RUN_DELETE_BACKLOG_TESTS=1`; the normal
+Large 100k/300k fixtures require `FAIFOCODE_RUN_DELETE_BACKLOG_TESTS=1`; the normal
 suite retains the smaller functional cases. No provider quota or live data is
 used.
 

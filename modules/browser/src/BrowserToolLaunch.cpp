@@ -23,14 +23,14 @@ std::optional<ToolLaunch> configuredBrowserLaunch(const Settings& settings,
     auto launch = resolveBrowserLaunch(settings, searchStart);
     if (!launch)
         return std::nullopt;
-    for (const auto* name : {"PLAYWRIGHT_BROWSERS_PATH", "KETPLUS_BROWSER_ENGINE",
-                             "KETPLUS_BROWSER_DOWNLOAD", "KETPLUS_BROWSER_CACHE"}) {
+    for (const auto* name : {"PLAYWRIGHT_BROWSERS_PATH", "FAIFOCODE_BROWSER_ENGINE",
+                             "FAIFOCODE_BROWSER_DOWNLOAD", "FAIFOCODE_BROWSER_CACHE"}) {
         const QString value = qEnvironmentVariable(name);
         if (!value.isEmpty())
             launch->env.insert(QLatin1String(name), value);
     }
-    launch->env.insert(QStringLiteral("KETPLUS_BROWSER_ALLOWED_ORIGINS"), origins);
-    launch->env.insert(QStringLiteral("KETPLUS_BROWSER_ARTIFACTS"), artifactsDirectory);
+    launch->env.insert(QStringLiteral("FAIFOCODE_BROWSER_ALLOWED_ORIGINS"), origins);
+    launch->env.insert(QStringLiteral("FAIFOCODE_BROWSER_ARTIFACTS"), artifactsDirectory);
     return launch;
 }
 

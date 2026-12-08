@@ -235,7 +235,7 @@ current-window value.
 - The Codex CLI is discovered from `PATH`, `~/.local/bin/codex`, Homebrew, or
   `/usr/local/bin/codex`.
 - A discovered CLI path (not one given with `--codex`/`--cursor` or the
-  `KETPLUS_*` overrides) is looked up again, at most every 2 seconds, while it
+  `FAIFOCODE_*` overrides) is looked up again, at most every 2 seconds, while it
   is missing or its file has gone. A CLI installed while FaifoCode runs, or moved
   by its own updater, is used on the next request or Retry without restarting
   the daemon (`ProviderExecutable`).
@@ -243,7 +243,7 @@ current-window value.
   user-installed [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli).
   It starts `copilot --acp --stdio`; FaifoCode does not bundle or download the CLI.
   Discovery checks the absolute daemon `--copilot <path>` option, then
-  `KETPLUS_COPILOT`, then `PATH`, then the platform locations in
+  `FAIFOCODE_COPILOT`, then `PATH`, then the platform locations in
   [ADR 0120](decisions/0120-github-copilot-acp-provider.md#executable-discovery):
   `~/.local/bin`, Homebrew and `/usr/local/bin` on macOS/Linux, plus `/usr/bin`
   on Linux; `%APPDATA%\npm` and the WinGet links folder on Windows. An invalid
@@ -298,7 +298,7 @@ current-window value.
   `rawInput` identities. No project MCP file or turn-supplied server map overrides
   the host Browser settings; no blanket allow-all CLI flags are added.
 
-- The Cursor CLI is discovered from `PATH` and `KETPLUS_CURSOR_AGENT`. On
+- The Cursor CLI is discovered from `PATH` and `FAIFOCODE_CURSOR_AGENT`. On
   macOS/Linux the fallbacks are `~/.local/bin/agent`, Homebrew, and
   `/usr/local/bin/agent`. On native Windows the installer puts `agent.cmd` in
   `%LOCALAPPDATA%\cursor-agent`, which GUI apps often miss even after a
@@ -389,7 +389,7 @@ current-window value.
   The Working indicator uses the kit's shared stepped animation clock. Restore
   motion and conversation shimmer remain disabled. Indicators stop while idle,
   restoring, hidden or minimized; the shared clock slows when the app is inactive.
-  Set `KETPLUS_REDUCED_MOTION=1` before launch for the static control. CPU savings
+  Set `FAIFOCODE_REDUCED_MOTION=1` before launch for the static control. CPU savings
   remain unverified until measured on the same visible transcript and hardware.
 - Assistant bodies above 16 Ki characters become independently virtualized
   Markdown block rows. Pathological snapshots are segmented away from the UI
@@ -416,7 +416,7 @@ current-window value.
   longest GUI stall and frame gaps. Run `clean` (nothing changed) and `dirty` (the
   window was invalidated while away). The window stays on top because macOS stops
   rendering occluded windows; rounds without frames are not valid.
-  `KETPLUS_BENCHMARK_SCREEN=<name>` places it on another display.
+  `FAIFOCODE_BENCHMARK_SCREEN=<name>` places it on another display.
 - FaifoCode enables Codex's `default_mode_request_user_input` feature when starting
   the app-server, so both regular and planning turns can ask structured questions.
   `request_user_input` pauses the turn on an inline Question card. Questions are
@@ -492,7 +492,7 @@ current-window value.
   its sidebar row; the header shows the title and the worktree's branch, in a chip as
   wide as the branch name and at most 200 points. Typing `#` or `@agent/` in the composer offers
   numbered conversations by number or title; the daemon lists the ones a
-  message names for the agent, which contacts them through `ketplus_agents`
+  message names for the agent, which contacts them through `faifocode_agents`
   only when asked. The content pane beside the transcript opens at 45% of the
   workspace (transcript 55%) and keeps any width it is dragged to while its tabs
   change. A turn another agent started shows its message as a
@@ -576,7 +576,7 @@ current-window value.
   for the screen's density instead of the full decode. Links take the kit's link
   colour on every format pass, so they follow a theme change. Qt's Markdown importer
   had kept the colour from the theme in use when the answer was parsed.
-  The layout trace (`KETPLUS_CHAT_LAYOUT_TRACE`) is off unless that variable names a
+  The layout trace (`FAIFOCODE_CHAT_LAYOUT_TRACE`) is off unless that variable names a
   file. It records geometry and keys, never message text.
   Their fill and border come directly from `FaifoTheme.codeBlockRecipe`, using the
   kit's panel-subtle surface in each theme. Appearance-driven rich-text formatting
@@ -625,7 +625,7 @@ current-window value.
   `faifocode_sidebar_filter_tests` exercises this with synthetic models and isolated settings,
   including local/selected-machine refresh, keyboard routing and live theme/zoom. Run it
   with `QT_QPA_PLATFORM=cocoa` for native macOS verification; setting
-  `KETPLUS_SIDEBAR_FILTER_CAPTURE` to a private output directory saves synthetic sidebar captures.
+  `FAIFOCODE_SIDEBAR_FILTER_CAPTURE` to a private output directory saves synthetic sidebar captures.
   Pins are this Mac's: kept in `QSettings` (`sidebar/pinnedRepositories`) by
   canonical path, a pin whose folder is gone is dropped silently, another
   machine's repositories cannot be pinned, and phones do not receive them.
@@ -697,7 +697,7 @@ current-window value.
   not expose machine paths. Selecting a cold
   conversation reprioritizes it and shows the same pane-local overlay until its
   replay finishes. The overlay uses the FaifoCode mark instead of a generic spinner.
-  Set `KETPLUS_REDUCED_MOTION=1` before launch to keep status semantics while
+  Set `FAIFOCODE_REDUCED_MOTION=1` before launch to keep status semantics while
   disabling the repeated mark and working-indicator animation.
 - The daemon maintains a durable compact replay projection alongside the raw
   journal. Completed assistant items replace their streaming deltas in that
@@ -826,12 +826,12 @@ Codex gets developer instructions on thread creation/resume (direct and daemon
 transports); Claude appends the policy to the Claude Code system prompt on each
 query; Cursor receives a separate ACP context text block on each turn. The policy
 uses that provider's captured MCP availability, preserves user text/attachments,
-and directs real-browser work to `ketplus_browser`. Missing/disabled tools and
+and directs real-browser work to `faifocode_browser`. Missing/disabled tools and
 unsupported operations must be reported instead of falling back to native browser
 tools, other browser MCPs, ad-hoc automation or computer use on another browser.
 Computer use (desktop screen and input control) is allowed in two cases: driving
 Safari when a task specifically needs Safari or WebKit, which the Chromium-only
-`ketplus_browser` cannot provide, and native desktop applications that are not web
+`faifocode_browser` cannot provide, and native desktop applications that are not web
 browsers. Origin denials still require a host settings change and must not be
 bypassed through Safari. This is model guidance, not a new tool-execution firewall;
 provider permission modes and the browser origin proxy are unchanged. See
@@ -858,14 +858,14 @@ presentation remains the existing provider-specific behavior. See
 
 Settings → Computer use is off by default. It is stored as
 `computer-tools.json` (`enabled`, `deniedApps`, `display`) beside `browser-tools.json`;
-`KETPLUS_COMPUTER_TOOLS_CONFIG` overrides the path. When the setting is on and
+`FAIFOCODE_COMPUTER_TOOLS_CONFIG` overrides the path. When the setting is on and
 `FaifoComputer.app` is present, each Claude query and each Cursor ACP
-session/new or session/load receives a `ketplus_computer` stdio server. The
-server's environment carries `KETPLUS_COMPUTER_CONVERSATION` and
-`KETPLUS_COMPUTER_TOKEN`, the HMAC of the conversation ID under
-`<FaifoCode data>/computer/host.key` (or `KETPLUS_COMPUTER_DIR`). Turn input
+session/new or session/load receives a `faifocode_computer` stdio server. The
+server's environment carries `FAIFOCODE_COMPUTER_CONVERSATION` and
+`FAIFOCODE_COMPUTER_TOKEN`, the HMAC of the conversation ID under
+`<FaifoCode data>/computer/host.key` (or `FAIFOCODE_COMPUTER_DIR`). Turn input
 cannot add or replace the server. The Claude sidecar and Cursor permission
-handling allow `ketplus_computer` tools only when FaifoCode injected the server.
+handling allow `faifocode_computer` tools only when FaifoCode injected the server.
 The agent app is the enforcement point:
 
 - A conversation sees and controls only the apps the user approved for it in
@@ -916,7 +916,7 @@ the conversation `local:<name>` from the user-only host key; approval, tiers,
 the lease and the audit apply unchanged (see `apps/computer/README.md`).
 
 Codex app-server binds MCP servers per process rather than per conversation, so
-Codex does not receive `ketplus_computer` yet. Tools follow
+Codex does not receive `faifocode_computer` yet. Tools follow
 `computer_toolset_20260801` names, plus `list_apps`, `request_access`,
 `open_application`, `observe` and `act`. `open_application` leaves the app
 behind the user's work unless `foreground` is set. `wait` is capped at 60 s.
@@ -927,7 +927,7 @@ Authenticated model calls are opt-in. The regular test suite uses a deterministi
 fake app-server and never consumes quota. To run the live Codex transport test:
 
 ```sh
-KETPLUS_RUN_LIVE_AGENT_TEST=1 build/dev/faifocode_agent_tests liveCodexSmoke
+FAIFOCODE_RUN_LIVE_AGENT_TEST=1 build/dev/faifocode_agent_tests liveCodexSmoke
 ```
 
 The live test explicitly selects `gpt-5.6-luna` with medium reasoning effort.
@@ -951,7 +951,7 @@ WinGet on Windows. Commands run on the machine hosting the daemon. Sign in with
 `copilot login`, or configure the daemon's supported token environment as described
 in [ADR 0120](decisions/0120-github-copilot-acp-provider.md) and
 [GitHub's installation guide](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli).
-`--copilot` and `KETPLUS_COPILOT` select a custom executable location. These UI
+`--copilot` and `FAIFOCODE_COPILOT` select a custom executable location. These UI
 paths do not install a CLI or run a provider prompt by themselves.
 
 History, notifications and local/ControlV2/hosted service transport retain `copilot` as the
@@ -1018,7 +1018,7 @@ models and modes depends on the installed daemon's Copilot adapter.
 Authenticated Claude turns need the Agent SDK sidecar. Packaged FaifoCode stages
 it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`, `node_modules`,
 `runtime.json`) and runs it with the bundled `ketplus-browser` Node. Override
-with `--claude` / `KETPLUS_CLAUDE_SIDECAR`, or `KETPLUS_CLAUDE_NODE` to pick a
+with `--claude` / `FAIFOCODE_CLAUDE_SIDECAR`, or `FAIFOCODE_CLAUDE_NODE` to pick a
 different Node. A source checkout can `npm install` in
 `apps/daemon/providers/claude-sidecar` and point the env vars at that tree.
 
@@ -1039,7 +1039,7 @@ result, the turn fails visibly instead of reporting successful completion. A ste
 steering yet.
 
 Cursor turns need the installed CLI. Packaged FaifoCode does not copy `agent`.
-Override with `--cursor` / `KETPLUS_CURSOR_AGENT`. Do not run ACP `authenticate`
+Override with `--cursor` / `FAIFOCODE_CURSOR_AGENT`. Do not run ACP `authenticate`
 from the daemon; users sign in with `agent login` or `CURSOR_API_KEY`.
 
 Protocol shapes were checked against `codex app-server generate-json-schema` from
@@ -1051,18 +1051,18 @@ Luna Medium turn.
 
 ## Chat layout diagnostics
 
-Set `KETPLUS_CHAT_LAYOUT_TRACE` to a writable JSONL file before launching a fresh
+Set `FAIFOCODE_CHAT_LAYOUT_TRACE` to a writable JSONL file before launching a fresh
 app process. Existing processes do not pick up this setting:
 
 ```sh
-KETPLUS_CHAT_LAYOUT_TRACE=/tmp/ketplus-chat-live.jsonl \
+FAIFOCODE_CHAT_LAYOUT_TRACE=/tmp/ketplus-chat-live.jsonl \
   "build/dev/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro" /path/to/repository
 ```
 
 The opt-in trace appends numeric layout state, message indices/lengths, message
 keys, process and view identifiers, sequence numbers, and monotonic timestamps. It
 does not record message text or repository paths. Recording stops at 8 MiB. Raise
-the limit with `KETPLUS_CHAT_LAYOUT_TRACE_MAX_MB`, and use a new filename for
+the limit with `FAIFOCODE_CHAT_LAYOUT_TRACE_MAX_MB`, and use a new filename for
 another capture. The view, message model, row geometry and session history write
 to the same file in one sequence (`TranscriptTrace`). Transcript data events are:
 
@@ -1094,8 +1094,8 @@ The native pixel comparison can be run separately from the offscreen test suite:
 
 ```sh
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal \
-KETPLUS_CHAT_CAPTURE=/tmp/ketplus-chat \
-KETPLUS_CHAT_LAYOUT_TRACE=/tmp/ketplus-chat-test.jsonl \
+FAIFOCODE_CHAT_CAPTURE=/tmp/ketplus-chat \
+FAIFOCODE_CHAT_LAYOUT_TRACE=/tmp/ketplus-chat-test.jsonl \
   build/dev/faifocode_agent_tests streamingPreservesReadingPosition
 ```
 
@@ -1231,8 +1231,8 @@ For a synthetic native browser-transcript capture (no browser or provider calls)
 
 ```sh
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal \
-KETPLUS_DISABLE_DAEMON_AUTOSTART=1 \
-KETPLUS_BROWSER_TRANSCRIPT_CAPTURE=/tmp/ketplus-browser-transcript \
+FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1 \
+FAIFOCODE_BROWSER_TRANSCRIPT_CAPTURE=/tmp/ketplus-browser-transcript \
   build/dev/faifocode_agent_tests browserEvidenceStaysVisible
 ```
 
@@ -1244,7 +1244,7 @@ missing media, and readable browser errors without raw JSON.
 `browserStepsCollapseAroundEvidence` verifies internal browser steps are absent from
 the UI while the canonical transcript retains them, alongside visible open,
 capture and comparison at 1100 px and 520 px and on history replay. Set
-`KETPLUS_BROWSER_GROUP_CAPTURE=/tmp/ketplus-browser-groups-`
+`FAIFOCODE_BROWSER_GROUP_CAPTURE=/tmp/ketplus-browser-groups-`
 to save native screenshots while running that test. Capture/comparison rows remain
 separate before results arrive.
 
@@ -1294,7 +1294,7 @@ Switching runs inside `runAnchoredMutation`, and text anchors relocate across a 
 drift. `ChatMermaidTest::switchingToMermaidWhileStreamingIsSmooth` switches while an agent
 streams (diagram above, below and at the tail) and asserts per-presented-frame drift under
 1.5 px and a bounded GUI gap. `realMmdcSmoke` and `realLargeMmdcSmoke` run the real `mmdc`
-when `KETPLUS_REAL_CHAT_MERMAID=1` (`KETPLUS_CHAT_MERMAID_CAPTURE=<png>` saves a capture).
+when `FAIFOCODE_REAL_CHAT_MERMAID=1` (`FAIFOCODE_CHAT_MERMAID_CAPTURE=<png>` saves a capture).
 
 
 The full-size image and diagram viewer (`imagePreview`, the Két lightbox) opens in its own

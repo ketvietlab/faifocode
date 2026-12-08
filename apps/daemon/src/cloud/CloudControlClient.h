@@ -60,8 +60,8 @@ class CloudControlClient final : public QObject {
     ~CloudControlClient() override;
 
     void start();
-    // The relay this build talks to: the KETPLUS_CONTROL_URL compiled in, or, in a Debug build
-    // with the remote demo, the KETPLUS_CONTROL_URL environment variable.
+    // The relay this build talks to: the FAIFOCODE_CONTROL_URL compiled in, or, in a Debug build
+    // with the remote demo, the FAIFOCODE_CONTROL_URL environment variable.
     [[nodiscard]] static QUrl configuredControlUrl();
     [[nodiscard]] bool handles(const QString& messageType) const;
     // `clientId` names the local connection that sent the request; empty when there is none.

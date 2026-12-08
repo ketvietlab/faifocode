@@ -428,7 +428,7 @@ class SidebarTeamsTest final : public QObject {
     }
 
     // The real sidebar, themed, light and dark: the tree holds its geometry there too.
-    // KETPLUS_SIDEBAR_TREE_CAPTURE names a folder for the PR's images beside the mock.
+    // FAIFOCODE_SIDEBAR_TREE_CAPTURE names a folder for the PR's images beside the mock.
     void theThemedSidebarHoldsInBothThemes() {
         ThemeManager theme(*qApp);
         SidebarRepository shop = repository("/repo", 1);
@@ -458,7 +458,7 @@ class SidebarTeamsTest final : public QObject {
                                  false,
                                  {loose("k", "Gateway logs", "8120", {{"needsInput", true}})}};
         QSettings().setValue("sidebar/collapsedRepositories", QStringList{"/sample-project"});
-        const QString capture = qEnvironmentVariable("KETPLUS_SIDEBAR_TREE_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_SIDEBAR_TREE_CAPTURE");
         for (const bool dark : {false, true}) {
             theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
             ActivityBar bar;

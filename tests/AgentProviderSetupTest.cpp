@@ -72,7 +72,8 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
                 ->property("text")
                 .toString()
                 .contains(QStringLiteral("it sends once Cursor is set up")));
-    if (const auto capture = qEnvironmentVariable("KETPLUS_SETUP_CAPTURE_DIR"); !capture.isEmpty())
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
+        !capture.isEmpty())
         QVERIFY(view.quickView()->grabWindow().save(capture + "/composer-cli-missing.png"));
 
     // Type in Terminal hands the command over; FaifoCode never runs it.
@@ -212,7 +213,7 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
     QTRY_VERIFY(shownItem(root, "modelButtonSetupWarning"));
     QVERIFY(!shownItem(root, "composerProviderSetup"));
     QVERIFY(!root->property("providerBlocked").toBool());
-    if (const auto capture = qEnvironmentVariable("KETPLUS_SETUP_CAPTURE_DIR");
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
         !capture.isEmpty()) {
         QTest::qWait(100);
         QVERIFY(view.quickView()->grabWindow().save(capture + "/transcript-expired.png"));
@@ -320,7 +321,7 @@ void AgentWorkspaceViewTest::modelPickerOpensTheProviderSetupGuide() {
     QVERIFY(empty);
     QCOMPARE(empty->property("text").toString(),
              QStringLiteral("Models appear once Cursor is set up"));
-    if (const auto capture = qEnvironmentVariable("KETPLUS_SETUP_CAPTURE_DIR");
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
         !capture.isEmpty()) {
         QTest::qWait(100);
         QVERIFY(view.quickView()->grabWindow().save(capture + "/model-cli-missing.png"));
@@ -331,7 +332,7 @@ void AgentWorkspaceViewTest::modelPickerOpensTheProviderSetupGuide() {
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(!picker->property("opened").toBool());
     QCOMPARE(dialog->property("title").toString(), QStringLiteral("Cursor CLI isn't installed"));
-    if (const auto capture = qEnvironmentVariable("KETPLUS_SETUP_CAPTURE_DIR");
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
         !capture.isEmpty()) {
         QTest::qWait(100);
         QVERIFY(view.quickView()->grabWindow().save(capture + "/setup-dialog-cli-missing.png"));
@@ -341,7 +342,7 @@ void AgentWorkspaceViewTest::modelPickerOpensTheProviderSetupGuide() {
 }
 
 // #170 acceptance: every #169 state (the mock's `setup-*` fixtures) in light and dark, at
-// zoom 1 and 1.25. With KETPLUS_SETUP_MATRIX_DIR set, each is saved as
+// zoom 1 and 1.25. With FAIFOCODE_SETUP_MATRIX_DIR set, each is saved as
 // <state>-<light|dark>-<100|125>.png beside the mock's `--state=setup-<state>` capture.
 void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
     struct Composer {
@@ -407,7 +408,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
         appearance.setMode(originalMode);
         appearance.setZoom(originalZoom);
     });
-    const QString directory = qEnvironmentVariable("KETPLUS_SETUP_MATRIX_DIR");
+    const QString directory = qEnvironmentVariable("FAIFOCODE_SETUP_MATRIX_DIR");
     const auto models = [](const char* provider) {
         const QString id = QString::fromLatin1(provider);
         const QString label = id == "codex"    ? QStringLiteral("GPT-5.6 Luna")

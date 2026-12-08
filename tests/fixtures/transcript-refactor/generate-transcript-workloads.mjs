@@ -7,7 +7,7 @@ import process from 'node:process'
 import { once } from 'node:events'
 
 export const defaultSeed = 'ketplus-transcript-refactor-wave1'
-export const commandOutputMarker = 'KETPLUS_COMMAND_OUTPUT_SHOULD_NOT_REACH_CLOUD'
+export const commandOutputMarker = 'FAIFOCODE_COMMAND_OUTPUT_SHOULD_NOT_REACH_CLOUD'
 export const aggregatedOutputMarker = `${commandOutputMarker}_AGGREGATED`
 export const fixtureVersion = 3
 

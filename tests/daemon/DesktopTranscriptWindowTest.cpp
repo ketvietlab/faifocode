@@ -16,7 +16,7 @@ class DesktopTranscriptWindowTest final : public QObject {
   private slots:
     // DaemonService reads the machine's cloud credentials from the user's data directory, not
     // from the temporary state it is given. Without test paths, a run from a shell that set
-    // KETPLUS_CONTROL_URL published these fixtures as live conversations of the real machine.
+    // FAIFOCODE_CONTROL_URL published these fixtures as live conversations of the real machine.
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
     // These tests walk the window one daemon page at a time.
     void init() { transcript_paging::setPageCounts({1, 1, false, false}); }
@@ -261,7 +261,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         const QJsonObject capture{
             {"id", "capture"},
             {"type", "mcpToolCall"},
-            {"server", "ketplus_browser"},
+            {"server", "faifocode_browser"},
             {"tool", "browser_capture"},
             {"status", "completed"},
             {"arguments", QJsonObject{{"fullPage", false}}},
@@ -269,9 +269,9 @@ class DesktopTranscriptWindowTest final : public QObject {
              QJsonObject{{"content",
                           QJsonArray{QJsonObject{
                               {"type", "image"}, {"data", base64}, {"mimeType", "image/png"}}}}}}};
-        // Same derivation the daemon uses from its journal path (KETPLUS_DAEMON_STATE).
+        // Same derivation the daemon uses from its journal path (FAIFOCODE_DAEMON_STATE).
         McpMediaStore store(
-            McpMediaStore::directoryForJournal(qEnvironmentVariable("KETPLUS_DAEMON_STATE")));
+            McpMediaStore::directoryForJournal(qEnvironmentVariable("FAIFOCODE_DAEMON_STATE")));
         QCOMPARE(QFileInfo(store.directory()).absoluteFilePath(),
                  QFileInfo(mcp_media::daemonMediaDirectory()).absoluteFilePath());
         const QJsonObject journaled = store.externalizeItem(capture, "daemon-session");
@@ -448,7 +448,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         QVERIFY(pixel.save(&buffer, "PNG"));
         McpMediaStore store(
-            McpMediaStore::directoryForJournal(qEnvironmentVariable("KETPLUS_DAEMON_STATE")));
+            McpMediaStore::directoryForJournal(qEnvironmentVariable("FAIFOCODE_DAEMON_STATE")));
         const QJsonObject image = store.storeImage(png, "image/png", "daemon-session");
         QVERIFY(!image.isEmpty());
         const auto rows = daemonWindowMessages(
@@ -1144,7 +1144,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString id = "legacy";
         rememberConversation(path, id);
@@ -1217,7 +1217,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString id = "ahead";
         rememberConversation(path, id);
@@ -1288,7 +1288,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString id = "live-trim";
         rememberConversation(path, id);
@@ -1392,7 +1392,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString id = "running-older";
         rememberConversation(path, id);
@@ -1504,7 +1504,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString id = "running-bytes";
         rememberConversation(path, id);
@@ -1612,7 +1612,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString id = "live-refence";
         rememberConversation(path, id);
@@ -1732,7 +1732,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         rememberConversation(path, "expired");
         int attaches = 0;
@@ -1777,7 +1777,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         rememberConversation(path, "broken");
         FakeDaemon daemon(env.directory.filePath("daemon.sock"),
@@ -1810,7 +1810,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString id = "windowed";
         rememberConversation(path, id);
@@ -1937,7 +1937,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString id = "windowed";
         rememberConversation(path, id);

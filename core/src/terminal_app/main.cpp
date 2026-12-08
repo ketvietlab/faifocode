@@ -1,3 +1,4 @@
+#include "core/LegacyEnvironment.h"
 #include "terminal_app/TerminalApplication.h"
 #include "terminal_app/TerminalWindow.h"
 #include "ui/BundledFonts.h"
@@ -41,6 +42,7 @@ LaunchTarget targetForPath(const QString& path) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+    faifocode::importLegacyEnvironment();
     faifocode::TerminalApplication app(argc, argv);
     // The application name also names the settings domain, so it stays ASCII; users see the
     // display name (ADR 0029).

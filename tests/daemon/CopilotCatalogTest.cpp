@@ -120,8 +120,8 @@ class CopilotCatalogTest final : public QObject {
         QFETCH(bool, accepted);
         QTemporaryDir dir;
         const QString log = dir.filePath("log");
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_SHAPE", shape.toUtf8());
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_LOG", log.toUtf8());
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_SHAPE", shape.toUtf8());
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_LOG", log.toUtf8());
         CopilotCatalog probe(nullptr, shape == "timeout" ? 500 : 2000);
         int callbacks = 0;
         QJsonArray catalog;
@@ -173,8 +173,8 @@ class CopilotCatalogTest final : public QObject {
         QFETCH(bool, accepted);
         QTemporaryDir dir;
         const QString log = dir.filePath("log");
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_SHAPE", shape.toUtf8());
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_LOG", log.toUtf8());
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_SHAPE", shape.toUtf8());
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_LOG", log.toUtf8());
         CopilotAdapter adapter(QCoreApplication::applicationFilePath());
         QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
         int callbacks = 0;
@@ -220,9 +220,9 @@ class CopilotCatalogTest final : public QObject {
             QCOMPARE(count(records(log), "session/new"), 2);
     }
     void catalogsReachProviderFacade() {
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_SHAPE", "config");
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_SHAPE", "config");
         QTemporaryDir dir;
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_LOG", dir.filePath("log").toUtf8());
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_LOG", dir.filePath("log").toUtf8());
         CopilotAdapter adapter(QCoreApplication::applicationFilePath());
         int callbacks = 0;
         QJsonArray models, config;
@@ -257,8 +257,8 @@ class CopilotCatalogTest final : public QObject {
     void defaultAndUnknownSelection() {
         QTemporaryDir dir;
         const QString log = dir.filePath("log");
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_SHAPE", "missing");
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_LOG", log.toUtf8());
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_SHAPE", "missing");
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_LOG", log.toUtf8());
         CopilotAdapter adapter(QCoreApplication::applicationFilePath());
         int callbacks = 0;
         adapter.call("turn/start", turn("default"), [&](const QJsonObject&, const QString& error) {
@@ -276,8 +276,8 @@ class CopilotCatalogTest final : public QObject {
     void cacheExpiresAndStopSettles() {
         QTemporaryDir dir;
         const QString log = dir.filePath("log");
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_SHAPE", "config");
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_LOG", log.toUtf8());
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_SHAPE", "config");
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_LOG", log.toUtf8());
         CopilotCatalog probe(nullptr, 1000, 0);
         int callbacks = 0;
         const auto callback = [&](const QJsonObject&, const QString&) { ++callbacks; };
@@ -286,7 +286,7 @@ class CopilotCatalogTest final : public QObject {
         probe.get(QCoreApplication::applicationFilePath(), callback);
         QTRY_COMPARE(callbacks, 2);
         QCOMPARE(count(records(log), "initialize"), 2);
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_SHAPE", "timeout");
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_SHAPE", "timeout");
         probe.get(QCoreApplication::applicationFilePath(), callback);
         QTRY_COMPARE(probe.findChild<QProcess*>()->state(), QProcess::Running);
         probe.stop();
@@ -296,13 +296,13 @@ class CopilotCatalogTest final : public QObject {
     void failedSelectionSignalsBrowserTurnEnd() {
         QTemporaryDir dir;
         const QString log = dir.filePath("log");
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_SHAPE", "reject");
-        qputenv("KETPLUS_TEST_COPILOT_MODEL_LOG", log.toUtf8());
-        const auto previous = qgetenv("KETPLUS_BROWSER_TOOLS_CONFIG");
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_SHAPE", "reject");
+        qputenv("FAIFOCODE_TEST_COPILOT_MODEL_LOG", log.toUtf8());
+        const auto previous = qgetenv("FAIFOCODE_BROWSER_TOOLS_CONFIG");
         const auto restore =
-            qScopeGuard([&] { qputenv("KETPLUS_BROWSER_TOOLS_CONFIG", previous); });
+            qScopeGuard([&] { qputenv("FAIFOCODE_BROWSER_TOOLS_CONFIG", previous); });
         const auto configPath = dir.filePath("browser.json");
-        qputenv("KETPLUS_BROWSER_TOOLS_CONFIG", configPath.toUtf8());
+        qputenv("FAIFOCODE_BROWSER_TOOLS_CONFIG", configPath.toUtf8());
         const QString app = dir.filePath("browser");
         QVERIFY(QDir().mkpath(app + "/src"));
         QVERIFY(QDir().mkpath(app + "/node_modules/@modelcontextprotocol/server"));
@@ -328,7 +328,7 @@ class CopilotCatalogTest final : public QObject {
                 continue;
             for (const auto& server : object["params"].toObject()["mcpServers"].toArray())
                 for (const auto& variable : server.toObject()["env"].toArray())
-                    if (variable.toObject()["name"] == "KETPLUS_BROWSER_TURN_END_FILE")
+                    if (variable.toObject()["name"] == "FAIFOCODE_BROWSER_TURN_END_FILE")
                         signalFile = variable.toObject()["value"].toString();
         }
         QVERIFY(!signalFile.isEmpty());

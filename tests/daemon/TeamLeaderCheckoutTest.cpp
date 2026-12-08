@@ -511,24 +511,24 @@ class TeamLeaderCheckoutTest final : public QObject {
         wrapper.write(
             "#!/bin/sh\n"
             "if [ \"$2 $3\" = 'worktree add' ]; then\n"
-            "  : > \"$KETPLUS_TEST_WORKTREE_GATE.started\"\n"
-            "  while [ ! -e \"$KETPLUS_TEST_WORKTREE_GATE.release\" ]; do sleep 0.1; done\n"
+            "  : > \"$FAIFOCODE_TEST_WORKTREE_GATE.started\"\n"
+            "  while [ ! -e \"$FAIFOCODE_TEST_WORKTREE_GATE.release\" ]; do sleep 0.1; done\n"
             "fi\n"
-            "exec \"$KETPLUS_TEST_REAL_GIT\" \"$@\"\n");
+            "exec \"$FAIFOCODE_TEST_REAL_GIT\" \"$@\"\n");
         wrapper.close();
         QVERIFY(wrapper.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         const QString gate = fixture.directory.filePath("checkout");
         const QByteArray oldPath = qgetenv("PATH");
         qputenv("PATH", fixture.directory.path().toUtf8() + ':' + oldPath);
-        qputenv("KETPLUS_TEST_WORKTREE_GATE", gate.toUtf8());
-        qputenv("KETPLUS_TEST_REAL_GIT", gitPath.toUtf8());
+        qputenv("FAIFOCODE_TEST_WORKTREE_GATE", gate.toUtf8());
+        qputenv("FAIFOCODE_TEST_REAL_GIT", gitPath.toUtf8());
         QFile release(gate + ".release");
         const auto restore = qScopeGuard([&] {
             if (!release.exists())
                 release.open(QIODevice::WriteOnly);
             qputenv("PATH", oldPath);
-            qunsetenv("KETPLUS_TEST_WORKTREE_GATE");
-            qunsetenv("KETPLUS_TEST_REAL_GIT");
+            qunsetenv("FAIFOCODE_TEST_WORKTREE_GATE");
+            qunsetenv("FAIFOCODE_TEST_REAL_GIT");
         });
         QElapsedTimer elapsed;
         elapsed.start();
@@ -608,26 +608,26 @@ class TeamLeaderCheckoutTest final : public QObject {
             "#!/bin/sh\n"
             "for argument in \"$@\"; do\n"
             "  if [ \"$argument\" = fetch ]; then\n"
-            "    : > \"$KETPLUS_TEST_FETCH_GATE.started\"\n"
-            "    while [ ! -e \"$KETPLUS_TEST_FETCH_GATE.release\" ]; do sleep 0.1; done\n"
+            "    : > \"$FAIFOCODE_TEST_FETCH_GATE.started\"\n"
+            "    while [ ! -e \"$FAIFOCODE_TEST_FETCH_GATE.release\" ]; do sleep 0.1; done\n"
             "    break\n"
             "  fi\n"
             "done\n"
-            "exec \"$KETPLUS_TEST_REAL_GIT\" \"$@\"\n");
+            "exec \"$FAIFOCODE_TEST_REAL_GIT\" \"$@\"\n");
         wrapper.close();
         QVERIFY(wrapper.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         const QString gate = fixture.directory.filePath("fetch");
         const QByteArray oldPath = qgetenv("PATH");
         qputenv("PATH", fixture.directory.path().toUtf8() + ':' + oldPath);
-        qputenv("KETPLUS_TEST_FETCH_GATE", gate.toUtf8());
-        qputenv("KETPLUS_TEST_REAL_GIT", gitPath.toUtf8());
+        qputenv("FAIFOCODE_TEST_FETCH_GATE", gate.toUtf8());
+        qputenv("FAIFOCODE_TEST_REAL_GIT", gitPath.toUtf8());
         QFile release(gate + ".release");
         const auto restore = qScopeGuard([&] {
             if (!release.exists())
                 release.open(QIODevice::WriteOnly);
             qputenv("PATH", oldPath);
-            qunsetenv("KETPLUS_TEST_FETCH_GATE");
-            qunsetenv("KETPLUS_TEST_REAL_GIT");
+            qunsetenv("FAIFOCODE_TEST_FETCH_GATE");
+            qunsetenv("FAIFOCODE_TEST_REAL_GIT");
         });
         const auto created = create(fixture, repo);
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));

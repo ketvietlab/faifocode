@@ -49,7 +49,7 @@ target_include_directories(faifocode_runner_app PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
 # The same Relay selection as the daemon: only a Debug build with the remote demo reads
-# KETPLUS_CONTROL_URL from the environment.
+# FAIFOCODE_CONTROL_URL from the environment.
 target_compile_definitions(faifocode_runner_app PRIVATE
     $<$<AND:$<BOOL:${FAIFOCODE_ENABLE_REMOTE_DEMO}>,$<CONFIG:Debug>>:FAIFOCODE_REMOTE_DEMO_AVAILABLE=1>
 )
@@ -215,7 +215,7 @@ target_link_libraries(faifocode_runner_run
 faifocode_enable_warnings(faifocode_runner_run)
 
 add_executable(ketplus-runner src/main.cpp)
-target_link_libraries(ketplus-runner PRIVATE faifocode_runner_run)
+target_link_libraries(ketplus-runner PRIVATE faifocode_runner_run FaifoCodeCM::core)
 faifocode_enable_warnings(ketplus-runner)
 
 # Runners are Linux nodes; the macOS build exists for tests only and ships no runner.

@@ -21,7 +21,7 @@ if(NOT FAIFOCODE_BUNDLE_BROWSER_RUNTIME)
 endif()
 set(FAIFOCODE_BROWSER_RUNTIME_DIR "" CACHE PATH
     "Prebuilt staged browser runtime to install instead of running package-runtime.mjs")
-set(KETPLUS_NODE_CACHE "" CACHE PATH
+set(FAIFOCODE_NODE_CACHE "" CACHE PATH
     "Directory holding the pinned Node.js archive for package-runtime.mjs")
 
 set(faifocode_browser_app "${PROJECT_SOURCE_DIR}/apps/browser")
@@ -44,8 +44,8 @@ else()
     file(GLOB_RECURSE faifocode_browser_inputs CONFIGURE_DEPENDS
         "${faifocode_browser_app}/src/*" "${faifocode_browser_app}/.claude/skills/ketplus-browser/*")
     set(faifocode_browser_cache_argument)
-    if(KETPLUS_NODE_CACHE)
-        set(faifocode_browser_cache_argument --node-cache "${KETPLUS_NODE_CACHE}")
+    if(FAIFOCODE_NODE_CACHE)
+        set(faifocode_browser_cache_argument --node-cache "${FAIFOCODE_NODE_CACHE}")
     endif()
     add_custom_command(OUTPUT "${faifocode_browser_stage}/runtime.json"
         COMMAND "${FAIFOCODE_NODE_EXECUTABLE}" "${faifocode_browser_app}/scripts/package-runtime.mjs"

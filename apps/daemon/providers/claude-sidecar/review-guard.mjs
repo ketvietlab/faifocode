@@ -125,12 +125,12 @@ export function reviewDecision(profile, tool, toolInput, { scratch = "", cwd = p
   const input = toolInput && typeof toolInput === "object" ? toolInput : {};
   const allow = { behavior: "allow", updatedInput: input };
   const deny = (message) => ({ behavior: "deny", message });
-  if (tool === "mcp__ketplus_agents__background_task_start" ||
-      tool === "mcp__ketplus_agents__background_task_stop")
+  if (tool === "mcp__faifocode_agents__background_task_start" ||
+      tool === "mcp__faifocode_agents__background_task_stop")
     return deny(refusal("change background work outside the review's guarded tools"));
-  if (agentsInjected && tool.startsWith("mcp__ketplus_agents__")) return allow;
+  if (agentsInjected && tool.startsWith("mcp__faifocode_agents__")) return allow;
   if (profile !== "verify") return readReviewTools.has(tool) ? allow : deny(readRefusal);
-  if (browserInjected && tool.startsWith("mcp__ketplus_browser__")) return allow;
+  if (browserInjected && tool.startsWith("mcp__faifocode_browser__")) return allow;
   if (modeTools.has(tool)) return deny(refusal("change its permission mode"));
   if (tool === "AskUserQuestion") return deny(refusal("ask the user a question; nobody answers a review turn"));
   if (readTools.has(tool)) return allow;
@@ -167,7 +167,7 @@ export function reviewInstructions(scratch) {
     "xcodebuild with -derivedDataPath <scratch>/DerivedData and -clonedSourcePackagesDirPath <scratch>/SourcePackages,",
     "and a copy of the checkout in the scratch directory for a script that writes into its own tree.",
     "Caches (npm, ccache, pip, go, cargo, XDG) already point into the scratch directory.",
-    "Report your findings with the ketplus_agents tools or in your answer.",
+    "Report your findings with the faifocode_agents tools or in your answer.",
   ].join("\n");
 }
 
@@ -190,12 +190,12 @@ function guardHooks(profile, context) {
 export function reviewOptions(profile, { scratch = "", cwd = process.cwd(), agentsInjected = false, browserInjected = false } = {}) {
   const context = { scratch, cwd, agentsInjected, browserInjected };
   if (profile === "read")
-    return { permissionMode: "plan", allowedTools: agentsInjected ? ["mcp__ketplus_agents__*"] : [],
+    return { permissionMode: "plan", allowedTools: agentsInjected ? ["mcp__faifocode_agents__*"] : [],
       hooks: guardHooks(profile, context) };
   return {
     permissionMode: "default",
-    allowedTools: [...(browserInjected ? ["mcp__ketplus_browser__*"] : []),
-      ...(agentsInjected ? ["mcp__ketplus_agents__*"] : [])],
+    allowedTools: [...(browserInjected ? ["mcp__faifocode_browser__*"] : []),
+      ...(agentsInjected ? ["mcp__faifocode_agents__*"] : [])],
     additionalDirectories: [scratch],
     env: reviewEnvironment(scratch),
     instructions: reviewInstructions(scratch),

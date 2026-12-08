@@ -70,7 +70,7 @@ class DaemonProtocolTest final : public QObject {
   private slots:
     // DaemonService reads the machine's cloud credentials from the user's data directory, not
     // from the temporary state it is given. Without test paths, a run from a shell that set
-    // KETPLUS_CONTROL_URL published these fixtures as live conversations of the real machine.
+    // FAIFOCODE_CONTROL_URL published these fixtures as live conversations of the real machine.
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
     // Turns run on the conversation's own agent, so its settings list only that agent's
     // models, even when another agent lists the same id.
@@ -937,7 +937,7 @@ class DaemonProtocolTest final : public QObject {
             content.append(image);
         const QJsonObject item{{"id", "capture"},
                                {"type", "mcpToolCall"},
-                               {"server", "ketplus_browser"},
+                               {"server", "faifocode_browser"},
                                {"tool", "browser_capture"},
                                {"status", "completed"},
                                {"result", QJsonObject{{"content", content}}}};
@@ -1244,7 +1244,7 @@ class DaemonProtocolTest final : public QObject {
             QJsonObject item{
                 {"id", "call-1"},
                 {"type", "mcpToolCall"},
-                {"server", "ketplus_browser"},
+                {"server", "faifocode_browser"},
                 {"tool", "browser_capture"},
                 {"status", "completed"},
                 {"arguments", QJsonObject{{"url", "http://localhost:5173/"},
@@ -1274,7 +1274,7 @@ class DaemonProtocolTest final : public QObject {
             QVERIFY(!bytes.contains(QByteArray(300, 'x')));
             const QJsonObject projectedItem = projected.value("item").toObject();
             QCOMPARE(projectedItem.value("tool").toString(), "browser_capture");
-            QCOMPARE(projectedItem.value("server").toString(), "ketplus_browser");
+            QCOMPARE(projectedItem.value("server").toString(), "faifocode_browser");
             QCOMPARE(projectedItem.value("status").toString(), "completed");
             QVERIFY(projectedItem.value("arguments_summary")
                         .toString()
@@ -1298,11 +1298,11 @@ class DaemonProtocolTest final : public QObject {
         QCOMPARE(marked("tasks.changed", {{"tasks", QJsonArray{}}}), QStringLiteral("hidden"));
         QCOMPARE(marked("item.started", call({{"id", "a"},
                                               {"type", "dynamicToolCall"},
-                                              {"tool", "mcp__ketplus_agents__agents_send"}})),
+                                              {"tool", "mcp__faifocode_agents__agents_send"}})),
                  QStringLiteral("hidden"));
         QCOMPARE(marked("item.completed", call({{"id", "b"},
                                                 {"type", "mcpToolCall"},
-                                                {"server", "ketplus_agents"},
+                                                {"server", "faifocode_agents"},
                                                 {"tool", "team_tasks"}})),
                  QStringLiteral("hidden"));
         // Cursor names the server in the call's input.
@@ -1311,16 +1311,16 @@ class DaemonProtocolTest final : public QObject {
                    call({{"id", "c"},
                          {"type", "dynamicToolCall"},
                          {"tool", "Agents Send"},
-                         {"arguments", QJsonObject{{"providerIdentifier", "ketplus_agents"}}}})),
+                         {"arguments", QJsonObject{{"providerIdentifier", "faifocode_agents"}}}})),
             QStringLiteral("hidden"));
         // Other servers, Claude's own tools and messages are shown.
         for (const auto& shown :
              {call({{"id", "d"},
                     {"type", "dynamicToolCall"},
-                    {"tool", "mcp__ketplus_browser__browser_open"}}),
+                    {"tool", "mcp__faifocode_browser__browser_open"}}),
               call({{"id", "e"}, {"type", "mcpToolCall"}, {"server", "node_repl"}, {"tool", "js"}}),
-              call({{"id", "f"}, {"type", "dynamicToolCall"}, {"tool", "ketplus_agents_notes"}}),
-              call({{"id", "g"}, {"type", "agentMessage"}, {"text", "mcp__ketplus_agents__x"}})})
+              call({{"id", "f"}, {"type", "dynamicToolCall"}, {"tool", "faifocode_agents_notes"}}),
+              call({{"id", "g"}, {"type", "agentMessage"}, {"text", "mcp__faifocode_agents__x"}})})
             QVERIFY(!projectEventPayloadForCloud("item.completed", shown).contains("transcript"));
         QVERIFY(!projectEventPayloadForCloud("user.message", {{"text", "tasks.changed"}})
                      .contains("transcript"));

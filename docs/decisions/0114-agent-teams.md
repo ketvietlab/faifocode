@@ -1116,7 +1116,7 @@ never one that reads as an option; a team that has one changes it, not drops it
 (`invalid_payload`). Every branch the daemon hands to git follows `--end-of-options`, and
 paths are read with `-z`, so a path is spelled as it is.
 
-Agent tools in the ketplus_agents server, served only to members: `team_get`,
+Agent tools in the faifocode_agents server, served only to members: `team_get`,
 `team_tasks`, `team_task_update` (developer, own task), `team_wait` (leader and
 developers), `team_task_create`,
 `team_task_assign`, `team_task_handover`, `team_task_criteria`, `team_task_close`

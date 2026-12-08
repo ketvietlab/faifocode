@@ -302,7 +302,7 @@ void CodexAppServer::handleServerRequest(const QJsonObject& request) {
     if (method == codex_requests::mcpElicitationMethod) {
         // Direct mode shows no approval cards (commands above are declined too), but browser
         // tools never prompt (ADR 0008), even if Codex ignores the launch approval mode. Only the
-        // server injected at launch qualifies; a user-configured `ketplus_browser` is declined.
+        // server injected at launch qualifies; a user-configured `faifocode_browser` is declined.
         const QJsonObject params = request.value(QStringLiteral("params")).toObject();
         const bool browserTool =
             codex_requests::isInjectedBrowserToolApproval(params, launchedBrowserArguments_);

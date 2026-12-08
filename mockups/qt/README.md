@@ -178,7 +178,7 @@ AppKit lays them out again) and the Agent Workspace | Connections switch on the 
 title bar (`qml/parts/TitleBarArea.qml`): dragging their empty space moves the window, and a
 double-click does the System Settings title bar action, Zoom by default, which fills the screen
 without entering full screen. In full screen macOS hides the buttons until the pointer reaches
-the top edge, as in other apps. `KETPLUS_MOCK_TITLEBAR_DEBUG=zoom` (or `fullscreen`) goes there
+the top edge, as in other apps. `FAIFOCODE_MOCK_TITLEBAR_DEBUG=zoom` (or `fullscreen`) goes there
 and back after launch and prints the button frames to stderr. The sidebar has no Agent Workspace,
 Connections, Files & Editor or Source Control entries. Captures (`--screenshot`) leave out the
 window buttons, which the system draws. Older Qt and FaifoCode keep the system title bar.
@@ -264,7 +264,7 @@ the steps of an activity group.
 | Command with output, exit code, duration, live output | `commandExecution`, `command.output_delta` | 62k (Bash) | 63k | 270 (Bash) |
 | Read, search, list (Codex command actions) | `commandActions` read / search / listFiles, Claude `Read` | Read 1.8k | 35k | – |
 | File edits with diff (add, update, delete, move) | Codex `fileChange`, Claude `Write`/`Edit` | 2.4k | 3.5k | – |
-| Browser tool with captures, failures | `ketplus_browser.*` (dynamic or MCP tool) | 11k | 38k | 11 |
+| Browser tool with captures, failures | `faifocode_browser.*` (dynamic or MCP tool) | 11k | 38k | 11 |
 | Other MCP tools (agents, docs, node/cua REPL) | `mcpToolCall`, `mcp__*` | ✓ | ✓ | – |
 | Web search, open page, find in page, fetch | `webSearch`, `WebSearch`, `WebFetch` | 480 | 724 | – |
 | Viewed image, generated image with prompt | `imageView`, `imageGeneration` | – | 661, 431 | – |

@@ -119,7 +119,7 @@ class SettingsTeamsPageTest final : public QObject {
     }
 
     // In Settings after Account & devices, in both themes, inside the window; with a refusal too.
-    // KETPLUS_TEAM_BUDGET_CAPTURE (a folder) saves them beside the mock's.
+    // FAIFOCODE_TEAM_BUDGET_CAPTURE (a folder) saves them beside the mock's.
     void theSectionFitsInBothThemes_data() {
         QTest::addColumn<bool>("dark");
         QTest::newRow("light") << false;
@@ -141,7 +141,7 @@ class SettingsTeamsPageTest final : public QObject {
         QTRY_COMPARE(page->budgetField()->text(), QStringLiteral("40"));
         auto* field = page->budgetField();
         QVERIFY(shell.rect().contains(QRect(field->mapTo(&shell, QPoint()), field->size())));
-        const QString capture = qEnvironmentVariable("KETPLUS_TEAM_BUDGET_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_BUDGET_CAPTURE");
         const QString name = dark ? QStringLiteral("dark") : QStringLiteral("light");
         if (!capture.isEmpty())
             QVERIFY(shell.grab().save(capture + "/app-settings-" + name + ".png"));

@@ -45,7 +45,7 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
         if (install.startsWith("npm "))
             steps << step(tr("The npm installation requires Node.js 22 or later."));
         steps << step(tr("For another install location, set the daemon's --copilot absolute "
-                         "path or KETPLUS_COPILOT environment variable."));
+                         "path or FAIFOCODE_COPILOT environment variable."));
     }
     steps << step(tr("Sign in on the machine running the FaifoCode daemon with your GitHub "
                      "Copilot account."),
@@ -57,10 +57,10 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
     if (missing) {
         const QString locations =
             platform == "windows"
-                ? tr("--copilot, KETPLUS_COPILOT, PATH, npm wrappers and WinGet Links")
+                ? tr("--copilot, FAIFOCODE_COPILOT, PATH, npm wrappers and WinGet Links")
             : platform == "macos"
-                ? tr("--copilot, KETPLUS_COPILOT, PATH, ~/.local/bin and Homebrew locations")
-                : tr("--copilot, KETPLUS_COPILOT, PATH, ~/.local/bin and system bin locations");
+                ? tr("--copilot, FAIFOCODE_COPILOT, PATH, ~/.local/bin and Homebrew locations")
+                : tr("--copilot, FAIFOCODE_COPILOT, PATH, ~/.local/bin and system bin locations");
         details.append(QVariant(QVariantList{tr("Looked for"), locations}));
     } else {
         details.append(QVariant(QVariantList{tr("Signed in"), tr("No")}));

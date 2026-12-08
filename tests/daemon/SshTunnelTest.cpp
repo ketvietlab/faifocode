@@ -102,8 +102,8 @@ class SshTunnelTest : public QObject {
         QDir().mkpath(dir.filePath(".config/ketplus"));
         QDir().mkpath(dir.filePath("data/daemon"));
         auto environment = QProcessEnvironment::systemEnvironment();
-        for (const auto* name : {"KETPLUS_DAEMON_SOCKET", "KETPLUS_DAEMON_TOKEN_FILE",
-                                 "KETPLUS_DAEMON_DATA_DIR", "XDG_DATA_HOME"})
+        for (const auto* name : {"FAIFOCODE_DAEMON_SOCKET", "FAIFOCODE_DAEMON_TOKEN_FILE",
+                                 "FAIFOCODE_DAEMON_DATA_DIR", "XDG_DATA_HOME"})
             environment.remove(QLatin1String(name));
         environment.insert("HOME", dir.path());
         environment.insert("XDG_RUNTIME_DIR", dir.filePath("run"));
@@ -128,7 +128,7 @@ class SshTunnelTest : public QObject {
         QVERIFY(writeFile(dir.filePath("data/daemon/local.token"), "default"));
         QVERIFY(QFile::setPermissions(dir.filePath("data/daemon/local.token"), owner));
         QVERIFY(writeFile(dir.filePath(".config/ketplus/daemon.env"),
-                          ("KETPLUS_DAEMON_DATA_DIR=" + dir.filePath("data") + "\n").toUtf8()));
+                          ("FAIFOCODE_DAEMON_DATA_DIR=" + dir.filePath("data") + "\n").toUtf8()));
         resolve();
         QCOMPARE(probe.token, DaemonProbe::Token::Present);
         QCOMPARE(probe.credential, QByteArray("default"));
@@ -136,14 +136,14 @@ class SshTunnelTest : public QObject {
         QVERIFY(QFile::setPermissions(dir.filePath("env.token"), owner));
         QVERIFY(writeFile(
             dir.filePath(".config/ketplus/daemon.env"),
-            ("KETPLUS_DAEMON_TOKEN_FILE=\"" + dir.filePath("env.token") + "\"\n").toUtf8()));
+            ("FAIFOCODE_DAEMON_TOKEN_FILE=\"" + dir.filePath("env.token") + "\"\n").toUtf8()));
         resolve();
         QCOMPARE(probe.credential, QByteArray("from-env-file"));
         QVERIFY(writeFile(dir.filePath("variable.token"), QByteArray("\x01\xff"
                                                                      "binary\n",
                                                                      9)));
         QVERIFY(QFile::setPermissions(dir.filePath("variable.token"), owner));
-        environment.insert("KETPLUS_DAEMON_TOKEN_FILE", dir.filePath("variable.token"));
+        environment.insert("FAIFOCODE_DAEMON_TOKEN_FILE", dir.filePath("variable.token"));
         resolve();
         QCOMPARE(probe.credential, QByteArray("\x01\xff"
                                               "binary\n",
@@ -160,11 +160,11 @@ class SshTunnelTest : public QObject {
         QVERIFY(probe.credential.isEmpty());
 
         QVERIFY(writeFile(dir.filePath(".config/ketplus/daemon.env"),
-                          "KETPLUS_DAEMON_SOCKET=\"/srv/kp/sock\"\n"));
+                          "FAIFOCODE_DAEMON_SOCKET=\"/srv/kp/sock\"\n"));
         QCOMPARE(resolve(), QStringLiteral("missing /srv/kp/sock"));
-        environment.insert("KETPLUS_DAEMON_SOCKET", "/env/sock");
+        environment.insert("FAIFOCODE_DAEMON_SOCKET", "/env/sock");
         QCOMPARE(resolve(), QStringLiteral("missing /env/sock"));
-        environment.insert("KETPLUS_DAEMON_SOCKET", "/env/a b");
+        environment.insert("FAIFOCODE_DAEMON_SOCKET", "/env/a b");
         QVERIFY(resolve().isEmpty());
     }
 

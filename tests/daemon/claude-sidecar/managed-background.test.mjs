@@ -16,11 +16,11 @@ const attempts = [
   ['Workflow', { code: 'agent("hidden")' }],
   ['mcp__example__tool', { run_in_background: true }],
   ['Bash', { command: 'foreground', run_in_background: false }],
-  ['mcp__ketplus_agents__background_task_start', { client_request_id: 'managed-child', kind: 'agent',
+  ['mcp__faifocode_agents__background_task_start', { client_request_id: 'managed-child', kind: 'agent',
     title: 'Inspect code', execution_spec: { prompt: 'Inspect code', provider: 'claude',
       model: 'sonnet', effort: 'medium' }, timeout_ms: 5000 }],
-  ['mcp__ketplus_agents__background_task_stop', { task_id: 'existing' }],
-  ['mcp__ketplus_agents__background_task_output', { task_id: 'existing' }],
+  ['mcp__faifocode_agents__background_task_stop', { task_id: 'existing' }],
+  ['mcp__faifocode_agents__background_task_output', { task_id: 'existing' }],
 ];
 
 test('native guard denies implicit agents, resume, workflows and explicit background without granting foreground tools', async () => {
@@ -111,7 +111,7 @@ for (const profile of ['', 'read', 'verify']) {
     f.send({ id: 1, method: 'turn/start', params: {
       sessionId: 's', cwd: f.dir, prompt: JSON.stringify(attempts), permission: 'danger-full-access',
       reviewGuard: Boolean(profile), reviewProfile: profile, scratchDirectory: f.dir,
-      resume: 'resumed-session', mcpServers: { ketplus_agents: { command: '/bin/true' } },
+      resume: 'resumed-session', mcpServers: { faifocode_agents: { command: '/bin/true' } },
       authentication: { enabled: true, key: 'sk-ant-test-fixture', revision: 'fixture' },
     } });
     const policy = (await f.wait(e => e.method === 'test.policy')).params;

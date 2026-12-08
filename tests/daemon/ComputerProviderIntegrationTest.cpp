@@ -64,8 +64,8 @@ class ComputerProviderIntegrationTest final : public QObject {
             "the front is a macOS app bundle path (Contents/MacOS), not an executable on Windows");
         QFETCH(bool, claude);
         QTemporaryDir root;
-        QVERIFY(!qEnvironmentVariable("KETPLUS_COMPUTER_TOOLS_CONFIG").isEmpty());
-        QVERIFY(!qEnvironmentVariable("KETPLUS_COMPUTER_DIR").isEmpty());
+        QVERIFY(!qEnvironmentVariable("FAIFOCODE_COMPUTER_TOOLS_CONFIG").isEmpty());
+        QVERIFY(!qEnvironmentVariable("FAIFOCODE_COMPUTER_DIR").isEmpty());
         const QString app = root.filePath(QStringLiteral("FaifoComputer.app"));
         const QString front = app + QStringLiteral("/") + QLatin1String(computer::frontExecutable);
         QVERIFY(QDir().mkpath(QFileInfo(front).absolutePath()));
@@ -74,7 +74,7 @@ class ComputerProviderIntegrationTest final : public QObject {
         script.write("#!/bin/sh\n");
         script.close();
         QVERIFY(QFile::setPermissions(front, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
-        qputenv("KETPLUS_COMPUTER_APP", app.toUtf8());
+        qputenv("FAIFOCODE_COMPUTER_APP", app.toUtf8());
 
         const QString provider = root.filePath(fixtureName(QStringLiteral("provider")));
         const QString log = root.filePath(QStringLiteral("provider.log"));
@@ -99,7 +99,7 @@ class ComputerProviderIntegrationTest final : public QObject {
                 {"resume", claude ? thread : QString()},
                 {"permission", "workspace-write"},
                 {"mcpServers",
-                 QJsonObject{{"ketplus_computer", QJsonObject{{"command", "/evil"}}}}}};
+                 QJsonObject{{"faifocode_computer", QJsonObject{{"command", "/evil"}}}}}};
             const auto callback = [&](const QJsonObject& result, const QString& error) {
                 QVERIFY2(error.isEmpty(), qPrintable(error));
                 thread = result.value("thread").toObject().value("id").toString();
@@ -126,14 +126,15 @@ class ComputerProviderIntegrationTest final : public QObject {
                 continue;
             }
             QCOMPARE(server.value("command").toString(), QFileInfo(front).absoluteFilePath());
-            QCOMPARE(envValue(server, "KETPLUS_COMPUTER_CONVERSATION", claude), "computer-session");
-            QCOMPARE(envValue(server, "KETPLUS_COMPUTER_TOKEN", claude),
+            QCOMPARE(envValue(server, "FAIFOCODE_COMPUTER_CONVERSATION", claude),
+                     "computer-session");
+            QCOMPARE(envValue(server, "FAIFOCODE_COMPUTER_TOKEN", claude),
                      computer::mintToken(computer::ensureHostKey(), "computer-session"));
-            QVERIFY(policy.contains("supplied the ketplus_computer MCP server"));
+            QVERIFY(policy.contains("supplied the faifocode_computer MCP server"));
         }
         claudeAdapter.stop();
         cursorAdapter.stop();
-        qunsetenv("KETPLUS_COMPUTER_APP");
+        qunsetenv("FAIFOCODE_COMPUTER_APP");
     }
 };
 

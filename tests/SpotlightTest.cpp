@@ -66,7 +66,7 @@ class SpotlightTest final : public QObject {
         QVERIFY(dialog.windowFlags().testFlag(Qt::Popup));
         QVERIFY(dialog.commandPalette()->isOpen());
         QVERIFY(dialog.commandPalette()->panel()->width() < dialog.width());
-        const auto capture = qEnvironmentVariable("KETPLUS_SPOTLIGHT_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_SPOTLIGHT_CAPTURE");
         if (!capture.isEmpty()) {
             QTest::qWait(100);
             QVERIFY(dialog.grab().save(capture));
@@ -368,7 +368,7 @@ class SpotlightTest final : public QObject {
                  faifocode::RepositoryRouter::canonicalPath(filePath));
     }
     void servesPeer() {
-        const auto path = qEnvironmentVariable("KETPLUS_TEST_REPOSITORY");
+        const auto path = qEnvironmentVariable("FAIFOCODE_TEST_REPOSITORY");
         if (path.isEmpty())
             QSKIP("Only used by the cross-process test");
         QWidget window;
@@ -384,15 +384,15 @@ class SpotlightTest final : public QObject {
         std::puts("READY");
         std::fflush(stdout);
         QTRY_VERIFY_WITH_TIMEOUT(window.isVisible(), 5000);
-        const auto expected = qEnvironmentVariable("KETPLUS_TEST_WORKTREE");
+        const auto expected = qEnvironmentVariable("FAIFOCODE_TEST_WORKTREE");
         if (!expected.isEmpty()) {
             QCOMPARE(switched.count(), 1);
             QCOMPARE(switched.first().at(1).toString(),
                      faifocode::RepositoryRouter::canonicalPath(expected));
         }
-        const auto expectedFile = qEnvironmentVariable("KETPLUS_TEST_FILE");
+        const auto expectedFile = qEnvironmentVariable("FAIFOCODE_TEST_FILE");
         if (!expectedFile.isEmpty()) {
-            const bool expectsDiff = qEnvironmentVariableIsSet("KETPLUS_TEST_FILE_DIFF");
+            const bool expectsDiff = qEnvironmentVariableIsSet("FAIFOCODE_TEST_FILE_DIFF");
             const QSignalSpy& routed = expectsDiff ? diffs : files;
             QCOMPARE(routed.count(), 1);
             QCOMPARE(routed.constFirst().at(1).toString(),
@@ -407,8 +407,8 @@ class SpotlightTest final : public QObject {
         QVERIFY(createWorktree(root, linked));
         QProcess peer;
         auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_TEST_REPOSITORY", root);
-        environment.insert("KETPLUS_TEST_WORKTREE", linked);
+        environment.insert("FAIFOCODE_TEST_REPOSITORY", root);
+        environment.insert("FAIFOCODE_TEST_WORKTREE", linked);
         peer.setProcessEnvironment(environment);
         peer.start(QCoreApplication::applicationFilePath(), {"servesPeer"});
         QVERIFY(peer.waitForStarted());
@@ -436,9 +436,9 @@ class SpotlightTest final : public QObject {
 
         QProcess peer;
         auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_TEST_REPOSITORY", root);
-        environment.insert("KETPLUS_TEST_WORKTREE", linked);
-        environment.insert("KETPLUS_TEST_FILE", filePath);
+        environment.insert("FAIFOCODE_TEST_REPOSITORY", root);
+        environment.insert("FAIFOCODE_TEST_WORKTREE", linked);
+        environment.insert("FAIFOCODE_TEST_FILE", filePath);
         peer.setProcessEnvironment(environment);
         peer.start(QCoreApplication::applicationFilePath(), {"servesPeer"});
         QVERIFY(peer.waitForStarted());
@@ -466,10 +466,10 @@ class SpotlightTest final : public QObject {
 
         QProcess peer;
         auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_TEST_REPOSITORY", root);
-        environment.insert("KETPLUS_TEST_WORKTREE", linked);
-        environment.insert("KETPLUS_TEST_FILE", filePath);
-        environment.insert("KETPLUS_TEST_FILE_DIFF", "1");
+        environment.insert("FAIFOCODE_TEST_REPOSITORY", root);
+        environment.insert("FAIFOCODE_TEST_WORKTREE", linked);
+        environment.insert("FAIFOCODE_TEST_FILE", filePath);
+        environment.insert("FAIFOCODE_TEST_FILE_DIFF", "1");
         peer.setProcessEnvironment(environment);
         peer.start(QCoreApplication::applicationFilePath(), {"servesPeer"});
         QVERIFY(peer.waitForStarted());

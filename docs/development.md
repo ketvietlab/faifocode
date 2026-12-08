@@ -54,9 +54,9 @@ an old Build Tools install is brought up to date with
 `vs_BuildTools.exe update --quiet --wait --installPath <path>`.
 
 `tools/windows/vsenv.cmd <command>` runs a command with `vcvars64`, CMake,
-Ninja, `QT_ROOT` and `OPENSSL_ROOT_DIR` set from `KETPLUS_TOOLS_ROOT` (default
+Ninja, `QT_ROOT` and `OPENSSL_ROOT_DIR` set from `FAIFOCODE_TOOLS_ROOT` (default
 `C:\ketplus-tools`); run it without arguments to print the resolved tools. A
-`QT_ROOT` already set wins; otherwise `KETPLUS_QT_VERSION` (for example
+`QT_ROOT` already set wins; otherwise `FAIFOCODE_QT_VERSION` (for example
 `6.11.3`) selects a version, and without it the highest installed version is
 used (compared as version numbers). The
 presets already read `$env{QT_ROOT}`, so no Windows-specific preset is needed.
@@ -83,8 +83,8 @@ command: 'attr'`) and 2.47 accepts; `SealedGit::checkVersion` runs that command 
 of a snapshot:
 
 ```sh
-export KETPLUS_WIN_HOST=user@host            # required
-export KETPLUS_WIN_ROOT=C:/ketplus-work      # optional parent folder on Windows
+export FAIFOCODE_WIN_HOST=user@host            # required
+export FAIFOCODE_WIN_ROOT=C:/ketplus-work      # optional parent folder on Windows
 tools/windows/win-sync.sh start              # also: stop | status | flush
 tools/windows/win-run.sh cmake --preset lite-dev
 tools/windows/win-run.sh cmake --build --preset lite-dev
@@ -92,7 +92,7 @@ tools/windows/win-run.sh ctest --preset lite-dev
 ```
 
 Each worktree gets its own session and Windows folder, named after the
-worktree directory (`KETPLUS_WIN_NAME` overrides it), so parallel worktrees do
+worktree directory (`FAIFOCODE_WIN_NAME` overrides it), so parallel worktrees do
 not collide. The sync is one-way (Mac to Windows) and skips `build/`,
 `build-*`, `.cache/` and `.git`; the Windows build tree stays on the Windows
 machine. `win-run.sh` flushes the sync before it runs, so edits made on the Mac
@@ -138,7 +138,7 @@ the `apps/browser` production dependencies and the skill, staged by
 `apps/browser/scripts/package-runtime.mjs` (`packaging/windows/BrowserRuntime.cmake`). Staging needs
 a build-host `node` 22+ on `PATH` (or `-DFAIFOCODE_NODE_EXECUTABLE=<node.exe>`) and network for the
 Node archive and the npm packages; `-DFAIFOCODE_BROWSER_RUNTIME_DIR=<staged dir>` installs a runtime
-staged earlier, `-DKETPLUS_NODE_CACHE=<dir>` supplies the Node archive, and
+staged earlier, `-DFAIFOCODE_NODE_CACHE=<dir>` supplies the Node archive, and
 `-DFAIFOCODE_BUNDLE_BROWSER_RUNTIME=OFF` leaves the runtime out. No browser is bundled: the runtime
 drives the installed Google Chrome or Microsoft Edge, and otherwise downloads Chrome for Testing
 on first need or reports `BROWSER_UNAVAILABLE` with the reason. The runtime's notices are also
@@ -173,7 +173,7 @@ replacement bundles advance it so an older installed daemon can upgrade when its
 `apps/daemon/src/providers/CopilotCli` implements the discovery, launch and
 authentication policy in [ADR 0120](decisions/0120-github-copilot-acp-provider.md).
 The daemon parser accepts `--copilot <absolute-path>` into
-`DaemonConfiguration::copilotExecutable`; `KETPLUS_COPILOT` is the next discovery
+`DaemonConfiguration::copilotExecutable`; `FAIFOCODE_COPILOT` is the next discovery
 override. Invalid overrides fail explicitly. Empty and relative `PATH` entries
 are skipped so discovery does not execute a CLI from the conversation's cwd.
 The resolver takes platform, environment, home and a runnable-file callback;
@@ -212,8 +212,8 @@ build/dev/ketplus_daemon --help
 
 Desktop normally starts this executable on demand. To connect Desktop and a
 local Control API to one already-running daemon, give both processes the same
-`KETPLUS_DAEMON_SOCKET`, `KETPLUS_DAEMON_TOKEN_FILE`, and
-`KETPLUS_DAEMON_STATE` paths. The Control API only needs the socket and token.
+`FAIFOCODE_DAEMON_SOCKET`, `FAIFOCODE_DAEMON_TOKEN_FILE`, and
+`FAIFOCODE_DAEMON_STATE` paths. The Control API only needs the socket and token.
 
 Run the desktop application with:
 
@@ -232,7 +232,7 @@ cmake -S . -B build/remote-demo -G Ninja \
   -DFAIFOCODE_ENABLE_REMOTE_DEMO=ON \
   -DCMAKE_PREFIX_PATH="$QT_ROOT"
 cmake --build build/remote-demo --target ketplus
-KETPLUS_REMOTE_DEMO=1 open "build/remote-demo/FaifoCode Pro.app"
+FAIFOCODE_REMOTE_DEMO=1 open "build/remote-demo/FaifoCode Pro.app"
 ```
 
 Both the compile-time option and environment flag are required. Continue in
@@ -240,7 +240,7 @@ browser then signs in without opening a browser, and Add generates a local
 synthetic QR code. The bypass never stores credentials, enrolls a machine, or calls the
 remote service. CMake does not compile it into Release builds.
 
-In that tree, `KETPLUS_CONNECTIONS_CAPTURE=<dir>` with
+In that tree, `FAIFOCODE_CONNECTIONS_CAPTURE=<dir>` with
 `QT_QPA_PLATFORM=offscreen` makes `faifocode_remote_workspace_tests` save the signed-in
 Connections page (`connections-light.png`, `connections-dark.png`) for the side by
 side with `FaifoCodeMock --screen=connections`.
@@ -275,7 +275,7 @@ mode and select the staging URL:
 ```sh
 cmake --preset release -B build/staging-release \
   -DFAIFOCODE_PRODUCTION_RELEASE=OFF \
-  -DKETPLUS_CONTROL_URL=https://ketplus-staging.ketviet.vn
+  -DFAIFOCODE_CONTROL_URL=https://ketplus-staging.ketviet.vn
 cmake --build build/staging-release
 cmake --build build/staging-release --target package
 ```
@@ -301,7 +301,7 @@ Before providing replacement instructions, check `otool -L` on the main executab
 for absence of Homebrew dependencies, verify `codesign --verify --deep --strict`,
 and compare the bundled daemon's `--build-info` control URL with the intended
 deployment (not merely an old build cache). Use a separate build directory and an
-explicit `-DKETPLUS_CONTROL_URL=...` for each deployment.
+explicit `-DFAIFOCODE_CONTROL_URL=...` for each deployment.
 
 `cmake --install` produces an ad-hoc-signed engineering bundle. Before giving it
 as a replacement for the user's installed app, sign a copy with the same Developer
@@ -379,7 +379,7 @@ and its job executor, and assemble the package from that component.
 ```sh
 cmake -S . -B build-runner -G Ninja -DFAIFOCODE_EDITION=pro -DCMAKE_BUILD_TYPE=Release \
     -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_LINUX_RUNNER_PACKAGE=ON \
-    -DKETPLUS_CONTROL_URL=https://<hosted service>
+    -DFAIFOCODE_CONTROL_URL=https://<hosted service>
 cmake --build build-runner --target ketplus-runner ketplus_job_executor
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) \
     packaging/linux/runner/build-runner-package.py --build build-runner \
@@ -563,7 +563,7 @@ npm test
 Run `npm start` for its raw newline-delimited JSON-RPC surface or
 `npm run start:mcp` for an Agent-facing MCP server. Neither command starts or
 changes FaifoCode. The host origin ceiling is set with
-`KETPLUS_BROWSER_ALLOWED_ORIGINS` and defaults to loopback.
+`FAIFOCODE_BROWSER_ALLOWED_ORIGINS` and defaults to loopback.
 
 ## Keep a compatible running daemon
 
@@ -588,8 +588,8 @@ The daemon advertises the peer-transport capability; it admits offers only after
 negotiates that capability. Hosted service feature flags remain the rollout control.
 No provider account or quota is needed for `faifocode_daemon_peer_transport_tests`.
 
-`KETPLUS_CAPTURE` and `KETPLUS_BENCHMARK_STARTUP` runs of Lite use a temporary
+`FAIFOCODE_CAPTURE` and `FAIFOCODE_BENCHMARK_STARTUP` runs of Lite use a temporary
 INI preference store. They neither restore nor overwrite the installed app's
 session/window settings. Captures therefore start from a clean profile; use
-`KETPLUS_CAPTURE_THEME=light|dark` to choose the preview theme, and see
+`FAIFOCODE_CAPTURE_THEME=light|dark` to choose the preview theme, and see
 `docs/design-system.md` for zoom and capture steps.

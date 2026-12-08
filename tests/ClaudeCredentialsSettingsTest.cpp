@@ -85,7 +85,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
                       {});
             });
         page.showSection("providers");
-        const auto evidence = qEnvironmentVariable("KETPLUS_BYOK_EVIDENCE_DIR");
+        const auto evidence = qEnvironmentVariable("FAIFOCODE_BYOK_EVIDENCE_DIR");
         for (const bool dark : {false, true}) {
             theme.previewMode(dark ? faifocode::ThemeManager::Mode::Dark
                                    : faifocode::ThemeManager::Mode::Light);
@@ -252,7 +252,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
             QVERIFY(widget->isVisible());
             QVERIFY(page.rect().contains(QRect(widget->mapTo(&page, QPoint()), widget->size())));
         }
-        const auto screenshot = qEnvironmentVariable("KETPLUS_BYOK_SCREENSHOT");
+        const auto screenshot = qEnvironmentVariable("FAIFOCODE_BYOK_SCREENSHOT");
         if (!screenshot.isEmpty())
             QVERIFY(page.grab().save(screenshot));
     }
@@ -343,7 +343,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         // The mock's relay meter is left out: the relay reports no usage.
         for (auto* label : account->findChildren<QLabel*>())
             QVERIFY2(!label->text().contains(QStringLiteral("Relay")), qPrintable(label->text()));
-        if (const auto directory = qEnvironmentVariable("KETPLUS_SETTINGS_CAPTURE_DIR");
+        if (const auto directory = qEnvironmentVariable("FAIFOCODE_SETTINGS_CAPTURE_DIR");
             !directory.isEmpty())
             QVERIFY(page.grab().save(QDir(directory).filePath("account-signed-in.png")));
 
@@ -361,7 +361,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QCOMPARE(manageSpy.size(), 1);
     }
 
-    // Every section opens a page; with KETPLUS_SETTINGS_CAPTURE_DIR set, each is saved for the
+    // Every section opens a page; with FAIFOCODE_SETTINGS_CAPTURE_DIR set, each is saved for the
     // side-by-side with the mock's settings/<state> captures.
     void everySectionOpensItsPage() {
         faifocode::ThemeManager theme(*qApp);
@@ -373,7 +373,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&page));
         auto* pages = page.findChild<QStackedWidget*>("settingsWorkspacePages");
         QVERIFY(pages);
-        const auto directory = qEnvironmentVariable("KETPLUS_SETTINGS_CAPTURE_DIR");
+        const auto directory = qEnvironmentVariable("FAIFOCODE_SETTINGS_CAPTURE_DIR");
         QSet<QWidget*> seen;
         for (const auto* id : {"appearance", "typography", "account-devices", "browser", "computer",
                                "providers", "archived", "storage", "updates"}) {

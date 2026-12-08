@@ -317,8 +317,8 @@ MermaidRenderer::Result MermaidRenderer::request(const QString& source, const bo
 }
 
 QString MermaidRenderer::discoverExecutable() {
-    if (qEnvironmentVariableIsSet("KETPLUS_MMDC")) {
-        const QString configured = qEnvironmentVariable("KETPLUS_MMDC");
+    if (qEnvironmentVariableIsSet("FAIFOCODE_MMDC")) {
+        const QString configured = qEnvironmentVariable("FAIFOCODE_MMDC");
         return isExecutableFile(configured) ? configured : QString();
     }
 

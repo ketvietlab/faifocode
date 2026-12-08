@@ -11,7 +11,7 @@
 //     runtime.json
 //
 // Usage: node scripts/package-runtime.mjs --out <dir> [--node-cache <dir>] [--platform darwin-arm64] [--offline]
-// The Node archive is taken from --node-cache (or $KETPLUS_NODE_CACHE) when present,
+// The Node archive is taken from --node-cache (or $FAIFOCODE_NODE_CACHE) when present,
 // otherwise downloaded from nodejs.org. Either way its sha256 must match the pin.
 // npm comes from the pinned Node archive, so the host's node/npm versions do not matter.
 import { execFileSync } from "node:child_process";
@@ -32,7 +32,7 @@ const windows = process.platform === "win32";
 const { values } = parseArgs({
   options: {
     out: { type: "string" },
-    "node-cache": { type: "string", default: process.env.KETPLUS_NODE_CACHE },
+    "node-cache": { type: "string", default: process.env.FAIFOCODE_NODE_CACHE },
     platform: { type: "string", default: hostPlatform },
     offline: { type: "boolean", default: false },
   },
@@ -42,7 +42,7 @@ if (!values.out) {
   process.exit(2);
 }
 const target = values.platform;
-if (process.env.KETPLUS_PACKAGE_RUNTIME_CHECK_OUT_ONLY) {
+if (process.env.FAIFOCODE_PACKAGE_RUNTIME_CHECK_OUT_ONLY) {
   // Test hook: validate --out and exit without touching anything.
   try { checkedOut(values.out); process.exit(0); } catch (error) { console.error(error.message); process.exit(3); }
 }

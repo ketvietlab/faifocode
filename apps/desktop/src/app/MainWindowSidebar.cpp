@@ -122,8 +122,8 @@ QString MainWindow::sidebarRepositoryForPath(const QString& path) {
 }
 
 void MainWindow::refreshSidebarRepositories() {
-    // KETPLUS_SIDEBAR_TRACE=1: one stderr line per refresh, for the large-workspace benchmark.
-    static const bool trace = qEnvironmentVariableIsSet("KETPLUS_SIDEBAR_TRACE");
+    // FAIFOCODE_SIDEBAR_TRACE=1: one stderr line per refresh, for the large-workspace benchmark.
+    static const bool trace = qEnvironmentVariableIsSet("FAIFOCODE_SIDEBAR_TRACE");
     QElapsedTimer timer;
     if (trace)
         timer.start();
@@ -262,7 +262,7 @@ void MainWindow::refreshSidebarRepositories() {
         for (const SidebarRepository& repository : std::as_const(repositories))
             conversations += repository.conversations.size();
         std::fprintf(
-            stderr, "KETPLUS_SIDEBAR_REFRESH ms=%.2f repositories=%lld conversations=%lld\n",
+            stderr, "FAIFOCODE_SIDEBAR_REFRESH ms=%.2f repositories=%lld conversations=%lld\n",
             double(timer.nsecsElapsed()) / 1e6, static_cast<long long>(repositories.size()),
             static_cast<long long>(conversations));
     }

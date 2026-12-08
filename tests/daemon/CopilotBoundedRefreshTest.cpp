@@ -63,7 +63,7 @@ struct Cleanup {
             QTest::qWait(20);
         if (!exited(log))
             qCritical("Owned bounded-probe process cleanup was not confirmed.");
-        const auto evidence = qEnvironmentVariable("KETPLUS_BOUNDED_TEST_EVENTS");
+        const auto evidence = qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_EVENTS");
         if (!evidence.isEmpty() && !QFile::copy(log, evidence))
             qWarning("Could not preserve the process-only probe evidence.");
     }
@@ -88,13 +88,13 @@ class CopilotBoundedRefreshTest final : public QObject {
     Q_OBJECT
   private slots:
     void realHistoryAndMcpReplacementWithoutRecall() {
-        const auto mode = qEnvironmentVariable("KETPLUS_COPILOT_BOUNDED_REFRESH");
+        const auto mode = qEnvironmentVariable("FAIFOCODE_COPILOT_BOUNDED_REFRESH");
         if (mode != "D-3" && mode != "control")
             QSKIP("Requires explicit quota authorization or a no-model control opt-in.");
 #ifndef Q_OS_UNIX
         QSKIP("This bounded owned-process observer requires Unix.");
 #endif
-        const auto binary = qEnvironmentVariable("KETPLUS_COPILOT_TEST_BINARY");
+        const auto binary = qEnvironmentVariable("FAIFOCODE_COPILOT_TEST_BINARY");
         QVERIFY(QFileInfo(binary).isExecutable());
         const auto python = QStandardPaths::findExecutable("python3");
         QVERIFY(!python.isEmpty());
@@ -108,14 +108,15 @@ class CopilotBoundedRefreshTest final : public QObject {
         QVERIFY(writeFile(
             config,
             QJsonDocument(
-                QJsonObject{{"executable", binary},
-                            {"work", work},
-                            {"log", log},
-                            {"mode", mode},
-                            {"provider", "copilot"},
-                            {"ledger", qEnvironmentVariable("KETPLUS_BOUNDED_TEST_LEDGER")},
-                            {"head", qEnvironmentVariable("KETPLUS_BOUNDED_TEST_HEAD")},
-                            {"owner", qEnvironmentVariableIntValue("KETPLUS_BOUNDED_TEST_OWNER")}})
+                QJsonObject{
+                    {"executable", binary},
+                    {"work", work},
+                    {"log", log},
+                    {"mode", mode},
+                    {"provider", "copilot"},
+                    {"ledger", qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_LEDGER")},
+                    {"head", qEnvironmentVariable("FAIFOCODE_BOUNDED_TEST_HEAD")},
+                    {"owner", qEnvironmentVariableIntValue("FAIFOCODE_BOUNDED_TEST_OWNER")}})
                 .toJson()));
         const auto wrapper = root + "/copilot-bounded";
         const auto fixture = QString::fromUtf8(FAIFOCODE_ACP_LIVE_FIXTURE);

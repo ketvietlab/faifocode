@@ -31,7 +31,7 @@ using an environment variable. A loopback URL is suitable only for isolated test
 cmake -S . -B build/daemon -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF \
   -DFAIFOCODE_BUILD_TESTS=ON \
-  -DKETPLUS_CONTROL_URL=https://CONTROL_ORIGIN/native/TENANT
+  -DFAIFOCODE_CONTROL_URL=https://CONTROL_ORIGIN/native/TENANT
 cmake --build build/daemon --parallel 4
 ctest --test-dir build/daemon --output-on-failure --parallel 2
 cmake --install build/daemon --prefix "$PWD/build/daemon-stage"
@@ -92,8 +92,8 @@ The supplied unit uses:
 | Secrets/files | owner-only, `UMask=0077` |
 | Restart | on failure, after five seconds |
 
-The CLI and daemon share `KETPLUS_DAEMON_DATA_DIR`, `KETPLUS_DAEMON_SOCKET`,
-`KETPLUS_DAEMON_STATE` and `KETPLUS_DAEMON_TOKEN_FILE`. Export the same settings
+The CLI and daemon share `FAIFOCODE_DAEMON_DATA_DIR`, `FAIFOCODE_DAEMON_SOCKET`,
+`FAIFOCODE_DAEMON_STATE` and `FAIFOCODE_DAEMON_TOKEN_FILE`. Export the same settings
 in an administrative shell, especially the unit's socket path
 `$XDG_RUNTIME_DIR/ketplus-daemon-v0`. Defaults are derived from the user data
 directory and runtime directory, with a shared data-directory fallback.
@@ -114,7 +114,7 @@ Provider login is distinct from FaifoCode account login.
 ## Enroll, register and pair
 
 ```sh
-export KETPLUS_DAEMON_SOCKET="$XDG_RUNTIME_DIR/ketplus-daemon-v0"
+export FAIFOCODE_DAEMON_SOCKET="$XDG_RUNTIME_DIR/ketplus-daemon-v0"
 ~/.local/opt/ketplus/current/bin/ketplusctl doctor
 ~/.local/opt/ketplus/current/bin/ketplusctl login
 ~/.local/opt/ketplus/current/bin/ketplusctl workspace add /srv/repositories/project

@@ -1553,7 +1553,7 @@ class CloudPrivacyTest final : public QObject {
         const QJsonObject mcp{
             {"id", "mcp-call"},
             {"type", "mcpToolCall"},
-            {"server", "ketplus_browser"},
+            {"server", "faifocode_browser"},
             {"tool", "browser_act"},
             {"status", "completed"},
             {"arguments", QJsonObject{{"url", "https://staging.example.com/login?token=" + marker},

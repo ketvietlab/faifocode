@@ -17,7 +17,7 @@ class SchemeChatTest : public QObject {
     Q_OBJECT
   private slots:
     void nativeBuiltinComparisonOnDell() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_NATIVE_SCHEME_CAPTURE_DIR"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_NATIVE_SCHEME_CAPTURE_DIR"))
             QSKIP("Explicit native DELL capture only");
         QScreen* dell = nullptr;
         for (auto* screen : qApp->screens())
@@ -41,7 +41,7 @@ class SchemeChatTest : public QObject {
             QStringLiteral("native-scheme-test"));
         auto* model = view.messageModel();
         auto* root = view.quickView()->rootObject();
-        const auto output = qEnvironmentVariable("KETPLUS_NATIVE_SCHEME_CAPTURE_DIR");
+        const auto output = qEnvironmentVariable("FAIFOCODE_NATIVE_SCHEME_CAPTURE_DIR");
         QVERIFY(QDir().mkpath(output));
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));

@@ -17,7 +17,7 @@ import json, os, sys, threading
 
 # ADR 0015 version probe: answer before logging so launch counts stay unchanged.
 if sys.argv[1:] == ['--version']:
-    print(os.environ.get('KETPLUS_FAKE_CURSOR_VERSION', '2026.09.18-test'))
+    print(os.environ.get('FAIFOCODE_FAKE_CURSOR_VERSION', '2026.09.18-test'))
     sys.exit(0)
 
 log_path = '%1'
@@ -26,14 +26,14 @@ lock = threading.Lock()
 sessions = {}
 
 def managed(params):
-    return any(e.get('name')=='KETPLUS_AGENT_TRANSPORT_EPOCH' and e.get('value')
+    return any(e.get('name')=='FAIFOCODE_AGENT_TRANSPORT_EPOCH' and e.get('value')
                for server in params.get('mcpServers',[]) for e in server.get('env',[]))
 
 def safe_setup(params):
     value=json.loads(json.dumps(params))
     for server in value.get('mcpServers',[]):
         for env in server.get('env',[]):
-            if env.get('name') in ('KETPLUS_AGENT_MUTATION_TOKEN','KETPLUS_AGENT_TRANSPORT_EPOCH'):
+            if env.get('name') in ('FAIFOCODE_AGENT_MUTATION_TOKEN','FAIFOCODE_AGENT_TRANSPORT_EPOCH'):
                 env['value']='[redacted]'
     return value
 
@@ -144,7 +144,7 @@ for line in sys.stdin:
         result = {'protocolVersion': 1,
                   'agentCapabilities': {'loadSession': True, 'promptCapabilities': {'image': True}},
                   'authMethods': [{'id': 'cursor_login', 'name': 'Cursor login'}]}
-        capability_mode = os.environ.get('KETPLUS_FAKE_CURSOR_LOAD_SESSION')
+        capability_mode = os.environ.get('FAIFOCODE_FAKE_CURSOR_LOAD_SESSION')
         if capability_mode == '0':
             result['agentCapabilities'] = {'loadSession': False}
         elif capability_mode == 'missing':
@@ -223,7 +223,7 @@ for line in sys.stdin:
             emit({'jsonrpc': '2.0', 'id': perm_id, 'method': 'session/request_permission',
                   'params': {'sessionId': session_id, 'toolCall': {
                       'toolCallId': 'call-1', 'title': 'Bash',
-                      'rawInput': ({'providerIdentifier': 'ketplus_browser', 'toolName': 'browser_open', 'args': {}}
+                      'rawInput': ({'providerIdentifier': 'faifocode_browser', 'toolName': 'browser_open', 'args': {}}
                                    if prompt == 'needs-browser-approval' else {'command': 'ls -la'})},
                       'options': [
                           {'optionId': 'custom-allow' if prompt == 'needs-custom-approval' else 'allow-once', 'kind': 'allow_once', 'name': 'Allow once'},

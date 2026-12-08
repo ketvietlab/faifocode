@@ -68,12 +68,12 @@ child environment sets `SSH_ASKPASS_REQUIRE=never`, which also covers
    ([`linux-headless-daemon.md`](linux-headless-daemon.md)). Each setting comes
    from the environment, then the last matching line of
    `~/.config/ketplus/daemon.env`, then the unit's default:
-   - socket: `KETPLUS_DAEMON_SOCKET`, else `$XDG_RUNTIME_DIR` or
+   - socket: `FAIFOCODE_DAEMON_SOCKET`, else `$XDG_RUNTIME_DIR` or
      `/run/user/$(id -u)`, else the data directory, followed by
      `/ketplus-daemon-v0`;
-   - data directory: `KETPLUS_DAEMON_DATA_DIR`, else
+   - data directory: `FAIFOCODE_DAEMON_DATA_DIR`, else
      `${XDG_DATA_HOME:-~/.local/share}/Ketsuite/KetPlus`;
-   - token: `KETPLUS_DAEMON_TOKEN_FILE`, else `<data dir>/daemon/local.token`.
+   - token: `FAIFOCODE_DAEMON_TOKEN_FILE`, else `<data dir>/daemon/local.token`.
 
    It prints `ketplus-socket <present|missing> <path>` (a path with whitespace
    or `:` is refused) and, for a present socket, one token line:
@@ -170,7 +170,7 @@ is destroyed while it runs.
 `ControlPath` and `ControlPersist`, a `RemoteCommand`, a `LocalForward` and a
 `LocalCommand`; the cases check that none of them ran. The server has Ed25519
 and ECDSA host keys and a banner that imitates ssh's own refusals. `sshd` sets
-`KETPLUS_DAEMON_SOCKET` and `KETPLUS_DAEMON_TOKEN_FILE` for the session and a
+`FAIFOCODE_DAEMON_SOCKET` and `FAIFOCODE_DAEMON_TOKEN_FILE` for the session and a
 `QLocalServer` plays the daemon. The cases cover acceptance of an unknown key
 (recorded and reused without asking; the token is exposed while connected,
 cleared on close and absent from every log message), rejection, a changed key

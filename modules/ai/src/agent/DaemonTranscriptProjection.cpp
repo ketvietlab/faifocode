@@ -490,7 +490,7 @@ QVariantMap daemonActivityGroupMessage(const QJsonObject& data, qint64 turn) {
             // Indexed before 2026-11-09: web, code and file searches alike.
             tally.add(QStringLiteral("searched"), count);
         } else if (family == "browser") {
-            tally.addServer(QStringLiteral("ketplus_browser"), count);
+            tally.addServer(QStringLiteral("faifocode_browser"), count);
         } else if (family.startsWith("tool:")) {
             tally.addServer(family.mid(5), count);
         } else if (family == "subagent") {
