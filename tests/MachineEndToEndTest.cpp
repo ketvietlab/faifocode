@@ -39,11 +39,11 @@
 // MachineBackend. Over SSH this is a real ketplus_daemon behind a loopback sshd, reached through
 // SshTunnel; the provider is FakeCodex, so no provider quota is used. Over the Relay it is the
 // loopback relay of SyntheticRelay.h with its synthetic host, so no real relay or host is used.
-using namespace ketplus;
-using ketplus::test::transcriptRows;
-using namespace ketplus::remote::ssh;
-using namespace ketplus::remote::ssh::testing;
-using State = ketplus::remote::MachineBackend::ConnectionState;
+using namespace faifocode;
+using faifocode::test::transcriptRows;
+using namespace faifocode::remote::ssh;
+using namespace faifocode::remote::ssh::testing;
+using State = faifocode::remote::MachineBackend::ConnectionState;
 
 namespace {
 
@@ -78,7 +78,7 @@ class LoopbackDaemon {
         environment.insert("KETPLUS_DAEMON_DATA_DIR", data);
         process_.setProcessEnvironment(environment);
         process_.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-        process_.start(KETPLUS_TEST_DAEMON,
+        process_.start(FAIFOCODE_TEST_DAEMON,
                        {"--socket", fixture_.path("daemon.sock"), "--state",
                         QDir(data).filePath("daemon/journal.sqlite3"), "--token-file",
                         fixture_.path("local.token"), "--codex", fixture_.path("fake-codex")});

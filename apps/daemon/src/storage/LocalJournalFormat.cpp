@@ -5,7 +5,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool LocalJournal::acceptsFormat() {
     // The read-only preflight in the constructor ran before this connection opened; this repeats
@@ -43,4 +43,4 @@ bool LocalJournal::markFormat() {
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

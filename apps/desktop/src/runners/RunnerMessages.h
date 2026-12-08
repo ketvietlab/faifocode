@@ -10,7 +10,7 @@
 
 // Words shown on Settings → Runners for the daemon's fields and codes. Strings that come from
 // the Relay or a runner are passed through plain() before they are shown.
-namespace ketplus::runners {
+namespace faifocode::runners {
 
 // One line of untrusted text: control characters become spaces, and a long value is cut.
 [[nodiscard]] QString plain(const QString& text, int maximum = 80);
@@ -36,4 +36,4 @@ namespace ketplus::runners {
 // What a pairing's stage means for the user, with what to do next.
 [[nodiscard]] QString stageText(const PairingView& view);
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

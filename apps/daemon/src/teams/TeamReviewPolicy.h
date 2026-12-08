@@ -6,7 +6,7 @@
 #include <QString>
 #include <optional>
 
-namespace ketplus::daemon::teams::review_policy {
+namespace faifocode::daemon::teams::review_policy {
 
 // Version 1: evidence and closure conditions are references/codes, never raw output.
 struct Finding final {
@@ -75,4 +75,4 @@ struct Request final {
 [[nodiscard]] std::optional<Record> reply(const QString& text, const QString& revision,
                                           const QString& reviewer, int round, bool findingsVerdict);
 
-} // namespace ketplus::daemon::teams::review_policy
+} // namespace faifocode::daemon::teams::review_policy

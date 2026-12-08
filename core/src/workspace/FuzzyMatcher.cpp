@@ -2,7 +2,7 @@
 
 #include <QtGlobal>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr int matchScore = 1;
@@ -79,4 +79,4 @@ int fuzzyMatchScore(const QStringView query, const QStringView candidate) {
     return qMax(0, score);
 }
 
-} // namespace ketplus
+} // namespace faifocode

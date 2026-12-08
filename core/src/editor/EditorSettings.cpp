@@ -4,7 +4,7 @@
 #include <QSettings>
 #include <QtGlobal>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr auto fontFamilyKey = "editor/fontFamily";
@@ -79,4 +79,4 @@ QFont EditorSettings::font() const {
     return font;
 }
 
-} // namespace ketplus
+} // namespace faifocode

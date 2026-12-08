@@ -8,7 +8,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 bool touch(const QString& path) {
@@ -192,7 +192,7 @@ class MermaidLaunchTest final : public QObject {
 };
 
 } // namespace
-} // namespace ketplus
+} // namespace faifocode
 
-QTEST_GUILESS_MAIN(ketplus::MermaidLaunchTest)
+QTEST_GUILESS_MAIN(faifocode::MermaidLaunchTest)
 #include "MermaidLaunchTest.moc"

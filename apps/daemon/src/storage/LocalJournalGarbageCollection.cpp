@@ -5,7 +5,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 constexpr qint64 byteBudget = 1024 * 1024;
 constexpr int payloadCandidates = 32;
@@ -213,4 +213,4 @@ bool LocalJournal::pruneLargePayloadGarbage() {
     transaction = false;
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

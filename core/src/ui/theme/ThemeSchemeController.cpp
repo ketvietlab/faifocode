@@ -9,7 +9,7 @@
 #include <QStyleHints>
 #include <QtConcurrentRun>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 bool systemDark() { return qApp->styleHints()->colorScheme() == Qt::ColorScheme::Dark; }
 } // namespace
@@ -182,4 +182,4 @@ void ThemeSchemeController::publish(Prepared prepared, quint64 generation) {
     Q_ASSERT(rejected.isEmpty());
     publishing_ = false;
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -1,7 +1,7 @@
 #include "VsCodeImport_p.h"
 #include <QFileInfo>
 
-namespace ketplus::vscode_detail {
+namespace faifocode::vscode_detail {
 bool Session::read(const QString& path, QByteArray& bytes, ImportReport& out) {
     if (!remaining) {
         failure(out, path, QStringLiteral("Import read budget exhausted"));
@@ -204,4 +204,4 @@ bool Session::convert(const QString& path, const QString& label, const QString& 
                           "contributions are never executed"));
     return !failed(out);
 }
-} // namespace ketplus::vscode_detail
+} // namespace faifocode::vscode_detail

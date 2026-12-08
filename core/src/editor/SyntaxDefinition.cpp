@@ -5,7 +5,7 @@
 
 #include <string_view>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 std::string_view view(const QByteArray& bytes) {
@@ -15,21 +15,19 @@ std::string_view view(const QByteArray& bytes) {
 } // namespace
 
 const SyntaxDefinition& syntaxDefinitionForPath(const QString& filePath) {
-    return syntax::definitionForPath(view(filePath.toUtf8()));
+    return ketplus::syntax::definitionForPath(view(filePath.toUtf8()));
 }
 
 const SyntaxDefinition* syntaxDefinitionByName(const QString& name) {
-    return syntax::definitionByName(view(name.toUtf8()));
+    return ketplus::syntax::definitionByName(view(name.toUtf8()));
 }
 
-const std::vector<SyntaxChoice>& syntaxChoices() {
-    return syntax::choices();
-}
+const std::vector<SyntaxChoice>& syntaxChoices() { return ketplus::syntax::choices(); }
 
 QString syntaxDisplayName(const QString& name) {
     const QByteArray bytes = name.toUtf8();
-    const std::string_view displayName = syntax::displayName(view(bytes));
+    const std::string_view displayName = ketplus::syntax::displayName(view(bytes));
     return QString::fromUtf8(displayName.data(), static_cast<qsizetype>(displayName.size()));
 }
 
-} // namespace ketplus
+} // namespace faifocode

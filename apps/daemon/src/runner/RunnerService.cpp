@@ -6,7 +6,7 @@
 #include <QSet>
 #include <QTimer>
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 namespace {
 
 const QSet<QString>& types() {
@@ -230,4 +230,4 @@ RunnerService::PairingPointer RunnerService::pairing(const QJsonObject& payload)
     return pairings_.value(payload.value(QStringLiteral("ticket_id")).toString());
 }
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

@@ -4,7 +4,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 using cloud_control::object;
 using cloud_control::responseCode;
 
@@ -119,4 +119,4 @@ void CloudControlClient::finishCredentialWaiters(const bool ready, const QString
         waiter(ready, error);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

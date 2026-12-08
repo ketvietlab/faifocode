@@ -9,7 +9,7 @@
 
 // Everything the runner takes from the machine it runs on. Tests pass their own clock, sleep,
 // random source, output and platform; the release binary uses systemEnvironment().
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 struct Platform {
     QString os;   // as the Relay names it: "linux"
@@ -37,4 +37,4 @@ struct Environment {
 // The machine's clock, signals, terminal, platform and compiled-in Relay.
 [[nodiscard]] Environment systemEnvironment();
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

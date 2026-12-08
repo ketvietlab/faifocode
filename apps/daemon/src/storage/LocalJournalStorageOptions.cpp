@@ -3,7 +3,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 std::optional<JournalStorageOptions> LocalJournal::storageOptions() const {
     setError({});
     QSqlQuery query(database_);
@@ -94,4 +94,4 @@ bool LocalJournal::recordCompaction(const QDateTime& completedAt, qint64 beforeB
     }
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

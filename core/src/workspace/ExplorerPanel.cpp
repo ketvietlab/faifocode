@@ -32,7 +32,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QDir::Filters explorerFilters(const bool showHiddenFiles) {
@@ -410,4 +410,4 @@ QString ExplorerPanel::targetDirectory() const {
     return rootPath_;
 }
 
-} // namespace ketplus
+} // namespace faifocode

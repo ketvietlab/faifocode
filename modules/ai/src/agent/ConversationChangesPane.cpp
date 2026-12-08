@@ -11,7 +11,7 @@
 #include <QVBoxLayout>
 #include <QVariantMap>
 
-namespace ketplus {
+namespace faifocode {
 
 ConversationChangesPane::ConversationChangesPane(QWidget* parent)
     : QWidget(parent), view_(new QQuickView) {
@@ -65,4 +65,4 @@ void ConversationChangesPane::activateFile(const int index) {
     emit fileDiffRequested(QDir(root_).filePath(paths_.at(index)));
 }
 
-} // namespace ketplus
+} // namespace faifocode

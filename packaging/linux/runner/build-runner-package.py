@@ -5,7 +5,7 @@
     build-runner-package.py --build BUILD --out OUT --expected-control-url URL [--revision N]
                             [--test-only]
 
-BUILD is a Pro Release tree configured with -DKETPLUS_LINUX_RUNNER_PACKAGE=ON. The package holds
+BUILD is a Pro Release tree configured with -DFAIFOCODE_LINUX_RUNNER_PACKAGE=ON. The package holds
 the runner, its job executor and their Qt runtime under /usr/lib/ketplus-runner, the root
 wrapper /usr/bin/ketplus-runner, the system service and the executor's AppArmor profile.
 A build for an http loopback Relay is a test package: it needs --test-only and is never
@@ -51,13 +51,13 @@ def read_cache(build):
         if line and not line.startswith(("#", "//")) and "=" in line and ":" in line:
             key, value = line.split("=", 1)
             values[key.split(":", 1)[0]] = value
-    if values.get("KETPLUS_EDITION") != "pro":
-        raise ValueError("KETPLUS_EDITION must be pro for the runner package")
+    if values.get("FAIFOCODE_EDITION") != "pro":
+        raise ValueError("FAIFOCODE_EDITION must be pro for the runner package")
     if values.get("CMAKE_BUILD_TYPE") != "Release":
         raise ValueError("CMAKE_BUILD_TYPE must be Release for the runner package")
-    if values.get("KETPLUS_LINUX_RUNNER_PACKAGE") != "ON":
-        raise ValueError("Configure the build with -DKETPLUS_LINUX_RUNNER_PACKAGE=ON")
-    if values.get("KETPLUS_LINUX_DESKTOP_PACKAGE") == "ON":
+    if values.get("FAIFOCODE_LINUX_RUNNER_PACKAGE") != "ON":
+        raise ValueError("Configure the build with -DFAIFOCODE_LINUX_RUNNER_PACKAGE=ON")
+    if values.get("FAIFOCODE_LINUX_DESKTOP_PACKAGE") == "ON":
         raise ValueError("The runner package needs a build without the desktop package")
     return values
 

@@ -7,8 +7,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus;
-using namespace ketplus::codeindex;
+using namespace faifocode;
+using namespace faifocode::codeindex;
 
 namespace {
 
@@ -35,7 +35,7 @@ bool copyTree(const QString& from, const QString& to) {
     return true;
 }
 
-syntax::ModuleImport import(const char* name, const char* specifier) {
+ketplus::syntax::ModuleImport import(const char* name, const char* specifier) {
     return {name, name, specifier};
 }
 
@@ -97,7 +97,7 @@ class DeclarationIndexTest final : public QObject {
         QVERIFY(found);
         QCOMPARE(found->signature, QStringLiteral("function add(a: number, b: number)"));
         QCOMPARE(found->comment, QStringLiteral("/** Adds. */"));
-        QCOMPARE(found->kind, syntax::LocalKind::function);
+        QCOMPARE(found->kind, ketplus::syntax::LocalKind::function);
         QCOMPARE(found->filePath, workspace.file("apps/web/src/math.ts"));
 
         found = index.lookup(main, import("add", "@app")); // export * from './math'

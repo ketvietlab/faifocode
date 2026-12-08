@@ -31,7 +31,9 @@ Rename in three steps, each its own pull request:
    read for one release.
 3. **Identifiers with migration.** The data directory, settings, bundle
    identifiers, keychain items, Linux packages and units move with code that copies
-   or moves existing state on first start. Relay requests send `X-FaifoCode-*`
+   or moves existing state on first start. Environment variables, executables and
+   MCP server names are renamed here too; old environment variables are read for one
+   release. Relay requests send `X-FaifoCode-*`
    headers beside the `X-KetPlus-*` ones until the relay reads the new names.
 
 These constants keep the KetPlus name permanently, each marked with a comment that

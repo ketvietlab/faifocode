@@ -22,7 +22,7 @@
 
 #include <memory>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 
@@ -774,7 +774,7 @@ class ClaudeAdapterTest final : public QObject {
     }
 
     void transcriptSummarizesToolActivity() {
-        namespace handoff = ketplus::daemon::provider_handoff;
+        namespace handoff = faifocode::daemon::provider_handoff;
         const auto event = [](qint64 cursor, qint64 turn, const char* type, QJsonObject payload) {
             return QJsonObject{{"cursor", cursor},
                                {"turn_sequence", turn},

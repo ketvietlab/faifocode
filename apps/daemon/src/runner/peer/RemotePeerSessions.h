@@ -11,7 +11,7 @@
 
 // The peer sessions of the desktop's remote jobs, one per job, and the record's way to reach
 // them. Signaling and the connections report by connection id; the session owning it answers.
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 inline constexpr int maximumSessions = 64;
 
@@ -52,4 +52,4 @@ class RemotePeerSessions final : public jobs::JobPeers {
     QHash<QString, std::shared_ptr<JobPeerSession>> sessions_;
 };
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

@@ -2,7 +2,7 @@
 
 #include "peer/PeerLog.h"
 
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 namespace {
 
 using daemon::transport::FrameCodec;
@@ -111,4 +111,4 @@ void PeerChannels::writable() {
     }
 }
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

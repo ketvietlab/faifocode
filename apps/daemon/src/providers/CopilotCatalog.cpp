@@ -13,7 +13,7 @@
 #include <qt_windows.h>
 #endif
 
-namespace ketplus::daemon::copilot_catalog {
+namespace faifocode::daemon::copilot_catalog {
 namespace {
 Snapshot bounded(Snapshot snapshot) {
     // UI aliases and approval metadata expand the raw ACP catalog. Reserve room
@@ -156,9 +156,9 @@ Selection select(const Snapshot& catalog, const QString& sessionId, const QStrin
                                          {"value", requested}},
             {}};
 }
-} // namespace ketplus::daemon::copilot_catalog
+} // namespace faifocode::daemon::copilot_catalog
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 CopilotCatalog::CopilotCatalog(QObject* parent, int timeoutMs, int freshMs)
     : QObject(parent), process_(new QProcess(this)), timer_(new QTimer(this)),
       timeoutMs_(timeoutMs), freshMs_(freshMs) {
@@ -324,9 +324,9 @@ void CopilotCatalog::publish() {
     for (const auto& done : waiters)
         done(result, {});
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void CopilotAdapter::prepareSessionModel(const QString& sessionId, const QString& model,
                                          const QJsonObject& result, Callback done) {
     // A provider without session/load creates a new ACP id each turn. Drop its
@@ -379,4 +379,4 @@ void CopilotAdapter::handleSessionUpdate(const QJsonObject& params) {
 }
 void CopilotAdapter::resetProviderState() { sessionModels_.clear(); }
 void CopilotAdapter::stopAuxiliaryProcesses() { catalog_->stop(); }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

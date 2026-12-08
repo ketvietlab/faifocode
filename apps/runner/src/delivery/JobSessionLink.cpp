@@ -1,6 +1,6 @@
 #include "delivery/JobSessionLink.h"
 
-namespace ketplus::runner::delivery {
+namespace faifocode::runner::delivery {
 
 using Phase = session::JobSession::Phase;
 
@@ -25,4 +25,4 @@ QString JobSessionLink::phase() const {
     return {};
 }
 
-} // namespace ketplus::runner::delivery
+} // namespace faifocode::runner::delivery

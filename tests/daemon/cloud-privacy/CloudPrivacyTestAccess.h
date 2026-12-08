@@ -4,7 +4,7 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <functional>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class CloudPrivacyTestAccess {
   public:
     static transport::Signaling& signaling(CloudControlClient& client) {
@@ -269,4 +269,4 @@ class CloudPrivacyTestAccess {
                                                     "machine-synthetic", "salt", {}, nullptr);
     }
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -10,7 +10,7 @@
 
 #include <functional>
 
-using namespace ketplus::runner::pairing;
+using namespace faifocode::runner::pairing;
 
 // Expected values come from Python's standard library (hashlib, base64, json) and the
 // OpenSSL 3 command line (`pkey -pubout` for public keys, `pkeyutl -sign -rawin` for Ed25519

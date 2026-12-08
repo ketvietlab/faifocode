@@ -5,7 +5,7 @@
 #include <QLabel>
 #include <QVBoxLayout>
 
-namespace ketplus::settings_rows {
+namespace faifocode::settings_rows {
 
 QWidget* field(const QString& title, const QString& help, QWidget* control, QWidget* parent) {
     auto* row = new QWidget(parent);
@@ -58,4 +58,4 @@ QFrame* divider(QWidget* parent) {
     return line;
 }
 
-} // namespace ketplus::settings_rows
+} // namespace faifocode::settings_rows

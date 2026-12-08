@@ -5,7 +5,7 @@ namespace faifo {
 struct MarkdownRecipe;
 }
 
-namespace ketplus {
+namespace faifocode {
 void styleTranscriptTables(QTextDocument* document, const faifo::MarkdownRecipe& recipe,
                            double zoom, double codePadding);
 }

@@ -16,7 +16,7 @@ class Radio;
 class Select;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamDirectory;
 
@@ -64,4 +64,4 @@ class TeamReviewFields final : public QWidget {
 [[nodiscard]] faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams,
                                                 const QJsonObject& team);
 
-} // namespace ketplus
+} // namespace faifocode

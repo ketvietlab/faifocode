@@ -4,7 +4,7 @@
 #include <QWebSocketHandshakeOptions>
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 AtlasLiveTunnel::AtlasLiveTunnel(QByteArray key, QString channel, QHash<QString, quint16> origins,
                                  QObject* parent)
     : QObject(parent), codec_(std::move(key), std::move(channel), true),
@@ -196,4 +196,4 @@ void AtlasLiveTunnel::receive(const QByteArray& wire) {
     else
         stop();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

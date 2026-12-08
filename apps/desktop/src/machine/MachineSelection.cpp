@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 const QString localId = QStringLiteral("local");
@@ -80,4 +80,4 @@ void MachineSelection::select(const QString& machineId) {
     emit selectionChanged(selected_, backend());
 }
 
-} // namespace ketplus
+} // namespace faifocode

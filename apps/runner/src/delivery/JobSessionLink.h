@@ -5,7 +5,7 @@
 
 // The SessionLink of a JobSession. The session is attached after it is made, since it takes
 // JobDelivery::lease() as its lease.
-namespace ketplus::runner::delivery {
+namespace faifocode::runner::delivery {
 
 class JobSessionLink final : public SessionLink {
   public:
@@ -24,4 +24,4 @@ class JobSessionLink final : public SessionLink {
     session::JobSession* m_session = nullptr;
 };
 
-} // namespace ketplus::runner::delivery
+} // namespace faifocode::runner::delivery

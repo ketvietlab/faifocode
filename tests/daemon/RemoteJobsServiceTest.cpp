@@ -23,16 +23,16 @@
 #include <QWebSocketServer>
 
 using namespace remote_job_ledger_test;
-using ketplus::daemon::CredentialStore;
-using ketplus::daemon::RelayWakeups;
-using ketplus::daemon::runner::MachineIdentity;
-using ketplus::daemon::runner::RelayReply;
-using ketplus::daemon::runner::RunnerRelayPort;
-using ketplus::daemon::runner::remote::RelaySocket;
-using ketplus::daemon::runner::remote::RemoteJobsService;
-using ketplus::daemon::runner::remote::SubmitRequest;
-namespace prep = ::ketplus::daemon::runner::sync;
-namespace jobs = ::ketplus::daemon::runner::jobs;
+using faifocode::daemon::CredentialStore;
+using faifocode::daemon::RelayWakeups;
+using faifocode::daemon::runner::MachineIdentity;
+using faifocode::daemon::runner::RelayReply;
+using faifocode::daemon::runner::RunnerRelayPort;
+using faifocode::daemon::runner::remote::RelaySocket;
+using faifocode::daemon::runner::remote::RemoteJobsService;
+using faifocode::daemon::runner::remote::SubmitRequest;
+namespace prep = ::faifocode::daemon::runner::sync;
+namespace jobs = ::faifocode::daemon::runner::jobs;
 
 namespace {
 
@@ -212,7 +212,7 @@ struct Service {
         service = std::make_unique<RemoteJobsService>(
             *f.ledger, port, std::make_unique<FakeSocket>(socket), state.path(), sweepIntervalMs);
     }
-    ketplus::daemon::runner::remote::RemoteJobs& jobs() { return service->jobs(); }
+    faifocode::daemon::runner::remote::RemoteJobs& jobs() { return service->jobs(); }
 };
 
 } // namespace

@@ -9,7 +9,7 @@
 #include <functional>
 #include <memory>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 struct EventPage {
     QJsonArray events;
     qint64 nextCursor{0};
@@ -102,4 +102,4 @@ class RemotePeers final : public QObject {
     QHash<QString, std::shared_ptr<Peer>> peers_;
     QTimer timer_;
 };
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

@@ -8,7 +8,7 @@
 #include <QMutexLocker>
 #include <QThread>
 
-namespace ketplus::transcript_trace {
+namespace faifocode::transcript_trace {
 namespace {
 
 struct Sink final {
@@ -76,4 +76,4 @@ void write(const QString& event, QVariantMap values) {
         trace.file.flush();
 }
 
-} // namespace ketplus::transcript_trace
+} // namespace faifocode::transcript_trace

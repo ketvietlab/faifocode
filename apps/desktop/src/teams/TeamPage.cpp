@@ -35,7 +35,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace team_language = remote::team_language;
 namespace {
 
@@ -635,4 +635,4 @@ void TeamPage::buildEmpty() {
     layout_->addWidget(empty);
 }
 
-} // namespace ketplus
+} // namespace faifocode

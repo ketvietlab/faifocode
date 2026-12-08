@@ -9,9 +9,9 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
-namespace snapshot = ketplus::runner::snapshot;
+namespace snapshot = faifocode::runner::snapshot;
 
 namespace {
 
@@ -133,4 +133,4 @@ bool dropJobSnapshot(const QString& storePath, PackCache& packs, const QString& 
     return snapshot::dropRef(storePath, StoreRetention::inFlightRef(jobId), refToolOf(tool)).ok();
 }
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

@@ -5,10 +5,10 @@
 
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The stored row as a protocol schedule, including busy and missed policy.
-[[nodiscard]] std::optional<::ketplus::schedule::Schedule>
-scheduleFromRecord(const ScheduleRecord& record, ::ketplus::schedule::Failure* failure = nullptr);
+[[nodiscard]] std::optional<::faifocode::schedule::Schedule>
+scheduleFromRecord(const ScheduleRecord& record, ::faifocode::schedule::Failure* failure = nullptr);
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

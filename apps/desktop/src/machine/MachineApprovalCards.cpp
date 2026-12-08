@@ -13,7 +13,7 @@
 
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -207,4 +207,4 @@ QWidget* MachineApprovalCards::createQuestionCard(const QJsonObject& request, co
     return card;
 }
 
-} // namespace ketplus
+} // namespace faifocode

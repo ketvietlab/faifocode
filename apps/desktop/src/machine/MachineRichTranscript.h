@@ -7,7 +7,7 @@
 
 class QWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class AgentWorkspaceView;
 class MachineConversationSession;
@@ -48,4 +48,4 @@ class MachineRichTranscript final : public QObject {
     qint64 requestToken_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

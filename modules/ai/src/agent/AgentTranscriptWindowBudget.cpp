@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace ketplus::transcript_window {
+namespace faifocode::transcript_window {
 
 namespace {
 
@@ -197,4 +197,4 @@ TrimResult trim(QVector<QVariantMap>& messages, const RetainedEdge retainedEdge,
     return result;
 }
 
-} // namespace ketplus::transcript_window
+} // namespace faifocode::transcript_window

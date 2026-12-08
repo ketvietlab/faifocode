@@ -159,8 +159,8 @@ class AgentBackgroundTaskTransportTest final : public QObject {
                                {"next_cursor", cursor.isEmpty() ? QJsonValue("opaque/+page==")
                                                                 : QJsonValue(QJsonValue::Null)}};
         };
-        ketplus::CodexAppServer server;
-        ketplus::AgentSessionManager manager(&server);
+        faifocode::CodexAppServer server;
+        faifocode::AgentSessionManager manager(&server);
         QTRY_VERIFY(server.hasDaemonSession("owner"));
         manager.activate(peer.directory.path(), false);
         QTRY_COMPARE(manager.backgroundTasks(peer.directory.path()).size(), 24);
@@ -228,7 +228,7 @@ class AgentBackgroundTaskTransportTest final : public QObject {
                        ? peer.catalog()
                        : QJsonObject{{"ok", true}, {"events", QJsonArray{}}};
         };
-        ketplus::CodexAppServer server;
+        faifocode::CodexAppServer server;
         QTRY_VERIFY(server.hasDaemonSession("owner"));
         QVERIFY(server.backgroundTaskAccess().value("canRead").toBool());
         QVERIFY(!server.backgroundTaskAccess().value("canControl").toBool());
@@ -255,10 +255,10 @@ class AgentBackgroundTaskTransportTest final : public QObject {
             return request.value("message_type").toString() == "session.list" ? peer.catalog()
                                                                               : QJsonObject{};
         };
-        ketplus::CodexAppServer server;
-        auto* manager = new ketplus::AgentSessionManager(&server);
+        faifocode::CodexAppServer server;
+        auto* manager = new faifocode::AgentSessionManager(&server);
         QTRY_VERIFY(server.hasDaemonSession("owner"));
-        QSignalSpy errors(manager, &ketplus::AgentSessionManager::errorOccurred);
+        QSignalSpy errors(manager, &faifocode::AgentSessionManager::errorOccurred);
         manager->loadModels();
         const auto modelsRequestIndex = [&] {
             for (qsizetype i = 0; i < peer.requests.size(); ++i)
@@ -268,11 +268,11 @@ class AgentBackgroundTaskTransportTest final : public QObject {
         };
         QTRY_VERIFY(modelsRequestIndex() >= 0);
         const QJsonObject modelsRequest = peer.requests.at(modelsRequestIndex());
-        const int dropped = ketplus::CallbackGuard::droppedCount();
+        const int dropped = faifocode::CallbackGuard::droppedCount();
         delete manager;
         QVERIFY(peer.client);
         peer.answer(modelsRequest, {{"ok", false}, {"error_message", "late"}});
-        QTRY_COMPARE(ketplus::CallbackGuard::droppedCount(), dropped + 1);
+        QTRY_COMPARE(faifocode::CallbackGuard::droppedCount(), dropped + 1);
 
         // Another owner's call on the same server still completes.
         const auto before = peer.requests.size();
@@ -296,10 +296,10 @@ class AgentBackgroundTaskTransportTest final : public QObject {
                        ? peer.catalog()
                        : QJsonObject{{"ok", false}, {"error_message", "refused"}};
         };
-        ketplus::CodexAppServer server;
-        ketplus::AgentSessionManager manager(&server);
+        faifocode::CodexAppServer server;
+        faifocode::AgentSessionManager manager(&server);
         QTRY_VERIFY(server.hasDaemonSession("owner"));
-        QSignalSpy errors(&manager, &ketplus::AgentSessionManager::errorOccurred);
+        QSignalSpy errors(&manager, &faifocode::AgentSessionManager::errorOccurred);
         manager.loadModels();
         QTRY_VERIFY(!errors.isEmpty());
         QCOMPARE(errors.first().first().toString(), QString("refused"));

@@ -11,7 +11,7 @@
 
 // Whether a Linux machine can contain a job: the runner's account, the user session the job
 // executor needs, and a real run of the executor's own probes. Nothing here changes the machine.
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 
 // What the policy reads of the machine; tests replace it.
 class LinuxHost {
@@ -56,4 +56,4 @@ class LinuxPolicy final : public PlatformPolicy {
     std::shared_ptr<bool> m_alive;
 };
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

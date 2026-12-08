@@ -5,7 +5,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QProcess>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool SessionHost::restoreRemovedWorkspace(const QString& repository, const QString& worktree) {
     const auto removed = journal_->removedWorkspaceRepositories();
@@ -119,4 +119,4 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
     }
     return {{"ok", true}, {"path", path}};
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

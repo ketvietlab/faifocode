@@ -5,7 +5,7 @@
 #include "run/RunPorts.h"
 
 // The Relay port over the blocking RelayClient and the runner's access tokens.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class ClientRelayPort final : public RelayPort {
   public:
@@ -22,4 +22,4 @@ class ClientRelayPort final : public RelayPort {
     RelayLeaseCalls m_leases;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

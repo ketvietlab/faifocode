@@ -20,7 +20,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 constexpr qsizetype maximumRecordBytes = 16 * 1024 * 1024;
 bool fail(QString* error, const QString& message) {
@@ -390,4 +390,4 @@ bool CredentialStore::batch(const std::function<bool(CredentialStore&, QString*)
     }
     return transaction(apply, nullptr, error);
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -2,7 +2,7 @@
 #include "JetBrainsImporter.h"
 #include "ui/theme/io/ThemeInput.h"
 
-namespace ketplus::jetbrains_detail {
+namespace faifocode::jetbrains_detail {
 void item(ImportReport& report, ImportDisposition disposition, const QString& source,
           const QString& target, const QString& reason);
 void error(ImportReport& report, const QString& source, const QString& message);
@@ -19,4 +19,4 @@ struct Source {
 };
 bool parseTheme(Source& source, const QByteArray& bytes, const QString& path,
                 JetBrainsImportedScheme& output, QString* editorPath = nullptr);
-} // namespace ketplus::jetbrains_detail
+} // namespace faifocode::jetbrains_detail

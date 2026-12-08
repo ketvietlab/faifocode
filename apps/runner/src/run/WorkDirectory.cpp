@@ -13,7 +13,7 @@
 #include <sys/stat.h>
 #include <utility>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 QString systemError(const QString& what, const int code) {
@@ -119,4 +119,4 @@ WorkDirectory::~WorkDirectory() {
         ::close(m_lockFd);
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

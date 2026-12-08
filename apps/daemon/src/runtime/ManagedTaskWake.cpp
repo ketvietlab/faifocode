@@ -6,7 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void ManagedTaskBridge::poll() {
     const auto records = ledger_.nonterminal();
     if (!records.value("ok").toBool())
@@ -216,4 +216,4 @@ void ManagedTaskBridge::dispatchWakes() {
         }
     }
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -10,7 +10,7 @@
 #include <cmath>
 #include <limits>
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 namespace {
 
 const QSet<QString>& pairStates() {
@@ -52,7 +52,7 @@ std::optional<QByteArray> rawBytes(const QJsonObject& object, const char* key, q
     const auto encoded = text(object, key, 1, 512);
     if (!encoded)
         return std::nullopt;
-    const auto decoded = ketplus::runner::pairing::decodeBase64Url(*encoded);
+    const auto decoded = faifocode::runner::pairing::decodeBase64Url(*encoded);
     if (!decoded || decoded->size() != size)
         return std::nullopt;
     return decoded;
@@ -94,7 +94,8 @@ std::optional<Platform> platform(const QJsonObject& object) {
 
 std::optional<RunnerClaim> parseClaim(const QJsonObject& object) {
     const auto runnerId = text(object, "runnerId", 1, 128);
-    const auto publicKey = rawBytes(object, "publicKey", ketplus::runner::pairing::publicKeyBytes);
+    const auto publicKey =
+        rawBytes(object, "publicKey", faifocode::runner::pairing::publicKeyBytes);
     const auto keyVersion = positiveInt(object, "keyVersion");
     const auto described = platform(object);
     const auto issuedAt = text(object, "issuedAt", 1, 64);
@@ -214,4 +215,4 @@ std::optional<QString> parsePairState(const QJsonValue& value) {
     return state;
 }
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::team_pull_requests {
+namespace faifocode::daemon::team_pull_requests {
 namespace {
 
 teams::PullRequestFact failure(const QString& error) {
@@ -250,4 +250,4 @@ teams::ReviewComment comment(const QString& directory, const QString& url, const
                           : teams::ReviewComment{.url = link, .error = {}};
 }
 
-} // namespace ketplus::daemon::team_pull_requests
+} // namespace faifocode::daemon::team_pull_requests

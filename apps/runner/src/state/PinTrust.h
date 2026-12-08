@@ -3,7 +3,7 @@
 #include "delivery/DeliveryPorts.h"
 
 // A desktop is trusted when this runner holds an active pin for it, read from disk each time.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class RunnerState;
 
@@ -16,4 +16,4 @@ class PinTrust final : public delivery::RequesterTrust {
     const RunnerState& m_state;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

@@ -13,7 +13,7 @@
 #include <QVBoxLayout>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 class MachineWorkspaceToastTest final : public QObject {
     Q_OBJECT

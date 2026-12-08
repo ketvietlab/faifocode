@@ -16,7 +16,7 @@
 // the same key to learn its id. Each cancel is repeated, 1 second doubling to 30, until the Relay
 // answers it or no longer knows the job, for at most 24 hours; while the Relay is unavailable the
 // next attempt is only scheduled. The record is never changed by any of it.
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 class RelayCancels final {
   public:
@@ -58,4 +58,4 @@ class RelayCancels final {
     std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

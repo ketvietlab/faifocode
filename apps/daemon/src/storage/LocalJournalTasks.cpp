@@ -5,14 +5,14 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool LocalJournal::storeBackgroundTasks(const QString& sessionId, const qint64 generation,
                                         const QJsonArray& tasks) {
     QSqlQuery query(database_);
     if (tasks.isEmpty()) {
-        query.prepare(QStringLiteral(
-            "DELETE FROM background_tasks WHERE session_id = ? AND generation = ?"));
+        query.prepare(
+            QStringLiteral("DELETE FROM background_tasks WHERE session_id = ? AND generation = ?"));
         query.addBindValue(sessionId);
         query.addBindValue(generation);
     } else {
@@ -34,9 +34,9 @@ QHash<QString, QJsonArray> LocalJournal::backgroundTaskSnapshots() const {
     QHash<QString, QJsonArray> result;
     QSqlQuery query(database_);
     // Only the current generation of a live session: a deleted or reset one has no tasks.
-    if (!query.exec(QStringLiteral(
-            "SELECT b.session_id, b.tasks FROM background_tasks b JOIN sessions s "
-            "ON s.id = b.session_id AND s.generation = b.generation"))) {
+    if (!query.exec(
+            QStringLiteral("SELECT b.session_id, b.tasks FROM background_tasks b JOIN sessions s "
+                           "ON s.id = b.session_id AND s.generation = b.generation"))) {
         setError(query.lastError().text());
         return result;
     }
@@ -46,4 +46,4 @@ QHash<QString, QJsonArray> LocalJournal::backgroundTaskSnapshots() const {
     return result;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

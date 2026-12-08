@@ -9,7 +9,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 const QByteArray utf8Bom("\xEF\xBB\xBF", 3);
@@ -43,8 +43,8 @@ QString textEncodingName(const TextEncoding encoding) {
 }
 
 QList<TextEncoding> supportedTextEncodings() {
-    return {TextEncoding::Utf8, TextEncoding::Utf8Bom, TextEncoding::Utf16LE,
-            TextEncoding::Utf16BE, TextEncoding::Latin1};
+    return {TextEncoding::Utf8, TextEncoding::Utf8Bom, TextEncoding::Utf16LE, TextEncoding::Utf16BE,
+            TextEncoding::Latin1};
 }
 
 QString lineEndingName(const LineEnding lineEnding) {
@@ -148,17 +148,11 @@ bool Document::changedOnDisk() const {
     return digest(file.readAll()) != diskDigest_;
 }
 
-const QString& Document::filePath() const noexcept {
-    return filePath_;
-}
+const QString& Document::filePath() const noexcept { return filePath_; }
 
-bool Document::isUntitled() const noexcept {
-    return filePath_.isEmpty();
-}
+bool Document::isUntitled() const noexcept { return filePath_.isEmpty(); }
 
-bool Document::isModified() const noexcept {
-    return modified_;
-}
+bool Document::isModified() const noexcept { return modified_; }
 
 QString Document::displayName() const {
     return isUntitled() ? QStringLiteral("Untitled") : QFileInfo(filePath_).fileName();
@@ -166,9 +160,7 @@ QString Document::displayName() const {
 
 TextEncoding Document::textEncoding() const noexcept { return encoding_; }
 
-void Document::setModified(const bool modified) noexcept {
-    modified_ = modified;
-}
+void Document::setModified(const bool modified) noexcept { modified_ = modified; }
 
 void Document::setFilePath(const QString& filePath) {
     filePath_ = QFileInfo(filePath).absoluteFilePath();
@@ -244,4 +236,4 @@ std::optional<QByteArray> Document::encodeFromUtf8(const QByteArray& utf8,
     return utf8;
 }
 
-} // namespace ketplus
+} // namespace faifocode

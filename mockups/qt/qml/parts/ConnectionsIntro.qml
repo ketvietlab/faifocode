@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Effects
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // Connections before sign-in: what connecting gives (this Mac's Agent Workspace and
 // FaifoCode App answering the same question), the three pairing steps and who stays in
@@ -18,7 +18,7 @@ Column {
     readonly property string theme: FaifoTheme.dark ? "dark" : "light"
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
-    function asset(name) { return "qrc:/qt/qml/KetPlusMock/assets/connections/" + name + "-" + theme + ".png" }
+    function asset(name) { return "qrc:/qt/qml/FaifoCodeMock/assets/connections/" + name + "-" + theme + ".png" }
 
     spacing: 0
 

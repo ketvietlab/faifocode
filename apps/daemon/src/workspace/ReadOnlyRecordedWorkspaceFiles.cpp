@@ -17,7 +17,7 @@
 #include <io.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 using workspace_file_access::failure;
 using workspace_file_access::isGitSegment;
@@ -157,4 +157,4 @@ QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path,
     return result;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

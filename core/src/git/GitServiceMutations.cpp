@@ -2,7 +2,7 @@
 #include <QDir>
 #include <QFile>
 #include <algorithm>
-namespace ketplus {
+namespace faifocode {
 void GitService::stageFile(const QString& path) { mutateFile(path, true); }
 void GitService::unstageFile(const QString& path) { mutateFile(path, false); }
 void GitService::mutateFile(const QString& path, bool stage) {
@@ -95,4 +95,4 @@ void GitService::runMutation(const QString& operation, const QStringList& argume
         },
         120000);
 }
-} // namespace ketplus
+} // namespace faifocode

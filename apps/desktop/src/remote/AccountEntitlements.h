@@ -6,8 +6,8 @@
 
 // What the signed-in KetSuite account may use. Paid features are enforced through account
 // entitlements, never a build flag (docs/product-architecture.md), so Desktop gates the Pro
-// routes on what the relay names for the session and nothing on KETPLUS_EDITION.
-namespace ketplus {
+// routes on what the relay names for the session and nothing on FAIFOCODE_EDITION.
+namespace faifocode {
 
 // The entitlement that lets an account pair and use Linux machines through the FaifoCode Relay.
 inline constexpr auto relayEntitlementName = "ketplus.relay";
@@ -27,4 +27,4 @@ inline constexpr MissingEntitlements missingEntitlements = MissingEntitlements::
     return entitlements->contains(QString::fromLatin1(relayEntitlementName));
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -4,7 +4,7 @@
 #include <QSet>
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 struct SymbolRule final {
@@ -15,10 +15,9 @@ struct SymbolRule final {
 };
 
 QRegularExpression pattern(const char* expression, const bool caseInsensitive = false) {
-    return QRegularExpression(
-        QString::fromLatin1(expression),
-        caseInsensitive ? QRegularExpression::CaseInsensitiveOption
-                        : QRegularExpression::NoPatternOption);
+    return QRegularExpression(QString::fromLatin1(expression),
+                              caseInsensitive ? QRegularExpression::CaseInsensitiveOption
+                                              : QRegularExpression::NoPatternOption);
 }
 
 QString normalizedKind(const QString& kind) {
@@ -31,12 +30,19 @@ QString normalizedKind(const QString& kind) {
 
 const QList<SymbolRule>& cLikeRules() {
     static const QList<SymbolRule> rules{
-        {pattern(R"(^\s*(?:(?:export|default|public|private|protected|internal|static|abstract|final|sealed|open|data|partial|unsafe|pub(?:\([^)]*\))?)\s+)*(class|struct|enum(?:\s+class|\s+struct)?|interface|trait|protocol|namespace|impl|object|union|record|extension)\s+([A-Za-z_][\w:.]*))"),
-         2, 1, {}},
+        {pattern(
+             R"(^\s*(?:(?:export|default|public|private|protected|internal|static|abstract|final|sealed|open|data|partial|unsafe|pub(?:\([^)]*\))?)\s+)*(class|struct|enum(?:\s+class|\s+struct)?|interface|trait|protocol|namespace|impl|object|union|record|extension)\s+([A-Za-z_][\w:.]*))"),
+         2,
+         1,
+         {}},
         {pattern(R"(^\s*func\s*\([^)]*\)\s*([A-Za-z_]\w*))"), 1, 0, QStringLiteral("method")},
-        {pattern(R"(^\s*(?:(?:export|default|public|private|protected|internal|static|async|unsafe|const|override|open|suspend|inline|pub(?:\([^)]*\))?|extern(?:\s+"[^"]*")?)\s+)*(function|func|fun|fn)\b\s*\*?\s*([A-Za-z_$][\w$]*))"),
-         2, 1, {}},
-        {pattern(R"(^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>))"),
+        {pattern(
+             R"(^\s*(?:(?:export|default|public|private|protected|internal|static|async|unsafe|const|override|open|suspend|inline|pub(?:\([^)]*\))?|extern(?:\s+"[^"]*")?)\s+)*(function|func|fun|fn)\b\s*\*?\s*([A-Za-z_$][\w$]*))"),
+         2,
+         1,
+         {}},
+        {pattern(
+             R"(^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>))"),
          1, 0, QStringLiteral("function")},
     };
     return rules;
@@ -62,16 +68,16 @@ QList<SymbolRule> rulesForSyntax(const QString& syntax) {
                  QStringLiteral("function")}};
     }
     if (syntax == QStringLiteral("shell")) {
-        return {{pattern(R"(^\s*function\s+([A-Za-z_][\w-]*))"), 1, 0, QStringLiteral("function")},
-                {pattern(R"(^\s*([A-Za-z_][\w-]*)\s*\(\)\s*\{?)"), 1, 0,
-                 QStringLiteral("function")}};
+        return {
+            {pattern(R"(^\s*function\s+([A-Za-z_][\w-]*))"), 1, 0, QStringLiteral("function")},
+            {pattern(R"(^\s*([A-Za-z_][\w-]*)\s*\(\)\s*\{?)"), 1, 0, QStringLiteral("function")}};
     }
     if (syntax == QStringLiteral("markdown")) {
         return {{pattern(R"(^(#{1,6})\s+(.+?)\s*#*\s*$)"), 2, 0, QStringLiteral("heading")}};
     }
     if (syntax == QStringLiteral("css")) {
-        return {{pattern(R"(^\s*(@(?:media|keyframes|supports|font-face|layer)[^{]*?)\s*\{)"), 1,
-                 0, QStringLiteral("at-rule")},
+        return {{pattern(R"(^\s*(@(?:media|keyframes|supports|font-face|layer)[^{]*?)\s*\{)"), 1, 0,
+                 QStringLiteral("at-rule")},
                 {pattern(R"(^\s*([^\s{}@/][^{};]*?)\s*\{)"), 1, 0, QStringLiteral("rule")}};
     }
     if (syntax == QStringLiteral("yaml")) {
@@ -84,10 +90,13 @@ QList<SymbolRule> rulesForSyntax(const QString& syntax) {
         return {{pattern(R"(^\s*\[([^\]]+)\])"), 1, 0, QStringLiteral("section")}};
     }
     if (syntax == QStringLiteral("sql")) {
-        return {{pattern(
-                     R"(^\s*create\s+(?:or\s+replace\s+)?(table|view|function|procedure|index|trigger|type|schema)\s+(?:if\s+not\s+exists\s+)?([\w."\[\]]+))",
-                     true),
-                 2, 1, {}}};
+        return {
+            {pattern(
+                 R"(^\s*create\s+(?:or\s+replace\s+)?(table|view|function|procedure|index|trigger|type|schema)\s+(?:if\s+not\s+exists\s+)?([\w."\[\]]+))",
+                 true),
+             2,
+             1,
+             {}}};
     }
     if (syntax == QStringLiteral("makefile")) {
         return {{pattern(R"(^([A-Za-z0-9_./-]+)\s*:(?!=))"), 1, 0, QStringLiteral("target")}};
@@ -108,8 +117,8 @@ QList<SymbolRule> rulesForSyntax(const QString& syntax) {
 
 bool usesTypedFunctionPattern(const QString& syntax) {
     static const QSet<QString> syntaxes{QStringLiteral("generic"), QStringLiteral("c-cpp"),
-                                        QStringLiteral("java"), QStringLiteral("csharp"),
-                                        QStringLiteral("dart"), QStringLiteral("php")};
+                                        QStringLiteral("java"),    QStringLiteral("csharp"),
+                                        QStringLiteral("dart"),    QStringLiteral("php")};
     return syntaxes.contains(syntax);
 }
 
@@ -201,4 +210,4 @@ QList<DocumentSymbol> extractDocumentSymbols(const QByteArray& text, const QStri
     return symbols;
 }
 
-} // namespace ketplus
+} // namespace faifocode

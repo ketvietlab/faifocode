@@ -5,7 +5,7 @@
 class QAction;
 class QMenu;
 
-namespace ketplus {
+namespace faifocode {
 
 // The sidebar's conversation menu, as the mock draws it (Sidebar.qml rowMenu).
 struct ConversationMenuActions {
@@ -21,4 +21,4 @@ struct ConversationMenuActions {
 ConversationMenuActions addConversationMenuActions(QMenu& menu, bool forkable, bool running,
                                                    const QString& reference);
 
-} // namespace ketplus
+} // namespace faifocode

@@ -7,7 +7,7 @@
 
 class QQuickView;
 
-namespace ketplus {
+namespace faifocode {
 
 // The details pane's Changes tab (mock DetailsPane, changes): the uncommitted files of the
 // conversation's worktree as the kit changed-files card, each opening its diff, with the way to
@@ -45,4 +45,4 @@ class ConversationChangesPane final : public QWidget {
     QString note_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

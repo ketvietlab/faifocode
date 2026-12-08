@@ -13,7 +13,7 @@
 #include <csignal>
 #endif
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 bool writeFile(const QString& path, const QByteArray& contents, bool executable = false) {
     QFile file(path);
@@ -118,7 +118,7 @@ class CopilotBoundedRefreshTest final : public QObject {
                             {"owner", qEnvironmentVariableIntValue("KETPLUS_BOUNDED_TEST_OWNER")}})
                 .toJson()));
         const auto wrapper = root + "/copilot-bounded";
-        const auto fixture = QString::fromUtf8(KETPLUS_ACP_LIVE_FIXTURE);
+        const auto fixture = QString::fromUtf8(FAIFOCODE_ACP_LIVE_FIXTURE);
         QVERIFY(writeFile(wrapper,
                           QString("#!%1\nimport os,sys\nos.execv(%2,[%2,%3,%4,*sys.argv[1:]])\n")
                               .arg(python, quoted(python), quoted(fixture), quoted(config))
@@ -146,7 +146,7 @@ class CopilotBoundedRefreshTest final : public QObject {
         auto setup = [&](const QString& epoch, const QString& resume = QString{}) {
             auto server = agent_tools::acpServer({python, "synthetic-socket", "synthetic-read",
                                                   "synthetic-mutation-" + epoch, epoch});
-            server.insert("args", QJsonArray{QString::fromUtf8(KETPLUS_CODEX_LIVE_FIXTURE),
+            server.insert("args", QJsonArray{QString::fromUtf8(FAIFOCODE_CODEX_LIVE_FIXTURE),
                                              "--worker-log", log});
             return QJsonObject{
                 {"sessionId", "t3-bounded-owner"},

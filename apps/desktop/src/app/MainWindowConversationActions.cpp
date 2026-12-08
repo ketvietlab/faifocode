@@ -20,7 +20,7 @@
 #include <QMessageBox>
 #include <QStatusBar>
 
-namespace ketplus {
+namespace faifocode {
 
 void MainWindow::changeAgentConversationWorktree(const QString& path, const QString& id) {
     openSidebarConversation(path, id);
@@ -204,4 +204,4 @@ void MainWindow::deleteAgentConversation(const QString& worktreePath,
             });
 }
 
-} // namespace ketplus
+} // namespace faifocode

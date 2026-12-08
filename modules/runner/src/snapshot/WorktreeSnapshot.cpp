@@ -11,7 +11,7 @@
 #include <QSet>
 #include <QTemporaryDir>
 
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 namespace {
 
 // Identity and date are fixed so the same tree always gives the same commit id.
@@ -373,4 +373,4 @@ Result<Pack> writePack(const PackRequest& request, const GitTool& tool) {
     return result;
 }
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

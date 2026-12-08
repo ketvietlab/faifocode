@@ -8,7 +8,7 @@
 
 // The executor's directory of each job, under the runner's state directory: owner-only, named by
 // the job's executor task id, holding the job's identity and lease before its supervisor starts.
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 
 class ExecutorDirectories {
   public:
@@ -38,4 +38,4 @@ class ExecutorDirectories {
     QString m_root;
 };
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

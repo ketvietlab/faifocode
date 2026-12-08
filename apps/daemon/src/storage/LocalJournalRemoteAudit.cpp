@@ -4,7 +4,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool LocalJournal::initializeRemoteAudit() {
     QSqlQuery query(database_);
@@ -103,4 +103,4 @@ std::optional<QList<RemoteCommandAudit>> LocalJournal::remoteCommands(const QStr
     return result;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

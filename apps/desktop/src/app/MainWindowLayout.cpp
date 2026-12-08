@@ -23,7 +23,7 @@
 
 #include <initializer_list>
 
-namespace ketplus {
+namespace faifocode {
 
 EditorWidget* MainWindow::documentOwner() const {
     // The split view shares its source tab's document, file and encoding.
@@ -231,4 +231,4 @@ void MainWindow::changeEvent(QEvent* event) {
     applySidebarVisibility();
 }
 
-} // namespace ketplus
+} // namespace faifocode

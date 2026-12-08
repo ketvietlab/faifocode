@@ -8,7 +8,7 @@
 #include <QUuid>
 #include <limits>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QJsonObject BackgroundTaskLedger::reserveChild(const QString& id, qint64 expectedRevision) {
     const auto error = [](const QString& code, const QString& message) {
         return QJsonObject{{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -78,4 +78,4 @@ QJsonObject BackgroundTaskLedger::reserveChild(const QString& id, qint64 expecte
         return fail("storage_error", database_.lastError().text());
     return {{"ok", true}, {"task", record}, {"reused", false}};
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

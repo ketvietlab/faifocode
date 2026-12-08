@@ -9,7 +9,7 @@ The native contract should expose resolved values without vendoring or changing
 the canonical KDS source.
 
 ```cpp
-namespace ketplus {
+namespace faifocode {
 
 enum class NativeColorScheme { Light, Dark };
 
@@ -65,7 +65,7 @@ struct NativeDesignTokens final {
     bool reducedMotion;
 };
 
-} // namespace ketplus
+} // namespace faifocode
 ```
 
 Values are immutable snapshots. A resolver must expand `var()` aliases, select
@@ -83,7 +83,7 @@ built-in identifiers and prefixes; it does not infer ownership or policy from a
 consumer id.
 
 ```cpp
-namespace ketplus {
+namespace faifocode {
 
 struct SettingsPageDescriptor final {
     QString id;
@@ -116,7 +116,7 @@ class SettingsHost {
     [[nodiscard]] virtual QString selectedPageId() const = 0;
 };
 
-} // namespace ketplus
+} // namespace faifocode
 ```
 
 ### Registration, identity, and ordering
@@ -194,7 +194,7 @@ intrinsically invalid. In particular, selecting/opening an already registered
 workspace must continue preserving its tabs and unsaved work.
 
 ```cpp
-namespace ketplus {
+namespace faifocode {
 
 struct RepositoryIdentity final {
     QString canonicalCommonDir;
@@ -271,8 +271,8 @@ class WorktreeOperation : public QObject {
     virtual void cancel() = 0;
 
   signals:
-    void preflightReady(const ketplus::WorktreePreflightResult& result);
-    void finished(const ketplus::WorktreeOperationOutcome& outcome);
+    void preflightReady(const faifocode::WorktreePreflightResult& result);
+    void finished(const faifocode::WorktreeOperationOutcome& outcome);
 };
 
 enum class WorktreeOperationKind { SelectExistingWorkspace };
@@ -291,7 +291,7 @@ class WorktreeOperationFactory {
                                       QObject* parent = nullptr) = 0;
 };
 
-} // namespace ketplus
+} // namespace faifocode
 ```
 
 ### Path and repository identity

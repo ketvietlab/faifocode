@@ -7,7 +7,7 @@
 #include <QtTest>
 #include <optional>
 
-using namespace ketplus::remote;
+using namespace faifocode::remote;
 namespace {
 const QUrl relayOrigin("https://relay.invalid");
 

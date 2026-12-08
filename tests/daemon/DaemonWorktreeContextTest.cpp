@@ -17,7 +17,7 @@
 #include <QUrl>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 bool git(const QString& root, const QStringList& args) {
@@ -346,7 +346,7 @@ class DaemonWorktreeContextTest final : public QObject {
             const auto suffix =
                 QJsonDocument::fromJson(line.mid(6)).object()["developerInstructions"].toString();
             QCOMPARE(suffix.count("<ketplus_response_preferences>"), 1);
-            QVERIFY(suffix.endsWith(ketplus::daemon::responseGuidance()));
+            QVERIFY(suffix.endsWith(faifocode::daemon::responseGuidance()));
             QVERIFY(suffix.contains("refer to yourself as 'tui'"));
             QVERIFY(suffix.contains("next task or action and who will do it"));
             QVERIFY(suffix.contains("no forced flirting"));

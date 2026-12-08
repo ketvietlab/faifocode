@@ -9,7 +9,7 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamCommands;
 
@@ -99,4 +99,4 @@ class TeamDirectory final : public QObject {
     QHash<QString, QJsonObject> teams_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

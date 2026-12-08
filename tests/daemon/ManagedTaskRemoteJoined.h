@@ -26,7 +26,7 @@
 // test (RemoteJobsRunnerEnd), and remote job time moves only when the test moves it.
 namespace managed_remote_test {
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace remote_jobs_test;
 using runner::entry::RemoteJobEntry;
 

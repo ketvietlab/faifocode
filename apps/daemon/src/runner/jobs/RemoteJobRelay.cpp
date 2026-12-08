@@ -5,7 +5,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 namespace {
 
 void fail(const JobCallback& callback, const QString& code) {
@@ -82,4 +82,4 @@ void RemoteJobRelay::cancel(const QString& jobId, const QString& reason, JobCall
                         });
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

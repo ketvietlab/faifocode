@@ -9,7 +9,7 @@
 
 #include <optional>
 
-namespace ketplus::codeindex {
+namespace faifocode::codeindex {
 
 // Finds the file an import specifier of a TypeScript or JavaScript file names, the way the
 // TypeScript compiler's bundler resolution does, without running it (ADR 0138): relative paths
@@ -54,4 +54,4 @@ class ModuleResolver final {
 // Reads JSON with comments and trailing commas, as tsconfig.json allows. Empty on failure.
 [[nodiscard]] QJsonObject readJsonWithComments(const QString& path);
 
-} // namespace ketplus::codeindex
+} // namespace faifocode::codeindex

@@ -2,7 +2,7 @@
 #include <QCryptographicHash>
 #include <QFileInfo>
 
-namespace ketplus::jetbrains_detail {
+namespace faifocode::jetbrains_detail {
 void item(ImportReport& report, ImportDisposition disposition, const QString& source,
           const QString& target, const QString& reason) {
     if (report.items.size() > 4096)
@@ -81,4 +81,4 @@ bool Source::read(const QString& path, QByteArray& data, ImportReport& report) {
     }
     return true;
 }
-} // namespace ketplus::jetbrains_detail
+} // namespace faifocode::jetbrains_detail

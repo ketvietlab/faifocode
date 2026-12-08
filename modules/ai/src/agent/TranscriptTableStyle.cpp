@@ -7,7 +7,7 @@
 #include <QTextDocument>
 #include <QTextTable>
 
-namespace ketplus {
+namespace faifocode {
 void styleTranscriptTables(QTextDocument* document, const faifo::MarkdownRecipe& recipe,
                            const double zoom, const double codePadding) {
     const auto px = [zoom](qreal value) { return faifo::Appearance::scale(value, zoom); };
@@ -61,4 +61,4 @@ void styleTranscriptTables(QTextDocument* document, const faifo::MarkdownRecipe&
             table->setFormat(format);
     }
 }
-} // namespace ketplus
+} // namespace faifocode

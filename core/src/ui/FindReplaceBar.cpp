@@ -16,7 +16,7 @@
 #include <QStyle>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 FindReplaceBar::FindReplaceBar(QWidget* parent)
     : QWidget(parent), findEdit_(new faifo::TextField(this)),
@@ -209,4 +209,4 @@ void FindReplaceBar::dismiss() {
     emit closeRequested();
 }
 
-} // namespace ketplus
+} // namespace faifocode

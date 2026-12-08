@@ -29,7 +29,7 @@
 #include <initializer_list>
 #include <limits>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr unsigned int message(const Scintilla::Message value) {
@@ -421,7 +421,7 @@ void EditorWidget::configureLexerForPath(const QString& filePath) {
     if (largeFileMode_) {
         lexerName_ = QStringLiteral("null");
         syntaxName_ = QStringLiteral("large-file");
-        Scintilla::ILexer5* lexer = syntax::createLexer("null");
+        Scintilla::ILexer5* lexer = ketplus::syntax::createLexer("null");
         send(message(Scintilla::Message::SetILexer), 0, reinterpret_cast<sptr_t>(lexer));
         foldingEnabled_ = false;
         applyViewOptions();
@@ -439,10 +439,10 @@ void EditorWidget::configureLexerForPath(const QString& filePath) {
     // Keyword sets and lexer properties come with it, as the phone app's highlighter has them.
     // TypeScript and JavaScript also keep a tree-sitter tree, for parameters and hover.
     const std::string path = filePath.toStdString();
-    Scintilla::ILexer5* lexer =
-        syntax::createLexer(definition, std::string_view(definition.name) == "javascript-typescript"
-                                            ? syntax::treeGrammarForPath(path)
-                                            : std::string_view());
+    Scintilla::ILexer5* lexer = ketplus::syntax::createLexer(
+        definition, std::string_view(definition.name) == "javascript-typescript"
+                        ? ketplus::syntax::treeGrammarForPath(path)
+                        : std::string_view());
     send(message(Scintilla::Message::SetILexer), 0, reinterpret_cast<sptr_t>(lexer));
     foldingEnabled_ = false;
     applyViewOptions();
@@ -2190,44 +2190,45 @@ void EditorWidget::applyLexerTheme(const ThemePalette& palette) {
         palette.syntaxComment.isEmpty() ? palette.textMuted : palette.syntaxComment;
     const QString& attribute =
         palette.syntaxAttribute.isEmpty() ? palette.warning : palette.syntaxAttribute;
-    const auto colorFor = [&](const syntax::Token token) -> const QString* {
+    const auto colorFor = [&](const ketplus::syntax::Token token) -> const QString* {
         switch (token) {
-        case syntax::Token::plain:
+        case ketplus::syntax::Token::plain:
             return nullptr;
-        case syntax::Token::keyword:
+        case ketplus::syntax::Token::keyword:
             return &keyword;
-        case syntax::Token::string:
+        case ketplus::syntax::Token::string:
             return &string;
-        case syntax::Token::number:
+        case ketplus::syntax::Token::number:
             return &number;
-        case syntax::Token::type:
+        case ketplus::syntax::Token::type:
             return &type;
-        case syntax::Token::comment:
+        case ketplus::syntax::Token::comment:
             return &comment;
-        case syntax::Token::attribute:
+        case ketplus::syntax::Token::attribute:
             return &attribute;
-        case syntax::Token::danger:
+        case ketplus::syntax::Token::danger:
             return &palette.danger;
-        case syntax::Token::added:
+        case ketplus::syntax::Token::added:
             return &palette.positive;
-        case syntax::Token::changed:
+        case ketplus::syntax::Token::changed:
             return &palette.warning;
-        case syntax::Token::strong:
+        case ketplus::syntax::Token::strong:
             return &palette.textMain;
-        case syntax::Token::secondary:
+        case ketplus::syntax::Token::secondary:
             return &palette.textSecondary;
         }
         return nullptr;
     };
 
     // Which style is which token is shared with the phone app; the colours are this theme's.
-    const syntax::TokenStyles& styles = syntax::tokenStyles(lexerName_.toStdString());
+    const ketplus::syntax::TokenStyles& styles =
+        ketplus::syntax::tokenStyles(lexerName_.toStdString());
     for (std::size_t style = 0; style < styles.size(); ++style) {
-        const syntax::TokenStyle& tokenStyle = styles[style];
+        const ketplus::syntax::TokenStyle& tokenStyle = styles[style];
         if (const QString* color = colorFor(tokenStyle.token)) {
             applyStyle(*this, static_cast<int>(style), *color, tokenStyle.bold, tokenStyle.italic);
         }
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

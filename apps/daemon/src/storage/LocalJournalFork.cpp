@@ -8,7 +8,7 @@
 #include <QStringList>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // Tables keyed by (session_id, generation) that make up a session's transcript. Staged
@@ -579,4 +579,4 @@ bool LocalJournal::forkSession(const QString& sourceId, const qint64 sourceGener
     return false;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

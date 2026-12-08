@@ -8,7 +8,7 @@
 #include <optional>
 #include <utility>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 namespace {
 
@@ -122,4 +122,4 @@ void resolveLargeEvents(MachineBackend* backend, const QString& sessionId, const
     advance(state);
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

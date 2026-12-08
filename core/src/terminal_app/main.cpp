@@ -16,8 +16,8 @@
 #include <algorithm>
 #include <functional>
 
-#ifndef KETPLUS_CM_VERSION
-#define KETPLUS_CM_VERSION "0.3.5"
+#ifndef FAIFOCODE_CM_VERSION
+#define FAIFOCODE_CM_VERSION "0.3.5"
 #endif
 
 namespace {
@@ -41,27 +41,27 @@ LaunchTarget targetForPath(const QString& path) {
 } // namespace
 
 int main(int argc, char* argv[]) {
-    ketplus::TerminalApplication app(argc, argv);
+    faifocode::TerminalApplication app(argc, argv);
     // The application name also names the settings domain, so it stays ASCII; users see the
     // display name (ADR 0029).
     QCoreApplication::setApplicationName(QStringLiteral("KetPlus Terminal"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoTerm"));
-    QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_CM_VERSION));
+    QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-terminal-icon.png")));
 
     // The kit draws the window: the KÉT fonts (its font-sans and the profile's monospace), the
     // FaifoCode metrics, the saved appearance, then the style.
-    ketplus::registerBundledFonts();
+    faifocode::registerBundledFonts();
     faifo::Profile::setCurrent(faifo::Profile::ketPlus());
-    ketplus::restoreTerminalAppearance();
+    faifocode::restoreTerminalAppearance();
     faifo::Style::install(app);
 
-    QVector<QPointer<ketplus::TerminalWindow>> windows;
+    QVector<QPointer<faifocode::TerminalWindow>> windows;
     bool openedWindow = false;
     std::function<void(const LaunchTarget&)> openWindow;
     openWindow = [&app, &windows, &openedWindow, &openWindow](const LaunchTarget& target) {
-        auto* window = new ketplus::TerminalWindow(target.workingDirectory, target.commandPath);
+        auto* window = new faifocode::TerminalWindow(target.workingDirectory, target.commandPath);
         openedWindow = true;
         windows.append(window);
         QObject::connect(window, &QObject::destroyed, &app, [&windows] {
@@ -70,7 +70,7 @@ int main(int argc, char* argv[]) {
                           windows.end());
         });
         QObject::connect(
-            window, &ketplus::TerminalWindow::newWindowRequested, &app,
+            window, &faifocode::TerminalWindow::newWindowRequested, &app,
             [&openWindow](const QString& workingDirectory) { openWindow({workingDirectory, {}}); });
         window->show();
         window->raise();

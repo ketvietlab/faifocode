@@ -2,7 +2,7 @@
 #include "control/ControlV2Content.h"
 #include <QJsonDocument>
 #include <QSet>
-namespace ketplus::remote {
+namespace faifocode::remote {
 using control_v2::contentScope;
 using control_v2::segment;
 using control_v2::validContent;
@@ -387,4 +387,4 @@ void ControlV2Client::command(const QJsonObject& intent, Callback done) {
             });
     });
 }
-} // namespace ketplus::remote
+} // namespace faifocode::remote

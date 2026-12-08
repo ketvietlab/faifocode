@@ -8,7 +8,7 @@
 
 #include <limits>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // Replay rows indexed per background pass; each row costs a few indexed statements.
 constexpr int passRows = 2048;
@@ -392,4 +392,4 @@ bool LocalJournal::hasPendingActivityBackfill() const {
            query.next();
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -2,7 +2,7 @@
 
 #include "protocol/FrameRules.h"
 
-namespace ketplus::runner::session {
+namespace faifocode::runner::session {
 
 namespace {
 
@@ -151,4 +151,4 @@ void JobSession::timerFired(const SessionTimer timer) {
     }
 }
 
-} // namespace ketplus::runner::session
+} // namespace faifocode::runner::session

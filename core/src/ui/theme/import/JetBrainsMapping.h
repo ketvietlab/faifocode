@@ -1,6 +1,6 @@
 #pragma once
 
-namespace ketplus::jetbrains_detail {
+namespace faifocode::jetbrains_detail {
 struct ColorMapping {
     const char* source;
     const char* target;
@@ -114,4 +114,4 @@ inline constexpr ColorMapping uiColors[] = {
     {"Button.hoverBackground", "ui.button.hover"},
     {"Button.pressedBackground", "ui.button.active"},
 };
-} // namespace ketplus::jetbrains_detail
+} // namespace faifocode::jetbrains_detail

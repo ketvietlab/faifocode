@@ -6,7 +6,7 @@
 #include <QStringList>
 
 // The desktop's job calls on the Relay: job.submit, job.get and job.cancel.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 using JobOutcome = RunnerOutcome<RelayJob>;
 using JobCallback = std::function<void(const JobOutcome&)>;
@@ -39,4 +39,4 @@ class RemoteJobRelay final : public JobRelay {
     RunnerRelayPort& port_;
 };
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

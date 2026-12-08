@@ -11,7 +11,7 @@
 #include <QProcess>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 namespace {
 
@@ -254,4 +254,4 @@ void SessionHost::startTeams() {
 
 void SessionHost::schedulesChanged() { noteSchedulesChanged(); }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

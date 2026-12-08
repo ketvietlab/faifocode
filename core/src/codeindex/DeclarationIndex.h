@@ -13,12 +13,12 @@
 
 #include <optional>
 
-namespace ketplus::codeindex {
+namespace faifocode::codeindex {
 
 // A declaration another file exports, as written there.
 struct Declaration final {
     QString name;
-    syntax::LocalKind kind = syntax::LocalKind::variable;
+    ketplus::syntax::LocalKind kind = ketplus::syntax::LocalKind::variable;
     QString signature;
     QString comment;
     QString filePath;      // the file that declares it
@@ -52,7 +52,7 @@ class DeclarationIndex final {
 
     // The declaration `import` names when `fromFile` imports it, following re-exports.
     [[nodiscard]] std::optional<Declaration> lookup(const QString& fromFile,
-                                                    const syntax::ModuleImport& import);
+                                                    const ketplus::syntax::ModuleImport& import);
     // The stored module for a file, read and stored first if needed.
     std::optional<qint64> moduleFor(const QString& filePath);
 
@@ -78,4 +78,4 @@ class DeclarationIndex final {
     bool opened_ = false;
 };
 
-} // namespace ketplus::codeindex
+} // namespace faifocode::codeindex

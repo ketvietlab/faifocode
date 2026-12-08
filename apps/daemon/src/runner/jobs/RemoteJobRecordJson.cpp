@@ -8,7 +8,7 @@
 
 #include <climits>
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 namespace {
 
@@ -172,4 +172,4 @@ std::optional<RemoteJobRecord> decodeRecord(const QByteArray& bytes) {
     return record;
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

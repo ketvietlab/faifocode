@@ -1,7 +1,7 @@
 #include "ui/SymbolIcon.h"
 #include "FaifoIcons.h"
 #include <QtTest>
-using namespace ketplus;
+using namespace faifocode;
 class SymbolIconTest final : public QObject {
     Q_OBJECT
   private slots:

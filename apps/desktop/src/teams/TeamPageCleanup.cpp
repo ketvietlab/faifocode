@@ -12,7 +12,7 @@
 
 #include <QJsonArray>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -117,4 +117,4 @@ void TeamPage::buildCleanupSummary() {
     layout_->addWidget(summary);
 }
 
-} // namespace ketplus
+} // namespace faifocode

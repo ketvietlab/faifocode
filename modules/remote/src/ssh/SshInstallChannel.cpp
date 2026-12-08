@@ -2,7 +2,7 @@
 #include <QFile>
 #include <QTimer>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 void SshTunnel::holdForInstallation() {
     installationHeld_ = true;
     retry_->stop();
@@ -44,4 +44,4 @@ QStringList SshTunnel::installationArguments(const QString& command, const QStri
     arguments << target_.alias << command;
     return arguments;
 }
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

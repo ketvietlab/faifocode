@@ -3,7 +3,7 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QUuid>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QString randomSecret() {
     QByteArray bytes(32, Qt::Uninitialized);
@@ -122,4 +122,4 @@ void CloudControlClient::pollDeviceSignIn(quint64 epoch) {
                               });
             });
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

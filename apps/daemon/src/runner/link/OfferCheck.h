@@ -12,7 +12,7 @@
 
 // The signed messages of the desktop's side of one runner signaling attempt: the runner's offer
 // it checks and the answer it signs. Pure functions over their inputs.
-namespace ketplus::daemon::runner::link {
+namespace faifocode::daemon::runner::link {
 
 inline constexpr qsizetype sdpLimit = 16 * 1024;
 inline constexpr int candidateLimit = 64; // per side, plus the end-of-candidates marker
@@ -85,4 +85,4 @@ struct OfferCheck {
                                                       const QString& sdp, const QDateTime& issuedAt,
                                                       const MachineIdentity& identity);
 
-} // namespace ketplus::daemon::runner::link
+} // namespace faifocode::daemon::runner::link

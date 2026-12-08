@@ -177,7 +177,7 @@ class TeamProtocolTest final : public QObject {
                                 .value("updates")
                                 .toArray()
                                 .size();
-        constexpr int added = 2 * ketplus::daemon::teams::maximumPage + 7;
+        constexpr int added = 2 * faifocode::daemon::teams::maximumPage + 7;
         for (int index = 0; index < added; ++index)
             QVERIFY(fixture.journal->appendTeamUpdate(
                 {.teamId = id,
@@ -186,7 +186,7 @@ class TeamProtocolTest final : public QObject {
                  .kind = QStringLiteral("note"),
                  .text = QStringLiteral("Update %1").arg(index)}));
         const QJsonObject read = command(fixture, "team.get", {{"team_id", teamId}});
-        QCOMPARE(read.value("updates").toArray().size(), ketplus::daemon::teams::defaultPage);
+        QCOMPARE(read.value("updates").toArray().size(), faifocode::daemon::teams::defaultPage);
         QVERIFY(read.value("updates_has_more").toBool());
         QSet<qint64> seen;
         qint64 before = 0;
@@ -209,7 +209,7 @@ class TeamProtocolTest final : public QObject {
             more = page.value("has_more").toBool();
         }
         QCOMPARE(seen.size(), written + added);
-        QCOMPARE(pages.first(), ketplus::daemon::teams::maximumPage);
+        QCOMPARE(pages.first(), faifocode::daemon::teams::maximumPage);
         QCOMPARE(pages.size(), 3);
     }
 

@@ -6,7 +6,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QString usableAttachment() {
     // Logical expiry must not depend on when a bounded sweep reaches this ID.
@@ -386,4 +386,4 @@ StagedAttachment LocalJournal::attachment(const QString& sessionId, const qint64
     return result;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

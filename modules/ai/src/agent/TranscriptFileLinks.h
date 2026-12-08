@@ -7,7 +7,7 @@
 
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 
 // Agents name files in inline code (`src/app.ts:42`, `Pages/Home/index.tsx`,
 // `.../hooks.ts:50`). This turns such a span into the link the transcript opens: the path
@@ -40,4 +40,4 @@ class TranscriptFileLinks final {
     QElapsedTimer age_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -4,7 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 
-namespace ketplus::agent_skills {
+namespace faifocode::agent_skills {
 
 namespace {
 
@@ -81,4 +81,4 @@ QString defaultSkillInstructions(const QStringView teamRole) {
                                     teamRole);
 }
 
-} // namespace ketplus::agent_skills
+} // namespace faifocode::agent_skills

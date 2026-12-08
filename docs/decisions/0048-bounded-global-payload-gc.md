@@ -42,7 +42,7 @@ additive cursor table does not change event/manifest formats or external APIs.
 Targeted ACK/detail cleanup, command/tombstone/audit retention and session deletion
 are not made bounded by this decision and remain audit items in H1.1/H1.3.
 
-`ketplus_daemon_garbage_collection_tests` covers real reopen/command-triggered paths,
+`faifocode_daemon_garbage_collection_tests` covers real reopen/command-triggered paths,
 300,000 same-item replay rows, candidate/byte budgets, shared references and
 generation isolation, cursor restart/wrap, unsupported rows, abort/ignored-write/
 commit faults, busy writers and WAL readers. Fixtures are synthetic and temporary;

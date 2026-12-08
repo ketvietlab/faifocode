@@ -43,7 +43,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 MarkdownPreviewPane* MainWindow::ensureMarkdownPreview() {
     if (markdownPreview_ != nullptr) {
         return markdownPreview_;
@@ -275,4 +275,4 @@ void MainWindow::setSourceControlVisible(bool visible) {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

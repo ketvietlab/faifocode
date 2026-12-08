@@ -8,7 +8,7 @@
 #include <QVariant>
 #include <QtGlobal>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 constexpr int maximumRuleBytes = 8192;
@@ -740,4 +740,4 @@ QList<ScheduleRunRecord> LocalJournal::unfinishedScheduleRuns() const {
     return runs;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

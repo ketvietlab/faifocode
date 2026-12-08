@@ -11,7 +11,7 @@
 
 #include <sys/stat.h>
 
-using namespace ketplus::runner::app;
+using namespace faifocode::runner::app;
 
 namespace runner_app_test {
 namespace {
@@ -116,7 +116,7 @@ void RunnerAppStateTest::writesAtomically() {
     // A temporary file of an interrupted write is never mistaken for a pin.
     QVERIFY(directory->write("pins/.desktop-1.json.0.tmp", "partial", &error));
     const RunnerState state(*directory);
-    const std::optional<QList<ketplus::runner::pairing::RunnerPin>> pins = state.loadPins(&error);
+    const std::optional<QList<faifocode::runner::pairing::RunnerPin>> pins = state.loadPins(&error);
     QVERIFY(pins && pins->isEmpty());
 }
 

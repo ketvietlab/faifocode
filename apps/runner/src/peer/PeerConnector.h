@@ -14,7 +14,7 @@
 // The peer connection of the current job: signaling attempts over the Relay socket, retried
 // until one opens or the caller closes, and the open connection afterwards. One attempt or
 // connection at a time.
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 inline constexpr qint64 attemptDeadlineMs = 20'000;
 inline constexpr qint64 attemptRetryBaseMs = 2'500;
@@ -133,4 +133,4 @@ class PeerConnector final : public PeerTransportEvents {
     UsedAnswers m_usedAnswers;
 };
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

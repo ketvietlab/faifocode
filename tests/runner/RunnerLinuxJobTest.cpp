@@ -25,12 +25,12 @@
 // The runner's command runner on Linux with the real job executor, its Linux policy and the job's
 // mounts. It needs a user session with delegated cgroup v2 and unprivileged user namespaces, so
 // it runs only with KETPLUS_RUN_LINUX_JOB_TESTS=1.
-using namespace ketplus::runner;
-using namespace ketplus::runner::exec;
+using namespace faifocode::runner;
+using namespace faifocode::runner::exec;
 
 namespace {
 
-const QString program = QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH);
+const QString program = QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH);
 
 // Processes, seen from this side, whose command line holds `marker`.
 int processesWith(const QByteArray& marker) {

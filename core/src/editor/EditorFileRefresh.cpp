@@ -2,7 +2,7 @@
 
 #include <ScintillaMessages.h>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 constexpr unsigned int message(Scintilla::Message value) {
     return static_cast<unsigned int>(value);
@@ -47,4 +47,4 @@ Document::Result EditorWidget::reloadFromDisk() {
     updateMarkdownPresentation();
     return {true, {}};
 }
-} // namespace ketplus
+} // namespace faifocode

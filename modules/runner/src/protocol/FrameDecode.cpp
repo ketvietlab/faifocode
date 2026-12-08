@@ -9,7 +9,7 @@
 
 #include <limits>
 
-namespace ketplus::runner::protocol {
+namespace faifocode::runner::protocol {
 namespace {
 
 using L = QLatin1StringView;
@@ -408,4 +408,4 @@ DecodeResult decode(const QByteArray& message, const Channel channel, const Dire
     return {std::nullopt, *error};
 }
 
-} // namespace ketplus::runner::protocol
+} // namespace faifocode::runner::protocol

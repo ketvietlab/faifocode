@@ -2,13 +2,13 @@
 
 #include "runner/jobs/RemoteJobPorts.h"
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 class RunnerPinStore;
 }
 
 // Runner trust from this desktop's runner pins: a runner is trusted only while the pin store
 // holds a pin for it that reads back.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 class PinRunnerTrust final : public RunnerTrust {
   public:
@@ -19,4 +19,4 @@ class PinRunnerTrust final : public RunnerTrust {
     const RunnerPinStore& pins_;
 };
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

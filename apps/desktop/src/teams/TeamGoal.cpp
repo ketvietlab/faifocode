@@ -14,11 +14,11 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace team_goal {
 namespace {
 
-QString tr(const char* text) { return QCoreApplication::translate("ketplus::TeamGoal", text); }
+QString tr(const char* text) { return QCoreApplication::translate("faifocode::TeamGoal", text); }
 
 QString detail(const QVariantMap& conversation) {
     const QString provider = conversation.value(QStringLiteral("provider")).toString();
@@ -180,4 +180,4 @@ void TeamGoalEditor::refresh() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

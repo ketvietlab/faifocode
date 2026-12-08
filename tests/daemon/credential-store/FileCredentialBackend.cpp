@@ -5,9 +5,9 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
-// Linked only into ketplus_fixture_daemon. Synthetic values must survive a child
+// Linked only into faifocode_fixture_daemon. Synthetic values must survive a child
 // process restart without consulting a user's native credential store.
 class FileCredentialBackend final : public CredentialBackend {
     QString path(const QString& service, QString* error) const {
@@ -67,4 +67,4 @@ class FileCredentialBackend final : public CredentialBackend {
 std::shared_ptr<CredentialBackend> nativeCredentialBackend() {
     return std::make_shared<FileCredentialBackend>();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

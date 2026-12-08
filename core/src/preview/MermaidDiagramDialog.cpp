@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 class MermaidDiagramView final : public QGraphicsView {
@@ -160,4 +160,4 @@ MermaidDiagramDialog::MermaidDiagramDialog(const QString& svgPath, const ThemePa
     QTimer::singleShot(0, view, [view] { view->fitDiagram(); });
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -18,7 +18,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QVBoxLayout>
-namespace ketplus {
+namespace faifocode {
 namespace {
 QLabel* text(const QString& value, const QString& name, QWidget* parent) {
     auto* result = new QLabel(value, parent);
@@ -384,4 +384,4 @@ void SettingsStoragePage::startExport() {
     poll("export.start", {{"directory", folder}},
          [this](const QJsonObject& reply) { showExport(reply.value("export").toObject()); });
 }
-} // namespace ketplus
+} // namespace faifocode

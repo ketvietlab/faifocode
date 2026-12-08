@@ -5,7 +5,7 @@
 
 #include <QRegularExpression>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject failure(const QString& code, const QString& message) {
@@ -106,4 +106,4 @@ QJsonObject SessionHost::markSessionDone(const QJsonObject& request) {
             {QStringLiteral("awaiting_reply"), false}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

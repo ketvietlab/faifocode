@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // The lines of a comment without `/**`, `*/`, `//` and a leading `*`.
@@ -190,4 +190,4 @@ HoverContent moduleHover(const QString& specifier, const QString& source) {
     return content;
 }
 
-} // namespace ketplus
+} // namespace faifocode

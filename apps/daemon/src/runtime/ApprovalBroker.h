@@ -11,7 +11,7 @@
 
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 struct ApprovalResolution final {
     bool accepted{false};
@@ -89,4 +89,4 @@ class ApprovalBroker final : public QObject {
     QTimer expiryTimer_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

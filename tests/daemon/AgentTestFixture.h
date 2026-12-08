@@ -23,7 +23,7 @@
 
 namespace agent_test {
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 inline QJsonObject request(const QString& type, const QJsonObject& payload = {},
                            const QString& sessionId = {}, const qint64 generation = -1) {

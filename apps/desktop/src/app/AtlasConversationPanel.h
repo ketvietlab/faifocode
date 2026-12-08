@@ -9,7 +9,7 @@ class QLabel;
 class QProcess;
 class QVBoxLayout;
 
-namespace ketplus {
+namespace faifocode {
 
 class AtlasConversationPanel final : public QWidget {
     Q_OBJECT
@@ -34,4 +34,4 @@ class AtlasConversationPanel final : public QWidget {
     QProcess* installer_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

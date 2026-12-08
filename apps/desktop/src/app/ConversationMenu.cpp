@@ -7,7 +7,7 @@
 #include <QCoreApplication>
 #include <QMenu>
 
-namespace ketplus {
+namespace faifocode {
 
 ConversationMenuActions addConversationMenuActions(QMenu& menu, const bool forkable,
                                                    const bool running, const QString& reference) {
@@ -41,4 +41,4 @@ ConversationMenuActions addConversationMenuActions(QMenu& menu, const bool forka
     return actions;
 }
 
-} // namespace ketplus
+} // namespace faifocode

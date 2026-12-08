@@ -69,7 +69,7 @@ QAction* actionWithText(QObject& parent, const QString& text) {
     return nullptr;
 }
 
-class FakeAppUpdater final : public ketplus::AppUpdater {
+class FakeAppUpdater final : public faifocode::AppUpdater {
   public:
     explicit FakeAppUpdater(const bool configured) : configured_(configured) {}
 
@@ -111,10 +111,10 @@ class FakeAppUpdater final : public ketplus::AppUpdater {
 // Installs a fake process-wide updater for one test and restores the default afterwards.
 class ScopedAppUpdater final {
   public:
-    explicit ScopedAppUpdater(ketplus::AppUpdater& updater) {
-        ketplus::AppUpdater::setInstanceForTesting(&updater);
+    explicit ScopedAppUpdater(faifocode::AppUpdater& updater) {
+        faifocode::AppUpdater::setInstanceForTesting(&updater);
     }
-    ~ScopedAppUpdater() { ketplus::AppUpdater::setInstanceForTesting(nullptr); }
+    ~ScopedAppUpdater() { faifocode::AppUpdater::setInstanceForTesting(nullptr); }
     ScopedAppUpdater(const ScopedAppUpdater&) = delete;
     ScopedAppUpdater& operator=(const ScopedAppUpdater&) = delete;
 };
@@ -159,12 +159,13 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
         QJsonObject{{"provider", "cursor"}, {"name", "Cursor CLI"}, {"status", "missing"}}};
     int fetches = 0;
     QList<bool> rechecks;
-    ketplus::SettingsProvidersPage page([&fetches, &rechecks, providers](bool recheck, auto reply) {
-        rechecks.append(recheck);
-        ++fetches;
-        reply(providers, {});
-    });
-    QSignalSpy refreshed(&page, &ketplus::SettingsProvidersPage::refreshed);
+    faifocode::SettingsProvidersPage page(
+        [&fetches, &rechecks, providers](bool recheck, auto reply) {
+            rechecks.append(recheck);
+            ++fetches;
+            reply(providers, {});
+        });
+    QSignalSpy refreshed(&page, &faifocode::SettingsProvidersPage::refreshed);
     QTRY_COMPARE(refreshed.count(), 1);
     QCOMPARE(page.providers().size(), 3);
     auto* codex = page.findChild<QWidget*>(QStringLiteral("providerRuntime-codex"));
@@ -196,7 +197,7 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
     // A refresh rebuilds the rows instead of appending to them.
     QCOMPARE(page.findChildren<QWidget*>(QStringLiteral("providerRuntime-codex")).size(), 1);
 
-    ketplus::SettingsProvidersPage failing(
+    faifocode::SettingsProvidersPage failing(
         [](bool, auto reply) { reply({}, QStringLiteral("daemon offline")); });
     QTRY_VERIFY(failing.findChild<QLabel*>(QStringLiteral("providersStatus"))
                     ->text()
@@ -226,24 +227,24 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
                                  {"install_command", "curl https://cursor.com/install -fsS | bash"},
                                  {"login_command", "cursor-agent login"}}}}};
     QList<bool> rechecks;
-    ketplus::SettingsProvidersPage page([&rechecks, &providers](bool recheck, auto reply) {
+    faifocode::SettingsProvidersPage page([&rechecks, &providers](bool recheck, auto reply) {
         rechecks.append(recheck);
         reply(providers, {});
     });
-    QSignalSpy refreshed(&page, &ketplus::SettingsProvidersPage::refreshed);
+    QSignalSpy refreshed(&page, &faifocode::SettingsProvidersPage::refreshed);
     QTRY_COMPARE(refreshed.count(), 1);
     QCOMPARE(page.findChild<QLabel*>(QStringLiteral("providersStatus"))->text(),
              QStringLiteral("2 provider(s) need attention."));
 
     // A ready provider keeps its rows and has no guide.
     auto* codex = page.findChild<QWidget*>(QStringLiteral("providerRuntime-codex"));
-    QVERIFY(codex->findChild<ketplus::ProviderSetupCard*>() == nullptr);
+    QVERIFY(codex->findChild<faifocode::ProviderSetupCard*>() == nullptr);
 
     auto* cursor = page.findChild<QWidget*>(QStringLiteral("providerRuntime-cursor"));
     auto* cursorBadge = cursor->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"));
     QCOMPARE(cursorBadge->text(), QStringLiteral("Not installed"));
     QCOMPARE(cursorBadge->property("setupId").toString(), QStringLiteral("cli-missing"));
-    auto* cursorSetup = cursor->findChild<ketplus::ProviderSetupCard*>();
+    auto* cursorSetup = cursor->findChild<faifocode::ProviderSetupCard*>();
     QVERIFY(cursorSetup != nullptr);
     QCOMPARE(cursorSetup->guideId(), QStringLiteral("cli-missing"));
     QStringList commands;
@@ -255,13 +256,13 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
     QVERIFY(cursorSetup->findChildren<QLabel*>(QStringLiteral("providerSetupStep")).size() >= 2);
 
     // Copy and Type in Terminal hand the command over; nothing runs it.
-    QSignalSpy copied(cursorSetup, &ketplus::ProviderSetupCard::commandCopied);
+    QSignalSpy copied(cursorSetup, &faifocode::ProviderSetupCard::commandCopied);
     cursorSetup->findChildren<QAbstractButton*>(QStringLiteral("providerSetupCopy"))
         .first()
         ->click();
     QCOMPARE(copied.count(), 1);
     QCOMPARE(QApplication::clipboard()->text(), copied.first().first().toString());
-    QSignalSpy typed(&page, &ketplus::SettingsProvidersPage::typeInTerminalRequested);
+    QSignalSpy typed(&page, &faifocode::SettingsProvidersPage::typeInTerminalRequested);
     cursorSetup->findChildren<QAbstractButton*>(QStringLiteral("providerSetupTypeInTerminal"))
         .first()
         ->click();
@@ -269,7 +270,7 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
     QCOMPARE(typed.first().first().toString(), copied.first().first().toString());
 
     auto* claude = page.findChild<QWidget*>(QStringLiteral("providerRuntime-claude"));
-    auto* claudeSetup = claude->findChild<ketplus::ProviderSetupCard*>();
+    auto* claudeSetup = claude->findChild<faifocode::ProviderSetupCard*>();
     QVERIFY(claudeSetup != nullptr);
     QCOMPARE(claudeSetup->guideId(), QStringLiteral("expired"));
     QCOMPARE(claudeSetup->findChild<QLabel*>(QStringLiteral("providerSetupError"))->text(),
@@ -294,7 +295,7 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
     }
 
     // Check again probes; a guide that comes back says it is still failing.
-    QSignalSpy still(&page, &ketplus::SettingsProvidersPage::refreshed);
+    QSignalSpy still(&page, &faifocode::SettingsProvidersPage::refreshed);
     // Only the guide that was checked says so (the mock's cli-missing `still`).
     auto* checkCursor =
         cursorSetup->findChild<QAbstractButton*>(QStringLiteral("providerSetupPrimary"));
@@ -314,7 +315,7 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
     page.findChild<QAbstractButton*>(QStringLiteral("providersRecheck"))->click();
     QTRY_COMPARE(still.count(), 2);
     claude = page.findChild<QWidget*>(QStringLiteral("providerRuntime-claude"));
-    QVERIFY(claude->findChild<ketplus::ProviderSetupCard*>() == nullptr);
+    QVERIFY(claude->findChild<faifocode::ProviderSetupCard*>() == nullptr);
     QCOMPARE(claude->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"))->text(),
              QStringLiteral("Ready"));
 }
@@ -332,7 +333,7 @@ void MainWindowSettingsTest::browserPageDefaultsOnAndPersistsChoices() {
     static std::atomic_int slowMilliseconds{0};
     static std::atomic_int nodeVersionMajor{22};
     chromium = false;
-    ketplus::browser_tools::Probes probes;
+    faifocode::browser_tools::Probes probes;
     probes.nodeCandidates = [] { return QStringList{QStringLiteral("/fake/node")}; };
     probes.nodeVersion = [](const QString&) {
         const int delay = slowMilliseconds.exchange(0);
@@ -342,7 +343,7 @@ void MainWindowSettingsTest::browserPageDefaultsOnAndPersistsChoices() {
     };
     probes.chromiumInstalled = [](const QString&, const QString&) { return chromium.load(); };
 
-    ketplus::SettingsBrowserPage page(settingsPath, root.path(), probes);
+    faifocode::SettingsBrowserPage page(settingsPath, root.path(), probes);
     auto* enabled = page.findChild<QAbstractButton*>(QStringLiteral("browserToolsEnabled"));
     auto* all = page.findChild<QAbstractButton*>(QStringLiteral("browserToolsAllOrigins"));
     auto* only = page.findChild<QAbstractButton*>(QStringLiteral("browserToolsOnlyOrigins"));
@@ -379,7 +380,7 @@ void MainWindowSettingsTest::browserPageDefaultsOnAndPersistsChoices() {
     QCOMPARE(page.runtimeSource(), QStringLiteral("source-checkout"));
     QVERIFY(status->text().startsWith(QStringLiteral("Ready")));
     QTRY_VERIFY(!page.checking());
-    QCOMPARE(ketplus::browser_tools::loadSettings(settingsPath).nodePath,
+    QCOMPARE(faifocode::browser_tools::loadSettings(settingsPath).nodePath,
              QStringLiteral("/fake/node"));
 
     // Slow probes never block the GUI thread.
@@ -416,47 +417,47 @@ void MainWindowSettingsTest::browserPageDefaultsOnAndPersistsChoices() {
     only->setChecked(true);
     QVERIFY(origins->isEnabled());
     QCOMPARE(origins->text(), QStringLiteral("loopback"));
-    QCOMPARE(ketplus::browser_tools::loadSettings(settingsPath).allowedOrigins,
+    QCOMPARE(faifocode::browser_tools::loadSettings(settingsPath).allowedOrigins,
              QStringLiteral("loopback"));
     origins->setText(QStringLiteral("loopback, http://localhost:5173/"));
     emit origins->editingFinished();
-    QCOMPARE(ketplus::browser_tools::loadSettings(settingsPath).allowedOrigins,
+    QCOMPARE(faifocode::browser_tools::loadSettings(settingsPath).allowedOrigins,
              QStringLiteral("loopback,http://localhost:5173"));
     origins->setText(QStringLiteral("ftp://example.com"));
     emit origins->editingFinished();
     QVERIFY(status->text().contains(QStringLiteral("not saved")));
-    QCOMPARE(ketplus::browser_tools::loadSettings(settingsPath).allowedOrigins,
+    QCOMPARE(faifocode::browser_tools::loadSettings(settingsPath).allowedOrigins,
              QStringLiteral("loopback,http://localhost:5173"));
 
     // A refresh never rewrites user fields: another writer's values survive.
-    auto external = ketplus::browser_tools::loadSettings(settingsPath);
+    auto external = faifocode::browser_tools::loadSettings(settingsPath);
     external.allowedOrigins = QStringLiteral("http://[::1]:3000");
-    QVERIFY(ketplus::browser_tools::saveSettings(external, settingsPath));
+    QVERIFY(faifocode::browser_tools::saveSettings(external, settingsPath));
     page.refresh();
     QTRY_VERIFY(!page.checking());
-    QCOMPARE(ketplus::browser_tools::loadSettings(settingsPath).allowedOrigins,
+    QCOMPARE(faifocode::browser_tools::loadSettings(settingsPath).allowedOrigins,
              QStringLiteral("http://[::1]:3000"));
 
     all->setChecked(true);
     QVERIFY(!origins->isEnabled());
-    QCOMPARE(ketplus::browser_tools::loadSettings(settingsPath).allowedOrigins,
+    QCOMPARE(faifocode::browser_tools::loadSettings(settingsPath).allowedOrigins,
              QStringLiteral("*"));
 
     // An explicit "off" sticks across reloads (schema version 2), even with a broken runtime.
     chromium = false;
     enabled->setChecked(false);
-    QVERIFY(!ketplus::browser_tools::loadSettings(settingsPath).enabled);
-    ketplus::SettingsBrowserPage reopened(settingsPath, root.path(), probes);
+    QVERIFY(!faifocode::browser_tools::loadSettings(settingsPath).enabled);
+    faifocode::SettingsBrowserPage reopened(settingsPath, root.path(), probes);
     QVERIFY(
         !reopened.findChild<QAbstractButton*>(QStringLiteral("browserToolsEnabled"))->isChecked());
     enabled->setChecked(true);
-    QVERIFY(ketplus::browser_tools::loadSettings(settingsPath).enabled);
+    QVERIFY(faifocode::browser_tools::loadSettings(settingsPath).enabled);
 
     // A hand-edited list containing "*" launches with all websites, so the page says so.
-    auto mixed = ketplus::browser_tools::loadSettings(settingsPath);
+    auto mixed = faifocode::browser_tools::loadSettings(settingsPath);
     mixed.allowedOrigins = QStringLiteral("loopback, *");
-    QVERIFY(ketplus::browser_tools::saveSettings(mixed, settingsPath));
-    ketplus::SettingsBrowserPage mixedPage(settingsPath, root.path(), probes);
+    QVERIFY(faifocode::browser_tools::saveSettings(mixed, settingsPath));
+    faifocode::SettingsBrowserPage mixedPage(settingsPath, root.path(), probes);
     QVERIFY(mixedPage.findChild<QAbstractButton*>(QStringLiteral("browserToolsAllOrigins"))
                 ->isChecked());
     QVERIFY(!mixedPage.findChild<QLineEdit*>(QStringLiteral("browserToolsOrigins"))->isEnabled());
@@ -470,13 +471,13 @@ void MainWindowSettingsTest::browserPageDefaultsOnAndPersistsChoices() {
         QVERIFY(damaged.open(QIODevice::WriteOnly));
         damaged.write(garbage);
     }
-    ketplus::SettingsBrowserPage damagedPage(damagedPath, root.path(), probes);
+    faifocode::SettingsBrowserPage damagedPage(damagedPath, root.path(), probes);
     QVERIFY(!damagedPage.findChild<QAbstractButton*>(QStringLiteral("browserToolsEnabled"))
                  ->isChecked());
     auto* damagedStatus = damagedPage.findChild<QLabel*>(QStringLiteral("browserToolsStatus"));
     QVERIFY2(damagedStatus->text().contains(QStringLiteral("could not be read")),
              qPrintable(damagedStatus->text()));
-    QSignalSpy damagedChecked(&damagedPage, &ketplus::SettingsBrowserPage::prerequisitesChecked);
+    QSignalSpy damagedChecked(&damagedPage, &faifocode::SettingsBrowserPage::prerequisitesChecked);
     QTRY_COMPARE_WITH_TIMEOUT(damagedChecked.count(), 1, 5000); // the async check keeps the error
     QVERIFY2(damagedStatus->text().contains(QStringLiteral("could not be read")),
              qPrintable(damagedStatus->text()));
@@ -507,7 +508,7 @@ void MainWindowSettingsTest::archivedPageStopsRunningTurnAndRestoresInPlace() {
     QString stopped;
     QString restored;
     QString deleted;
-    ketplus::ArchivedSettingsPage page(
+    faifocode::ArchivedSettingsPage page(
         archived,
         [&restored](const QString&, const QString& id) {
             restored = id;
@@ -579,8 +580,8 @@ void MainWindowSettingsTest::appliesSavedAppearanceToPublicAndPrivateSurfaces() 
     QVERIFY(markdown.write("# Settings\n\nPrivate shell integration.\n") > 0);
     markdown.close();
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 720);
     window.show();
     window.openFile(markdownPath);
@@ -596,21 +597,21 @@ void MainWindowSettingsTest::appliesSavedAppearanceToPublicAndPrivateSurfaces() 
     terminalAction->setChecked(false);
 
     QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-    auto* agentWorkspace = window.findChild<ketplus::AgentWorkspaceView*>();
+    auto* agentWorkspace = window.findChild<faifocode::AgentWorkspaceView*>();
     QVERIFY(agentWorkspace != nullptr);
     agentWorkspace->requestTerminal();
-    QTRY_COMPARE(window.findChildren<ketplus::TerminalView*>().size(), 2);
+    QTRY_COMPARE(window.findChildren<faifocode::TerminalView*>().size(), 2);
 
     bool saved = false;
     QTimer::singleShot(0, &window, [&window, &saved] {
-        auto* dialog = window.findChild<ketplus::SettingsDialog*>();
+        auto* dialog = window.findChild<faifocode::SettingsDialog*>();
         if (dialog == nullptr) {
             return;
         }
         window.findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"))
             ->setCurrentIndex(2);
-        window.findChild<ketplus::PixelSelect*>(QStringLiteral("editorFontSize"))->setValue(17);
-        window.findChild<ketplus::PixelSelect*>(QStringLiteral("editorLineHeight"))->setValue(29);
+        window.findChild<faifocode::PixelSelect*>(QStringLiteral("editorFontSize"))->setValue(17);
+        window.findChild<faifocode::PixelSelect*>(QStringLiteral("editorLineHeight"))->setValue(29);
         window.findChild<QAbstractButton*>(QStringLiteral("followSystemTheme"))->setChecked(false);
         window.findChild<QAbstractButton*>(QStringLiteral("darkThemeCard"))->click();
         // Every change applied as it was made; there is no Save button.
@@ -620,37 +621,37 @@ void MainWindowSettingsTest::appliesSavedAppearanceToPublicAndPrivateSurfaces() 
     });
     settingsAction->trigger();
     QTRY_VERIFY(saved);
-    QTRY_VERIFY(window.findChild<ketplus::SettingsWorkspacePage*>() != nullptr);
-    auto* embeddedSettings = window.findChild<ketplus::SettingsDialog*>();
+    QTRY_VERIFY(window.findChild<faifocode::SettingsWorkspacePage*>() != nullptr);
+    auto* embeddedSettings = window.findChild<faifocode::SettingsDialog*>();
     QVERIFY(embeddedSettings != nullptr);
     QVERIFY(!embeddedSettings->isWindow());
     QVERIFY(!embeddedSettings->isModal());
 
-    const auto appearance = ketplus::AppearanceSettings::load();
+    const auto appearance = faifocode::AppearanceSettings::load();
     QCOMPARE(appearance.interfaceZoomPercent, 110);
     QCOMPARE(appearance.interfaceFontSizePixels, 14);
     QCOMPARE(appearance.editor.fontSizePixels, 17);
     QCOMPARE(appearance.editor.lineHeightPixels, 29);
     // Terminal text follows the editor, and Markdown reads a pixel over the interface at the
     // zoom: 15 px at 110%.
-    QCOMPARE(appearance.terminal, (ketplus::TextTypographySettings{17, 29}));
-    QCOMPARE(appearance.preview, (ketplus::TextTypographySettings{17, 29}));
+    QCOMPARE(appearance.terminal, (faifocode::TextTypographySettings{17, 29}));
+    QCOMPARE(appearance.preview, (faifocode::TextTypographySettings{17, 29}));
     QCOMPARE(theme.interfaceZoomPercent(), 110);
     QCOMPARE(theme.interfaceFontSizePixels(), 14);
-    QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
+    QCOMPARE(theme.mode(), faifocode::ThemeManager::Mode::Dark);
     QVERIFY(actionWithText(window, QStringLiteral("Dark"))->isChecked());
     QVERIFY(!actionWithText(window, QStringLiteral("System"))->isChecked());
 
-    const auto editors = window.findChildren<ketplus::EditorWidget*>();
+    const auto editors = window.findChildren<faifocode::EditorWidget*>();
     QVERIFY(!editors.isEmpty());
     for (const auto* editor : editors) {
         QCOMPARE(editor->editorSettings(), appearance.editor);
     }
-    for (const auto* terminal : window.findChildren<ketplus::TerminalView*>()) {
+    for (const auto* terminal : window.findChildren<faifocode::TerminalView*>()) {
         QCOMPARE(terminal->font().pixelSize(), 17);
     }
 
-    auto* preview = window.findChild<ketplus::MarkdownPreviewPane*>();
+    auto* preview = window.findChild<faifocode::MarkdownPreviewPane*>();
     QVERIFY(preview != nullptr);
     auto* browser = preview->findChild<QTextBrowser*>(QStringLiteral("markdownPreviewBrowser"));
     QVERIFY(browser != nullptr);
@@ -668,22 +669,22 @@ void MainWindowSettingsTest::themeSwitchRecoloursAnOpenDiff() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
     QSettings().clear();
 
-    ketplus::ThemeManager theme(*qApp);
-    theme.setMode(ketplus::ThemeManager::Mode::Light);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
+    faifocode::MainWindow window(theme);
     window.show();
     window.openFolder(workspace.path());
-    auto* git = window.findChild<ketplus::GitService*>();
+    auto* git = window.findChild<faifocode::GitService*>();
     QVERIFY(git != nullptr);
     const QString file = QDir(workspace.path()).filePath(QStringLiteral("example.cpp"));
-    emit git->diffReady(file, ketplus::GitDiffMode::Unstaged,
+    emit git->diffReady(file, faifocode::GitDiffMode::Unstaged,
                         QStringLiteral("diff --git a/example.cpp b/example.cpp\n"
                                        "--- a/example.cpp\n+++ b/example.cpp\n"
                                        "@@ -1,2 +1,2 @@\n int unchanged = 0;\n"
                                        "-int value = 1;\n+int value = 2;\n"),
                         {});
-    ketplus::GitDiffView* diff = nullptr;
-    QTRY_VERIFY((diff = window.findChild<ketplus::GitDiffView*>()) != nullptr);
+    faifocode::GitDiffView* diff = nullptr;
+    QTRY_VERIFY((diff = window.findChild<faifocode::GitDiffView*>()) != nullptr);
     auto* table = diff->findChild<QTableView*>();
     QVERIFY(table != nullptr && table->model() != nullptr);
     const auto contextBackground = [table] {
@@ -698,10 +699,10 @@ void MainWindowSettingsTest::themeSwitchRecoloursAnOpenDiff() {
         return QColor();
     };
     QCOMPARE(contextBackground(), QColor(faifo::Tokens::color(u"panel-bg", faifo::Theme::Light)));
-    theme.setMode(ketplus::ThemeManager::Mode::Dark);
+    theme.setMode(faifocode::ThemeManager::Mode::Dark);
     QTRY_COMPARE(contextBackground(),
                  QColor(faifo::Tokens::color(u"panel-bg", faifo::Theme::Dark)));
-    theme.setMode(ketplus::ThemeManager::Mode::Light);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
     QTRY_COMPARE(contextBackground(),
                  QColor(faifo::Tokens::color(u"panel-bg", faifo::Theme::Light)));
 }
@@ -715,24 +716,24 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
     QSettings().clear();
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 720);
     window.show();
     window.openFolder(workspace.path());
 
-    auto* activity = window.findChild<ketplus::ActivityBar*>();
+    auto* activity = window.findChild<faifocode::ActivityBar*>();
     QVERIFY(activity != nullptr);
     // Worktrees have no page of their own; they are managed from a conversation.
     QVERIFY(window.findChild<QAction*>(QStringLiteral("manageWorktreesAction")) == nullptr);
     QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-    QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
+    QCOMPARE(activity->mode(), faifocode::ActivityBar::Mode::AgentWorkspace);
 
     auto* settingsAction = window.findChild<QAction*>(QStringLiteral("productSettingsAction"));
     QVERIFY(settingsAction != nullptr);
     settingsAction->trigger();
-    ketplus::SettingsWorkspacePage* settingsPage = nullptr;
-    QTRY_VERIFY((settingsPage = window.findChild<ketplus::SettingsWorkspacePage*>()) != nullptr &&
+    faifocode::SettingsWorkspacePage* settingsPage = nullptr;
+    QTRY_VERIFY((settingsPage = window.findChild<faifocode::SettingsWorkspacePage*>()) != nullptr &&
                 settingsPage->isVisible());
     QTRY_VERIFY(settingsPage->width() >= 320);
     QTRY_VERIFY(settingsPage->height() >= 240);
@@ -743,7 +744,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QVERIFY(modal->card()->isAncestorOf(settingsPage));
     QCOMPARE(modal->title(), QStringLiteral("Settings"));
     QCOMPARE(modal->geometry(), window.rect());
-    QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
+    QCOMPARE(activity->mode(), faifocode::ActivityBar::Mode::AgentWorkspace);
     QVERIFY(!window.statusBar()->isVisible());
     // ⌘, again keeps the one already open.
     settingsAction->trigger();
@@ -753,7 +754,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QVERIFY(settingsNavigation != nullptr);
     // Windows hosts do not offer computer use (isSupportedOnThisPlatform), so there that item
     // is missing and the ones after it move up by one; macOS and Linux keep it.
-    const bool hasComputerUse = ketplus::computer_tools::isSupportedOnThisPlatform();
+    const bool hasComputerUse = faifocode::computer_tools::isSupportedOnThisPlatform();
     const int afterComputer = hasComputerUse ? 0 : -1;
     QCOMPARE(settingsNavigation->count(), 11 + afterComputer);
     // Models are chosen in the composer's model picker; Settings has no page for them.
@@ -847,19 +848,19 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QCOMPARE(zoom->options(), QStringList({"90%", "100%", "110%", "125%"}));
     QCOMPARE(zoom->currentIndex(), 1);
     zoom->setCurrentIndex(2);
-    QCOMPARE(ketplus::AppearanceSettings::load().interfaceZoomPercent, 110);
+    QCOMPARE(faifocode::AppearanceSettings::load().interfaceZoomPercent, 110);
     QCOMPARE(theme.interfaceZoomPercent(), 110);
     // Typography has the interface font size, which leaves the zoom.
     settingsNavigation->setCurrentRow(1);
     auto* interfaceSize =
-        window.findChild<ketplus::PixelSelect*>(QStringLiteral("interfaceFontSize"));
+        window.findChild<faifocode::PixelSelect*>(QStringLiteral("interfaceFontSize"));
     QVERIFY(interfaceSize != nullptr);
     QTRY_VERIFY(interfaceSize->isVisible());
     QCOMPARE(interfaceSize->minimum(), 13);
     QCOMPARE(interfaceSize->maximum(), 16);
     interfaceSize->setValue(16);
-    QCOMPARE(ketplus::AppearanceSettings::load().interfaceFontSizePixels, 16);
-    QCOMPARE(ketplus::AppearanceSettings::load().interfaceZoomPercent, 110);
+    QCOMPARE(faifocode::AppearanceSettings::load().interfaceFontSizePixels, 16);
+    QCOMPARE(faifocode::AppearanceSettings::load().interfaceZoomPercent, 110);
     QCOMPARE(theme.interfaceTextPixels(), 18);
     QCOMPARE(QApplication::font().pixelSize(), 18);
     QCOMPARE(faifo::Appearance::instance().zoom(), 1.1);
@@ -869,7 +870,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     auto* preview = settingsPage->findChild<QWidget*>(QStringLiteral("typographyPreview"));
     QVERIFY(preview && preview->isVisible());
     auto* editorSize =
-        settingsPage->findChild<ketplus::PixelSelect*>(QStringLiteral("editorFontSize"));
+        settingsPage->findChild<faifocode::PixelSelect*>(QStringLiteral("editorFontSize"));
     // The sample shows the interface text at the zoom; Restore defaults returns it to 100%.
     const int zoomedHeight = preview->minimumHeight();
     editorSize->setValue(32);
@@ -877,7 +878,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     window.findChild<QAbstractButton*>(QStringLiteral("settingsResetButton"))->click();
     QCOMPARE(editorSize->value(), 14);
     QCOMPARE(zoom->currentIndex(), 1);
-    QCOMPARE(ketplus::AppearanceSettings::load().interfaceZoomPercent, 100);
+    QCOMPARE(faifocode::AppearanceSettings::load().interfaceZoomPercent, 100);
     QCOMPARE(preview->minimumHeight(), zoomedHeight - 1);
     QCoreApplication::processEvents();
     QCOMPARE(settingsNavigation->currentItem()->data(Qt::UserRole).toString(),
@@ -905,8 +906,8 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QWidget* focused = QApplication::focusWidget();
     QTest::keyClick(focused != nullptr && modal->isAncestorOf(focused) ? focused : modal,
                     Qt::Key_Escape);
-    QTRY_VERIFY(window.findChild<ketplus::SettingsWorkspacePage*>() == nullptr);
-    QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
+    QTRY_VERIFY(window.findChild<faifocode::SettingsWorkspacePage*>() == nullptr);
+    QCOMPARE(activity->mode(), faifocode::ActivityBar::Mode::AgentWorkspace);
     settingsAction->trigger();
     QTRY_VERIFY((modal = window.findChild<faifo::Dialog*>(QStringLiteral("settingsModal"))) !=
                     nullptr &&
@@ -917,14 +918,14 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
             close = button;
     QVERIFY(close != nullptr && close->accessibleName() == QStringLiteral("Close"));
     close->click();
-    QTRY_VERIFY(window.findChild<ketplus::SettingsWorkspacePage*>() == nullptr);
+    QTRY_VERIFY(window.findChild<faifocode::SettingsWorkspacePage*>() == nullptr);
     settingsAction->trigger();
     QTRY_VERIFY((modal = window.findChild<faifo::Dialog*>(QStringLiteral("settingsModal"))) !=
                     nullptr &&
                 modal->isOpen());
     QTest::mouseClick(modal, Qt::LeftButton, {}, QPoint(2, 2));
-    QTRY_VERIFY(window.findChild<ketplus::SettingsWorkspacePage*>() == nullptr);
-    QCOMPARE(activity->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
+    QTRY_VERIFY(window.findChild<faifocode::SettingsWorkspacePage*>() == nullptr);
+    QCOMPARE(activity->mode(), faifocode::ActivityBar::Mode::AgentWorkspace);
 }
 
 // Changes apply one at a time, so a field taken back to the value it had when Settings
@@ -936,28 +937,28 @@ void MainWindowSettingsTest::returningAFieldToItsOpeningValueSavesIt() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
     QSettings().clear();
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 720);
     window.show();
     window.findChild<QAction*>(QStringLiteral("productSettingsAction"))->trigger();
-    ketplus::PixelSelect* size = nullptr;
-    QTRY_VERIFY((size = window.findChild<ketplus::PixelSelect*>(
+    faifocode::PixelSelect* size = nullptr;
+    QTRY_VERIFY((size = window.findChild<faifocode::PixelSelect*>(
                      QStringLiteral("editorFontSize"))) != nullptr);
     const int opening = size->value();
     size->setValue(opening + 2);
-    QCOMPARE(ketplus::AppearanceSettings::load().editor.fontSizePixels, opening + 2);
+    QCOMPARE(faifocode::AppearanceSettings::load().editor.fontSizePixels, opening + 2);
     size->setValue(opening);
-    QCOMPARE(ketplus::AppearanceSettings::load().editor.fontSizePixels, opening);
+    QCOMPARE(faifocode::AppearanceSettings::load().editor.fontSizePixels, opening);
 
     size->setValue(opening + 3);
-    QCOMPARE(ketplus::AppearanceSettings::load().editor.fontSizePixels, opening + 3);
+    QCOMPARE(faifocode::AppearanceSettings::load().editor.fontSizePixels, opening + 3);
     for (auto* button : window.findChildren<QAbstractButton*>()) {
         if (button->property("kvRole") == QStringLiteral("settingsReset"))
             button->click();
     }
-    QCOMPARE(ketplus::AppearanceSettings::load().editor.fontSizePixels,
-             ketplus::AppearanceSettings::defaults().editor.fontSizePixels);
+    QCOMPARE(faifocode::AppearanceSettings::load().editor.fontSizePixels,
+             faifocode::AppearanceSettings::defaults().editor.fontSizePixels);
 }
 
 void MainWindowSettingsTest::conversationWidthFollowsOnlyTheAgentWorkspace() {
@@ -969,23 +970,23 @@ void MainWindowSettingsTest::conversationWidthFollowsOnlyTheAgentWorkspace() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
     QSettings().clear();
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 720);
     window.show();
     window.openFolder(workspace.path());
     QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-    ketplus::AgentWorkspaceView* agent = nullptr;
-    QTRY_VERIFY((agent = window.findChild<ketplus::AgentWorkspaceView*>()) != nullptr);
-    QCOMPARE(agent->conversationWidth(), ketplus::AgentWorkspaceView::defaultConversationWidth);
+    faifocode::AgentWorkspaceView* agent = nullptr;
+    QTRY_VERIFY((agent = window.findChild<faifocode::AgentWorkspaceView*>()) != nullptr);
+    QCOMPARE(agent->conversationWidth(), faifocode::AgentWorkspaceView::defaultConversationWidth);
     // Stands in for Atlas's embedded chat, which never reads the preference.
-    ketplus::AgentWorkspaceView atlasChat;
+    faifocode::AgentWorkspaceView atlasChat;
 
-    ketplus::SettingsWorkspacePage* settingsPage = nullptr;
+    faifocode::SettingsWorkspacePage* settingsPage = nullptr;
     const auto openTypography = [&window, &settingsPage] {
-        if (window.findChild<ketplus::SettingsWorkspacePage*>() == nullptr)
+        if (window.findChild<faifocode::SettingsWorkspacePage*>() == nullptr)
             window.findChild<QAction*>(QStringLiteral("productSettingsAction"))->trigger();
-        QTRY_VERIFY((settingsPage = window.findChild<ketplus::SettingsWorkspacePage*>()) !=
+        QTRY_VERIFY((settingsPage = window.findChild<faifocode::SettingsWorkspacePage*>()) !=
                         nullptr &&
                     settingsPage->isVisible());
         settingsPage->findChild<QListWidget*>(QStringLiteral("settingsWorkspaceNavigation"))
@@ -995,7 +996,7 @@ void MainWindowSettingsTest::conversationWidthFollowsOnlyTheAgentWorkspace() {
         return settingsPage->findChild<QComboBox*>(QStringLiteral("agentConversationWidth"));
     };
     const auto widthIndex = [](int pixels) {
-        const auto choices = ketplus::AgentConversationWidth::choices();
+        const auto choices = faifocode::AgentConversationWidth::choices();
         for (int i = 0; i < choices.size(); ++i)
             if (choices[i].pixels == pixels)
                 return i;
@@ -1006,9 +1007,9 @@ void MainWindowSettingsTest::conversationWidthFollowsOnlyTheAgentWorkspace() {
     };
     constexpr int widePixels = 864;
     openTypography();
-    const int defaultIndex = widthIndex(ketplus::AgentWorkspaceView::defaultConversationWidth);
+    const int defaultIndex = widthIndex(faifocode::AgentWorkspaceView::defaultConversationWidth);
     QVERIFY(widthControl() != nullptr);
-    QCOMPARE(widthControl()->count(), ketplus::AgentConversationWidth::choices().size());
+    QCOMPARE(widthControl()->count(), faifocode::AgentConversationWidth::choices().size());
     QCOMPARE(widthControl()->itemText(0), QString::fromUtf8("Default · 760 px"));
     QTRY_VERIFY(widthControl()->isVisible());
     QCOMPARE(widthControl()->currentIndex(), defaultIndex);
@@ -1018,11 +1019,12 @@ void MainWindowSettingsTest::conversationWidthFollowsOnlyTheAgentWorkspace() {
     selectWidth(widePixels);
     QCOMPARE(QSettings().value(QStringLiteral("agent/conversationWidth")).toInt(), widePixels);
     QCOMPARE(agent->conversationWidth(), widePixels);
-    QCOMPARE(atlasChat.conversationWidth(), ketplus::AgentWorkspaceView::defaultConversationWidth);
+    QCOMPARE(atlasChat.conversationWidth(),
+             faifocode::AgentWorkspaceView::defaultConversationWidth);
     QCOMPARE(widthControl()->currentIndex(), widthIndex(widePixels));
 
     selectWidth(0);
-    QCOMPARE(ketplus::AgentConversationWidth::load(), 0);
+    QCOMPARE(faifocode::AgentConversationWidth::load(), 0);
     QCOMPARE(agent->conversationWidth(), 0);
 
     // Restore defaults covers the width too; going back to the default leaves
@@ -1033,11 +1035,11 @@ void MainWindowSettingsTest::conversationWidthFollowsOnlyTheAgentWorkspace() {
     }
     QCOMPARE(widthControl()->currentIndex(), defaultIndex);
     QVERIFY(!QSettings().contains(QStringLiteral("agent/conversationWidth")));
-    QCOMPARE(agent->conversationWidth(), ketplus::AgentWorkspaceView::defaultConversationWidth);
+    QCOMPARE(agent->conversationWidth(), faifocode::AgentWorkspaceView::defaultConversationWidth);
 
     // Wide was 960 px; a saved choice of it stays Wide.
     QSettings().setValue(QStringLiteral("agent/conversationWidth"), 960);
-    QCOMPARE(ketplus::AgentConversationWidth::load(), widePixels);
+    QCOMPARE(faifocode::AgentConversationWidth::load(), widePixels);
 }
 
 void MainWindowSettingsTest::hiddenStatusMessagesShowAsToasts() {
@@ -1046,8 +1048,8 @@ void MainWindowSettingsTest::hiddenStatusMessagesShowAsToasts() {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
     QSettings().clear();
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 720);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -1073,7 +1075,7 @@ void MainWindowSettingsTest::hiddenStatusMessagesShowAsToasts() {
     QVERIFY(toasts().contains(QStringLiteral("Saved the plan")));
     QVERIFY(!toasts().contains(QStringLiteral("not neutral")));
     // KETPLUS_OVERLAYS_CAPTURE=<dir> saves the toast for the side by side with
-    // `KetPlusMock --open=toast`.
+    // `FaifoCodeMock --open=toast`.
     if (const auto dir = qEnvironmentVariable("KETPLUS_OVERLAYS_CAPTURE"); !dir.isEmpty()) {
         QTest::qWait(400); // the toast has faded in
         QVERIFY(window.grab().save(QDir(dir).filePath(QStringLiteral("toast.png"))));
@@ -1098,8 +1100,8 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
 
     FakeAppUpdater updater(true);
     const ScopedAppUpdater scopedUpdater(updater);
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 720);
     window.show();
     window.openFolder(workspace.path());
@@ -1132,7 +1134,7 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
     // Downloaded, it reads as the mock's "Restart to install".
     updater.remind(QStringLiteral("0.1.18"), true);
     QVERIFY(reminder->accessibleDescription().contains(QStringLiteral("Restart to install")));
-    // And the reminder, with `KetPlusMock --screen=workspace`.
+    // And the reminder, with `FaifoCodeMock --screen=workspace`.
     if (const auto dir = qEnvironmentVariable("KETPLUS_OVERLAYS_CAPTURE"); !dir.isEmpty()) {
         updater.remind(QStringLiteral("1.8.0"), true);
         QTest::qWait(100);
@@ -1249,8 +1251,8 @@ void MainWindowSettingsTest::unconfiguredBuildExplainsUpdatesInsteadOfChecking()
 
     FakeAppUpdater updater(false);
     const ScopedAppUpdater scopedUpdater(updater);
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 720);
     window.show();
     window.openFolder(workspace.path());

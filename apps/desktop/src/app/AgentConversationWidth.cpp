@@ -5,7 +5,7 @@
 #include <QCoreApplication>
 #include <QSettings>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 const auto settingsKey = QStringLiteral("agent/conversationWidth");
@@ -48,4 +48,4 @@ AgentConversationWidth* AgentConversationWidth::notifier() {
     return instance;
 }
 
-} // namespace ketplus
+} // namespace faifocode

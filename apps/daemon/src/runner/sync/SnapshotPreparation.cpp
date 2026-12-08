@@ -8,9 +8,9 @@
 #include <QDir>
 #include <QFileInfo>
 
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
-namespace snapshot = ketplus::runner::snapshot;
+namespace snapshot = faifocode::runner::snapshot;
 
 namespace {
 
@@ -107,4 +107,4 @@ PreparedOutcome prepareSnapshot(const PrepareRequest& request, const snapshot::G
     return {prepared, {}};
 }
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

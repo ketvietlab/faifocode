@@ -2,7 +2,7 @@
 #include <QJsonArray>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 QJsonObject page(qint64 cursor, const QJsonArray& events = {}, bool more = false) {
     return {{"ok", true},

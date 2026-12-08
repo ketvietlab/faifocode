@@ -7,7 +7,7 @@
 
 #include <QLoggingCategory>
 
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 namespace {
 Q_LOGGING_CATEGORY(lcRemoteJobs, "ketplus.runner.remote")
@@ -242,4 +242,4 @@ std::unique_ptr<peer::JobPeerSession> RemoteJobs::makeSession(const QString& job
                            **spool});
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

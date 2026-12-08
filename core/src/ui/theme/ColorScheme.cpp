@@ -9,7 +9,7 @@
 // Explicit initialization pulls embedded built-ins out of the static UI library.
 static void initializeSchemeResources() { Q_INIT_RESOURCE(color_schemes); }
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 using namespace scheme_detail;
 QString kindName(SchemeKind kind) {
@@ -399,4 +399,4 @@ ThemePalette colorSchemePalette(const ColorScheme& scheme) {
     palette.syntaxAttribute = hex(*resolved.syntax.value(QStringLiteral("attribute")).fg);
     return palette;
 }
-} // namespace ketplus
+} // namespace faifocode

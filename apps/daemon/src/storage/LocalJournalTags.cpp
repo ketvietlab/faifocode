@@ -7,7 +7,7 @@
 
 #include <array>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool LocalJournal::setSessionTags(const QString& sessionId, const qint64 generation,
                                   const QStringList& tags) {
@@ -105,4 +105,4 @@ bool LocalJournal::setSessionAwaitingReply(const QString& sessionId, const qint6
     return query.numRowsAffected() == 1;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

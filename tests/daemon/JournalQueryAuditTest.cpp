@@ -14,7 +14,7 @@
 #include <functional>
 #include <utility>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 // Records every statement the journal's own connection runs during one operation, with
 // SQLite's own counters, on a journal whose other sessions hold far more history than the

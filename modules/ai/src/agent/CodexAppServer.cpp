@@ -22,7 +22,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 CodexAppServer::CodexAppServer(QObject* parent) : QObject(parent) { setupDaemonTransport(); }
 
@@ -310,4 +310,4 @@ QJsonObject CodexAppServer::permissionParams(const QString& profile, bool turn) 
     return result;
 }
 
-} // namespace ketplus
+} // namespace faifocode

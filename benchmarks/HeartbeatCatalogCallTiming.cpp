@@ -7,7 +7,7 @@
 
 #include <time.h>
 
-using ketplus::daemon::CloudControlClient;
+using faifocode::daemon::CloudControlClient;
 
 namespace {
 thread_local bool timing = false;
@@ -33,8 +33,8 @@ CatalogCallTiming endCatalogCallTiming() {
 
 // Only the benchmark target wraps the daemon's cross-TU call. The wrapper
 // always calls the real implementation and returns its original result.
-QJsonArray realSnapshot(const CloudControlClient*) asm("__real_" KETPLUS_SNAPSHOT_SYMBOL);
-QJsonArray timedSnapshot(const CloudControlClient*) asm("__wrap_" KETPLUS_SNAPSHOT_SYMBOL);
+QJsonArray realSnapshot(const CloudControlClient*) asm("__real_" FAIFOCODE_SNAPSHOT_SYMBOL);
+QJsonArray timedSnapshot(const CloudControlClient*) asm("__wrap_" FAIFOCODE_SNAPSHOT_SYMBOL);
 
 QJsonArray timedSnapshot(const CloudControlClient* client) {
     if (!timing)

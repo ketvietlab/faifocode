@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 // A shell token without its matching outer quotes.
 [[nodiscard]] QString unquoteShellToken(QString value);
@@ -14,4 +14,4 @@ namespace ketplus::agent_message {
 [[nodiscard]] QString fileLocation(const QString& path, int line, const QString& command,
                                    const QString& cwd);
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

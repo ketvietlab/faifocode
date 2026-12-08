@@ -4,7 +4,7 @@
 #include <QString>
 #include <algorithm>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 QVariantList turnChangedFiles(const QList<QVariantMap>& rows, const qsizetype end, bool* complete) {
     if (complete)
@@ -73,4 +73,4 @@ QVariantList turnChangedFiles(const QList<QVariantMap>& rows, const qsizetype en
     return files;
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

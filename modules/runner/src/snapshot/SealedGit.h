@@ -12,7 +12,7 @@
 // fsmonitor command or credential helper can run, and no caller variable such as GIT_DIR
 // leaks in. Every call names its repository with GIT_DIR explicitly; the library never lets
 // git discover one, and it never points GIT_DIR at a user's repository.
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 
 // Which git binary to run and how long one command may take.
 struct GitTool {
@@ -86,4 +86,4 @@ class SealedGit {
 // keeps caller input from reaching git as an option or a revision expression.
 [[nodiscard]] bool isObjectId(const QString& id);
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

@@ -7,7 +7,7 @@
 #include <QStringDecoder>
 #include <QUrl>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 bool isNonTextFormat(const QMimeType& type) {
@@ -86,4 +86,4 @@ bool isRemoteFileLink(const QString& link) {
            url.host().compare("localhost", Qt::CaseInsensitive) != 0;
 }
 
-} // namespace ketplus
+} // namespace faifocode

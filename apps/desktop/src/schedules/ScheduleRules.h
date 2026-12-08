@@ -6,7 +6,7 @@
 
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 
 // Desktop editor shape for a schedule rule. ADR 0126 leaves `rule` an opaque JSON
 // object string; the recurrence engine (a later task) owns the schema. Until that
@@ -55,8 +55,7 @@ struct EditIssue final {
 
 // `createdBy` is "user" or a conversation id. A conversation target then reads
 // "#8116" or "#8116 · agent-created", matching the schedules mock.
-[[nodiscard]] QString scheduleTargetLabel(const QJsonObject& target,
-                                          const QString& createdBy = {});
+[[nodiscard]] QString scheduleTargetLabel(const QJsonObject& target, const QString& createdBy = {});
 [[nodiscard]] QString scheduleWhenLabel(const QString& iso, const QString& timezone);
 [[nodiscard]] QString scheduleRunLabel(const QJsonObject& run);
 [[nodiscard]] QString scheduleLastLabel(const QJsonObject& schedule, const QJsonObject& latestRun);
@@ -64,7 +63,7 @@ struct EditIssue final {
 [[nodiscard]] QString scheduleBusyLabel(const QString& policy);
 [[nodiscard]] QString scheduleMissedLabel(const QString& policy);
 
-// Same codes as ketplus::schedule. `field` is name, prompt, rule, busy_policy or missed_policy.
+// Same codes as faifocode::schedule. `field` is name, prompt, rule, busy_policy or missed_policy.
 [[nodiscard]] EditIssue validateScheduleEdit(const QJsonObject& schedule, const ScheduleEdit& edit);
 // `target` is included only for a team start, so an empty prompt still validates.
 [[nodiscard]] QJsonObject scheduleUpdatePayload(const QJsonObject& schedule,
@@ -73,4 +72,4 @@ struct EditIssue final {
 // Daemon `error_message`, with a fallback when `not_implemented` arrives without one.
 [[nodiscard]] QString scheduleFailureText(const QJsonObject& result, const QString& error);
 
-} // namespace ketplus
+} // namespace faifocode

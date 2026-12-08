@@ -5,7 +5,7 @@
 #include <QJsonObject>
 #include <QPointer>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 // ADR 0119: resolves the `large_event` references of one transcript window or page through
 // MachineBackend::transcriptLargeEvent(), so a consumer only ever renders whole events. Items
@@ -16,4 +16,4 @@ namespace ketplus::remote {
 void resolveLargeEvents(MachineBackend* backend, const QString& sessionId, qint64 generation,
                         const QJsonObject& page, MachineBackend::Callback done);
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

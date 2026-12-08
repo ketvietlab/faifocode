@@ -14,9 +14,9 @@
 
 // ADR 0119 over SSH end to end: a real ketplus_daemon behind a loopback sshd, reached through
 // SshTunnel and SshMachineBackend. The provider is FakeCodex, so no provider quota is used.
-using namespace ketplus::remote::ssh;
-using namespace ketplus::remote::ssh::testing;
-using State = ketplus::remote::MachineBackend::ConnectionState;
+using namespace faifocode::remote::ssh;
+using namespace faifocode::remote::ssh::testing;
+using State = faifocode::remote::MachineBackend::ConnectionState;
 
 namespace {
 
@@ -63,9 +63,9 @@ class SshDaemonIntegrationTest : public QObject {
         environment.insert("KETPLUS_DAEMON_DATA_DIR", data);
         daemon.setProcessEnvironment(environment);
         daemon.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-        daemon.start(KETPLUS_TEST_DAEMON, {"--socket", fixture.path("daemon.sock"), "--state",
-                                           QDir(data).filePath("daemon/journal.sqlite3"),
-                                           "--token-file", tokenFile, "--codex", codex});
+        daemon.start(FAIFOCODE_TEST_DAEMON, {"--socket", fixture.path("daemon.sock"), "--state",
+                                             QDir(data).filePath("daemon/journal.sqlite3"),
+                                             "--token-file", tokenFile, "--codex", codex});
         QVERIFY(daemon.waitForStarted(5000));
         const auto stop = qScopeGuard([&daemon] {
             daemon.terminate();
@@ -140,15 +140,15 @@ class SshDaemonIntegrationTest : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(turnCompleted(1), patience);
         // Files and images reach the real daemon through the SSH tunnel, with the
         // same bounded stage protocol used by Relay; no provider quota is involved.
-        QVERIFY(backend.supports(ketplus::remote::MachineBackend::Feature::Attachments));
+        QVERIFY(backend.supports(faifocode::remote::MachineBackend::Feature::Attachments));
         const QList<QPair<QString, QByteArray>> attachments{
             {"text/plain", QByteArray("SSH attachment fixture\n")},
             {"image/png", QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC"
                                                  "0lEQVR42mP8/x8AAwMCAO+aWQ0AAAAASUVORK5CYII=")}};
         QJsonArray attachmentIds;
         for (const auto& attachment : attachments) {
-            ketplus::remote::MachineAttachmentUpload upload(&backend, sessionId, generation);
-            QSignalSpy finished(&upload, &ketplus::remote::MachineAttachmentUpload::finished);
+            faifocode::remote::MachineAttachmentUpload upload(&backend, sessionId, generation);
+            QSignalSpy finished(&upload, &faifocode::remote::MachineAttachmentUpload::finished);
             upload.start(attachment.first == "text/plain" ? "note.txt" : "image.png",
                          attachment.first, attachment.second);
             QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, patience);

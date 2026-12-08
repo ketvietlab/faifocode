@@ -5,7 +5,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // ADR 0106: one row per conversation generation holds its current work report. Retention may
 // drop old events, so the ledger cannot be rebuilt from them. turn.completed carries
@@ -99,4 +99,4 @@ bool LocalJournal::storeWorkReport(const QString& sessionId, const qint64 genera
     return false;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

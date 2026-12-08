@@ -9,7 +9,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 WorkReportPane::WorkReportPane(QWidget* parent) : QWidget(parent), view_(new QQuickView) {
     setObjectName(QStringLiteral("workReportPane"));
@@ -67,4 +67,4 @@ void WorkReportPane::acceptReport(const QString& conversationId, const QVariantM
     emit reportChanged();
 }
 
-} // namespace ketplus
+} // namespace faifocode

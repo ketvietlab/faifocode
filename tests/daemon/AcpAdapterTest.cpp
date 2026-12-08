@@ -9,7 +9,7 @@
 #include <QtTest>
 #include <algorithm>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 // Deliberately has no provider-specific model, discovery or error overrides.

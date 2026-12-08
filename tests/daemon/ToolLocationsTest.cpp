@@ -8,7 +8,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-namespace tools = ketplus::tool_locations;
+namespace tools = faifocode::tool_locations;
 
 namespace {
 bool write(const QString& path, const QByteArray& content) {

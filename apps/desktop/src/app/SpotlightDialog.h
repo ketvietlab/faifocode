@@ -8,7 +8,7 @@ namespace faifo {
 class CommandPalette;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 struct SpotlightEntry {
     QString id;
@@ -43,4 +43,4 @@ class SpotlightDialog final : public QWidget {
     faifo::CommandPalette* palette_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -9,7 +9,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon::journal_format {
+namespace faifocode::daemon::journal_format {
 
 namespace {
 QString unsupportedMessage(const int version) {
@@ -54,4 +54,4 @@ Status check(const QString& path, QString* error) {
     return Status::Supported;
 }
 
-} // namespace ketplus::daemon::journal_format
+} // namespace faifocode::daemon::journal_format

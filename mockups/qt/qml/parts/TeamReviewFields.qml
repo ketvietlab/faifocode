@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // T-40: how a team reviews, in New team and in the team's Review settings. The review passes
 // a pull request gets before the leader decides on findings left (one to five, two by default:

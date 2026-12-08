@@ -11,11 +11,11 @@
 #include <QToolTip>
 
 static void initializeInterfaceFontResources() {
-    Q_INIT_RESOURCE(ketplus_ui_fonts);
-    Q_INIT_RESOURCE(ketplus_ui_fonts_mono);
+    Q_INIT_RESOURCE(faifocode_ui_fonts);
+    Q_INIT_RESOURCE(faifocode_ui_fonts_mono);
 }
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString loadedPortoFaifoSansFamily() {
@@ -89,4 +89,4 @@ void InterfaceUiFont::apply(QApplication& application, const int pixelSize) {
     QToolTip::setFont(tooltip);
 }
 
-} // namespace ketplus
+} // namespace faifocode

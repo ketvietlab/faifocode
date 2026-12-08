@@ -5,7 +5,7 @@
 #include <QDir>
 #include <QFileInfo>
 
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 namespace {
 constexpr qint64 looseObjectAgeSeconds = 24 * 60 * 60;
@@ -17,7 +17,7 @@ bool below(const QString& root, const QString& path) {
 } // namespace
 
 SnapshotStores::SnapshotStores(QString storesRoot, QString packDirectory,
-                               ketplus::runner::snapshot::GitTool tool)
+                               faifocode::runner::snapshot::GitTool tool)
     : storesRoot_(std::move(storesRoot)), tool_(std::move(tool)), packs_(std::move(packDirectory)) {
 }
 
@@ -60,9 +60,9 @@ void SnapshotStores::sweep(const QDateTime& now) {
     for (const auto& store : std::as_const(stores_)) {
         // Only the path and the tool cross to the store's queue.
         store->worker->runOnStore([path = store->path, tool = tool_, expireBefore] {
-            (void)ketplus::runner::snapshot::pruneStore(path, expireBefore, tool);
+            (void)faifocode::runner::snapshot::pruneStore(path, expireBefore, tool);
         });
     }
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

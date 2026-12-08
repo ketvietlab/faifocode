@@ -5,7 +5,7 @@
 
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 std::optional<schedule::Schedule> scheduleFromRecord(const ScheduleRecord& record,
                                                      schedule::Failure* failure) {
@@ -389,4 +389,4 @@ void SessionHost::schedulesDeleted(const QList<ScheduleRecord>& schedules) {
     noteSchedulesChanged();
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

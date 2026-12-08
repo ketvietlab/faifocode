@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // The conversation's work report: what the agent reported at the end of its turns,
 // merged by item key into one ledger. The agent reports structure and status through the

@@ -1,10 +1,10 @@
 // Measurements for ADR 0138 on real trees; built with the tests, run by hand.
 //
-//   ketplus_declaration_index_bench index <store> <worktree>...
+//   faifocode_declaration_index_bench index <store> <worktree>...
 //       Reads every TypeScript/JavaScript file Git lists in each worktree (tracked and untracked,
 //       not ignored), parses the ones whose content the store lacks and stores them. Prints, per
 //       worktree, the time to read and hash, parse and write, and the store's size after it.
-//   ketplus_declaration_index_bench hover <store> <worktree> [samples]
+//   faifocode_declaration_index_bench hover <store> <worktree> [samples]
 //       Takes import bindings from the worktree's files and looks each up as a hover would, with
 //       a fresh index on the store: how many resolve, and how long a lookup takes.
 
@@ -26,8 +26,8 @@
 #include <sys/resource.h>
 #endif
 
-using namespace ketplus;
-using namespace ketplus::codeindex;
+using namespace faifocode;
+using namespace faifocode::codeindex;
 
 namespace {
 
@@ -55,7 +55,7 @@ QStringList sourceFiles(const QString& root) {
     QStringList files;
     for (const QByteArray& entry : git.readAllStandardOutput().split('\0')) {
         const QString path = QString::fromUtf8(entry);
-        if (path.isEmpty() || syntax::treeGrammarForPath(path.toStdString()).empty())
+        if (path.isEmpty() || ketplus::syntax::treeGrammarForPath(path.toStdString()).empty())
             continue;
         if (path.endsWith(QStringLiteral(".min.js")))
             continue;
@@ -81,7 +81,7 @@ double percentile(std::vector<double> values, const double p) {
 }
 
 struct Parsed final {
-    std::optional<syntax::ModuleSummary> summary;
+    std::optional<ketplus::syntax::ModuleSummary> summary;
     double micros = 0;
 };
 
@@ -130,15 +130,15 @@ int index(const QString& storePath, const QStringList& roots) {
             pending.push_back({path, std::move(content), id});
         }
         const qint64 readMs = step.restart();
-        syntax::SyntaxTree::Limits limits;
+        ketplus::syntax::SyntaxTree::Limits limits;
         limits.parseBudgetMicros = 2'000'000;
         const std::vector<Parsed> parsed =
             QtConcurrent::blockingMapped<std::vector<Parsed>>(pending, [&](const Pending& item) {
                 QElapsedTimer timer;
                 timer.start();
                 Parsed result;
-                result.summary = syntax::summarizeModule(
-                    syntax::treeGrammarForPath(item.path.toStdString()),
+                result.summary = ketplus::syntax::summarizeModule(
+                    ketplus::syntax::treeGrammarForPath(item.path.toStdString()),
                     std::string_view(item.content.constData(), std::size_t(item.content.size())),
                     limits);
                 result.micros = double(timer.nsecsElapsed()) / 1000.0;
@@ -148,7 +148,7 @@ int index(const QString& storePath, const QStringList& roots) {
         store.begin();
         for (std::size_t i = 0; i < pending.size(); ++i)
             store.add(pending[i].id, pending[i].content.size(),
-                      parsed[i].summary ? *parsed[i].summary : syntax::ModuleSummary{});
+                      parsed[i].summary ? *parsed[i].summary : ketplus::syntax::ModuleSummary{});
         store.commit();
         store.checkpoint();
         const qint64 writeMs = step.elapsed();
@@ -189,7 +189,7 @@ int hover(const QString& storePath, const QString& root, const int samples) {
     const QStringList files = sourceFiles(root);
     struct Binding final {
         QString file;
-        syntax::ModuleImport import;
+        ketplus::syntax::ModuleImport import;
     };
     std::vector<Binding> bindings;
     for (const QString& path : files) {
@@ -197,10 +197,10 @@ int hover(const QString& storePath, const QString& root, const int samples) {
         if (!file.open(QIODevice::ReadOnly))
             continue;
         const QByteArray content = file.readAll();
-        const auto summary = syntax::summarizeModule(
-            syntax::treeGrammarForPath(path.toStdString()),
+        const auto summary = ketplus::syntax::summarizeModule(
+            ketplus::syntax::treeGrammarForPath(path.toStdString()),
             std::string_view(content.constData(), std::size_t(content.size())),
-            syntax::SyntaxTree::Limits{});
+            ketplus::syntax::SyntaxTree::Limits{});
         if (!summary)
             continue;
         for (const auto& item : summary->imports)

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 QtPeerClock::QtPeerClock(Fired fired) : m_fired(std::move(fired)) {
     for (std::size_t i = 0; i < timerCount; ++i) {
@@ -26,4 +26,4 @@ void QtPeerClock::disarm(const PeerTimer timer) {
     m_timers.at(static_cast<std::size_t>(timer)).stop();
 }
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

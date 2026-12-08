@@ -16,7 +16,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus::remote::ssh::testing {
+namespace faifocode::remote::ssh::testing {
 
 inline constexpr auto token = "remote-daemon-token";
 
@@ -176,4 +176,4 @@ class FakeLink final : public SshLink {
     QPointer<QLocalSocket> socket_;
 };
 
-} // namespace ketplus::remote::ssh::testing
+} // namespace faifocode::remote::ssh::testing

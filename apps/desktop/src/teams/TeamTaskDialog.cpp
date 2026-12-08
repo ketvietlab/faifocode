@@ -29,7 +29,7 @@
 #include <functional>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using team_page::px;
@@ -544,4 +544,4 @@ void TeamTaskDialog::resizeEvent(QResizeEvent* event) {
 
 bool TeamTaskDialog::event(QEvent* event) { return QWidget::event(event); }
 
-} // namespace ketplus
+} // namespace faifocode

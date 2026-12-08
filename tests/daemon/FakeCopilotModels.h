@@ -132,7 +132,7 @@ inline int runFakeCopilotModels() {
         }
         const QJsonObject response{{"jsonrpc", "2.0"}, {"id", id}, {"result", result}};
         if (method == "session/new" && (mode.endsWith("boundary") || mode.endsWith("overflow"))) {
-            const auto padding = ketplus::daemon::copilot_catalog::maximumOutputBytes - written -
+            const auto padding = faifocode::daemon::copilot_catalog::maximumOutputBytes - written -
                                  QJsonDocument(response).toJson(QJsonDocument::Compact).size() - 1 +
                                  (mode.endsWith("overflow") ? 1 : 0);
             if (mode.startsWith("stdout")) {

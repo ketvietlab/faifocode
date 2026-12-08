@@ -6,7 +6,7 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 class BackgroundTaskOutputTest final : public QObject {
     Q_OBJECT

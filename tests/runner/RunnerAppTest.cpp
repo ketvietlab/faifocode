@@ -10,7 +10,7 @@
 
 namespace runner_app_test {
 
-using ketplus::runner::app::Environment;
+using faifocode::runner::app::Environment;
 
 TestHost::TestHost()
     : clock(QDate(2026, 11, 18), QTime(9, 0), QTimeZone::UTC),
@@ -43,7 +43,7 @@ Environment TestHost::environment() {
 
 int TestHost::run(QStringList arguments) {
     arguments << QStringLiteral("--state-dir") << stateDir();
-    return ketplus::runner::app::runCli(arguments, environment());
+    return faifocode::runner::app::runCli(arguments, environment());
 }
 
 QStringList TestHost::stateFiles() const {

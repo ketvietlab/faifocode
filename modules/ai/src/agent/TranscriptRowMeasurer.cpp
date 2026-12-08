@@ -11,7 +11,7 @@
 #include <QThreadPool>
 #include <QTimer>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // A body that would pull in a picture cannot be measured away from the GUI
@@ -242,4 +242,4 @@ void TranscriptRowMeasurer::measure(const QList<Request>& requests, const qreal 
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

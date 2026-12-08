@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // A live page leaves room in the 1 MiB frame for the first deletion page (64 KiB) and the
 // catalog's capability fields.
@@ -229,4 +229,4 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
     return finish(catalog);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

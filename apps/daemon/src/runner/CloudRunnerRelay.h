@@ -2,11 +2,11 @@
 
 #include "runner/RunnerRelayPort.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class CloudControlClient;
 }
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 
 // The runner port of the daemon's Control v2 client: its machine credential, keys and the
 // capabilities from its heartbeat, for the runner routes only.
@@ -26,4 +26,4 @@ class CloudRunnerRelay final : public RunnerRelayPort {
     CloudControlClient& client_;
 };
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

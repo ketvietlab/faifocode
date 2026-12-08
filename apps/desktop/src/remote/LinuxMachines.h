@@ -12,12 +12,12 @@ class QTimer;
 class MachineEndToEndTest;
 class MachineWindowTest;
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class ControlV2Client;
 class MachineBackend;
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
-namespace ketplus {
+namespace faifocode {
 
 class LinuxMachinesSection;
 
@@ -94,4 +94,4 @@ class LinuxMachines final : public QObject {
     bool loading_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

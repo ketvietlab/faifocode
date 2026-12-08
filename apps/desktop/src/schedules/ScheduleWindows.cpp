@@ -6,7 +6,7 @@
 #include <QKeySequence>
 #include <QWidget>
 
-namespace ketplus {
+namespace faifocode {
 
 ScheduleWindows::ScheduleWindows(QObject* parent)
     : QObject(parent), client_(new ScheduleClient(this)) {}
@@ -42,4 +42,4 @@ void ScheduleWindows::edit(const QString& scheduleId) {
         window_->editSchedule(scheduleId);
 }
 
-} // namespace ketplus
+} // namespace faifocode

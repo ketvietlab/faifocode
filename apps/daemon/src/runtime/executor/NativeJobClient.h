@@ -6,7 +6,7 @@
 #include <QTimer>
 #include <functional>
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 // The registry commits directory/lease before start(). A reconnect never replays
 // start: it only adopts a verifiable supervisor or attempts identity-safe cleanup.
 class NativeJobClient final : public QObject {
@@ -72,4 +72,4 @@ class NativeJobClient final : public QObject {
     bool recoveryReported_{false};
     bool recoveryVerified_{false};
 };
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor

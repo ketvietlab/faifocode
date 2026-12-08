@@ -16,7 +16,7 @@
 // only moves when a test moves it.
 namespace runner_session_test {
 
-using namespace ketplus::runner;
+using namespace faifocode::runner;
 using session::SessionTimer;
 
 class FakeChannel final : public session::PeerChannel {

@@ -6,9 +6,9 @@
 #include <QString>
 
 // Control v2 primitives with keys passed in: no credential store, network or IPC. Built as
-// ketplus_control_crypto_primitives (QtCore and OpenSSL only); CloudCrypto delegates to these.
+// faifocode_control_crypto_primitives (QtCore and OpenSSL only); CloudCrypto delegates to these.
 // Keys are raw bytes. Error texts never contain key material.
-namespace ketplus::control_crypto {
+namespace faifocode::control_crypto {
 
 [[nodiscard]] QByteArray base64Url(const QByteArray& value);
 [[nodiscard]] QByteArray fromBase64Url(const QString& value);
@@ -41,4 +41,4 @@ struct Ed25519KeyPair {
 // `fallback`, followed by the first queued OpenSSL error if there is one.
 [[nodiscard]] QString opensslError(const QString& fallback);
 
-} // namespace ketplus::control_crypto
+} // namespace faifocode::control_crypto

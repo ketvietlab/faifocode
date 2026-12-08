@@ -19,7 +19,7 @@ Lampion.
 
 - The product keeps its name (KetPlus then, FaifoCode since ADR 0141) and the repository
   keeps the name `ketplus` (`faifocode` since ADR 0141). One
-  source tree builds two editions, selected by `KETPLUS_EDITION`:
+  source tree builds two editions, selected by `FAIFOCODE_EDITION`:
 
   | Edition | Product | Contents | Default on |
   | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ Lampion.
   Lite is the former FaifoCode and the default editor on Lampion. Pro is the former
   FaifoCode Desktop.
 - The CM source moves to `core/` with its history. `core/` builds without any Pro
-  directory and contains no edition checks; Pro links its exported `KetPlusCM::*` targets.
+  directory and contains no edition checks; Pro links its exported `FaifoCodeCM::*` targets.
   The submodule and the public-first release step are removed. A change to both lands in
   one pull request.
 - The private desktop source is imported as one commit (ketplus-desktop `ae3add63`,

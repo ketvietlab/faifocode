@@ -94,7 +94,7 @@ QStringList jobUnits() {
                    {QStringLiteral("--user"), QStringLiteral("show"), QStringLiteral("--value"),
                     QStringLiteral("-p"), QStringLiteral("ExecStart"), unit});
         if (!show.waitForFinished(10'000) ||
-            show.readAllStandardOutput().contains(QByteArray(KETPLUS_JOB_EXECUTOR_PATH)))
+            show.readAllStandardOutput().contains(QByteArray(FAIFOCODE_JOB_EXECUTOR_PATH)))
             units.append(unit);
     }
     units.sort();
@@ -126,8 +126,8 @@ QStringList nonLoopbackTcp(const qint64 pid) {
 
 // The template of a rig's directory, below a root made first.
 QString rigTemplate() {
-    QDir().mkpath(QStringLiteral(KETPLUS_E2E_ROOT));
-    return QDir(QStringLiteral(KETPLUS_E2E_ROOT)).filePath(QStringLiteral("rig-XXXXXX"));
+    QDir().mkpath(QStringLiteral(FAIFOCODE_E2E_ROOT));
+    return QDir(QStringLiteral(FAIFOCODE_E2E_ROOT)).filePath(QStringLiteral("rig-XXXXXX"));
 }
 
 Rig::Rig() : m_directory(rigTemplate()) {
@@ -151,7 +151,7 @@ Rig::Rig() : m_directory(rigTemplate()) {
     keys.agreementPublicKey = desktop->agreementPublicKey();
     keys.signingPrivateKey.clear();
     runner =
-        std::make_unique<RunnerProcess>(QStringLiteral(KETPLUS_RUNNER_PATH), root, relay.url());
+        std::make_unique<RunnerProcess>(QStringLiteral(FAIFOCODE_RUNNER_PATH), root, relay.url());
     m_ready =
         keys.signingPublicKey.size() == 32 && keys.agreementPublicKey.size() == 32 &&
         QTest::qWaitFor([this] { return desktop->socketOpen() && relay.desktopOnline(); }, 10'000);
@@ -163,7 +163,7 @@ Rig::~Rig() {
     // The runner's own output stays in the build tree when the scenario failed.
     if (runner && QTest::currentTestFailed()) {
         QFile file(
-            QDir(QStringLiteral(KETPLUS_E2E_ROOT))
+            QDir(QStringLiteral(FAIFOCODE_E2E_ROOT))
                 .filePath(QString::fromLatin1(QTest::currentTestFunction()) + ".runner.log"));
         if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
             file.write(runner->log());

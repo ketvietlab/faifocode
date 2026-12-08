@@ -8,12 +8,12 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace ketplus {
+namespace faifocode {
 bool sparkleQaBundleAllowed(NSString* bundleIdentifier);
 }
 
 // Exercise the real production delegate, without starting an updater or making requests.
-@interface KetPlusSparkleDelegate : NSObject <SPUUpdaterDelegate>
+@interface FaifoCodeSparkleDelegate : NSObject <SPUUpdaterDelegate>
 - (instancetype)initWithOwner:(void*)owner;
 @end
 
@@ -28,7 +28,7 @@ int probeArchitecture(NSBundle* bundle, bool expectOffer) {
 
     NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
     [defaults setPersistentDomain:@{@"SUEnableAutomaticChecks" : @NO} forName:domain];
-    auto* delegate = [[KetPlusSparkleDelegate alloc] initWithOwner:nullptr];
+    auto* delegate = [[FaifoCodeSparkleDelegate alloc] initWithOwner:nullptr];
     auto* userDriver = [[SPUStandardUserDriver alloc] initWithHostBundle:bundle delegate:nil];
     auto* updater = [[SPUUpdater alloc] initWithHostBundle:bundle
                                          applicationBundle:bundle
@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
             return 1;
         NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
         NSDictionary* previous = [defaults persistentDomainForName:domain];
-        auto* delegate = [[KetPlusSparkleDelegate alloc] initWithOwner:nullptr];
+        auto* delegate = [[FaifoCodeSparkleDelegate alloc] initWithOwner:nullptr];
         int failures = 0;
         for (NSString* restored in @[
                  @"https://updates.example.invalid/staging/x86_64/appcast.xml",
@@ -93,13 +93,13 @@ int main(int argc, char** argv) {
             if (![controller.updater.feedURL.absoluteString isEqualToString:expected])
                 ++failures;
         }
-        const bool qaIdentityPolicy = !ketplus::sparkleQaBundleAllowed(@"dev.ketplus.editor") &&
-                                      !ketplus::sparkleQaBundleAllowed(@"DEV.KETPLUS.EDITOR") &&
-                                      !ketplus::sparkleQaBundleAllowed(nil) &&
-                                      !ketplus::sparkleQaBundleAllowed(@"") &&
-                                      ketplus::sparkleQaBundleAllowed(bundle.bundleIdentifier);
-        ketplus::AppUpdater::enableQaSettingsIsolation();
-        const bool qaUpdaterConfigured = ketplus::AppUpdater::instance().isConfigured();
+        const bool qaIdentityPolicy = !faifocode::sparkleQaBundleAllowed(@"dev.ketplus.editor") &&
+                                      !faifocode::sparkleQaBundleAllowed(@"DEV.KETPLUS.EDITOR") &&
+                                      !faifocode::sparkleQaBundleAllowed(nil) &&
+                                      !faifocode::sparkleQaBundleAllowed(@"") &&
+                                      faifocode::sparkleQaBundleAllowed(bundle.bundleIdentifier);
+        faifocode::AppUpdater::enableQaSettingsIsolation();
+        const bool qaUpdaterConfigured = faifocode::AppUpdater::instance().isConfigured();
         if (previous)
             [defaults setPersistentDomain:previous forName:domain];
         else

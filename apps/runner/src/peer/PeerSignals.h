@@ -11,7 +11,7 @@
 
 // The signed messages of one signaling attempt: the runner's offer and the desktop's answer.
 // Pure functions over their inputs; the attempt's state lives in PeerConnector.
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 inline constexpr qsizetype sdpLimit = 16 * 1024;
 inline constexpr int candidateLimit = 64; // per side, plus the end-of-candidates marker
@@ -80,4 +80,4 @@ struct AnswerCheck {
                                       const std::optional<pairing::RunnerPin>& pin,
                                       const QDateTime& now, UsedAnswers& used);
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

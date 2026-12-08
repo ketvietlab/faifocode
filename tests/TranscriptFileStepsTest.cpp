@@ -17,7 +17,7 @@ using namespace agent_workspace_test;
 namespace {
 
 QVariantMap fileEdit(const QString& id, const QJsonArray& changes) {
-    auto row = ketplus::agent_message::fileChangeMessage(
+    auto row = faifocode::agent_message::fileChangeMessage(
         {{"id", id}, {"type", "fileChange"}, {"status", "completed"}, {"changes", changes}}, true);
     row.insert("messageKey", id);
     row.insert("turnId", "diff-turn");
@@ -60,7 +60,7 @@ void AgentWorkspaceViewTest::fileStepsOpenTheirDiffInline() {
     QStringList longFile;
     for (int line = 0; line < 450; ++line)
         longFile.append(QStringLiteral("line %1").arg(line));
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 900);
     view.show();
@@ -100,7 +100,7 @@ void AgentWorkspaceViewTest::fileStepsOpenTheirDiffInline() {
     QVERIFY(!findVisualItem(steps.at(3), "transcriptFileStepChevron")->isVisible());
 
     // Opening a step draws its hunk below it instead of asking for the viewer.
-    QSignalSpy viewer(&view, &ketplus::AgentWorkspaceView::fileDiffRequested);
+    QSignalSpy viewer(&view, &faifocode::AgentWorkspaceView::fileDiffRequested);
     QVERIFY(QMetaObject::invokeMethod(steps.at(0), "clicked"));
     QList<QQuickItem*> diffs;
     QTRY_VERIFY((diffs = visibleItems(root, "transcriptFileDiff")).size() == 1);
@@ -132,12 +132,12 @@ void AgentWorkspaceViewTest::fileStepsOpenTheirDiffInline() {
         for (const auto& [mode, name] : {std::pair{faifo::Appearance::Mode::Light, "light"},
                                          std::pair{faifo::Appearance::Mode::Dark, "dark"}}) {
             appearance.setMode(mode);
-            view.applyTheme(ketplus::currentThemePalette());
+            view.applyTheme(faifocode::currentThemePalette());
             QTest::qWait(200);
             QVERIFY(view.quickView()->grabWindow().save(capture + "-" + name + ".png"));
         }
         appearance.setMode(previous);
-        view.applyTheme(ketplus::currentThemePalette());
+        view.applyTheme(faifocode::currentThemePalette());
     }
 
     // A long diff stops at its bound and offers the full diff in the viewer.
@@ -204,11 +204,11 @@ void AgentWorkspaceViewTest::claudeEditOpensItsDiffInline() {
                            {"arguments", QJsonObject{{"file_path", "/worktree/src/Claude.cpp"},
                                                      {"old_string", "before"},
                                                      {"new_string", "after"}}}};
-    auto row = ketplus::ActivityNormalizer::normalize(item, ketplus::TranscriptPhase::Completed)
+    auto row = faifocode::ActivityNormalizer::normalize(item, faifocode::TranscriptPhase::Completed)
                    .toVariantMap();
     row.insert("messageKey", "claude-edit");
     row.insert("turnId", "claude-turn");
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 900);
     view.show();

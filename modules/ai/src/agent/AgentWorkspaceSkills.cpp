@@ -48,7 +48,7 @@
 #include <cmath>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString normalizedPath(const QString& path) {
@@ -508,4 +508,4 @@ void AgentWorkspaceView::saveEnabledSkills() const {
     QSettings().setValue(skillSettingsKey(activePath_), paths);
 }
 
-} // namespace ketplus
+} // namespace faifocode

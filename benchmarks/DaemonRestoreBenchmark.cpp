@@ -12,8 +12,8 @@
 
 #include <cstdio>
 
-using namespace ketplus;
-using namespace ketplus::daemon;
+using namespace faifocode;
+using namespace faifocode::daemon;
 
 namespace {
 

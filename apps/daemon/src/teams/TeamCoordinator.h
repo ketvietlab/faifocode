@@ -18,7 +18,7 @@ class QTimer;
 #include <memory>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class LocalJournal;
 struct TeamUpdateRecord;
@@ -1048,4 +1048,4 @@ class TeamCoordinator : public QObject {
 };
 
 } // namespace teams
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -9,7 +9,7 @@
 #include <QUuid>
 #include <limits>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // Normalized lifecycle payloads retain both the provider item and selected
@@ -342,4 +342,4 @@ LargeEventFragment LocalJournal::largeEventFragment(const QString& sessionId,
     return result;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

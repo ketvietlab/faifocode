@@ -9,7 +9,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 bool turnActive(const QString& state) {
@@ -234,4 +234,4 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
         });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

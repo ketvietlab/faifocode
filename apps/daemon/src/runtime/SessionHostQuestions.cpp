@@ -3,7 +3,7 @@
 #include <QJsonDocument>
 #include <QTimer>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void SessionHost::registerAssistantQuestions(Session& session, const QJsonObject& item) {
     if (session.stored.turnId.isEmpty() || item.value("type") != "agentMessage" ||
         item.value("delivery") != "async")
@@ -83,4 +83,4 @@ bool SessionHost::answerAssistantQuestions(const QJsonValue& id, const QJsonObje
     });
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

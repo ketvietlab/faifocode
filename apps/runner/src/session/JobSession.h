@@ -14,7 +14,7 @@
 // acknowledgement of the result: handshake, spec, snapshot, launch, output, cancel, deadline,
 // lost connections and lost leases. One job at a time; a spec for a job already taken never
 // launches a second command. Driven only by the calls below.
-namespace ketplus::runner::session {
+namespace faifocode::runner::session {
 
 inline constexpr qint64 peerOpenMs = 60'000;
 inline constexpr qint64 firstReconnectMs = 10'000;
@@ -169,4 +169,4 @@ class JobSession {
 // "interrupted").
 [[nodiscard]] QString finishOutcome(const protocol::JobResult& result);
 
-} // namespace ketplus::runner::session
+} // namespace faifocode::runner::session

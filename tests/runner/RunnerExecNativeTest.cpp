@@ -18,8 +18,8 @@
 
 // The command runner over the real job executor of this build. The policy that lets it run
 // exists only here: the runner's own is closed on every platform.
-using namespace ketplus::runner;
-using namespace ketplus::runner::exec;
+using namespace faifocode::runner;
+using namespace faifocode::runner::exec;
 
 namespace {
 
@@ -71,7 +71,7 @@ struct Native {
     QTemporaryDir temp{QStringLiteral("/tmp/ketplus-runner-XXXXXX")};
     QString root;
     QString workspace;
-    NativeExecutor executor{QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH)};
+    NativeExecutor executor{QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)};
     OpenPolicy policy;
     QByteArray output;
     qint64 lost = 0;
@@ -114,7 +114,7 @@ class RunnerExecNativeTest : public QObject {
         if (qEnvironmentVariable("KETPLUS_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
             QSKIP("set KETPLUS_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
 #endif
-        QVERIFY(QFileInfo(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH)).isExecutable());
+        QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)).isExecutable());
     }
 
     // A variable of the runner's process is not inherited: only the request's environment is.

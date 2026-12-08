@@ -4,7 +4,7 @@ FaifoTerm restyled with the
 [Faifo Qt kit](https://github.com/ketvietlab/faifo-qt) Widgets
 ([ADR 0034](../../docs/decisions/0034-terminal-mock.md)). Unlike `mockups/qt`
 it runs a real shell: it links the shipped terminal from `core/`
-(`KetPlusCM::terminal_ui`: `PtyProcess`, `TerminalSession`, `TerminalView`,
+(`FaifoCodeCM::terminal_ui`: `PtyProcess`, `TerminalSession`, `TerminalView`,
 `TerminalTab` and the theme they draw with) and only the window around it
 belongs to the mock. It is independent of the FaifoCode
 desktop mock and of the Lite and Pro builds.
@@ -30,7 +30,7 @@ Qt 6.8 or later with Widgets, Svg, SvgWidgets, Concurrent and Core5Compat
 ```sh
 cmake -S mockups/terminal -B build/terminal-mock -G Ninja -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
 cmake --build build/terminal-mock
-build/terminal-mock/KetPlusTerminalMock.app/Contents/MacOS/KetPlusTerminalMock
+build/terminal-mock/FaifoTermMock.app/Contents/MacOS/FaifoTermMock
 ```
 
 The mock adds `core/` as a subdirectory with its application, tests and
@@ -41,15 +41,15 @@ kit, libvterm and Porto Faifo come with core's pins
 needs no edit here. Sources are fetched into the repository's shared
 `.cache/fetchcontent`, so a tree that has built Lite or Pro fetches nothing.
 `-DFETCHCONTENT_SOURCE_DIR_FAIFOQT` points at a local kit checkout and
-`-DKETPLUS_PORTO_FAIFO_SANS_ARCHIVE` and `-DKETPLUS_PORTO_FAIFO_MONO_ARCHIVE` at offline
+`-DFAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE` and `-DFAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE` at offline
 Porto Faifo archives.
 
 ## Evidence
 
 ```sh
-KetPlusTerminalMock --demo --dark --screenshot=dark.png         # sample output, two tabs
-KetPlusTerminalMock --demo --light --find=Passed --screenshot=find.png
-KetPlusTerminalMock --cwd=<folder> --zoom=1.25
+FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
+FaifoTermMock --demo --light --find=Passed --screenshot=find.png
+FaifoTermMock --cwd=<folder> --zoom=1.25
 ```
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in

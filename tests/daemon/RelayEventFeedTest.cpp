@@ -9,7 +9,7 @@
 #include <QtTest>
 #include <optional>
 
-using namespace ketplus::remote;
+using namespace faifocode::remote;
 namespace {
 QJsonObject sampleEvent(qint64 cursor, qint64 generation = 1) {
     return {{"cursor", cursor}, {"session_generation", generation}, {"event_type", "user.message"}};
@@ -325,7 +325,7 @@ class RelayEventFeedTest final : public QObject {
     }
 
     void credentialCursorsKeepNoConversationIdInTheAccountName() {
-        ketplus::daemon::CredentialStore credentials("ketplus-test");
+        faifocode::daemon::CredentialStore credentials("ketplus-test");
         CredentialEventCursors cursors(&credentials);
         QVERIFY(cursors.save({{"session-secret-name", 2, 9}, {"other", 1, 4}}));
         QCOMPARE(cursors.load("session-secret-name", 2).value_or(-1), 9);
@@ -343,7 +343,7 @@ class RelayEventFeedTest final : public QObject {
     }
 
     void aFailedFirstReadNeverOverwritesTheStoredRecord() {
-        ketplus::daemon::CredentialStore credentials("ketplus-test");
+        faifocode::daemon::CredentialStore credentials("ketplus-test");
         {
             CredentialEventCursors first(&credentials);
             QVERIFY(first.save({{"a", 1, 9}, {"b", 1, 4}}));
@@ -369,7 +369,7 @@ class RelayEventFeedTest final : public QObject {
     }
 
     void aDamagedRecordIsNotReplaced() {
-        ketplus::daemon::CredentialStore credentials("ketplus-test");
+        faifocode::daemon::CredentialStore credentials("ketplus-test");
         QVERIFY(credentials.write("event-cursors", "{not json"));
         const auto record = r03::credentials;
         CredentialEventCursors cursors(&credentials);
@@ -428,7 +428,7 @@ class RelayEventFeedTest final : public QObject {
     }
     void storeAccessDoesNotGrowWithTheNumberOfConversations() {
         QFETCH(int, conversations);
-        ketplus::daemon::CredentialStore credentials("ketplus-test");
+        faifocode::daemon::CredentialStore credentials("ketplus-test");
         CredentialEventCursors cursors(&credentials);
         RelayEventFeed feed(&cursors);
         (void)feed.connected();

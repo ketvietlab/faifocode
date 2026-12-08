@@ -9,7 +9,7 @@
 #include <QTest>
 #include <QTimeZone>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 

@@ -6,7 +6,7 @@
 
 #include <functional>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 // ADR 0119: what Desktop needs from one machine, whatever carries it. This Mac's daemon socket,
 // the FaifoCode Relay (Control v2) and SSH to a Linux user's own daemon socket each implement it,
@@ -132,7 +132,7 @@ class MachineBackend : public QObject {
                                          Callback callback);
 
   signals:
-    void connectionStateChanged(ketplus::remote::MachineBackend::ConnectionState state,
+    void connectionStateChanged(faifocode::remote::MachineBackend::ConnectionState state,
                                 const QString& reason);
     // A session event, already decrypted and authenticated by the route, in the local daemon's
     // session.event shape on every route: session_id, session_generation, cursor, turn_sequence,
@@ -155,4 +155,4 @@ class MachineBackend : public QObject {
                           const QString& error);
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

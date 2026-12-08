@@ -2,7 +2,7 @@
 
 #include <QRegularExpression>
 
-namespace ketplus::remote::team_language {
+namespace faifocode::remote::team_language {
 QStringList supported() { return {automatic, english, vietnamese}; }
 
 bool isSupported(const QString& language) { return supported().contains(language); }
@@ -44,4 +44,4 @@ void clearAmbient(QObject*) {}
 void setAmbient(const QString&, QObject*) {}
 QString current() { return english; }
 
-} // namespace ketplus::remote::team_language
+} // namespace faifocode::remote::team_language

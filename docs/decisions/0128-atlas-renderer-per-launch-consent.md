@@ -75,18 +75,18 @@ separate concerns. Never describe these checks as full local-process isolation.
 
 ## Verification
 
-`ketplus_managed_atlas_viewers_tests` uses a harmless CLI fixture and an intercepted
+`faifocode_managed_atlas_viewers_tests` uses a harmless CLI fixture and an intercepted
 URL handler; it checks renderer opt-in, static fallback, changed contracts/paths,
 pending Stop, and fresh consent on reopen/recreated registry. Watchdog-isolated
 FIFO/device/directory regressions include replacement while consent is pending
 and verify static fallback without renderer execution. UI checks exercise live
 light/dark/system theme and 90/100/110/125 percent zoom at narrow/wide native
-widget sizes. `ketplus_atlas_workspace_tests` checks that both desktop entry
+widget sizes. `faifocode_atlas_workspace_tests` checks that both desktop entry
 points reach the permission dialog before launching the CLI.
 
-`ketplus_atlas_access_tests` uses synthetic paired-device commands and a harmless
+`faifocode_atlas_access_tests` uses synthetic paired-device commands and a harmless
 CLI to check static starts and fresh starts after Stop, including remote fields
-that cannot grant renderer permission. `ketplus_atlas_live_runtime_tests` checks
+that cannot grant renderer permission. `faifocode_atlas_live_runtime_tests` checks
 startup cancellation and the owned viewer's readiness and lifecycle. Command
 detail regressions cover Unicode separators and cwd/sidecar symlink semantics.
 

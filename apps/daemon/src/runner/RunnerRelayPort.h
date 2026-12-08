@@ -8,13 +8,13 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class CredentialStore;
 }
 
 // What runner management needs from the daemon's Control v2 client: its machine credential for
 // the runner routes only, its machine keys and the capabilities the Relay answered.
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 
 struct MachineIdentity {
     QString machineId;
@@ -61,4 +61,4 @@ class RunnerRelayPort {
                                const QJsonValue& body, ReplyCallback callback) = 0;
 };
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

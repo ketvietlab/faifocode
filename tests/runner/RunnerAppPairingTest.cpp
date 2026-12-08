@@ -9,7 +9,7 @@
 #include <QJsonDocument>
 #include <QTest>
 
-namespace pairing = ketplus::runner::pairing;
+namespace pairing = faifocode::runner::pairing;
 
 namespace runner_app_test {
 namespace {
@@ -175,8 +175,8 @@ void RunnerAppPairingTest::desktopKeyMismatchOnRegister_data() {
 void RunnerAppPairingTest::desktopKeyMismatchOnRegister() {
     QFETCH(QString, field);
     TestHost host;
-    const QString other = QString::fromLatin1(
-        ketplus::control_crypto::base64Url(ketplus::control_crypto::generateEd25519().publicKey));
+    const QString other = QString::fromLatin1(faifocode::control_crypto::base64Url(
+        faifocode::control_crypto::generateEd25519().publicKey));
     host.relay->rewrite = [&](const FakeRelay::Request& request, FakeRelay::Reply& reply) {
         if (request.path != "/v2/runners:register")
             return;

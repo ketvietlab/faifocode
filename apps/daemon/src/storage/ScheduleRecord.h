@@ -3,7 +3,7 @@
 #include <QList>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Where a schedule delivers its prompt. The kinds are exclusive: a conversation names a
 // session, a team or team_start names a team, and new names the workspace a run will open.
@@ -71,4 +71,4 @@ struct ScheduleRunPage final {
     QString nextBefore;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

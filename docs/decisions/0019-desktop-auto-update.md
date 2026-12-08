@@ -16,11 +16,11 @@ path that must not trust the download server or the network.
 
 - macOS Desktop uses [Sparkle 2](https://sparkle-project.org) (2.10.0, MIT),
   downloaded at configure time from the pinned GitHub release archive and
-  checked against its SHA-256. `KETPLUS_SPARKLE_ARCHIVE` points at a local copy
+  checked against its SHA-256. `FAIFOCODE_SPARKLE_ARCHIVE` points at a local copy
   for offline builds. No Sparkle source is vendored.
 - The appcast URL and the EdDSA public key are build settings:
-  `KETPLUS_UPDATE_FEED_URL` (HTTPS, no query) and
-  `KETPLUS_UPDATE_PUBLIC_ED_KEY`. They are written to `Info.plist` as
+  `FAIFOCODE_UPDATE_FEED_URL` (HTTPS, no query) and
+  `FAIFOCODE_UPDATE_PUBLIC_ED_KEY`. They are written to `Info.plist` as
   `SUFeedURL` and `SUPublicEDKey`, together with
   `SUVerifyUpdateBeforeExtraction`. Both must be set together; when both are
   empty (the default) Sparkle is neither downloaded nor bundled and the app

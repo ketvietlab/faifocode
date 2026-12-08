@@ -79,7 +79,7 @@ class LinuxDesktopPackagesTest(unittest.TestCase):
     def test_production_configuration_is_required(self):
         with tempfile.TemporaryDirectory() as directory:
             build = Path(directory)
-            (build / "CMakeCache.txt").write_text("KETPLUS_EDITION:STRING=pro\nCMAKE_BUILD_TYPE:STRING=Release\nKETPLUS_PRODUCTION_RELEASE:BOOL=OFF\nKETPLUS_LINUX_DESKTOP_PACKAGE:BOOL=ON\n")
+            (build / "CMakeCache.txt").write_text("FAIFOCODE_EDITION:STRING=pro\nCMAKE_BUILD_TYPE:STRING=Release\nFAIFOCODE_PRODUCTION_RELEASE:BOOL=OFF\nFAIFOCODE_LINUX_DESKTOP_PACKAGE:BOOL=ON\n")
             with self.assertRaisesRegex(ValueError, "PRODUCTION_RELEASE"):
                 packages.read_cache(build)
 

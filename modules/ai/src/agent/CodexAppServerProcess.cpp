@@ -26,7 +26,7 @@
 // Direct mode: a codex app-server child process over stdio JSON-RPC. The application always
 // talks to the daemon (setupDaemonTransport); tests construct this mode with a fake executable.
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr qsizetype maximumBufferedMessageBytes = 16 * 1024 * 1024;
@@ -364,4 +364,4 @@ QString CodexAppServer::findCodexExecutable() {
     return {};
 }
 
-} // namespace ketplus
+} // namespace faifocode

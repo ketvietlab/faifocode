@@ -7,7 +7,7 @@
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <QUuid>
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 QString storageNamespace(const QUrl& origin) {
     // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
@@ -195,4 +195,4 @@ void ControlV2Client::listMachines(Callback done) {
 void ControlV2Client::listWorktrees(Callback done) {
     authorized("GET", "/v2/mobile/worktrees", {}, std::move(done));
 }
-} // namespace ketplus::remote
+} // namespace faifocode::remote

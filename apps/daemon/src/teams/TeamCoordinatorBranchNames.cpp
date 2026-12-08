@@ -4,7 +4,7 @@
 #include "teams/TeamBranchNames.h"
 #include "teams/TeamCoordinator.h"
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 std::optional<TeamError> TeamCoordinator::nameTaskBranch(const Team& team, Task& task,
                                                          const QString& type, const QString& slug,
@@ -58,4 +58,4 @@ std::optional<TeamError> TeamCoordinator::nameTaskBranch(const Team& team, Task&
     return std::nullopt;
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

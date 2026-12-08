@@ -7,7 +7,7 @@
 // The desktop's job peer session against the runner's real job session, over an in-memory pair
 // of channels that delivers frames in order and only when the test pumps it.
 using namespace peer_session_test;
-namespace runner = ketplus::runner::session;
+namespace runner = faifocode::runner::session;
 
 namespace {
 

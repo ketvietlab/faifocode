@@ -34,7 +34,7 @@
 #include <QTextEdit>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 

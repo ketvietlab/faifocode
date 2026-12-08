@@ -1,4 +1,4 @@
-set(daemon "${KETPLUS_APP_BUNDLE}/Contents/Helpers/ketplus_daemon")
+set(daemon "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/ketplus_daemon")
 if(NOT EXISTS "${daemon}")
     message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/ketplus_daemon")
 endif()
@@ -13,9 +13,9 @@ execute_process(
 if(NOT version_result EQUAL 0)
     message(FATAL_ERROR "Bundled daemon is not executable: ${version_error}")
 endif()
-if(NOT version_output STREQUAL "ketplus-daemon ${KETPLUS_PRODUCT_VERSION}")
+if(NOT version_output STREQUAL "ketplus-daemon ${FAIFOCODE_PRODUCT_VERSION}")
     message(FATAL_ERROR
-        "Desktop/daemon version mismatch: expected ${KETPLUS_PRODUCT_VERSION}, got ${version_output}"
+        "Desktop/daemon version mismatch: expected ${FAIFOCODE_PRODUCT_VERSION}, got ${version_output}"
     )
 endif()
 
@@ -37,7 +37,7 @@ endif()
 
 # The job executor is a separate helper with its own plugin lookup. It opens its output spool
 # with QSQLITE before it writes a receipt, so a missing driver fails every background job.
-set(job_executor "${KETPLUS_APP_BUNDLE}/Contents/Helpers/ketplus_job_executor")
+set(job_executor "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/ketplus_job_executor")
 if(NOT EXISTS "${job_executor}")
     message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/ketplus_job_executor")
 endif()
@@ -59,7 +59,7 @@ endif()
 
 # A Release daemon cannot be pointed elsewhere at run time, so the relay compiled into the
 # bundle must be the one this build was configured for.
-if(KETPLUS_PRODUCTION_RELEASE OR (DEFINED KETPLUS_CONTROL_URL AND NOT KETPLUS_CONTROL_URL STREQUAL ""))
+if(FAIFOCODE_PRODUCTION_RELEASE OR (DEFINED KETPLUS_CONTROL_URL AND NOT KETPLUS_CONTROL_URL STREQUAL ""))
     execute_process(
         COMMAND "${daemon}" --build-info
         RESULT_VARIABLE build_info_result
@@ -70,36 +70,36 @@ if(KETPLUS_PRODUCTION_RELEASE OR (DEFINED KETPLUS_CONTROL_URL AND NOT KETPLUS_CO
     if(NOT build_info_result EQUAL 0)
         message(FATAL_ERROR "Bundled daemon cannot report its build: ${build_info_error}")
     endif()
-    include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/KetPlusProductionControl.cmake")
-    ketplus_verify_control_build_info("${build_info}" "${KETPLUS_CONTROL_URL}"
-        "${KETPLUS_PRODUCTION_RELEASE}")
+    include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/FaifoCodeProductionControl.cmake")
+    faifocode_verify_control_build_info("${build_info}" "${KETPLUS_CONTROL_URL}"
+        "${FAIFOCODE_PRODUCTION_RELEASE}")
 endif()
 
 execute_process(
     COMMAND /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString"
-        "${KETPLUS_APP_BUNDLE}/Contents/Info.plist"
+        "${FAIFOCODE_APP_BUNDLE}/Contents/Info.plist"
     RESULT_VARIABLE app_version_result
     OUTPUT_VARIABLE app_version
     OUTPUT_STRIP_TRAILING_WHITESPACE
 )
 if(NOT app_version_result EQUAL 0 OR
-   NOT "${app_version}" STREQUAL "${KETPLUS_PRODUCT_VERSION}")
+   NOT "${app_version}" STREQUAL "${FAIFOCODE_PRODUCT_VERSION}")
     message(FATAL_ERROR
-        "Desktop bundle version mismatch: expected ${KETPLUS_PRODUCT_VERSION}, got ${app_version}"
+        "Desktop bundle version mismatch: expected ${FAIFOCODE_PRODUCT_VERSION}, got ${app_version}"
     )
 endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/VerifySparkleBundle.cmake")
 
 file(GLOB_RECURSE bundled_codex LIST_DIRECTORIES false
-    "${KETPLUS_APP_BUNDLE}/*codex*"
-    "${KETPLUS_APP_BUNDLE}/*Codex*"
+    "${FAIFOCODE_APP_BUNDLE}/*codex*"
+    "${FAIFOCODE_APP_BUNDLE}/*Codex*"
 )
 if(bundled_codex)
     message(FATAL_ERROR "Codex must remain external and was found in the app bundle: ${bundled_codex}")
 endif()
 
-if(EXISTS "${KETPLUS_APP_BUNDLE}/Contents/Helpers/claude-sidecar")
+if(EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/claude-sidecar")
     message(FATAL_ERROR
         "Claude sidecar must live in Contents/Resources, not Contents/Helpers")
 endif()
@@ -108,7 +108,7 @@ endif()
 foreach(sidecar_required IN ITEMS
         index.mjs transcript.mjs input.mjs runtime.json
         node_modules/@anthropic-ai/claude-agent-sdk/package.json)
-    if(NOT EXISTS "${KETPLUS_APP_BUNDLE}/Contents/Resources/claude-sidecar/${sidecar_required}")
+    if(NOT EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/claude-sidecar/${sidecar_required}")
         message(FATAL_ERROR
             "FaifoCode Pro.app is missing Contents/Resources/claude-sidecar/${sidecar_required}; "
             "stage it with apps/daemon/providers/claude-sidecar/package-sidecar.mjs")
@@ -117,14 +117,14 @@ endforeach()
 
 # Agents are told to read these default skills; a missing one silently drops it.
 foreach(agent_skill IN ITEMS ket-atlas enterprise-grade ket-design-system)
-    if(NOT EXISTS "${KETPLUS_APP_BUNDLE}/Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
+    if(NOT EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
         message(FATAL_ERROR
             "FaifoCode Pro.app is missing Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
     endif()
 endforeach()
 
 file(GLOB_RECURSE sidecar_entries LIST_DIRECTORIES true
-    "${KETPLUS_APP_BUNDLE}/Contents/Resources/claude-sidecar/*")
+    "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/claude-sidecar/*")
 foreach(sidecar_entry IN LISTS sidecar_entries)
     if(IS_SYMLINK "${sidecar_entry}")
         file(READ_SYMLINK "${sidecar_entry}" sidecar_link)
@@ -134,7 +134,7 @@ foreach(sidecar_entry IN LISTS sidecar_entries)
     endif()
 endforeach()
 
-if(KETPLUS_REQUIRE_DEPLOYED_RUNTIME)
+if(FAIFOCODE_REQUIRE_DEPLOYED_RUNTIME)
     set(required_runtime_paths
         "Contents/Frameworks/QtCore.framework/QtCore"
         "Contents/Frameworks/QtSql.framework/QtSql"
@@ -144,21 +144,21 @@ if(KETPLUS_REQUIRE_DEPLOYED_RUNTIME)
         "Contents/Resources/qml/QtQuick/Controls/libqtquickcontrols2plugin.dylib"
     )
     foreach(relative_path IN LISTS required_runtime_paths)
-        if(NOT EXISTS "${KETPLUS_APP_BUNDLE}/${relative_path}")
+        if(NOT EXISTS "${FAIFOCODE_APP_BUNDLE}/${relative_path}")
             message(FATAL_ERROR "FaifoCode Pro.app is missing deployed runtime: ${relative_path}")
         endif()
     endforeach()
 
-    if(IS_SYMLINK "${KETPLUS_APP_BUNDLE}/Contents/PlugIns/libqtquickcontrols2plugin.dylib")
+    if(IS_SYMLINK "${FAIFOCODE_APP_BUNDLE}/Contents/PlugIns/libqtquickcontrols2plugin.dylib")
         message(FATAL_ERROR "Deployed QML plugin must not point outside FaifoCode Pro.app")
     endif()
 
     execute_process(
         COMMAND /usr/bin/otool -L
-            "${KETPLUS_APP_BUNDLE}/Contents/MacOS/FaifoCode Pro"
+            "${FAIFOCODE_APP_BUNDLE}/Contents/MacOS/FaifoCode Pro"
             "${daemon}"
-            "${KETPLUS_APP_BUNDLE}/Contents/Helpers/ketplus_job_executor"
-            "${KETPLUS_APP_BUNDLE}/Contents/Resources/qml/QtQuick/Controls/libqtquickcontrols2plugin.dylib"
+            "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/ketplus_job_executor"
+            "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/qml/QtQuick/Controls/libqtquickcontrols2plugin.dylib"
         RESULT_VARIABLE otool_result
         OUTPUT_VARIABLE dependency_output
         ERROR_VARIABLE otool_error
@@ -171,7 +171,7 @@ if(KETPLUS_REQUIRE_DEPLOYED_RUNTIME)
     endif()
 
     execute_process(
-        COMMAND /usr/bin/codesign --verify --deep --strict "${KETPLUS_APP_BUNDLE}"
+        COMMAND /usr/bin/codesign --verify --deep --strict "${FAIFOCODE_APP_BUNDLE}"
         RESULT_VARIABLE codesign_result
         ERROR_VARIABLE codesign_error
     )
@@ -180,9 +180,9 @@ if(KETPLUS_REQUIRE_DEPLOYED_RUNTIME)
     endif()
     # --deep does not reach Mach-O files under Contents/Resources, and the Claude
     # sidecar ships the native claude CLI and addons there.
-    if(EXISTS "${KETPLUS_APP_BUNDLE}/Contents/Resources/claude-sidecar")
+    if(EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/claude-sidecar")
         file(GLOB_RECURSE sidecar_files LIST_DIRECTORIES false
-            "${KETPLUS_APP_BUNDLE}/Contents/Resources/claude-sidecar/*")
+            "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/claude-sidecar/*")
         foreach(sidecar_file IN LISTS sidecar_files)
             file(READ "${sidecar_file}" sidecar_magic LIMIT 4 HEX)
             if(sidecar_magic MATCHES "^(cffaedfe|cefaedfe|cafebabe|feedfacf|feedface)$")

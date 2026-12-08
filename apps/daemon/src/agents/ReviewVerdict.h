@@ -5,7 +5,7 @@
 #include <QRegularExpression>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 enum class ReviewVerdict { none, findings, noFindings };
 
@@ -37,4 +37,4 @@ inline QString verdictName(const ReviewVerdict verdict) {
     return QStringLiteral("no_verdict");
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

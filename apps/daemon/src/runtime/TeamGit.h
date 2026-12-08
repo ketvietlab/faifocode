@@ -8,7 +8,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon::team_git {
+namespace faifocode::daemon::team_git {
 
 struct LeaderCheckout {
     QString worktree;
@@ -87,4 +87,4 @@ enum class IntegrationFetch { noOrigin, fetched, failed };
 [[nodiscard]] QHash<QString, teams::TaskFacts>
 facts(const teams::Team& team, const QList<teams::Task>& tasks, teams::TaskQuestion question);
 
-} // namespace ketplus::daemon::team_git
+} // namespace faifocode::daemon::team_git

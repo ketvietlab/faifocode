@@ -16,7 +16,7 @@
 
 namespace runner_run_test {
 
-namespace cc = ketplus::control_crypto;
+namespace cc = faifocode::control_crypto;
 using delivery::CallResult;
 using delivery::LeaseCall;
 

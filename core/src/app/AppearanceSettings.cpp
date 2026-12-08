@@ -5,7 +5,7 @@
 #include <QSettings>
 #include <QtGlobal>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr auto interfaceZoomKey = "appearance/interfaceZoomPercent";
@@ -117,4 +117,4 @@ AppearanceSettings AppearanceSettings::normalized() const {
     return value;
 }
 
-} // namespace ketplus
+} // namespace faifocode

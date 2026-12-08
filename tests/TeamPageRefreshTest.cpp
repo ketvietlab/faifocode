@@ -25,7 +25,7 @@
 
 #include <functional>
 
-using namespace ketplus;
+using namespace faifocode;
 using Section = TeamPage::Section;
 
 namespace {

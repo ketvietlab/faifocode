@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace sidebar_list {
 
@@ -312,4 +312,4 @@ void SidebarRepositoryList::orderFocusChain() {
         QWidget::setTabOrder(stops.at(index - 1), stops.at(index));
 }
 
-} // namespace ketplus
+} // namespace faifocode

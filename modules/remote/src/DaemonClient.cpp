@@ -3,7 +3,7 @@
 #include "DaemonPaths.h"
 #include "OwnerOnlyAccess.h"
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -23,7 +23,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 
 constexpr int protocolVersion = 0;
@@ -455,9 +455,9 @@ void DaemonClient::authenticate() {
             const QString daemonVersion = result.value(QStringLiteral("daemon_version")).toString();
             const QVersionNumber running = QVersionNumber::fromString(daemonVersion);
             const QVersionNumber bundled =
-                QVersionNumber::fromString(QStringLiteral(KETPLUS_PRODUCT_VERSION));
+                QVersionNumber::fromString(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
             // A remote daemon is the host's own install; only This Mac's is replaced.
-            if (KETPLUS_AUTO_UPGRADE_DAEMON && !adopted_ && !replacementAttempted_ &&
+            if (FAIFOCODE_AUTO_UPGRADE_DAEMON && !adopted_ && !replacementAttempted_ &&
                 !running.isNull() && !bundled.isNull() &&
                 QVersionNumber::compare(running, bundled) < 0) {
                 replaceIdleDaemon(daemonVersion);
@@ -479,7 +479,7 @@ void DaemonClient::replaceIdleDaemon(const QString& daemonVersion) {
         {},
         QStringLiteral("daemon.prepare_upgrade"),
         {{QStringLiteral("current_version"), daemonVersion},
-         {QStringLiteral("replacement_version"), QStringLiteral(KETPLUS_PRODUCT_VERSION)}},
+         {QStringLiteral("replacement_version"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}},
         {},
         -1,
         [this](const QJsonObject& result, const QString& error) {
@@ -683,4 +683,4 @@ QByteArray DaemonClient::encodeFrame(const QJsonObject& envelope) {
     return frame;
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

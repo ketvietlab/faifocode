@@ -6,7 +6,7 @@
 #include <QJsonArray>
 #include <QRegularExpression>
 
-namespace ketplus::runner::delivery {
+namespace faifocode::runner::delivery {
 
 namespace {
 
@@ -204,4 +204,4 @@ RestartPolicy::Finish NeverRelaunch::afterRestart(const JournalRecord& record) c
     return {false, QStringLiteral("interrupted"), QStringLiteral("runner_restarted")};
 }
 
-} // namespace ketplus::runner::delivery
+} // namespace faifocode::runner::delivery

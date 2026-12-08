@@ -5,7 +5,7 @@
 #include "workspace/ActivityBar.h"
 #include <QLabel>
 #include <QToolButton>
-namespace ketplus {
+namespace faifocode {
 void ActivityBar::applyPalette(const ThemePalette& palette, const int zoomPercent) {
     if (auto* avatar = findChild<QLabel*>(QStringLiteral("productIdentityAvatar"))) {
         const auto px = [zoomPercent](int n) {
@@ -99,4 +99,4 @@ void ActivityBar::refreshIcons() {
 
 ActivityBar::Mode ActivityBar::mode() const noexcept { return mode_; }
 
-} // namespace ketplus
+} // namespace faifocode

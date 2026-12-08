@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 
 bool AgentSessionManager::archiveConversation(const QString& worktreePath,
                                               const QString& conversationId) {
@@ -191,4 +191,4 @@ void AgentSessionManager::markConversationDone(const QString& worktreePath,
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

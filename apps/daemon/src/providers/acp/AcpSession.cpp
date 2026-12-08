@@ -4,7 +4,7 @@
 
 #include <QCoreApplication>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString& cwd,
                                   const QString& resume, const QString& model, Callback callback) {
@@ -177,4 +177,4 @@ void AcpAdapter::handlePermissionRequest(const QJsonValue& requestId, const QJso
          {QStringLiteral("input"), input}});
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

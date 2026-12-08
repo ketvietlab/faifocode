@@ -11,7 +11,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 using namespace cursor_model;
 constexpr qsizetype maximumCatalogOutputBytes = 1024 * 1024;
@@ -342,4 +342,4 @@ void CursorAdapter::finishCatalog(const QJsonArray& models) {
     for (const Callback& callback : waiters)
         callback(result, {});
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

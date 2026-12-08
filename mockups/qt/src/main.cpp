@@ -184,10 +184,10 @@ int main(int argc, char* argv[]) {
         controller.windowButtonsRight = macWindowButtonsRight();
     }
 #endif
-    qmlRegisterSingletonInstance("KetPlusMock.Native", 1, 0, "Mock", &controller);
+    qmlRegisterSingletonInstance("FaifoCodeMock.Native", 1, 0, "Mock", &controller);
 
     QQmlApplicationEngine engine;
-    engine.loadFromModule("KetPlusMock",
+    engine.loadFromModule("FaifoCodeMock",
                           controller.edition == QLatin1String("lite") ? "LiteMain" : "Main");
     if (engine.rootObjects().isEmpty())
         return 1;

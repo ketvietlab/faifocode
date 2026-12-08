@@ -5,7 +5,7 @@
 #include <QCoreApplication>
 #include <csignal>
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 bool supervisorStopRequested();
 
 void NativeJobSupervisor::linuxTick() {
@@ -37,4 +37,4 @@ void NativeJobSupervisor::linuxTick() {
     if (stopped && (rootExited_ || stopping_))
         finish();
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor

@@ -6,7 +6,7 @@ namespace faifo {
 class Select;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 // Preference range/value adapter; the Két select owns rendering and interaction.
 class PixelSelect final : public QWidget {
@@ -31,4 +31,4 @@ class PixelSelect final : public QWidget {
     int maximum_{99};
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -16,7 +16,7 @@
 #include <QStyleHints>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -131,4 +131,4 @@ QWidget* SettingsDialog::createThemeCard() {
     return card;
 }
 
-} // namespace ketplus
+} // namespace faifocode

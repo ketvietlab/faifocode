@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // Beyond this many inserted and removed lines the comparison stops and reports the rest as
@@ -148,4 +148,4 @@ std::vector<LineChange> compareLines(const QByteArray& base, const QByteArray& c
     return changes;
 }
 
-} // namespace ketplus
+} // namespace faifocode

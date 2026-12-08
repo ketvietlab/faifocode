@@ -1,5 +1,5 @@
 #include "storage/JournalRetentionPolicy.h"
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QJsonObject JournalRetentionPolicy::toJson() const {
     return {{"full_detail_days", fullDetailDays},
             {"automatic_detail_retention", automaticDetailRetention}};
@@ -18,4 +18,4 @@ std::optional<QDateTime> JournalRetentionPolicy::cutoff(const QDateTime& now) co
         return std::nullopt;
     return now.toUTC().addDays(-fullDetailDays);
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

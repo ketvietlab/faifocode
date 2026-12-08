@@ -5,7 +5,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-namespace ketplus {
+namespace faifocode {
 
 enum class TranscriptCategory {
     User,
@@ -78,4 +78,4 @@ struct TranscriptEvent final {
 [[nodiscard]] QString transcriptCategoryName(TranscriptCategory category);
 [[nodiscard]] QString transcriptPhaseName(TranscriptPhase phase);
 
-} // namespace ketplus
+} // namespace faifocode

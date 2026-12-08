@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <QVector>
 
-namespace ketplus {
+namespace faifocode {
 
 struct ConversationWorktreeRecord final {
     QString conversationId;
@@ -45,4 +45,4 @@ class ConversationWorktreeStore final {
     QString databasePath_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

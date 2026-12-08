@@ -1,5 +1,5 @@
 #include "storage/JournalStorageOptions.h"
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QString imagesName(JournalStorageOptions::GeneratedImages images) {
     switch (images) {
@@ -37,4 +37,4 @@ std::optional<JournalStorageOptions> JournalStorageOptions::fromJson(const QJson
         return std::nullopt;
     return options;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

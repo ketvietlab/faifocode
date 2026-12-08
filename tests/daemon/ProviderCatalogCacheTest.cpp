@@ -1,7 +1,7 @@
 #include "runtime/ProviderCatalogCache.h"
 #include <QJsonArray>
 #include <QtTest>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 class ProviderCatalogCacheTest : public QObject {
     Q_OBJECT
     static QJsonObject catalog(const QString& id) {

@@ -5,7 +5,7 @@
 #include <QPointer>
 #include <QProcessEnvironment>
 
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 namespace {
 
 constexpr int pageBytes = 8 * 1024;
@@ -255,4 +255,4 @@ void ExecutorCommandRunner::settleLater() {
     });
 }
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

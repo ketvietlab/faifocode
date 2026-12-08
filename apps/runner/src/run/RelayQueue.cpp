@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 RelayQueue::RelayQueue(RelayPort& port, RelayQueueListener& listener)
     : m_port(port), m_listener(listener) {}
@@ -131,4 +131,4 @@ void RelayQueue::run(const Item& item) {
     m_running = false;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

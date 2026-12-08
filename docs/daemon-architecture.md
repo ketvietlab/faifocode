@@ -746,7 +746,7 @@ The identity key signs UTF-8 compact JSON `["ketplus",2,"daemon-challenge",id,ma
 
 ### Service address and sign-in
 
-Production packages compile the service address into the desktop and daemon (`KETPLUS_PRODUCTION_RELEASE=ON`); developer builds use a configurable default. The service answers `/v2/...` at the root of its host. A base URL may still carry a path: every request and the message socket append their path to that base (`cloud/ControlEndpoint.h`); resolving an absolute path against it would drop it.
+Production packages compile the service address into the desktop and daemon (`FAIFOCODE_PRODUCTION_RELEASE=ON`); developer builds use a configurable default. The service answers `/v2/...` at the root of its host. A base URL may still carry a path: every request and the message socket append their path to that base (`cloud/ControlEndpoint.h`); resolving an absolute path against it would drop it.
 
 FaifoCode never asks for a password. Signing a Mac in is a browser handoff (RFC 8252 with PKCE S256, `cloud/CloudControlSignIn.cpp`):
 
@@ -1255,8 +1255,8 @@ a fake future version or kills an existing daemon as an uninstall fallback.
 The daemon owns schedules that send a prompt at a time or on a recurrence, including
 while the desktop window is closed. `daemon.hello` minor 1 advertises `schedules/1`
 now that the handlers below are registered.
-The shared documents are `ketplus::schedule::Schedule` and `Run` in
-`modules/remote/src/Schedule.h`, which the desktop includes through `ketplus_remote`.
+The shared documents are `faifocode::schedule::Schedule` and `Run` in
+`modules/remote/src/Schedule.h`, which the desktop includes through `faifocode_remote`.
 Wire names are snake_case. A schedule keeps its last 50 runs.
 
 `apps/daemon/src/protocol/ScheduleProtocol.h` validates the requests and events.

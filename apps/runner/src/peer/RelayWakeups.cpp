@@ -4,7 +4,7 @@
 
 #include <optional>
 
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 namespace {
 
 std::optional<QStringList> fields(const QJsonObject& message, const QStringList& names) {
@@ -50,4 +50,4 @@ WakeupResult dispatchWakeup(const QJsonObject& message, WakeupListener& listener
     return WakeupResult::Delivered;
 }
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

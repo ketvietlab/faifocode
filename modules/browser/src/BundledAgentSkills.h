@@ -4,7 +4,7 @@
 #include <QString>
 #include <QStringView>
 
-namespace ketplus::agent_skills {
+namespace faifocode::agent_skills {
 
 // The directory name below Contents/Resources (macOS) or next to the executable.
 inline constexpr char bundledSkillsDirName[] = "agent-skills";
@@ -26,4 +26,4 @@ struct BundledSkill {
 // defaultSkillInstructions for the running application.
 [[nodiscard]] QString defaultSkillInstructions(QStringView teamRole = {});
 
-} // namespace ketplus::agent_skills
+} // namespace faifocode::agent_skills

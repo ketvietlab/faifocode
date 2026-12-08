@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
     git.start("git", {"init", "-q", root});
     if (!git.waitForFinished(5000) || git.exitCode() != 0)
         return 1;
-    ketplus::RepositoryMetadataStore store(directory.filePath("cache.sqlite"));
+    faifocode::RepositoryMetadataStore store(directory.filePath("cache.sqlite"));
     store.save({root, root + "/.git", root});
     if (!store.lookup(root))
         return 1;

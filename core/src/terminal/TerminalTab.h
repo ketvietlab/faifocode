@@ -6,7 +6,7 @@
 #include <QTimer>
 #include <QWidget>
 
-namespace ketplus {
+namespace faifocode {
 
 class TerminalView;
 struct ThemePalette;
@@ -62,4 +62,4 @@ class TerminalTab final : public QWidget {
     bool started_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

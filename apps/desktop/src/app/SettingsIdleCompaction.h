@@ -5,7 +5,7 @@
 class QAbstractButton;
 class QLabel;
 
-namespace ketplus {
+namespace faifocode {
 // Settings → Providers: whether the local daemon compacts a resting conversation, or a team's
 // leader, shortly before its provider's prompt cache expires (ADR 0139). The daemon keeps the
 // choice; it applies when clicked, fenced by the daemon's revision.
@@ -25,4 +25,4 @@ class SettingsIdleCompaction final : public QWidget {
     QLabel* status_;
     qint64 revision_{-1};
 };
-} // namespace ketplus
+} // namespace faifocode

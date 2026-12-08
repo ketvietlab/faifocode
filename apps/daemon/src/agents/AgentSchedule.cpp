@@ -14,7 +14,7 @@
 
 #include <cmath>
 
-namespace ketplus::daemon::agent_schedule {
+namespace faifocode::daemon::agent_schedule {
 namespace {
 
 using schedule::Kind;
@@ -42,17 +42,17 @@ bool zoned(const QString& text) {
 }
 
 QJsonObject document(const ScheduleRecord& record) {
-    ketplus::schedule::Failure failure;
+    faifocode::schedule::Failure failure;
     const auto schedule = scheduleFromRecord(record, &failure);
-    return schedule ? ketplus::schedule::toJson(*schedule) : QJsonObject{};
+    return schedule ? faifocode::schedule::toJson(*schedule) : QJsonObject{};
 }
 
 } // namespace
 
 QJsonObject createAgentSchedule(LocalJournal& journal, const QString& sessionId,
                                 const QJsonObject& payload, const QDateTime& now) {
-    if (!ketplus::schedule::validateCreatedBy(sessionId).ok())
-        return failed(ketplus::schedule::invalidPayloadCode,
+    if (!faifocode::schedule::validateCreatedBy(sessionId).ok())
+        return failed(faifocode::schedule::invalidPayloadCode,
                       QStringLiteral("Conversation id is invalid."));
     const QStringList allowed{QStringLiteral("prompt"), QStringLiteral("name"),
                               QStringLiteral("at"), QStringLiteral("inMinutes")};
@@ -62,35 +62,35 @@ QJsonObject createAgentSchedule(LocalJournal& journal, const QString& sessionId,
                 it.key() == QLatin1String("target"))
                 return failed(onceOnlyCode,
                               QStringLiteral("An agent schedule is once, for this conversation."));
-            return failed(ketplus::schedule::unknownFieldCode,
+            return failed(faifocode::schedule::unknownFieldCode,
                           QStringLiteral("Unknown field \"%1\".").arg(it.key()));
         }
     }
     const bool hasAt = payload.contains(QStringLiteral("at"));
     const bool hasMinutes = payload.contains(QStringLiteral("inMinutes"));
     if (hasAt == hasMinutes)
-        return failed(ketplus::schedule::invalidPayloadCode,
+        return failed(faifocode::schedule::invalidPayloadCode,
                       QStringLiteral("Send at or inMinutes, not both."));
     const QString prompt = payload.value(QStringLiteral("prompt")).toString();
-    if (const auto issue =
-            ketplus::schedule::validatePrompt(prompt, ketplus::schedule::TargetKind::Conversation);
+    if (const auto issue = faifocode::schedule::validatePrompt(
+            prompt, faifocode::schedule::TargetKind::Conversation);
         !issue.ok())
         return failed(issue.code.toLatin1().constData(), issue.message);
     QString name = QStringLiteral("Follow-up");
     if (payload.contains(QStringLiteral("name"))) {
         if (!payload.value(QStringLiteral("name")).isString())
-            return failed(ketplus::schedule::invalidPayloadCode,
+            return failed(faifocode::schedule::invalidPayloadCode,
                           QStringLiteral("name must be a string."));
         name = payload.value(QStringLiteral("name")).toString().trimmed();
-        if (name.isEmpty() || name.size() > ketplus::schedule::maximumScheduleNameLength)
-            return failed(ketplus::schedule::invalidPayloadCode,
+        if (name.isEmpty() || name.size() > faifocode::schedule::maximumScheduleNameLength)
+            return failed(faifocode::schedule::invalidPayloadCode,
                           QStringLiteral("name is empty or too long."));
     }
     QDateTime fire;
     if (hasMinutes) {
         const QJsonValue minutes = payload.value(QStringLiteral("inMinutes"));
         if (!minutes.isDouble() || minutes.toDouble() != std::floor(minutes.toDouble()))
-            return failed(ketplus::schedule::invalidPayloadCode,
+            return failed(faifocode::schedule::invalidPayloadCode,
                           QStringLiteral("inMinutes must be a whole number of minutes."));
         const int count = minutes.toInt();
         if (count < minimumLeadMinutes)
@@ -100,13 +100,13 @@ QJsonObject createAgentSchedule(LocalJournal& journal, const QString& sessionId,
     } else {
         const QString at = payload.value(QStringLiteral("at")).toString();
         if (!zoned(at))
-            return failed(ketplus::schedule::invalidPayloadCode,
+            return failed(faifocode::schedule::invalidPayloadCode,
                           QStringLiteral("at must be an ISO-8601 timestamp with a UTC offset."));
         fire = minute(QDateTime::fromString(at, Qt::ISODateWithMs));
         if (!fire.isValid())
             fire = minute(QDateTime::fromString(at, Qt::ISODate));
         if (!fire.isValid())
-            return failed(ketplus::schedule::invalidPayloadCode,
+            return failed(faifocode::schedule::invalidPayloadCode,
                           QStringLiteral("at must be an ISO-8601 timestamp with a UTC offset."));
     }
     // The once rule fires on the minute, so the one-minute lead is a whole minute too.
@@ -139,7 +139,7 @@ QJsonObject createAgentSchedule(LocalJournal& journal, const QString& sessionId,
     rule.time = QTime(local.time().hour(), local.time().minute());
     const auto next = nextRunAfter(rule, fire.addSecs(-1));
     if (!next)
-        return failed(ketplus::schedule::invalidRuleCode,
+        return failed(faifocode::schedule::invalidRuleCode,
                       QStringLiteral("The once rule does not fire."));
 
     ScheduleRecord record;
@@ -178,10 +178,10 @@ QJsonObject cancelAgentSchedule(LocalJournal& journal, const QString& sessionId,
                                 const QJsonObject& payload) {
     for (auto it = payload.constBegin(); it != payload.constEnd(); ++it)
         if (it.key() != QLatin1String("id"))
-            return failed(ketplus::schedule::unknownFieldCode,
+            return failed(faifocode::schedule::unknownFieldCode,
                           QStringLiteral("Unknown field \"%1\".").arg(it.key()));
     const QString id = payload.value(QStringLiteral("id")).toString();
-    if (const auto issue = ketplus::schedule::validateScheduleId(id, QStringLiteral("id"), false);
+    if (const auto issue = faifocode::schedule::validateScheduleId(id, QStringLiteral("id"), false);
         !issue.ok())
         return failed(issue.code.toLatin1().constData(), issue.message);
     const auto found = journal.schedule(id);
@@ -205,4 +205,4 @@ QStringList disableAgentSchedules(LocalJournal& journal, const QString& sessionI
     return journal.disableAgentSchedules(sessionId);
 }
 
-} // namespace ketplus::daemon::agent_schedule
+} // namespace faifocode::daemon::agent_schedule

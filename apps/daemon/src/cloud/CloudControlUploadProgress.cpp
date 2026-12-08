@@ -5,7 +5,7 @@
 #include <QTimer>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // How long one upload pass may hold the daemon's only thread. A backlog seals up to a batch of
 // events per session; a pass over many sessions kept IPC waiting until clients timed out.
@@ -139,4 +139,4 @@ bool CloudControlClient::registerCloudCursor(const StoredSession& session) {
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

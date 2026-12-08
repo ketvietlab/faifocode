@@ -4,7 +4,7 @@
 
 #include <QCryptographicHash>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 const QString keyPrefix = QStringLiteral("session-key-");
@@ -109,4 +109,4 @@ void SessionCredentials::adoptWorkspace(QHash<QString, QByteArray>& accounts,
     accounts.insert(workspaceAccount, workspaceId.toUtf8());
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

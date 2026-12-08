@@ -14,7 +14,7 @@
 // a restart. Packs of jobs in flight are never removed by sweep(); every other pack goes once it
 // is older than maxAge, and the oldest go first while the cache is above maxBytes. Until
 // setLiveJobs() names the jobs still running, sweep() keeps every pack that has a side file.
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
 struct PackCacheLimits {
     qint64 maxBytes = 8LL * 1024 * 1024 * 1024;
@@ -59,4 +59,4 @@ class PackCache {
     bool liveKnown_ = false;
 };
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

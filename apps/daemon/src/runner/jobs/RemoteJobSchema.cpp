@@ -10,7 +10,7 @@
 
 #include <cmath>
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 namespace {
 
 const QSet<QString>& jobStates() {
@@ -56,7 +56,7 @@ bool isJobId(const QString& value) {
 bool isSubmitKey(const QString& value) { return isJobId(value); }
 
 bool isReasonCode(const QString& value) {
-    return ::ketplus::runner::protocol::rules::isReasonCode(value);
+    return ::faifocode::runner::protocol::rules::isReasonCode(value);
 }
 
 std::optional<RelayJob> parseRelayJob(const QJsonValue& value) {
@@ -105,4 +105,4 @@ std::optional<RelayJob> parseRelayJob(const QJsonValue& value) {
     return job;
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

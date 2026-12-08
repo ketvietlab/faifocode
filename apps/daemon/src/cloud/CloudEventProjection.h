@@ -6,7 +6,7 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 [[nodiscard]] QJsonObject projectEventPayloadForCloud(const QString& eventType,
                                                       const QJsonObject& payload);
@@ -37,4 +37,4 @@ using LargeEventCloudProjection = std::function<std::optional<QJsonObject>(
 [[nodiscard]] QString cloudArgumentSummary(const QJsonObject& arguments);
 [[nodiscard]] QString capCloudText(const QString& value, qsizetype limit);
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

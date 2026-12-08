@@ -1,7 +1,7 @@
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 BackgroundTaskLedger LocalJournal::backgroundTasks() const {
     return BackgroundTaskLedger(database_);
 }
@@ -14,4 +14,4 @@ bool LocalJournal::initializeManagedTasks() {
     }
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

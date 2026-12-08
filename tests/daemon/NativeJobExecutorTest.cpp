@@ -20,7 +20,7 @@
 #include <libproc.h>
 #endif
 
-using namespace ketplus::daemon::executor;
+using namespace faifocode::daemon::executor;
 
 namespace {
 class Executor final {
@@ -101,7 +101,7 @@ class Executor final {
         if (!directory.isValid())
             return false;
         phase = "process_start";
-        helper.start(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), {path(), taskId, lease});
+        helper.start(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), {path(), taskId, lease});
         if (!helper.waitForStarted())
             return false;
         helperStarted = true;
@@ -233,7 +233,7 @@ class NativeJobExecutorTest final : public QObject {
     void timeoutReclaimsObservedDetachedDescendantByBirthIdentity() {
         Executor executor;
         QVERIFY(executor.start());
-        executor.execute({QStringLiteral(KETPLUS_JOB_WORKLOAD_PATH)}, 1500);
+        executor.execute({QStringLiteral(FAIFOCODE_JOB_WORKLOAD_PATH)}, 1500);
         const auto running = executor.receive("running");
         QVERIFY(!running.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(executor.receipt().value("known_processes").toArray().size() >= 2,
@@ -265,7 +265,7 @@ class NativeJobExecutorTest final : public QObject {
         fixture.socket.abort();
         fixture.helper.kill();
         QVERIFY(fixture.helper.waitForFinished());
-        NativeJobClient recovered(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), fixture.path(),
+        NativeJobClient recovered(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), fixture.path(),
                                   fixture.taskId, fixture.lease);
         QJsonObject done;
         QString error;
@@ -297,7 +297,7 @@ class NativeJobExecutorTest final : public QObject {
         QString error;
         int handshakes = 0;
         {
-            NativeJobClient client(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), fixture.path(),
+            NativeJobClient client(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), fixture.path(),
                                    fixture.taskId, fixture.lease);
             QVERIFY2(client.start(
                          execution, 10000,
@@ -317,7 +317,7 @@ class NativeJobExecutorTest final : public QObject {
             QTRY_VERIFY_WITH_TIMEOUT(fixture.receipt().value("root_started").toBool(), 3000);
             QCOMPARE(handshakes, 1);
         } // Simulated daemon connection loss; the independent supervisor stays alive.
-        NativeJobClient recovered(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), fixture.path(),
+        NativeJobClient recovered(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), fixture.path(),
                                   fixture.taskId, fixture.lease);
         QVERIFY2(recovered.reconnect(
                      [&](const QJsonObject& value) {
@@ -339,7 +339,7 @@ class NativeJobExecutorTest final : public QObject {
 
     void daemonClientReauthenticatesAfterMissingHeartbeatsWithoutReplaying() {
         Executor fixture;
-        NativeJobClient client(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), fixture.path(),
+        NativeJobClient client(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), fixture.path(),
                                fixture.taskId, fixture.lease);
         const QJsonObject execution{
             {"argv",
@@ -397,7 +397,7 @@ class NativeJobExecutorTest final : public QObject {
 
     void daemonClientRefusesWorkloadWhenHostHandshakeCannotCommit() {
         Executor fixture;
-        NativeJobClient client(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), fixture.path(),
+        NativeJobClient client(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), fixture.path(),
                                fixture.taskId, fixture.lease);
         QJsonObject result;
         QString error;
@@ -419,7 +419,7 @@ class NativeJobExecutorTest final : public QObject {
 
     void runtimeCheckReportsTheSqliteDriver() {
         QProcess check;
-        check.start(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), {"--check-runtime"});
+        check.start(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), {"--check-runtime"});
         QVERIFY(check.waitForFinished(10000));
         QCOMPARE(check.exitCode(), 0);
         QCOMPARE(check.readAllStandardOutput().trimmed(), "ketplus-job-executor runtime ok");
@@ -430,7 +430,7 @@ class NativeJobExecutorTest final : public QObject {
     void outputSpoolFailureLeavesAFailedHandshakeReceipt() {
         Executor fixture;
         QVERIFY(QDir(fixture.path()).mkdir("output.sqlite"));
-        NativeJobClient client(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), fixture.path(),
+        NativeJobClient client(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), fixture.path(),
                                fixture.taskId, fixture.lease);
         QJsonObject result;
         QString error;
@@ -758,7 +758,7 @@ class NativeJobExecutorTest final : public QObject {
         QList<qint64> escapees;
         QTRY_VERIFY_WITH_TIMEOUT(
             [&] {
-                escapees = ketplus::daemon::executor::children(group, &complete);
+                escapees = faifocode::daemon::executor::children(group, &complete);
                 return complete && !escapees.isEmpty();
             }(),
             3000);
@@ -796,7 +796,7 @@ class NativeJobExecutorTest final : public QObject {
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
         file.write(QJsonDocument(receipt).toJson(QJsonDocument::Compact));
         file.close();
-        NativeJobClient recovered(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), fixture.path(),
+        NativeJobClient recovered(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), fixture.path(),
                                   fixture.taskId, fixture.lease);
         QJsonObject result;
         QString error;
@@ -818,7 +818,7 @@ class NativeJobExecutorTest final : public QObject {
                                            {"env_delta", QJsonObject{}}};
         QJsonObject done;
         QString error;
-        NativeJobClient client(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), fixture.path(),
+        NativeJobClient client(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), fixture.path(),
                                fixture.taskId, fixture.lease);
         QVERIFY2(client.start(
                      execution, 30000, [](const QJsonObject&) { return true; },

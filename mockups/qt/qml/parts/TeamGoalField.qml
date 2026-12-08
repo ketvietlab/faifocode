@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // The goal of New team (ADR 0114), as the app's TeamGoalEditor sets faifo::TextArea up: six
 // lines that grow to fourteen and then scroll, a 16,000-character count, and `@agent/`

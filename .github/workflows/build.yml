@@ -58,7 +58,7 @@ jobs:
       - name: Install headless build dependencies
         run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev libgl1-mesa-dev patchelf
       - name: Configure independent daemon
-        run: cmake -S . -B build/daemon -G Ninja -DCMAKE_BUILD_TYPE=Release -DKETPLUS_PRODUCTION_RELEASE=ON -DKETPLUS_EDITION=pro -DKETPLUS_BUILD_DESKTOP=OFF -DKETPLUS_BUILD_TESTS=ON
+        run: cmake -S . -B build/daemon -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_BUILD_TESTS=ON
       # Job containment needs unprivileged user namespaces, which Ubuntu 24.04 restricts through
       # AppArmor (EACCES); a Linux build node allows them.
       - name: Allow unprivileged user namespaces
@@ -128,7 +128,7 @@ jobs:
       test-runners: '["ubuntu-22.04", "ubuntu-24.04"]'
       qt-version: "6.10.*"
       qt-modules: qt5compat
-      configure-args: -DCMAKE_BUILD_TYPE=Release -DKETPLUS_EDITION=lite
+      configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=lite
       ctest-args: --verbose
 
   lite-macos:
@@ -139,7 +139,7 @@ jobs:
       test-runners: '["macos-15", "macos-26"]'
       qt-version: "6.10.*"
       qt-modules: qt5compat
-      configure-args: -DCMAKE_BUILD_TYPE=Release -DKETPLUS_EDITION=lite
+      configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=lite
       ctest-args: --verbose
 
   lite-windows:
@@ -150,7 +150,7 @@ jobs:
       test-runners: '["windows-2022", "windows-2025"]'
       qt-version: "6.10.*"
       qt-modules: qt5compat
-      configure-args: -DCMAKE_BUILD_TYPE=Release -DKETPLUS_EDITION=lite
+      configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=lite
       ctest-args: --verbose
 
   pro-macos:
@@ -161,7 +161,7 @@ jobs:
       test-runners: '["macos-15", "macos-26"]'
       qt-version: "6.11.1"
       qt-modules: qt5compat qtwebsockets qtwebview
-      configure-args: -DCMAKE_BUILD_TYPE=Release -DKETPLUS_PRODUCTION_RELEASE=ON -DKETPLUS_EDITION=pro
+      configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro
       node: true
       build-timeout: 60
       # One test at a time per runner: the desktop/daemon integration tests

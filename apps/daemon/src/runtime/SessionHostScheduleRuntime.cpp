@@ -18,7 +18,7 @@
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 #ifdef Q_OS_MACOS
@@ -64,8 +64,8 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
   public:
     explicit HostScheduleRuntime(SessionHost* host) : host_(host) {}
 
-    schedule::Inspection inspect(const ::ketplus::schedule::Schedule& schedule) const override {
-        using Kind = ::ketplus::schedule::TargetKind;
+    schedule::Inspection inspect(const ::faifocode::schedule::Schedule& schedule) const override {
+        using Kind = ::faifocode::schedule::TargetKind;
         if (schedule.target.kind == Kind::Conversation)
             return conversation(schedule.target.sessionId);
         if (schedule.target.kind == Kind::NewConversation)
@@ -75,9 +75,9 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
         return leader(schedule);
     }
 
-    schedule::Delivery deliver(const ::ketplus::schedule::Schedule& schedule,
-                               const ::ketplus::schedule::Run& run) override {
-        using Kind = ::ketplus::schedule::TargetKind;
+    schedule::Delivery deliver(const ::faifocode::schedule::Schedule& schedule,
+                               const ::faifocode::schedule::Run& run) override {
+        using Kind = ::faifocode::schedule::TargetKind;
         if (schedule.target.kind == Kind::TeamStart)
             return schedule::deliverTeamStart(host_->teams_, schedule);
         const QJsonObject tagged = schedule::scheduledUserMessage(schedule, run);
@@ -90,13 +90,13 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
         return deliverTo(sessionId, schedule, run, prompt);
     }
 
-    void emitRun(const ::ketplus::schedule::Run& run) override {
+    void emitRun(const ::faifocode::schedule::Run& run) override {
         emit host_->scheduleEvent(QString::fromLatin1(protocol::scheduleRunEvent),
                                   protocol::scheduleRunPayload(run));
     }
 
     void emitChanged(const QString& change,
-                     const ::ketplus::schedule::Schedule& schedule) override {
+                     const ::faifocode::schedule::Schedule& schedule) override {
         emit host_->scheduleEvent(QString::fromLatin1(protocol::scheduleChangedEvent),
                                   protocol::scheduleChangedPayload(change, schedule));
     }
@@ -124,7 +124,7 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
         return inspection;
     }
 
-    schedule::Inspection fresh(const ::ketplus::schedule::Schedule& schedule) const {
+    schedule::Inspection fresh(const ::faifocode::schedule::Schedule& schedule) const {
         schedule::Inspection inspection;
         if (schedule.target.workspace.trimmed().isEmpty() ||
             !QFileInfo(schedule.target.workspace).isDir())
@@ -132,7 +132,7 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
         return inspection;
     }
 
-    schedule::Inspection leader(const ::ketplus::schedule::Schedule& schedule) const {
+    schedule::Inspection leader(const ::faifocode::schedule::Schedule& schedule) const {
         schedule::Inspection inspection;
         const QString sessionId = leaderSessionId(schedule);
         if (sessionId.isEmpty()) {
@@ -142,7 +142,7 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
         return conversation(sessionId);
     }
 
-    [[nodiscard]] QString leaderSessionId(const ::ketplus::schedule::Schedule& schedule) const {
+    [[nodiscard]] QString leaderSessionId(const ::faifocode::schedule::Schedule& schedule) const {
         if (host_->teams_ == nullptr)
             return {};
         bool ok = false;
@@ -154,8 +154,8 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
         return leader == nullptr ? QString{} : leader->sessionId;
     }
 
-    schedule::Delivery deliverNew(const ::ketplus::schedule::Schedule& schedule,
-                                  const ::ketplus::schedule::Run& run, const QString& prompt) {
+    schedule::Delivery deliverNew(const ::faifocode::schedule::Schedule& schedule,
+                                  const ::faifocode::schedule::Run& run, const QString& prompt) {
         QJsonObject payload{{QStringLiteral("prompt"), prompt},
                             {QStringLiteral("display_text"), prompt},
                             {QStringLiteral("schedule_id"), schedule.id},
@@ -184,8 +184,8 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
     }
 
     schedule::Delivery deliverTo(const QString& sessionId,
-                                 const ::ketplus::schedule::Schedule& schedule,
-                                 const ::ketplus::schedule::Run& run, const QString& prompt) {
+                                 const ::faifocode::schedule::Schedule& schedule,
+                                 const ::faifocode::schedule::Run& run, const QString& prompt) {
         const auto it = host_->sessions_.constFind(sessionId);
         if (sessionId.isEmpty() || it == host_->sessions_.cend()) {
             schedule::Delivery delivery;
@@ -208,7 +208,7 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
                         run);
     }
 
-    schedule::Delivery accepted(const QJsonObject& result, const ::ketplus::schedule::Run& run) {
+    schedule::Delivery accepted(const QJsonObject& result, const ::faifocode::schedule::Run& run) {
         schedule::Delivery delivery;
         if (!result.value(QStringLiteral("ok")).toBool()) {
             delivery.errorCode = result.value(QStringLiteral("error_code"))
@@ -290,7 +290,7 @@ void SessionHost::startScheduleRunner() {
     // Sessions that were running are already interrupted, so their turn id is gone.
     // A queued run for one of those turns must not start; an idle session still owes
     // its queued run and runner.start resumes that one.
-    scheduleEngine_->runner.abandonRunsWithoutATurn([this](const ::ketplus::schedule::Run& run) {
+    scheduleEngine_->runner.abandonRunsWithoutATurn([this](const ::faifocode::schedule::Run& run) {
         const auto session = sessions_.constFind(run.sessionId);
         return !run.sessionId.isEmpty() && session != sessions_.cend() &&
                session->stored.state != QStringLiteral("interrupted");
@@ -350,4 +350,4 @@ QJsonObject SessionHost::runScheduleNow(const QString& id) {
     return protocol::scheduleRunResult(*run);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

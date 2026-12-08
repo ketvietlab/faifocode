@@ -25,7 +25,7 @@
 #include <qt_windows.h>
 #endif
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QByteArray readBounded(const QString& path, qint64 limit) {
     QFile file;
@@ -200,4 +200,4 @@ faifo::Dialog* rendererPermissionDialog(QWidget* anchor,
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

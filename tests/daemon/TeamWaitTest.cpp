@@ -12,7 +12,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace team_test;
 
 class TeamWaitTest final : public QObject {

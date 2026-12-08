@@ -3,7 +3,7 @@
 #include <QDBusMetaType>
 #include <QDBusVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QDBusArgument& operator<<(QDBusArgument& arg, const SecretServiceValue& value) {
     arg.beginStructure();
     arg << value.session << value.parameters << value.value << value.contentType;
@@ -176,4 +176,4 @@ std::shared_ptr<CredentialBackend> platformCredentialBackend() {
     return secretServiceCredentialBackend(QDBusConnection::sessionBus());
 }
 #endif
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

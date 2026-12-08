@@ -15,7 +15,7 @@
 
 namespace team_test {
 
-using namespace ketplus::daemon::teams;
+using namespace faifocode::daemon::teams;
 
 class FakeHost final : public TeamHostPort {
     TeamCoordinator* coordinator_{nullptr};

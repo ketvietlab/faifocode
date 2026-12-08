@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 namespace {
 
 const QString containmentUnavailable = QStringLiteral("containment_unavailable");
@@ -174,4 +174,4 @@ void ExecutorCommandRunner::sweepTmp() {
     }
 }
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

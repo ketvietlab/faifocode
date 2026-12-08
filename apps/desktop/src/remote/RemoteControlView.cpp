@@ -47,7 +47,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // Semantic symbol names used by Connections.
@@ -370,7 +370,7 @@ QLabel[remoteRole="qr"] { background:white; border:10px solid white; border-radi
 RemoteControlView::RemoteControlView(QWidget* parent)
     : QWidget(parent), daemon_(new remote::DaemonClient(this)), refreshTimer_(new QTimer(this)),
       pages_(new QStackedWidget(this)) {
-#if defined(KETPLUS_REMOTE_DEMO_AVAILABLE)
+#if defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
     demoMode_ = qEnvironmentVariableIntValue("KETPLUS_REMOTE_DEMO") == 1;
 #endif
     setObjectName(QStringLiteral("remoteControlWorkspace"));
@@ -1599,4 +1599,4 @@ void RemoteControlView::closePairing() {
                   });
 }
 
-} // namespace ketplus
+} // namespace faifocode

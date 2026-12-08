@@ -20,22 +20,22 @@ NSString* updateArchitectureChannel() {
 }
 } // namespace
 
-namespace ketplus {
+namespace faifocode {
 class SparkleAppUpdater;
 }
 
 // Sparkle calls delegates on the main thread, which is also Qt's GUI thread.
-@interface KetPlusSparkleDelegate : NSObject <SPUUpdaterDelegate, SPUStandardUserDriverDelegate>
-- (instancetype)initWithOwner:(ketplus::SparkleAppUpdater*)owner;
+@interface FaifoCodeSparkleDelegate : NSObject <SPUUpdaterDelegate, SPUStandardUserDriverDelegate>
+- (instancetype)initWithOwner:(faifocode::SparkleAppUpdater*)owner;
 - (void)detach;
 @end
 
-namespace ketplus {
+namespace faifocode {
 
 class SparkleAppUpdater final : public AppUpdater {
   public:
     explicit SparkleAppUpdater(QObject* parent) : AppUpdater(parent) {
-        delegate_ = [[KetPlusSparkleDelegate alloc] initWithOwner:this];
+        delegate_ = [[FaifoCodeSparkleDelegate alloc] initWithOwner:this];
         controller_ = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:NO
                                                                     updaterDelegate:delegate_
                                                                  userDriverDelegate:delegate_];
@@ -90,7 +90,7 @@ class SparkleAppUpdater final : public AppUpdater {
     }
 
   private:
-    KetPlusSparkleDelegate* delegate_{nil};
+    FaifoCodeSparkleDelegate* delegate_{nil};
     SPUStandardUpdaterController* controller_{nil};
     bool started_{false};
 };
@@ -108,13 +108,13 @@ bool platformAppUpdaterAllowedInQa() {
     return sparkleQaBundleAllowed(NSBundle.mainBundle.bundleIdentifier);
 }
 
-} // namespace ketplus
+} // namespace faifocode
 
-@implementation KetPlusSparkleDelegate {
-    QPointer<ketplus::SparkleAppUpdater> _owner;
+@implementation FaifoCodeSparkleDelegate {
+    QPointer<faifocode::SparkleAppUpdater> _owner;
 }
 
-- (instancetype)initWithOwner:(ketplus::SparkleAppUpdater*)owner {
+- (instancetype)initWithOwner:(faifocode::SparkleAppUpdater*)owner {
     if ((self = [super init]))
         _owner = owner;
     return self;
@@ -177,7 +177,7 @@ bool platformAppUpdaterAllowedInQa() {
     (void)change;
     (void)context;
     // KVO may fire inside Sparkle's own state transitions; let it finish first.
-    QPointer<ketplus::SparkleAppUpdater> owner = _owner;
+    QPointer<faifocode::SparkleAppUpdater> owner = _owner;
     QMetaObject::invokeMethod(
         owner.data(),
         [owner] {

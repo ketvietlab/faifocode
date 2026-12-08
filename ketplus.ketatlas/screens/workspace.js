@@ -98,7 +98,7 @@ K.activityFeed = () => {
             activities.push(
                 K.commandActivity(
                     K.query.get("history") === "tool-errors" ? "Failed" : "Ran",
-                    "cmake -S . -B build/dev -DKETPLUS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build/dev --target ketplus_agent_tests -j8",
+                    "cmake -S . -B build/dev -DFAIFOCODE_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build/dev --target faifocode_agent_tests -j8",
                 ),
             );
         }

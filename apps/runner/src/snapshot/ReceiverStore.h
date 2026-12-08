@@ -17,7 +17,7 @@
 //   <state>/repos/<repositoryKey>/workspaces/<key>.json  owner, snapshot, complete, last use
 //   <state>/repos/<repositoryKey>/partial/<key>.pack     pack being received, and its .json
 //   <work>/<repositoryKey>/<workspaceKey>/               workspace: plain files, no .git
-namespace ketplus::runner::receiver {
+namespace faifocode::runner::receiver {
 
 struct RepositoryRecord {
     QString repositoryKey;
@@ -87,4 +87,4 @@ class ReceiverStore {
     QString m_workRoot;
 };
 
-} // namespace ketplus::runner::receiver
+} // namespace faifocode::runner::receiver

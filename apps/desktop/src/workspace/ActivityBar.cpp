@@ -41,7 +41,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 // Keep the popup name-first, but preserve the state in the narrow closed label.
 class MachineSelect final : public QComboBox {
@@ -599,4 +599,4 @@ void ActivityBar::setRepositories(const QVector<SidebarRepository>& repositories
     refreshMachineNotice();
 }
 
-} // namespace ketplus
+} // namespace faifocode

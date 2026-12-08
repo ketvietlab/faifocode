@@ -1,6 +1,6 @@
 #include "editor/EditorWidget.h"
 #include "preview/MarkdownModeController.h"
-namespace ketplus {
+namespace faifocode {
 void EditorWidget::updateMarkdownPresentation(bool opened) {
     const bool enabled = syntaxName() == QStringLiteral("markdown") && !isLargeFileMode();
     if (enabled && !markdownPresentation_) {
@@ -37,4 +37,4 @@ void EditorWidget::setPreviewTypography(int fontSizePixels, int lineHeightPixels
     if (markdownPresentation_)
         markdownPresentation_->setTypography(fontSizePixels, lineHeightPixels);
 }
-} // namespace ketplus
+} // namespace faifocode

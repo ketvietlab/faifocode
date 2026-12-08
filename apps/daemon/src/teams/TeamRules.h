@@ -6,7 +6,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 // A refusal with its protocol error code (ADR 0114, "Protocol").
 struct TeamError final {
@@ -86,4 +86,4 @@ inline constexpr qsizetype maximumMentionTitleCharacters = 80;
                                              const QJsonObject& payload);
 
 } // namespace rules
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

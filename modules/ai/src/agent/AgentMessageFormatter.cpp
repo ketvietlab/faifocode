@@ -23,7 +23,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 qreal mermaidFrameHeight(const qreal availableWidth) {
     const qreal width = qMax(1.0, availableWidth - 2);
@@ -1215,4 +1215,4 @@ QString transcriptText(const QVariantList& entries) {
     return parts.join("\n\n");
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

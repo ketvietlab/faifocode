@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // The toolbar opens the plan. Chat keeps the final report, not a second activity feed.
 Column {

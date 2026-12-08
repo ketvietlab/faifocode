@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString state(const QVariantMap& task) {
     return task.value("state", task.value("status")).toString();
@@ -251,4 +251,4 @@ void AgentSessionManager::callBackgroundTask(const QString& worktreePath, const 
                        loadBackgroundTasks(path, false);
                });
 }
-} // namespace ketplus
+} // namespace faifocode

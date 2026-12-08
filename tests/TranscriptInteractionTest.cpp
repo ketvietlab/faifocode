@@ -55,14 +55,14 @@ void AgentWorkspaceViewTest::browserEvidenceStaysVisible() {
                                                {"type", "image"},
                                                {"data", QString::fromLatin1(png.toBase64())},
                                                {"mimeType", "image/png"}}}}}}};
-    auto running = ketplus::agent_message::activityMessage(item, false);
-    auto completed = ketplus::agent_message::activityMessage(item, true);
+    auto running = faifocode::agent_message::activityMessage(item, false);
+    auto completed = faifocode::agent_message::activityMessage(item, true);
     running.insert("messageKey", "browser-evidence");
     completed.insert("messageKey", "browser-evidence");
     running.insert("turnId", "browser-turn");
     completed.insert("turnId", "browser-turn");
     const auto close = [](const QString& id) {
-        auto row = ketplus::agent_message::activityMessage(
+        auto row = faifocode::agent_message::activityMessage(
             {{"id", id},
              {"type", "mcpToolCall"},
              {"server", "ketplus_browser"},
@@ -75,7 +75,7 @@ void AgentWorkspaceViewTest::browserEvidenceStaysVisible() {
         return row;
     };
     const auto before = close("before"), after = close("after");
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 900);
     view.show();
@@ -146,7 +146,7 @@ void AgentWorkspaceViewTest::browserEvidenceStaysVisible() {
                                       {"structuredContent",
                                        QJsonObject{{"code", "ORIGIN_DENIED"},
                                                    {"message", "This origin is not allowed."}}}});
-    view.resetMessages({ketplus::agent_message::activityMessage(item, true)}, "browser-error");
+    view.resetMessages({faifocode::agent_message::activityMessage(item, true)}, "browser-error");
     QTRY_VERIFY((row = findVisualItem(root, "transcriptActivityRow")));
     QQuickItem* error = nullptr;
     QTRY_VERIFY((error = findVisualItem(row, "transcriptBrowserError")) && error->isVisible());
@@ -162,7 +162,7 @@ void AgentWorkspaceViewTest::browserStepsCollapseAroundEvidence_data() {
 
 void AgentWorkspaceViewTest::fileChangesStayCompactInsideExpandedGroup() {
     const auto edit = [](const QString& id, const QString& path) {
-        auto row = ketplus::agent_message::fileChangeMessage(
+        auto row = faifocode::agent_message::fileChangeMessage(
             {{"id", id},
              {"type", "fileChange"},
              {"status", "completed"},
@@ -173,7 +173,7 @@ void AgentWorkspaceViewTest::fileChangesStayCompactInsideExpandedGroup() {
         row.insert("turnId", "edit-turn");
         return row;
     };
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 900);
     view.show();
@@ -221,7 +221,7 @@ void AgentWorkspaceViewTest::fileChangesStayCompactInsideExpandedGroup() {
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
     }
-    auto several = ketplus::agent_message::fileChangeMessage(
+    auto several = faifocode::agent_message::fileChangeMessage(
         {{"id", "several"},
          {"type", "fileChange"},
          {"status", "completed"},
@@ -235,7 +235,7 @@ void AgentWorkspaceViewTest::fileChangesStayCompactInsideExpandedGroup() {
         true);
     several.insert("messageKey", "several");
     several.insert("turnId", "edit-turn");
-    ketplus::AgentWorkspaceView listing;
+    faifocode::AgentWorkspaceView listing;
     listing.applyTheme(testPalette());
     listing.resize(800, 700);
     listing.show();
@@ -279,7 +279,7 @@ void AgentWorkspaceViewTest::fileChangesStayCompactInsideExpandedGroup() {
             steps.at(0)->width());
 
     // A step without a diff opens the file's diff in the viewer.
-    QSignalSpy diffs(&listing, &ketplus::AgentWorkspaceView::fileDiffRequested);
+    QSignalSpy diffs(&listing, &faifocode::AgentWorkspaceView::fileDiffRequested);
     QVERIFY(QMetaObject::invokeMethod(steps.at(1), "clicked"));
     QCOMPARE(diffs.size(), 1);
     QCOMPARE(diffs.constFirst().constFirst().toString(), created);
@@ -314,7 +314,7 @@ void AgentWorkspaceViewTest::fileChangesStayCompactInsideExpandedGroup() {
         editedMenu->findChild<QObject*>("revealChangedFileAction")->property("enabled").toBool());
     auto* openAction = editedMenu->findChild<QObject*>("openChangedFileAction");
     QVERIFY(openAction->property("enabled").toBool());
-    QSignalSpy openedFile(&listing, &ketplus::AgentWorkspaceView::fileOpenRequested);
+    QSignalSpy openedFile(&listing, &faifocode::AgentWorkspaceView::fileOpenRequested);
     QVERIFY(QMetaObject::invokeMethod(openAction, "triggered"));
     QCOMPARE(openedFile.count(), 1);
     QMetaObject::invokeMethod(editedMenu, "close");
@@ -362,7 +362,7 @@ void AgentWorkspaceViewTest::activityIconsFollowTheMock() {
     if (change == QStringLiteral("listing")) {
         row.insert("title", "Listed files: src");
     } else if (!change.isEmpty()) {
-        row = ketplus::agent_message::fileChangeMessage(
+        row = faifocode::agent_message::fileChangeMessage(
             {{"id", "step"},
              {"type", "fileChange"},
              {"status", "completed"},
@@ -372,7 +372,7 @@ void AgentWorkspaceViewTest::activityIconsFollowTheMock() {
         row.insert("messageKey", "step");
         row.insert("turnId", "icons");
     }
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -492,12 +492,12 @@ void AgentWorkspaceViewTest::browserStepsReadAsTheMock() {
     QFETCH(QString, running);
     const QJsonObject item{{"id", "step"}, {"type", "mcpToolCall"},  {"server", "ketplus_browser"},
                            {"tool", tool}, {"arguments", arguments}, {"result", result}};
-    const auto done = ketplus::agent_message::activityMessage(item, true);
+    const auto done = faifocode::agent_message::activityMessage(item, true);
     QCOMPARE(done.value("title").toString(), completed);
     QVERIFY(!done.value("title").toString().contains("hidden"));
     QVERIFY(!done.value("title").toString().contains("typed-value"));
     QVERIFY(!done.value("title").toString().contains("SYNTHETIC_SECRET"));
-    QCOMPARE(ketplus::agent_message::activityMessage(item, false).value("title").toString(),
+    QCOMPARE(faifocode::agent_message::activityMessage(item, false).value("title").toString(),
              running);
 }
 
@@ -514,7 +514,7 @@ void AgentWorkspaceViewTest::daemonGroupScreenshotsOpenTheLightbox() {
                            {"title", "Opened website"},
                            {"status", "completed"},
                            {"images", QVariantList{QUrl::fromLocalFile(imagePath).toString()}}};
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 800);
     view.show();
@@ -561,7 +561,7 @@ void AgentWorkspaceViewTest::daemonGroupStepsKeepTheirRowsAsTheGroupGrows() {
                            {"groupSize", steps.size()},
                            {"details", QVariantMap{{"groupItems", steps}, {"loading", loading}}}};
     };
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 800);
     view.show();
@@ -619,7 +619,7 @@ void AgentWorkspaceViewTest::browserStepsCollapseAroundEvidence() {
     const QString imagePath = media.filePath("evidence.png");
     QVERIFY(image.save(imagePath));
     const auto step = [](const QString& id, const QString& tool) {
-        auto row = ketplus::agent_message::activityMessage(
+        auto row = faifocode::agent_message::activityMessage(
             {{"id", id}, {"type", "mcpToolCall"}, {"server", "ketplus_browser"}, {"tool", tool}},
             true);
         row.insert("messageKey", id);
@@ -642,7 +642,7 @@ void AgentWorkspaceViewTest::browserStepsCollapseAroundEvidence() {
     // Session housekeeping ends the browser work and is not shown.
     rows.append(step("browser_close_page", "browser_close_page"));
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(width, 900);
     view.show();
@@ -708,17 +708,17 @@ void AgentWorkspaceViewTest::browserStepsCollapseAroundEvidence() {
 }
 
 void AgentWorkspaceViewTest::transcriptArtifactSafetyAndExport() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 900);
     view.show();
-    QSignalSpy opened(&view, &ketplus::AgentWorkspaceView::fileOpenRequested);
+    QSignalSpy opened(&view, &faifocode::AgentWorkspaceView::fileOpenRequested);
     auto artifact =
-        ketplus::agent_message::activityMessage({{"type", "artifact"},
-                                                 {"id", "report"},
-                                                 {"path", "/project/report.md"},
-                                                 {"authorization", "secret-credential"}},
-                                                true);
+        faifocode::agent_message::activityMessage({{"type", "artifact"},
+                                                   {"id", "report"},
+                                                   {"path", "/project/report.md"},
+                                                   {"authorization", "secret-credential"}},
+                                                  true);
     view.resetMessages({artifact}, "artifacts");
     auto* root = view.quickView()->rootObject();
     QQuickItem* row = nullptr;
@@ -734,7 +734,7 @@ void AgentWorkspaceViewTest::transcriptArtifactSafetyAndExport() {
     QVERIFY(text.contains("/project/report.md"));
     QVERIFY(!text.contains("secret-credential"));
 
-    auto unsafe = ketplus::agent_message::activityMessage(
+    auto unsafe = faifocode::agent_message::activityMessage(
         {{"type", "artifact"}, {"id", "unsafe"}, {"url", "javascript:alert(1)"}}, true);
     view.resetMessages({unsafe}, "unsafe");
     QTRY_VERIFY((row = findVisualItem(root, "transcriptActivityRow")));
@@ -749,14 +749,14 @@ void AgentWorkspaceViewTest::transcriptArtifactSafetyAndExport() {
         {"questions", QVariantList{QVariantMap{
                           {"id", "secret"}, {"question", "Credential?"}, {"isSecret", true}}}},
         {"questionAnswers", QVariantMap{{"secret", "must-not-export"}}}};
-    const auto exported = ketplus::agent_message::transcriptText({question});
+    const auto exported = faifocode::agent_message::transcriptText({question});
     QVERIFY(exported.contains("Credential?"));
     QVERIFY(exported.contains("[redacted]"));
     QVERIFY(!exported.contains("must-not-export"));
 }
 
 void AgentWorkspaceViewTest::transcriptAtlasLayout() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     auto palette = testPalette();
     palette.dark = false;
     palette.pageBackground = "#ffffff";
@@ -844,7 +844,7 @@ void AgentWorkspaceViewTest::transcriptRendererInteractionMatrix() {
         palette.surfaceRaised = "#ffffff";
         palette.interactiveBackground = "#f0f0f0";
     }
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(palette);
     view.resize(1200, 900);
     view.show();
@@ -1011,8 +1011,8 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
                                    {"tool", it.key()},
                                    {"id", "step"},
                                    {"arguments", QJsonObject{{"query", "test"}}}};
-            const auto started = ketplus::agent_message::activityMessage(item, false);
-            const auto completed = ketplus::agent_message::activityMessage(item, true);
+            const auto started = faifocode::agent_message::activityMessage(item, false);
+            const auto completed = faifocode::agent_message::activityMessage(item, true);
             QCOMPARE(started.value("subtype").toString(), it.value());
             QCOMPARE(started.value("status").toString(), QString("running"));
             QCOMPARE(completed.value("status").toString(), QString("completed"));
@@ -1031,7 +1031,7 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
     const QMap<QString, QString> searchTypes{
         {"read_file", "fileRead"}, {"search_files", "fileSearch"}, {"search_code", "codeSearch"}};
     for (auto it = searchTypes.cbegin(); it != searchTypes.cend(); ++it) {
-        const auto result = ketplus::agent_message::activityMessage(
+        const auto result = faifocode::agent_message::activityMessage(
             {{"type", "mcpToolCall"},
              {"tool", it.key()},
              {"id", it.key()},
@@ -1042,14 +1042,14 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
         QCOMPARE(result.value("status").toString(), QStringLiteral("failed"));
         QVERIFY(!result.value("target").toString().isEmpty());
     }
-    const auto imageResult = ketplus::agent_message::activityMessage(
+    const auto imageResult = faifocode::agent_message::activityMessage(
         {{"type", "mcpToolCall"},
          {"tool", "view_image"},
          {"id", "view"},
          {"arguments", QJsonObject{{"path", "/project/capture.png"}}}},
         true);
     QCOMPARE(imageResult.value("images").toList().size(), 1);
-    const auto website = ketplus::agent_message::activityMessage(
+    const auto website = faifocode::agent_message::activityMessage(
         {{"type", "mcpToolCall"},
          {"server", "browser"},
          {"tool", "open"},
@@ -1063,8 +1063,8 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
     for (const auto& operation : operations) {
         const QJsonObject item{
             {"id", operation}, {"type", "mcpToolCall"}, {"server", "browser"}, {"tool", operation}};
-        const auto running = ketplus::agent_message::activityMessage(item, false);
-        const auto completed = ketplus::agent_message::activityMessage(item, true);
+        const auto running = faifocode::agent_message::activityMessage(item, false);
+        const auto completed = faifocode::agent_message::activityMessage(item, true);
         QCOMPARE(running.value("eventType").toString(), "browser." + operation);
         QCOMPARE(completed.value("eventType"), running.value("eventType"));
         QVERIFY(running.value("running").toBool());
@@ -1096,15 +1096,17 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
                                                             {"data", "not base64!"},
                                                             {"mimeType", "image/png"}}}}}}};
         const QJsonObject subagent{{"id", "sub"}, {"type", "subAgentActivity"}};
-        QCOMPARE(ketplus::agent_message::activityMessage(subagent, true).value("title").toString(),
-                 QStringLiteral("Ran a subagent"));
-        QCOMPARE(ketplus::agent_message::activityMessage(subagent, false).value("title").toString(),
-                 QStringLiteral("Running a subagent"));
-        const auto running = ketplus::agent_message::activityMessage(capture, false);
+        QCOMPARE(
+            faifocode::agent_message::activityMessage(subagent, true).value("title").toString(),
+            QStringLiteral("Ran a subagent"));
+        QCOMPARE(
+            faifocode::agent_message::activityMessage(subagent, false).value("title").toString(),
+            QStringLiteral("Running a subagent"));
+        const auto running = faifocode::agent_message::activityMessage(capture, false);
         QCOMPARE(running.value("eventType").toString(), QStringLiteral("browser.screenshot"));
         QCOMPARE(running.value("title").toString(), QStringLiteral("Capturing"));
         QVERIFY(running.value("images").toList().isEmpty());
-        const auto done = ketplus::agent_message::activityMessage(capture, true);
+        const auto done = faifocode::agent_message::activityMessage(capture, true);
         QCOMPARE(done.value("title").toString(), QStringLiteral("Captured: 2 × 2"));
         QCOMPARE(done.value("status").toString(), QStringLiteral("completed"));
         QCOMPARE(done.value("summary").toString(), QStringLiteral("fullPage=false"));
@@ -1118,7 +1120,7 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
         QVERIFY(!payload.contains(base64.left(32).toLatin1()));
         QVERIFY(payload.contains("[inline image omitted]"));
         const QByteArray resource =
-            QJsonDocument(ketplus::TranscriptSanitizer::json(
+            QJsonDocument(faifocode::TranscriptSanitizer::json(
                               QJsonObject{{"type", "resource"},
                                           {"resource", QJsonObject{{"uri", "file:///a.png"},
                                                                    {"mimeType", "image/png"},
@@ -1127,12 +1129,12 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
                 .toJson();
         QVERIFY(!resource.contains(base64.left(32).toLatin1()));
         QVERIFY(resource.contains("[inline resource omitted]"));
-        const auto event =
-            ketplus::ActivityNormalizer::normalize(capture, ketplus::TranscriptPhase::Completed);
+        const auto event = faifocode::ActivityNormalizer::normalize(
+            capture, faifocode::TranscriptPhase::Completed);
         QVERIFY(!QJsonDocument::fromVariant(event.sanitizedPayload)
                      .toJson()
                      .contains(base64.left(32).toLatin1()));
-        const auto act = ketplus::agent_message::activityMessage(
+        const auto act = faifocode::agent_message::activityMessage(
             {{"id", "act"},
              {"type", "mcpToolCall"},
              {"server", "ketplus_browser"},
@@ -1146,11 +1148,11 @@ void AgentWorkspaceViewTest::activityOperationSemantics() {
         QVERIFY(!act.value("summary").toString().contains("hidden"));
         QVERIFY(!act.value("target").toString().contains("hidden"));
     }
-    const auto unknown = ketplus::agent_message::activityMessage(
+    const auto unknown = faifocode::agent_message::activityMessage(
         {{"id", "unknown"}, {"type", "mcpToolCall"}, {"server", "desktop"}, {"tool", "screenshot"}},
         true);
     QCOMPARE(unknown.value("subtype").toString(), QStringLiteral("integration"));
-    const auto file = ketplus::agent_message::fileChangeMessage(
+    const auto file = faifocode::agent_message::fileChangeMessage(
         {{"id", "files"},
          {"type", "fileChange"},
          {"status", "completed"},
@@ -1181,7 +1183,7 @@ void AgentWorkspaceViewTest::activityGalleryLoadsInBatches() {
     QVariantList images;
     for (int i = 0; i < 50; ++i)
         images.append(QUrl::fromLocalFile(path).toString());
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 900);
     view.show();
@@ -1253,7 +1255,7 @@ void AgentWorkspaceViewTest::activityGalleryLoadsInBatches() {
 // As on the phone, a command the agent described reads as two lines inside its group:
 // what it is for, then the command itself.
 void AgentWorkspaceViewTest::describedCommandsReadAboveTheirCommand() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 700);
     view.show();
@@ -1269,7 +1271,7 @@ void AgentWorkspaceViewTest::describedCommandsReadAboveTheirCommand() {
         {"messageKey", "user"}, {"kind", "user"}, {"body", "Why did the dry run fail?"}}};
     int index = 0;
     for (const auto& [description, text] : commands) {
-        auto row = ketplus::agent_message::activityMessage(
+        auto row = faifocode::agent_message::activityMessage(
             QJsonObject{{"id", QStringLiteral("c%1").arg(++index)},
                         {"type", "commandExecution"},
                         {"command", text},
@@ -1312,11 +1314,11 @@ void AgentWorkspaceViewTest::describedCommandsReadAboveTheirCommand() {
 }
 
 void AgentWorkspaceViewTest::readRowTitleOpensTheFileAtItsLine() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 700);
     view.show();
-    auto read = ketplus::agent_message::activityMessage(
+    auto read = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "read"},
                     {"type", "commandExecution"},
                     {"command", "cd /repo && sed -n '40,73p' docs/benchmarks.md"},
@@ -1337,7 +1339,7 @@ void AgentWorkspaceViewTest::readRowTitleOpensTheFileAtItsLine() {
                 (chevron = findVisualItem(root, "transcriptActivityChevron")) &&
                 chevron->isVisible() && title->width() > 0);
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
-    QSignalSpy opened(&view, &ketplus::AgentWorkspaceView::fileOpenRequested);
+    QSignalSpy opened(&view, &faifocode::AgentWorkspaceView::fileOpenRequested);
     QTest::mouseClick(view.quickView(), Qt::LeftButton, Qt::NoModifier,
                       title->mapToScene(QPointF(8, title->height() / 2)).toPoint());
     QTRY_COMPARE(opened.count(), 1);
@@ -1354,7 +1356,7 @@ void AgentWorkspaceViewTest::readRowTitleOpensTheFileAtItsLine() {
 }
 
 void AgentWorkspaceViewTest::retainedCommandNoticeRemainsVisible() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 700);
     view.show();
@@ -1362,13 +1364,13 @@ void AgentWorkspaceViewTest::retainedCommandNoticeRemainsVisible() {
         QStringLiteral("[Output trimmed · original size 60000 bytes · history retention]\n"
                        "first lines\n[Middle output removed]\nlast lines");
     auto command =
-        ketplus::agent_message::activityMessage(QJsonObject{{"id", "retained"},
-                                                            {"type", "commandExecution"},
-                                                            {"command", "synthetic-command"},
-                                                            {"status", "completed"},
-                                                            {"aggregatedOutput", output},
-                                                            {"exitCode", 0}},
-                                                true);
+        faifocode::agent_message::activityMessage(QJsonObject{{"id", "retained"},
+                                                              {"type", "commandExecution"},
+                                                              {"command", "synthetic-command"},
+                                                              {"status", "completed"},
+                                                              {"aggregatedOutput", output},
+                                                              {"exitCode", 0}},
+                                                  true);
     command.insert("messageKey", "retained");
     view.resetMessages(
         {QVariantMap{{"messageKey", "user"}, {"kind", "user"}, {"body", "History"}}, command},
@@ -1421,7 +1423,7 @@ void AgentWorkspaceViewTest::compactedItemsSayWhatWasTrimmed() {
                            {"at", at.toString(Qt::ISODateWithMs)},
                            {"cutoff", at.addDays(-days).toString(Qt::ISODateWithMs)}};
     };
-    const auto command = ketplus::agent_message::activityMessage(
+    const auto command = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "old-command"},
                     {"type", "commandExecution"},
                     {"command", "make test"},
@@ -1432,7 +1434,7 @@ void AgentWorkspaceViewTest::compactedItemsSayWhatWasTrimmed() {
     QCOMPARE(command.value("title").toString(),
              QString("Ran: make test · Output trimmed · 1.2 MB · older than 30 days"));
     // Size pressure trims with the current time as the cutoff: no age to state.
-    const auto image = ketplus::agent_message::activityMessage(
+    const auto image = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "old-image"},
                     {"type", "imageGeneration"},
                     {"status", "completed"},
@@ -1442,11 +1444,11 @@ void AgentWorkspaceViewTest::compactedItemsSayWhatWasTrimmed() {
     QCOMPARE(image.value("title").toString(),
              QString("Generated an image · Full image trimmed · 40 KB"));
     const auto untouched =
-        ketplus::agent_message::activityMessage(QJsonObject{{"id", "new-command"},
-                                                            {"type", "commandExecution"},
-                                                            {"command", "make test"},
-                                                            {"status", "completed"}},
-                                                true);
+        faifocode::agent_message::activityMessage(QJsonObject{{"id", "new-command"},
+                                                              {"type", "commandExecution"},
+                                                              {"command", "make test"},
+                                                              {"status", "completed"}},
+                                                  true);
     QCOMPARE(untouched.value("title").toString(), QString("Ran: make test"));
 }
 
@@ -1464,11 +1466,11 @@ void AgentWorkspaceViewTest::retainedToolTextNoticeRemainsVisible() {
         structured  ? (arguments ? "Result and arguments trimmed" : "Result details trimmed")
         : arguments ? "Text and arguments trimmed"
                     : "Text trimmed";
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 700);
     view.show();
-    auto tool = ketplus::agent_message::activityMessage(
+    auto tool = faifocode::agent_message::activityMessage(
         QJsonObject{
             {"id", "retained-tool"},
             {"type", type},
@@ -1502,11 +1504,11 @@ void AgentWorkspaceViewTest::retainedToolTextNoticeRemainsVisible() {
 }
 
 void AgentWorkspaceViewTest::retainedFileDiffNoticeRemainsVisible() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 700);
     view.show();
-    auto file = ketplus::agent_message::fileChangeMessage(
+    auto file = faifocode::agent_message::fileChangeMessage(
         {{"id", "retained-file"},
          {"type", "fileChange"},
          {"status", "completed"},

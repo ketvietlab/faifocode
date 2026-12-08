@@ -30,10 +30,10 @@ ThemeManager is created, isolating its persisted theme mode from user settings.
 
 ## Existing suites used as regression evidence
 
-- `ketplus_settings_tests`: typography edits/reset, appearance normalization,
+- `faifocode_settings_tests`: typography edits/reset, appearance normalization,
   existing ThemeManager preview cancellation, and a single extension dirty/Save
   case.
-- `ketplus_git_tests`: status parser fields, worktree parser basics, and a
+- `faifocode_git_tests`: status parser fields, worktree parser basics, and a
   disposable Git repository exercising discovery and read-only diff requests.
 - The full registered CTest suite covers the other public targets when run.
 
@@ -78,9 +78,9 @@ TOCTOU, or command-execution safety.
 
 ```sh
 cmake --preset dev
-cmake --build --preset dev --target ketplus_refactor_wave_1_tests
-ctest --preset dev -R ketplus_refactor_wave_1_tests --output-on-failure
-ctest --preset dev -R 'ketplus_settings_tests|ketplus_git_tests' --output-on-failure
+cmake --build --preset dev --target faifocode_refactor_wave_1_tests
+ctest --preset dev -R faifocode_refactor_wave_1_tests --output-on-failure
+ctest --preset dev -R 'faifocode_settings_tests|faifocode_git_tests' --output-on-failure
 ctest --preset dev --output-on-failure
 git diff --check
 ```

@@ -28,7 +28,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 constexpr int placeholderMaximumWidth = 440;
 
@@ -608,4 +608,4 @@ void AtlasBuilderTab::updateFlowContext() {
                                              : tr("Ask for a change to %1…").arg(flowTitle));
 }
 
-} // namespace ketplus
+} // namespace faifocode

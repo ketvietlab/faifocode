@@ -4,7 +4,7 @@
 
 #include <utility>
 
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 namespace {
 
 const QString systemdRun = QStringLiteral("/usr/bin/systemd-run");
@@ -64,4 +64,4 @@ void LinuxPolicy::probe(std::function<void(bool, const QString&)> done) {
     });
 }
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

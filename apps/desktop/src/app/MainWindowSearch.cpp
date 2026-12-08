@@ -18,7 +18,7 @@
 #include <QTabWidget>
 #include <QThread>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr int searchPanelWidth = 320;
@@ -369,4 +369,4 @@ void MainWindow::openSearchMatch(const QString& path, const int line, const int 
     lastLocation_ = locationOf(editor);
 }
 
-} // namespace ketplus
+} // namespace faifocode

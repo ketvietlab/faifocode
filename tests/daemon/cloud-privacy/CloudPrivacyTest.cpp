@@ -29,7 +29,7 @@
 #include <limits>
 #include <optional>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using Access = CloudPrivacyTestAccess;
 namespace {
 const QString marker = "R03_E0_SYNTHETIC_COMMAND_OUTPUT";
@@ -2319,7 +2319,7 @@ class CloudPrivacyTest final : public QObject {
             .repository = [](const QString&) { return QStringLiteral("execution-scope-id"); },
             .sidebarRepository =
                 [](const QString& path) {
-                    return cloud_control::sidebarRepositoryId(ketplus::sidebarRepositoryKey(path),
+                    return cloud_control::sidebarRepositoryId(faifocode::sidebarRepositoryKey(path),
                                                               "salt");
                 }};
         const auto team = teams::remote::directoryEntry(

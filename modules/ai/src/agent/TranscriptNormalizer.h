@@ -10,7 +10,7 @@
 
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 
 class ActivityNormalizer final {
   public:
@@ -58,4 +58,4 @@ class TranscriptLifecycleMerger final {
     QHash<QString, qsizetype> indexByKey_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

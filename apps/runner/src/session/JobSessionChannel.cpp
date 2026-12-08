@@ -5,7 +5,7 @@
 #include <type_traits>
 #include <variant>
 
-namespace ketplus::runner::session {
+namespace faifocode::runner::session {
 
 using namespace protocol;
 
@@ -216,4 +216,4 @@ void JobSession::bulkReceived(const QString& transferId, const QByteArray& paylo
         m_ports.snapshots.receivePayload(transferId, payload);
 }
 
-} // namespace ketplus::runner::session
+} // namespace faifocode::runner::session

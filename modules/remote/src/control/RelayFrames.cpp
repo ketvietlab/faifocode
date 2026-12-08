@@ -5,7 +5,7 @@
 
 #include <cmath>
 
-namespace ketplus::remote::frames {
+namespace faifocode::remote::frames {
 namespace {
 void fail(QString* error, const QString& reason) {
     if (error)
@@ -180,4 +180,4 @@ std::optional<Frame> decode(const QByteArray& bytes, QString* error) {
     return std::nullopt;
 }
 
-} // namespace ketplus::remote::frames
+} // namespace faifocode::remote::frames

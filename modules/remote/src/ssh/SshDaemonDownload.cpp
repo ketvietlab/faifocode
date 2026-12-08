@@ -7,7 +7,7 @@
 #include <QTemporaryDir>
 #include <memory>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 void SshDaemonInstaller::fetch(const QUrl& url, qint64 limit, std::function<void(QByteArray)> done,
                                bool archive, int redirects) {
     if (terminal_ || cancelled_)
@@ -85,4 +85,4 @@ void SshDaemonInstaller::fetch(const QUrl& url, qint64 limit, std::function<void
                 done(archive ? hash->result() : *bytes);
             });
 }
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

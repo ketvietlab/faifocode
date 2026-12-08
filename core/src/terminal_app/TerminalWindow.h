@@ -6,7 +6,7 @@
 class QCloseEvent;
 class QTabWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class TerminalTab;
 
@@ -51,4 +51,4 @@ class TerminalWindow final : public QMainWindow {
     int lineHeightPixels_{22};
 };
 
-} // namespace ketplus
+} // namespace faifocode

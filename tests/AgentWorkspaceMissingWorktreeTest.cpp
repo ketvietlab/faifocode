@@ -44,8 +44,8 @@ for line in sys.stdin:
 )PY");
     script.close();
     QVERIFY(finalizeScriptFixture(script));
-    ketplus::CodexAppServer server(scriptPath);
-    ketplus::AgentSessionManager manager(&server);
+    faifocode::CodexAppServer server(scriptPath);
+    faifocode::AgentSessionManager manager(&server);
     manager.submitPrompt(path, "Keep running until interrupted");
     QTRY_COMPARE(manager.status(path), QStringLiteral("Working…"));
     const QString id = manager.activeConversationId(path);
@@ -53,14 +53,14 @@ for line in sys.stdin:
     QVERIFY(!messages.isEmpty());
     QVERIFY(QDir().rmdir(path));
 
-    QSignalSpy reset(&manager, &ketplus::AgentSessionManager::messagesReset);
+    QSignalSpy reset(&manager, &faifocode::AgentSessionManager::messagesReset);
     manager.activate(path);
     QCOMPARE(reset.size(), 1);
     QCOMPARE(manager.activeConversationId(path), id);
     QCOMPARE(manager.messages(path), messages);
 
-    QSignalSpy errors(&manager, &ketplus::AgentSessionManager::errorOccurred);
-    QSignalSpy steering(&manager, &ketplus::AgentSessionManager::steeringFinished);
+    QSignalSpy errors(&manager, &faifocode::AgentSessionManager::errorOccurred);
+    QSignalSpy steering(&manager, &faifocode::AgentSessionManager::steeringFinished);
     manager.submitPrompt(path, "Do not send");
     manager.steerPrompt(path, "Do not steer");
     manager.newSession(path);
@@ -73,8 +73,8 @@ for line in sys.stdin:
     QCOMPARE(manager.activeConversationId(path), id);
     QCOMPARE(manager.messages(path), messages);
 
-    ketplus::AgentWorkspaceView view;
-    ketplus::GitWorktree worktree;
+    faifocode::AgentWorkspaceView view;
+    faifocode::GitWorktree worktree;
     worktree.path = path;
     worktree.branch = "feature";
     worktree.prunable = true;
@@ -96,16 +96,16 @@ void AgentWorkspaceViewTest::missingWorktreeRestoresSavedAndDaemonSessions() {
     QVERIFY(directory.isValid());
     const QString path = QDir(QFileInfo(directory.path()).canonicalFilePath()).filePath("worktree");
     QVERIFY(QDir().mkdir(path));
-    ketplus::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
+    faifocode::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
     QString id;
     {
-        ketplus::AgentSessionManager manager(&server);
+        faifocode::AgentSessionManager manager(&server);
         manager.activate(path);
         id = manager.activeConversationId(path);
         manager.renameConversation(path, id, "Saved before removal");
     }
     QVERIFY(QDir().rmdir(path));
-    ketplus::AgentSessionManager restored(&server);
+    faifocode::AgentSessionManager restored(&server);
     restored.activate(path);
     QCOMPARE(restored.activeConversationId(path), id);
     QCOMPARE(restored.title(path), QStringLiteral("Saved before removal"));
@@ -127,7 +127,7 @@ void AgentWorkspaceViewTest::restoresMetadataBeforeDaemonDiscovery() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = QFileInfo(directory.path()).canonicalFilePath();
-    const QString settingsKey = ketplus::agent_message::persistedKey(path);
+    const QString settingsKey = faifocode::agent_message::persistedKey(path);
     QSettings().setValue(
         settingsKey,
         QVariantMap{{QStringLiteral("path"), path},
@@ -143,9 +143,9 @@ void AgentWorkspaceViewTest::restoresMetadataBeforeDaemonDiscovery() {
                                      {QStringLiteral("title"), QStringLiteral("Keep my title")},
                                      {QStringLiteral("customTitle"), true}}}}});
 
-    ketplus::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
-    ketplus::AgentSessionManager manager(&server);
-    QSignalSpy activity(&manager, &ketplus::AgentSessionManager::activityChanged);
+    faifocode::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
+    faifocode::AgentSessionManager manager(&server);
+    QSignalSpy activity(&manager, &faifocode::AgentSessionManager::activityChanged);
     emit server.daemonSessionDiscovered(
         {{QStringLiteral("session_id"), QStringLiteral("daemon-derived")},
          {QStringLiteral("worktree_path"), path},
@@ -183,10 +183,10 @@ void AgentWorkspaceViewTest::teamMemberTitlesFollowTheDaemon() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = QFileInfo(directory.path()).canonicalFilePath();
-    const QString settingsKey = ketplus::agent_message::persistedKey(path);
+    const QString settingsKey = faifocode::agent_message::persistedKey(path);
     QSettings().remove(settingsKey);
-    ketplus::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
-    ketplus::AgentSessionManager manager(&server);
+    faifocode::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
+    faifocode::AgentSessionManager manager(&server);
     const auto titleOf = [&](const QString& id) {
         for (const QVariant& value : manager.conversations(path)) {
             const QVariantMap conversation = value.toMap();

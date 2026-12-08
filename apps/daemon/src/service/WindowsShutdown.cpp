@@ -4,7 +4,7 @@
 #include <QMetaObject>
 #include <qt_windows.h>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 BOOL WINAPI onConsoleEvent(DWORD event) {
     switch (event) {
@@ -30,5 +30,5 @@ WindowsShutdown::~WindowsShutdown() {
     if (ready_)
         ::SetConsoleCtrlHandler(onConsoleEvent, FALSE);
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 #endif

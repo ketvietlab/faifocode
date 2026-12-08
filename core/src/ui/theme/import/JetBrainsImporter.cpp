@@ -4,7 +4,7 @@
 #include <QFileInfo>
 #include <QSet>
 
-namespace ketplus {
+namespace faifocode {
 using namespace jetbrains_detail;
 bool JetBrainsImportResult::ok() const { return !schemes.isEmpty() && !hasErrors(report); }
 namespace {
@@ -106,4 +106,4 @@ JetBrainsImportResult JetBrainsImporter::importArchive(const QString& path) {
               QStringLiteral("Archive contains no supported JetBrains color schemes"));
     return result;
 }
-} // namespace ketplus
+} // namespace faifocode

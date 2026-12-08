@@ -1,6 +1,6 @@
 #include "pairing/PairingResult.h"
 
-namespace ketplus::runner::pairing {
+namespace faifocode::runner::pairing {
 
 QString errorCode(PairingError error) {
     switch (error) {
@@ -34,4 +34,4 @@ QString errorCode(PairingError error) {
     return QStringLiteral("unknown");
 }
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

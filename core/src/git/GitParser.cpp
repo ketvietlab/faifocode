@@ -4,7 +4,7 @@
 #include <QFileInfo>
 #include <QList>
 
-namespace ketplus::git_parser {
+namespace faifocode::git_parser {
 namespace {
 
 QString pathAfterFields(const QByteArray& record, const int fieldCount) {
@@ -144,4 +144,4 @@ QVector<GitWorktree> parseWorktrees(const QByteArray& output, const QString& cur
     return worktrees;
 }
 
-} // namespace ketplus::git_parser
+} // namespace faifocode::git_parser

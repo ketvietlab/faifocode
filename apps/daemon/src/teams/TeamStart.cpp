@@ -5,7 +5,7 @@
 #include <QRegularExpression>
 #include <QTimeZone>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 constexpr qint64 minimumLeadMs = 60 * 1000;
@@ -15,7 +15,8 @@ TeamStartError error(const QString& code, const QString& message) { return {code
 
 } // namespace
 
-std::optional<TeamStartError> parseTeamStart(const QJsonObject& startAt, TeamStartRequest* request) {
+std::optional<TeamStartError> parseTeamStart(const QJsonObject& startAt,
+                                             TeamStartRequest* request) {
     if (!request)
         return error(QStringLiteral("start_at_invalid"), QStringLiteral("start_at is invalid."));
     for (auto it = startAt.constBegin(); it != startAt.constEnd(); ++it) {
@@ -68,4 +69,4 @@ std::optional<TeamStartError> planTeamStart(const TeamStartRequest& request, con
     return std::nullopt;
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

@@ -19,7 +19,7 @@
 #include <QThread>
 #include <QTimer>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr auto fullScanRootsKey = "workspace/fullScanRoots";
@@ -433,4 +433,4 @@ void MainWindow::clearSymbolIndex() {
         3000);
 }
 
-} // namespace ketplus
+} // namespace faifocode

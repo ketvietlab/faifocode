@@ -11,7 +11,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 bool git(const QString& cwd, const QStringList& arguments) {

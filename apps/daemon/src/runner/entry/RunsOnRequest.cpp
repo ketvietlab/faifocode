@@ -5,7 +5,7 @@
 
 #include <QJsonArray>
 
-namespace ketplus::daemon::runner::entry {
+namespace faifocode::daemon::runner::entry {
 
 namespace {
 
@@ -64,4 +64,4 @@ void prepareRetry(BackgroundTaskIntent& intent) {
     intent.timeoutMs = qint64(intent.requestPayload.value(QStringLiteral("timeout_ms")).toDouble());
 }
 
-} // namespace ketplus::daemon::runner::entry
+} // namespace faifocode::daemon::runner::entry

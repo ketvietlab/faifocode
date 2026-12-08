@@ -1,6 +1,6 @@
 #include "run/ExecutorCommandHost.h"
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 ExecutorCommandHost::ExecutorCommandHost(exec::ExecutorCommandRunner::Options options,
                                          exec::Executor& executor, exec::PlatformPolicy& policy) {
@@ -45,4 +45,4 @@ void ExecutorCommandHost::cleanUpLeftovers(std::function<void(bool)> done) {
         [done = std::move(done)](const bool clean, const QString&) { done(clean); });
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

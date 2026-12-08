@@ -5,7 +5,7 @@
 
 #include <atomic>
 
-namespace ketplus {
+namespace faifocode {
 
 struct WorkspaceFileList final {
     QStringList relativePaths;
@@ -29,4 +29,4 @@ inline constexpr int maximumWorkspaceFileLimit = 5000000;
                                                       int maximumFiles = defaultWorkspaceFileLimit,
                                                       const std::atomic_bool* cancelled = nullptr);
 
-} // namespace ketplus
+} // namespace faifocode

@@ -7,7 +7,7 @@
 #include <limits>
 #include <mutex>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 constexpr qint64 byteBudget = 1024 * 1024;
 constexpr int candidateLimit = 256;
@@ -292,4 +292,4 @@ bool LocalJournal::pruneRemoteAudit() {
     remoteCommandsSincePrune_ = 0;
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -6,7 +6,7 @@
 #include <QJsonDocument>
 #include <QPointer>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 std::optional<QJsonArray> threadsOf(const StoredSession& session) {
     const auto document = QJsonDocument::fromJson(session.providerThreads.toUtf8());
@@ -191,4 +191,4 @@ void SessionHost::processDeletionWork() {
         }
     }
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

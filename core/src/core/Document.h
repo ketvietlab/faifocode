@@ -6,7 +6,7 @@
 
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 
 enum class TextEncoding { Utf8, Utf8Bom, Utf16LE, Utf16BE, Latin1 };
 enum class LineEnding { Lf, CrLf, Cr };
@@ -16,7 +16,7 @@ enum class LineEnding { Lf, CrLf, Cr };
 [[nodiscard]] QString lineEndingName(LineEnding lineEnding);
 
 class Document final {
-public:
+  public:
     struct Result {
         bool ok{false};
         QString error;
@@ -63,8 +63,9 @@ public:
     [[nodiscard]] static std::optional<QByteArray> encodeFromUtf8(const QByteArray& utf8,
                                                                   TextEncoding encoding);
 
-private:
-    [[nodiscard]] LoadResult loadWith(const QString& filePath, std::optional<TextEncoding> encoding);
+  private:
+    [[nodiscard]] LoadResult loadWith(const QString& filePath,
+                                      std::optional<TextEncoding> encoding);
 
     void rememberDiskState(const QByteArray& raw);
 
@@ -77,4 +78,4 @@ private:
     QByteArray diskDigest_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

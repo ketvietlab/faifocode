@@ -5,12 +5,12 @@
 #include <QObject>
 #include <QPointer>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 class WebRtcPeerLink;
 }
 
 // PeerTransport over a WebRtcPeerLink in the offerer role.
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 class WebRtcTransport final : public PeerTransport {
   public:
@@ -35,4 +35,4 @@ class WebRtcTransportFactory final : public PeerTransportFactory {
     [[nodiscard]] std::unique_ptr<PeerTransport> create(PeerTransportEvents& events) override;
 };
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

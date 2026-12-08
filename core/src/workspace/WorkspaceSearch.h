@@ -10,7 +10,7 @@
 #include <atomic>
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 
 struct WorkspaceSearchOptions final {
     QString query;
@@ -25,9 +25,9 @@ struct WorkspaceSearchOptions final {
 };
 
 struct WorkspaceSearchMatch final {
-    int line{0};    // 1-based
-    int column{0};  // 0-based, in UTF-16 characters
-    int length{0};  // in UTF-16 characters
+    int line{0};   // 1-based
+    int column{0}; // 0-based, in UTF-16 characters
+    int length{0}; // in UTF-16 characters
     QString preview;
 };
 
@@ -52,9 +52,8 @@ inline constexpr int maximumSearchPreviewLength = 300;
                                                        QString* error);
 [[nodiscard]] bool matchesIncludePatterns(const QString& relativePath, const QString& patterns);
 // Matches line by line, so patterns never span line breaks.
-[[nodiscard]] QList<WorkspaceSearchMatch> searchText(const QString& text,
-                                                     const QRegularExpression& expression,
-                                                     int maximumMatches);
+[[nodiscard]] QList<WorkspaceSearchMatch>
+searchText(const QString& text, const QRegularExpression& expression, int maximumMatches);
 // Reads a file for searching, decoded as the editor would (UTF-8, UTF-16 with a byte order
 // mark, or Latin-1). Returns false for missing, oversized or binary files.
 [[nodiscard]] bool readSearchableFile(const QString& path, QString* text);
@@ -67,18 +66,19 @@ using WorkspaceSearchFileCallback = std::function<void(const WorkspaceSearchFile
 // Scans workspace files from disk without any content index. `openBuffers` maps canonical
 // absolute paths to unsaved editor text that replaces the file on disk. Safe to call from
 // a worker thread; `onFile` runs on that thread.
-[[nodiscard]] WorkspaceSearchSummary searchWorkspace(
-    const QString& rootPath, const WorkspaceSearchOptions& options,
-    const QRegularExpression& expression, const QHash<QString, QString>& openBuffers,
-    const std::atomic_bool* cancelled, const WorkspaceSearchFileCallback& onFile,
-    int maximumMatches = defaultSearchMatchLimit,
-    int maximumFiles = defaultWorkspaceFileLimit);
+[[nodiscard]] WorkspaceSearchSummary
+searchWorkspace(const QString& rootPath, const WorkspaceSearchOptions& options,
+                const QRegularExpression& expression, const QHash<QString, QString>& openBuffers,
+                const std::atomic_bool* cancelled, const WorkspaceSearchFileCallback& onFile,
+                int maximumMatches = defaultSearchMatchLimit,
+                int maximumFiles = defaultWorkspaceFileLimit);
 
 // Searches a file list that was already collected, so a lookup does not walk the tree again.
-[[nodiscard]] WorkspaceSearchSummary searchWorkspaceFiles(
-    const QString& rootPath, const WorkspaceFileList& files,
-    const WorkspaceSearchOptions& options, const QRegularExpression& expression,
-    const QHash<QString, QString>& openBuffers, const std::atomic_bool* cancelled,
-    const WorkspaceSearchFileCallback& onFile, int maximumMatches = defaultSearchMatchLimit);
+[[nodiscard]] WorkspaceSearchSummary
+searchWorkspaceFiles(const QString& rootPath, const WorkspaceFileList& files,
+                     const WorkspaceSearchOptions& options, const QRegularExpression& expression,
+                     const QHash<QString, QString>& openBuffers, const std::atomic_bool* cancelled,
+                     const WorkspaceSearchFileCallback& onFile,
+                     int maximumMatches = defaultSearchMatchLimit);
 
-} // namespace ketplus
+} // namespace faifocode

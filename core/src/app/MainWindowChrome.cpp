@@ -23,7 +23,7 @@
 #include <QVBoxLayout>
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // An activity bar entry as the mock's ActivityButton: a 48 × 40 cell with an icon button in
@@ -283,4 +283,4 @@ void MainWindow::updateIndentationIndicator() {
                                        : QStringLiteral("Indentation from View › Indentation"));
 }
 
-} // namespace ketplus
+} // namespace faifocode

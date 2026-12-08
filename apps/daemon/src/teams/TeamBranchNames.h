@@ -12,7 +12,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon::teams::branch_names {
+namespace faifocode::daemon::teams::branch_names {
 
 inline constexpr qsizetype maximumSlug = 40;
 
@@ -54,4 +54,4 @@ inline constexpr qsizetype maximumSlug = 40;
 // Whether `branch` clashes with any of `names`.
 [[nodiscard]] bool clashesWithAny(const QString& branch, const QSet<QString>& names);
 
-} // namespace ketplus::daemon::teams::branch_names
+} // namespace faifocode::daemon::teams::branch_names

@@ -5,7 +5,7 @@
 #include <QTimer>
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class AtlasLiveRuntime final : public QObject {
     Q_OBJECT
   public:
@@ -37,4 +37,4 @@ class AtlasLiveRuntime final : public QObject {
     bool checkingVersion_{true}, stopped_{false}, launched_{false};
     bool outputStartsAtLineBoundary_{true};
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

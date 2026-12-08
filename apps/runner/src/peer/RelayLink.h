@@ -12,7 +12,7 @@
 // The runner's `/v2/relay` socket: one socket at a time, ready only after `ready` with the
 // runner role, reconnects on the runner's backoff, and hands wake-ups and `signal.*` messages
 // to their listeners.
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 inline constexpr qint64 relayReadyTimeoutMs = 10'000;
 inline constexpr qint64 relayHealthyMs = 60'000;
@@ -77,4 +77,4 @@ class RelayLink final : public RelaySocketEvents {
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
 };
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

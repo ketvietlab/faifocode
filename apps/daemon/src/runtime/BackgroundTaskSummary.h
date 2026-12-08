@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QList>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // What keeps an owner's ended turn open, over its whole registry rather than the bounded
 // 16-row task projection (ADR 0127): live_jobs counts the jobs whose end wakes the owner or
@@ -15,4 +15,4 @@ namespace ketplus::daemon {
 [[nodiscard]] QJsonObject backgroundTaskSummary(const QList<QJsonObject>& managed,
                                                 const QJsonArray& legacy);
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

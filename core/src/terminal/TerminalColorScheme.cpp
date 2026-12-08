@@ -2,7 +2,7 @@
 #include "terminal/TerminalView.h"
 #include "ui/theme/ColorScheme.h"
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QColor over(const QColor& color, const QColor& background) {
     if (color.alpha() == 255)
@@ -36,4 +36,4 @@ void TerminalView::applyColorScheme(const ColorScheme& scheme) {
     viewport()->setPalette(colors);
     viewport()->update();
 }
-} // namespace ketplus
+} // namespace faifocode

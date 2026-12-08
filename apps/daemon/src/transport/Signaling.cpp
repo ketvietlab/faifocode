@@ -5,7 +5,7 @@
 #include <QRegularExpression>
 #include <openssl/evp.h>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 namespace {
 QString hash(const QString& value) {
     return QString::fromLatin1(
@@ -332,4 +332,4 @@ void Signaling::refreshDevices(const QJsonArray& devices) {
             end(id, "device_revoked");
     }
 }
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

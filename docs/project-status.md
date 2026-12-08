@@ -63,11 +63,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   computer-use helper as FaifoComputer. The bundles are `FaifoCode Pro.app`,
   `FaifoCode.app`, `FaifoTerm.app` and `FaifoComputer.app`; packages, DMG volumes and
   update archives are named FaifoCode, and agent message markers read `[FaifoCode …]`
-  (journals with the old `[KetPlus …]` markers still replay). Code identifiers
-  (`ketplus_*` targets, `KetPlusCM::*`, `KETPLUS_*`), executables such as
-  `ketplus_daemon`/`ketplusctl`, bundle identifiers, settings, data paths, Linux
-  package and unit names, keychain items and `X-KetPlus-*` headers still use the old
-  name until their migration lands. The relay and session-key protocol constants
+  (journals with the old `[KetPlus …]` markers still replay). The `faifocode`
+  namespace, `faifocode_*` targets, `FaifoCodeCM::*` and `FAIFOCODE_*` CMake options
+  carry the new name; a configure still reads an old `KETPLUS_*` cache option once,
+  with a deprecation warning (`core/cmake/LegacyCacheNames.cmake`). Environment
+  variables, executables such as `ketplus_daemon`/`ketplusctl`, MCP server names,
+  bundle identifiers, settings, data paths, Linux package and unit names, keychain
+  items and `X-KetPlus-*` headers still use the old name until their migration lands. The relay and session-key protocol constants
   (`ketplus.control.v2`, `ketplus.atlas.v1`, `ketplus-session-key-v1`) never change.
   Sparkle updates keep the installed folder name, so an existing `KetPlus.app` stays
   under that name until it is reinstalled from a DMG.
@@ -784,7 +786,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   TTF faces (Light/Regular/Medium/SemiBold/Bold), with the existing platform fallback
   stack; Porto Faifo Mono 1.1.1 (Regular/Medium) is embedded and registered beside it
   for code and the terminal. Both are SIL OFL 1.1. Core's
-  `ketplus_cm_add_bundled_fonts()` (`core/cmake/BundledFonts.cmake`) pins the official
+  `faifocode_cm_add_bundled_fonts()` (`core/cmake/BundledFonts.cmake`) pins the official
   release archives by SHA-256; font files stay in compiled resources and their
   licence ships with application notices.
 
@@ -978,9 +980,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   device authorization and a durable zero-session workspace catalog. ADR 0119
   records the remote composition (one `MachineBackend` for the local socket,
   the hosted service and SSH; machine binding; connection states; the SSH trust
-  decision); its local adapter `DaemonMachineBackend` is in `ketplus_remote`,
+  decision); its local adapter `DaemonMachineBackend` is in `faifocode_remote`,
   and the SSH backend `SshMachineBackend` with its secret-free machine store is
-  in `ketplus_remote_ssh_backend` (`ssh-transport.md`). Desktop composes a
+  in `faifocode_remote_ssh_backend` (`ssh-transport.md`). Desktop composes a
   selected Linux machine through its backend (`apps/desktop/src/machine`,
   `MachineSelection`, `MachineCatalog`, `MachineWorkspaceView`): the sidebar,
   worktree picker, transcript, composer and approval/question cards follow the
@@ -1109,7 +1111,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   messages / 16 MiB with cursor-backed rehydration.
 - Production signing, notarization, a hosted update feed and its signing key,
   complete Qt notices, and About metadata. The in-app updater itself exists
-  (ADR 0019) but is disabled in builds without `KETPLUS_UPDATE_FEED_URL`.
+  (ADR 0019) but is disabled in builds without `FAIFOCODE_UPDATE_FEED_URL`.
 
 Planned behavior is not an existing API. Do not build code against a diagram or
 future directory without first defining and testing its contract.
@@ -1127,7 +1129,7 @@ future directory without first defining and testing its contract.
   `usesDaemon()` branches in the `AgentSession*` sources still serve only that test
   path. Retiring it means moving those tests onto a daemon fixture first.
 - FaifoCode (`core/src/app`) and FaifoCode Pro (`apps/desktop/src/app`) each have their own
-  `ketplus::MainWindow`, carried over from the two-repository era (ADR 0029). Shared
+  `faifocode::MainWindow`, carried over from the two-repository era (ADR 0029). Shared
   behavior moves into `core` libraries one slice at a time; the Language, Line Endings
   and Encoding controls are `DocumentFormatControls` (`core/src/editor`). Search
   (`MainWindowSearch.cpp`, 78 of about 360 lines differ) is the next slice; Documents,
@@ -1199,7 +1201,7 @@ FaifoTerm has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
 It compiles the shipped terminal from `core/src`, runs a real shell, and draws
 the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
-Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `ketplus_ui`
+Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `faifocode_ui`
 and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI
 drawn by it (#146): `faifo::Style`, the FaifoCode profile and `faifo::Appearance` replace
 `ThemeManager` in that app only; Lite and Pro keep `ThemeManager` until #142. The rest

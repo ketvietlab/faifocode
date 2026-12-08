@@ -7,7 +7,7 @@
 #include <QJsonObject>
 #include <QPointer>
 
-namespace ketplus {
+namespace faifocode {
 
 ProviderRuntimeStatus::ProviderRuntimeStatus(CodexAppServer* server, QObject* parent)
     : QObject(parent), server_(server) {
@@ -98,4 +98,4 @@ void ProviderRuntimeStatus::publish(const QVariantMap& state) {
     emit changed(state_);
 }
 
-} // namespace ketplus
+} // namespace faifocode

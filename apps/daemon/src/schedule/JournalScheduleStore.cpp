@@ -4,9 +4,9 @@
 
 #include <QUuid>
 
-namespace documents = ::ketplus::schedule;
+namespace documents = ::faifocode::schedule;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 ScheduleRecord toRecord(const documents::Schedule& schedule) {
@@ -166,4 +166,4 @@ QList<documents::Run> JournalScheduleStore::unfinishedRuns() const {
     return runs;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

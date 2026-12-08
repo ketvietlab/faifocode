@@ -1,6 +1,6 @@
 #include "session/JobSession.h"
 
-namespace ketplus::runner::session {
+namespace faifocode::runner::session {
 
 using namespace protocol;
 
@@ -123,4 +123,4 @@ void JobSession::endJob() {
     ++m_generation;
 }
 
-} // namespace ketplus::runner::session
+} // namespace faifocode::runner::session

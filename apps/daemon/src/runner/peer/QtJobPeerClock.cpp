@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 QtJobPeerClock::QtJobPeerClock(Fired fired) : m_fired(std::move(fired)) {}
 
@@ -65,4 +65,4 @@ void QtJobPeerClock::release(QTimer* timer) {
     timer->deleteLater();
 }
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

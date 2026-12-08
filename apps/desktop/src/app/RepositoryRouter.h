@@ -10,7 +10,7 @@ class QWidget;
 class QLocalServer;
 class QLocalSocket;
 
-namespace ketplus {
+namespace faifocode {
 
 class RepositoryRouter final : public QObject {
     Q_OBJECT
@@ -54,4 +54,4 @@ class RepositoryRouter final : public QObject {
     QThreadPool lookupPool_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

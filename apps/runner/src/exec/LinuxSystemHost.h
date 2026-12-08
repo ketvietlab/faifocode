@@ -5,7 +5,7 @@
 #include <QObject>
 
 // The machine the runner runs on, as the Linux policy reads it.
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 
 class LinuxSystemHost final : public LinuxHost {
   public:
@@ -28,4 +28,4 @@ class LinuxSystemHost final : public LinuxHost {
     QObject m_owner; // of the probes still out
 };
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

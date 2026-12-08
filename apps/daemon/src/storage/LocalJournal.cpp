@@ -15,7 +15,7 @@
 #include <QVariant>
 #include <limits>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject parseObject(const QString& value) {
@@ -1619,4 +1619,4 @@ bool LocalJournal::writeCommandResult(const QString& messageId, const QJsonObjec
 
 void LocalJournal::setError(const QString& error) const { error_ = error; }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

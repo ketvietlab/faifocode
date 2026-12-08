@@ -29,7 +29,7 @@ class MarkdownPreviewPaneTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    void initTestCase() { new ketplus::ThemeManager(*qApp, qApp); }
+    void initTestCase() { new faifocode::ThemeManager(*qApp, qApp); }
     void rendersMarkdownFromTheLiveBuffer();
     void appliesReadableDocumentTypography();
     void appliesCustomDocumentTypography();
@@ -45,8 +45,8 @@ class MarkdownPreviewPaneTest final : public QObject {
     void hslColoursSurviveQtSvg();
 };
 
-ketplus::ThemePalette previewTestPalette() {
-    ketplus::ThemePalette palette;
+faifocode::ThemePalette previewTestPalette() {
+    faifocode::ThemePalette palette;
     palette.panelBackground = QStringLiteral("#FFFFFF");
     palette.panelSubtle = QStringLiteral("#F7F5F5");
     palette.surfaceRaised = QStringLiteral("#FBFAFA");
@@ -61,9 +61,9 @@ ketplus::ThemePalette previewTestPalette() {
 }
 
 void MarkdownPreviewPaneTest::rendersMarkdownFromTheLiveBuffer() {
-    ketplus::MarkdownPreviewPane preview;
+    faifocode::MarkdownPreviewPane preview;
     preview.setSource(QStringLiteral("# FaifoCode\n\n- live preview"),
-                      QStringLiteral("/tmp/README.md"), ketplus::ThemePalette{});
+                      QStringLiteral("/tmp/README.md"), faifocode::ThemePalette{});
 
     auto* browser = preview.findChild<QTextBrowser*>(QStringLiteral("markdownPreviewBrowser"));
     QVERIFY(browser != nullptr);
@@ -72,7 +72,7 @@ void MarkdownPreviewPaneTest::rendersMarkdownFromTheLiveBuffer() {
 }
 
 void MarkdownPreviewPaneTest::appliesReadableDocumentTypography() {
-    ketplus::MarkdownPreviewPane preview;
+    faifocode::MarkdownPreviewPane preview;
     preview.setSource(QStringLiteral(R"(# Heading
 
 A paragraph with **strong text**, *emphasis*, `inline code`, and a [link](https://example.com).
@@ -159,7 +159,7 @@ preview.applyTheme(theme.palette());
 }
 
 void MarkdownPreviewPaneTest::appliesCustomDocumentTypography() {
-    ketplus::MarkdownPreviewPane preview;
+    faifocode::MarkdownPreviewPane preview;
     preview.setTypography(17, 29);
     preview.setSource(QStringLiteral("# Heading\n\nParagraph\n\n```cpp\nreturn 0;\n```"),
                       QStringLiteral("/tmp/README.md"), previewTestPalette());
@@ -193,9 +193,9 @@ void MarkdownPreviewPaneTest::explainsHowToInstallMissingMmdc() {
     const QByteArray previousOverride = qgetenv("KETPLUS_MMDC");
     qputenv("KETPLUS_MMDC", QByteArray("/definitely/missing/mmdc"));
     {
-        ketplus::MarkdownPreviewPane preview;
+        faifocode::MarkdownPreviewPane preview;
         preview.setSource(QStringLiteral("```mermaid\nflowchart LR\nA --> B\n```"),
-                          QStringLiteral("/tmp/diagram.md"), ketplus::ThemePalette{});
+                          QStringLiteral("/tmp/diagram.md"), faifocode::ThemePalette{});
 
         auto* notice = preview.findChild<QLabel*>(QStringLiteral("markdownPreviewNotice"));
         auto* browser = preview.findChild<QTextBrowser*>(QStringLiteral("markdownPreviewBrowser"));
@@ -239,7 +239,7 @@ void MarkdownPreviewPaneTest::discoversMmdcInstalledByNvm() {
     qunsetenv("KETPLUS_MMDC");
     QString discoveredPath;
     {
-        ketplus::MermaidRenderer renderer;
+        faifocode::MermaidRenderer renderer;
         discoveredPath = renderer.executablePath();
     }
     qputenv("HOME", previousHome);
@@ -295,8 +295,8 @@ printf '%s' '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><r
     const QByteArray previousOverride = qgetenv("KETPLUS_MMDC");
     qputenv("KETPLUS_MMDC", executablePath.toUtf8());
     {
-        ketplus::MarkdownPreviewPane preview;
-        ketplus::ThemePalette darkPalette;
+        faifocode::MarkdownPreviewPane preview;
+        faifocode::ThemePalette darkPalette;
         darkPalette.dark = true;
         const QString uniqueNode = QUuid::createUuid().toString(QUuid::WithoutBraces);
         preview.setSource(
@@ -324,7 +324,7 @@ printf '%s' '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><r
 
         QVERIFY(QMetaObject::invokeMethod(browser, "anchorClicked", Qt::DirectConnection,
                                           Q_ARG(QUrl, QUrl(diagramLink))));
-        QTRY_VERIFY(preview.findChild<ketplus::MermaidDiagramDialog*>() != nullptr);
+        QTRY_VERIFY(preview.findChild<faifocode::MermaidDiagramDialog*>() != nullptr);
     }
     if (overrideWasSet) {
         qputenv("KETPLUS_MMDC", previousOverride);
@@ -364,11 +364,11 @@ void MarkdownPreviewPaneTest::rendersMermaidThroughACmdShimInAFolderWithSpaces()
     const QByteArray previousOverride = qgetenv("KETPLUS_MMDC");
     qputenv("KETPLUS_MMDC", QDir::toNativeSeparators(executablePath).toUtf8());
     {
-        ketplus::MarkdownPreviewPane preview;
+        faifocode::MarkdownPreviewPane preview;
         const QString uniqueNode = QUuid::createUuid().toString(QUuid::WithoutBraces);
         preview.setSource(
             QStringLiteral("```mermaid\nflowchart LR\nA[%1] --> B\n```").arg(uniqueNode),
-            temporaryDirectory.filePath(QStringLiteral("diagram.md")), ketplus::ThemePalette{});
+            temporaryDirectory.filePath(QStringLiteral("diagram.md")), faifocode::ThemePalette{});
         auto* browser = preview.findChild<QTextBrowser*>(QStringLiteral("markdownPreviewBrowser"));
         QVERIFY(browser != nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(
@@ -407,7 +407,7 @@ void MarkdownPreviewPaneTest::opensVectorDiagramWithPanControls() {
     QVERIFY(svg.write(svgContents) > 0);
     svg.close();
 
-    ketplus::MermaidDiagramDialog dialog(svgPath, ketplus::ThemePalette{});
+    faifocode::MermaidDiagramDialog dialog(svgPath, faifocode::ThemePalette{});
     auto* view = dialog.findChild<QGraphicsView*>(QStringLiteral("mermaidDiagramView"));
     auto* zoomIn = dialog.findChild<QAbstractButton*>(QStringLiteral("mermaidZoomIn"));
     QVERIFY(view != nullptr);
@@ -438,7 +438,7 @@ void MarkdownPreviewPaneTest::classColoursSurviveQtSvg() {
         R"(<g class="node default zalo"><rect style="fill:#c0392b !important;stroke:#f1948a !IMPORTANT" )"
         R"(x="0" y="0" width="100" height="40"/>)"
         R"(<text x="5" y="30"><tspan>Say !important; &quot;!important&quot;</tspan></text></g></g></svg>)";
-    const QByteArray readable = ketplus::MermaidRenderer::qtReadableSvg(svg);
+    const QByteArray readable = faifocode::MermaidRenderer::qtReadableSvg(svg);
     QVERIFY(!readable.contains("43)!important;"));
     QVERIFY(!readable.contains("!IMPORTANT"));
     QVERIFY(readable.contains("Say !important; &quot;!important&quot;</tspan>"));
@@ -461,7 +461,7 @@ void MarkdownPreviewPaneTest::sequenceColoursSurviveQtSvg() {
         R"(<style>#my-svg .actor{stroke:#394985;fill:#252C42;})"
         R"(#my-svg .activation0{fill:#23282F;stroke:#5968DF;}</style>)"
         R"(<rect x="60" y="0" width="40" height="40" fill="#EDF2AE" stroke="#666" class="activation0"/></svg>)";
-    QSvgRenderer renderer(ketplus::MermaidRenderer::qtReadableSvg(svg));
+    QSvgRenderer renderer(faifocode::MermaidRenderer::qtReadableSvg(svg));
     QVERIFY(renderer.isValid());
     QImage image(100, 40, QImage::Format_ARGB32);
     image.fill(Qt::transparent);
@@ -479,7 +479,7 @@ void MarkdownPreviewPaneTest::canonicalSemanticColoursSurviveQtSvg() {
         R"(#diagram .node.kv-danger path{fill:#382b2f;stroke:#ef665c;}</style>)"
         R"(<g class="node kv-positive"><rect width="40" height="40"/></g>)"
         R"(<g class="node kv-danger"><path d="M60 0H100V40H60Z"/></g></svg>)";
-    QSvgRenderer renderer(ketplus::MermaidRenderer::qtReadableSvg(svg));
+    QSvgRenderer renderer(faifocode::MermaidRenderer::qtReadableSvg(svg));
     QVERIFY(renderer.isValid());
     QImage image(100, 40, QImage::Format_ARGB32);
     image.fill(Qt::transparent);
@@ -495,7 +495,7 @@ void MarkdownPreviewPaneTest::keepsDiagramRectangleCorners() {
         R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40">)"
         R"(<rect width="40" height="40" fill="#252c42"/>)"
         R"(<rect x="60" width="40" height="40" rx="10" ry="10" fill="#252c42"/></svg>)";
-    const QByteArray readable = ketplus::MermaidRenderer::qtReadableSvg(svg);
+    const QByteArray readable = faifocode::MermaidRenderer::qtReadableSvg(svg);
     // The mermaid theme owns corner radii: square nodes stay square.
     QVERIFY(readable.contains(R"(<rect width="40" height="40" fill="#252c42"/>)"));
     QVERIFY(readable.contains(R"(rx="10" ry="10")"));
@@ -518,10 +518,10 @@ void MarkdownPreviewPaneTest::hslColoursSurviveQtSvg() {
         R"(</style><g class="edgeLabel"><rect width="40" height="40"/></g>)"
         R"(<g class="cluster"><rect x="60" width="40" height="40"/></g>)"
         R"(<text x="0" y="30">hsl(0, 0%, 0%)</text></svg>)";
-    const QByteArray readable = ketplus::MermaidRenderer::qtReadableSvg(svg);
+    const QByteArray readable = faifocode::MermaidRenderer::qtReadableSvg(svg);
     QVERIFY(!readable.contains("hsl(-120"));
     QVERIFY(readable.contains(">hsl(0, 0%, 0%)</text>"));
-    QCOMPARE(ketplus::MermaidRenderer::qtReadableSvg(readable), readable);
+    QCOMPARE(faifocode::MermaidRenderer::qtReadableSvg(readable), readable);
     QSvgRenderer renderer(readable);
     QVERIFY(renderer.isValid());
     QImage image(100, 40, QImage::Format_ARGB32);

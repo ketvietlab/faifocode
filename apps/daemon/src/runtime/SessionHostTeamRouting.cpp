@@ -6,7 +6,7 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject refused(const QString& code, const QString& reason) {
     return {{"ok", false}, {"error_code", code}, {"error_message", reason}};
@@ -186,4 +186,4 @@ QString SessionHost::completionRepository(const teams::Team& team, const teams::
     return teams::completion::repositoryId(QString::fromUtf8(output).trimmed());
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

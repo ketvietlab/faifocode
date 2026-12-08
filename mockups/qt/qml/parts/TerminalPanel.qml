@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // The terminal below the editor, drawn like the FaifoTerm mock (mockups/terminal): tabs
 // with New tab, Find, Clear scrollback, Restart and Hide beside them, then the grid in KÉT

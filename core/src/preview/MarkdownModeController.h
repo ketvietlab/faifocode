@@ -12,7 +12,7 @@ class SegmentedControl;
 }
 class QPlainTextEdit;
 class QTimer;
-namespace ketplus {
+namespace faifocode {
 class MarkdownPreviewPane;
 
 // Presentation only: the host owns the source document and its save/undo state.
@@ -60,4 +60,4 @@ class MarkdownModeController final : public QObject {
     int fontSize_{15};
     int lineHeight_{26};
 };
-} // namespace ketplus
+} // namespace faifocode

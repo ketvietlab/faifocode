@@ -5,7 +5,7 @@
 #include <Scintilla.h>
 #include <ScintillaMessages.h>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 constexpr unsigned int message(Scintilla::Message value) {
     return static_cast<unsigned int>(value);
@@ -58,4 +58,4 @@ void EditorWidget::applyColorScheme(const ColorScheme& scheme) {
     send(message(Scintilla::Message::Colourise), 0, -1);
     viewport()->update();
 }
-} // namespace ketplus
+} // namespace faifocode

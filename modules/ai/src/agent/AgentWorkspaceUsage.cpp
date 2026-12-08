@@ -1,7 +1,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include <QJsonObject>
 #include <QPointer>
-namespace ketplus {
+namespace faifocode {
 void AgentWorkspaceView::requestClaudeAccountUsage() {
     if (claudeAccountUsage_.value("loading").toBool())
         return;
@@ -22,4 +22,4 @@ void AgentWorkspaceView::requestClaudeAccountUsage() {
         emit claudeAccountUsageChanged();
     });
 }
-} // namespace ketplus
+} // namespace faifocode

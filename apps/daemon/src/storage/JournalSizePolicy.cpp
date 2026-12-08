@@ -1,5 +1,5 @@
 #include "storage/JournalSizePolicy.h"
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QJsonObject JournalSizePolicy::toJson() const {
     return {{"limit_bytes", limitBytes}, {"warning_percent", warningPercent}};
 }
@@ -15,4 +15,4 @@ std::optional<JournalSizePolicy> JournalSizePolicy::fromJson(const QJsonObject& 
         return std::nullopt;
     return JournalSizePolicy{qint64(limit), int(warning), 0};
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

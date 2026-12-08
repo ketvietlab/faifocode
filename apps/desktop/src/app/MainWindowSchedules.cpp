@@ -10,7 +10,7 @@
 #include <QMenu>
 #include <QMenuBar>
 
-namespace ketplus {
+namespace faifocode {
 
 void MainWindow::setupSchedules() {
     schedules_ = new ScheduleWindows(this);
@@ -76,4 +76,4 @@ void MainWindow::editSchedule(const QString& scheduleId) {
         schedules_->edit(scheduleId);
 }
 
-} // namespace ketplus
+} // namespace faifocode

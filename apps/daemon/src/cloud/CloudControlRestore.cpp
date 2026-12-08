@@ -8,7 +8,7 @@
 #include "cloud/WorktreeRepositories.h"
 #include <QUrlQuery>
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "protocol/DaemonProtocol.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -35,7 +35,7 @@
 
 // Read-only workspace file commands and transcript restore windows for paired devices.
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 using cloud_control::object;
 using cloud_control::responseCode;
 using cloud_control::sourceContext;
@@ -619,4 +619,4 @@ void CloudControlClient::uploadRestoreResponses(const QJsonObject& command,
             });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

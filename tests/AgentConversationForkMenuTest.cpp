@@ -20,7 +20,7 @@ QVariantMap conversation(const bool forkable, const QString& number = "8941") {
 } // namespace
 
 void AgentWorkspaceViewTest::conversationMenusOfferFork() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setConversations({conversation(true)});
     view.resetMessages({QVariantMap{{QStringLiteral("kind"), QStringLiteral("user")},
@@ -32,7 +32,7 @@ void AgentWorkspaceViewTest::conversationMenusOfferFork() {
     view.resize(1000, 700);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
-    QSignalSpy forks(&view, &ketplus::AgentWorkspaceView::conversationForkRequested);
+    QSignalSpy forks(&view, &faifocode::AgentWorkspaceView::conversationForkRequested);
     auto* root = view.quickView()->rootObject();
     QVERIFY(root);
 
@@ -91,7 +91,7 @@ void AgentWorkspaceViewTest::conversationMenusOfferFork() {
 
 void AgentWorkspaceViewTest::hiddenConversationReferenceTakesNoKeyFocus() {
     // A conversation without a number has no reference; the menu keys step over its item.
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setConversations({conversation(true, {})});
     view.resize(1000, 700);

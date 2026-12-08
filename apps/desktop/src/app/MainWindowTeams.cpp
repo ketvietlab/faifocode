@@ -27,7 +27,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 
 void MainWindow::setupTeams() {
     teams_ = new TeamDirectory(this);
@@ -440,4 +440,4 @@ void MainWindow::showTeamProviderDialog(const QString& teamId) {
     TeamProviderForm::present(this, teams_, *team, agentManager_->models());
 }
 
-} // namespace ketplus
+} // namespace faifocode

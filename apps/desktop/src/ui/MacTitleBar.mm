@@ -8,7 +8,7 @@
 
 #include <cmath>
 
-namespace ketplus::mac_title_bar {
+namespace faifocode::mac_title_bar {
 namespace {
 
 constexpr CGFloat kButtonsLeft = 20;
@@ -144,4 +144,4 @@ void doubleClicked(QWindow* qwindow) {
         [window performZoom:nil];
 }
 
-} // namespace ketplus::mac_title_bar
+} // namespace faifocode::mac_title_bar

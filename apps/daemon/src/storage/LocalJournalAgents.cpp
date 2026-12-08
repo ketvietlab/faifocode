@@ -6,7 +6,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QString now() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }
@@ -416,4 +416,4 @@ bool LocalJournal::releaseAgentState(const QString& sessionId, const qint64 gene
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -6,7 +6,7 @@
 
 // Host-key helpers for SshTunnel: OpenSSH output parsing, fingerprints and the KetPlus-owned
 // known_hosts file. Nothing here starts a process.
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 struct HostKey {
     // The name ssh looks the key up by (%H): "host" or "[host]:port", or the HostKeyAlias.
@@ -64,4 +64,4 @@ struct DaemonProbe {
 // Parses the probe output; false when the socket line is absent or names an unsafe path.
 bool parseDaemonProbe(const QByteArray& output, DaemonProbe* probe);
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

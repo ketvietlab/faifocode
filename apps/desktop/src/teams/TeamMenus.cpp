@@ -19,7 +19,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("TeamMenus", text); }
@@ -330,4 +330,4 @@ faifo::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
         tr("Remove"), "teamLeaveDialog");
 }
 
-} // namespace ketplus
+} // namespace faifocode

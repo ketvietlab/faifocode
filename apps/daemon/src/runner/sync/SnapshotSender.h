@@ -14,7 +14,7 @@
 // Sends one job's snapshot to its runner: picks the base, has the pack built, offers it, sends
 // chunks against the runner's acknowledgements and resumes on a new connection. Every input
 // runs on the event loop; frames from the runner are untrusted.
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
 struct SyncJob {
     QString jobId;
@@ -116,4 +116,4 @@ class SnapshotSender final {
     std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

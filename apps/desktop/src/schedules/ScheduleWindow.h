@@ -18,7 +18,7 @@ class TextArea;
 class TextField;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class ScheduleClient;
 class ScheduleEditor;
@@ -87,4 +87,4 @@ class ScheduleWindow final : public QWidget {
     QPointer<ScheduleEditor> editor_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

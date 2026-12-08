@@ -7,12 +7,12 @@
 #include <QtTest>
 #include <memory>
 
-namespace ketplus::daemon::detail {
+namespace faifocode::daemon::detail {
 QString largePayloadGcRawLookup();
 QString largePayloadGcReplayLookup();
-} // namespace ketplus::daemon::detail
+} // namespace faifocode::daemon::detail
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 class Database {
   public:

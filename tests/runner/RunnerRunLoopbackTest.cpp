@@ -14,8 +14,8 @@
 // Relay and the desktop, answering the runner's signed offer with a real peer link.
 namespace runner_run_test {
 
-using ketplus::daemon::transport::Packet;
-using ketplus::daemon::transport::WebRtcPeerLink;
+using faifocode::daemon::transport::Packet;
+using faifocode::daemon::transport::WebRtcPeerLink;
 
 namespace {
 

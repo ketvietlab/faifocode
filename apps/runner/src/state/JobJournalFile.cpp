@@ -5,7 +5,7 @@
 
 #include <QJsonDocument>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 namespace {
 
@@ -44,4 +44,4 @@ bool JobJournalFile::write(const delivery::JournalRecord& record) {
 
 bool JobJournalFile::clear() { return m_directory.remove(fileName, &m_error); }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

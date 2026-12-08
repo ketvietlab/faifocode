@@ -15,11 +15,11 @@
 
 class QProcess;
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 class CodexLaunchReloader;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 namespace remote {
 class DaemonClient;
@@ -244,4 +244,4 @@ class CodexAppServer final : public QObject {
     QHash<QString, PendingDaemonApproval> daemonApprovals_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -13,8 +13,8 @@
 
 #include <memory>
 
-using namespace ketplus::daemon;
-using namespace ketplus::daemon::teams;
+using namespace faifocode::daemon;
+using namespace faifocode::daemon::teams;
 using namespace team_test;
 
 class TeamReviewersTest final : public QObject {

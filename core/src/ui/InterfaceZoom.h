@@ -5,7 +5,7 @@
 #include <QList>
 #include <QtGlobal>
 
-namespace ketplus {
+namespace faifocode {
 
 // Product chrome zoom (ADR 0104). Users pick one of the steps; geometry, kit widgets and
 // legacy product text scale by the step's percent. The interface font size is separate.
@@ -57,4 +57,4 @@ struct InterfaceZoomMetrics final {
     }
 };
 
-} // namespace ketplus
+} // namespace faifocode

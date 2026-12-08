@@ -64,7 +64,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString normalizedPath(const QString& path) {
     if (path.isEmpty()) {
@@ -915,4 +915,4 @@ void MainWindow::refreshAgentWorktrees() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

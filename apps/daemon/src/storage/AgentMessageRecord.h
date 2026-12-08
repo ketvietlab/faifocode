@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // One agent-to-agent message (ADR 0027). Sender and receiver are conversations on this host.
 struct AgentMessageRecord final {
@@ -34,4 +34,4 @@ struct AgentMessageRecord final {
     QString expiresAt;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

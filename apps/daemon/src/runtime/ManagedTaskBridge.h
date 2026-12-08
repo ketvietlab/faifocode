@@ -6,7 +6,7 @@
 
 #include <QTemporaryDir>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class SessionHost;
 namespace runner::entry {
 class RemoteJobPort;
@@ -67,4 +67,4 @@ class ManagedTaskBridge final : public QObject {
     QHash<QString, QList<QByteArray>> streamedItems_;
     bool deliveryPending_{false};
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

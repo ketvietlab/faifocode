@@ -11,7 +11,7 @@
 // The runner's access token: a fresh challenge signed with the runner key, exchanged with the
 // refresh credential. The rotated refresh credential reaches the disk before the token is
 // used; the token itself lives in memory only.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 struct Environment;
 
@@ -59,4 +59,4 @@ class AccessTokens {
     QDateTime m_expiresAt;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

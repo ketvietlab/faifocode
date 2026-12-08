@@ -31,13 +31,13 @@ kind.
    of kind `language` (`data: {from, to}`), written in the new language.
 3. **Qt Linguist, one catalog.** English is the source text. The Vietnamese text lives in
    `modules/remote/translations/ketplus_teams_vi.ts`, compiled by `lrelease` at build time
-   into the `ketplus_team_language` library's resources. Every team text, desktop or daemon,
+   into the `faifocode_team_language` library's resources. Every team text, desktop or daemon,
    is in one context, `Team`: the desktop's helper `tr()` functions translate under contexts
    lupdate cannot see, and a team text means the same wherever it shows.
-   `update_team_translations.py` (target `ketplus_team_language_lupdate`) refreshes the
+   `update_team_translations.py` (target `faifocode_team_language_lupdate`) refreshes the
    catalog from the sources and keeps the translations already written.
 4. **The desktop keeps its `tr()` calls.** One translator is installed in the application. It
-   answers only for team contexts (`Team*`, `ketplus::Team*`, `ketplus::team_page::*`,
+   answers only for team contexts (`Team*`, `faifocode::Team*`, `faifocode::team_page::*`,
    `NewTeamForm`, `AddMemberForm`) and only in a team's language: inside a
    `team_language::Scope`, which the team page opens while it builds, or, on the GUI thread,
    in the language of the most recently shown team page still visible, so menus and dialogs opened from it and the
@@ -66,7 +66,7 @@ kind.
   them; only the instructions steer their language.
 - The phone reads `language` from the service payload; its own strings are its own work.
 - A new team text needs a translation: the catalog refresh lists the ones without one, and
-  `ketplus_team_page_language_tests` fails when the team page shows an English fixed text for
+  `faifocode_team_page_language_tests` fails when the team page shows an English fixed text for
   a Vietnamese team.
 
 ## Alternatives considered

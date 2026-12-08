@@ -9,7 +9,7 @@
 #include <QTest>
 
 using namespace remote_job_ledger_test;
-namespace protocol = ketplus::daemon::runner::peer::protocol;
+namespace protocol = faifocode::daemon::runner::peer::protocol;
 
 namespace {
 

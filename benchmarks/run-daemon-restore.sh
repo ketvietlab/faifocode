@@ -23,9 +23,9 @@ fi
 cmake -S "$repository_dir" -B "$build_dir" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$QT_ROOT" \
-    -DKETPLUS_BUILD_TESTS=OFF \
-    -DKETPLUS_BUILD_BENCHMARKS=ON
-cmake --build "$build_dir" --target ketplus_daemon_restore_benchmark --parallel
+    -DFAIFOCODE_BUILD_TESTS=OFF \
+    -DFAIFOCODE_BUILD_BENCHMARKS=ON
+cmake --build "$build_dir" --target faifocode_daemon_restore_benchmark --parallel
 mkdir -p "$(dirname "$result_file")"
 
 {
@@ -40,7 +40,7 @@ mkdir -p "$(dirname "$result_file")"
     for run in 1 2 3; do
         echo
         echo "RUN=$run"
-        "$build_dir/ketplus_daemon_restore_benchmark"
+        "$build_dir/faifocode_daemon_restore_benchmark"
     done
 } 2>&1 | tee "$result_file"
 

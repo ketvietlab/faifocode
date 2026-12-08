@@ -14,7 +14,7 @@
 
 // Connections' Relay route (ADR 0119) against fake Relay links: live state, the entitlement
 // gate, the fingerprint keying, host presence and pending outcomes.
-namespace ketplus {
+namespace faifocode {
 
 using Error = LinuxMachine::Error;
 using Route = LinuxMachine::Route;
@@ -342,7 +342,7 @@ class LinuxRelayMachinesTest : public QObject {
     QHash<QString, QPointer<FakeRelayLink>> links_;
 };
 
-} // namespace ketplus
+} // namespace faifocode
 
-QTEST_MAIN(ketplus::LinuxRelayMachinesTest)
+QTEST_MAIN(faifocode::LinuxRelayMachinesTest)
 #include "LinuxRelayMachinesTest.moc"

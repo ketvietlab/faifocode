@@ -28,7 +28,7 @@
 #include <QTimer>
 #include <QtTest>
 
-namespace ketplus {
+namespace faifocode {
 
 class TerminalAppTest final : public QObject {
     Q_OBJECT
@@ -331,8 +331,8 @@ void TerminalAppTest::inputMethodsRewriteTheWordBeingTyped() {
     QCOMPARE(sent, QByteArrayLiteral("x"));
 }
 
-} // namespace ketplus
+} // namespace faifocode
 
-QTEST_MAIN(ketplus::TerminalAppTest)
+QTEST_MAIN(faifocode::TerminalAppTest)
 
 #include "TerminalAppTest.moc"

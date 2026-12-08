@@ -12,7 +12,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 QJsonArray records(const QString& path) {
     QFile file(path);
@@ -310,10 +310,10 @@ class CopilotCatalogTest final : public QObject {
         QFile script(app + "/src/mcp.mjs");
         QVERIFY(script.open(QIODevice::WriteOnly));
         script.close();
-        ketplus::browser_tools::Settings settings;
+        faifocode::browser_tools::Settings settings;
         settings.browserAppPath = app;
         settings.nodePath = QCoreApplication::applicationFilePath();
-        QVERIFY(ketplus::browser_tools::saveSettings(settings, configPath));
+        QVERIFY(faifocode::browser_tools::saveSettings(settings, configPath));
         CopilotAdapter adapter(QCoreApplication::applicationFilePath());
         int callbacks = 0;
         adapter.call("turn/start", turn("model-b"), [&](const QJsonObject&, const QString& error) {

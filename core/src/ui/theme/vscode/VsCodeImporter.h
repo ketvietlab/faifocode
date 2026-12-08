@@ -1,7 +1,7 @@
 #pragma once
 #include "ui/theme/ColorScheme.h"
 
-namespace ketplus {
+namespace faifocode {
 struct VsCodeImportedScheme {
     ColorScheme scheme;
     ImportReport report;
@@ -19,4 +19,4 @@ class VsCodeImporter {
                                                        const QString& rootDirectory = {});
     [[nodiscard]] static VsCodeImportResult importVsix(const QString& path);
 };
-} // namespace ketplus
+} // namespace faifocode

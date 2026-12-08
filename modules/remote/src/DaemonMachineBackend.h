@@ -4,7 +4,7 @@
 
 #include <QPointer>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 class DaemonClient;
 
@@ -103,4 +103,4 @@ class DaemonMachineBackend final : public MachineBackend {
     bool everConnected_{false};
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

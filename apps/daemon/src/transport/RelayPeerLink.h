@@ -3,7 +3,7 @@
 #include "transport/PeerLink.h"
 #include <functional>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 // One device's frames over the daemon's `/v2/relay` socket. Outgoing frames are wrapped as
 // {"type":"frame","deviceId":…,"frame":…}; the socket hands the device's frames to deliver().
 // Only event frames leave (events, event, gap, session.reset), each one text message of at most
@@ -34,4 +34,4 @@ class RelayPeerLink final : public PeerLink {
     Sender sender_;
     bool closed_{false};
 };
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

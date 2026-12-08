@@ -8,7 +8,7 @@ class Banner;
 class Button;
 class TextField;
 } // namespace faifo
-namespace ketplus {
+namespace faifocode {
 class ThemeManager;
 // Catalog management is independent of the host's committed/preview theme state.
 class SchemeLibraryPanel final : public QWidget {
@@ -22,7 +22,7 @@ class SchemeLibraryPanel final : public QWidget {
     void inspectFile(const QString& path);
   signals:
     void schemeActivated(const QString& id);
-    void previewRequested(const ketplus::ColorScheme& scheme);
+    void previewRequested(const faifocode::ColorScheme& scheme);
     void previewFinished();
     void schemeRemoved(const QString& id);
     void catalogChanged();
@@ -54,4 +54,4 @@ class SchemeLibraryPanel final : public QWidget {
     faifo::Button* remove_;
     quint64 inspectionGeneration_{0};
 };
-} // namespace ketplus
+} // namespace faifocode

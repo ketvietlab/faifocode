@@ -29,7 +29,7 @@ class QQuickItem;
 class QProcess;
 class QTimer;
 
-namespace ketplus {
+namespace faifocode {
 
 struct ThemePalette;
 class MermaidRenderer;
@@ -38,7 +38,7 @@ class AgentWorkspaceView final : public QWidget {
     Q_OBJECT
     Q_PROPERTY(QString executionBranch MEMBER executionBranch_ NOTIFY executionBranchChanged)
     Q_PROPERTY(
-        ketplus::AgentMessageModel* messageModel READ messageModel NOTIFY messageModelChanged)
+        faifocode::AgentMessageModel* messageModel READ messageModel NOTIFY messageModelChanged)
     Q_PROPERTY(QVariantMap historyState READ historyState NOTIFY historyStateChanged)
     Q_PROPERTY(bool findActionsProvided READ findActionsProvided NOTIFY findActionsProvidedChanged)
     Q_PROPERTY(bool layoutTraceEnabled READ layoutTraceEnabled CONSTANT)
@@ -916,4 +916,4 @@ class AgentWorkspaceView final : public QWidget {
     static void removeRenderTranscripts(AgentWorkspaceView* owner);
 };
 
-} // namespace ketplus
+} // namespace faifocode

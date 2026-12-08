@@ -12,7 +12,7 @@
 
 #include <memory>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 using PKey = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
@@ -33,7 +33,7 @@ QByteArray randomBytes(const int size, QString* error) {
 }
 
 // X25519 agreement keys for derive(). Every Ed25519 key goes through
-// ketplus_control_crypto_primitives.
+// faifocode_control_crypto_primitives.
 PKey x25519PrivateKey(const QByteArray& raw) {
     return PKey(
         EVP_PKEY_new_raw_private_key(EVP_PKEY_X25519, nullptr,
@@ -622,4 +622,4 @@ bool CloudCrypto::validWrappedSessionKey(const QJsonObject& envelope) {
            bytes("signature").size() == 64;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -7,7 +7,7 @@
 #include <QUuid>
 #include <cmath>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 bool validKey(const QString& key) {
     return !key.startsWith("sk-ant-admin01-") && key.size() <= 512 &&
@@ -171,4 +171,4 @@ void ClaudeCredentials::handle(const QString& operation, const QJsonObject& payl
                                       .arg(code));
     });
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

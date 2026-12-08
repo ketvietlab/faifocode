@@ -1,6 +1,6 @@
 #pragma once
 #include <QStringList>
-namespace ketplus::daemon::cursor_model {
+namespace faifocode::daemon::cursor_model {
 struct CursorVariant final {
     QString id;
     QString label;
@@ -40,4 +40,4 @@ inline CursorVariant parseCursorVariant(const QString& id, const QString& label)
     return variant;
 }
 
-} // namespace ketplus::daemon::cursor_model
+} // namespace faifocode::daemon::cursor_model

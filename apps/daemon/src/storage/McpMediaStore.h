@@ -7,7 +7,7 @@
 
 class QIODevice;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Owner-only, content-addressed store for media returned inline by MCP tools (ADR 0008).
 //
@@ -80,4 +80,4 @@ class McpMediaStore final {
     qint64 capacityBytes_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

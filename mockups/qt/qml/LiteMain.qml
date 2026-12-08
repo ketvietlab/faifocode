@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // The FaifoCode (Lite) window: the editor of core/src/app with one side panel at a time
 // (Explorer, Search in Files or Source Control), the terminal under the editor and

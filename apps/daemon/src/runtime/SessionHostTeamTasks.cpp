@@ -14,7 +14,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject refused(const QString& code, const QString& message) {
@@ -549,4 +549,4 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
                    QStringLiteral("Unknown team request %1.").arg(type));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

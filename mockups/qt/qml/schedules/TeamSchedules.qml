@@ -2,8 +2,8 @@
 import QtQuick
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 import "ScheduleRules.js" as Rules
 
 Column {

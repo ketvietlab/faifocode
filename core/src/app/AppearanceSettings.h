@@ -6,7 +6,7 @@
 
 class QSettings;
 
-namespace ketplus {
+namespace faifocode {
 
 struct TextTypographySettings final {
     static constexpr int minimumFontSizePixels = 8;
@@ -52,4 +52,4 @@ struct AppearanceSettings final {
     bool operator==(const AppearanceSettings&) const = default;
 };
 
-} // namespace ketplus
+} // namespace faifocode

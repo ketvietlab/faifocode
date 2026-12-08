@@ -16,7 +16,7 @@
 
 namespace runner_app_test {
 
-using namespace ketplus::runner::app;
+using namespace faifocode::runner::app;
 
 namespace {
 
@@ -141,9 +141,9 @@ void RunnerAppDeliveryFilesTest::journalFileHoldsTheRecordOnly() {
         {QStringLiteral("requester"), QJsonObject{{QStringLiteral("workspaceId"), "ws-1"},
                                                   {QStringLiteral("machineId"), "desktop-1"}}},
         {QStringLiteral("runsOn"), QJsonArray{QStringLiteral("gpu")}}};
-    ketplus::runner::delivery::JournalRecord record;
-    record.step = ketplus::runner::delivery::JournalRecord::Step::Closing;
-    record.lease = *ketplus::runner::delivery::leaseFromReply(body);
+    faifocode::runner::delivery::JournalRecord record;
+    record.step = faifocode::runner::delivery::JournalRecord::Step::Closing;
+    record.lease = *faifocode::runner::delivery::leaseFromReply(body);
     record.startedAt = QStringLiteral("2026-11-18T09:00:00Z");
     record.outcome = QStringLiteral("succeeded");
     record.reason = QStringLiteral("exited");

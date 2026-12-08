@@ -12,10 +12,10 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/dev",
       "cacheVariables": {
-        "KETPLUS_EDITION": "pro",
+        "FAIFOCODE_EDITION": "pro",
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_PREFIX_PATH": "$env{QT_ROOT}",
-        "KETPLUS_BUILD_TESTS": "ON"
+        "FAIFOCODE_BUILD_TESTS": "ON"
       }
     },
     {
@@ -24,11 +24,11 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
-        "KETPLUS_EDITION": "pro",
+        "FAIFOCODE_EDITION": "pro",
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_PREFIX_PATH": "$env{QT_ROOT}",
-        "KETPLUS_BUILD_TESTS": "OFF",
-        "KETPLUS_PRODUCTION_RELEASE": "ON"
+        "FAIFOCODE_BUILD_TESTS": "OFF",
+        "FAIFOCODE_PRODUCTION_RELEASE": "ON"
       }
     },
     {
@@ -40,13 +40,13 @@
         "lhs": "${hostSystemName}",
         "rhs": "Darwin"
       },
-      "binaryDir": "${sourceDir}/build/release-macos-updates/$env{KETPLUS_UPDATE_CHANNEL}/$env{KETPLUS_UPDATE_ARCH}",
+      "binaryDir": "${sourceDir}/build/release-macos-updates/$env{FAIFOCODE_UPDATE_CHANNEL}/$env{FAIFOCODE_UPDATE_ARCH}",
       "cacheVariables": {
-        "CMAKE_OSX_ARCHITECTURES": "$env{KETPLUS_UPDATE_ARCH}",
-        "KETPLUS_REQUIRE_UPDATES": "ON",
-        "KETPLUS_UPDATE_CHANNEL": "$env{KETPLUS_UPDATE_CHANNEL}",
-        "KETPLUS_UPDATE_FEED_URL": "$env{KETPLUS_UPDATE_FEED_URL}",
-        "KETPLUS_UPDATE_PUBLIC_ED_KEY": "$env{KETPLUS_UPDATE_PUBLIC_ED_KEY}"
+        "CMAKE_OSX_ARCHITECTURES": "$env{FAIFOCODE_UPDATE_ARCH}",
+        "FAIFOCODE_REQUIRE_UPDATES": "ON",
+        "FAIFOCODE_UPDATE_CHANNEL": "$env{FAIFOCODE_UPDATE_CHANNEL}",
+        "FAIFOCODE_UPDATE_FEED_URL": "$env{FAIFOCODE_UPDATE_FEED_URL}",
+        "FAIFOCODE_UPDATE_PUBLIC_ED_KEY": "$env{FAIFOCODE_UPDATE_PUBLIC_ED_KEY}"
       }
     },
     {
@@ -55,11 +55,11 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/daemon-dev",
       "cacheVariables": {
-        "KETPLUS_EDITION": "pro",
+        "FAIFOCODE_EDITION": "pro",
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_PREFIX_PATH": "$env{QT_ROOT}",
-        "KETPLUS_BUILD_DESKTOP": "OFF",
-        "KETPLUS_BUILD_TESTS": "ON"
+        "FAIFOCODE_BUILD_DESKTOP": "OFF",
+        "FAIFOCODE_BUILD_TESTS": "ON"
       }
     },
     {
@@ -68,8 +68,8 @@
       "binaryDir": "${sourceDir}/build/daemon-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "KETPLUS_BUILD_TESTS": "OFF",
-        "KETPLUS_PRODUCTION_RELEASE": "ON"
+        "FAIFOCODE_BUILD_TESTS": "OFF",
+        "FAIFOCODE_PRODUCTION_RELEASE": "ON"
       }
     },
     {
@@ -78,10 +78,10 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/lite-dev",
       "cacheVariables": {
-        "KETPLUS_EDITION": "lite",
+        "FAIFOCODE_EDITION": "lite",
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_PREFIX_PATH": "$env{QT_ROOT}",
-        "KETPLUS_BUILD_TESTS": "ON"
+        "FAIFOCODE_BUILD_TESTS": "ON"
       }
     },
     {
@@ -91,7 +91,7 @@
       "binaryDir": "${sourceDir}/build/lite-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "KETPLUS_BUILD_TESTS": "OFF"
+        "FAIFOCODE_BUILD_TESTS": "OFF"
       }
     }
   ],

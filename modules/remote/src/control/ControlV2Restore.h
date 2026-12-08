@@ -11,7 +11,7 @@
 // Shared by ControlV2Restore.cpp (one sealed restore request: send, verify the receipt, poll and
 // verify its host-signed fragments) and ControlV2Transcript.cpp (the window it pages and the
 // continuation chain for large events).
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace control_v2 {
 inline QString sha256(const QByteArray& bytes) {
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
@@ -49,4 +49,4 @@ struct ControlV2Client::RestoreState {
     bool finished{false};
     Callback done;
 };
-} // namespace ketplus::remote
+} // namespace faifocode::remote

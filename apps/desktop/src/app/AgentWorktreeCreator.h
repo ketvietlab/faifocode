@@ -4,7 +4,7 @@
 #include <QProcess>
 #include <QTimer>
 
-namespace ketplus {
+namespace faifocode {
 
 class AgentWorktreeCreator final : public QObject {
     Q_OBJECT
@@ -43,4 +43,4 @@ class AgentWorktreeCreator final : public QObject {
     bool pruning_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

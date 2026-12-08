@@ -11,7 +11,7 @@
 #include <QPointer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using team_page::Text;
@@ -155,4 +155,4 @@ faifo::Dialog* teamWorktreeRemoval(QWidget* anchor, TeamDirectory* teams, const 
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

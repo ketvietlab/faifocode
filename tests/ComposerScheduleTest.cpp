@@ -17,7 +17,7 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 

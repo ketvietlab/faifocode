@@ -19,7 +19,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 int appliedZoomPercent = InterfaceZoomMetrics::defaultPercent;
 }
@@ -804,4 +804,4 @@ void ThemeManager::restoreTooltipFont() {
     QToolTip::setFont(tooltipFont);
 }
 
-} // namespace ketplus
+} // namespace faifocode

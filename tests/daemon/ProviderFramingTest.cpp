@@ -10,7 +10,7 @@
 
 #include <memory>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 constexpr qsizetype limit = 16 * 1024 * 1024;

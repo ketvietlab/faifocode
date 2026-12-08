@@ -8,7 +8,7 @@
 #include <QFileInfo>
 #include <QMessageAuthenticationCode>
 
-namespace ketplus::daemon::cloud_control {
+namespace faifocode::daemon::cloud_control {
 
 QString opaquePathId(const QByteArray& kind, const QString& path, const QByteArray& salt) {
     if (salt.isEmpty())
@@ -56,4 +56,4 @@ QJsonObject sourceContext(const QString& worktreePath, const QByteArray& salt,
             {QStringLiteral("branch"), branch}};
 }
 
-} // namespace ketplus::daemon::cloud_control
+} // namespace faifocode::daemon::cloud_control

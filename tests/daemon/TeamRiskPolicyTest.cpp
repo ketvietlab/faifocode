@@ -9,8 +9,8 @@
 #include <QTest>
 #include <memory>
 
-using namespace ketplus::daemon;
-using namespace ketplus::daemon::teams;
+using namespace faifocode::daemon;
+using namespace faifocode::daemon::teams;
 
 namespace {
 const QString head(40, QLatin1Char('a'));

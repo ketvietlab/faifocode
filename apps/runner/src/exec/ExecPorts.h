@@ -9,7 +9,7 @@
 
 // What the command runner needs from the job executor and the platform. The real ones wrap the
 // executor's client and output store; tests replace them.
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 
 // One job of the executor: its supervisor process and the command it runs.
 class ExecutorJob {
@@ -66,4 +66,4 @@ class ClosedPolicy final : public PlatformPolicy {
     }
 };
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

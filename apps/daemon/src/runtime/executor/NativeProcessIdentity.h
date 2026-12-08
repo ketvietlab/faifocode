@@ -7,7 +7,7 @@
 #include <memory>
 #include <optional>
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 struct NativeProcessIdentity final {
     qint64 pid{0};
     qint64 parent{0};
@@ -60,4 +60,4 @@ class NativeProcessSignal final {
 };
 
 bool signalIdentity(const NativeProcessIdentity& identity, int signal, QString* error);
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor

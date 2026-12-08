@@ -33,7 +33,7 @@
 #include <array>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -421,4 +421,4 @@ TerminalTab* TerminalWindow::currentTab() const {
     return qobject_cast<TerminalTab*>(tabs_->currentWidget());
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 QJsonObject provider(const QString& id, const QJsonObject& readiness,

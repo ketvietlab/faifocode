@@ -10,7 +10,7 @@
 #include <optional>
 #include <vector>
 
-namespace ketplus::codeindex {
+namespace faifocode::codeindex {
 
 // What modules export, in a SQLite file (ADR 0138). A module is keyed by the Git blob id of its
 // content, not by path or commit: the same file in any worktree, branch or commit is stored once,
@@ -46,9 +46,10 @@ class DeclarationStore final {
     [[nodiscard]] std::optional<qint64> module(const QByteArray& blobId);
     // Stores a module's summary; its id. A module already stored keeps its rows.
     std::optional<qint64> add(const QByteArray& blobId, qint64 sourceBytes,
-                              const syntax::ModuleSummary& summary);
-    [[nodiscard]] std::optional<syntax::ModuleExport> exportOf(qint64 module, const QString& name);
-    [[nodiscard]] std::vector<syntax::ModuleReexport> reexportsOf(qint64 module);
+                              const ketplus::syntax::ModuleSummary& summary);
+    [[nodiscard]] std::optional<ketplus::syntax::ModuleExport> exportOf(qint64 module,
+                                                                        const QString& name);
+    [[nodiscard]] std::vector<ketplus::syntax::ModuleReexport> reexportsOf(qint64 module);
 
     // Groups writes in one transaction.
     bool begin();
@@ -72,4 +73,4 @@ class DeclarationStore final {
     QSqlQuery findReexports_;
 };
 
-} // namespace ketplus::codeindex
+} // namespace faifocode::codeindex

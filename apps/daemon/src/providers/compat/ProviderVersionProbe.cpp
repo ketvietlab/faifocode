@@ -9,7 +9,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus::daemon::compat {
+namespace faifocode::daemon::compat {
 namespace {
 
 // Version banners are one short line; anything longer is not a version banner.
@@ -150,4 +150,4 @@ void ProviderVersionProbe::finish(const QString& output) {
         waiter(runtime);
 }
 
-} // namespace ketplus::daemon::compat
+} // namespace faifocode::daemon::compat

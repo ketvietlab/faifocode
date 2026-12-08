@@ -8,15 +8,15 @@
 
 #include <optional>
 
-namespace ketplus::daemon::protocol {
+namespace faifocode::daemon::protocol {
 
-// The recurrence engine occupies ketplus::daemon::schedule, so an unqualified
+// The recurrence engine occupies faifocode::daemon::schedule, so an unqualified
 // schedule:: here would miss the documents. Pin them.
-namespace schedule = ::ketplus::schedule;
+namespace schedule = ::faifocode::schedule;
 
 // ADR 0126. Request and event names of the `schedules/1` feature. Validation
 // rejects unknown fields, an empty prompt, a missing target and unknown enum
-// values with the stable codes in ketplus::schedule. Storage and SessionHost
+// values with the stable codes in faifocode::schedule. Storage and SessionHost
 // wiring are a separate change; they call these parsers and then scheduleFromJson
 // on a merged document.
 
@@ -128,4 +128,4 @@ struct ScheduleChanged final {
 [[nodiscard]] MessageValidation validateScheduleResult(const QString& type,
                                                        const QJsonObject& payload);
 
-} // namespace ketplus::daemon::protocol
+} // namespace faifocode::daemon::protocol

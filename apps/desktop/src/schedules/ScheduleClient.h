@@ -11,7 +11,7 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 
 // The desktop's only schedule client. The window, and later the new-conversation and
 // new-team flows, talk to schedule.* through this cache. schedule.changed and
@@ -74,4 +74,4 @@ class ScheduleClient final : public QObject {
     QHash<QString, schedule::Run> latestRun_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

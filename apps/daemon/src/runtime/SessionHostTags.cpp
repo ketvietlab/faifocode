@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 constexpr qsizetype maximumTags = 8;
@@ -158,4 +158,4 @@ QJsonObject SessionHost::setSessionTags(const QJsonObject& request) {
             {QStringLiteral("tags"), QJsonArray::fromStringList(tags)}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

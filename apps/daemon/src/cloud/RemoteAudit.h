@@ -6,7 +6,7 @@
 #include <QJsonArray>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The remote command audit (#86): what paired devices did on this Mac through the relay.
 // Whether a command kind is recorded. Kinds known to read are not, nor the steps of uploading an
@@ -18,4 +18,4 @@ namespace ketplus::daemon {
 [[nodiscard]] QJsonArray remoteAuditJson(const QList<RemoteCommandAudit>& entries,
                                          const QHash<QString, QString>& titles = {});
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -30,7 +30,7 @@
 
 #include <optional>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 
@@ -177,7 +177,7 @@ class SessionForkTest final : public QObject {
     }
 
     void forkRequiresMediaOwnershipBeforeJournalCommit() {
-        KETPLUS_SKIP_ROW_ON_WINDOWS(
+        FAIFOCODE_SKIP_ROW_ON_WINDOWS(
             "source-unreadable",
             "the fixture makes the source unreadable with a POSIX mode, which Windows ignores");
         QFETCH(QString, fault);

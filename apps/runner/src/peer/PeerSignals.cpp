@@ -6,8 +6,8 @@
 
 #include <QRegularExpression>
 
-namespace ketplus::runner::peer {
-namespace cc = ketplus::control_crypto;
+namespace faifocode::runner::peer {
+namespace cc = faifocode::control_crypto;
 namespace {
 
 QString signatureText(const QByteArray& signature) {
@@ -163,4 +163,4 @@ AnswerCheck checkAnswer(const QJsonObject& message, const OfferContext& context,
     return result;
 }
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

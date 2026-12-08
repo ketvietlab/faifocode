@@ -10,7 +10,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 const QString queuedEvent = QStringLiteral("queued");
 
@@ -158,4 +158,4 @@ bool BackgroundTaskLedger::noticeCurrent(const QJsonObject& turnRecord) const {
     return !record.contains("error_code") && record.value("state").toString() == event;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

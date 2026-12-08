@@ -2,7 +2,7 @@
 #include "storage/LocalJournal.h"
 #include <QJsonArray>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& message) {
     return {{"ok", false}, {"error_code", "invalid_held_batch"}, {"error_message", message}};
@@ -56,4 +56,4 @@ QJsonObject AgentBroker::releaseHeldMessages(const QString& sessionId, qint64 ge
     scheduleDelivery(sessionId);
     return heldMessages(sessionId, generation, ids);
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

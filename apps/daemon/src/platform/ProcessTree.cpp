@@ -6,7 +6,7 @@
 #include <qt_windows.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 #if defined(Q_OS_WIN)
 namespace {
 HANDLE createKillOnCloseJob() {
@@ -101,4 +101,4 @@ void killProcessTree(QProcess* process) {
 
 bool confineDaemonProcessTree(QString*) { return true; }
 #endif
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

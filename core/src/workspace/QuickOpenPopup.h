@@ -11,7 +11,7 @@ namespace faifo {
 class CommandPalette;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 struct QuickOpenItem final {
     QString label;
@@ -55,4 +55,4 @@ class QuickOpenPopup final : public QFrame {
     QList<qsizetype> visibleIndexes_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -6,7 +6,7 @@
 #include <climits>
 
 // Connection states and reads of the Relay backend; RelayMachineCommands.cpp holds the writes.
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 // Answers that mean this device may not use the relay any more: no retry until a new sign-in.
 bool fatalCode(const QString& error) {
@@ -417,4 +417,4 @@ void RelayMachineBackend::transcriptLargeEvent(const QString&, qint64, const QJs
     callback({}, QStringLiteral("The Relay reassembles large events before delivery."));
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

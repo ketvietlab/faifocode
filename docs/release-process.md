@@ -64,7 +64,7 @@ Each edition keeps its own version:
 
 | Edition | Version source | Tag |
 | --- | --- | --- |
-| FaifoCode (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
+| FaifoCode (Lite) | `project(FaifoCodeCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
 | FaifoCode Pro | `project(FaifoCode VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
 
 Tags up to `cm-v0.3.6` are FaifoCode releases from before the merge (ADR 0029)
@@ -92,7 +92,7 @@ commit.
 
 Production Pro desktop DMGs and Linux daemon packages use
 `https://api.ketplus.app`. The `release` and `daemon-release` presets enable
-`KETPLUS_PRODUCTION_RELEASE=ON`; a manual configure must pass that flag explicitly.
+`FAIFOCODE_PRODUCTION_RELEASE=ON`; a manual configure must pass that flag explicitly.
 It selects the production URL and refuses a conflicting `KETPLUS_CONTROL_URL`.
 Bundle verification checks the daemon's `--build-info`, rejects another URL and
 rejects a runtime-overridable production daemon. For example:
@@ -107,7 +107,7 @@ Developer/QA configurations retain the staging default until the staging domain
 cutover is approved. A generic `CMAKE_BUILD_TYPE=Release` without the production
 flag remains available for explicitly configured staging and isolated local QA.
 Use a fresh build directory and explicitly pass both
-`-DKETPLUS_PRODUCTION_RELEASE=OFF` and the intended `-DKETPLUS_CONTROL_URL=...`;
+`-DFAIFOCODE_PRODUCTION_RELEASE=OFF` and the intended `-DKETPLUS_CONTROL_URL=...`;
 see the [staging/QA DMG commands](development.md#developer-packages).
 Turning production mode off in an existing production build does not reset its
 cached control URL. Never repurpose that directory for staging/QA; verify the
@@ -155,7 +155,7 @@ Use the opt-in `release-macos-updates` preset for a release that checks an R2
 appcast. The `dev` and `release` presets leave updates disabled by default.
 The release owner supplies `QT_ROOT` for the target architecture,
 the approved `KETPLUS_UPDATE_BASE_URL` (the public HTTPS base before channel
-and architecture), and `KETPLUS_UPDATE_PUBLIC_ED_KEY` (the Sparkle public key
+and architecture), and `FAIFOCODE_UPDATE_PUBLIC_ED_KEY` (the Sparkle public key
 for that feed). Keep operator configuration outside this repository.
 
 Run once per channel and architecture. This example stages a production Apple
@@ -163,16 +163,16 @@ Silicon build in fresh operator-supplied `INSTALL_STAGE` and `SIGNED_STAGE`
 directories outside the checkout.
 
 ```sh
-export KETPLUS_UPDATE_CHANNEL=production
-export KETPLUS_UPDATE_ARCH=arm64
+export FAIFOCODE_UPDATE_CHANNEL=production
+export FAIFOCODE_UPDATE_ARCH=arm64
 : "${KETPLUS_UPDATE_BASE_URL:?set the approved public HTTPS base}"
-: "${KETPLUS_UPDATE_PUBLIC_ED_KEY:?export the public key for this feed}"
-UPDATE_DOWNLOAD_PREFIX="${KETPLUS_UPDATE_BASE_URL%/}/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH/"
-export KETPLUS_UPDATE_FEED_URL="${UPDATE_DOWNLOAD_PREFIX}appcast.xml"
+: "${FAIFOCODE_UPDATE_PUBLIC_ED_KEY:?export the public key for this feed}"
+UPDATE_DOWNLOAD_PREFIX="${KETPLUS_UPDATE_BASE_URL%/}/$FAIFOCODE_UPDATE_CHANNEL/$FAIFOCODE_UPDATE_ARCH/"
+export FAIFOCODE_UPDATE_FEED_URL="${UPDATE_DOWNLOAD_PREFIX}appcast.xml"
 
 cmake --preset release-macos-updates
 cmake --build --preset release-macos-updates
-cmake --install "build/release-macos-updates/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH" \
+cmake --install "build/release-macos-updates/$FAIFOCODE_UPDATE_CHANNEL/$FAIFOCODE_UPDATE_ARCH" \
   --prefix "$INSTALL_STAGE" --component Runtime
 ```
 
@@ -194,15 +194,15 @@ packaging/macos/sign-notarize-dmg.sh --app "$INSTALL_STAGE/FaifoCode Pro.app" \
   --output "$SIGNED_STAGE/FaifoCode Pro.app" --identity "$DEVELOPER_ID_IDENTITY" \
   --notary-profile "$NOTARY_PROFILE"
 
-UPDATE_DIR="$UPDATE_ROOT/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH"
+UPDATE_DIR="$UPDATE_ROOT/$FAIFOCODE_UPDATE_CHANNEL/$FAIFOCODE_UPDATE_ARCH"
 packaging/macos/publish-update.sh --app "$SIGNED_STAGE/FaifoCode Pro.app" \
   --updates-dir "$UPDATE_DIR" --download-url-prefix "$UPDATE_DOWNLOAD_PREFIX" \
-  --channel "$KETPLUS_UPDATE_CHANNEL" --arch "$KETPLUS_UPDATE_ARCH" \
+  --channel "$FAIFOCODE_UPDATE_CHANNEL" --arch "$FAIFOCODE_UPDATE_ARCH" \
   --sparkle-bin "$SPARKLE_BIN"
 
 python3 -I packaging/macos/upload-update-r2.py publish \
   --updates-dir "$UPDATE_DIR" --download-url-prefix "$UPDATE_DOWNLOAD_PREFIX" \
-  --channel "$KETPLUS_UPDATE_CHANNEL" --arch "$KETPLUS_UPDATE_ARCH"
+  --channel "$FAIFOCODE_UPDATE_CHANNEL" --arch "$FAIFOCODE_UPDATE_ARCH"
 ```
 
 The last command is a dry run. The owner follows the R2 review and execution

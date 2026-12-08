@@ -23,8 +23,8 @@ class MarkdownModesTest final : public QObject {
         QVERIFY(file.open(QIODevice::WriteOnly));
         QCOMPARE(file.write(text), text.size());
     }
-    static ketplus::ThemePalette palette() {
-        ketplus::ThemePalette result;
+    static faifocode::ThemePalette palette() {
+        faifocode::ThemePalette result;
         result.panelBackground = result.surfaceRaised = "#ffffff";
         result.textMain = "#222222";
         result.border = "#dddddd";
@@ -39,7 +39,7 @@ class MarkdownModesTest final : public QObject {
         const auto content =
             QByteArray("# Heading\n\nA **paragraph** with `code`.\n\n").repeated(200);
         write(path, content);
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         editor.resize(1100, 700);
         editor.applyTheme(palette());
         editor.show();
@@ -80,7 +80,7 @@ class MarkdownModesTest final : public QObject {
         QTemporaryDir directory;
         const auto path = directory.filePath("long.md");
         write(path, QByteArray("# Heading\n\nA paragraph of text.\n\n").repeated(300));
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         editor.resize(900, 600);
         editor.applyTheme(palette());
         editor.show();
@@ -133,7 +133,7 @@ class MarkdownModesTest final : public QObject {
         QTemporaryDir directory;
         const auto path = directory.filePath("notes.md");
         write(path, "# VERSION 1\n");
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         editor.resize(700, 400);
         editor.applyTheme(palette());
         editor.show();
@@ -152,7 +152,7 @@ class MarkdownModesTest final : public QObject {
         QCOMPARE(editor.text(), QByteArray("# VERSION 3\n"));
     }
     void previewCapsWidthWithoutGiantVerticalMargins() {
-        ketplus::MarkdownPreviewPane preview;
+        faifocode::MarkdownPreviewPane preview;
         preview.resize(1600, 700);
         preview.show();
         preview.setSource(QString("A long paragraph. ").repeated(80), "/tmp/notes.md", palette());
@@ -180,13 +180,13 @@ class MarkdownModesTest final : public QObject {
         write(path, "# Staged snapshot\n");
         git({"add", "--", "notes.md"});
         write(path, "# Unstaged working copy\n");
-        ketplus::GitDiffView diff;
+        faifocode::GitDiffView diff;
         diff.resize(1100, 700);
         diff.show();
-        diff.setDiff(path, ketplus::GitDiffMode::Staged,
+        diff.setDiff(path, faifocode::GitDiffMode::Staged,
                      "--- /dev/null\n+++ b/notes.md\n@@ -0,0 +1 @@\n+# Staged snapshot\n",
                      palette());
-        auto* modes = diff.findChild<ketplus::MarkdownModeController*>();
+        auto* modes = diff.findChild<faifocode::MarkdownModeController*>();
         QVERIFY(modes);
         QCOMPARE(modes->mode(), "diff");
         modes->setMode("preview");
@@ -198,7 +198,7 @@ class MarkdownModesTest final : public QObject {
         QVERIFY(source->isReadOnly());
         QCOMPARE(source->toPlainText(), "# Staged snapshot\n");
         modes->setMode("diff");
-        diff.setDiff(path, ketplus::GitDiffMode::Unstaged, "", palette());
+        diff.setDiff(path, faifocode::GitDiffMode::Unstaged, "", palette());
         modes->setMode("preview");
         QTRY_VERIFY(browser->toPlainText().contains("Unstaged working copy"));
     }

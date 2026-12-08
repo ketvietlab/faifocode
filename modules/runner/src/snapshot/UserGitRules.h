@@ -11,7 +11,7 @@
 // their defaults under $XDG_CONFIG_HOME/git), so a snapshot hides what the user's git hides
 // and treats as filtered what the user's git filters. The values are resolved by git itself
 // through SealedGit::queryUserConfig; the files they name are read as bounded data.
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 
 // Bytes accepted from either file; a larger one fails the snapshot rather than being dropped.
 inline constexpr qint64 maxUserRulesFileBytes = 1024 * 1024;
@@ -41,4 +41,4 @@ struct UserGitRules {
                                                     const RepositoryLayout& layout,
                                                     const UserGitSources& sources);
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

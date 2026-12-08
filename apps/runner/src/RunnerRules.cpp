@@ -3,7 +3,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 bool isRelayId(const QString& text) {
     static const QRegularExpression pattern(QStringLiteral("^[A-Za-z0-9_-]{1,128}$"));
@@ -55,4 +55,4 @@ QString labelsError(const QStringList& labels) {
     return {};
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

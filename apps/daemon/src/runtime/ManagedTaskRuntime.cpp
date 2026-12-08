@@ -16,7 +16,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // QFileInfo::ownerId() is -2 on Windows, where background jobs are not available anyway.
 uint effectiveUserId() {
@@ -485,4 +485,4 @@ QJsonObject ManagedTaskRuntime::resumeChild(const QString& id) {
     }
     return reply;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

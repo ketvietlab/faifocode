@@ -4,7 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 
-namespace ketplus {
+namespace faifocode {
 inline bool isSidebarRepository(const QString& root) {
     if (root.isEmpty())
         return false;
@@ -15,4 +15,4 @@ inline bool isSidebarRepository(const QString& root) {
 inline QString conversationRepositoryRoot(const QString& path) {
     return sidebarRepositoryKey(path);
 }
-} // namespace ketplus
+} // namespace faifocode

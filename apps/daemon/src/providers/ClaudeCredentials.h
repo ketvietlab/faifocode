@@ -5,7 +5,7 @@
 #include <QObject>
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class ClaudeAccountUsage;
 
@@ -40,4 +40,4 @@ class ClaudeCredentials final : public QObject {
     QNetworkAccessManager* network_;
     QJsonObject observation_;
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

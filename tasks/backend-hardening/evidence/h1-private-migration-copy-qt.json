@@ -44,9 +44,9 @@
       "total": 96,
       "seconds": 636.55,
       "failed_targets": [
-        "ketplus_agent_shell_tests",
-        "ketplus_daemon_cursor_adapter_tests",
-        "ketplus_daemon_session_fork_tests"
+        "faifocode_agent_shell_tests",
+        "faifocode_daemon_cursor_adapter_tests",
+        "faifocode_daemon_session_fork_tests"
       ],
       "failure_kind": "timeouts; not a clean first run"
     },

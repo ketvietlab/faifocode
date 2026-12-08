@@ -40,7 +40,7 @@ namespace faifo {
 class StatusItem;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 class DocumentFormatControls;
 
@@ -361,4 +361,4 @@ class MainWindow final : public QMainWindow {
     std::uint64_t tabAccessSequence_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

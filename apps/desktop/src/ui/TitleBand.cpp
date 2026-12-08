@@ -12,7 +12,7 @@
 #include <QPainter>
 #include <QWindow>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 qreal buttonsRight = 0;
 } // namespace
@@ -141,4 +141,4 @@ void TitleBand::showEvent(QShowEvent* event) {
     relayout();
 }
 
-} // namespace ketplus
+} // namespace faifocode

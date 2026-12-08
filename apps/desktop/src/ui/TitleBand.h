@@ -6,7 +6,7 @@ namespace faifo {
 class IconButton;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 // The strip at the top of the window that stands in for the title bar, as in the mock's top
 // band: the conversation header's height, with the macOS window buttons on its left when the
@@ -74,4 +74,4 @@ class TitleBand final : public QWidget {
     bool pressing_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

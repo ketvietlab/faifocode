@@ -3,7 +3,7 @@
 #include <QJsonValue>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Why a provider ended a turn, as `runtime.error.code` (#170, ADR 0110): `auth_required`,
 // `auth_expired`, `key_rejected`, `limit_reached`, `model_capacity`, `plan_blocked`,
@@ -15,4 +15,4 @@ namespace ketplus::daemon {
 // The readiness state a code leaves the provider in; empty when the next turn may work.
 [[nodiscard]] QString readinessForErrorCode(const QString& code);
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

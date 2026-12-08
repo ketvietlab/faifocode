@@ -1,7 +1,7 @@
 // #467, #468: what the Agent Workspace asks of the conversation's team.
 #include "agent/AgentWorkspaceView.h"
 
-namespace ketplus {
+namespace faifocode {
 
 void AgentWorkspaceView::requestTeamTask(const QString& teamName, const QString& taskId) {
     if (localActionRefused())
@@ -22,4 +22,4 @@ void AgentWorkspaceView::requestTeamTask(const QString& teamName, const QString&
         emit teamTaskRequested(teamId, taskId);
 }
 
-} // namespace ketplus
+} // namespace faifocode

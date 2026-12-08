@@ -7,7 +7,7 @@
 
 // Host-key steps of SshTunnel: the KnownHostsCommand probe, the known_hosts lookup and the
 // accept prompt (docs/ssh-transport.md, steps 2 and 3).
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 void SshTunnel::probe(const QStringList& algorithms, const HostKey& offered) {
     if (!work_) {
@@ -150,4 +150,4 @@ void SshTunnel::verified(const HostKey& key, bool certificate) {
     locate();
 }
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

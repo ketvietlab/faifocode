@@ -31,8 +31,8 @@ class RepositoryMetadataTest final : public QObject {
         const auto linked = directory.filePath("feature");
         QVERIFY(QDir().mkpath(identity));
         QVERIFY(linkWorktree(linked, identity));
-        ketplus::RepositoryMetadataStore(database).save({linked, identity, root});
-        auto cached = ketplus::RepositoryMetadataStore(database).lookup(linked);
+        faifocode::RepositoryMetadataStore(database).save({linked, identity, root});
+        auto cached = faifocode::RepositoryMetadataStore(database).lookup(linked);
         QVERIFY(cached);
         QCOMPARE(cached->root, root);
         QCOMPARE(cached->identity, identity);
@@ -40,12 +40,12 @@ class RepositoryMetadataTest final : public QObject {
         const auto second = directory.filePath("other");
         QVERIFY(QDir().mkpath(second + "/.git"));
         QVERIFY(linkWorktree(linked, second + "/.git"));
-        ketplus::RepositoryMetadataStore(database).save({linked, second + "/.git", second});
-        cached = ketplus::RepositoryMetadataStore(database).lookup(linked);
+        faifocode::RepositoryMetadataStore(database).save({linked, second + "/.git", second});
+        cached = faifocode::RepositoryMetadataStore(database).lookup(linked);
         QVERIFY(cached);
         QCOMPARE(cached->root, second);
-        ketplus::RepositoryMetadataStore(database).remove(linked);
-        QVERIFY(!ketplus::RepositoryMetadataStore(database).lookup(linked));
+        faifocode::RepositoryMetadataStore(database).remove(linked);
+        QVERIFY(!faifocode::RepositoryMetadataStore(database).lookup(linked));
     }
 
     void missingAndMovedPathsDoNotReturnStaleMetadata() {
@@ -54,7 +54,7 @@ class RepositoryMetadataTest final : public QObject {
         const auto linked = directory.filePath("feature");
         QVERIFY(QDir().mkpath(root + "/.git"));
         QVERIFY(linkWorktree(linked, root + "/.git"));
-        ketplus::RepositoryMetadataStore store(directory.filePath("cache.sqlite"));
+        faifocode::RepositoryMetadataStore store(directory.filePath("cache.sqlite"));
         store.save({linked, root + "/.git", root});
         QVERIFY(store.lookup(linked));
         QVERIFY(QDir().rename(linked, linked + "-moved"));
@@ -73,7 +73,7 @@ class RepositoryMetadataTest final : public QObject {
         QVERIFY(QDir().mkpath(other + "/.git"));
         QVERIFY(linkWorktree(linked, root + "/.git"));
         QVERIFY(QDir().mkpath(linked + "/src"));
-        ketplus::RepositoryMetadataStore store(directory.filePath("cache.sqlite"));
+        faifocode::RepositoryMetadataStore store(directory.filePath("cache.sqlite"));
         // The row repositoryRoot() writes for a linked worktree: its primary root and identity.
         store.save({linked, root + "/.git", root});
         store.save({linked + "/src", root + "/.git", root});
@@ -91,7 +91,7 @@ class RepositoryMetadataTest final : public QObject {
         QVERIFY(QDir(root + "/.git").removeRecursively());
         QVERIFY(linkWorktree(root, other + "/.git"));
         QVERIFY(!store.lookup(root));
-        QCOMPARE(ketplus::RepositoryMetadataStore::checkoutRoot(linked + "/src"),
+        QCOMPARE(faifocode::RepositoryMetadataStore::checkoutRoot(linked + "/src"),
                  QFileInfo(linked).canonicalFilePath());
     }
 
@@ -105,7 +105,7 @@ class RepositoryMetadataTest final : public QObject {
         QVERIFY(linkWorktree(linked, root + "/.git"));
         QVERIFY(linkWorktree(moved, root + "/.git"));
         QVERIFY(QDir().mkpath(unknown));
-        ketplus::RepositoryMetadataStore store(directory.filePath("cache.sqlite"));
+        faifocode::RepositoryMetadataStore store(directory.filePath("cache.sqlite"));
         store.save({root, root + "/.git", root});
         store.save({linked, root + "/.git", root});
         store.save({moved, root + "/.git", root});
@@ -117,21 +117,21 @@ class RepositoryMetadataTest final : public QObject {
         QCOMPARE(found.value(linked).identity, root + "/.git");
         QVERIFY(!found.contains(moved));
         QVERIFY(!found.contains(unknown));
-        QVERIFY(ketplus::RepositoryMetadataStore(directory.filePath("absent/cache.sqlite"))
+        QVERIFY(faifocode::RepositoryMetadataStore(directory.filePath("absent/cache.sqlite"))
                     .lookupAll({root})
                     .isEmpty());
     }
 
     void unavailableDatabaseIsACacheMiss() {
         QTemporaryDir directory;
-        ketplus::RepositoryMetadataStore missing(directory.filePath("absent/cache.sqlite"));
+        faifocode::RepositoryMetadataStore missing(directory.filePath("absent/cache.sqlite"));
         QVERIFY(!missing.lookup(directory.path()));
         QVERIFY(!QFileInfo::exists(directory.filePath("absent")));
         QFile corrupt(directory.filePath("corrupt.sqlite"));
         QVERIFY(corrupt.open(QIODevice::WriteOnly));
         corrupt.write("not a SQLite database");
         corrupt.close();
-        ketplus::RepositoryMetadataStore store(corrupt.fileName());
+        faifocode::RepositoryMetadataStore store(corrupt.fileName());
         store.save({directory.path(), directory.path(), directory.path()});
         QVERIFY(!store.lookup(directory.path()));
     }

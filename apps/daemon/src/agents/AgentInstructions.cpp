@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::agent_messaging {
+namespace faifocode::daemon::agent_messaging {
 
 QString bareNumber(const QString& reference) {
     const QString text = reference.trimmed();
@@ -353,4 +353,4 @@ QString referenceText(const QList<AgentConversation>& conversations) {
            lines.join(QLatin1Char('\n')) + QStringLiteral("\n[/FaifoCode conversation references]");
 }
 
-} // namespace ketplus::daemon::agent_messaging
+} // namespace faifocode::daemon::agent_messaging

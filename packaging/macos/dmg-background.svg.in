@@ -38,8 +38,8 @@
 
   <!-- The approved FaifoCode Pro lockup (assets/icons/generate-app-icons.sh renders it in
        Porto Faifo Sans Bold, which sips cannot load), embedded at configure time. -->
-  <image x="28" y="20" width="@KETPLUS_DMG_LOCKUP_WIDTH@" height="@KETPLUS_DMG_LOCKUP_HEIGHT@"
-         href="data:image/png;base64,@KETPLUS_DMG_LOCKUP_BASE64@"/>
+  <image x="28" y="20" width="@FAIFOCODE_DMG_LOCKUP_WIDTH@" height="@FAIFOCODE_DMG_LOCKUP_HEIGHT@"
+         href="data:image/png;base64,@FAIFOCODE_DMG_LOCKUP_BASE64@"/>
 
   <text x="330" y="92" text-anchor="middle" fill="#f6f8ff"
         font-family="Helvetica Neue, Helvetica, sans-serif" font-size="29" font-weight="600"

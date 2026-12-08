@@ -26,7 +26,7 @@ class GitDiffViewTest final : public QObject {
 void GitDiffViewTest::rendersStructuredInlineDiff() {
     qApp->setStyleSheet(QStringLiteral("QWidget { font-family: Helvetica; font-size: 20px; }"));
 
-    ketplus::ThemePalette palette;
+    faifocode::ThemePalette palette;
     palette.dark = true;
     palette.panelBackground = QStringLiteral("#1d2228");
     palette.panelSubtle = QStringLiteral("#171b20");
@@ -48,12 +48,12 @@ void GitDiffViewTest::rendersStructuredInlineDiff() {
                                            "-int before = 1;\n"
                                            "+int after = 2;\n");
 
-    ketplus::GitDiffView view;
-    view.setDiff(QStringLiteral("/repo/example.cpp"), ketplus::GitDiffMode::Unstaged, diff,
+    faifocode::GitDiffView view;
+    view.setDiff(QStringLiteral("/repo/example.cpp"), faifocode::GitDiffMode::Unstaged, diff,
                  palette);
 
     QCOMPARE(view.filePath(), QStringLiteral("/repo/example.cpp"));
-    QCOMPARE(view.mode(), ketplus::GitDiffMode::Unstaged);
+    QCOMPARE(view.mode(), faifocode::GitDiffMode::Unstaged);
 
     auto* table = view.findChild<QTableView*>();
     QVERIFY(table != nullptr);
@@ -97,7 +97,7 @@ void GitDiffViewTest::rendersStructuredInlineDiff() {
     const QVariantList syntaxColors = table->model()->index(3, 3).data(Qt::UserRole + 1).toList();
     QVERIFY(syntaxColors.contains(QColor(palette.accent)));
 
-    auto customTypography = ketplus::EditorSettings::defaults();
+    auto customTypography = faifocode::EditorSettings::defaults();
     customTypography.fontSizePixels = 15;
     customTypography.lineHeightPixels = 28;
     view.applyEditorSettings(customTypography);
@@ -126,22 +126,22 @@ void GitDiffViewTest::rendersStructuredInlineDiff() {
     QVERIFY(foundStats);
 
     const int shortGutter = table->columnWidth(0);
-    view.setDiff(QStringLiteral("/repo/example.cpp"), ketplus::GitDiffMode::Unstaged,
+    view.setDiff(QStringLiteral("/repo/example.cpp"), faifocode::GitDiffMode::Unstaged,
                  QStringLiteral("@@ -999,2 +999,2 @@\n context\n+change\n"), palette);
     const int fourDigitGutter = table->columnWidth(0);
     QVERIFY(fourDigitGutter > shortGutter);
     QCOMPARE(table->columnWidth(0), table->columnWidth(1));
-    view.setDiff(QStringLiteral("/repo/example.cpp"), ketplus::GitDiffMode::Unstaged, diff,
+    view.setDiff(QStringLiteral("/repo/example.cpp"), faifocode::GitDiffMode::Unstaged, diff,
                  palette);
     QVERIFY(table->columnWidth(0) < fourDigitGutter);
 }
 
 void GitDiffViewTest::schemeUpdatePreservesModelAndSelection() {
-    auto scheme = ketplus::builtinColorScheme(ketplus::SchemeKind::Light);
-    ketplus::GitDiffView view;
-    view.setDiff(QStringLiteral("example.cpp"), ketplus::GitDiffMode::Unstaged,
+    auto scheme = faifocode::builtinColorScheme(faifocode::SchemeKind::Light);
+    faifocode::GitDiffView view;
+    view.setDiff(QStringLiteral("example.cpp"), faifocode::GitDiffMode::Unstaged,
                  QStringLiteral("@@ -1 +1 @@\n-int before = 1;\n+int after = 2;\n"),
-                 ketplus::colorSchemePalette(scheme));
+                 faifocode::colorSchemePalette(scheme));
     auto* table = view.findChild<QTableView*>();
     QVERIFY(table);
     const auto* model = table->model();
@@ -177,9 +177,9 @@ void GitDiffViewTest::treatsHeaderLikeHunkLinesAsContent() {
                                          "@@ -1 +1 @@\n"
                                          "--- second before\n"
                                          "+++ second after\n");
-    ketplus::GitDiffView view;
-    view.setDiff(QStringLiteral("/repo/symbols.txt"), ketplus::GitDiffMode::Combined, patch,
-                 ketplus::currentThemePalette());
+    faifocode::GitDiffView view;
+    view.setDiff(QStringLiteral("/repo/symbols.txt"), faifocode::GitDiffMode::Combined, patch,
+                 faifocode::currentThemePalette());
     auto* table = view.findChild<QTableView*>();
     QVERIFY(table);
     const auto* model = table->model();
@@ -206,14 +206,14 @@ void GitDiffViewTest::aLongLineScrollsSidewaysAndOpensQuickly() {
                                          "@@ -1 +1 @@\n-") +
                           line + QStringLiteral("\n+") + changed + QStringLiteral("\n");
 
-    ketplus::GitDiffView view;
+    faifocode::GitDiffView view;
     view.resize(900, 400);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     QElapsedTimer timer;
     timer.start();
-    view.setDiff(QStringLiteral("/repo/turn-record.mjs"), ketplus::GitDiffMode::Unstaged, patch,
-                 ketplus::currentThemePalette());
+    view.setDiff(QStringLiteral("/repo/turn-record.mjs"), faifocode::GitDiffMode::Unstaged, patch,
+                 faifocode::currentThemePalette());
     view.grab();
     const qint64 opened = timer.elapsed();
     qInfo("A %lld-character line opened and painted in %lld ms", qint64(line.size()), opened);

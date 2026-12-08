@@ -19,7 +19,7 @@
 
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr int navigationJumpLines = 10;
@@ -364,4 +364,4 @@ void MainWindow::updateNavigationActions() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

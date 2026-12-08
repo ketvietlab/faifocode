@@ -9,7 +9,7 @@
 #include <QJsonArray>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void ManagedTaskRuntime::startProcess(const QString& id) {
     const auto live = live_.value(id);
     if (!live)
@@ -358,4 +358,4 @@ void ManagedTaskRuntime::endUnverified(const QString& id, const QString& issue,
     }
     pump();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

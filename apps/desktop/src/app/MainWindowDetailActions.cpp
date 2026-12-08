@@ -12,7 +12,7 @@
 #include <QTabWidget>
 #include <QToolButton>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 void styleTabScrollButton(QToolButton& button) {
@@ -117,4 +117,4 @@ void MainWindow::hideAgentDetailPane() {
         agentWorkspace_->focusPrompt();
 }
 
-} // namespace ketplus
+} // namespace faifocode

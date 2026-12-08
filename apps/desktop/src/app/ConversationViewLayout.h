@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::conversation_view {
+namespace faifocode::conversation_view {
 
 // How a conversation lays out its content (the mock's Git | Editor | Chat switch). Chat keeps
 // the transcript in the middle and content in the pane beside it; Editor puts the explorer and
@@ -43,4 +43,4 @@ struct Geometry final {
 [[nodiscard]] Geometry layout(View view, int workspaceWidth, int windowWidth, double zoom,
                               DraggedWidths dragged = {});
 
-} // namespace ketplus::conversation_view
+} // namespace faifocode::conversation_view

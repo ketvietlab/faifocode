@@ -6,7 +6,7 @@
 #include <QSet>
 #include <QSettings>
 
-namespace ketplus::keymap {
+namespace faifocode::keymap {
 namespace {
 
 const QString presetSettingsKey = QStringLiteral("keymap/preset");
@@ -235,4 +235,4 @@ QStringList Keymap::unknownPaths(const Preset preset) const {
     return unknown;
 }
 
-} // namespace ketplus::keymap
+} // namespace faifocode::keymap

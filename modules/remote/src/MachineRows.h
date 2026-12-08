@@ -4,7 +4,7 @@
 #include <QString>
 #include <QVector>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 // ADR 0119: the rows Desktop shows for one machine, read from MachineBackend results. Each route
 // keeps its own result spelling (the local protocol's `session_id`, the Relay projection's `id`);
@@ -76,4 +76,4 @@ struct MachineConversation final {
 // createSession(): the new conversation's id and generation.
 [[nodiscard]] MachineConversation createdSession(const QJsonObject& result);
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

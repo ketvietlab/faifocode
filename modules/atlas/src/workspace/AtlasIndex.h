@@ -11,7 +11,7 @@
 #include <memory>
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 
 struct AtlasScreenDescriptor {
     QString id;
@@ -116,4 +116,4 @@ class AtlasIndex final : public QObject {
     bool pending_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

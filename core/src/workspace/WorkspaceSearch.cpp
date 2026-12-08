@@ -9,7 +9,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr qsizetype binaryProbeBytes = 8192;
@@ -230,26 +230,21 @@ QString replaceInText(const QString& text, const QRegularExpression& expression,
     return result;
 }
 
-WorkspaceSearchSummary searchWorkspace(const QString& rootPath,
-                                       const WorkspaceSearchOptions& options,
-                                       const QRegularExpression& expression,
-                                       const QHash<QString, QString>& openBuffers,
-                                       const std::atomic_bool* cancelled,
-                                       const WorkspaceSearchFileCallback& onFile,
-                                       const int maximumMatches, const int maximumFiles) {
+WorkspaceSearchSummary
+searchWorkspace(const QString& rootPath, const WorkspaceSearchOptions& options,
+                const QRegularExpression& expression, const QHash<QString, QString>& openBuffers,
+                const std::atomic_bool* cancelled, const WorkspaceSearchFileCallback& onFile,
+                const int maximumMatches, const int maximumFiles) {
     const WorkspaceFileList files = collectWorkspaceFiles(rootPath, maximumFiles, cancelled);
     return searchWorkspaceFiles(rootPath, files, options, expression, openBuffers, cancelled,
                                 onFile, maximumMatches);
 }
 
-WorkspaceSearchSummary searchWorkspaceFiles(const QString& rootPath,
-                                            const WorkspaceFileList& files,
-                                            const WorkspaceSearchOptions& options,
-                                            const QRegularExpression& expression,
-                                            const QHash<QString, QString>& openBuffers,
-                                            const std::atomic_bool* cancelled,
-                                            const WorkspaceSearchFileCallback& onFile,
-                                            const int maximumMatches) {
+WorkspaceSearchSummary
+searchWorkspaceFiles(const QString& rootPath, const WorkspaceFileList& files,
+                     const WorkspaceSearchOptions& options, const QRegularExpression& expression,
+                     const QHash<QString, QString>& openBuffers, const std::atomic_bool* cancelled,
+                     const WorkspaceSearchFileCallback& onFile, const int maximumMatches) {
     WorkspaceSearchSummary summary;
     const auto isCancelled = [cancelled] { return cancelled != nullptr && cancelled->load(); };
     summary.truncated = files.truncated;
@@ -293,4 +288,4 @@ WorkspaceSearchSummary searchWorkspaceFiles(const QString& rootPath,
     return summary;
 }
 
-} // namespace ketplus
+} // namespace faifocode

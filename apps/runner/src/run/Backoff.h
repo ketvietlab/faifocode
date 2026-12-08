@@ -6,7 +6,7 @@
 
 // Delay before retrying a failed Relay call: 1 second, doubled after each failure, plus 0-50%
 // jitter, never above 60 seconds. A success resets it.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 inline constexpr qint64 backoffBaseMs = 1'000;
 inline constexpr qint64 backoffCapMs = 60'000;
@@ -23,4 +23,4 @@ class Backoff {
     int m_failures = 0;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

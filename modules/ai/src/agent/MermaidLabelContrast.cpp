@@ -10,7 +10,7 @@
 #include <initializer_list>
 #include <utility>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 namespace {
 
@@ -82,4 +82,4 @@ QString withReadableMermaidLabels(const QString& diagram) {
     return lines.join(QLatin1Char('\n'));
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

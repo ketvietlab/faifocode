@@ -5,7 +5,7 @@
 #include <limits>
 #include <utility>
 
-namespace ketplus::daemon::runner::output {
+namespace faifocode::daemon::runner::output {
 namespace {
 
 // A code for the log line; the store's own message stays out of it.
@@ -60,4 +60,4 @@ bool TaskOutputSpool::markGap(const qint64 toOffset) {
     return true;
 }
 
-} // namespace ketplus::daemon::runner::output
+} // namespace faifocode::daemon::runner::output

@@ -10,15 +10,15 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-Team provider switch (T-2, `team.provider.set`): run `ketplus_team_provider_switch_tests`
+Team provider switch (T-2, `team.provider.set`): run `faifocode_team_provider_switch_tests`
 with the team protocol, remote, flow and agent-tools fixtures and the provider handoff
-tests (`ketplus_daemon_claude_adapter_tests`, `ketplus_turn_acceptance_tests`). It runs
+tests (`faifocode_daemon_claude_adapter_tests`, `faifocode_turn_acceptance_tests`). It runs
 whole-team Codex → Claude and back, a chosen part of the team, a switch held while a turn
 waits for an approval, the Codex reviewer's Full access, Full access given with the switch
 only when acknowledged (T-3), a provider that is not installed
 and a member in a switched worktree, against the scripted fake providers only.
 
-Team route tools (ADR 0130): run `ketplus_team_routing_tools_tests` together with
+Team route tools (ADR 0130): run `faifocode_team_routing_tools_tests` together with
 the team risk-policy, agent-tools, agent-tasks, protocol and local/remote team
 fixtures. The positive case uses temporary real Git objects → the actual bounded
 prose-reflow producer → the runtime receipt store → coordinator policy. Unsupported
@@ -38,7 +38,7 @@ assertions, legacy documents, intentional local-user override, and normal
 independent-review/finding-resolution acceptance. Preserve the pre-fix failures;
 a fake-host policy pass alone does not validate the runtime origin adapter.
 
-Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `ketplus_tests_offscreen()`
+Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_tests_offscreen()`
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A
 test binary run directly needs it exported. This override does not cover Lite tests in
@@ -83,7 +83,7 @@ replaced on PATH, plus missing-interpreter and child failure/skip behavior.
 
 ### Test labels, costs and CI shards
 
-`ketplus_label_tests(<area>)` (`cmake/TestLabels.cmake`) labels every test of
+`faifocode_label_tests(<area>)` (`cmake/TestLabels.cmake`) labels every test of
 its directory `desktop`, `daemon`, `runner` or `packaging`. `tests/test-costs.txt`
 lists measured durations of the longer tests. Each becomes the test's CTest
 `COST`, so long tests start first, and a test of 30 seconds or more is also
@@ -146,14 +146,14 @@ version for the same reason. No job in the matrix uses provider quota.
 suite on a Windows build machine with MSVC 2022 and Qt 6.11:
 `cmake --preset lite-dev`, `cmake --build --preset lite-dev`, then
 `ctest --preset lite-dev -j4 --timeout 180`. All 28 Lite tests pass on Windows.
-The two tests that start real `cmd.exe` shells (`ketplus_pty_backend_tests`,
-`ketplus_terminal_tests`) are `RUN_SERIAL` there, because a cold shell start can
+The two tests that start real `cmd.exe` shells (`faifocode_pty_backend_tests`,
+`faifocode_terminal_tests`) are `RUN_SERIAL` there, because a cold shell start can
 exceed their wait windows when it competes with the rest of the suite.
 
-macOS runs 29 tests: `ketplus_terminal_app_tests` is built only on Apple
+macOS runs 29 tests: `faifocode_terminal_app_tests` is built only on Apple
 platforms. Run it with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 
-Two cases inside `ketplus_preview_tests` are skipped on Windows (QTest `SKIP`,
+Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,
 which CTest does not list): `discoversMmdcInstalledByNvm` (the nvm layout and
 `HOME` are POSIX only) and `rendersMermaidAndOpensThePopup` (its fake `mmdc` is
 a `/bin/sh` script). Windows `mmdc` discovery and rendering are not covered yet;
@@ -161,11 +161,11 @@ a Windows version of the first test must set `USERPROFILE`, which
 `QDir::homePath()` reads on Windows, alongside `HOME`.
 
 Open, edit and save, Git status and the Markdown preview are covered by
-automated offscreen tests that ran on Windows: `ketplus_lite_window_tests` (a
-real Git repository opened in the window), `ketplus_tests` document save,
-`ketplus_editor_file_refresh_tests`, `ketplus_git_tests`,
-`ketplus_git_changes_panel_tests` and `ketplus_preview_tests`. Theme includes
-from a UNC share (`\\localhost\C$`) run in `ketplus_theme_input_tests`. The
+automated offscreen tests that ran on Windows: `faifocode_lite_window_tests` (a
+real Git repository opened in the window), `faifocode_tests` document save,
+`faifocode_editor_file_refresh_tests`, `faifocode_git_tests`,
+`faifocode_git_changes_panel_tests` and `faifocode_preview_tests`. Theme includes
+from a UNC share (`\\localhost\C$`) run in `faifocode_theme_input_tests`. The
 case with a filesystem root as the source (`C:\` or `/`) writes a scratch
 directory there, so it runs only with `KETPLUS_TEST_WRITE_FILESYSTEM_ROOT=1`
 and is skipped otherwise. Rendering Mermaid needs the external `mmdc` tool.
@@ -191,7 +191,7 @@ Mermaid block falls back to code with a notice until `mmdc` is installed.
 
 ## VS Code importer fixtures
 
-`ketplus_vscode_import_tests` covers original dark/light/include themes, standard
+`faifocode_vscode_import_tests` covers original dark/light/include themes, standard
 DOCTYPE tmTheme resources, explicit style resets, ordered fallback chains, ANSI16,
 semantic metadata without application, unsupported selectors and multi-variant
 VSIX. Failure cases cover unsafe paths/archives, malformed data, entity expansion,
@@ -201,14 +201,14 @@ targets with `QT_QPA_PLATFORM=offscreen`; no extension or provider runs.
 
 ## Color scheme management UI
 
-`ketplus_scheme_library_tests` covers format dispatch, multi-variant choice,
+`faifocode_scheme_library_tests` covers format dispatch, multi-variant choice,
 review-before-write and cancellation, native round-trip/export errors, catalog
 search, built-in deletion protection after selection/theme updates in both reserved
 ID namespaces, duplication/deletion, active and preferred fallback,
 selection locks, live selection, in-memory import preview restoration and the
 shared keyboard picker. It checks both minimum/large Appearance layouts at every
-supported zoom in light/dark. `ketplus_settings_tests` retains existing settings
-contracts; `ketplus_lite_window_tests` checks command registration.
+supported zoom in light/dark. `faifocode_settings_tests` retains existing settings
+contracts; `faifocode_lite_window_tests` checks command registration.
 
 For native review, run only `appearanceLayoutAndReviewCaptures` with
 `KETPLUS_SCHEME_CAPTURE_NATIVE=1` and `KETPLUS_SCHEME_CAPTURE_DIR=<output directory>`
@@ -220,7 +220,7 @@ not open a native window.
 
 ## Bundled color-scheme fixtures
 
-Run `ketplus_builtin_scheme_tests`, `ketplus_color_scheme_tests`, and the two
+Run `faifocode_builtin_scheme_tests`, `faifocode_color_scheme_tests`, and the two
 importer/common-input targets offscreen after changing bundled palettes or the
 catalog. These checks use embedded resources and committed import reports without
 network or provider access. Explicit source regeneration/byte verification is
@@ -228,7 +228,7 @@ separate: follow `docs/color-schemes.md` with the locked upstream cache.
 
 ## JetBrains importer fixtures
 
-`ketplus_jetbrains_import_tests` converts original synthetic dark/light `.icls`
+`faifocode_jetbrains_import_tests` converts original synthetic dark/light `.icls`
 fixtures, a named-color UI theme referencing an editor scheme, and an in-memory
 multi-variant JAR. It checks primary-role precedence in alphabetic and reversed
 attribute order, missing-primary fallbacks, effect-color presence/validity in both
@@ -241,7 +241,7 @@ with `QT_QPA_PLATFORM=offscreen`; no IDE, Java runtime or provider is invoked.
 
 ## Theme input security fixtures
 
-`ketplus_theme_input_tests` runs headlessly with no provider or network access.
+`faifocode_theme_input_tests` runs headlessly with no provider or network access.
 It constructs small ZIP fixtures in memory, including patched hostile metadata,
 and tests JSONC comment/string boundaries and error locations, ZIP traversal,
 links/collisions/CRC failure, all four archive budgets, standard plist DOCTYPE acceptance without external resolution, internal DTD/entity rejection,
@@ -251,130 +251,130 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 
 | Area | Build/test target | Primary coverage |
 | --- | --- | --- |
-| Desktop search and routing | `ketplus_spotlight_tests` | Spotlight file/Atlas search and repository routing |
-| Live conversation discovery | `ketplus_desktop_session_discovery_tests` | Another client creates a session through a real local daemon/fake provider; catalog races, event coalescing, cross-workspace visibility and stable selection with a scripted daemon; archive, restore and worktree archive reach the daemon, earlier local archive state is pushed once, a newly seen conversation keeps the daemon's archive time, a second desktop's refresh adopts the first one's archive or restore, and a rejected restore stays archived with an error (ADR 0100) |
-| Transcript file activation | `ketplus_transcript_file_opening_tests` | In-worktree routing, path encoding and outside-file verification through local IPC, read-only text preview, and confirmed media copy handoff; platform opens intercepted without launching apps |
-| Repository navigation cache | `ketplus_repository_metadata_tests` | SQLite persistence, invalidation, unavailable cache |
-| Conversation-owned worktrees | `ketplus_conversation_worktree_tests` | SQLite path map, hide/remove, turn-delta capture, and real Git move/removal and path reuse against cached and reopened ownership records |
-| Runner worktree snapshots | `ketplus_runner_snapshot_tests` | Temporary real Git repositories and the system git: snapshot content (edits, staged and unstaged, deletions, renames, executable bit, symlinks, ignores, linked worktrees), the user's repository unchanged byte for byte, delta packs, applying into a workspace, rejected packs leaving it unchanged, hostile hooks, filters and configuration not running, forged trees and symlinks not writing outside it, the user's excludes and attributes files compared with `git ls-files`, submodules, LFS and other filtered paths reported but their worktree content not sent; builds in the `daemon-dev` preset too; on Windows `ketplus_runner_snapshot_windows_tests` runs the sealing checks that need no symlinks, mode bits or sh fixtures (NUL replaces `/dev/null`, hostile hooks, filters and global configuration never run, raw bytes with CRLF, a read-only file dropped by a newer snapshot is removed, a git that refuses `attr:` pathspecs reported as too old) and needs Git 2.47 or newer |
-| Desktop snapshot sync | `ketplus_runner_snapshot_store_tests`, `ketplus_snapshot_keys_tests`, `ketplus_snapshot_preparation_tests`, `ketplus_snapshot_retention_tests`, `ketplus_snapshot_sender_tests`, `ketplus_snapshot_sync_integration_tests` | Store refs and pruning with the user's repository unchanged, source `HEAD` read from files, workspace keys against fixed vectors, preparing a job's snapshot, the pack cache's restart, age and size limits, the sender's offer, chunk, ack, error and ready rules over fake ports, and a real snapshot sent, released and applied into a workspace; a job cancelled while a thread has its pack open (hashing or reading) leaves no pack file: Windows cannot delete an open file, so `SnapshotWorker` removes the pack again once the thread has answered, and `cancellingWhileHashingLeavesNoRefOrFile` only fails on Windows without that |
-| Runner pairing | `ketplus_runner_pairing_tests` | Fixed vectors computed with Python's standard library and the OpenSSL command line: pairing token encode and parse (each malformed, missing, mistyped and oversized case refused, the token never in QDebug output or error codes), runner and desktop fingerprints, pairing digest and confirmation code, each digest input changing the code, the desktop key check, canonical bytes and Ed25519 signatures of each signed payload with every field, key, key version and issuedAt window failure, pin records round trip and corrupt records refused; builds in the `daemon-dev` preset too |
-| Runner peer protocol frames | `ketplus_runner_protocol_tests` | `ketplus_runner_protocol` only, no network: round trip of every frame including optional and null fields, exact-limit and limit-plus-one values for every frame size and field limit, malformed JSON, invalid UTF-8, wrong field types, unknown fields and types, channel and direction routing, error code strings |
-| Runner process | `ketplus_runner_app_tests` | `ketplus-runner` against an in-process hosted service on 127.0.0.1 with a fake clock: state directory mode, owner, lock, atomic writes and corrupt files; register and pair until the pin is active (token from argument, stdin and file), local refusals with no hosted service call, desktop key mismatch, approvals that do not verify, ended pairings and lost answers; access token challenge signature, refresh credential rotation, lost answers and stops between rotation and store; each hosted service refusal (exit code or backoff capped at 60 seconds), the 30-second heartbeat through the production `run` wiring (which reports `draining` while no command runner is ready), `run` from the command line with the real event loop (removed runner, stop), unpair, deregister, status, every exit code in `--help`, and no secret in output, logs or the state directory |
-| Runner run loop | `ketplus_runner_run_tests` (its real Linux jobs with `KETPLUS_RUN_LINUX_JOB_TESTS=1`) | `ketplus-runner run` over a fake hosted service, socket, peer transport, command runner and clock, with the real job pieces, journal, accepted-jobs file and pins: start-up clean-up before the journal and any acquire (bounded at 90 seconds), `draining` until started and while the command runner is not ready or a record cannot be read, acquire only on `pending` or `job.available` with every condition holding and once per answer, a heartbeat 2 seconds after a state change, a lease without spec given back while draining, restart from a journal step, hosted service calls never nested (a nested event loop counts the depth), at most one waiting heartbeat, `job.cancel` renewing once, whole jobs, refusals, reconnection, cancel and timeout, stop signals (idle, acquire in flight, with a job, second signal and the restart after it), fatal refusals during a job, no secret in logs; then one job with a real git snapshot through the snapshot receiver, and one over a real peer transport connection on this machine |
-| Runner job session | `ketplus_runner_session_tests` | `ketplus_runner_session` over fake channel, lease, snapshot receiver, command runner and clock: handshake, broken frames, spec refusals, start/accepted/started order, at-most-once launch, output paging, acknowledgement, resume and the 16 MiB ring, cancel, deadline, lost connection and lease, result delivery and finish. |
-| Runner command executor | `ketplus_runner_exec_plan_tests`, `ketplus_runner_exec_tests`, `ketplus_runner_exec_native_tests` (macOS; Linux with `KETPLUS_RUN_LINUX_JOB_TESTS=1`), `ketplus_runner_linux_job_tests` and `ketplus_runner_assembly_linux_tests` (Linux with `KETPLUS_RUN_LINUX_JOB_TESTS=1`) | Launch, mount (including state, work and runtime directories nested in any order), task id and result tables; the Linux policy refusing nested runner directories and becoming ready once they are apart; job directories (mode, identity, refused and unidentified ones); the command runner over a fake executor and policy: readiness states, the closed policy, launch refusals, the busy refusal, the backstop, 32-page output pacing, lost bytes, draining before the end, one end per command, kill and its 60-second wait, unverified ends, restart cleanup, and no command data in logs; then the real job executor: the request's environment only, cwd, exit codes, a 6 MiB binary and UTF-8 output by digest, kill of a group ignoring SIGTERM, and a job left by a runner that went away; then `run` as the runner's main assembles it, with the paired desktop played over the fake hosted service: a job that exits 0, one that exits non-zero and one that times out, and a runner killed during its job and started again, which ends the job at the hosted service as interrupted once without running it twice |
-| Runner with the desktop | `ketplus_runner_desktop_e2e_tests` (label `runner_desktop_e2e`, not in the fast set; Linux with job containment, a Debug build with `KETPLUS_ENABLE_REMOTE_DEMO=ON`, and `KETPLUS_RUN_RUNNER_DESKTOP_E2E=1`; it skips with the reason otherwise) | The real `ketplus-runner` and the desktop's real remote job parts, composed by the test as the remote job service composes them, with the desktop's sign-in and runner capability set through the test access, over a fake hosted service that checks every request and message, and real WebRTC on loopback: committed, modified and untracked files reaching the job with its output byte for byte; a non-zero exit; Stop; the deadline; a second job on the confirmed snapshot; a runner killed during its job and started again (the hosted service hears interrupted once, the desktop record ends interrupted, runner unreachable, after 20 minutes on a moved desktop job clock); a lost peer channel; no matching runner; pairing with the same code and refusing a wrong one; a job that expires in the hosted service queue; nothing left behind and no request beyond loopback |
-| Runner snapshot receiver | `ketplus_runner_receiver_tests` | `ketplus_runner_snapshot_receiver` with real packs from the snapshot library and the system git: key checks, have/need and resume after restart, chunk pairing, ordering, repeats and corruption, error codes leaving the workspace unchanged, incremental apply and clean, base_missing, disk_full, foreign owners, cancel at each step, partial pack expiry, budget eviction and the held list. |
-| Runner hosted service socket and peer connection | `ketplus_runner_peer_tests` | `ketplus_runner_peer` over fake socket, token source, clock, transports, signer and pins, then real links on 127.0.0.1: ready and role, 401 renew once, 403 and unknown refusals with backoff, close codes 4001, 4003 and others, the wake-up table, signed offer bytes against the pairing vector, every answer and `signal.error` failure, desktop `signal.end` reasons, candidate limits and order, the 20-second deadline, retry delays and start spacing, open and lost reported once, frame and transfer limits on the three channels, a 4 MiB transfer and four interleaved ones, a desktop `WebRtcPeerLink` answerer through an in-process hosted service, a tampered answer that never opens, the hosted service socket adapter against local WebSocket and HTTP servers, and no token, fallback transport credential, SDP, candidate or signature in any log line; builds in the `daemon-dev` preset too |
-| Runner job delivery | `ketplus_runner_delivery_tests` | `ketplus_runner_delivery` over fake hosted service calls, session, journal, pins and clock: acquire triggers, acquireId journaled first and repeated after a lost answer, each acquire refusal, `runner_busy`, requester pin and label checks, 60-second renewal and each renewal answer, start, finish and release repeated unchanged, journal steps before their effects and failed writes, restart from each journal step, draining and heartbeat fields. The job calls, the journal and accepted-jobs files and pin trust run against the in-process hosted service in `ketplus_runner_app_tests`. |
-| Desktop runner pairing | `ketplus_runner_relay_tests`, `ketplus_runner_pairing_daemon_tests` | The daemon's Control v2 client against a fake hosted service on a loopback port, with time driven by the test and in-memory credentials: only runner routes accepted by the route seam, each desktop runner operation with its route, body and refusal codes, the runner.relay/1 capability gate, schema checks, runner pins (format, corrupt and other-version records, removal on sign-out and re-enrollment), the pairing flow from ticket to pin with claim signature, claim time window, changed claims, wrong codes, polling backoff and expiry, remove and unpair dropping the pin first, and no token, ticket secret or machine credential in logs, events, replies or stored credentials. `ketplus_headless_daemon_tests` runs the `ketplusctl runner` commands against a fixture daemon |
-| Desktop runner peer links | `ketplus_daemon_runner_link_tests` | `ketplus_daemon_runner_link` over fake clock, transports, machine key, pins and signaling, then the runner's `ketplus_runner_peer` connector and channels against it through an in-process hosted service with real DTLS on 127.0.0.1: every offer refusal in its order (unreadable and replayed ids dropped, `invalid_offer`, `not_paired`, `invalid_signature`, `offer_expired`, `peer_limit`, the job side's code), used ids taken only after the signature, the signed answer against a fixed vector, candidate limits both ways, the 20-second deadline, newest offer and newest connection replacing the old ones, the 64-attempt and 64-connection limits, frames and channel violations, transfers of exactly 4 MiB and four in a row, the bulk buffer limit, writable once, a 4 MiB transfer to the runner, an offer changed after signing that is never answered, and no SDP, candidate, fallback transport credential, signature or frame content in any log line |
-| Desktop remote job records | `ketplus_remote_job_relay_tests`, `ketplus_remote_job_record_tests`, `ketplus_remote_job_flow_tests` | The daemon's job calls (`job.submit`, `job.get`, `job.cancel`) against a fake hosted service on a loopback port: routes, bodies, refusal codes, network and 5xx failures, schema checks and the route seam; the `runs_on` label rule; the remote job record on in-memory ports with time driven by the test: placements, terminal mapping, Stop, peer loss and the 20-minute window, the ways out of `needs_attention`, runner removal, at-most-once dispatch, submit retries, restart recovery, the 64-job limit and store failures |
-| Desktop remote job registry | `ketplus_remote_job_store_tests`, `ketplus_remote_job_adapters_tests`, `ketplus_remote_job_specs_tests`, `ketplus_remote_job_ledger_tests`, `ketplus_remote_job_steps_tests`, `ketplus_remote_jobs_wiring_tests`, `ketplus_remote_jobs_restore_tests`, `ketplus_remote_jobs_submit_tests`, `ketplus_remote_jobs_relay_socket_tests`, `ketplus_remote_jobs_service_tests`, `ketplus_remote_jobs_end_to_end_tests`, `ketplus_remote_jobs_stop_tests`, `ketplus_remote_jobs_snapshot_tests` | One record store contract run on the in-memory store and on the store kept in the background task registry (SQLite in a temporary directory): revisions, the first record needing an approved queued reservation with the same `runs_on` and timeout, the stored form reading back and malformed forms listed as unreadable; the event-loop job clock and pin-backed runner trust; job specs held in memory only and never written to disk; a remote task reserved at creation, never claimed, parked, given an executor or child, and refused by the registry's own change once started; every allowed record step from queued to an ended state through the coordinator, with its outbox event in the local shape, and steps outside the table, a write failing midway, the acknowledgement held for leaving `needs_attention`, prune, upgrade of an existing database and restart for each kind of record; a local task still refused the steps it was refused before; the service on a real Control client: runner messages taken from the hosted service socket and given back when it stops, Git run on the thread pool and the hourly sweep |
-| Remote job entry | `ketplus_remote_job_entry_tests`, `ketplus_managed_task_remote_host_tests`, `ketplus_managed_task_remote_jobs_tests` | `runs_on` labels read and stored in one form, the remote spec rules, each refusal before a task exists (no task, reservation or approval left), submit once after approval, a failed submit ending the reserved task without running it, Stop while waiting for approval or before the first record, stop, cleanup, `get` and `list` of a recorded job through the remote jobs port, a restart ending a reserved task, the runtime letting go of a cleared, replaced or outlived port, and the runner guidance in `needs_attention`; the session host runs with a fake port, and again joined to the real entry and remote jobs with a hosted service and a runner the test plays: the runner's output and one completion, `needs_attention` and its acknowledgement with the task revision, the hosted service's refusals and 24-hour expiry, the deadline with and without the runner, the remote jobs restarting under a running host, a daemon restart before the hosted service answered, a repeated start, the owner, generation, origin and session checks, the registry capacity, a stop crossing the result, a local start left unchanged and the remote jobs refusing while not open or not registered |
-| Desktop job peer sessions | `ketplus_peer_output_tests`, `ketplus_peer_session_link_tests`, `ketplus_peer_session_job_tests`, `ketplus_peer_session_output_tests`, `ketplus_peer_session_runner_tests`, `ketplus_job_peer_clock_tests`, `ketplus_remote_output_spool_tests`, `ketplus_background_output_gap_tests` | The desktop's peer session of a remote job on fake ports with time driven by the test: offers, the 10-second `hello`, label and capability checks, connection replacement and epochs, spec, spec again before `job.accepted` and `job.resume`, the runner's answers, the snapshot port and desktop snapshot failures, output into the spool with acks, resumes, gaps and spool failures, durable results, cancel, untrusted frames and log contents; and the same session against the runner's real job session over in-memory channels |
-| Editor hover | `ketplus_hover_content_tests`, `ketplus_declaration_index_tests`, `ketplus_editor_hover_tests` (Lite) | Module resolution in a fixture workspace (`core/tests/fixtures/declaration-index`: `.js` specifiers for `.ts` sources, index files, tsconfig `extends`/`baseUrl`/`paths` with comments, workspace packages with `exports`, an installed package with `types`, a built package whose `.d.ts` files name `.ts` specifiers), lookups through `export *`, renamed, default and imported-then-exported names, the store keeping one module per content and a new one after an edit, Git blob ids; doc comments and JSDoc as Markdown, hover text from locals as written, long code trimmed; in an offscreen editor, parameter, function and variable hovers from the live buffer, no card for names neither the file nor an import defines, imported names and namespace members from the other file with its path, no card for an import that cannot be followed, unsaved edits, the parameter style, other languages without a tree, the card, and a lookup time guard on a large buffer. |
-| Scheme consumer adapters | `ketplus_scheme_consumer_tests` (Lite) | Lexilla role/font style mapping, editor state parity and buffer/selection/undo preservation, terminal ANSI replacement and screen/selection preservation |
-| Theme selection store | `ketplus_theme_selection_tests` (Lite) | One-time migration, revisioned atomic commits, cross-process directory watcher updates, lock and config failure recovery |
-| Color scheme contract | `ketplus_color_scheme_tests` (Lite) | RGBA parsing, sparse/unknown-data round trips, structured diagnostics, embedded palette parity, deterministic resolution and locked atomic catalog lifecycle/fallback |
-| Editor features | `ketplus_editor_features_tests` | CM 0.2.0 commands in the Pro shell: recent and closed tabs, Save All, command palette, Spotlight files and back navigation, split view, search and replace in files, file format controls |
-| Lite editing commands | `ketplus_editor_editing_tests`, `ketplus_lite_window_tests`, `ketplus_search_view_tests`, `ketplus_git_tests` (Lite) | Block comment toggle per language with the line-comment fallback, indent/outdent snapping to whole levels, copy line up/down, insert line above/below, save-time trim and final newline (Markdown keeps its line-break spaces), indentation detection and an explicit choice winning over it; the window reopens the last session's folder, tabs, active tab and carets, and Auto Save writes a changed file after a pause without the save-time trim; search globs with a leading `!` leave files out; Discard restores a tracked file from the index (the new-file Trash path is not exercised, to keep the user's Trash untouched) |
-| Lite editor, second round | `ketplus_editor_editing_tests`, `ketplus_lite_window_tests`, `ketplus_workspace_tests`, `ketplus_git_tests` (Lite) | Line comparison for the gutter's change bars (added, modified, deleted, CRLF, the edit limit) and the markers following typing; the staged copy as base, empty for a new file and none when ignored or outside; hot exit keeping a file's and an untitled tab's changes without a dialog; preview tabs replaced until edited or kept, and off when the option is; Explorer copy names, folder copies, refused moves, keyboard Copy/Cut/Paste through the system clipboard and drops; every keymap preset naming existing commands with no key on two commands (macOS keys on macOS) |
-| CM document modes | `ketplus_desktop_document_modes_tests` | Markdown defaults to Preview, floating mode control/menu synchronization, CM terminal search/clear/restart controls |
-| Claude API key | `ketplus_claude_credentials_tests`, `ketplus_claude_credentials_settings_tests`, `ketplus_claude_sidecar_tests`, `ketplus_desktop_daemon_client_tests` | local IPC authentication, memory-backed secret store, Remove clears an unreadable or invalid API or Admin entry but not a locked one, fixed endpoint and network failures, SDK credential scope, background rotation, disconnect without credential replay, native form states; no live API or real Keychain |
-| Storage preferences | `ketplus_settings_storage_page_tests`, `ketplus_desktop_daemon_client_tests` | Immediate detail saves and explicit size-target saves, independent revisions, old-daemon capability fallback, read-only loading, conflict/error reload, malformed policy, advisory usage failure, late replies, keyboard/accessibility, narrow/wide native layout; capability negotiation and no reconnect replay; real local-daemon bridge read/apply |
-| Settings → Runners | `ketplus_runner_settings_model_tests`, `ketplus_settings_runners_page_tests`, `ketplus_desktop_daemon_client_tests` | runner.list and pairing answers to rows and stages (missing or mistyped fields never trusted, daemon `trusted: false` disputes), every unavailable case from its code only, hosted service strings as plain text, row actions with their IPC payloads and confirmations (Esc, Cancel and Enter send nothing), one create per click, masked token cleared on claim, expiry, cancel, close and page hide and never logged, only a click approves (events and Enter never do), a close before the end rejects once (also when the token arrives late), late replies, keyboard names, light/dark and zoom while open; `runner.pairing.changed` reaches `noticeReceived`; `KETPLUS_RUNNERS_CAPTURE=<dir>` saves `runners-{list,add,confirm,empty,error}-{light,dark}.png` |
-| Settings composition | `ketplus_settings_integration_tests` | Shared appearance persistence across Pro shell surfaces; Providers page |
-| Atlas process/WebView | `ketplus_atlas_tests` | Atlas process and tab behavior; complete selected-port readiness, malformed/truncated banners, stop-time suppression and repair/restart with a synthetic CLI |
-| Atlas shell integration | `ketplus_atlas_workspace_tests` | Desktop and Atlas composition |
-| Atlas renderer consent | `ketplus_managed_atlas_viewers_tests`, `ketplus_atlas_workspace_tests` | Per-launch consent from both desktop entry points, plain-text command details, static fallback, contract/path changes, pending Stop and reopen/recreated-registry isolation; fake CLI/URL handler, no real browser/provider |
-| Agent message cards | `ketplus_agent_tests` (`incomingAgentCardsClampAndExpand`, `sentAgentMessageReadsAsTheMockNote`, team block tests) | Incoming agent/system/team and outgoing cards share a selectable four-line preview; Expand/Collapse anchors the reader, expanded team blocks keep task actions; only owner input remains a bubble |
-| Agent Workspace | `ketplus_agent_tests` | transport, sessions, rendering, interaction, history, fork menus |
-| Inline file diffs | `ketplus_agent_tests` (`fileStepsOpenTheirDiffInline`) | an opened file step draws its diff below it, a created file as every line added, 400 lines at most with the full diff a click away; the code is coloured in the language the file name gives (`.cpp`, `.h`) and a plain-text file stays plain. `KETPLUS_FILE_DIFF_CAPTURE=<prefix>` saves `<prefix>-light.png` and `<prefix>-dark.png` with two diffs open |
-| Copilot desktop presentation | `ketplus_copilot_presentation_tests` | platform setup guides, daemon discovery/provider identity, transcript names, Teams availability, model permissions and missing/older-daemon states; native QML offscreen at wide and narrow zoomed layouts; `KETPLUS_COPILOT_CAPTURE` saves the wide picker screenshot; no provider invocation |
-| Sidebar attention | `ketplus_conversation_attention_tests` | background blocking/async questions and confirmations, answer/expiry transitions and spinner lifecycle; fake provider only |
-| Background attention metadata | `ketplus_conversation_attention_daemon_tests` | real local daemon and fake provider: async question updates the inactive row without hydrating its transcript |
-| Conversation views | `ketplus_conversation_views_tests` | the 1600-point column widths (`ConversationViewLayout`) and dragged widths surviving opened files, conversation switches and resizes (`KETPLUS_CONVERSATION_VIEWS_CAPTURE` saves the Editor view of a 1728 x 1117 window before and after a drag and an opened file); the header's Git \| Editor \| Chat switch at a fixed place, the header bar across the window, the Editor view's explorer and first changed file, the Git view's changes and diff, View > Git/Editor/Chat View, each conversation's own view, the compact window's Chat and Git > Source Control |
-| Window chrome | `ketplus_window_chrome_tests` | the sidebar toggle's place in the sidebar band, the band over other screens and the conversation header; View > Hide Sidebar (⌃⌘S), its saved state, and the compact window without a toggle |
-| Desktop zoom | `ketplus_desktop_zoom_tests` | repeated 90/100/110/125% zoom transitions, QWidget and QML geometry (the sidebar switch clears the toggle at every step), dynamic rows, elision, multi-window appearance, monospace changes and merging with another window's newer settings |
-| Interface font stack | `ketplus_interface_font_tests` | embedded Porto Faifo Sans weights, Vietnamese glyphs, tabular digits, shared QWidget/QML resolver and editor mono |
-| Streaming presentation | `ketplus_agent_streaming_tests` | delta coalescing, final/stop flush, scope and prepend fencing, scroll/Latest, skill refresh isolation |
-| Transcript viewport | `ketplus_agent_viewport_tests` | offscreen formatting deferral, partial source, source pin while reading, prefix anchors |
-| Daemon activity groups | `ketplus_daemon_activity_groups_tests` | summary privacy, output watermark, evidence barriers, bounded snapshot pages, compaction, restart, fork/delete isolation |
-| Open activity group loader | `ketplus_activity_group_loader_tests` | single in-flight request, bounded first page, coalescing, upserts, close/reopen fencing, snapshot restart, timeout and explicit retry |
-| Desktop activity group IPC/UI | `ketplus_desktop_activity_groups_tests` | authenticated summary transport, native Qt expansion, live append while open, collapse, full export and explicit raw read |
-| Local transcript storage window | `ketplus_daemon_transcript_window_tests` | indexed bounded seeks, giant turns, snapshot/compaction fencing, current approvals |
-| Desktop transcript windows | `ketplus_desktop_transcript_window_tests` | selected-only hydration, older pages/export, retry after an unanswered snapshot head read, cache eviction, pure event projection, provider notices and unknown item rows; large-event reassembly refuses a transfer split into more than 4,096 fragments while exact retries, conflicts and gaps keep their results |
-| Conversation navigation | `ketplus_desktop_transcript_navigation_tests` | bounded initial read-ahead and cancellation before idle publication |
-| Transcript catch-up | `ketplus_desktop_transcript_catchup_tests` | retained reader on return, revision refresh, cancellation, live buffering, overflow and retries |
-| Transcript row window | `ketplus_transcript_window_model_tests` | delegate retention and reentrant range changes during history reset |
-| Provider limits | `ketplus_rate_limits_tests` | Codex rate-limit parsing and state |
-| Chat Markdown | `ketplus_chat_markdown_tests` | raw HTML escaping, bare HTTP(S) autolinks without changing code/existing links, whole answer visible, URL hover/open and source copy in light/dark transcript delegates |
-| Transcript safety | `ketplus_transcript_safety_tests` | model rich text (inline/reference images, raw `<img>`, `<style>`, `<link>`) makes no network connection, every word stays visible, links re-colour on theme change, a 4000×3000 inline image is kept at thumbnail size, the layout trace records no message text |
-| Chat Mermaid | `ketplus_chat_mermaid_tests` | Markdown and Mermaid integration |
-| Long-lived provider stderr | `ketplus_provider_stderr_flood_tests` | Codex/Claude/Cursor fake processes each emit two 32-MiB floods with eight mandatory stdout round trips per flood; drain and 1-MiB newest-tail bounds are observed directly, then a normal call succeeds on the same process |
-| Workspace boundary | `ketplus_workspace_tests` | Pro shell with CM explorer behavior; the Lite `ExplorerPanelTest` and `GitChangesPanelTest` paint the rows and check, at zoom 1, 1.25 and 1.5, that a file and a folder share the icon and name columns and that a changed file's icon sits under its group's title; `ketplus_lite_window_tests` checks that Explorer and Source Control open at one width and keep the width either was dragged to |
-| Team worktree cleanup (T-23, ADR 0114 §10) | `ketplus_team_storage_tests`, `ketplus_team_storage_page_tests` | daemon: `team.worktree.cleanup` answers at once and removes one after another through the single removal's checks (kept with a reason, refused as a whole, queued once, replaced by the next run, none after a restart); a 20,000-file ignored build tree is removed on its own thread while a timer on the main thread keeps firing, with git's refusal of dirty worktrees and no `--force`. Desktop: the dialog closes when the daemon took the request, rows lock ("Queued", "Removing…") and Remove all… cannot run twice, the summary names removed, freed and kept with reasons until dismissed, and a page opened again reads the same. Real git in a temporary repository with a bare remote; no provider |
-| Team worktree through review (ADR 0140) | `ketplus_team_storage_tests` | daemon: an open pull request under review keeps its task's worktree and points the reviewer at it; a merged pull request removes it as actor `daemon` through the cleanup run, after a turn running in it ends; a pull request closed without merging and a task the leader closes keep it; a worktree an open task shares is refused. Fake runtime over real folders; no provider |
-| Team deletion with worktrees (T-10, ADR 0114) | `ketplus_team_storage_tests`, `ketplus_team_dialogs_tests` | daemon: `team.delete` with `remove_worktrees` removes done tasks' worktrees through the single removal's checks before the team, keeps a worktree with a running conversation, one an open task shares, or one git refuses, with the reason, deletes the team either way, and is answered on the desktop's deferred path. Desktop: the option appears only for a done task with a worktree, is ticked by default, and the kept worktrees are listed with their reasons. Fake runtime over real folders; no provider |
-| Async question lifetime | `ketplus_async_question_lifetime_tests` | turn expiry, session/generation isolation, late items and stale answers |
-| Local turn acceptance | `ketplus_turn_acceptance_tests` | Raw/projection/state/configuration abort and ignored writes, deferred-FK commit failure, no rejected prompt publication, independent-reader visibility, repair/retry/reopen, duplicate result replay, counter/revision exhaustion, bounded oversized-payload refusal (ADR 0076); Stop pressed while a turn is starting does not reach the next turn after that start fails; a late or repeated Codex `turn/completed` or a late `turn/started` does not end or restart the active turn; a delta after its item completed is dropped until the item restarts or the provider stops; two clients on one session (Desktop and the hosted service's `cloud-control-v2`): one prompt accepted and the other `session_busy`, one approval answer and the other `already_resolved`, read markers only move forward; a prompt rejected after a provider switch, by the journal or by the provider, keeps the handoff note for the retry, and a switch that cannot be journaled stays with the previous provider and thread; approvals pending when a Codex or Claude turn ends expire before the completion is published and a late answer is refused, except while a Claude background task runs; a final Codex `error` for the running turn expires them too, before the error is published, and declines later requests for that turn, while a retried error or one naming an earlier turn does not and the next turn is not fenced; a Codex request naming an ended turn is declined as `stale_turn` while the running turn's own request is offered |
-| Session/provider deletion | `ketplus_provider_deletion_tests` | Failed commit releases the transaction; ignored tombstone/work/history mutations roll back; retry/reopen preserves history, conversation number, cleanup work and unrelated sessions; shared provider threads and unsupported providers remain protected; query/mid-fetch ownership failures prevent fake-provider deletion, preserve pending work/history and recover after repair/restart; malformed/unknown ownership JSON blocks queued and local deletion for both source and retained sessions |
-| Provider response identity/envelopes | `ketplus_provider_response_id_tests` | Fake-provider handshake barriers, typed id isolation, valid-response recovery, exactly-once callbacks and Codex oversized responses; numeric limits; malformed result/error shape, initialization refusal, outstanding-call isolation, duplicate replies and subsequent recovery; POSIX launcher cases skip on Windows |
-| Provider version probing | `ketplus_provider_version_probe_tests` | Incremental stdout/stderr cap, excessive-output termination, exit status, timeout/EOF, retry/cache, distinct concurrent executables and same-path replacement; local helper only |
-| Claude/Cursor framing | `ketplus_provider_framing_tests` | Coalesced real QProcess output, 16-MiB per-line boundary, aggregate valid frames, oversized complete/partial suffixes, failure drain and fresh-generation recovery; fixture process only |
-| Malformed provider frames | `ketplus_provider_malformed_frame_tests` | Fake Codex/Claude/Cursor processes: initialize and pending calls, UTF-8/binary/control/JSON failures, suffix quarantine, once-only error callbacks, payload-free diagnostics and fresh-generation recovery; an oversized Claude or Cursor line, in the initialize response or a later call, publishes one stop and one crash backoff; POSIX process fixtures skip on Windows |
-| Copilot adapter | `ketplus_daemon_copilot_adapter_tests`, `ketplus_copilot_cli_tests` | Discovery/overrides, Windows wrapper policy, fake ACP stream/cancel, explicit/nested/exit authentication failures, sanitized unrelated errors, fresh-process retry, startup deadline and host routing; no provider quota |
-| Copilot permissions/browser | `ketplus_daemon_copilot_tools_tests` | Fake ACP permission option IDs, no promotion to always, absent options, expiry/cancel, stale turn/process answers, forged browser identity, host approval cards, MCP setup/resume/disable, routing, image content and completion/failure/shutdown cleanup; no provider quota |
-| Copilot models | `ketplus_copilot_catalog_tests` | Config/grouped and advertised legacy catalogs, model/string/output bounds, fallback, cache/coalescing/expiry, timeout/stop cleanup, host model discovery, selected model before prompt, switches across turns, empty load state and explicit setter failures; native fixture executable only, no provider quota |
-| Shared ACP engine | `ketplus_daemon_acp_adapter_tests` | Provider-independent fake stdio process: initialize, MCP session creation/load fallback, assistant/tool/usage events, permission option IDs and forged MCP identity refusal, cancellation, pending-call shutdown and malformed-output restart |
-| ACP capability defaults | `ketplus_provider_compatibility_tests`, `ketplus_daemon_cursor_adapter_tests` | Missing/null/wrong-type capability fields, boolean controls/reset and actual session/load suppression; fake Cursor explicitly advertises implemented features |
-| Provider line scanning | `ketplus_provider_line_reader_tests` | Deep array/object streams, chunk/depth bounds, JSON escapes/Unicode, invalid metadata, dotted-key isolation, next-line/reset recovery and a fresh-child POSIX peak-memory bound; no live provider |
-| Daemon protocol/storage | `ketplus_daemon_protocol_tests` | framing, journal, deduplication, approval expiry, inherited macOS access-control entries removed from state, journal, media and refs and an exposed token replaced, a second daemon refused while the first holds hour-old locks |
-| Daemon autorelease pools (macOS) | `ketplus_daemon_autorelease_pool_tests` | `DaemonApplication`, the daemon's and job executor's application object, drains an Objective-C autorelease pool around each event delivery (QCoreApplication's event loop on macOS never does): posted events, timer callbacks and events on a worker thread release what they autorelease when the delivery ends, and a nested event loop inside a delivery keeps the pools balanced |
-| Schedule protocol (ADR 0126) | `ketplus_schedule_protocol_tests` | schedule documents, requests and events for all four targets and run statuses; unknown fields, empty prompt, missing target and bad enums; server-owned `created_by`; timestamps must carry `Z` or a numeric offset |
-| Schedules window | `ketplus_schedule_client_tests`, `ketplus_schedule_window_tests`, `ketplus_composer_schedule_tests` | one client applies schedule events without a reload; the manager is edit-only, validates before update, shows daemon errors, and View › Schedules… opens one window. `QT_QPA_PLATFORM=offscreen` and `KETPLUS_SCHEDULE_CAPTURE=<dir>` on the window test save light and dark grabs of the list, empty state, editor, validation, delete confirmation, 900×600 minimum and the View item. `KETPLUS_COMPOSER_SCHEDULE_CAPTURE=<dir>` on the composer test saves the clock, Send now popover, Repeat, existing-conversation menu, scheduled-run marker and failure toast |
-| Daemon challenge v2 (#85) | `ketplus_daemon_machine_challenge_tests` | hosted service conformance bytes/signature, strict schema and machine/key binding, no legacy retry or credential request on rejection, and real HTTP serialization/signing with an in-memory credential store |
-| Control v2 primitives | `ketplus_control_crypto_primitives_tests`, `ketplus_control_crypto_parity_tests` | `ketplus_control_crypto_primitives` alone (QtCore and OpenSSL): RFC 8032 Ed25519 signing and verification, refusal of changed messages, signatures and keys and of wrong lengths, generated key pairs, base64url, canonical arrays and key fingerprints; the parity suite compares those with `CloudCrypto`'s static API on Unicode, numbers, null and nested arrays, and `CloudCrypto::sign` with a stored key against the passed-key primitive |
-| Journal usage retention (#128) | `ketplus_daemon_usage_retention_tests` | final usage samples, unchanged content/order, replay/page agreement, revision fencing, latest 20 actual turns including sequence gaps, raw-event acknowledgment, active/open/recent/question/approval/generation guards, bounded scan progress, transactional rollback and nonblocking writer contention with timeout restoration; legacy inline generated-image pixels removed one large payload per pass with prompt and path kept, only after acknowledgement and outside the latest 20 turns (ADR 0098), and with a session host, a 512 px JPEG preview of a real PNG kept as a media reference (ADR 0101); inline tool-result images replaced by `history_retention` placeholders in place, including rows trimmed by an earlier text pass and chunked payloads that contain an image, while text-only oversize payloads stay and probing a backlog of them is charged to the per-pass budget (ADR 0099) |
-| Acknowledged delivery cleanup (ADR 0049) | `ketplus_daemon_ack_retention_tests` | Qt backlog ACK, row/byte budgets and actual prepared plans; slowest/new client and generation fences; queue fairness/reopen; NUL/oversized/binary values; capability deferral; atomic ACK/queue writes and rollback/retry |
-| Cloud cache retention (ADR 0053) | `ketplus_daemon_cloud_cache_retention_tests`, `ketplus_daemon_cloud_privacy_tests` | ACK row/byte/reopen bounds; exact ciphertext receipts, pending resets, stale cursor/account callbacks and legacy migration; isolated invalidation; unsupported rows; actual prepared plans; ignored/aborted/commit rollback and busy restoration; atomic scoped recovery cursor, receipt failure through retry/reopen; accepted uploads and restart never rewrite the credential store; transport fails closed on failed policy/turn invalidation |
-| Event-forwarding events | `ketplus_daemon_forward_only_upload_tests` | `events.forward_only/1` in a heartbeat answer stops event uploads while heartbeats go on; the heartbeat lists exactly the five capabilities the daemon serves, this one included; withdrawing moves every session's upload cursor to the journal head in one credential commit (none on failure), keeps the journal and uploads only later events; a restart after withdrawing keeps the events journaled meanwhile until the next acknowledged upload; an upload chunk does not read the cursor from the credential store; repeated toggles upload each event once; a restart stays event-forwarding until the next answer; an upload in flight across the change never moves the cursor back; a long run of events while event-forwarding keeps the journal within the last 2,000 events plus one release step and one cleanup pass and sends nothing; a client that has not acknowledged keeps every event after its cursor, a lower second client holds the fence lower, and both letting go frees them; withdrawing after a long run still resumes after the head and uploads only later events, and repeated on/off keeps the journal bounded |
-| Desktop event feed | `ketplus_remote_event_feed_tests` | Scripted frames and an in-memory cursor store, no socket: subscribe/unsubscribe under 4 KiB; oversize, unknown, malformed, non-increasing, over-100-event and mixed-generation frames refused with no content in the error and no cursor change; subscribing after each stored cursor on every connection; each event delivered once and in order, late and repeated events dropped, cursor never lowered; `gap` and `frames.dropped` subscribe again after the cursor; `session.reset` ignores events until the window is adopted, then subscribes after its snapshot; generation changes; restart persistence, saves per page and per 50 live events, a failed save keeping the cursor dirty; numbers beyond 2^53 or not finite refused; redelivery after a lost save deduplicated by cursor; a failed or damaged read never overwritten and never subscribing from 0, retried on reconnect; credential cursors in one record, read once and written once per save for 1 or 40 conversations, without conversation ids |
-| Desktop event-forwarding socket | `ketplus_remote_event_stream_tests`, `ketplus_remote_relay_backend_tests` | Scripted peer, no network: socket URL and bearer token, doubling reconnect wait starting over after a healthy connection, no-token retries, a revoked device stopping the link, sends wrapped per machine within 4 KiB, routing by machine, notices ignored; the stream subscribing after the stored cursor on every open, delivering once across reconnects, ignoring other machines, waiting longer while drops repeat, reporting an offline host until its frames return, reload on reset or an unopenable event, following after a window cursor. Backend: a forwarding host read from frames only (no stored-event reads), decrypted and deduplicated, a forged event or one without its key reloading the window and not shown, capabilities listed once without the peer-transport capability and retried after a failure, listing sent at pairing, the offline notice and a reloaded window in the conversation view (`ketplus_machine_conversation_tests`), no socket without the flag, offline reporting and reconnect, a withdrawn flag returning to polling |
-| Journal metadata retention (ADR 0050/0052) | `ketplus_daemon_metadata_retention_tests` | completed deletion work GC, exact indexed round-robin pending pages, malformed targets and ignored completion writes; actual 256th command/audit backlog path and clock rollback; shared age/cap row/byte bounds; cursor reopen, malformed-row fairness and orphan generation guards; actual prepared query plans; abort/ignored-write/commit rollback, busy writer and missing byte-length capability |
-| Staged attachment expiry/cancellation (ADR 0051/0054) | `ketplus_daemon_attachment_retention_tests` | actual upload-begin and explicit cancellation backlog paths, bounded candidates across 100k other-revision chunks, invalid-input side effects, manifest/chunk row and byte budgets, retirement/reopen/ID reuse, current/unknown parent protection, revision/generation isolation, actual prepared query plans, ignored/aborted writes, commit rollback and busy/capability deferral |
-| Global payload GC (ADR 0048) | `ketplus_daemon_garbage_collection_tests` | Qt reopen/256th-command raw-backlog regression; actual indexed query plans and same-item replay backlog; metadata/chunk work and byte budgets; shared/generation fences, cursor restart/wrap, unsupported rows; abort/ignored-write/commit rollback; busy writer and WAL reader |
-| Journal space (#128) | `ketplus_daemon_journal_space_tests` | the move to incremental vacuum keeps every row, drops the free pages and the copy is owner-only; an interrupted copy is discarded; an unreadable journal, or one open in an older daemon, is left as it is; new journals start on incremental vacuum; batched reclaim, the file shrinking while open, readers deferring the checkpoint, then the log emptying, without a wait, and the minimum; one daemon per journal |
-| Economic context harness | `ketplus_context_harness_tests` | strict window validation, journal migration/inheritance, Codex start/resume/fork/reset, idle configuration fences, Claude inherited turn options; fake providers only |
-| Browser provider wiring | `ketplus_browser_provider_integration_tests` | host routing instructions for direct/daemon Codex and new/resumed Claude/Cursor, prompt/image preservation, scoped approvals, disabled/damaged/missing runtime |
-| Daemon Claude adapter | `ketplus_daemon_claude_adapter_tests` | sidecar turns, approvals, handoff |
-| Provider handoff history | `ketplus_provider_handoff_tests` | history after delivery acknowledgment, compacted cursor gaps, event/byte-limited paging, session/generation isolation |
-| Team context reset (ADR 0114 §11) | `ketplus_team_context_reset_tests` | coordinator with a fake runtime: task boundary for developers and reviewers, threshold for every role, `cache_cold` for every role (the idle and the 50,000-token size both needed, unknown size or turn end, `never`, an idle of 0, the older reasons first), `threshold` and `never`, a threshold of 0, a new thread adopted, `context_size` at and below the limit, custom and disabled limits, settings validated and kept, briefing within 4 KiB with multibyte truncation, deduplicated task file hints and criteria excerpts, and the leader's 20 open tasks; then the scripted fake providers: the leader's team turns start fresh past the threshold with the transcript note and briefing, user turns never do, a woken leader starts fresh with `cache_cold` on a fake clock timed from the end of a long turn, and a transcript that cannot be written keeps the thread |
-| Idle compaction (ADR 0139) | `ketplus_idle_compaction_tests`, `ketplus_daemon_push_signal_tests`, `ketplus_claude_credentials_settings_tests` | policy: 90% of a Claude 1-hour or assumed Codex 30-minute cache, never a 5-minute cache, other providers, developers or reviewers, after a compaction or when turned off; refusals when lapsed, small, busy or without a thread; then the scripted fake providers on a fake clock: Claude at 54 minutes (not 53) with `/compact` and `compact: true`, a read conversation stays read, a short cache, a small context and a late timer left alone, Codex through `thread/compact/start` at 27 minutes, `agent.options.*` with revision conflicts, invalid input and the control v2 refusal, and a team compacting its leader only; no push signal for a compaction; the Settings checkbox applies with the daemon revision and shows a conflict |
-| Held-message Desktop release (#130) | `ketplus_agent_messaging_tests`, `ketplus_provider_transcript_tests`; Agent Workspace `heldMessageRequiresExplicitClickAndFencesDuplicates` | scoped authorization, all three guards, whole-batch validation, busy receiver, agent/remote refusal, expiry/deletion/generation fences, command replay, recovery before/after the durable input, explicit click/retry and typed notice projection; fake providers only |
-| Agent messaging (ADR 0027) | `ketplus_agent_messaging_tests` | number allocation, uniqueness, restart stability and legacy-journal backfill; idle delivery and automatic reply from the final answer; busy receivers batched at turn end; `urgent` steering of a running turn; hop, chain and hourly holds released with the next user turn, the per-sender backlog and the per-turn delivery budget measured on the serialized message (escapes and sender title), with oversize messages refused at send, and the 24-hour request expiry; `#NNNN` references; token, number, size and reply validation; deletion quarantine and token revocation; per-provider `ketplus_agents` injection (Claude `mcpServers`, Codex dotted per-thread config, Cursor ACP); agent-token IPC scope without broadcasts; MCP tool mapping; `sent` and `replied` notices and the running automatic turn's sender in `session.list`; the number and that sender sealed into the phone's session metadata (`ketplus_daemon_cloud_privacy_tests`); Desktop notice text (`ketplus_provider_transcript_tests`) and the sidebar "from #N" label (`ketplus_workspace_tests`). Fake providers only; the one authorized live run is recorded in ADR 0027 |
-| Conversation fork | `ketplus_daemon_session_fork_tests` | `threadFork` gating, Codex/Claude native fork, transcript copy at the same cursors, idempotent retry, active source isolation and unknown refusal, next turn resumes the forked thread; a fork of an archived conversation is unarchived and outlives its source's expiry (ADR 0100) |
-| Daemon Cursor adapter | `ketplus_daemon_cursor_adapter_tests` | ACP turns, login/install errors, approvals, an approval from a restarted process that reuses an unanswered question's request id is answered as an approval, missing/false/mistyped `loadSession` skips `session/load`, `agent models` fixtures |
-| Provider CLI compatibility | `ketplus_provider_compatibility_tests` | version parsing and statuses, manifest, Homebrew update command, version probe cache, outdated CLI blocked, untested CLI journaled once, `provider.runtime_status`, dialects and capabilities, `-32601` narrowing and steer gate, unknown Codex input (ignored notifications counted, protocol errors, declined requests, unknown item types) |
-| Copilot CLI policy | `ketplus_copilot_cli_tests` | injected macOS/Linux/Windows discovery, override precedence/refusal, PATH and fallback order, runnable-file checks, native and Windows wrapper invocation, authentication versus network/model/policy errors, and daemon `--copilot` parsing through `--build-info`; never launches Copilot; a local fake `.cmd` runs only on Windows |
-| Provider readiness | `ketplus_provider_readiness_tests` | version check before probes, Claude `runtime_missing`, probe `since` kept per state, reported failures outrank an account until a working turn, limits until reset, owner-only persistence across restarts, Codex `account/read` and Cursor `cli-config.json` probes, per-platform commands, `runtime.error` codes (structured first, the #170 messages), Check again keeps an unexpired limit; in `ketplus_provider_compatibility_tests`, a limited Codex turn is coded and keeps its reset, and a working turn clears a persisted failure |
-| Provider setup guide | `ketplus_provider_setup_guide_tests`, `ketplus_settings_integration_tests`, `ketplus_agent_tests` (`providerSetup*`, `claudeSignOutGuidesWithoutHoldingTheMessage`, `aHeldMessageGoesWithItsDraft`, `modelPickerOpensTheProviderSetupGuide`) | in the Agent Workspace, the guide above the composer holds the message until a fresh read lists the same provider without a guide (not a stopped daemon, not a guide that stops blocking), and lets it go when the draft is edited or another conversation opens; Hide and the model button, Type in Terminal, Check again with `still`; a coded failed turn shows the guide with the provider's words and Retry, and turns back into a notice once the user writes again; Claude's sign-out never holds a send; Model & context keeps a guided provider's tab without models, shows its banner, keeps Apply off there, and Show setup steps opens the guide dialog, which closes once the provider works; `KETPLUS_SETUP_CAPTURE_DIR` saves the composer, transcript, model picker and dialog captures; `everySetupStateRendersInBothThemesAndZooms` renders all ten #169 states in light and dark at zoom 1 and 1.25, and `KETPLUS_SETUP_MATRIX_DIR` saves them as `<state>-<theme>-<zoom>.png` to set beside the mock's `--screen=workspace --state=setup-<state> --zoom=… --screenshot=…`; `anAccountChangeClearsAReportedFailure` (provider compatibility tests) checks that Codex `account/updated` drops a reported failure; guide ids follow the mock for every state and error code, the daemon's commands and the provider's own words, empty rows left out, the limit reset text, a turn error over readiness; in Settings → Providers, the guided badge and card, Copy and Type in Terminal (never run), Check again sends `recheck` and shows `still`, a fixed provider loses its guide; `KETPLUS_SETTINGS_CAPTURE_DIR` saves `providers-setup-{light,dark}.png` |
-| App-wide toasts and update notice | `ketplus_settings_integration_tests` | status messages outside the editor show as the kit toast near the bottom, never the idle `Ready`; the sidebar reminder reads Review and install, then Restart to install; `KETPLUS_OVERLAYS_CAPTURE=<dir>` saves `toast.png` and `update-pill.png` to set beside `KetPlusMock --open=toast` and `--screen=workspace`. The app toast keeps the neutral icon on purpose: a status message may be a failure, while every mock toast is a confirmation |
-| Waiting for you (#125) | `ketplus_awaiting_reply_tests`, `ketplus_conversation_attention_tests` | the fake Claude `ask-approval` and `needs-approval` prompts set `awaiting_reply`; a plain summary does not; it survives a daemon restart and clears on a new message and `session.mark_done`; the desktop row reads AwaitingReply after `turn/completed` and clears on the next turn; the Dock badge counts a worktree once across windows; `waitingOnJob` turns a finished row into WaitingOnTask while a projected job is queued or running (detail names the job, not unread, not waiting for the user), into TaskNeedsAttention for `needs_attention`, and back to Completed when the job ends, republishing the list only on a change; `ketplus_agent_tests` (`managedTaskWaitIsShown`) checks the conversation row and the opened job's facts, and `KETPLUS_JOB_WAIT_CAPTURE_DIR` saves `job-waiting.png` |
-| Tag catalog (#429, ADR 0117) | `ketplus_tag_catalog_tests`, `ketplus_desktop_session_discovery_tests`, `ketplus_agent_tests`, `ketplus_workspace_tests`, `ketplus_daemon_cloud_privacy_tests` | daemon: defaults until saved, restart persistence, invalid catalogs refused, renames kept and removals dropped on every conversation; sealed phone metadata carries tags and awaitingReply. Desktop: lists no tags, takes another client's `tags.changed` without an error or a warning, and the header and sidebar draw no user tag, Add tag, Manage tags… or tag filter |
-| Header openers and composer suggestions | `ketplus_agent_tests` (`changesPaneListsTheWorktreeChanges`, `composerPlaceholderTracksCaret`, `headerKeepsTitleAndBranchOnly`), `ketplus_agent_shell_tests` (`headerChangesOpensTheDetailsPaneChangesTab`) | the header's Changes opens the details pane's Changes tab (the worktree's uncommitted files, each opening its diff, and Open Source Control); Changes, Terminal and Report stay in the header with the pane open, beside its Open content menu; Open tabs lists the tabs and Hide content pane keeps them; the header has no @agent number or Reviewer choice, and its branch chip fits a short name and stops at 200 points while the title elides first; `KETPLUS_CHANGES_PANE_CAPTURE` and `KETPLUS_MENTION_CAPTURE` save the Changes tab and the file mention popover, to set beside `KetPlusMock --screen=workspace --open=mention|agent-mention|skill|slash` |
-| Cursor catalog output | `ketplus_cursor_catalog_bounds_tests` | stdout/stderr draining before exit, shared 1-MiB boundary/excess, unsuccessful exit, coalesced callers/cache, timeout after output and failed launch; self-hosted CLI fixture only |
-| Codex protocol contract | `ketplus_codex_contract_tests` (Node) | declared Codex usage exists in every tested schema snapshot; daemon code names only declared methods |
-| Hosted service browser sign-in | `ketplus_daemon_browser_sign_in_tests` | hosted service paths appended to a base path, loopback redirect, PKCE S256 challenge, wrong state/path refused, one-time callback |
-| Daemon lifecycle/IPC | `ketplus_daemon_lifecycle_tests` | authentication, protocol minor and features, reconnect replay, isolation, fencing; failed stream ordering, bounded recovery queues, deletion guards (active turn, live background task)/shutdown and SQLite writer-lock retry; `session.tags.set` validates, deduplicates and keeps tags across restarts and row rewrites (ADR 0107); `session.set_archived` keeps the first archive time across restarts and row rewrites, and archived conversations are deleted after 30 days one per pass, oldest first, skipping a busy one (ADR 0100) |
-| Daemon upgrade | `ketplus_daemon_upgrade_tests` | version advertisement, idle replacement, active-turn deferral |
-| Desktop daemon attach | `ketplus_desktop_daemon_client_tests` | detached UI lifetime, discovery, normalized transcript replay, negotiated features, provider capabilities, fork through the daemon; in-flight writes failed rather than sent again after a disconnect, oversized/zero/malformed daemon frames drop the connection, one replacement request to an older daemon and keeping a daemon that refuses |
-| First-turn remote attachments (ADR 0122) | `ketplus_session_preparation_store_tests`, `ketplus_session_preparation_host_tests`, `ketplus_relay_preparation_host_tests`, `ketplus_machine_preparation_tests` | Private allocation/retry, atomic activation/cancel, restart/expiry and bounded receipts; authenticated hosted service routing and creator-key barrier before ACK; encrypted staging through the first fake-provider turn; offscreen composer retry, visible/removable pending files during preparation/refusal, text-only recovery, late cancellation after view destruction, restart-safe durable cancellation and old-hosted/old-daemon fallback. Run the existing Machine attachment/conversation and SSH/hosted service backend suites too. |
-| macOS bundle layout | `ketplus_macos_bundle_layout_tests` | embedded matching daemon, loadable Qt runtime plugins for the daemon and the job executor (`--check-runtime` on both), and absence of bundled Codex. Only the installed bundle (`cmake --install`) proves plugin loading: build-tree helpers find Qt's plugins on their own |
-| Computer use host side | `ketplus_computer_tool_launch_tests`, `ketplus_computer_provider_integration_tests` | settings, host key permissions, token vector shared with the agent, remote-turn markers, server merge, Claude/Cursor injection by settings only (fake providers) |
-| Computer use settings | `ketplus_settings_computer_page_tests` | opt-in disabled without the agent app, persisted toggle, deny list and work display, reverted toggle on save failure |
+| Desktop search and routing | `faifocode_spotlight_tests` | Spotlight file/Atlas search and repository routing |
+| Live conversation discovery | `faifocode_desktop_session_discovery_tests` | Another client creates a session through a real local daemon/fake provider; catalog races, event coalescing, cross-workspace visibility and stable selection with a scripted daemon; archive, restore and worktree archive reach the daemon, earlier local archive state is pushed once, a newly seen conversation keeps the daemon's archive time, a second desktop's refresh adopts the first one's archive or restore, and a rejected restore stays archived with an error (ADR 0100) |
+| Transcript file activation | `faifocode_transcript_file_opening_tests` | In-worktree routing, path encoding and outside-file verification through local IPC, read-only text preview, and confirmed media copy handoff; platform opens intercepted without launching apps |
+| Repository navigation cache | `faifocode_repository_metadata_tests` | SQLite persistence, invalidation, unavailable cache |
+| Conversation-owned worktrees | `faifocode_conversation_worktree_tests` | SQLite path map, hide/remove, turn-delta capture, and real Git move/removal and path reuse against cached and reopened ownership records |
+| Runner worktree snapshots | `faifocode_runner_snapshot_tests` | Temporary real Git repositories and the system git: snapshot content (edits, staged and unstaged, deletions, renames, executable bit, symlinks, ignores, linked worktrees), the user's repository unchanged byte for byte, delta packs, applying into a workspace, rejected packs leaving it unchanged, hostile hooks, filters and configuration not running, forged trees and symlinks not writing outside it, the user's excludes and attributes files compared with `git ls-files`, submodules, LFS and other filtered paths reported but their worktree content not sent; builds in the `daemon-dev` preset too; on Windows `faifocode_runner_snapshot_windows_tests` runs the sealing checks that need no symlinks, mode bits or sh fixtures (NUL replaces `/dev/null`, hostile hooks, filters and global configuration never run, raw bytes with CRLF, a read-only file dropped by a newer snapshot is removed, a git that refuses `attr:` pathspecs reported as too old) and needs Git 2.47 or newer |
+| Desktop snapshot sync | `faifocode_runner_snapshot_store_tests`, `faifocode_snapshot_keys_tests`, `faifocode_snapshot_preparation_tests`, `faifocode_snapshot_retention_tests`, `faifocode_snapshot_sender_tests`, `faifocode_snapshot_sync_integration_tests` | Store refs and pruning with the user's repository unchanged, source `HEAD` read from files, workspace keys against fixed vectors, preparing a job's snapshot, the pack cache's restart, age and size limits, the sender's offer, chunk, ack, error and ready rules over fake ports, and a real snapshot sent, released and applied into a workspace; a job cancelled while a thread has its pack open (hashing or reading) leaves no pack file: Windows cannot delete an open file, so `SnapshotWorker` removes the pack again once the thread has answered, and `cancellingWhileHashingLeavesNoRefOrFile` only fails on Windows without that |
+| Runner pairing | `faifocode_runner_pairing_tests` | Fixed vectors computed with Python's standard library and the OpenSSL command line: pairing token encode and parse (each malformed, missing, mistyped and oversized case refused, the token never in QDebug output or error codes), runner and desktop fingerprints, pairing digest and confirmation code, each digest input changing the code, the desktop key check, canonical bytes and Ed25519 signatures of each signed payload with every field, key, key version and issuedAt window failure, pin records round trip and corrupt records refused; builds in the `daemon-dev` preset too |
+| Runner peer protocol frames | `faifocode_runner_protocol_tests` | `faifocode_runner_protocol` only, no network: round trip of every frame including optional and null fields, exact-limit and limit-plus-one values for every frame size and field limit, malformed JSON, invalid UTF-8, wrong field types, unknown fields and types, channel and direction routing, error code strings |
+| Runner process | `faifocode_runner_app_tests` | `ketplus-runner` against an in-process hosted service on 127.0.0.1 with a fake clock: state directory mode, owner, lock, atomic writes and corrupt files; register and pair until the pin is active (token from argument, stdin and file), local refusals with no hosted service call, desktop key mismatch, approvals that do not verify, ended pairings and lost answers; access token challenge signature, refresh credential rotation, lost answers and stops between rotation and store; each hosted service refusal (exit code or backoff capped at 60 seconds), the 30-second heartbeat through the production `run` wiring (which reports `draining` while no command runner is ready), `run` from the command line with the real event loop (removed runner, stop), unpair, deregister, status, every exit code in `--help`, and no secret in output, logs or the state directory |
+| Runner run loop | `faifocode_runner_run_tests` (its real Linux jobs with `KETPLUS_RUN_LINUX_JOB_TESTS=1`) | `ketplus-runner run` over a fake hosted service, socket, peer transport, command runner and clock, with the real job pieces, journal, accepted-jobs file and pins: start-up clean-up before the journal and any acquire (bounded at 90 seconds), `draining` until started and while the command runner is not ready or a record cannot be read, acquire only on `pending` or `job.available` with every condition holding and once per answer, a heartbeat 2 seconds after a state change, a lease without spec given back while draining, restart from a journal step, hosted service calls never nested (a nested event loop counts the depth), at most one waiting heartbeat, `job.cancel` renewing once, whole jobs, refusals, reconnection, cancel and timeout, stop signals (idle, acquire in flight, with a job, second signal and the restart after it), fatal refusals during a job, no secret in logs; then one job with a real git snapshot through the snapshot receiver, and one over a real peer transport connection on this machine |
+| Runner job session | `faifocode_runner_session_tests` | `faifocode_runner_session` over fake channel, lease, snapshot receiver, command runner and clock: handshake, broken frames, spec refusals, start/accepted/started order, at-most-once launch, output paging, acknowledgement, resume and the 16 MiB ring, cancel, deadline, lost connection and lease, result delivery and finish. |
+| Runner command executor | `faifocode_runner_exec_plan_tests`, `faifocode_runner_exec_tests`, `faifocode_runner_exec_native_tests` (macOS; Linux with `KETPLUS_RUN_LINUX_JOB_TESTS=1`), `faifocode_runner_linux_job_tests` and `faifocode_runner_assembly_linux_tests` (Linux with `KETPLUS_RUN_LINUX_JOB_TESTS=1`) | Launch, mount (including state, work and runtime directories nested in any order), task id and result tables; the Linux policy refusing nested runner directories and becoming ready once they are apart; job directories (mode, identity, refused and unidentified ones); the command runner over a fake executor and policy: readiness states, the closed policy, launch refusals, the busy refusal, the backstop, 32-page output pacing, lost bytes, draining before the end, one end per command, kill and its 60-second wait, unverified ends, restart cleanup, and no command data in logs; then the real job executor: the request's environment only, cwd, exit codes, a 6 MiB binary and UTF-8 output by digest, kill of a group ignoring SIGTERM, and a job left by a runner that went away; then `run` as the runner's main assembles it, with the paired desktop played over the fake hosted service: a job that exits 0, one that exits non-zero and one that times out, and a runner killed during its job and started again, which ends the job at the hosted service as interrupted once without running it twice |
+| Runner with the desktop | `faifocode_runner_desktop_e2e_tests` (label `runner_desktop_e2e`, not in the fast set; Linux with job containment, a Debug build with `FAIFOCODE_ENABLE_REMOTE_DEMO=ON`, and `KETPLUS_RUN_RUNNER_DESKTOP_E2E=1`; it skips with the reason otherwise) | The real `ketplus-runner` and the desktop's real remote job parts, composed by the test as the remote job service composes them, with the desktop's sign-in and runner capability set through the test access, over a fake hosted service that checks every request and message, and real WebRTC on loopback: committed, modified and untracked files reaching the job with its output byte for byte; a non-zero exit; Stop; the deadline; a second job on the confirmed snapshot; a runner killed during its job and started again (the hosted service hears interrupted once, the desktop record ends interrupted, runner unreachable, after 20 minutes on a moved desktop job clock); a lost peer channel; no matching runner; pairing with the same code and refusing a wrong one; a job that expires in the hosted service queue; nothing left behind and no request beyond loopback |
+| Runner snapshot receiver | `faifocode_runner_receiver_tests` | `faifocode_runner_snapshot_receiver` with real packs from the snapshot library and the system git: key checks, have/need and resume after restart, chunk pairing, ordering, repeats and corruption, error codes leaving the workspace unchanged, incremental apply and clean, base_missing, disk_full, foreign owners, cancel at each step, partial pack expiry, budget eviction and the held list. |
+| Runner hosted service socket and peer connection | `faifocode_runner_peer_tests` | `faifocode_runner_peer` over fake socket, token source, clock, transports, signer and pins, then real links on 127.0.0.1: ready and role, 401 renew once, 403 and unknown refusals with backoff, close codes 4001, 4003 and others, the wake-up table, signed offer bytes against the pairing vector, every answer and `signal.error` failure, desktop `signal.end` reasons, candidate limits and order, the 20-second deadline, retry delays and start spacing, open and lost reported once, frame and transfer limits on the three channels, a 4 MiB transfer and four interleaved ones, a desktop `WebRtcPeerLink` answerer through an in-process hosted service, a tampered answer that never opens, the hosted service socket adapter against local WebSocket and HTTP servers, and no token, fallback transport credential, SDP, candidate or signature in any log line; builds in the `daemon-dev` preset too |
+| Runner job delivery | `faifocode_runner_delivery_tests` | `faifocode_runner_delivery` over fake hosted service calls, session, journal, pins and clock: acquire triggers, acquireId journaled first and repeated after a lost answer, each acquire refusal, `runner_busy`, requester pin and label checks, 60-second renewal and each renewal answer, start, finish and release repeated unchanged, journal steps before their effects and failed writes, restart from each journal step, draining and heartbeat fields. The job calls, the journal and accepted-jobs files and pin trust run against the in-process hosted service in `faifocode_runner_app_tests`. |
+| Desktop runner pairing | `faifocode_runner_relay_tests`, `faifocode_runner_pairing_daemon_tests` | The daemon's Control v2 client against a fake hosted service on a loopback port, with time driven by the test and in-memory credentials: only runner routes accepted by the route seam, each desktop runner operation with its route, body and refusal codes, the runner.relay/1 capability gate, schema checks, runner pins (format, corrupt and other-version records, removal on sign-out and re-enrollment), the pairing flow from ticket to pin with claim signature, claim time window, changed claims, wrong codes, polling backoff and expiry, remove and unpair dropping the pin first, and no token, ticket secret or machine credential in logs, events, replies or stored credentials. `faifocode_headless_daemon_tests` runs the `ketplusctl runner` commands against a fixture daemon |
+| Desktop runner peer links | `faifocode_daemon_runner_link_tests` | `faifocode_daemon_runner_link` over fake clock, transports, machine key, pins and signaling, then the runner's `faifocode_runner_peer` connector and channels against it through an in-process hosted service with real DTLS on 127.0.0.1: every offer refusal in its order (unreadable and replayed ids dropped, `invalid_offer`, `not_paired`, `invalid_signature`, `offer_expired`, `peer_limit`, the job side's code), used ids taken only after the signature, the signed answer against a fixed vector, candidate limits both ways, the 20-second deadline, newest offer and newest connection replacing the old ones, the 64-attempt and 64-connection limits, frames and channel violations, transfers of exactly 4 MiB and four in a row, the bulk buffer limit, writable once, a 4 MiB transfer to the runner, an offer changed after signing that is never answered, and no SDP, candidate, fallback transport credential, signature or frame content in any log line |
+| Desktop remote job records | `faifocode_remote_job_relay_tests`, `faifocode_remote_job_record_tests`, `faifocode_remote_job_flow_tests` | The daemon's job calls (`job.submit`, `job.get`, `job.cancel`) against a fake hosted service on a loopback port: routes, bodies, refusal codes, network and 5xx failures, schema checks and the route seam; the `runs_on` label rule; the remote job record on in-memory ports with time driven by the test: placements, terminal mapping, Stop, peer loss and the 20-minute window, the ways out of `needs_attention`, runner removal, at-most-once dispatch, submit retries, restart recovery, the 64-job limit and store failures |
+| Desktop remote job registry | `faifocode_remote_job_store_tests`, `faifocode_remote_job_adapters_tests`, `faifocode_remote_job_specs_tests`, `faifocode_remote_job_ledger_tests`, `faifocode_remote_job_steps_tests`, `faifocode_remote_jobs_wiring_tests`, `faifocode_remote_jobs_restore_tests`, `faifocode_remote_jobs_submit_tests`, `faifocode_remote_jobs_relay_socket_tests`, `faifocode_remote_jobs_service_tests`, `faifocode_remote_jobs_end_to_end_tests`, `faifocode_remote_jobs_stop_tests`, `faifocode_remote_jobs_snapshot_tests` | One record store contract run on the in-memory store and on the store kept in the background task registry (SQLite in a temporary directory): revisions, the first record needing an approved queued reservation with the same `runs_on` and timeout, the stored form reading back and malformed forms listed as unreadable; the event-loop job clock and pin-backed runner trust; job specs held in memory only and never written to disk; a remote task reserved at creation, never claimed, parked, given an executor or child, and refused by the registry's own change once started; every allowed record step from queued to an ended state through the coordinator, with its outbox event in the local shape, and steps outside the table, a write failing midway, the acknowledgement held for leaving `needs_attention`, prune, upgrade of an existing database and restart for each kind of record; a local task still refused the steps it was refused before; the service on a real Control client: runner messages taken from the hosted service socket and given back when it stops, Git run on the thread pool and the hourly sweep |
+| Remote job entry | `faifocode_remote_job_entry_tests`, `faifocode_managed_task_remote_host_tests`, `faifocode_managed_task_remote_jobs_tests` | `runs_on` labels read and stored in one form, the remote spec rules, each refusal before a task exists (no task, reservation or approval left), submit once after approval, a failed submit ending the reserved task without running it, Stop while waiting for approval or before the first record, stop, cleanup, `get` and `list` of a recorded job through the remote jobs port, a restart ending a reserved task, the runtime letting go of a cleared, replaced or outlived port, and the runner guidance in `needs_attention`; the session host runs with a fake port, and again joined to the real entry and remote jobs with a hosted service and a runner the test plays: the runner's output and one completion, `needs_attention` and its acknowledgement with the task revision, the hosted service's refusals and 24-hour expiry, the deadline with and without the runner, the remote jobs restarting under a running host, a daemon restart before the hosted service answered, a repeated start, the owner, generation, origin and session checks, the registry capacity, a stop crossing the result, a local start left unchanged and the remote jobs refusing while not open or not registered |
+| Desktop job peer sessions | `faifocode_peer_output_tests`, `faifocode_peer_session_link_tests`, `faifocode_peer_session_job_tests`, `faifocode_peer_session_output_tests`, `faifocode_peer_session_runner_tests`, `faifocode_job_peer_clock_tests`, `faifocode_remote_output_spool_tests`, `faifocode_background_output_gap_tests` | The desktop's peer session of a remote job on fake ports with time driven by the test: offers, the 10-second `hello`, label and capability checks, connection replacement and epochs, spec, spec again before `job.accepted` and `job.resume`, the runner's answers, the snapshot port and desktop snapshot failures, output into the spool with acks, resumes, gaps and spool failures, durable results, cancel, untrusted frames and log contents; and the same session against the runner's real job session over in-memory channels |
+| Editor hover | `faifocode_hover_content_tests`, `faifocode_declaration_index_tests`, `faifocode_editor_hover_tests` (Lite) | Module resolution in a fixture workspace (`core/tests/fixtures/declaration-index`: `.js` specifiers for `.ts` sources, index files, tsconfig `extends`/`baseUrl`/`paths` with comments, workspace packages with `exports`, an installed package with `types`, a built package whose `.d.ts` files name `.ts` specifiers), lookups through `export *`, renamed, default and imported-then-exported names, the store keeping one module per content and a new one after an edit, Git blob ids; doc comments and JSDoc as Markdown, hover text from locals as written, long code trimmed; in an offscreen editor, parameter, function and variable hovers from the live buffer, no card for names neither the file nor an import defines, imported names and namespace members from the other file with its path, no card for an import that cannot be followed, unsaved edits, the parameter style, other languages without a tree, the card, and a lookup time guard on a large buffer. |
+| Scheme consumer adapters | `faifocode_scheme_consumer_tests` (Lite) | Lexilla role/font style mapping, editor state parity and buffer/selection/undo preservation, terminal ANSI replacement and screen/selection preservation |
+| Theme selection store | `faifocode_theme_selection_tests` (Lite) | One-time migration, revisioned atomic commits, cross-process directory watcher updates, lock and config failure recovery |
+| Color scheme contract | `faifocode_color_scheme_tests` (Lite) | RGBA parsing, sparse/unknown-data round trips, structured diagnostics, embedded palette parity, deterministic resolution and locked atomic catalog lifecycle/fallback |
+| Editor features | `faifocode_editor_features_tests` | CM 0.2.0 commands in the Pro shell: recent and closed tabs, Save All, command palette, Spotlight files and back navigation, split view, search and replace in files, file format controls |
+| Lite editing commands | `faifocode_editor_editing_tests`, `faifocode_lite_window_tests`, `faifocode_search_view_tests`, `faifocode_git_tests` (Lite) | Block comment toggle per language with the line-comment fallback, indent/outdent snapping to whole levels, copy line up/down, insert line above/below, save-time trim and final newline (Markdown keeps its line-break spaces), indentation detection and an explicit choice winning over it; the window reopens the last session's folder, tabs, active tab and carets, and Auto Save writes a changed file after a pause without the save-time trim; search globs with a leading `!` leave files out; Discard restores a tracked file from the index (the new-file Trash path is not exercised, to keep the user's Trash untouched) |
+| Lite editor, second round | `faifocode_editor_editing_tests`, `faifocode_lite_window_tests`, `faifocode_workspace_tests`, `faifocode_git_tests` (Lite) | Line comparison for the gutter's change bars (added, modified, deleted, CRLF, the edit limit) and the markers following typing; the staged copy as base, empty for a new file and none when ignored or outside; hot exit keeping a file's and an untitled tab's changes without a dialog; preview tabs replaced until edited or kept, and off when the option is; Explorer copy names, folder copies, refused moves, keyboard Copy/Cut/Paste through the system clipboard and drops; every keymap preset naming existing commands with no key on two commands (macOS keys on macOS) |
+| CM document modes | `faifocode_desktop_document_modes_tests` | Markdown defaults to Preview, floating mode control/menu synchronization, CM terminal search/clear/restart controls |
+| Claude API key | `faifocode_claude_credentials_tests`, `faifocode_claude_credentials_settings_tests`, `faifocode_claude_sidecar_tests`, `faifocode_desktop_daemon_client_tests` | local IPC authentication, memory-backed secret store, Remove clears an unreadable or invalid API or Admin entry but not a locked one, fixed endpoint and network failures, SDK credential scope, background rotation, disconnect without credential replay, native form states; no live API or real Keychain |
+| Storage preferences | `faifocode_settings_storage_page_tests`, `faifocode_desktop_daemon_client_tests` | Immediate detail saves and explicit size-target saves, independent revisions, old-daemon capability fallback, read-only loading, conflict/error reload, malformed policy, advisory usage failure, late replies, keyboard/accessibility, narrow/wide native layout; capability negotiation and no reconnect replay; real local-daemon bridge read/apply |
+| Settings → Runners | `faifocode_runner_settings_model_tests`, `faifocode_settings_runners_page_tests`, `faifocode_desktop_daemon_client_tests` | runner.list and pairing answers to rows and stages (missing or mistyped fields never trusted, daemon `trusted: false` disputes), every unavailable case from its code only, hosted service strings as plain text, row actions with their IPC payloads and confirmations (Esc, Cancel and Enter send nothing), one create per click, masked token cleared on claim, expiry, cancel, close and page hide and never logged, only a click approves (events and Enter never do), a close before the end rejects once (also when the token arrives late), late replies, keyboard names, light/dark and zoom while open; `runner.pairing.changed` reaches `noticeReceived`; `KETPLUS_RUNNERS_CAPTURE=<dir>` saves `runners-{list,add,confirm,empty,error}-{light,dark}.png` |
+| Settings composition | `faifocode_settings_integration_tests` | Shared appearance persistence across Pro shell surfaces; Providers page |
+| Atlas process/WebView | `faifocode_atlas_tests` | Atlas process and tab behavior; complete selected-port readiness, malformed/truncated banners, stop-time suppression and repair/restart with a synthetic CLI |
+| Atlas shell integration | `faifocode_atlas_workspace_tests` | Desktop and Atlas composition |
+| Atlas renderer consent | `faifocode_managed_atlas_viewers_tests`, `faifocode_atlas_workspace_tests` | Per-launch consent from both desktop entry points, plain-text command details, static fallback, contract/path changes, pending Stop and reopen/recreated-registry isolation; fake CLI/URL handler, no real browser/provider |
+| Agent message cards | `faifocode_agent_tests` (`incomingAgentCardsClampAndExpand`, `sentAgentMessageReadsAsTheMockNote`, team block tests) | Incoming agent/system/team and outgoing cards share a selectable four-line preview; Expand/Collapse anchors the reader, expanded team blocks keep task actions; only owner input remains a bubble |
+| Agent Workspace | `faifocode_agent_tests` | transport, sessions, rendering, interaction, history, fork menus |
+| Inline file diffs | `faifocode_agent_tests` (`fileStepsOpenTheirDiffInline`) | an opened file step draws its diff below it, a created file as every line added, 400 lines at most with the full diff a click away; the code is coloured in the language the file name gives (`.cpp`, `.h`) and a plain-text file stays plain. `KETPLUS_FILE_DIFF_CAPTURE=<prefix>` saves `<prefix>-light.png` and `<prefix>-dark.png` with two diffs open |
+| Copilot desktop presentation | `faifocode_copilot_presentation_tests` | platform setup guides, daemon discovery/provider identity, transcript names, Teams availability, model permissions and missing/older-daemon states; native QML offscreen at wide and narrow zoomed layouts; `KETPLUS_COPILOT_CAPTURE` saves the wide picker screenshot; no provider invocation |
+| Sidebar attention | `faifocode_conversation_attention_tests` | background blocking/async questions and confirmations, answer/expiry transitions and spinner lifecycle; fake provider only |
+| Background attention metadata | `faifocode_conversation_attention_daemon_tests` | real local daemon and fake provider: async question updates the inactive row without hydrating its transcript |
+| Conversation views | `faifocode_conversation_views_tests` | the 1600-point column widths (`ConversationViewLayout`) and dragged widths surviving opened files, conversation switches and resizes (`KETPLUS_CONVERSATION_VIEWS_CAPTURE` saves the Editor view of a 1728 x 1117 window before and after a drag and an opened file); the header's Git \| Editor \| Chat switch at a fixed place, the header bar across the window, the Editor view's explorer and first changed file, the Git view's changes and diff, View > Git/Editor/Chat View, each conversation's own view, the compact window's Chat and Git > Source Control |
+| Window chrome | `faifocode_window_chrome_tests` | the sidebar toggle's place in the sidebar band, the band over other screens and the conversation header; View > Hide Sidebar (⌃⌘S), its saved state, and the compact window without a toggle |
+| Desktop zoom | `faifocode_desktop_zoom_tests` | repeated 90/100/110/125% zoom transitions, QWidget and QML geometry (the sidebar switch clears the toggle at every step), dynamic rows, elision, multi-window appearance, monospace changes and merging with another window's newer settings |
+| Interface font stack | `faifocode_interface_font_tests` | embedded Porto Faifo Sans weights, Vietnamese glyphs, tabular digits, shared QWidget/QML resolver and editor mono |
+| Streaming presentation | `faifocode_agent_streaming_tests` | delta coalescing, final/stop flush, scope and prepend fencing, scroll/Latest, skill refresh isolation |
+| Transcript viewport | `faifocode_agent_viewport_tests` | offscreen formatting deferral, partial source, source pin while reading, prefix anchors |
+| Daemon activity groups | `faifocode_daemon_activity_groups_tests` | summary privacy, output watermark, evidence barriers, bounded snapshot pages, compaction, restart, fork/delete isolation |
+| Open activity group loader | `faifocode_activity_group_loader_tests` | single in-flight request, bounded first page, coalescing, upserts, close/reopen fencing, snapshot restart, timeout and explicit retry |
+| Desktop activity group IPC/UI | `faifocode_desktop_activity_groups_tests` | authenticated summary transport, native Qt expansion, live append while open, collapse, full export and explicit raw read |
+| Local transcript storage window | `faifocode_daemon_transcript_window_tests` | indexed bounded seeks, giant turns, snapshot/compaction fencing, current approvals |
+| Desktop transcript windows | `faifocode_desktop_transcript_window_tests` | selected-only hydration, older pages/export, retry after an unanswered snapshot head read, cache eviction, pure event projection, provider notices and unknown item rows; large-event reassembly refuses a transfer split into more than 4,096 fragments while exact retries, conflicts and gaps keep their results |
+| Conversation navigation | `faifocode_desktop_transcript_navigation_tests` | bounded initial read-ahead and cancellation before idle publication |
+| Transcript catch-up | `faifocode_desktop_transcript_catchup_tests` | retained reader on return, revision refresh, cancellation, live buffering, overflow and retries |
+| Transcript row window | `faifocode_transcript_window_model_tests` | delegate retention and reentrant range changes during history reset |
+| Provider limits | `faifocode_rate_limits_tests` | Codex rate-limit parsing and state |
+| Chat Markdown | `faifocode_chat_markdown_tests` | raw HTML escaping, bare HTTP(S) autolinks without changing code/existing links, whole answer visible, URL hover/open and source copy in light/dark transcript delegates |
+| Transcript safety | `faifocode_transcript_safety_tests` | model rich text (inline/reference images, raw `<img>`, `<style>`, `<link>`) makes no network connection, every word stays visible, links re-colour on theme change, a 4000×3000 inline image is kept at thumbnail size, the layout trace records no message text |
+| Chat Mermaid | `faifocode_chat_mermaid_tests` | Markdown and Mermaid integration |
+| Long-lived provider stderr | `faifocode_provider_stderr_flood_tests` | Codex/Claude/Cursor fake processes each emit two 32-MiB floods with eight mandatory stdout round trips per flood; drain and 1-MiB newest-tail bounds are observed directly, then a normal call succeeds on the same process |
+| Workspace boundary | `faifocode_workspace_tests` | Pro shell with CM explorer behavior; the Lite `ExplorerPanelTest` and `GitChangesPanelTest` paint the rows and check, at zoom 1, 1.25 and 1.5, that a file and a folder share the icon and name columns and that a changed file's icon sits under its group's title; `faifocode_lite_window_tests` checks that Explorer and Source Control open at one width and keep the width either was dragged to |
+| Team worktree cleanup (T-23, ADR 0114 §10) | `faifocode_team_storage_tests`, `faifocode_team_storage_page_tests` | daemon: `team.worktree.cleanup` answers at once and removes one after another through the single removal's checks (kept with a reason, refused as a whole, queued once, replaced by the next run, none after a restart); a 20,000-file ignored build tree is removed on its own thread while a timer on the main thread keeps firing, with git's refusal of dirty worktrees and no `--force`. Desktop: the dialog closes when the daemon took the request, rows lock ("Queued", "Removing…") and Remove all… cannot run twice, the summary names removed, freed and kept with reasons until dismissed, and a page opened again reads the same. Real git in a temporary repository with a bare remote; no provider |
+| Team worktree through review (ADR 0140) | `faifocode_team_storage_tests` | daemon: an open pull request under review keeps its task's worktree and points the reviewer at it; a merged pull request removes it as actor `daemon` through the cleanup run, after a turn running in it ends; a pull request closed without merging and a task the leader closes keep it; a worktree an open task shares is refused. Fake runtime over real folders; no provider |
+| Team deletion with worktrees (T-10, ADR 0114) | `faifocode_team_storage_tests`, `faifocode_team_dialogs_tests` | daemon: `team.delete` with `remove_worktrees` removes done tasks' worktrees through the single removal's checks before the team, keeps a worktree with a running conversation, one an open task shares, or one git refuses, with the reason, deletes the team either way, and is answered on the desktop's deferred path. Desktop: the option appears only for a done task with a worktree, is ticked by default, and the kept worktrees are listed with their reasons. Fake runtime over real folders; no provider |
+| Async question lifetime | `faifocode_async_question_lifetime_tests` | turn expiry, session/generation isolation, late items and stale answers |
+| Local turn acceptance | `faifocode_turn_acceptance_tests` | Raw/projection/state/configuration abort and ignored writes, deferred-FK commit failure, no rejected prompt publication, independent-reader visibility, repair/retry/reopen, duplicate result replay, counter/revision exhaustion, bounded oversized-payload refusal (ADR 0076); Stop pressed while a turn is starting does not reach the next turn after that start fails; a late or repeated Codex `turn/completed` or a late `turn/started` does not end or restart the active turn; a delta after its item completed is dropped until the item restarts or the provider stops; two clients on one session (Desktop and the hosted service's `cloud-control-v2`): one prompt accepted and the other `session_busy`, one approval answer and the other `already_resolved`, read markers only move forward; a prompt rejected after a provider switch, by the journal or by the provider, keeps the handoff note for the retry, and a switch that cannot be journaled stays with the previous provider and thread; approvals pending when a Codex or Claude turn ends expire before the completion is published and a late answer is refused, except while a Claude background task runs; a final Codex `error` for the running turn expires them too, before the error is published, and declines later requests for that turn, while a retried error or one naming an earlier turn does not and the next turn is not fenced; a Codex request naming an ended turn is declined as `stale_turn` while the running turn's own request is offered |
+| Session/provider deletion | `faifocode_provider_deletion_tests` | Failed commit releases the transaction; ignored tombstone/work/history mutations roll back; retry/reopen preserves history, conversation number, cleanup work and unrelated sessions; shared provider threads and unsupported providers remain protected; query/mid-fetch ownership failures prevent fake-provider deletion, preserve pending work/history and recover after repair/restart; malformed/unknown ownership JSON blocks queued and local deletion for both source and retained sessions |
+| Provider response identity/envelopes | `faifocode_provider_response_id_tests` | Fake-provider handshake barriers, typed id isolation, valid-response recovery, exactly-once callbacks and Codex oversized responses; numeric limits; malformed result/error shape, initialization refusal, outstanding-call isolation, duplicate replies and subsequent recovery; POSIX launcher cases skip on Windows |
+| Provider version probing | `faifocode_provider_version_probe_tests` | Incremental stdout/stderr cap, excessive-output termination, exit status, timeout/EOF, retry/cache, distinct concurrent executables and same-path replacement; local helper only |
+| Claude/Cursor framing | `faifocode_provider_framing_tests` | Coalesced real QProcess output, 16-MiB per-line boundary, aggregate valid frames, oversized complete/partial suffixes, failure drain and fresh-generation recovery; fixture process only |
+| Malformed provider frames | `faifocode_provider_malformed_frame_tests` | Fake Codex/Claude/Cursor processes: initialize and pending calls, UTF-8/binary/control/JSON failures, suffix quarantine, once-only error callbacks, payload-free diagnostics and fresh-generation recovery; an oversized Claude or Cursor line, in the initialize response or a later call, publishes one stop and one crash backoff; POSIX process fixtures skip on Windows |
+| Copilot adapter | `faifocode_daemon_copilot_adapter_tests`, `faifocode_copilot_cli_tests` | Discovery/overrides, Windows wrapper policy, fake ACP stream/cancel, explicit/nested/exit authentication failures, sanitized unrelated errors, fresh-process retry, startup deadline and host routing; no provider quota |
+| Copilot permissions/browser | `faifocode_daemon_copilot_tools_tests` | Fake ACP permission option IDs, no promotion to always, absent options, expiry/cancel, stale turn/process answers, forged browser identity, host approval cards, MCP setup/resume/disable, routing, image content and completion/failure/shutdown cleanup; no provider quota |
+| Copilot models | `faifocode_copilot_catalog_tests` | Config/grouped and advertised legacy catalogs, model/string/output bounds, fallback, cache/coalescing/expiry, timeout/stop cleanup, host model discovery, selected model before prompt, switches across turns, empty load state and explicit setter failures; native fixture executable only, no provider quota |
+| Shared ACP engine | `faifocode_daemon_acp_adapter_tests` | Provider-independent fake stdio process: initialize, MCP session creation/load fallback, assistant/tool/usage events, permission option IDs and forged MCP identity refusal, cancellation, pending-call shutdown and malformed-output restart |
+| ACP capability defaults | `faifocode_provider_compatibility_tests`, `faifocode_daemon_cursor_adapter_tests` | Missing/null/wrong-type capability fields, boolean controls/reset and actual session/load suppression; fake Cursor explicitly advertises implemented features |
+| Provider line scanning | `faifocode_provider_line_reader_tests` | Deep array/object streams, chunk/depth bounds, JSON escapes/Unicode, invalid metadata, dotted-key isolation, next-line/reset recovery and a fresh-child POSIX peak-memory bound; no live provider |
+| Daemon protocol/storage | `faifocode_daemon_protocol_tests` | framing, journal, deduplication, approval expiry, inherited macOS access-control entries removed from state, journal, media and refs and an exposed token replaced, a second daemon refused while the first holds hour-old locks |
+| Daemon autorelease pools (macOS) | `faifocode_daemon_autorelease_pool_tests` | `DaemonApplication`, the daemon's and job executor's application object, drains an Objective-C autorelease pool around each event delivery (QCoreApplication's event loop on macOS never does): posted events, timer callbacks and events on a worker thread release what they autorelease when the delivery ends, and a nested event loop inside a delivery keeps the pools balanced |
+| Schedule protocol (ADR 0126) | `faifocode_schedule_protocol_tests` | schedule documents, requests and events for all four targets and run statuses; unknown fields, empty prompt, missing target and bad enums; server-owned `created_by`; timestamps must carry `Z` or a numeric offset |
+| Schedules window | `faifocode_schedule_client_tests`, `faifocode_schedule_window_tests`, `faifocode_composer_schedule_tests` | one client applies schedule events without a reload; the manager is edit-only, validates before update, shows daemon errors, and View › Schedules… opens one window. `QT_QPA_PLATFORM=offscreen` and `KETPLUS_SCHEDULE_CAPTURE=<dir>` on the window test save light and dark grabs of the list, empty state, editor, validation, delete confirmation, 900×600 minimum and the View item. `KETPLUS_COMPOSER_SCHEDULE_CAPTURE=<dir>` on the composer test saves the clock, Send now popover, Repeat, existing-conversation menu, scheduled-run marker and failure toast |
+| Daemon challenge v2 (#85) | `faifocode_daemon_machine_challenge_tests` | hosted service conformance bytes/signature, strict schema and machine/key binding, no legacy retry or credential request on rejection, and real HTTP serialization/signing with an in-memory credential store |
+| Control v2 primitives | `faifocode_control_crypto_primitives_tests`, `faifocode_control_crypto_parity_tests` | `faifocode_control_crypto_primitives` alone (QtCore and OpenSSL): RFC 8032 Ed25519 signing and verification, refusal of changed messages, signatures and keys and of wrong lengths, generated key pairs, base64url, canonical arrays and key fingerprints; the parity suite compares those with `CloudCrypto`'s static API on Unicode, numbers, null and nested arrays, and `CloudCrypto::sign` with a stored key against the passed-key primitive |
+| Journal usage retention (#128) | `faifocode_daemon_usage_retention_tests` | final usage samples, unchanged content/order, replay/page agreement, revision fencing, latest 20 actual turns including sequence gaps, raw-event acknowledgment, active/open/recent/question/approval/generation guards, bounded scan progress, transactional rollback and nonblocking writer contention with timeout restoration; legacy inline generated-image pixels removed one large payload per pass with prompt and path kept, only after acknowledgement and outside the latest 20 turns (ADR 0098), and with a session host, a 512 px JPEG preview of a real PNG kept as a media reference (ADR 0101); inline tool-result images replaced by `history_retention` placeholders in place, including rows trimmed by an earlier text pass and chunked payloads that contain an image, while text-only oversize payloads stay and probing a backlog of them is charged to the per-pass budget (ADR 0099) |
+| Acknowledged delivery cleanup (ADR 0049) | `faifocode_daemon_ack_retention_tests` | Qt backlog ACK, row/byte budgets and actual prepared plans; slowest/new client and generation fences; queue fairness/reopen; NUL/oversized/binary values; capability deferral; atomic ACK/queue writes and rollback/retry |
+| Cloud cache retention (ADR 0053) | `faifocode_daemon_cloud_cache_retention_tests`, `faifocode_daemon_cloud_privacy_tests` | ACK row/byte/reopen bounds; exact ciphertext receipts, pending resets, stale cursor/account callbacks and legacy migration; isolated invalidation; unsupported rows; actual prepared plans; ignored/aborted/commit rollback and busy restoration; atomic scoped recovery cursor, receipt failure through retry/reopen; accepted uploads and restart never rewrite the credential store; transport fails closed on failed policy/turn invalidation |
+| Event-forwarding events | `faifocode_daemon_forward_only_upload_tests` | `events.forward_only/1` in a heartbeat answer stops event uploads while heartbeats go on; the heartbeat lists exactly the five capabilities the daemon serves, this one included; withdrawing moves every session's upload cursor to the journal head in one credential commit (none on failure), keeps the journal and uploads only later events; a restart after withdrawing keeps the events journaled meanwhile until the next acknowledged upload; an upload chunk does not read the cursor from the credential store; repeated toggles upload each event once; a restart stays event-forwarding until the next answer; an upload in flight across the change never moves the cursor back; a long run of events while event-forwarding keeps the journal within the last 2,000 events plus one release step and one cleanup pass and sends nothing; a client that has not acknowledged keeps every event after its cursor, a lower second client holds the fence lower, and both letting go frees them; withdrawing after a long run still resumes after the head and uploads only later events, and repeated on/off keeps the journal bounded |
+| Desktop event feed | `faifocode_remote_event_feed_tests` | Scripted frames and an in-memory cursor store, no socket: subscribe/unsubscribe under 4 KiB; oversize, unknown, malformed, non-increasing, over-100-event and mixed-generation frames refused with no content in the error and no cursor change; subscribing after each stored cursor on every connection; each event delivered once and in order, late and repeated events dropped, cursor never lowered; `gap` and `frames.dropped` subscribe again after the cursor; `session.reset` ignores events until the window is adopted, then subscribes after its snapshot; generation changes; restart persistence, saves per page and per 50 live events, a failed save keeping the cursor dirty; numbers beyond 2^53 or not finite refused; redelivery after a lost save deduplicated by cursor; a failed or damaged read never overwritten and never subscribing from 0, retried on reconnect; credential cursors in one record, read once and written once per save for 1 or 40 conversations, without conversation ids |
+| Desktop event-forwarding socket | `faifocode_remote_event_stream_tests`, `faifocode_remote_relay_backend_tests` | Scripted peer, no network: socket URL and bearer token, doubling reconnect wait starting over after a healthy connection, no-token retries, a revoked device stopping the link, sends wrapped per machine within 4 KiB, routing by machine, notices ignored; the stream subscribing after the stored cursor on every open, delivering once across reconnects, ignoring other machines, waiting longer while drops repeat, reporting an offline host until its frames return, reload on reset or an unopenable event, following after a window cursor. Backend: a forwarding host read from frames only (no stored-event reads), decrypted and deduplicated, a forged event or one without its key reloading the window and not shown, capabilities listed once without the peer-transport capability and retried after a failure, listing sent at pairing, the offline notice and a reloaded window in the conversation view (`faifocode_machine_conversation_tests`), no socket without the flag, offline reporting and reconnect, a withdrawn flag returning to polling |
+| Journal metadata retention (ADR 0050/0052) | `faifocode_daemon_metadata_retention_tests` | completed deletion work GC, exact indexed round-robin pending pages, malformed targets and ignored completion writes; actual 256th command/audit backlog path and clock rollback; shared age/cap row/byte bounds; cursor reopen, malformed-row fairness and orphan generation guards; actual prepared query plans; abort/ignored-write/commit rollback, busy writer and missing byte-length capability |
+| Staged attachment expiry/cancellation (ADR 0051/0054) | `faifocode_daemon_attachment_retention_tests` | actual upload-begin and explicit cancellation backlog paths, bounded candidates across 100k other-revision chunks, invalid-input side effects, manifest/chunk row and byte budgets, retirement/reopen/ID reuse, current/unknown parent protection, revision/generation isolation, actual prepared query plans, ignored/aborted writes, commit rollback and busy/capability deferral |
+| Global payload GC (ADR 0048) | `faifocode_daemon_garbage_collection_tests` | Qt reopen/256th-command raw-backlog regression; actual indexed query plans and same-item replay backlog; metadata/chunk work and byte budgets; shared/generation fences, cursor restart/wrap, unsupported rows; abort/ignored-write/commit rollback; busy writer and WAL reader |
+| Journal space (#128) | `faifocode_daemon_journal_space_tests` | the move to incremental vacuum keeps every row, drops the free pages and the copy is owner-only; an interrupted copy is discarded; an unreadable journal, or one open in an older daemon, is left as it is; new journals start on incremental vacuum; batched reclaim, the file shrinking while open, readers deferring the checkpoint, then the log emptying, without a wait, and the minimum; one daemon per journal |
+| Economic context harness | `faifocode_context_harness_tests` | strict window validation, journal migration/inheritance, Codex start/resume/fork/reset, idle configuration fences, Claude inherited turn options; fake providers only |
+| Browser provider wiring | `faifocode_browser_provider_integration_tests` | host routing instructions for direct/daemon Codex and new/resumed Claude/Cursor, prompt/image preservation, scoped approvals, disabled/damaged/missing runtime |
+| Daemon Claude adapter | `faifocode_daemon_claude_adapter_tests` | sidecar turns, approvals, handoff |
+| Provider handoff history | `faifocode_provider_handoff_tests` | history after delivery acknowledgment, compacted cursor gaps, event/byte-limited paging, session/generation isolation |
+| Team context reset (ADR 0114 §11) | `faifocode_team_context_reset_tests` | coordinator with a fake runtime: task boundary for developers and reviewers, threshold for every role, `cache_cold` for every role (the idle and the 50,000-token size both needed, unknown size or turn end, `never`, an idle of 0, the older reasons first), `threshold` and `never`, a threshold of 0, a new thread adopted, `context_size` at and below the limit, custom and disabled limits, settings validated and kept, briefing within 4 KiB with multibyte truncation, deduplicated task file hints and criteria excerpts, and the leader's 20 open tasks; then the scripted fake providers: the leader's team turns start fresh past the threshold with the transcript note and briefing, user turns never do, a woken leader starts fresh with `cache_cold` on a fake clock timed from the end of a long turn, and a transcript that cannot be written keeps the thread |
+| Idle compaction (ADR 0139) | `faifocode_idle_compaction_tests`, `faifocode_daemon_push_signal_tests`, `faifocode_claude_credentials_settings_tests` | policy: 90% of a Claude 1-hour or assumed Codex 30-minute cache, never a 5-minute cache, other providers, developers or reviewers, after a compaction or when turned off; refusals when lapsed, small, busy or without a thread; then the scripted fake providers on a fake clock: Claude at 54 minutes (not 53) with `/compact` and `compact: true`, a read conversation stays read, a short cache, a small context and a late timer left alone, Codex through `thread/compact/start` at 27 minutes, `agent.options.*` with revision conflicts, invalid input and the control v2 refusal, and a team compacting its leader only; no push signal for a compaction; the Settings checkbox applies with the daemon revision and shows a conflict |
+| Held-message Desktop release (#130) | `faifocode_agent_messaging_tests`, `faifocode_provider_transcript_tests`; Agent Workspace `heldMessageRequiresExplicitClickAndFencesDuplicates` | scoped authorization, all three guards, whole-batch validation, busy receiver, agent/remote refusal, expiry/deletion/generation fences, command replay, recovery before/after the durable input, explicit click/retry and typed notice projection; fake providers only |
+| Agent messaging (ADR 0027) | `faifocode_agent_messaging_tests` | number allocation, uniqueness, restart stability and legacy-journal backfill; idle delivery and automatic reply from the final answer; busy receivers batched at turn end; `urgent` steering of a running turn; hop, chain and hourly holds released with the next user turn, the per-sender backlog and the per-turn delivery budget measured on the serialized message (escapes and sender title), with oversize messages refused at send, and the 24-hour request expiry; `#NNNN` references; token, number, size and reply validation; deletion quarantine and token revocation; per-provider `ketplus_agents` injection (Claude `mcpServers`, Codex dotted per-thread config, Cursor ACP); agent-token IPC scope without broadcasts; MCP tool mapping; `sent` and `replied` notices and the running automatic turn's sender in `session.list`; the number and that sender sealed into the phone's session metadata (`faifocode_daemon_cloud_privacy_tests`); Desktop notice text (`faifocode_provider_transcript_tests`) and the sidebar "from #N" label (`faifocode_workspace_tests`). Fake providers only; the one authorized live run is recorded in ADR 0027 |
+| Conversation fork | `faifocode_daemon_session_fork_tests` | `threadFork` gating, Codex/Claude native fork, transcript copy at the same cursors, idempotent retry, active source isolation and unknown refusal, next turn resumes the forked thread; a fork of an archived conversation is unarchived and outlives its source's expiry (ADR 0100) |
+| Daemon Cursor adapter | `faifocode_daemon_cursor_adapter_tests` | ACP turns, login/install errors, approvals, an approval from a restarted process that reuses an unanswered question's request id is answered as an approval, missing/false/mistyped `loadSession` skips `session/load`, `agent models` fixtures |
+| Provider CLI compatibility | `faifocode_provider_compatibility_tests` | version parsing and statuses, manifest, Homebrew update command, version probe cache, outdated CLI blocked, untested CLI journaled once, `provider.runtime_status`, dialects and capabilities, `-32601` narrowing and steer gate, unknown Codex input (ignored notifications counted, protocol errors, declined requests, unknown item types) |
+| Copilot CLI policy | `faifocode_copilot_cli_tests` | injected macOS/Linux/Windows discovery, override precedence/refusal, PATH and fallback order, runnable-file checks, native and Windows wrapper invocation, authentication versus network/model/policy errors, and daemon `--copilot` parsing through `--build-info`; never launches Copilot; a local fake `.cmd` runs only on Windows |
+| Provider readiness | `faifocode_provider_readiness_tests` | version check before probes, Claude `runtime_missing`, probe `since` kept per state, reported failures outrank an account until a working turn, limits until reset, owner-only persistence across restarts, Codex `account/read` and Cursor `cli-config.json` probes, per-platform commands, `runtime.error` codes (structured first, the #170 messages), Check again keeps an unexpired limit; in `faifocode_provider_compatibility_tests`, a limited Codex turn is coded and keeps its reset, and a working turn clears a persisted failure |
+| Provider setup guide | `faifocode_provider_setup_guide_tests`, `faifocode_settings_integration_tests`, `faifocode_agent_tests` (`providerSetup*`, `claudeSignOutGuidesWithoutHoldingTheMessage`, `aHeldMessageGoesWithItsDraft`, `modelPickerOpensTheProviderSetupGuide`) | in the Agent Workspace, the guide above the composer holds the message until a fresh read lists the same provider without a guide (not a stopped daemon, not a guide that stops blocking), and lets it go when the draft is edited or another conversation opens; Hide and the model button, Type in Terminal, Check again with `still`; a coded failed turn shows the guide with the provider's words and Retry, and turns back into a notice once the user writes again; Claude's sign-out never holds a send; Model & context keeps a guided provider's tab without models, shows its banner, keeps Apply off there, and Show setup steps opens the guide dialog, which closes once the provider works; `KETPLUS_SETUP_CAPTURE_DIR` saves the composer, transcript, model picker and dialog captures; `everySetupStateRendersInBothThemesAndZooms` renders all ten #169 states in light and dark at zoom 1 and 1.25, and `KETPLUS_SETUP_MATRIX_DIR` saves them as `<state>-<theme>-<zoom>.png` to set beside the mock's `--screen=workspace --state=setup-<state> --zoom=… --screenshot=…`; `anAccountChangeClearsAReportedFailure` (provider compatibility tests) checks that Codex `account/updated` drops a reported failure; guide ids follow the mock for every state and error code, the daemon's commands and the provider's own words, empty rows left out, the limit reset text, a turn error over readiness; in Settings → Providers, the guided badge and card, Copy and Type in Terminal (never run), Check again sends `recheck` and shows `still`, a fixed provider loses its guide; `KETPLUS_SETTINGS_CAPTURE_DIR` saves `providers-setup-{light,dark}.png` |
+| App-wide toasts and update notice | `faifocode_settings_integration_tests` | status messages outside the editor show as the kit toast near the bottom, never the idle `Ready`; the sidebar reminder reads Review and install, then Restart to install; `KETPLUS_OVERLAYS_CAPTURE=<dir>` saves `toast.png` and `update-pill.png` to set beside `FaifoCodeMock --open=toast` and `--screen=workspace`. The app toast keeps the neutral icon on purpose: a status message may be a failure, while every mock toast is a confirmation |
+| Waiting for you (#125) | `faifocode_awaiting_reply_tests`, `faifocode_conversation_attention_tests` | the fake Claude `ask-approval` and `needs-approval` prompts set `awaiting_reply`; a plain summary does not; it survives a daemon restart and clears on a new message and `session.mark_done`; the desktop row reads AwaitingReply after `turn/completed` and clears on the next turn; the Dock badge counts a worktree once across windows; `waitingOnJob` turns a finished row into WaitingOnTask while a projected job is queued or running (detail names the job, not unread, not waiting for the user), into TaskNeedsAttention for `needs_attention`, and back to Completed when the job ends, republishing the list only on a change; `faifocode_agent_tests` (`managedTaskWaitIsShown`) checks the conversation row and the opened job's facts, and `KETPLUS_JOB_WAIT_CAPTURE_DIR` saves `job-waiting.png` |
+| Tag catalog (#429, ADR 0117) | `faifocode_tag_catalog_tests`, `faifocode_desktop_session_discovery_tests`, `faifocode_agent_tests`, `faifocode_workspace_tests`, `faifocode_daemon_cloud_privacy_tests` | daemon: defaults until saved, restart persistence, invalid catalogs refused, renames kept and removals dropped on every conversation; sealed phone metadata carries tags and awaitingReply. Desktop: lists no tags, takes another client's `tags.changed` without an error or a warning, and the header and sidebar draw no user tag, Add tag, Manage tags… or tag filter |
+| Header openers and composer suggestions | `faifocode_agent_tests` (`changesPaneListsTheWorktreeChanges`, `composerPlaceholderTracksCaret`, `headerKeepsTitleAndBranchOnly`), `faifocode_agent_shell_tests` (`headerChangesOpensTheDetailsPaneChangesTab`) | the header's Changes opens the details pane's Changes tab (the worktree's uncommitted files, each opening its diff, and Open Source Control); Changes, Terminal and Report stay in the header with the pane open, beside its Open content menu; Open tabs lists the tabs and Hide content pane keeps them; the header has no @agent number or Reviewer choice, and its branch chip fits a short name and stops at 200 points while the title elides first; `KETPLUS_CHANGES_PANE_CAPTURE` and `KETPLUS_MENTION_CAPTURE` save the Changes tab and the file mention popover, to set beside `FaifoCodeMock --screen=workspace --open=mention|agent-mention|skill|slash` |
+| Cursor catalog output | `faifocode_cursor_catalog_bounds_tests` | stdout/stderr draining before exit, shared 1-MiB boundary/excess, unsuccessful exit, coalesced callers/cache, timeout after output and failed launch; self-hosted CLI fixture only |
+| Codex protocol contract | `faifocode_codex_contract_tests` (Node) | declared Codex usage exists in every tested schema snapshot; daemon code names only declared methods |
+| Hosted service browser sign-in | `faifocode_daemon_browser_sign_in_tests` | hosted service paths appended to a base path, loopback redirect, PKCE S256 challenge, wrong state/path refused, one-time callback |
+| Daemon lifecycle/IPC | `faifocode_daemon_lifecycle_tests` | authentication, protocol minor and features, reconnect replay, isolation, fencing; failed stream ordering, bounded recovery queues, deletion guards (active turn, live background task)/shutdown and SQLite writer-lock retry; `session.tags.set` validates, deduplicates and keeps tags across restarts and row rewrites (ADR 0107); `session.set_archived` keeps the first archive time across restarts and row rewrites, and archived conversations are deleted after 30 days one per pass, oldest first, skipping a busy one (ADR 0100) |
+| Daemon upgrade | `faifocode_daemon_upgrade_tests` | version advertisement, idle replacement, active-turn deferral |
+| Desktop daemon attach | `faifocode_desktop_daemon_client_tests` | detached UI lifetime, discovery, normalized transcript replay, negotiated features, provider capabilities, fork through the daemon; in-flight writes failed rather than sent again after a disconnect, oversized/zero/malformed daemon frames drop the connection, one replacement request to an older daemon and keeping a daemon that refuses |
+| First-turn remote attachments (ADR 0122) | `faifocode_session_preparation_store_tests`, `faifocode_session_preparation_host_tests`, `faifocode_relay_preparation_host_tests`, `faifocode_machine_preparation_tests` | Private allocation/retry, atomic activation/cancel, restart/expiry and bounded receipts; authenticated hosted service routing and creator-key barrier before ACK; encrypted staging through the first fake-provider turn; offscreen composer retry, visible/removable pending files during preparation/refusal, text-only recovery, late cancellation after view destruction, restart-safe durable cancellation and old-hosted/old-daemon fallback. Run the existing Machine attachment/conversation and SSH/hosted service backend suites too. |
+| macOS bundle layout | `faifocode_macos_bundle_layout_tests` | embedded matching daemon, loadable Qt runtime plugins for the daemon and the job executor (`--check-runtime` on both), and absence of bundled Codex. Only the installed bundle (`cmake --install`) proves plugin loading: build-tree helpers find Qt's plugins on their own |
+| Computer use host side | `faifocode_computer_tool_launch_tests`, `faifocode_computer_provider_integration_tests` | settings, host key permissions, token vector shared with the agent, remote-turn markers, server merge, Claude/Cursor injection by settings only (fake providers) |
+| Computer use settings | `faifocode_settings_computer_page_tests` | opt-in disabled without the agent app, persisted toggle, deny list and work display, reverted toggle on save failure |
 | Computer use agent | `cd apps/computer && swift test` | tiers and actions, token vector, key parsing, control lease and Esc revocation, geometry, owner-only socket, background click planning, stale references, Esc scope, keyboard target, menu shortcuts, scroll steps, work display choice and window placement |
 | Standalone browser feasibility | `cd apps/browser && npm test` | Chromium observe/act fencing, node re-verification, proxy-enforced origin policy, secret redaction, structured comparison, JSON-RPC, and MCP discovery |
 
@@ -382,9 +382,9 @@ Run the relevant target while iterating. The manual compact-window picker has
 a deterministic native/offscreen lane:
 
 ```sh
-cmake --build --preset dev --target ketplus_agent_tests
-QT_QPA_PLATFORM=offscreen build/dev/ketplus_agent_tests manualCompactWindow composerPreview selectsModelsInUnifiedPicker
-KETPLUS_DISABLE_DAEMON_AUTOSTART=1 KETPLUS_COMPACT_WINDOW_CAPTURE=build/context-harness-mock/native-desktop build/dev/ketplus_agent_tests manualCompactWindow
+cmake --build --preset dev --target faifocode_agent_tests
+QT_QPA_PLATFORM=offscreen build/dev/faifocode_agent_tests manualCompactWindow composerPreview selectsModelsInUnifiedPicker
+KETPLUS_DISABLE_DAEMON_AUTOSTART=1 KETPLUS_COMPACT_WINDOW_CAPTURE=build/context-harness-mock/native-desktop build/dev/faifocode_agent_tests manualCompactWindow
 ```
 
 The capture prefix's parent directory must exist. The test uses a fake catalog
@@ -398,11 +398,11 @@ These are framework key-event tests, not certification of OS foreground activati
 Example for the Atlas module:
 
 ```sh
-cmake --build build/dev --target ketplus_atlas_tests
-build/dev/ketplus_atlas_tests
+cmake --build build/dev --target faifocode_atlas_tests
+build/dev/faifocode_atlas_tests
 ```
 
-Managed Atlas consent regressions run in `ketplus_managed_atlas_viewers_tests`;
+Managed Atlas consent regressions run in `faifocode_managed_atlas_viewers_tests`;
 the fake-CLI cases use a Unix shell and skip on other platforms. The normal
 ctest lane renders offscreen and intercepts browser URLs. For native permission
 dialog acceptance on macOS, use the secondary work display:
@@ -410,7 +410,7 @@ dialog acceptance on macOS, use the secondary work display:
 ```sh
 QT_QPA_PLATFORM=cocoa KETPLUS_DISABLE_DAEMON_AUTOSTART=1 \
 KETPLUS_ATLAS_PERMISSION_CAPTURE_DIR=build/dev/atlas-permission-captures \
-  build/dev/ketplus_managed_atlas_viewers_tests liveThemeZoomAndLayout
+  build/dev/faifocode_managed_atlas_viewers_tests liveThemeZoomAndLayout
 ```
 
 The native lane skips without a secondary display. It checks live light/dark/
@@ -421,7 +421,7 @@ project renderer, provider, or installed application bundle.
 Run the full suite for changes to CMake, shared UI, application composition,
 `core/`, or any cross-module interface.
 
-Claude usage/budget regressions additionally run `ketplus_claude_account_usage_tests`
+Claude usage/budget regressions additionally run `faifocode_claude_account_usage_tests`
 (Admin storage separation, pagination, cents-to-USD conversion, validation, cache,
 rotation and sanitized authorization failure), sidecar `session-usage.test.mjs` and
 `usage.test.mjs`, the daemon Claude adapter suite, and native workspace/settings suites.
@@ -430,30 +430,30 @@ budget/session total/account total and captures `/tmp/ketplus-claude-usage.png`.
 Live organization reporting requires the user's separately configured Admin key; tests
 never use a real key, Keychain item or inference quota.
 
-Review guard changes (ADR 0067 profiles) run `ketplus_claude_sidecar_tests`, which
+Review guard changes (ADR 0067 profiles) run `faifocode_claude_sidecar_tests`, which
 includes `review-guard.test.mjs` and `review-profile.test.mjs`, and the daemon's
-`ketplus_turn_review_tests`, `ketplus_team_review_tests` and
-`ketplus_agent_messaging_tests`. The sidecar tests use a fake SDK that runs every
+`faifocode_turn_review_tests`, `faifocode_team_review_tests` and
+`faifocode_agent_messaging_tests`. The sidecar tests use a fake SDK that runs every
 command and edit the guard allows, so a wrong allow changes the test checkout.
 
 Claude team tool exposure uses the sidecar `team-tool-policy.test.mjs` and
-`ketplus_team_agent_tools_tests`. The latter checks per-tool eager-loading metadata
+`faifocode_team_agent_tools_tests`. The latter checks per-tool eager-loading metadata
 and compares the advertised operations and schemas with their ordinary listing.
 
-Bounded review policy changes additionally cover `ketplus_team_review_policy_tests`,
-`ketplus_team_finding_resolution_tests`, `ketplus_team_finding_routing_tests`,
-`ketplus_team_verdict_tests`,
-`ketplus_team_review_place_tests` and `ketplus_team_language_tests` (ADR 0132).
+Bounded review policy changes additionally cover `faifocode_team_review_policy_tests`,
+`faifocode_team_finding_resolution_tests`, `faifocode_team_finding_routing_tests`,
+`faifocode_team_verdict_tests`,
+`faifocode_team_review_place_tests` and `faifocode_team_language_tests` (ADR 0132).
 Fake-host receipt tests establish consumer gates; the finding routing suite checks
 actual three-revision Git proofs, authenticated host receipt closure and attacks
 using ignored gitlinks/replacement trees. Required full Pro checks still apply.
-Routing lifetime coverage in `ketplus_team_routing_tools_tests` uses an active
+Routing lifetime coverage in `faifocode_team_routing_tools_tests` uses an active
 team, the real producer/store and authenticated decisions: unrelated notes remain
 valid, task/settings races fail closed, concurrent replies are independent, and
 an injected monotonic clock tests expiry before deterministic team-local eviction
 and duplicate-ID nonrenewal (ADR 0133).
 
-Team reply/worktree diagnostics use `ketplus_team_reply_tests`. Its existing
+Team reply/worktree diagnostics use `faifocode_team_reply_tests`. Its existing
 owner-worktree and resume-Git assertions retain their conditions and timeouts;
 on failure they read up to eight `team.task.get` pages (`history_limit=6`) and
 report bounded synthetic task-history/worktree-error metadata,
@@ -477,19 +477,19 @@ A team reviewer's verify turn writes only in its scratch directory (ADR 0067). B
 its own tree (for example a font or asset generator) in a copy of the checkout in the
 scratch directory. The turn points the usual cache variables into the scratch directory.
 
-Atlas tunnel completion (`ketplus_atlas_live_tunnel_tests`, ADR 0084) exercises
+Atlas tunnel completion (`faifocode_atlas_live_tunnel_tests`, ADR 0084) exercises
 per-frame, half-window and delayed full-window credits against a synthetic
 loopback origin. It requires complete binary response bytes and exactly one EOF
 without a final credit grant. Run the runtime, cloud-privacy and remote-control
 client targets alongside it; no real CLI/provider or hosted service is required.
 
-`ketplus_atlas_access_tests` checks that a live Atlas runtime stops when its device is revoked
+`faifocode_atlas_access_tests` checks that a live Atlas runtime stops when its device is revoked
 or its conversation generation is deleted, with and without negotiated peer transport, and
 that other devices, conversations and generations keep theirs. It also checks that a device or
 machine revocation moves the access fence an in-flight `atlas.start` checks before it creates a
 runtime.
 
-Daemon Atlas readiness (`ketplus_atlas_live_runtime_tests`, ADR 0083) includes a
+Daemon Atlas readiness (`faifocode_atlas_live_runtime_tests`, ADR 0083) includes a
 Unix synthetic Python CLI: wrong/longer port, embedded/partial/truncated banners,
 LF/CRLF/slash/split compatibility, stop-time output and a one-shot start callback
 when the process exits immediately after readiness. Invalid-output repair starts
@@ -499,24 +499,24 @@ KetAtlas lane opt-in and report its skip separately.
 
 ## New team dialog layout
 
-`ketplus_team_dialogs_tests` uses a fake daemon and renders the real Qt form. Its
+`faifocode_team_dialogs_tests` uses a fake daemon and renders the real Qt form. Its
 geometry cases cover two columns at 1280 × 900 and 1024 × 420, a single column at
 480 × 640, English and Vietnamese, visible footer buttons, compact wrapped help,
 and keyboard access through both columns. Existing cases resize and zoom the
-open dialog through 100%, 125% and 150%. `ketplus_team_goal_form_tests` covers
-mentions, multiline entry and submit shortcuts; `ketplus_team_page_language_tests`
+open dialog through 100%, 125% and 150%. `faifocode_team_goal_form_tests` covers
+mentions, multiline entry and submit shortcuts; `faifocode_team_page_language_tests`
 covers language behavior. No provider or real team is started. Add member's Number of
 developers (T-4) is covered there too: the count offered, the prefilled names and lanes,
 rows kept when the count changes, refused duplicates and the `developers` payload;
-`ketplus_team_protocol_tests` covers the daemon side (one change, refusals before any
+`faifocode_team_protocol_tests` covers the daemon side (one change, refusals before any
 conversation starts, a conversation that cannot start leaving none).
 
-For local PNGs and geometry logs, run `ketplus_team_dialogs_tests
+For local PNGs and geometry logs, run `faifocode_team_dialogs_tests
 columnsReflowAndKeepTheFooterReachable` with `QT_QPA_PLATFORM=offscreen`,
 `KETPLUS_DISABLE_DAEMON_AUTOSTART=1` and `KETPLUS_T15_CAPTURE` set to a local output
 directory. Keep generated captures out of the source tree.
 
-`ketplus_team_provider_dialog_tests` (T-3) renders Change provider… against a fake
+`faifocode_team_provider_dialog_tests` (T-3) renders Change provider… against a fake
 daemon: the provider select and its company-first labels, every member checked by
 default, a member left out, a reviewer that stays without Full access or moves with the
 team's Full access acknowledged, each member's
@@ -532,7 +532,7 @@ full Pro matrix results, initial failures, one isolated retry and platform skips
 
 ## Team page live updates
 
-`ketplus_team_page_refresh_tests` drives the team page and the task dialog with
+`faifocode_team_page_refresh_tests` drives the team page and the task dialog with
 `team.changed` from a fake daemon. It counts how often each page section and the
 dialog's details are built and how many `team.get` and `team.task.get` requests
 go out: a change of another team, another task or a member's activity builds
@@ -540,7 +540,7 @@ nothing in the dialog, a burst of changes builds each section once, and a sectio
 is built again only for its own data. It also checks the scroll position, focus,
 current task and an open task dialog across changes, the theme and every zoom step,
 that building makes no top-level window, and that the directory form of a team
-already read changes nothing. Run it with `ketplus_team_page_tests` after changing
+already read changes nothing. Run it with `faifocode_team_page_tests` after changing
 `apps/desktop/src/teams`.
 
 ## Minimum verification
@@ -557,24 +557,24 @@ real archive collection is a separate read-only provenance exercise. Notice
 supplement tests reject changed package manifests, changed pins, escaping paths
 and attempts to overwrite a different upstream notice.
 
-Shared About changes run `ketplus_brand_lockup_tests` and the full Lite suite
+Shared About changes run `faifocode_brand_lockup_tests` and the full Lite suite
 offscreen. The focused target checks edition/platform notice layouts, public source
 identity, keyboard URL actions, missing files and live light/dark/zoom layout at the
 Lite minimum window size. `KETPLUS_ABOUT_CAPTURE_DIR` saves representative Qt renders
 for visual review; URL actions are intercepted without opening a browser.
 
-Paired member-role contract: run `ketplus_team_remote_tests`,
-`ketplus_team_remote_cloud_tests`, `ketplus_team_protocol_tests`,
-`ketplus_team_store_tests`, `ketplus_team_reviewers_tests` and
-`ketplus_team_review_policy_tests`. Cover Developer/Reviewer/omitted role,
+Paired member-role contract: run `faifocode_team_remote_tests`,
+`faifocode_team_remote_cloud_tests`, `faifocode_team_protocol_tests`,
+`faifocode_team_store_tests`, `faifocode_team_reviewers_tests` and
+`faifocode_team_review_policy_tests`. Cover Developer/Reviewer/omitted role,
 strict type/enum rejection without new sessions, actor/policy injection, cached replay,
 member limits and stale member revision. The cloud fixture applies capability/owner/
 key/session/pairing refusals to settings and both assignment roles. No live provider
 is needed. See [paired-team-member-roles.md](paired-team-member-roles.md).
 
-Team leader checkout changes run `ketplus_team_leader_checkout_tests`,
-`ketplus_team_protocol_tests`, `ketplus_team_repository_tests`,
-`ketplus_team_reply_tests`, and the Agent Workspace View suite. The reply
+Team leader checkout changes run `faifocode_team_leader_checkout_tests`,
+`faifocode_team_protocol_tests`, `faifocode_team_repository_tests`,
+`faifocode_team_reply_tests`, and the Agent Workspace View suite. The reply
 fixture checks that slow Git does not block team outbox delivery. The checkout
 fixture uses local Git repositories and fake providers. It checks the leader's
 own `team/<id>/leader` branch and worktree, that a dirty or busy user checkout of the
@@ -585,13 +585,13 @@ local work, retry of queued messages, and cleanup of daemon-created checkouts.
 Its bare-origin fixtures verify creation and polling fast-forwards, refusal with
 uncommitted changes, unpublished commits, divergence and an actual merge conflict,
 plus the review file list when the local integration branch lags origin.
-Run `ketplus_team_task_git_tests` for the assignment and review Git paths.
+Run `faifocode_team_task_git_tests` for the assignment and review Git paths.
 The Agent Workspace View suite checks the locked control with both the configured
 branch and a different actual checkout. Shared daemon and Desktop changes use
 the full Pro build and suite.
 
-Team wait changes run `ketplus_team_wait_tests`, `ketplus_team_agent_tools_tests`,
-and `ketplus_team_protocol_tests`.
+Team wait changes run `faifocode_team_wait_tests`, `faifocode_team_agent_tools_tests`,
+and `faifocode_team_protocol_tests`.
 The coordinator fixture uses a local journal and fake host to check validation,
 timed reminders, leader notification and deduplication, paused delivery, and
 automatic-turn accounting. Shared daemon headers retain the full Pro checks.
@@ -612,10 +612,10 @@ Apple/archive/appcast tools. No signing key or network is used.
 
 macOS Sparkle build configuration changes run
 `python3 -I tests/packaging/test_macos_update_build_policy.py` (also registered as
-`ketplus_macos_update_build_policy_tests`). The test uses the actual CMake
+`faifocode_macos_update_build_policy_tests`). The test uses the actual CMake
 presets, a synthetic Sparkle framework layout and fixture Mach-O files for both
 architectures. Changes to the compiled update feed also run the standalone
-`ketplus_updater_feed_policy_tests` with the pinned Sparkle SDK as described in
+`faifocode_updater_feed_policy_tests` with the pinned Sparkle SDK as described in
 [Desktop update QA isolation](#desktop-update-qa-isolation).
 
 Update publication and rollback changes run
@@ -644,21 +644,21 @@ Workspace suite renders both retained activity types to `Image.Ready` in native
 QML after deleting their source path. Mobile's `SentImageTests` verifies the same
 reference envelope is consumed without treating the Mac path as a phone file.
 
-The Linux headless lane uses `-DKETPLUS_EDITION=pro -DKETPLUS_BUILD_DESKTOP=OFF`; it runs all daemon
+The Linux headless lane uses `-DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF`; it runs all daemon
 tests and requires no provider account or display. The new focused targets are
-`ketplus_headless_daemon_tests` (zero-session catalog, local auth, bounded
+`faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
 credential admission/preservation/repair at daemon startup and client hello,
-isolated real daemon/CLI, SIGTERM), `ketplus_device_authorization_tests` (PKCE, polling,
-cancellation and expiry) and `ketplus_remote_control_client_tests` (host/client
+isolated real daemon/CLI, SIGTERM), `faifocode_device_authorization_tests` (PKCE, polling,
+cancellation and expiry) and `faifocode_remote_control_client_tests` (host/client
 E2EE, key-bound pairing, refresh recovery, immutable command retries and signed
-results), `ketplus_remote_control_projection_tests` (sealed metadata projection
+results), `faifocode_remote_control_projection_tests` (sealed metadata projection
 with tampered and unpinned rows, transcript paging across a large event, a tampered
 restore response, a changed host key version and an unpinned host key, against the
-synthetic loopback hosted service) and `ketplus_remote_ssh_tunnel_tests` (loopback `sshd` with throwaway
+synthetic loopback hosted service) and `faifocode_remote_ssh_tunnel_tests` (loopback `sshd` with throwaway
 keys: host-key accept, reject and mismatch, auth failure, missing daemon socket
-and reconnect), `ketplus_remote_ssh_backend_tests` (SSH machine backend states,
+and reconnect), `faifocode_remote_ssh_backend_tests` (SSH machine backend states,
 identity fail-closed and re-trust, machine store) and
-`ketplus_remote_ssh_daemon_integration_tests` (a real `ketplus_daemon` with
+`faifocode_remote_ssh_daemon_integration_tests` (a real `ketplus_daemon` with
 FakeCodex behind the loopback `sshd`; see [`ssh-transport.md`](ssh-transport.md)). The normal full Desktop suite still covers the shared build/interface
 changes. Also run the standalone Release cloud-privacy characterization, then
 stage/install and check the runtime outside the Qt SDK; see
@@ -666,10 +666,10 @@ stage/install and check the runtime outside the Qt SDK; see
 
 The machine picker geometry regression also mounts the real ActivityBar at 240 px
 in light/dark and checks all four connection states remain readable before the
-trailing route/name is elided in the closed label; the popup stays name-first. `ketplus_remote_workspace_tests` checks that the
+trailing route/name is elided in the closed label; the popup stays name-first. `faifocode_remote_workspace_tests` checks that the
 signed-out Linux section shares the introduction's 24 px column at wide/narrow widths.
 
-`ketplus_machine_end_to_end_tests` (macOS Desktop, offscreen) is the #419
+`faifocode_machine_end_to_end_tests` (macOS Desktop, offscreen) is the #419
 acceptance: the real `MainWindow`, given the app's one `LinuxMachines` set
 through `useLinuxMachines()` as `main()` does, with SSH and hosted service backends over
 the fixtures, selects a Linux machine in the picker through the window's own
@@ -683,7 +683,7 @@ real `ketplus_daemon` with FakeCodex; the hosted service case uses
 the open machine picker for each route (the PR evidence under
 `mockups/qt/evidence/linux-e2e/`).
 
-`ketplus_remote_relay_backend_tests` drives ADR 0119's `RelayMachineBackend`
+`faifocode_remote_relay_backend_tests` drives ADR 0119's `RelayMachineBackend`
 against a loopback hosted service whose replies are shaped like the deployed hosted service's
 session, worktree and command DTOs, with a synthetic host that decrypts each
 command, runs it once and signs its result: a full turn with an approval and a
@@ -704,13 +704,13 @@ is open, and a worktree granted after a `worktree_not_granted` verdict appears
 once the verdict expires.
 No network, account or provider is used.
 
-The worktree-context lane is isolated: `ketplus_daemon_worktree_context_tests`
+The worktree-context lane is isolated: `faifocode_daemon_worktree_context_tests`
 uses temporary repositories/journals and a fake Codex process;
-`ketplus_daemon_worktree_activity_tests` uses the same kind of fixture with a git wrapper
+`faifocode_daemon_worktree_activity_tests` uses the same kind of fixture with a git wrapper
 first on `PATH` to show that a tool call's worktree activity runs no git process, that
 adding or removing a linked worktree is seen on the next tool call, and that a local
 `session.worktrees` waits for its git off the daemon thread (POSIX only);
-`ketplus_daemon_context_relay_tests` uses production hosted service encryption/serialization
+`faifocode_daemon_context_relay_tests` uses production hosted service encryption/serialization
 against in-memory and private loopback hosted service fixtures, with in-memory credentials. A
 paired phone's `session.worktrees` is also held at a gated git on `PATH` (POSIX only) to show
 the daemon thread keeps answering and the page is acknowledged only after git ends. It never
@@ -719,8 +719,8 @@ enable live-provider flags when running this lane. UI changes require updating
 the corresponding Atlas mock first.
 
 Changes to recorded outside-file access also run
-`ketplus_daemon_workspace_files_tests`, `ketplus_transcript_file_opening_tests`,
-and `ketplus_daemon_session_fork_tests`. Verify a completed tool read/edit
+`faifocode_daemon_workspace_files_tests`, `faifocode_transcript_file_opening_tests`,
+and `faifocode_daemon_session_fork_tests`. Verify a completed tool read/edit
 in a plain directory and through macOS temporary-directory aliases, denial of
 forged paths or sibling access, cross-conversation and fork isolation, symlink
 and traversal refusal, and rejection of an authenticated relay write attempt.
@@ -754,16 +754,16 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
 - Fork media changes: fake-provider tests cover invalid/unsupported source and
   target metadata, retained conflicts, rollback, matching retry, missing-source
   compatibility and reopen cleanup following a deferred journal commit failure.
-- Reference-preview changes: `ketplus_daemon_media_preview_tests` exercises
+- Reference-preview changes: `faifocode_daemon_media_preview_tests` exercises
   canonical references, ownership bounds/types/links, blob identity, byte limits,
   unchanged invalid data and repaired JPEG output; no UI or live media is used.
-- Tombstone catalog pagination: `ketplus_provider_deletion_tests` covers actual
+- Tombstone catalog pagination: `faifocode_provider_deletion_tests` covers actual
   keyset plans, row/byte limits, removed cursor rows and malformed storage;
-  `ketplus_desktop_daemon_client_tests` covers real local IPC with 30,000
+  `faifocode_desktop_daemon_client_tests` covers real local IPC with 30,000
   tombstones, legacy fallback, malformed pages, fresh live-catalog ordering and
   stale reconnect callbacks. Opt in to 100k/300k synthetic deletion/catalog
   probes with `KETPLUS_RUN_DELETE_BACKLOG_TESTS=1`; they use temporary journals.
-- Journal startup (ADR 0096): `ketplus_daemon_journal_startup_tests` checks that
+- Journal startup (ADR 0096): `faifocode_daemon_journal_startup_tests` checks that
   legacy turn-number, title and turn-start backfills run only below format 1.
   It also checks that activity indexing runs after open in passes bounded by rows
   and payload bytes, that a failed, busy or marker-losing pass keeps its marker,
@@ -773,12 +773,12 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
   with `KETPLUS_RUN_STARTUP_BACKLOG_TESTS=1`; the first open, an append to a
   marked session, each activity backfill pass and the second open must each stay
   under 250 ms.
-- Activity files backfill (ADR 0102): `ketplus_daemon_activity_groups_tests`
+- Activity files backfill (ADR 0102): `faifocode_daemon_activity_groups_tests`
   checks that a journal indexed before `activity_files` keeps its groups hidden
   until their files are listed, that a failed pass keeps its marker, that edits
   completed during the listing are kept, and that forks and deletions carry or
   remove the marker.
-- Journal migration recovery: `ketplus_daemon_journal_migration_recovery_tests`
+- Journal migration recovery: `faifocode_daemon_journal_migration_recovery_tests`
   migrates a pre-format journal (60k rows in 2,000 sessions, without five later
   columns, the turn indexes and the activity tables) on a nearly full 256-MiB disk
   image (macOS `hdiutil`; skipped without it) and kills a child process at six
@@ -786,16 +786,16 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
   journal without the format marker, and finish on the next open with the same
   schema definitions and table contents (worktree catalog without its clock) as
   an uninterrupted migration. The child opens only `LocalJournal`; startup
-  compaction has its own interruption tests in `ketplus_daemon_journal_space_tests`.
-- Media retirement: `ketplus_daemon_protocol_tests` leaves media behind an
+  compaction has its own interruption tests in `faifocode_daemon_journal_space_tests`.
+- Media retirement: `faifocode_daemon_protocol_tests` leaves media behind an
   interrupted release and an unreferenced write, and expects startup retention to
   delete both while keeping media a live session shares, a foreign file and a FIFO
   with a canonical name; a media root that links to another directory is left alone.
-- Media reads: `ketplus_daemon_lifecycle_tests` sends 24 deferred previews at
+- Media reads: `faifocode_daemon_lifecycle_tests` sends 24 deferred previews at
   once and expects 8 `busy` answers and 16 previews, then a free slot again;
-  `ketplus_daemon_protocol_tests` gives a viewed-image path that is a FIFO and
+  `faifocode_daemon_protocol_tests` gives a viewed-image path that is a FIFO and
   fails if reading it blocks for 2 s.
-- Journal query audit: `ketplus_daemon_journal_query_audit_tests` traces every
+- Journal query audit: `faifocode_daemon_journal_query_audit_tests` traces every
   statement of 26 journal operations (append, transcript reads, activity pages,
   large-event fragments, fork including its snapshot reader, delete and purge,
   backfill, a late changed-files pass over 100k items in five groups, retention and
@@ -806,13 +806,13 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
   through the driver handle, so it is built only when CMake finds SQLite3 and skips
   when the driver uses a different SQLite build. Statement counts do not bound bytes,
   memory or the total work of an operation; media files are outside it.
-- Journal format (ADR 0095): `ketplus_daemon_journal_space_tests` refuses a newer
+- Journal format (ADR 0095): `faifocode_daemon_journal_space_tests` refuses a newer
   journal in both startup compaction and `LocalJournal` with byte-identical file
   contents, including a newer format only in an uncheckpointed WAL (written by
   `python3`; skipped without it), keeps a newer journal's `.compact` artifact,
   refuses a negative format, and records the format for new and pre-versioning
   journals.
-- Staged fork copy (ADR 0094): `ketplus_daemon_session_fork_tests` covers one
+- Staged fork copy (ADR 0094): `faifocode_daemon_session_fork_tests` covers one
   read snapshot while the source changes, byte-exact malformed TEXT, interrupted
   copies recovered as purge work at open, ignored purge/staging writes on abandon
   and at open, duplicate destinations and source
@@ -821,16 +821,16 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
   to 100k/300k characterization with `KETPLUS_RUN_FORK_BACKLOG_TESTS=1`.
   Begin, slowest-pass and finish timings remain diagnostic; a shared runner's
   filesystem/scheduler latency is not a correctness threshold.
-- Bounded history purge (ADR 0093): `ketplus_provider_deletion_tests` covers an
+- Bounded history purge (ADR 0093): `faifocode_provider_deletion_tests` covers an
   ignored purge marker, tombstone retention while purge is pending, a stalled
   pass, an ignored marker delete, event-loop draining and reopen. The opt-in
   backlog probe asserts the delete command stays under 500 ms and each purge
-  pass under 250 ms. `ketplus_daemon_cloud_privacy_tests` covers 413 retry, late
+  pass under 250 ms. `faifocode_daemon_cloud_privacy_tests` covers 413 retry, late
   202 and a fresh upload of a deleted generation's residual history.
-- Paged live catalog (ADR 0131): run `ketplus_provider_deletion_tests` (bounded,
+- Paged live catalog (ADR 0131): run `faifocode_provider_deletion_tests` (bounded,
   complete, ordered pages over the frame limit; malformed requests) and
-  `ketplus_desktop_daemon_client_tests` (refresh and discovery read every page).
-  `ketplus_sidebar_scale_tests` covers building only the rows the sidebar shows.
+  `faifocode_desktop_daemon_client_tests` (refresh and discovery read every page).
+  `faifocode_sidebar_scale_tests` covers building only the rows the sidebar shows.
   `benchmarks/run-large-workspace.sh` measures the real app with a large install.
 - Live-only discovery (ADR 0092): run provider deletion, Desktop daemon client,
   Desktop session discovery, lifecycle and headless CLI targets. Real temporary
@@ -839,16 +839,16 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
   Server tests prove tombstone tables are not read and retain the wire limit.
 - One Pro module: focused target plus its directly affected tests.
 - Shared header or desktop shell: full build and full Pro test suite.
-- Client transport-buffer changes: `ketplus_daemon_client_upgrade_policy_tests`
+- Client transport-buffer changes: `faifocode_daemon_client_upgrade_policy_tests`
   observes unread bytes with dispatch paused before/after hello, then verifies
   exact-limit pipelined frames and subsequent delivery without reconnect.
-- Daemon client reconnect changes: `ketplus_daemon_client_reconnect_tests` against a
+- Daemon client reconnect changes: `faifocode_daemon_client_reconnect_tests` against a
   local fake daemon checks that a lost connection is replaced by a new socket object (the
   old one is destroyed) and that replies arrive afterwards, and that a client started before
   the daemon exists still gets replies once it appears. The hang seen on Windows when an aborted
   socket was reused is documented in `AgentMessagingTest` (T-17); this test does not reproduce it.
 - `core/` change: the Lite suite (`ctest --preset lite-dev`), then the full Pro suite.
-- C/C++ definition navigation: run `ketplus_lite_window_tests` with `clangd` on
+- C/C++ definition navigation: run `faifocode_lite_window_tests` with `clangd` on
   `PATH`. Its disposable compilation database and source files exercise exact
   overload selection, unsaved edits before and between requests, UTF-16 position
   conversion and navigation without opening Search.
@@ -864,7 +864,7 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
   `measurementTimerStopsAndRestartsForNewRows` exercises measurement exhaustion,
   layout changes and window visibility. The row-measurement suite checks that
   resource-backed bodies do not starve text and that a new layout re-enables work.
-  `ketplus_interface_font_tests::agentThemeUsesKitAndEditorMono` changes the
+  `faifocode_interface_font_tests::agentThemeUsesKitAndEditorMono` changes the
   shared theme and zoom without a host update and checks the rendered header,
   page colour, profile typography and configured mono font. It runs first in its
   process so earlier font tests cannot preload Porto Faifo Sans and hide a startup bug.
@@ -888,8 +888,8 @@ and a short transcript. It uses temporary preferences and no provider or daemon.
 It measures the UI surface, not the complete desktop/daemon process topology.
 
 ```sh
-cmake --preset release -DKETPLUS_BUILD_BENCHMARKS=ON
-cmake --build build/release --target ketplus_agent_idle_benchmark
+cmake --preset release -DFAIFOCODE_BUILD_BENCHMARKS=ON
+cmake --build build/release --target faifocode_agent_idle_benchmark
 python3 benchmarks/run-agent-idle.py build/release /tmp/idle-running-active --capture
 python3 benchmarks/run-agent-idle.py build/release /tmp/idle-running-background --visibility inactive
 python3 benchmarks/run-agent-idle.py build/release /tmp/idle-no-work --work idle
@@ -1020,7 +1020,7 @@ provider's unreported resolved threshold or actual compaction behavior.
 
 For activity and transcript loading performance, run the local IPC and Qt Quick
 fixture with
-`KETPLUS_RUN_LARGE_ACTIVITY_TEST=1 ctest --preset dev -R '^ketplus_desktop_activity_groups_tests$' -V`.
+`KETPLUS_RUN_LARGE_ACTIVITY_TEST=1 ctest --preset dev -R '^faifocode_desktop_activity_groups_tests$' -V`.
 It expands an activity group during a synthetic running turn and switches to a
 completed member. The first rendered details and the first rendered answer must
 each appear within 500 ms of their respective actions. The temporary journal
@@ -1031,24 +1031,24 @@ Authenticated and native tests are excluded from routine automation:
 
 ```sh
 KETPLUS_RUN_LIVE_AGENT_TEST=1 \
-  build/dev/ketplus_agent_tests liveCodexSmoke
+  build/dev/faifocode_agent_tests liveCodexSmoke
 
 KETPLUS_RUN_LIVE_DAEMON_TEST=1 \
-  build/dev/ketplus_daemon_lifecycle_tests liveCodexDaemonSmoke
+  build/dev/faifocode_daemon_lifecycle_tests liveCodexDaemonSmoke
 
 KETPLUS_RUN_LIVE_DESKTOP_DAEMON_TEST=1 \
-  build/dev/ketplus_desktop_daemon_client_tests liveDesktopDaemonSmoke
+  build/dev/faifocode_desktop_daemon_client_tests liveDesktopDaemonSmoke
 
 KETPLUS_NATIVE_ATLAS_TEST=1 \
-  build/dev/ketplus_atlas_tests nativeAtlasSmoke
+  build/dev/faifocode_atlas_tests nativeAtlasSmoke
 ```
 
 The live Codex test consumes provider quota and requires explicit user intent.
 Do not enable it merely to obtain broader coverage. Native UI checks require an
 interactive graphical session and must not replace deterministic tests.
 
-Provider transcript changes also run `ketplus_provider_transcript_tests` and
-`ketplus_claude_sidecar_tests`. The latter runs Node's built-in test runner with a
+Provider transcript changes also run `faifocode_provider_transcript_tests` and
+`faifocode_claude_sidecar_tests`. The latter runs Node's built-in test runner with a
 local fake SDK; it never authenticates or consumes provider quota. It covers SDK
 snapshots/deltas, tool results, AskUserQuestion, interrupting a pending tool
 permission, and allowing `ketplus_agents` tools only when the daemon injected the
@@ -1071,7 +1071,7 @@ and sum them for total input. Request bytes from the loopback fixture do not
 measure provider token counts or cache behavior.
 
 The September 2026 local Release verification has a known baseline in
-`ketplus_agent_tests` (14 existing UI assertions, including typography and
+`faifocode_agent_tests` (14 existing UI assertions, including typography and
 interaction expectations). Compare failure names against the pre-change run;
 provider/daemon and transcript navigation suites must pass independently.
 
@@ -1080,7 +1080,7 @@ For a synthetic native zoom capture (no provider calls):
 ```sh
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal \
 KETPLUS_DISABLE_DAEMON_AUTOSTART=1 KETPLUS_ZOOM_CAPTURE=/tmp/ketplus-zoom \
-  build/dev/ketplus_desktop_zoom_tests fontAndGeometryFollowZoomWithoutCompounding
+  build/dev/faifocode_desktop_zoom_tests fontAndGeometryFollowZoomWithoutCompounding
 ```
 
 This checks the same geometry assertions on the native platform and writes
@@ -1089,7 +1089,7 @@ control alignment at Small and Large as well as the unchanged Medium baseline.
 
 ### Execution worktree UI lane
 
-`ketplus_daemon_claude_worktree_tests` checks Claude capability/availability,
+`faifocode_daemon_claude_worktree_tests` checks Claude capability/availability,
 same-thread A → B → A continuation after host restart, stale revision refusal,
 and turn/approval/background-task fences. Run the sidecar `resume.test.mjs` and
 `tests/daemon/claude-sidecar/background-tasks.test.mjs` too: they cover newest-history
@@ -1099,20 +1099,20 @@ installed iPhone or consume provider quota.
 The desktop daemon-client target also builds the daemon executable: discovery
 checks that this binary exists even when the test runs its service in-process.
 
-Worktree lifecycle changes also run `ketplus_team_storage_tests`,
-`ketplus_team_task_git_tests`, `ketplus_agent_shell_tests`, and
-`ketplus_conversation_worktree_tests`. The real Git fixtures cover ignored files,
+Worktree lifecycle changes also run `faifocode_team_storage_tests`,
+`faifocode_team_task_git_tests`, `faifocode_agent_shell_tests`, and
+`faifocode_conversation_worktree_tests`. The real Git fixtures cover ignored files,
 index flags, unpushed commits, an external process with a nested cwd, and literal
 branch and checkout names. Run the cwd case on Linux and macOS because the probes
 differ. All fixtures use temporary repositories and fake providers.
 
-Build `ketplus_execution_worktree_ui_tests`, `ketplus_daemon_worktree_context_tests`, `ketplus_daemon_context_relay_tests`, and `ketplus_desktop_daemon_client_tests` in the isolated context worktree. These cover the 1,248-entry paged picker, usage attribution, signed encrypted read/switch commands through a fresh loopback HTTP hosted service, and stable desktop conversation identity across switch/reconnect. Fake providers only. The dialog test captures `/tmp/ketplus-worktree-desktop-ui.png`; this is a widget interaction artifact, not production theme/device parity evidence.
+Build `faifocode_execution_worktree_ui_tests`, `faifocode_daemon_worktree_context_tests`, `faifocode_daemon_context_relay_tests`, and `faifocode_desktop_daemon_client_tests` in the isolated context worktree. These cover the 1,248-entry paged picker, usage attribution, signed encrypted read/switch commands through a fresh loopback HTTP hosted service, and stable desktop conversation identity across switch/reconnect. Fake providers only. The dialog test captures `/tmp/ketplus-worktree-desktop-ui.png`; this is a widget interaction artifact, not production theme/device parity evidence.
 
 ## Atlas live isolated lane
 
-Build `ketplus_atlas_live_tunnel_tests`, `ketplus_atlas_live_runtime_tests`, and `ketplus_atlas_tunnel_fixture`. Run the first two with CTest; set `KETPLUS_KETATLAS_CLI` to a private KetAtlas 0.5.2 executable for the real-runtime test (otherwise that case explicitly skips). No provider invocation, credentials, user daemon or running desktop app is used.
+Build `faifocode_atlas_live_tunnel_tests`, `faifocode_atlas_live_runtime_tests`, and `faifocode_atlas_tunnel_fixture`. Run the first two with CTest; set `KETPLUS_KETATLAS_CLI` to a private KetAtlas 0.5.2 executable for the real-runtime test (otherwise that case explicitly skips). No provider invocation, credentials, user daemon or running desktop app is used.
 
-The codec/tunnel suite checks tampering, replay, direction/channel binding, credit-window crossing, binary EOF integrity and unregistered-origin refusal. The runtime suite checks synthetic CLI readiness and startup cancellation. Its optional real-CLI case serves static project files, verifies live reads after changing source, reattaches with fresh keys and a stable viewer port, and checks process cleanup. It does not authorize a project renderer. `ketplus_atlas_access_tests` exercises paired-device static starts with a fake CLI, including refusal/cancel assertions and fresh starts after Stop. These remote assertions are not a renderer-permission API.
+The codec/tunnel suite checks tampering, replay, direction/channel binding, credit-window crossing, binary EOF integrity and unregistered-origin refusal. The runtime suite checks synthetic CLI readiness and startup cancellation. Its optional real-CLI case serves static project files, verifies live reads after changing source, reattaches with fresh keys and a stable viewer port, and checks process cleanup. It does not authorize a project renderer. `faifocode_atlas_access_tests` exercises paired-device static starts with a fake CLI, including refusal/cancel assertions and fresh starts after Stop. These remote assertions are not a renderer-permission API.
 
 Companion hosted service and mobile acceptance procedures are maintained privately. The public fixture executable remains available for native daemon tests.
 
@@ -1129,15 +1129,15 @@ The turn must complete once, while accepted pending steering still receives an
 answer. It also covers queued/stale/task-notification results during startup,
 synthetic no-response frames, prompt UUID matching, explicit startup errors, and
 visible failure on EOF or a bounded wait without an answer. These use a fake SDK
-and consume no provider quota. `ketplus_daemon_worktree_context_tests` verifies that the response
+and consume no provider quota. `faifocode_daemon_worktree_context_tests` verifies that the response
 preferences reach the Codex developer instructions once, stay out of start and
-steer input, and stay out of the journal; `ketplus_browser_provider_integration_tests`
+steer input, and stay out of the journal; `faifocode_browser_provider_integration_tests`
 checks that Claude, Codex and Cursor host instructions contain them exactly once. Claude/Cursor adapter fixtures retain the full provider prompt in
 their logs and strip the suffix only when dispatching test commands.
 
 ### Shared background-task presentation
 
-Run `ketplus_background_task_transport_tests` and `ketplus_agent_tests` after
+Run `faifocode_background_task_transport_tests` and `faifocode_agent_tests` after
 changing task presentation. The transport suite uses a private local protocol peer,
 not a daemon or provider: it covers registry pages beyond 16 rows, opaque cursors,
 stale-cursor refetch, negotiated control/read permissions, cleanup revision payloads
@@ -1200,7 +1200,7 @@ requires no installed SDK, provider account or quota.
 The daemon build adds focused origin and Codex-isolation tests:
 
 ```sh
-cmake --build build/daemon-dev --target ketplus_managed_task_origin_host_tests ketplus_codex_session_isolation_tests
+cmake --build build/daemon-dev --target faifocode_managed_task_origin_host_tests faifocode_codex_session_isolation_tests
 ctest --test-dir build/daemon-dev -R 'ketplus_(managed_task_origin_host|codex_session_isolation)_tests' --output-on-failure
 node --test tests/daemon/claude-sidecar/managed-transport.test.mjs apps/daemon/providers/claude-sidecar/test/process-barrier.test.mjs
 ```
@@ -1221,9 +1221,9 @@ After the reviewed T-8 recipe, an explicit installed-Codex test uses the product
 adapter and its real process/isolation/MCP lifecycle:
 
 ```sh
-cmake --build build/daemon-dev --target ketplus_codex_offline_refresh_tests
+cmake --build build/daemon-dev --target faifocode_codex_offline_refresh_tests
 KETPLUS_CODEX_OFFLINE_REFRESH=1 KETPLUS_CODEX_TEST_BINARY=/path/to/installed/codex \
-  ctest --test-dir build/daemon-dev -R '^ketplus_codex_offline_refresh_tests$' --output-on-failure -V
+  ctest --test-dir build/daemon-dev -R '^faifocode_codex_offline_refresh_tests$' --output-on-failure -V
 ```
 
 Without the opt-in, its body skips before launching a CLI. It uses a fresh
@@ -1236,8 +1236,8 @@ owned rollout; the test reads its marker without editing storage. This does not
 test completed-turn history or model recall. See the
 [provider gaps](decisions/0127-provider-origin-refresh-evidence.md).
 
-The separate `ketplus_codex_bounded_refresh_tests` and
-`ketplus_cursor_bounded_refresh_tests` targets default to skipping before any CLI
+The separate `faifocode_codex_bounded_refresh_tests` and
+`faifocode_cursor_bounded_refresh_tests` targets default to skipping before any CLI
 launch. They are not part of the quota-free acceptance matrix. A live run needs
 an explicit provider opt-in (`KETPLUS_CODEX_BOUNDED_REFRESH=D-3` or
 `KETPLUS_CURSOR_BOUNDED_REFRESH=D-3`), the installed executable in
@@ -1318,7 +1318,7 @@ The native observer can record `assistant_refusal_rule` with only an allowlisted
 P1–P6/U1–U2 rule ID and `plan`, `model` or `quota` category. These are stream
 observations, not entitlement assertions; raw assistant text is never logged.
 The Cursor adapter fixtures also cover ordinary answers quoting plan/usage
-wording and split-chunk provider refusals. Run `ketplus_daemon_cursor_adapter_tests`
+wording and split-chunk provider refusals. Run `faifocode_daemon_cursor_adapter_tests`
 alongside the focused bounded-refresh classifier and Python attestation tests
 when changing that refusal boundary, without enabling any native opt-in.
 They pin cheap named models and check control/MCP before delivery. Cursor's
@@ -1329,7 +1329,7 @@ response. History replay and MCP readiness come from the actual provider,
 not that synthetic cancellation response. Both tests observe owned-process
 cleanup; neither asks a model to recall history.
 
-`ketplus_copilot_bounded_refresh_tests` follows the same opt-in pattern with
+`faifocode_copilot_bounded_refresh_tests` follows the same opt-in pattern with
 `KETPLUS_COPILOT_BOUNDED_REFRESH`, `KETPLUS_COPILOT_TEST_BINARY` and the existing
 ledger/owner/head variables. Its default body also skips before CLI launch.
 The separately approved D-6 Auto mode requires `copilot_auto_decision: "D-6"`
@@ -1479,8 +1479,8 @@ cmake --build build/background-output
 ctest --test-dir build/background-output --output-on-failure
 ```
 
-The daemon build adds `ketplus_managed_task_host_tests` and
-`ketplus_managed_task_ipc_tests` on macOS and Linux. Both use the scripted FakeCodex provider
+The daemon build adds `faifocode_managed_task_host_tests` and
+`faifocode_managed_task_ipc_tests` on macOS and Linux. Both use the scripted FakeCodex provider
 and temporary journals; they consume no account quota. They cover independent
 child sessions/output/approval, foreground Stop fencing without cancelling process
 jobs, busy-owner durable enqueue without steering, and delivery of failed and
@@ -1494,7 +1494,7 @@ returns to `{live_jobs: 0}` once they end, and that a job
 queued behind its root's full slots wakes its idle owner once with a notice before its
 timeout (ADR 0127 §7a). The ledger and
 runtime suites cover each notice's idempotence, reason and suppression once the job
-moves on, and `ketplus_team_wait_tests` that a member owning a live job is not nudged,
+moves on, and `faifocode_team_wait_tests` that a member owning a live job is not nudged,
 that its `team_wait` for unrelated work still fires, and that the watchdog nudges it once
 its last job ends without a wake, as after the user's Stop. The ledger
 suite also injects prune failure and reopens tombstones to verify expired requests
@@ -1508,19 +1508,19 @@ prints the parent, leaf and child-session state; the native executor reconnect c
 its completion and persisted receipts.
 
 ```sh
-cmake --build build/daemon-dev --target ketplus_managed_task_host_tests ketplus_managed_task_ipc_tests
-ctest --test-dir build/daemon-dev -R 'ketplus_managed_task_(host|ipc)_tests' --output-on-failure
+cmake --build build/daemon-dev --target faifocode_managed_task_host_tests faifocode_managed_task_ipc_tests
+ctest --test-dir build/daemon-dev -R 'faifocode_managed_task_(host|ipc)_tests' --output-on-failure
 ```
 
-The Pro `ketplus_managed_background_e2e_tests` fixture connects the real local IPC
+The Pro `faifocode_managed_background_e2e_tests` fixture connects the real local IPC
 server and registry to the Desktop client and `AgentSessionManager`. A test-owned
 native process completes through FakeCodex, and the fixture checks the Desktop
 task state/output, durable owner wake, retry/deduplication, conversation switching
 and offline mutation refusal. It starts no installed daemon or live provider.
 On Linux this fixture requires `KETPLUS_RUN_LINUX_JOB_TESTS=1` in the exclusively
 owned delegated guest. The native QML task-bar states and controls remain covered
-separately by `ketplus_agent_tests`; protocol-peer paging and stale-response tests
-remain in `ketplus_background_task_transport_tests`.
+separately by `faifocode_agent_tests`; protocol-peer paging and stale-response tests
+remain in `faifocode_background_task_transport_tests`.
 
 Additional portable background-task builds and tests run over SSH in a task-owned
 Linux workspace. Git and source edits stay on the Mac. Export tracked working-tree
@@ -1558,7 +1558,7 @@ refusal EPERM. These labels name the failed operation, not the host policy behin
 Ubuntu 24.04 the user-namespace step fails with EACCES until
 `kernel.apparmor_restrict_unprivileged_userns` is 0, which the Linux CI job sets.
 
-`ketplus_linux_isolation_diagnostics_tests` is a Linux-only fault-injection unit suite. Its
+`faifocode_linux_isolation_diagnostics_tests` is a Linux-only fault-injection unit suite. Its
 test subprocesses link the actual isolation source with test-only syscall wrappers: no
 namespace, mount or workload descendant is created, and setup stops at an injected fork
 failure. It checks each initial failure stage, errno preservation when close overwrites
@@ -1566,7 +1566,7 @@ errno, and the unchanged refusal status. It needs no privileged guest and is not
 production-executor acceptance test:
 
 ```sh
-ctest --test-dir build/daemon-dev -R '^ketplus_linux_isolation_diagnostics_tests$' --output-on-failure
+ctest --test-dir build/daemon-dev -R '^faifocode_linux_isolation_diagnostics_tests$' --output-on-failure
 ```
 
 The owner-Stop and concurrent-fork timeout cases retain bounded state/timing
@@ -1674,7 +1674,7 @@ flag) is retired. Its guarantees are covered by:
   released slot, and the member is still alive, because the daemon signals only verified
   identities. A `setsid` survivor is deliberately not used: it leaves the job group, so an
   empty group is the correct result. A process of another user is covered at the unit level
-  by the probe and `originalMayBeAlive` cases in `ketplus_native_job_executor_tests`
+  by the probe and `originalMayBeAlive` cases in `faifocode_native_job_executor_tests`
   (unreadable or foreign PIDs never count as proof of exit and are never signalled). Not
   covered: a member that appears after recovery's last listing; that race cannot be built
   deterministically.
@@ -1683,15 +1683,15 @@ flag) is retired. Its guarantees are covered by:
   the startup migration (state, reason, slot, suppressed completion, idempotence).
 - `BackgroundTaskLedgerTest::exhaustedCleanupEndsTheJobWithDiagnosticsAndReleasesItsSlot`: the
   ledger refuses `needs_attention` as a transition and accepts the diagnostic end.
-- The remote job suites (`ketplus_remote_job_*`, `ketplus_remote_jobs_*`,
-  `ketplus_managed_task_remote_jobs_tests`) check that a runner that stays away, is removed
+- The remote job suites (`faifocode_remote_job_*`, `faifocode_remote_jobs_*`,
+  `faifocode_managed_task_remote_jobs_tests`) check that a runner that stays away, is removed
   or reports no cleanup confirmation ends the job without a user, and that the retired
   command answers as unsupported.
 - `AgentWorkspaceViewTest::managedTaskNeverShowsCleanupToTheUser`: no warning, banner,
   dialog, button or assurance line in the task bar, and a legacy record reads as an ended task.
 - `tests/daemon/background-task-contract.test.mjs` and its fixture carry the new contract.
 
-`ketplus_linux_probe_wait_tests` covers the containment probe's bounded wait for an
+`faifocode_linux_probe_wait_tests` covers the containment probe's bounded wait for an
 emptied boundary without a cgroup: `populated 1` then `0` succeeds; still populated
 at the one-second deadline fails within the deadline plus a stated slack; an
 unreadable or unclear `cgroup.events` fails at once; a launcher that was not placed,
@@ -1764,12 +1764,12 @@ before the query closes. `apps/daemon/providers/claude-sidecar/test/tasks.test.m
 covers the `tasks.changed` snapshot: level replacement, ambient and foreground
 filtering, progress throttling and orphaning.
 
-`ketplus_daemon_claude_adapter_tests` (`reportsAndControlsBackgroundTasksAcrossRestarts`)
+`faifocode_daemon_claude_adapter_tests` (`reportsAndControlsBackgroundTasksAcrossRestarts`)
 checks the daemon side with a fake sidecar: malformed rows are dropped, `session.list`
 carries `background_tasks`, `session.task.output` returns at most the last 8 KiB,
 unlisted and ended tasks are rejected without reaching the provider, and a restarted
 daemon reports a task that was running as stopped with reason `worker_restart`.
-`ketplus_agent_tests` (`backgroundTaskBar`) covers the desktop bar: confirmation
+`faifocode_agent_tests` (`backgroundTaskBar`) covers the desktop bar: confirmation
 before Stop, the output pane ignoring answers for another task, a refresh keeping the
 shown tail, the pane closing when its task leaves the report and a worktree switch
 clearing the bar.
@@ -1778,13 +1778,13 @@ clearing the bar.
 
 Validated with synthetic fixtures, without provider calls or replacing the running app:
 
-- `ketplus_agent_tests`: focused history/live normalization, renderer, command details,
+- `faifocode_agent_tests`: focused history/live normalization, renderer, command details,
   copy, grouping, paging and anchor tests passed. `transcriptAtlasLayout` captures the
   native fixture when `KETPLUS_ATLAS_TRANSCRIPT_CAPTURE` is set; Cocoa capture passed.
-- `ketplus_agent_viewport_tests`: 29 passed, including collapsed file groups, mixed
+- `faifocode_agent_viewport_tests`: 29 passed, including collapsed file groups, mixed
   image heights, warm conversation switches, streaming and historical reader anchors.
-- `ketplus_agent_streaming_tests`: 12 passed; three opt-in performance benchmarks skipped.
-- `ketplus_provider_transcript_tests`: 9 passed, including hiding commentary deltas
+- `faifocode_agent_streaming_tests`: 12 passed; three opt-in performance benchmarks skipped.
+- `faifocode_provider_transcript_tests`: 9 passed, including hiding commentary deltas
   when their settled item identifies the commentary phase.
 - Row geometry, row measurement, window model and activity-group CTest targets passed.
 - Desktop target built successfully; `git diff --check` passed. No installed bundle
@@ -1793,30 +1793,30 @@ Validated with synthetic fixtures, without provider calls or replacing the runni
 The group IPC/UI fixture uses a temporary socket, token and journal with an
 unavailable provider executable. To capture its rendered expanded group at
 1100 and 520 px, set `KETPLUS_GROUP_CAPTURE_PREFIX` to a writable artifact prefix
-and run `ketplus_desktop_activity_groups_tests` in a native graphical session.
+and run `faifocode_desktop_activity_groups_tests` in a native graphical session.
 It does not attach to the user's daemon or run a model turn.
 
-`ketplus_daemon_client_upgrade_policy_tests` uses an authenticated loopback IPC
+`faifocode_daemon_client_upgrade_policy_tests` uses an authenticated loopback IPC
 fixture to check older, matching, newer and incompatible daemon versions. Its
-expectations follow `KETPLUS_AUTO_UPGRADE_DAEMON`; it never attaches to the user's
+expectations follow `FAIFOCODE_AUTO_UPGRADE_DAEMON`; it never attaches to the user's
 running daemon.
 
 ### Remote peer transport verification
 
-Build `ketplus_daemon_peer_transport_tests`, `ketplus_daemon_push_signal_tests`, `ketplus_daemon_relay_peer_link_tests`, `ketplus_peer_link_tests`, `ketplus_daemon_relay_wakeups_tests`, `ketplus_daemon_cloud_privacy_tests`, `ketplus_cloud_trust_lifecycle_tests`, `ketplus_sender_key_cache_tests` and `ketplus_daemon_context_relay_tests` in a Release headless tree. The peer suite uses a real loopback peer connection with signed session descriptions, in-memory credentials, temporary SQLite and a fake provider that is never started. It covers transfer caps, order and expiry, strict send priority, grants, revocation, supersede and epochs, subscriptions, cloud-safe encryption and the same command retried over both command paths. No user daemon or provider account is accessed.
+Build `faifocode_daemon_peer_transport_tests`, `faifocode_daemon_push_signal_tests`, `faifocode_daemon_relay_peer_link_tests`, `faifocode_peer_link_tests`, `faifocode_daemon_relay_wakeups_tests`, `faifocode_daemon_cloud_privacy_tests`, `faifocode_cloud_trust_lifecycle_tests`, `faifocode_sender_key_cache_tests` and `faifocode_daemon_context_relay_tests` in a Release headless tree. The peer suite uses a real loopback peer connection with signed session descriptions, in-memory credentials, temporary SQLite and a fake provider that is never started. It covers transfer caps, order and expiry, strict send priority, grants, revocation, supersede and epochs, subscriptions, cloud-safe encryption and the same command retried over both command paths. No user daemon or provider account is accessed.
 
-`ketplus_daemon_push_signal_tests` covers the content-free notices without a network. `ketplus_daemon_relay_peer_link_tests` needs no network: the frame envelope, the 4 KiB client and 64 KiB host caps, page trimming, `gap` on a full live queue and for an oversized event, `session.reset`, links closed by refused frames, drops, socket loss and revocation, expiry 10 minutes after the last `subscribe` on a test clock with `gap` for each subscription first, and a frame within 64 KiB whose envelope is not. `ketplus_daemon_peer_transport_tests` also checks, with real pins, that a listed but unpinned device gets no link, and that replacing the pin, a device list with another key version and the client's revoke path each close the link before any refresh. Physical devices and fallback paths need a separately configured local test stack.
+`faifocode_daemon_push_signal_tests` covers the content-free notices without a network. `faifocode_daemon_relay_peer_link_tests` needs no network: the frame envelope, the 4 KiB client and 64 KiB host caps, page trimming, `gap` on a full live queue and for an oversized event, `session.reset`, links closed by refused frames, drops, socket loss and revocation, expiry 10 minutes after the last `subscribe` on a test clock with `gap` for each subscription first, and a frame within 64 KiB whose envelope is not. `faifocode_daemon_peer_transport_tests` also checks, with real pins, that a listed but unpinned device gets no link, and that replacing the pin, a device list with another key version and the client's revoke path each close the link before any refresh. Physical devices and fallback paths need a separately configured local test stack.
 
-`ketplus_peer_link_tests` links only `ketplus_peer_link`: an offerer against an answerer over loopback carries frames on all three channels both ways, a transfer of exactly 8 MiB both ways and a refused 8 MiB + 1 transfer; a wrong expected fingerprint refuses the answer, and a rewritten answer fingerprint fails the handshake, with no frame either way; closing or destroying a link while negotiating or mid-transfer is safe. On macOS, also run it under `MallocStackLogging=1 leaks --atExit --` after changing link lifetimes.
+`faifocode_peer_link_tests` links only `faifocode_peer_link`: an offerer against an answerer over loopback carries frames on all three channels both ways, a transfer of exactly 8 MiB both ways and a refused 8 MiB + 1 transfer; a wrong expected fingerprint refuses the answer, and a rewritten answer fingerprint fails the handshake, with no frame either way; closing or destroying a link while negotiating or mid-transfer is safe. On macOS, also run it under `MallocStackLogging=1 leaks --atExit --` after changing link lifetimes.
 
-`ketplus_cloud_trust_lifecycle_tests` holds native fake HTTP replies across sign-out and re-enrollment (including the same machine/workspace), and independently changes each scope identifier. Device sign-in interleavings also hold enrollment, start approval, finish enrollment with the same identity and release the old claim or approval reply; pending sign-in must clear without restoring pins or issuing another approval request. The same interleaving is checked when storage fails after resetting pins. It verifies that stale replies cannot write pins or wrapped keys, issue follow-up uploads, refresh a new enrollment's pending peer, or complete pairing/revocation. It also checks that legitimate restored-enrollment migration works for distribution and sender-key fallback, while initialized empty pins and missing enrollment do not permit adoption. The standalone Release lane exposes the same suite as `r03_cloud_trust_lifecycle_tests`; it uses in-memory credentials, generated synthetic keys, a temporary journal and no provider turns.
+`faifocode_cloud_trust_lifecycle_tests` holds native fake HTTP replies across sign-out and re-enrollment (including the same machine/workspace), and independently changes each scope identifier. Device sign-in interleavings also hold enrollment, start approval, finish enrollment with the same identity and release the old claim or approval reply; pending sign-in must clear without restoring pins or issuing another approval request. The same interleaving is checked when storage fails after resetting pins. It verifies that stale replies cannot write pins or wrapped keys, issue follow-up uploads, refresh a new enrollment's pending peer, or complete pairing/revocation. It also checks that legitimate restored-enrollment migration works for distribution and sender-key fallback, while initialized empty pins and missing enrollment do not permit adoption. The standalone Release lane exposes the same suite as `r03_cloud_trust_lifecycle_tests`; it uses in-memory credentials, generated synthetic keys, a temporary journal and no provider turns.
 
-`ketplus_sender_key_cache_tests` (standalone: `r03_sender_key_cache_tests`) warms the cache before sign-out and same-workspace enrollment, verifies denial until a new local pairing approval, and checks authorized reuse without another HTTP request. It rechecks removed/replaced pins and scope, sign-in/cancellation, enrollment, device/machine revocation, and held key replies across those transitions, including revoke/re-pair with identical keys. The command regression separately delivers a signed, encrypted `session.rename` through the command execution path: the journal stays unchanged before re-pairing and changes after it. This is native command-path coverage with a fake transport, not a physical-device or hosted-service end-to-end test. Run it alongside the T-4 trust-lifecycle suite; all credentials are synthetic and no provider is started.
+`faifocode_sender_key_cache_tests` (standalone: `r03_sender_key_cache_tests`) warms the cache before sign-out and same-workspace enrollment, verifies denial until a new local pairing approval, and checks authorized reuse without another HTTP request. It rechecks removed/replaced pins and scope, sign-in/cancellation, enrollment, device/machine revocation, and held key replies across those transitions, including revoke/re-pair with identical keys. The command regression separately delivers a signed, encrypted `session.rename` through the command execution path: the journal stays unchanged before re-pairing and changes after it. This is native command-path coverage with a fake transport, not a physical-device or hosted-service end-to-end test. Run it alongside the T-4 trust-lifecycle suite; all credentials are synthetic and no provider is started.
 
 ## OS credential storage
 
-Run `ketplus_daemon_credential_store_tests`, `ketplus_credential_keychain_tests`
-(macOS), and `ketplus_credential_secret_service_tests` (Qt DBus and `dbus-daemon`
+Run `faifocode_daemon_credential_store_tests`, `faifocode_credential_keychain_tests`
+(macOS), and `faifocode_credential_secret_service_tests` (Qt DBus and `dbus-daemon`
 required). The focused standalone build is:
 
 ```sh
@@ -1837,7 +1837,7 @@ remote-control client/projection/backend and peer transport host phase 3 suites 
 and sign-out interactions. No provider quota or real user credentials are used.
 Desktop session discovery links the same in-memory credential fixture and resets
 it before each case so its synthetic daemon identity never accesses an OS store.
-Tests that start a daemon subprocess use `ketplus_fixture_daemon`: the production
+Tests that start a daemon subprocess use `faifocode_fixture_daemon`: the production
 entry point linked with a test-only persistent credential backend. Its synthetic
 records live beneath the explicitly supplied temporary `KETPLUS_DAEMON_DATA_DIR`,
 so restart/fingerprint checks work without accessing a native OS store. The fixture
@@ -1845,7 +1845,7 @@ is neither installed nor bundled, and production has no environment switch to
 enable this backend. A data-directory override alone does not isolate native
 credential namespaces and must not be used as that isolation boundary.
 
-`ketplus_credential_batch_tests` links the production record codec and lock with a
+`faifocode_credential_batch_tests` links the production record codec and lock with a
 counting, synthetic backend. Its standalone equivalent is
 `r03_credential_batch_tests` in `tests/daemon/cloud-privacy`. It checks bounded
 fetches for heartbeat metadata, distribution, pairing and command-key lookup as
@@ -1874,19 +1874,19 @@ Native signed upgrades and platform packaging remain separate acceptance checks.
 
 ## Conversation deletion and next-turn defaults
 
-Repository removal also runs `ketplus_headless_daemon_tests` (preview versus
+Repository removal also runs `faifocode_headless_daemon_tests` (preview versus
 apply, clean/dirty/ignored/unpushed worktrees, active team/turn/job, partial
 failure and retry, restart and restore by opening or creating a conversation,
-and responsiveness while Git is blocked), `ketplus_team_storage_tests` (the
+and responsiveness while Git is blocked), `faifocode_team_storage_tests` (the
 existing worktree cleanup path), and
-`ketplus_team_sidebar_window_tests` (menu, confirmation details, destructive
+`faifocode_team_sidebar_window_tests` (menu, confirmation details, destructive
 button, Cancel focus, immediate removal and reopening). The repository fixtures
 use a temporary Git remote and a fake provider. The desktop-shell wiring runs
 the full Pro suite.
 
-`ketplus_provider_deletion_tests` uses fake providers and temporary journals to
+`faifocode_provider_deletion_tests` uses fake providers and temporary journals to
 check historical-provider cleanup, shared references, restart retry and unsupported
-provider rejection. `ketplus_desktop_daemon_client_tests` covers deletion reaching
+provider rejection. `faifocode_desktop_daemon_client_tests` covers deletion reaching
 another attached Desktop client. The standalone Release cloud-privacy lane checks
 heartbeat deletion receipts and retry; the FaifoCode deployment owns hosted service tombstone,
 workspace/generation isolation and encrypted-history redaction tests.
@@ -1895,25 +1895,25 @@ The standalone `tests/daemon/cloud-privacy` and `tests/daemon/characterization`
 projects take the daemon's sources from `apps/daemon/sources.cmake` (the journal's
 `src/storage` sources for characterization), so a split of those sources reaches them
 without a hand-kept list. New include paths, dependencies or platform libraries still
-have to be added to each lane. They apply `ketplus_enable_warnings`, as do the
-in-tree test targets, including `ketplus_atlas_tunnel_fixture`.
+have to be added to each lane. They apply `faifocode_enable_warnings`, as do the
+in-tree test targets, including `faifocode_atlas_tunnel_fixture`.
 `r03_characterization` needs `R03_FIXTURES` to name a materialized v3 workload
 directory. Without it, `initTestCase` fails.
 
-`ketplus_agent_shell_tests` checks the Delete conversation card against the mock
+`faifocode_agent_shell_tests` checks the Delete conversation card against the mock
 (`deleteCardOffersArchiveInstead`): its title, the mock's copy, no worktree choices
 when there is nothing to remove, and Archive instead, which archives and never
 deletes. `KETPLUS_DIALOG_CAPTURE_DIR=<dir>` saves `<dialog>-{light,dark}.png` for
 the Delete, Rename and worktree cards (#422), to compare with
-`KetPlusMock --open=rename` and `--open=delete`.
+`FaifoCodeMock --open=rename` and `--open=delete`.
 
-`ketplus_context_harness_tests` checks active/attaching turns retain submitted
+`faifocode_context_harness_tests` checks active/attaching turns retain submitted
 settings. Model-picker and iOS model-apply tests check that future defaults remain
 writable. No provider-account or quota-consuming test is required for these fixes.
 
 ### Paired Claude usage
 
-`ketplus_daemon_claude_adapter_tests::remoteAccountUsageIsReadOnlyAndSessionFenced`
+`faifocode_daemon_claude_adapter_tests::remoteAccountUsageIsReadOnlyAndSessionFenced`
 checks the optional effective configuration report, unknown generation rejection, no key
 mutation through a reporting payload, and no organization report in session history.
 The separate analytics service tests cover report pagination, cents conversion, cached reads,
@@ -1929,15 +1929,15 @@ The plan assertion is deterministic; a one-second timing ceiling has generous
 runner headroom. No live journal or provider is used. Reproduce Release timings:
 
 ```sh
-cmake --preset daemon-release -DKETPLUS_BUILD_TESTS=ON
-cmake --build build/daemon-release --target ketplus_daemon_usage_retention_tests
+cmake --preset daemon-release -DFAIFOCODE_BUILD_TESTS=ON
+cmake --build build/daemon-release --target faifocode_daemon_usage_retention_tests
 benchmarks/run-usage-retention.sh > /tmp/usage-retention-results.txt
 ```
 
 The script records hardware and three runs. Timings exclude fixture creation and
 the one-time index build on journal open; they are not a multi-GB startup benchmark.
 
-Command-output retention shares `ketplus_daemon_usage_retention_tests`. It runs
+Command-output retention shares `faifocode_daemon_usage_retention_tests`. It runs
 the eligibility matrix for both usage and command output, verifies UTF-8 head/tail
 boundaries, explicit receipt notices after the 40-line cap, unchanged item metadata
 and other replay rows, stale continuation fencing, idempotence, byte-budget resume
@@ -1948,7 +1948,7 @@ real replay byte limit rather than assuming one page contains the entire journal
 230,000-byte outputs after a forced rollback, with fixture creation excluded.
 This is a bounded-batch measurement, not a latency guarantee for arbitrary journals.
 
-`ketplus_daemon_detail_compactor_tests` exercises the command/tool/reasoning
+`faifocode_daemon_detail_compactor_tests` exercises the command/tool/reasoning
 payload policy: aggregate UTF-8 text limits, media/resource/error/argument and
 structured-field preservation, nonterminal/unknown/small shapes, reasoning summary
 preservation, missing summaries and idempotence. The journal retention suite also
@@ -1970,26 +1970,26 @@ focused daemon and render cases. Native VoiceOver, Windows and live multi-GB jou
 remain separate acceptance work.
 
 Adjacent-start retention (ADR 0041) extends the journal guard matrix and adds
-`ketplus_desktop_start_retention_tests`. The latter compares actual desktop
+`faifocode_desktop_start_retention_tests`. The latter compares actual desktop
 projection content/order, activity group identity, replay/page agreement and stale
 continuation rejection for adjacent versus interleaved tool lifecycles. It uses
 synthetic temporary journals and no provider processes.
 
-`ketplus_daemon_retention_policy_tests` verifies strict policy parsing, defaults,
+`faifocode_daemon_retention_policy_tests` verifies strict policy parsing, defaults,
 revision-fenced persistence/reopen/rollback, actual configured retention, malformed
 policy fail-closed behavior and local-only API/cache boundaries. ADR 0085 adds
 TEXT/BLOB stored JSON boundary cases for both policies (4095/4096 accepted,
 4097/1 MiB rejected), preserving row bytes/revision/history across reopen and
-repair/retry. Run this target plus `ketplus_daemon_size_policy_tests`,
-`ketplus_daemon_usage_retention_tests` and `ketplus_daemon_journal_space_tests`
+repair/retry. Run this target plus `faifocode_daemon_size_policy_tests`,
+`faifocode_daemon_usage_retention_tests` and `faifocode_daemon_journal_space_tests`
 in Release for stored-policy reader changes. The agent-token
 IPC test also rejects both retention operations. Changes to the shared journal or
 host headers require the full Pro build and suite. No provider quota is consumed.
 
 ### Tool-argument retention (#128)
 
-Run `ketplus_daemon_detail_compactor_tests`, `ketplus_daemon_usage_retention_tests`
-and `ketplus_agent_tests` after changing argument excerpts. Fixtures cover UTF-8
+Run `faifocode_daemon_detail_compactor_tests`, `faifocode_daemon_usage_retention_tests`
+and `faifocode_agent_tests` after changing argument excerpts. Fixtures cover UTF-8
 object/array/string prefixes, previous text-marker upgrades, unknown-marker and
 active-item preservation, latest-turn/ACK/question guards, idempotence, and visible
 normal/browser labels with accessible names. `benchmarks/run-usage-retention.sh`
@@ -1998,8 +1998,8 @@ No live provider or installed journal is used.
 
 ### Structured tool-result retention (#128)
 
-Run `ketplus_daemon_detail_compactor_tests`, `ketplus_daemon_usage_retention_tests`
-and `ketplus_agent_tests`. Fixtures cover explicit/sanitized UTF-8 object/array
+Run `faifocode_daemon_detail_compactor_tests`, `faifocode_daemon_usage_retention_tests`
+and `faifocode_agent_tests`. Fixtures cover explicit/sanitized UTF-8 object/array
 excerpts, shared text budget, error/resource/depth preservation, idempotence, both
 known-marker upgrades, the existing turn-guard matrix and rendered trim notices.
 Use `structuredRetentionUsesTurnGuards` in the Release journal test for timing.
@@ -2007,7 +2007,7 @@ No installed journal or live provider is used.
 
 ### Opt-in multi-GB vacuum acceptance (#128)
 
-After a Release build of `ketplus_daemon_journal_space_tests`, run
+After a Release build of `faifocode_daemon_journal_space_tests`, run
 `benchmarks/run-journal-scale.sh <build-directory>`. This explicitly allocates an
 isolated 9 GiB random-payload SQLite fixture under the build directory, deletes
 5.5 GiB of payloads without vacuuming, then exercises the production migration.
@@ -2033,7 +2033,7 @@ for the shared journal header change; no real journal or provider is used.
 
 ### Size-pressure backend (#128)
 
-`ketplus_daemon_size_policy_tests` covers strict policy/CAS/reopen/failure handling,
+`faifocode_daemon_size_policy_tests` covers strict policy/CAS/reopen/failure handling,
 local API privacy/cache boundaries and pressure ordering. Its isolated 1.02 GB
 zero-payload database lives under the test binary directory, requires 4 GiB free
 and is removed by QTemporaryDir; insufficient space skips that one case. It checks
@@ -2044,14 +2044,14 @@ require full Pro build/CTest. No installed journal or live provider is used.
 
 ### Storage options, Compact now, breakdown and export (#128, ADR 0108)
 
-`ketplus_daemon_storage_jobs_tests` covers the revisioned storage options (kept apart
+`faifocode_daemon_storage_jobs_tests` covers the revisioned storage options (kept apart
 from the detail and size policies, local-owner only), the warning and its option,
 Compact now clearing an over-limit journal, Compact now waiting for a running turn,
 the breakdown measured off the event loop, and export writing one owner-only file per
-conversation. Run it with `ketplus_daemon_usage_retention_tests` (generated-image
-option), `ketplus_daemon_size_policy_tests`, `ketplus_daemon_lifecycle_tests`
-(archive period), `ketplus_settings_storage_page_tests`, `ketplus_workspace_tests`
-(sidebar banner) and `ketplus_desktop_daemon_client_tests`. No provider is started.
+conversation. Run it with `faifocode_daemon_usage_retention_tests` (generated-image
+option), `faifocode_daemon_size_policy_tests`, `faifocode_daemon_lifecycle_tests`
+(archive period), `faifocode_settings_storage_page_tests`, `faifocode_workspace_tests`
+(sidebar banner) and `faifocode_desktop_daemon_client_tests`. No provider is started.
 
 The real-size check is opt-in. Copy the installed journal with SQLite's backup API (never
 copy the live WAL files, and never start the full daemon on the copy, because its cloud
@@ -2061,7 +2061,7 @@ client would connect as the same device), then run:
 python3 -c 'import sqlite3,sys; s=sqlite3.connect(f"file:{sys.argv[1]}?mode=ro",uri=True); d=sqlite3.connect(sys.argv[2]); s.backup(d)' \
   "<journal.sqlite3>" "$HOME/KetPlus-journal-size-check/journal.sqlite3"
 KETPLUS_JOURNAL_SIZE_CHECK="$HOME/KetPlus-journal-size-check/journal.sqlite3" \
-  QTEST_FUNCTION_TIMEOUT=3600000 QT_QPA_PLATFORM=offscreen ./ketplus_daemon_storage_jobs_tests journalCopyShrinksOnFirstCompaction
+  QTEST_FUNCTION_TIMEOUT=3600000 QT_QPA_PLATFORM=offscreen ./faifocode_daemon_storage_jobs_tests journalCopyShrinksOnFirstCompaction
 ```
 
 It migrates the copy to incremental vacuum, runs Compact now twice and requires the file
@@ -2135,7 +2135,7 @@ above 960 KiB verifies the actual serialized IPC envelope still fits 1 MiB.
 
 ### Compacted image previews (#128, ADR 0101)
 
-Run `ketplus_daemon_detail_compactor_tests` and `ketplus_daemon_usage_retention_tests`.
+Run `faifocode_daemon_detail_compactor_tests` and `faifocode_daemon_usage_retention_tests`.
 `generatedImageKeepsAPreview` covers bare base64 and `data:` URL pixels, the
 `image-preview-v1` marker and idempotence. `generatedImageWithoutAPreviewKeepsItsCaption`
 covers the caption-only fallback and that malformed base64 never reaches the encoder.
@@ -2175,7 +2175,7 @@ preferences. Use a dedicated daemon if the scenario needs one. Record only key
 namespaces and counts in public evidence. Keep any comparison evidence outside
 the repository.
 
-The regression for audit finding M5 is `ketplus_qa_settings_isolation_tests`.
+The regression for audit finding M5 is `faifocode_qa_settings_isolation_tests`.
 It checks that the default settings use INI before writing, verifies isolation
 from ordinary INI fallbacks, and exercises startup rejection and the disabled
 updater. On macOS, it intercepts Qt's native key lookup and verifies that the
@@ -2184,8 +2184,8 @@ scratch INI files. Run it with a Sparkle-enabled build to cover the macOS
 updater selection:
 
 ```sh
-cmake --build build/dev --target ketplus_qa_settings_isolation_tests
-ctest --preset dev -R '^ketplus_qa_settings_isolation_tests$' --output-on-failure
+cmake --build build/dev --target faifocode_qa_settings_isolation_tests
+ctest --preset dev -R '^faifocode_qa_settings_isolation_tests$' --output-on-failure
 ```
 
 Use a throwaway EdDSA key, loopback-only feed and fake providers. Verify the complete
@@ -2203,9 +2203,9 @@ then build and run the harness.
 
 ```sh
 cmake -S tests/updates -B build/updater-policy -G Ninja \
-  -DCMAKE_PREFIX_PATH="$QT_ROOT" -DKETPLUS_SPARKLE_DIR="$SPARKLE_SDK_DIR"
-cmake --build build/updater-policy --target ketplus_updater_feed_policy_tests
-ctest --test-dir build/updater-policy -R '^ketplus_updater_(feed_policy|architecture)_tests$' --output-on-failure
+  -DCMAKE_PREFIX_PATH="$QT_ROOT" -DFAIFOCODE_SPARKLE_DIR="$SPARKLE_SDK_DIR"
+cmake --build build/updater-policy --target faifocode_updater_feed_policy_tests
+ctest --test-dir build/updater-policy -R '^faifocode_updater_(feed_policy|architecture)_tests$' --output-on-failure
 ```
 
 The compiled-feed test sets `QT_QPA_PLATFORM=offscreen`. The architecture
@@ -2258,33 +2258,33 @@ save the difference in paths on the destination before detaching, including the
 test user's Cocoa replacement staging directory. If the runner reports live
 helpers after cancellation, leave the image mounted until cleanup succeeds.
 
-`ketplus_machine_toast_tests` renders the production Machine composer in temporary
+`faifocode_machine_toast_tests` renders the production Machine composer in temporary
 INI settings, in light/dark. It checks the exact recipe gap after growth and window
 resize, composer/view hide and restore, and preservation of another composer's
 reservation during hide and destruction. It uses no backend or provider.
 
-`ketplus_scheme_manager_tests` covers one-time legacy migration, independent
+`faifocode_scheme_manager_tests` covers one-time legacy migration, independent
 system preferences, built-in parity against live kit tokens, complete async
 publication, exact notification counts, preview cancellation/commit, stale-result
-suppression and external revision cancellation. `ketplus_git_diff_view_tests`
+suppression and external revision cancellation. `faifocode_git_diff_view_tests`
 also verifies model/selection identity and alpha-composited canonical diff colors.
 These offscreen checks do not replace native DELL or Pro chat acceptance.
 
 ## Consented SSH daemon installation (ADR 0124)
 
-`ketplus_daemon_release_tests` verifies Ed25519 manifests and fail-closed build
-configuration. `ketplus_ssh_install_transaction_tests` exercises the actual
+`faifocode_daemon_release_tests` verifies Ed25519 manifests and fail-closed build
+configuration. `faifocode_ssh_install_transaction_tests` exercises the actual
 Python transaction with disposable fixture runtimes: interrupted transfer,
 checksum/archive/runtime failures, decline/EOF rollback, ownership guards,
 busy stop refusal, downgrade refusal, upgrade rollback and data retention.
-`ketplus_daemon_upgrade_tests` covers the authenticated idle-only upgrade and
+`faifocode_daemon_upgrade_tests` covers the authenticated idle-only upgrade and
 `daemon.stop_if_idle` gates, including an active provider fixture.
 
 The Connections target is part of normal desktop test builds/ctest and reuses
 `FaifoQt::Widgets` from the desktop. Its consent/decline routing tests always run;
 the full host proof additionally needs the explicit QA inputs below.
 For the Linux Connections proof without the full editor's WebView/compat SDK,
-configure `KETPLUS_BUILD_DESKTOP=OFF`, `KETPLUS_BUILD_SSH_INSTALL_UI_TESTS=ON` and
+configure `FAIFOCODE_BUILD_DESKTOP=OFF`, `FAIFOCODE_BUILD_SSH_INSTALL_UI_TESTS=ON` and
 `KETPLUS_CONTROL_URL=http://127.0.0.1:9`. This optional test target compiles the
 actual Connections/controller/installer sources with Két Widgets. It needs Qt
 Widgets/Svg/Test, OpenSSL, Python 3.9+ and a non-root loopback sshd. Run ctest with
@@ -2301,7 +2301,7 @@ generate an Ed25519 QA keypair, restrict the private file to 0600, and set:
 - `KETPLUS_T51_QA_EVIDENCE`: an optional task-owned capture directory.
 - `TMPDIR`: a task-owned private temporary directory.
 
-Then run `ctest -R '^ketplus_ssh_install_ui_tests$' --output-on-failure` in the
+Then run `ctest -R '^faifocode_ssh_install_ui_tests$' --output-on-failure` in the
 own build tree. Without the QA inputs this opt-in host proof reports a skip;
 a skip is not completion evidence. The test signs a local manifest, serves it
 on loopback, uses a fresh same-UID HOME/XDG profile through a loopback sshd,
@@ -2312,9 +2312,9 @@ checks that user data survives. It creates no OS user or real hosted service reg
 
 ## Color-scheme rendering and native comparison
 
-`ketplus_scheme_rendering_tests` covers same-mode fenced-code color/font updates,
+`faifocode_scheme_rendering_tests` covers same-mode fenced-code color/font updates,
 Mermaid configuration cache invalidation and Markdown document/selection/scroll
-preservation. `ketplus_scheme_chat_tests` checks canonical syntax on an existing
+preservation. `faifocode_scheme_chat_tests` checks canonical syntax on an existing
 Quick text document and retains the Quick root, transcript model and selection.
 The related Pro streaming, shell and Mermaid targets exercise live updates with
 fake/local fixtures; they do not invoke providers.
@@ -2324,10 +2324,10 @@ found. Ordinary offscreen runs skip these two manual cases:
 
 ```sh
 QT_QPA_PLATFORM=cocoa KETPLUS_NATIVE_SCHEME_CAPTURE_DIR=/tmp/ketplus-native-colors \
-  build/lite-dev/core/ketplus_scheme_consumer_tests nativeBuiltinComparisonOnDell
+  build/lite-dev/core/faifocode_scheme_consumer_tests nativeBuiltinComparisonOnDell
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal KETPLUS_DISABLE_DAEMON_AUTOSTART=1 \
   KETPLUS_NATIVE_SCHEME_CAPTURE_DIR=/tmp/ketplus-native-colors \
-  build/dev/ketplus_scheme_chat_tests nativeBuiltinComparisonOnDell
+  build/dev/faifocode_scheme_chat_tests nativeBuiltinComparisonOnDell
 ```
 
 Review the widget pair captures and the legacy/canonical chat captures in both
@@ -2341,7 +2341,7 @@ configuration](https://doc.qt.io/qt-6/qmldiskcache.html#configuration).
 
 ## Evidence-gated team routing (ADR 0129)
 
-`ketplus_team_risk_policy_tests` exercises the daemon coordinator with a temporary
+`faifocode_team_risk_policy_tests` exercises the daemon coordinator with a temporary
 journal and fake trusted receipts: low-risk acceptance, advisory calls without a
 task/worktree, mandatory/unknown domains, actor and revision fences, AC/findings,
 failed/missing checks, approval/rollback gaps and legacy serialization. No real
@@ -2370,16 +2370,16 @@ ACLs, backup recovery, signed upgrades or deployment.
 
 `cmake --preset daemon-dev`, `cmake --build --preset daemon-dev` and `ctest --preset daemon-dev`
 run on Windows (MSVC) with the toolchain from `tools/windows` (see
-[development](development.md)). Windows-specific coverage: `ketplus_windows_platform_tests`
+[development](development.md)). Windows-specific coverage: `faifocode_windows_platform_tests`
 (owner-only access list on a directory and its children; killing a provider ends its helper
-processes through the Job Object), `ketplus_windows_script_launch_tests` (`cmd.exe` with
-`nativeArguments`, npm shim to `node`), `ketplus_cursor_invocation_tests` (Cursor launch and model
-id checks), a pipe-server user check in `ketplus_windows_platform_tests`, and `HeadlessDaemonTest::windowsPipe...` (daemon and
+processes through the Job Object), `faifocode_windows_script_launch_tests` (`cmd.exe` with
+`nativeArguments`, npm shim to `node`), `faifocode_cursor_invocation_tests` (Cursor launch and model
+id checks), a pipe-server user check in `faifocode_windows_platform_tests`, and `HeadlessDaemonTest::windowsPipe...` (daemon and
 `ketplusctl` over the named pipe, a wrong credential refused, clean exit on `CTRL_BREAK`).
 
 Provider fixtures are Python scripts written as `<name>.py`. On macOS and Linux the script
 itself is the executable (`#!/usr/bin/env python3`). On Windows `tests/daemon/ScriptFixture.h`
-copies `ketplus_script_launcher` (`ScriptLauncher.cpp`) to `<name>.exe`; the launcher starts the
+copies `faifocode_script_launcher` (`ScriptLauncher.cpp`) to `<name>.exe`; the launcher starts the
 configured `python.exe` on `<name>.exe.py` with the same arguments and stdio, sets
 `PYTHONUTF8=1`, and ends the interpreter when the launcher is killed (Job Object). A fixture name
 therefore goes through `fixtureName()`, and a test that needs an absolute path that does not exist
@@ -2389,24 +2389,24 @@ carry `\r\n` on Windows; a test that matches a whole line normalises it first.
 The tests that use these fixtures carry the label `windows-script-fixture`, so
 `ctest --preset daemon-dev -L windows-script-fixture` runs them. They were disabled on Windows
 before; they now run. Last full Windows run (`ctest --preset daemon-dev -j4 --timeout 240`):
-163 tests, 156 pass, 7 do not (see below); the 40 fixture tests plus `ketplus_claude_sidecar_tests`
+163 tests, 156 pass, 7 do not (see below); the 40 fixture tests plus `faifocode_claude_sidecar_tests`
 were all disabled before. macOS and Linux are unchanged.
 
 Not passing in that run:
 
-- `ketplus_daemon_journal_migration_recovery_tests` migrates and reads back the same journal 13
+- `faifocode_daemon_journal_migration_recovery_tests` migrates and reads back the same journal 13
   times. In a Debug build on Windows it takes about 230 s, because the SQLite driver of Qt's debug
   libraries is unoptimised (every step is about 3.4x slower than on a Linux machine with release
   Qt); a Release build takes about 38 s and the migration itself 1.8 s, so NTFS and Defender are not
   the cause. The test sets its own CTest limit (900 s) and QtTest function limit on Windows.
-- `ketplus_peer_session_runner_tests` and the four `ketplus_snapshot_*` tests do not build on
+- `faifocode_peer_session_runner_tests` and the four `faifocode_snapshot_*` tests do not build on
   Windows yet (runner snapshot code).
-- `ketplus_claude_sidecar_posix_tests` is disabled: it holds the Claude sidecar JavaScript tests
+- `faifocode_claude_sidecar_posix_tests` is disabled: it holds the Claude sidecar JavaScript tests
   that hang or fail under `node --test` on Windows (transcript, permissions, agent-tools, usage,
   compact-window, steer, fork, background-tasks, managed-background, model-catalog, review-guard
-  and review-profile). The other sidecar files run in `ketplus_claude_sidecar_tests`.
+  and review-profile). The other sidecar files run in `faifocode_claude_sidecar_tests`.
 
-Skipped inside a test on Windows with `KETPLUS_SKIP_ON_WINDOWS(reason)`; the reason prints in the
+Skipped inside a test on Windows with `FAIFOCODE_SKIP_ON_WINDOWS(reason)`; the reason prints in the
 test output.
 
 - The fixture is a POSIX shell script (a fake `git` or `gh`) that Windows cannot run:
@@ -2442,17 +2442,17 @@ What the daemon tests learned about Windows, for the next fixture:
 
 Skipped inside tests on Windows, each with its reason in the test source: fixtures that need POSIX
 symbolic links (`QFile::link` makes a `.lnk` shortcut), file-mode assertions (access is an ACL, see
-`ketplus_windows_platform_tests`), permission-denial fixtures, FIFOs and resource limits, the
+`faifocode_windows_platform_tests`), permission-denial fixtures, FIFOs and resource limits, the
 Linux/macOS user-unit socket probe, the uncheckpointed-WAL fixture (the only `python3` on `PATH` is
 the Microsoft Store alias), and producer-flood timing (QProcess drains the pipe in a thread).
-`ketplus_daemon_usage_retention_tests` passes but takes several minutes in a Debug build on
+`faifocode_daemon_usage_retention_tests` passes but takes several minutes in a Debug build on
 Windows; its cause has not been measured. Fixtures that write exact byte counts switch stdout to
 binary mode (`BinaryStdio.h`), because the C runtime would otherwise add `\r`.
 
 ## Team prompt prefix
 
-Run `ketplus_team_agent_tools_tests`, `ketplus_team_language_tests`,
-`ketplus_agent_messaging_tests`, `ketplus_agent_urgent_delivery_tests` and the
+Run `faifocode_team_agent_tools_tests`, `faifocode_team_language_tests`,
+`faifocode_agent_messaging_tests`, `faifocode_agent_urgent_delivery_tests` and the
 Claude, Cursor and Copilot adapter suites for changes to team prompt assembly.
 The team agent tools fixture starts two leaders per provider for Claude, Codex
 and Cursor (ACP). It compares the policy and MCP server declarations captured by
@@ -2577,13 +2577,13 @@ Fixtures follow the daemon rules above: Python provider scripts go through `fixt
 `finalizeScriptFixture()` (`tests/daemon/ScriptFixture.h`), and a fake executable is named `*.exe`.
 A Python fixture's log lines end in `\r\n`. `QSettings()` needs an organization name on Windows, so
 tests that read settings back call `isolateTestSettings()` (`tests/daemon/TestSettings.h`) or set one.
-`ketplus_agent_tests` needs more than 10 minutes on Windows (about 3 minutes elsewhere).
+`faifocode_agent_tests` needs more than 10 minutes on Windows (about 3 minutes elsewhere).
 
 Last full Windows run (`ctest --test-dir build/dev -j2 --timeout 1200`, 262 tests): 257 pass
-(before the Pro test fixes about 30 of 190 enabled tests failed). Not passing: `ketplus_team_storage_tests`
-and `ketplus_daemon_worktree_context_tests` time out at 1200 s, `ketplus_team_agent_tools_tests`
-hangs (all daemon tests, see the daemon section), `ketplus_ssh_install_transaction_tests` is skipped
-and `ketplus_claude_sidecar_posix_tests` is disabled.
+(before the Pro test fixes about 30 of 190 enabled tests failed). Not passing: `faifocode_team_storage_tests`
+and `faifocode_daemon_worktree_context_tests` time out at 1200 s, `faifocode_team_agent_tools_tests`
+hangs (all daemon tests, see the daemon section), `faifocode_ssh_install_transaction_tests` is skipped
+and `faifocode_claude_sidecar_posix_tests` is disabled.
 
 Fixed for Windows: a path containment check compared a canonical path with `QDir::separator()`
 (a backslash) instead of `/`; `~CodexAppServer` called pending replies back into an
@@ -2606,17 +2606,17 @@ check of `SettingsStoragePageTest`, and layout checks that depend on text metric
 `RemoteControlViewTest` intro and sign-in font checks, `MachineEndToEndTest` picker label). These
 layout checks need a look on a real Windows desktop. Not diagnosed:
 `DesktopSessionDiscoveryTest::discoversAnotherClientThroughRealDaemon` (the unread marker is not
-set reliably after a quick select and select back). `ketplus_team_translation_catalog_tests` is
+set reliably after a quick select and select back). `faifocode_team_translation_catalog_tests` is
 registered wherever a Python 3 interpreter is found.
 
 ## English chrome and multilingual team content (T30)
 
-See [the inventory](team-content-language.md). Run `ketplus_team_page_language_tests`,
-`ketplus_team_language_tests`, `ketplus_team_protocol_tests`, `ketplus_team_remote_tests`,
-`ketplus_team_remote_cloud_tests`, `ketplus_team_dialogs_tests`, and
-`ketplus_sidebar_filter_tests` with `QT_QPA_PLATFORM=offscreen`. The page fixture sets a
+See [the inventory](team-content-language.md). Run `faifocode_team_page_language_tests`,
+`faifocode_team_language_tests`, `faifocode_team_protocol_tests`, `faifocode_team_remote_tests`,
+`faifocode_team_remote_cloud_tests`, `faifocode_team_dialogs_tests`, and
+`faifocode_sidebar_filter_tests` with `QT_QPA_PLATFORM=offscreen`. The page fixture sets a
 Vietnamese default locale; `KETPLUS_T56_CAPTURE` writes actual Qt page/task captures.
-`ketplus_team_translation_catalog_tests` validates preserved catalog completeness, rather
+`faifocode_team_translation_catalog_tests` validates preserved catalog completeness, rather
 than requiring Vietnamese translations of newly added English chrome.
 
 Use the existing dialog geometry fixtures for desktop/narrow/short screens and English/
@@ -2626,7 +2626,7 @@ and generated instructions, not model language compliance or an installed applic
 Shared desktop/header changes still require a full build and full Pro suite. Record first
 failures, bounded failed-only reruns and platform skips without changing thresholds.
 
-For the desktop decision card, run `ketplus_team_page_tests` and `ketplus_team_commands_tests`.
+For the desktop decision card, run `faifocode_team_page_tests` and `faifocode_team_commands_tests`.
 They cover radio selection, keyboard access, the written answer, skipping a draft, submission
 and refusal. The page fixture changes Light, Dark and System modes across every interface
 zoom step. Set `KETPLUS_TEAM_PAGE_GRABS` to save Qt captures from

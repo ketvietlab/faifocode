@@ -18,7 +18,7 @@
 #include <atomic>
 #include <memory>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace team_test;
 
 namespace {
@@ -500,7 +500,7 @@ class TeamDoneTest final : public QObject {
     }
 
     void findLinksAsksTheToolPerBranchAndSkipsWhatItCannotLink() {
-        KETPLUS_SKIP_ON_WINDOWS("the fixture is a POSIX shell script (fake gh)");
+        FAIFOCODE_SKIP_ON_WINDOWS("the fixture is a POSIX shell script (fake gh)");
         QTemporaryDir bin;
         const QString tool = bin.filePath("gh");
         QFile script(tool);
@@ -536,7 +536,7 @@ class TeamDoneTest final : public QObject {
     }
 
     void theProbeRunsTheToolOncePerPullRequestAndReportsItsFailure() {
-        KETPLUS_SKIP_ON_WINDOWS(
+        FAIFOCODE_SKIP_ON_WINDOWS(
             "the fixture is a POSIX shell script (fake git/gh) that Windows cannot run");
         QTemporaryDir bin;
         const QString tool = bin.filePath("gh");
@@ -569,7 +569,7 @@ class TeamDoneTest final : public QObject {
     // A request that does not answer ends the batch: the rest waits for the next check, and
     // a daemon that stops asks nothing more.
     void aSilentRemoteEndsTheBatchAndAStopAsksNothing() {
-        KETPLUS_SKIP_ON_WINDOWS(
+        FAIFOCODE_SKIP_ON_WINDOWS(
             "the fixture is a POSIX shell script (fake git/gh) that Windows cannot run");
         QTemporaryDir bin;
         const QString tool = bin.filePath("gh");

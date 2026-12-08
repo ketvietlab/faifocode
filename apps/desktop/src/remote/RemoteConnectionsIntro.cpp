@@ -21,7 +21,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr auto displayIcon = "monitor";
@@ -449,4 +449,4 @@ void RemoteConnectionsIntro::applyWidth() {
         steps_->setColumnStretch(column, narrow ? (column == 0 ? 1 : 0) : 1);
 }
 
-} // namespace ketplus
+} // namespace faifocode

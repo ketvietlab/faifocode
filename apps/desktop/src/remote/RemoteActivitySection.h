@@ -13,11 +13,11 @@ class QLabel;
 class QAbstractButton;
 class QVBoxLayout;
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class DaemonClient;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 // The words the activity shows for one `remote.audit` entry (#86), kept apart from the widgets
 // so they can be checked directly.
@@ -81,4 +81,4 @@ class RemoteActivitySection final : public QWidget {
     QElapsedTimer lastRefresh_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

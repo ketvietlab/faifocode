@@ -3,7 +3,7 @@
 #include <QtGlobal>
 
 // Field limits of the runner peer frames.
-namespace ketplus::runner::protocol::limits {
+namespace faifocode::runner::protocol::limits {
 
 inline constexpr qsizetype KiB = 1024;
 
@@ -49,4 +49,4 @@ inline constexpr qint64 maxSignal = 64;
     return packBytes > maxPackBytes;
 }
 
-} // namespace ketplus::runner::protocol::limits
+} // namespace faifocode::runner::protocol::limits

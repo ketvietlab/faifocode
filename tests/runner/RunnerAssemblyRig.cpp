@@ -31,7 +31,7 @@
 
 namespace runner_assembly_test {
 
-namespace cc = ketplus::control_crypto;
+namespace cc = faifocode::control_crypto;
 
 namespace {
 
@@ -359,7 +359,7 @@ bool Rig::runDesktop(const Desktop& desktop, const QString& repo, protocol::JobS
     chunk.sha256 = offer.packSha256;
     chunk.transferId = QStringLiteral("000000000000001f");
     deliver(chunk);
-    for (const auto& packet : ketplus::daemon::transport::FrameCodec::encodeTransfer(0x1f, pack))
+    for (const auto& packet : faifocode::daemon::transport::FrameCodec::encodeTransfer(0x1f, pack))
         transport.events->received(peer::Channel::Bulk, packet.bytes, true);
     QCoreApplication::processEvents();
     return true;

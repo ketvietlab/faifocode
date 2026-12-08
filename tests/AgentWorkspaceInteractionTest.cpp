@@ -83,9 +83,9 @@ for line in sys.stdin:
     QCOMPARE(server.write(source), source.size());
     server.close();
     QVERIFY(finalizeScriptFixture(server));
-    ketplus::CodexAppServer appServer(serverPath);
-    ketplus::AgentSessionManager manager(&appServer);
-    QSignalSpy errors(&manager, &ketplus::AgentSessionManager::errorOccurred);
+    faifocode::CodexAppServer appServer(serverPath);
+    faifocode::AgentSessionManager manager(&appServer);
+    QSignalSpy errors(&manager, &faifocode::AgentSessionManager::errorOccurred);
     const auto path = directory.path();
     manager.submitPrompt(path, "/compact");
     QCOMPARE(errors.count(), 1);
@@ -94,24 +94,24 @@ for line in sys.stdin:
     QTRY_VERIFY(!manager.isRunning(path));
     QCOMPARE(manager.messages(path).size(), 1);
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.setAgentAvailable(true);
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
     view.resetMessages(manager.messages(path));
-    connect(&manager, &ketplus::AgentSessionManager::messageAppended, &view,
+    connect(&manager, &faifocode::AgentSessionManager::messageAppended, &view,
             [&](const QString&, int, const QVariantMap& item) { view.appendMessage(item); });
-    connect(&manager, &ketplus::AgentSessionManager::messageUpdated, &view,
+    connect(&manager, &faifocode::AgentSessionManager::messageUpdated, &view,
             [&](const QString&, int index, const QVariantMap& item) {
                 view.updateMessage(index, item);
             });
     connect(
-        &view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted, &manager,
+        &view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted, &manager,
         [&](const QString& prompt, const QVariantMap& options, const QVariantList& attachments) {
             manager.submitPrompt(path, prompt, options, attachments);
         });
-    connect(&manager, &ketplus::AgentSessionManager::sessionStateChanged, &view,
+    connect(&manager, &faifocode::AgentSessionManager::sessionStateChanged, &view,
             [&](const QString&, const QString& title, const QString& status, bool running) {
                 view.setSessionState(title, status, running);
             });
@@ -194,8 +194,8 @@ for line in sys.stdin:
     QVERIFY(!manager.messages(path).last().toMap().value("running").toBool());
     QVERIFY(manager.messages(path).last().toMap().value("title").toString() != "Context compacted");
 
-    ketplus::CodexAppServer restoredServer(serverPath);
-    ketplus::AgentSessionManager restored(&restoredServer);
+    faifocode::CodexAppServer restoredServer(serverPath);
+    faifocode::AgentSessionManager restored(&restoredServer);
     restored.activate(path);
     QTRY_COMPARE(restored.messages(path).size(), 1);
     QCOMPARE(restored.messages(path).first().toMap().value("title").toString(),
@@ -249,7 +249,7 @@ for line in sys.stdin:
 
     for (const bool injected : {true, false}) {
         QFile::remove(logPath);
-        ketplus::CodexAppServer codex(serverPath);
+        faifocode::CodexAppServer codex(serverPath);
         codex.setBrowserArgumentsProvider([injected] {
             return injected
                        ? QStringList{QStringLiteral("-c"),
@@ -333,20 +333,20 @@ for line in sys.stdin:
     server.close();
     QVERIFY(finalizeScriptFixture(server));
 
-    ketplus::CodexAppServer appServer(serverPath);
-    ketplus::AgentSessionManager manager(&appServer);
-    ketplus::AgentWorkspaceView view;
+    faifocode::CodexAppServer appServer(serverPath);
+    faifocode::AgentSessionManager manager(&appServer);
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 720);
     view.show();
     const QString path = directory.path();
-    connect(&manager, &ketplus::AgentSessionManager::messageAppended, &view,
+    connect(&manager, &faifocode::AgentSessionManager::messageAppended, &view,
             [&](const QString&, int, const QVariantMap& message) { view.appendMessage(message); });
-    connect(&manager, &ketplus::AgentSessionManager::messageUpdated, &view,
+    connect(&manager, &faifocode::AgentSessionManager::messageUpdated, &view,
             [&](const QString&, int index, const QVariantMap& message) {
                 view.updateMessage(index, message);
             });
-    connect(&view, &ketplus::AgentWorkspaceView::questionAnswered, &manager,
+    connect(&view, &faifocode::AgentWorkspaceView::questionAnswered, &manager,
             [&](const QString& messageKey, const QVariantMap& answers) {
                 manager.answerQuestion(path, messageKey, answers);
             });
@@ -449,7 +449,7 @@ for line in sys.stdin:
         QCOMPARE(closed.value("status").toString(), expired ? "expired" : "resolved");
         QVERIFY(closed.value("questionAnswers").toMap().isEmpty());
         QTRY_COMPARE(view.messageModel()->count(), visibleBefore - (expired ? 1 : 0));
-        QSignalSpy errors(&manager, &ketplus::AgentSessionManager::errorOccurred);
+        QSignalSpy errors(&manager, &faifocode::AgentSessionManager::errorOccurred);
         manager.answerQuestion(path, closed.value("messageKey").toString(),
                                {{"decision", "Accept"}});
         QCOMPARE(errors.size(), 1);
@@ -488,7 +488,7 @@ for line in sys.stdin:
             {{"threadId", "question-thread"},
              {"itemId", itemId},
              {"presentation",
-              QJsonObject::fromVariantMap(ketplus::agent_message::agentNote(data, itemId))}});
+              QJsonObject::fromVariantMap(faifocode::agent_message::agentNote(data, itemId))}});
     };
     notice("notice:sent", {{"message_id", "live-q"},
                            {"kind", "request"},
@@ -525,7 +525,7 @@ for line in sys.stdin:
 }
 
 void AgentWorkspaceViewTest::sidebarDividerRemainsResizable() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -557,7 +557,7 @@ void AgentWorkspaceViewTest::sidebarDividerRemainsResizable() {
 void AgentWorkspaceViewTest::sidebarMatchesMockAtEveryZoom() {
     auto& appearance = faifo::Appearance::instance();
     const qreal originalZoom = appearance.zoom();
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1440, 900);
     view.show();
@@ -601,7 +601,7 @@ void AgentWorkspaceViewTest::sidebarMatchesMockAtEveryZoom() {
 }
 
 void AgentWorkspaceViewTest::preservesQuestionDraftsAcrossScope() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     auto* root = view.quickView()->rootObject();
     QVERIFY(root);
@@ -658,7 +658,7 @@ void AgentWorkspaceViewTest::linksFileReferencesInInlineCode() {
     git.start(QStringLiteral("git"), {QStringLiteral("init"), QStringLiteral("-q")});
     QVERIFY(git.waitForFinished(10'000));
 
-    ketplus::TranscriptFileLinks links;
+    faifocode::TranscriptFileLinks links;
     int requests = 0;
     links.setFileRequester([&requests] { ++requests; });
     links.setRoot(root.path());
@@ -671,7 +671,7 @@ void AgentWorkspaceViewTest::linksFileReferencesInInlineCode() {
     QCOMPARE(requests, 1);
     QVERIFY(links.href(QStringLiteral("Pages/Home/Hooks/usePostPreview.ts")).isEmpty());
     QCOMPARE(requests, 1);
-    links.setFiles(root.path(), ketplus::file_mentions::listEntries(root.path()));
+    links.setFiles(root.path(), faifocode::file_mentions::listEntries(root.path()));
     // Listed with -z, so a non-ASCII name is not quoted away.
     QCOMPARE(links.href(QStringLiteral("tài-liệu.md:3")),
              QStringLiteral("docs/hướng-dẫn/tài-liệu.md:3"));
@@ -700,7 +700,7 @@ void AgentWorkspaceViewTest::linksFileReferencesInInlineCode() {
 }
 
 void AgentWorkspaceViewTest::mermaidFillsGetReadableLabels() {
-    using ketplus::agent_message::withReadableMermaidLabels;
+    using faifocode::agent_message::withReadableMermaidLabels;
     const QString diagram = QStringLiteral("flowchart TD\n"
                                            "  A[User] --> B[linkify]\n"
                                            "  style B fill:#fdd,stroke:#c33\n"
@@ -732,12 +732,12 @@ void AgentWorkspaceViewTest::mermaidFillsGetReadableLabels() {
         return (qMax(a, b) + 0.05) / (qMin(a, b) + 0.05);
     };
     QVERIFY(labelContrast(QStringLiteral("#8b8b8b")) >=
-            ketplus::agent_message::minimumLabelContrast);
+            faifocode::agent_message::minimumLabelContrast);
     for (int grey = 0; grey < 256; grey += 3) {
         for (const QColor& fill : {QColor(grey, grey, grey), QColor(grey, 255 - grey, 128),
                                    QColor(255 - grey, 64, grey)}) {
             const qreal ratio = labelContrast(fill.name());
-            QVERIFY2(ratio >= ketplus::agent_message::minimumLabelContrast,
+            QVERIFY2(ratio >= faifocode::agent_message::minimumLabelContrast,
                      qPrintable(fill.name() + QStringLiteral(" %1").arg(ratio)));
         }
     }
@@ -748,7 +748,7 @@ void AgentWorkspaceViewTest::mermaidFillsGetReadableLabels() {
 }
 
 void AgentWorkspaceViewTest::presentsStateAxesIndependently() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.setAgentAvailable(true);
     view.setSessionState(QStringLiteral("Review"), QStringLiteral("Thinking…"), true);
     view.setHistoryState({{QStringLiteral("hasOlder"), true}});
@@ -773,9 +773,9 @@ void AgentWorkspaceViewTest::presentsStateAxesIndependently() {
         QTemporaryDir root;
         const QString worktree = root.filePath(QStringLiteral("worktree"));
         QVERIFY(QDir().mkpath(worktree));
-        ketplus::AgentWorkspaceView folderView;
+        faifocode::AgentWorkspaceView folderView;
         folderView.setActivePath(worktree);
-        QSignalSpy changed(&folderView, &ketplus::AgentWorkspaceView::presentationStateChanged);
+        QSignalSpy changed(&folderView, &faifocode::AgentWorkspaceView::presentationStateChanged);
         QVERIFY(QDir(worktree).removeRecursively());
         QTRY_COMPARE_WITH_TIMEOUT(folderView.presentationState().value("folder").toString(),
                                   QStringLiteral("missing"), 5'000);
@@ -789,14 +789,14 @@ void AgentWorkspaceViewTest::presentsStateAxesIndependently() {
 
     qputenv("KETPLUS_REDUCED_MOTION", "1");
     {
-        ketplus::AgentWorkspaceView reducedMotionView;
+        faifocode::AgentWorkspaceView reducedMotionView;
         QVERIFY(!reducedMotionView.motionEnabled());
     }
     qunsetenv("KETPLUS_REDUCED_MOTION");
 }
 
 void AgentWorkspaceViewTest::compactFollowsProviderCapabilities() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.resize(800, 600);
@@ -814,10 +814,10 @@ void AgentWorkspaceViewTest::compactFollowsProviderCapabilities() {
     QVERIFY(offersCompact());
     const QJsonArray providers{
         QJsonObject{{"provider", "codex"}, {"capabilities", QJsonArray{"images", "turnSteer"}}}};
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(providers));
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(providers));
     QVERIFY(!offersCompact());
     QVERIFY(!root->property("usageCompactEnabled").toBool());
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(QJsonArray{
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(QJsonArray{
         QJsonObject{{"provider", "codex"}, {"capabilities", QJsonArray{"threadCompact"}}}}));
     QVERIFY(offersCompact());
 }
@@ -827,7 +827,7 @@ void AgentWorkspaceViewTest::weeklyLimitFooter() {
         return QVariantMap{{"id", id},         {"title", id},      {"provider", provider},
                            {"active", active}, {"running", false}, {"status", "Ready"}};
     };
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setConversations({conversation("first", "claude"), conversation("second", "codex", true)});
@@ -845,7 +845,7 @@ void AgentWorkspaceViewTest::weeklyLimitFooter() {
     view.setWeeklyLimit({{"available", true}, {"usedPercent", 50}, {"resetsAt", 2000000000}});
     QCOMPARE(value->property("text").toString(), QStringLiteral("50% used"));
     QCOMPARE(progress->width(), progress->parentItem()->width() / 2);
-    QSignalSpy requested(&view, &ketplus::AgentWorkspaceView::weeklyLimitRequested);
+    QSignalSpy requested(&view, &faifocode::AgentWorkspaceView::weeklyLimitRequested);
     QVERIFY(QMetaObject::invokeMethod(refresh, "clicked"));
     QCOMPARE(requested.count(), 1);
     QTest::qWait(100);
@@ -853,8 +853,8 @@ void AgentWorkspaceViewTest::weeklyLimitFooter() {
     if (!screenshot.isEmpty())
         QVERIFY(view.quickView()->grabWindow().save(screenshot));
     view.resize(480, 600);
-    ketplus::ThemeManager lightTheme(*qobject_cast<QApplication*>(QCoreApplication::instance()));
-    lightTheme.setMode(ketplus::ThemeManager::Mode::Light);
+    faifocode::ThemeManager lightTheme(*qobject_cast<QApplication*>(QCoreApplication::instance()));
+    lightTheme.setMode(faifocode::ThemeManager::Mode::Light);
     view.applyTheme(lightTheme.palette());
     view.setWeeklyLimit({{"available", true}, {"usedPercent", 100}});
     QTest::qWait(100);
@@ -884,7 +884,7 @@ void AgentWorkspaceViewTest::weeklyLimitFooter() {
 void AgentWorkspaceViewTest::usageLimitsPopover() {
     const QVariantMap codexConversation{{"id", "codex"},  {"title", "Codex"}, {"provider", "codex"},
                                         {"active", true}, {"running", false}, {"status", "Ready"}};
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setConversations({codexConversation});
@@ -947,20 +947,20 @@ void AgentWorkspaceViewTest::usageLimitsPopover() {
                                        // click
     QVERIFY(QMetaObject::invokeMethod(popup, "toggleFromAnchor"));
     QTRY_VERIFY(popup->property("visible").toBool());
-    QSignalSpy submitted(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
+    QSignalSpy submitted(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
     QVERIFY(QMetaObject::invokeMethod(compact, "clicked"));
     QCOMPARE(submitted.count(), 1);
     QCOMPARE(submitted.constFirst().at(0).toString(), QStringLiteral("/compact"));
 }
 
 void AgentWorkspaceViewTest::heldMessageNoticeRendersInTranscript() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setActivePath(QDir::tempPath());
     view.resize(900, 680);
     view.show();
-    QSignalSpy actions(&view, &ketplus::AgentWorkspaceView::heldMessageActionRequested);
+    QSignalSpy actions(&view, &faifocode::AgentWorkspaceView::heldMessageActionRequested);
     view.resetMessages(
         {QVariantMap{
             {"id", "held-notice"},
@@ -983,11 +983,11 @@ void AgentWorkspaceViewTest::heldMessageNoticeRendersInTranscript() {
 }
 
 void AgentWorkspaceViewTest::heldMessageRequiresExplicitClickAndFencesDuplicates() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 680);
     view.show();
-    QSignalSpy actions(&view, &ketplus::AgentWorkspaceView::heldMessageActionRequested);
+    QSignalSpy actions(&view, &faifocode::AgentWorkspaceView::heldMessageActionRequested);
     QQmlComponent component(view.quickView()->engine(), QUrl("qrc:/agent/HeldMessageAction.qml"));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     QScopedPointer<QQuickItem> card(qobject_cast<QQuickItem*>(
@@ -1042,7 +1042,7 @@ void AgentWorkspaceViewTest::heldMessageRequiresExplicitClickAndFencesDuplicates
 }
 
 void AgentWorkspaceViewTest::backgroundTaskBar() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setActivePath(QDir::tempPath());
@@ -1098,7 +1098,7 @@ void AgentWorkspaceViewTest::backgroundTaskBar() {
     QCOMPARE(followUp({{"status", "delivered"}}), QString("Agent follow-up delivered"));
 
     // Stop asks first, then sends the task id.
-    QSignalSpy stops(&view, &ketplus::AgentWorkspaceView::backgroundTaskStopRequested);
+    QSignalSpy stops(&view, &faifocode::AgentWorkspaceView::backgroundTaskStopRequested);
     bar->setProperty("confirmingStop", QStringLiteral("build"));
     QQuickItem* confirm = nullptr;
     QTRY_VERIFY((confirm = findVisualItem(bar, QStringLiteral("confirmStopBackgroundTask"))) &&
@@ -1112,7 +1112,7 @@ void AgentWorkspaceViewTest::backgroundTaskBar() {
 
     // The output pane shows the read tail, ignores answers for a task it no longer shows,
     // and closes when its task leaves the report.
-    QSignalSpy reads(&view, &ketplus::AgentWorkspaceView::backgroundTaskOutputRequested);
+    QSignalSpy reads(&view, &faifocode::AgentWorkspaceView::backgroundTaskOutputRequested);
     // The row itself opens its output, as the mock's current row; there is no Output button.
     auto* buildRow = findVisualItem(bar, QStringLiteral("backgroundTaskCard_build"));
     QVERIFY(buildRow);
@@ -1176,7 +1176,7 @@ void AgentWorkspaceViewTest::backgroundTaskBar() {
     QCOMPARE(view.backgroundTaskOutput().value("output").toString(),
              QStringLiteral("[3/4] Linking"));
 
-    QSignalSpy failures(&view, &ketplus::AgentWorkspaceView::backgroundTaskFailed);
+    QSignalSpy failures(&view, &faifocode::AgentWorkspaceView::backgroundTaskFailed);
     view.acceptBackgroundTaskResult(QStringLiteral("build"), QStringLiteral("stop"),
                                     {{"error", "This background task has already ended."}});
     QCOMPARE(failures.count(), 1);
@@ -1218,7 +1218,7 @@ void AgentWorkspaceViewTest::usageLimitsFollowConversationProvider() {
         return QVariantMap{{"id", id},       {"title", id},      {"provider", provider},
                            {"active", true}, {"running", false}, {"status", "Ready"}};
     };
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setWeeklyLimit({{"available", true}, {"usedPercent", 46}, {"resetsAt", 2000000000}});
@@ -1264,9 +1264,9 @@ void AgentWorkspaceViewTest::loadsQmlAndMapsWorktrees() {
     const QString featurePath = repository.filePath(QStringLiteral("feature"));
     QVERIFY(QDir().mkpath(featurePath));
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
-    const QVector<ketplus::GitWorktree> worktrees{
+    const QVector<faifocode::GitWorktree> worktrees{
         {.path = repository.path(),
          .head = QStringLiteral("11111111"),
          .branch = QStringLiteral("main"),
@@ -1299,7 +1299,7 @@ void AgentWorkspaceViewTest::sidebarGroupsConversationsWithoutWorktreeRail() {
     faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
     const auto restoreAppearance = qScopeGuard(
         [previousAppearance] { faifo::Appearance::instance().setMode(previousAppearance); });
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setRepositoryName(QStringLiteral("sample-repository"));
     view.setConversations({QVariantMap{
@@ -1322,7 +1322,7 @@ void AgentWorkspaceViewTest::sidebarGroupsConversationsWithoutWorktreeRail() {
     QTRY_VERIFY(!list->isVisible());
     group->setProperty("expanded", true);
     QTRY_VERIFY(list->isVisible());
-    QSignalSpy create(&view, &ketplus::AgentWorkspaceView::newSessionRequested);
+    QSignalSpy create(&view, &faifocode::AgentWorkspaceView::newSessionRequested);
     QVERIFY(QMetaObject::invokeMethod(group, "actionTriggered"));
     QCOMPARE(create.count(), 1);
     const auto capture = qEnvironmentVariable("KETPLUS_SIDEBAR_CAPTURE");
@@ -1333,7 +1333,7 @@ void AgentWorkspaceViewTest::sidebarGroupsConversationsWithoutWorktreeRail() {
 }
 
 void AgentWorkspaceViewTest::restoringDoesNotCoverChatPane() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 700);
     view.show();
@@ -1357,7 +1357,7 @@ void AgentWorkspaceViewTest::restoringDoesNotCoverChatPane() {
     QCOMPARE(terminal->size(), QSizeF(headerSize, headerSize));
 
     // Transcripts restore fast enough that a full-pane overlay only caused a flash.
-    QSignalSpy changed(&view, &ketplus::AgentWorkspaceView::restoringChanged);
+    QSignalSpy changed(&view, &faifocode::AgentWorkspaceView::restoringChanged);
     view.setRestoring(true);
     QCOMPARE(changed.size(), 1);
     QVERIFY(view.restoring());
@@ -1375,7 +1375,7 @@ void AgentWorkspaceViewTest::largeWorktreeCatalogDoesNotCreateSidebarRail() {
     QTemporaryDir repository;
     QVERIFY(repository.isValid());
 
-    QVector<ketplus::GitWorktree> worktrees;
+    QVector<faifocode::GitWorktree> worktrees;
     worktrees.reserve(120);
     for (int index = 0; index < 120; ++index) {
         const QString name = QStringLiteral("wt-%1").arg(index, 3, 10, QLatin1Char('0'));
@@ -1386,11 +1386,11 @@ void AgentWorkspaceViewTest::largeWorktreeCatalogDoesNotCreateSidebarRail() {
                           .branch = QStringLiteral("feature/worktree-%1").arg(index)});
     }
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     QSet<QString> conversationPaths;
-    for (const ketplus::GitWorktree& worktree : worktrees) {
+    for (const faifocode::GitWorktree& worktree : worktrees) {
         conversationPaths.insert(worktree.path);
     }
     view.setWorktrees(worktrees, worktrees.at(94).path, {worktrees.at(12).path}, conversationPaths);
@@ -1425,50 +1425,51 @@ void AgentWorkspaceViewTest::largeWorktreeCatalogDoesNotCreateSidebarRail() {
 }
 
 void AgentWorkspaceViewTest::exposesUiInteractions() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
 
-    QSignalSpy navigationRequested(&view, &ketplus::AgentWorkspaceView::productNavigationRequested);
+    QSignalSpy navigationRequested(&view,
+                                   &faifocode::AgentWorkspaceView::productNavigationRequested);
     view.requestProductNavigation(QStringLiteral("atlas"));
     QCOMPARE(navigationRequested.count(), 1);
     QCOMPARE(navigationRequested.constFirst().constFirst().toString(), QStringLiteral("atlas"));
     view.requestProductNavigation(QString());
     QCOMPARE(navigationRequested.count(), 1);
 
-    QSignalSpy fileOpened(&view, &ketplus::AgentWorkspaceView::fileOpenRequested);
+    QSignalSpy fileOpened(&view, &faifocode::AgentWorkspaceView::fileOpenRequested);
     view.openRelativeFile(QStringLiteral("src/editor/EditorWidget.cpp"));
     QCOMPARE(fileOpened.count(), 1);
     QCOMPARE(fileOpened.constFirst().constFirst().toString(),
              QStringLiteral("src/editor/EditorWidget.cpp"));
 
-    QSignalSpy fileDiffRequested(&view, &ketplus::AgentWorkspaceView::fileDiffRequested);
+    QSignalSpy fileDiffRequested(&view, &faifocode::AgentWorkspaceView::fileDiffRequested);
     view.requestFileDiff(QStringLiteral("src/editor/EditorWidget.cpp"));
     QCOMPARE(fileDiffRequested.count(), 1);
     QCOMPARE(fileDiffRequested.constFirst().constFirst().toString(),
              QStringLiteral("src/editor/EditorWidget.cpp"));
 
-    QSignalSpy submitted(&view, &ketplus::AgentWorkspaceView::promptSubmitted);
+    QSignalSpy submitted(&view, &faifocode::AgentWorkspaceView::promptSubmitted);
     view.submitPrompt(QStringLiteral("  benchmark this UI  "));
     QCOMPARE(submitted.count(), 1);
     QCOMPARE(submitted.constFirst().constFirst().toString(), QStringLiteral("benchmark this UI"));
 
-    QSignalSpy terminalRequested(&view, &ketplus::AgentWorkspaceView::terminalRequested);
+    QSignalSpy terminalRequested(&view, &faifocode::AgentWorkspaceView::terminalRequested);
     view.requestTerminal();
     QCOMPARE(terminalRequested.count(), 1);
 
-    QSignalSpy clearRequested(&view, &ketplus::AgentWorkspaceView::clearSessionRequested);
+    QSignalSpy clearRequested(&view, &faifocode::AgentWorkspaceView::clearSessionRequested);
     view.requestClearSession();
     QCOMPARE(clearRequested.count(), 1);
 
-    QSignalSpy diffRequested(&view, &ketplus::AgentWorkspaceView::currentFileDiffRequested);
+    QSignalSpy diffRequested(&view, &faifocode::AgentWorkspaceView::currentFileDiffRequested);
     view.requestCurrentFileDiff();
     QCOMPARE(diffRequested.count(), 1);
 
-    QSignalSpy worktreeRequested(&view, &ketplus::AgentWorkspaceView::addWorktreeRequested);
+    QSignalSpy worktreeRequested(&view, &faifocode::AgentWorkspaceView::addWorktreeRequested);
     view.requestAddWorktree();
     QCOMPARE(worktreeRequested.count(), 1);
     QSignalSpy worktreeMenuRequested(&view,
-                                     &ketplus::AgentWorkspaceView::worktreeContextMenuRequested);
+                                     &faifocode::AgentWorkspaceView::worktreeContextMenuRequested);
     const auto previousActivePath = view.activePath();
     view.requestWorktreeContextMenu(QStringLiteral("/test/linked-worktree"));
     QCOMPARE(worktreeMenuRequested.count(), 1);
@@ -1519,7 +1520,7 @@ Check tests before changing code.
     QCOMPARE(reviewerSuggestion.value(QStringLiteral("source")).toString(),
              QStringLiteral("Project"));
 
-    QSignalSpy configured(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
+    QSignalSpy configured(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
     view.submitConfiguredPrompt(QStringLiteral("$reviewer inspect this change"), {});
     QCOMPARE(configured.count(), 1);
     QVariantList submittedSkills =
@@ -1559,7 +1560,7 @@ Check tests before changing code.
                      {QStringLiteral("running"), false},
                      {QStringLiteral("active"), true}}});
     QCOMPARE(view.conversations().size(), 1);
-    QSignalSpy conversationActivated(&view, &ketplus::AgentWorkspaceView::conversationActivated);
+    QSignalSpy conversationActivated(&view, &faifocode::AgentWorkspaceView::conversationActivated);
     view.selectConversation(QStringLiteral("conversation-1"));
     QCOMPARE(conversationActivated.count(), 1);
 
@@ -1582,13 +1583,13 @@ void AgentWorkspaceViewTest::builtInBrowserSkillFollowsBrowserTools() {
         "---\nname: ketplus-browser\ndescription: Drive the FaifoCode browser API.\n---\n");
     skillFile.close();
 
-    ketplus::browser_tools::Settings settings;
+    faifocode::browser_tools::Settings settings;
     settings.enabled = true;
     settings.browserAppPath = browserApp.path();
-    QVERIFY(ketplus::browser_tools::saveSettings(settings, configPath));
+    QVERIFY(faifocode::browser_tools::saveSettings(settings, configPath));
     const auto restore = qScopeGuard([&configPath] { QFile::remove(configPath); });
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     QTemporaryDir workspace;
     QVERIFY(workspace.isValid());
     view.setActivePath(workspace.path());
@@ -1611,7 +1612,7 @@ void AgentWorkspaceViewTest::builtInBrowserSkillFollowsBrowserTools() {
     QVERIFY(mentioned);
 
     settings.enabled = false;
-    QVERIFY(ketplus::browser_tools::saveSettings(settings, configPath));
+    QVERIFY(faifocode::browser_tools::saveSettings(settings, configPath));
     view.refreshSkills();
     QVERIFY(builtInSkill().isEmpty());
 }
@@ -1634,8 +1635,8 @@ void AgentWorkspaceViewTest::pathChangeScansSkillsOffTheGuiThread() {
         });
     };
 
-    ketplus::AgentWorkspaceView view;
-    QSignalSpy configured(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
+    faifocode::AgentWorkspaceView view;
+    QSignalSpy configured(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
     // A prompt sent before the scan lands still resolves the new worktree's skills.
     view.setActivePath(withSkill.path());
     view.submitConfiguredPrompt(QStringLiteral("$reviewer inspect this change"), {});
@@ -1656,7 +1657,7 @@ void AgentWorkspaceViewTest::pathChangeScansSkillsOffTheGuiThread() {
 }
 
 void AgentWorkspaceViewTest::mentionsOnlyFilesInConversationWorktree() {
-    namespace mentions = ketplus::file_mentions;
+    namespace mentions = faifocode::file_mentions;
     QTemporaryDir outside;
     QVERIFY(outside.isValid());
     const QString worktree = outside.filePath(QStringLiteral("worktree"));
@@ -1701,11 +1702,11 @@ void AgentWorkspaceViewTest::mentionsOnlyFilesInConversationWorktree() {
     QCOMPARE(mentions::resolve(worktree, QStringLiteral("../no-such-file")).resolution,
              mentions::Resolution::Missing);
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setActivePath(worktree);
     // The first request starts an off-thread listing and returns nothing yet.
-    QSignalSpy listed(&view, &ketplus::AgentWorkspaceView::fileMentionsChanged);
+    QSignalSpy listed(&view, &faifocode::AgentWorkspaceView::fileMentionsChanged);
     QVERIFY(view.fileMentionSuggestions(QStringLiteral("main")).isEmpty());
     QTRY_COMPARE(listed.count(), 1);
     const QVariantList suggestions = view.fileMentionSuggestions(QStringLiteral("main"));
@@ -1722,8 +1723,8 @@ void AgentWorkspaceViewTest::mentionsOnlyFilesInConversationWorktree() {
         QVERIFY(!value.toMap().value(QStringLiteral("path")).toString().contains("secret"));
     }
 
-    QSignalSpy configured(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
-    QSignalSpy rejected(&view, &ketplus::AgentWorkspaceView::composerErrorOccurred);
+    QSignalSpy configured(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
+    QSignalSpy rejected(&view, &faifocode::AgentWorkspaceView::composerErrorOccurred);
     view.submitConfiguredPrompt(QStringLiteral("Explain @src/app/main.cpp in @src/app/"), {});
     QCOMPARE(configured.count(), 1);
     const QVariantList files =
@@ -1788,7 +1789,7 @@ void AgentWorkspaceViewTest::mentionsOnlyFilesInConversationWorktree() {
 
 // `@agent/4821` names a conversation as its header does; it completes like `#4821`.
 void AgentWorkspaceViewTest::agentMentionsCompleteConversations() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setActivePath(QDir::tempPath());
@@ -1818,15 +1819,15 @@ void AgentWorkspaceViewTest::agentMentionsCompleteConversations() {
     complete(QStringLiteral("ask #53"), QStringLiteral("ask #5302 "));
 
     // The mention is not a worktree path, so sending it is not refused.
-    QSignalSpy configured(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
-    QSignalSpy rejected(&view, &ketplus::AgentWorkspaceView::composerErrorOccurred);
+    QSignalSpy configured(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
+    QSignalSpy rejected(&view, &faifocode::AgentWorkspaceView::composerErrorOccurred);
     view.submitConfiguredPrompt(QStringLiteral("ask @agent/4821 about it"), {});
     QCOMPARE(configured.count(), 1);
     QCOMPARE(rejected.count(), 0);
 }
 
 void AgentWorkspaceViewTest::claudeUsageBudget() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setConversations(
@@ -1840,7 +1841,7 @@ void AgentWorkspaceViewTest::claudeUsageBudget() {
                                                    {"cacheReadInputTokens", 1000},
                                                    {"cacheCreationInputTokens", 500}}}});
     int requests = 0;
-    view.setClaudeUsageRequester([&](ketplus::AgentWorkspaceView::UsageReply reply) {
+    view.setClaudeUsageRequester([&](faifocode::AgentWorkspaceView::UsageReply reply) {
         ++requests;
         reply({{"configured", true},
                {"report", QJsonObject{{"costUsd", 42.5},
@@ -1875,8 +1876,8 @@ void AgentWorkspaceViewTest::claudeUsageBudget() {
                 view.height());
     QTest::qWait(100);
     QVERIFY(view.quickView()->grabWindow().save("/tmp/ketplus-claude-usage.png"));
-    ketplus::ThemeManager theme(*qApp);
-    theme.previewMode(ketplus::ThemeManager::Mode::Light);
+    faifocode::ThemeManager theme(*qApp);
+    theme.previewMode(faifocode::ThemeManager::Mode::Light);
     view.applyTheme(theme.palette());
     view.resize(720, 520);
     QTest::qWait(250);
@@ -1887,7 +1888,7 @@ void AgentWorkspaceViewTest::claudeUsageBudget() {
     QTest::qWait(100);
     QVERIFY(view.quickView()->grabWindow().save("/tmp/ketplus-claude-usage-light.png"));
     view.setClaudeUsageRequester(
-        [](ketplus::AgentWorkspaceView::UsageReply reply) { reply({}, "Admin access denied"); });
+        [](faifocode::AgentWorkspaceView::UsageReply reply) { reply({}, "Admin access denied"); });
     auto* refresh = findVisualItem(content, "claudeAccountRefresh");
     QVERIFY(refresh);
     QVERIFY(QMetaObject::invokeMethod(refresh, "clicked"));
@@ -1904,7 +1905,7 @@ void AgentWorkspaceViewTest::claudeUsageBudget() {
 }
 
 void AgentWorkspaceViewTest::questionCardSingleClickAndFreeText() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.resize(900, 700);
     view.show();
     QQmlComponent component(view.quickView()->engine(), QUrl("qrc:/agent/AgentQuestionCard.qml"));

@@ -8,10 +8,10 @@
 #include <QVector>
 #include <QWidget>
 
-namespace ketplus {
+namespace faifocode {
 class BrandLockup;
 class TitleBand;
-} // namespace ketplus
+} // namespace faifocode
 class QComboBox;
 class QLabel;
 class QMenu;
@@ -23,7 +23,7 @@ class UpdatePill;
 class Banner;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class SidebarFilterField;
 
@@ -74,7 +74,7 @@ class ActivityBar final : public QWidget {
     [[nodiscard]] Mode mode() const noexcept;
 
   signals:
-    void modeRequested(ketplus::ActivityBar::Mode mode);
+    void modeRequested(faifocode::ActivityBar::Mode mode);
     void repositoryRequested();
     void machineRequested(const QString& machineId);
     void repositoryActivationRequested(const QString& path);
@@ -136,4 +136,4 @@ class ActivityBar final : public QWidget {
     Mode mode_{Mode::Explorer};
 };
 
-} // namespace ketplus
+} // namespace faifocode

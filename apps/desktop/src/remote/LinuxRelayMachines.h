@@ -10,12 +10,12 @@
 #include <functional>
 #include <memory>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class ControlV2Client;
 class MachineBackend;
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
-namespace ketplus {
+namespace faifocode {
 
 // One host's Relay route as Connections drives it: the ADR 0119 backend, its start and stop,
 // and the commands still waiting for the host. Production wraps RelayMachineBackend; tests
@@ -79,4 +79,4 @@ class LinuxRelayMachines final : public QObject {
     bool enabled_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

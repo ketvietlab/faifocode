@@ -8,7 +8,7 @@
 #include <QSqlQuery>
 #include <limits>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -126,4 +126,4 @@ QJsonObject BackgroundTaskLedger::registerExecutor(const QString& id, qint64 exp
         return fail("storage_error", database_.lastError().text());
     return {{"ok", true}, {"task", record}};
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

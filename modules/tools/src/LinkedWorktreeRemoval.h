@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::git {
+namespace faifocode::git {
 
 // Whether a removal keeps a checkout with ignored files (a build directory). The desktop and the
 // repository removal keep them; a team's own task cleanup removes them with the checkout.
@@ -25,4 +25,4 @@ enum class IgnoredFiles { Keep, Remove };
                                            const QString& expectedIdentity = {},
                                            IgnoredFiles ignored = IgnoredFiles::Keep);
 
-} // namespace ketplus::git
+} // namespace faifocode::git

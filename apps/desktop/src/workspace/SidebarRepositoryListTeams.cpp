@@ -24,7 +24,7 @@
 
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // T-89: a full team keeps its + in place, disabled, and the tooltip says why.
@@ -315,4 +315,4 @@ void SidebarRepositoryList::onRepositoryAction(const QString& path, QWidget* anc
         afterMenuCloses(this, [this, path] { emit newTeamRequested(path); });
 }
 
-} // namespace ketplus
+} // namespace faifocode

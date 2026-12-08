@@ -14,7 +14,7 @@
 // The desktop's peer connections to runners. It answers runner offers relayed by the Relay,
 // never starts a connection, and carries the three channels of each connection for the job
 // side. One pending attempt and one open connection per runner.
-namespace ketplus::daemon::runner::link {
+namespace faifocode::daemon::runner::link {
 
 // An attempt must open its three channels within this time of the job side taking its offer.
 inline constexpr qint64 attemptDeadlineMs = 20'000;
@@ -92,4 +92,4 @@ class RunnerLinks final : public peer::PeerLinks {
     QHash<QString, std::shared_ptr<Link>> m_links;
 };
 
-} // namespace ketplus::daemon::runner::link
+} // namespace faifocode::daemon::runner::link

@@ -7,7 +7,7 @@
 
 #include <QTimer>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 // What the team's work looks like; the watchdog starts over when it changes.
@@ -198,4 +198,4 @@ void TeamCoordinator::checkStall(const qint64 teamId) {
         qWarning("Unable to record that team %lld has stopped.", static_cast<long long>(teamId));
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

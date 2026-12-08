@@ -16,10 +16,10 @@
 
 // The ports of the desktop's runner peer links. The links answer runner offers relayed by the
 // Relay and carry the three channels of each connection; every effect goes through these ports.
-namespace ketplus::daemon::runner::link {
+namespace faifocode::daemon::runner::link {
 
 using TransportChannel = transport::Channel;
-using FrameChannel = ketplus::runner::protocol::Channel;
+using FrameChannel = faifocode::runner::protocol::Channel;
 
 // Time for the links: one deadline per connection id. Answer: RunnerLinks::timerFired. Arming an
 // armed deadline restarts it.
@@ -81,7 +81,7 @@ class MachineIdentity {
 class RunnerPins {
   public:
     virtual ~RunnerPins() = default;
-    [[nodiscard]] virtual std::optional<ketplus::runner::pairing::DesktopRunnerPin>
+    [[nodiscard]] virtual std::optional<faifocode::runner::pairing::DesktopRunnerPin>
     pin(const QString& runnerId) const = 0;
 };
 
@@ -116,4 +116,4 @@ class LinkEvents {
     virtual void connectionLost(const QString& connectionId) = 0;
 };
 
-} // namespace ketplus::daemon::runner::link
+} // namespace faifocode::daemon::runner::link

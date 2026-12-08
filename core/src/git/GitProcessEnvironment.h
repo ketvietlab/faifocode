@@ -2,7 +2,7 @@
 
 #include <QProcessEnvironment>
 
-namespace ketplus {
+namespace faifocode {
 
 inline QProcessEnvironment gitProcessEnvironment() {
     auto environment = QProcessEnvironment::systemEnvironment();
@@ -23,4 +23,4 @@ inline QProcessEnvironment gitProcessEnvironment() {
     return environment;
 }
 
-} // namespace ketplus
+} // namespace faifocode

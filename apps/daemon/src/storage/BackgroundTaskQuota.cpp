@@ -8,7 +8,7 @@
 #include <QVariant>
 #include <limits>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -139,4 +139,4 @@ QJsonObject BackgroundTaskLedger::readyToResume(const QString& id, qint64 expect
     return {{"ok", true}, {"task", record}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

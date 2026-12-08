@@ -104,7 +104,7 @@ void RunnerRunJobTest::wholeJobWithARealSnapshot() {
     chunk.transferId = QStringLiteral("000000000000001f");
     run.deliver(chunk);
     for (const auto& packet :
-         ketplus::daemon::transport::FrameCodec::encodeTransfer(transferId, pack))
+         faifocode::daemon::transport::FrameCodec::encodeTransfer(transferId, pack))
         run.transports.made.last()->events->received(peer::Channel::Bulk, packet.bytes, true);
     run.settle();
 

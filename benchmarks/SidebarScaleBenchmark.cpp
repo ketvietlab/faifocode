@@ -1,7 +1,7 @@
 // The product sidebar with a long-lived install's worth of conversations. Offscreen,
 // synthetic rows only, preferences in a temporary INI store; no daemon, no provider.
 //
-// Usage: ketplus_sidebar_scale_benchmark [conversations=3000] [repositories=150] [rounds=5]
+// Usage: faifocode_sidebar_scale_benchmark [conversations=3000] [repositories=150] [rounds=5]
 // Prints one SIDEBAR_* line per measured update, the median of `rounds` runs, in ms.
 
 #include "FaifoAppearance.h"
@@ -18,7 +18,7 @@
 #include <cstdio>
 #include <functional>
 
-using ketplus::SidebarRepository;
+using faifocode::SidebarRepository;
 
 namespace {
 
@@ -81,7 +81,7 @@ int main(int argc, char** argv) {
     for (int round = 0; round < rounds; ++round) {
         QScrollArea area;
         area.setWidgetResizable(true);
-        auto* list = new ketplus::SidebarRepositoryList;
+        auto* list = new faifocode::SidebarRepositoryList;
         area.setWidget(list);
         area.resize(300, 900);
         area.show();

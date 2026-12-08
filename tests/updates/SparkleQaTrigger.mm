@@ -100,7 +100,7 @@ __attribute__((constructor)) static void installSparkleQaTrigger() {
                                                          forName:bundle.bundleIdentifier];
         Method startMethod =
             class_getInstanceMethod(SPUStandardUpdaterController.class, @selector(startUpdater));
-        Class delegate = NSClassFromString(@"KetPlusSparkleDelegate");
+        Class delegate = NSClassFromString(@"FaifoCodeSparkleDelegate");
         Method finishMethod = class_getInstanceMethod(
             delegate, @selector(updater:didFinishUpdateCycleForUpdateCheck:error:));
         if (startMethod == nullptr || finishMethod == nullptr) {

@@ -5,7 +5,7 @@ class QLabel;
 namespace faifo {
 class TextField;
 }
-namespace ketplus {
+namespace faifocode {
 // A real kit text field. The shortcut hint yields its space while editing.
 class SidebarFilterField final : public QWidget {
     Q_OBJECT
@@ -27,4 +27,4 @@ class SidebarFilterField final : public QWidget {
     faifo::TextField* field_{nullptr};
     QLabel* hint_{nullptr};
 };
-} // namespace ketplus
+} // namespace faifocode

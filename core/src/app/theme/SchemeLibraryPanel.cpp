@@ -16,7 +16,7 @@
 #include <QVBoxLayout>
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 // Content sample: the actual scheme values, never presentation colors for the controls.
 class SchemeSwatch final : public QWidget {
@@ -229,4 +229,4 @@ void SchemeLibraryPanel::inspectFile(const QString& path) {
     connect(worker, &QThread::finished, worker, &QObject::deleteLater);
     worker->start();
 }
-} // namespace ketplus
+} // namespace faifocode

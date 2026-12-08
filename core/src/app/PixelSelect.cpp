@@ -5,7 +5,7 @@
 #include <QHBoxLayout>
 #include <QSignalBlocker>
 
-namespace ketplus {
+namespace faifocode {
 
 PixelSelect::PixelSelect(QWidget* parent) : QWidget(parent), select_(new faifo::Select(this)) {
     auto* row = new QHBoxLayout(this);
@@ -45,4 +45,4 @@ void PixelSelect::setValue(int value) {
 QSize PixelSelect::sizeHint() const { return select_->sizeHint(); }
 QSize PixelSelect::minimumSizeHint() const { return select_->minimumSizeHint(); }
 
-} // namespace ketplus
+} // namespace faifocode

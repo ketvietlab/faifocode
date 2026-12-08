@@ -11,7 +11,7 @@ class QLineEdit;
 class QTreeWidget;
 class QTreeWidgetItem;
 
-namespace ketplus {
+namespace faifocode {
 
 // Sidebar for searching and replacing across workspace files.
 class SearchPanel final : public QWidget {
@@ -75,4 +75,4 @@ class SearchPanel final : public QWidget {
     bool truncated_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

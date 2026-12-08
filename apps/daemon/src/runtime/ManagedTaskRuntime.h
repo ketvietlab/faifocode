@@ -8,7 +8,7 @@
 #include <functional>
 #include <memory>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace executor {
 class NativeJobClient;
 }
@@ -94,4 +94,4 @@ class ManagedTaskRuntime final : public QObject {
     qint64 cleanupWindowMs_{30000};
     runner::entry::RemoteJobPort* remoteJobs_{nullptr};
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

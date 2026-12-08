@@ -2,13 +2,13 @@
 # Opens ketPlus Pro on a synthetic install with thousands of conversations, against a
 # private fixture daemon, and reports launch-to-idle CPU, memory and an optional
 # time profile. Nothing touches the installed app's preferences, its daemon, the OS
-# credential store or a provider: the daemon is ketplus_fixture_daemon (file-backed
+# credential store or a provider: the daemon is faifocode_fixture_daemon (file-backed
 # synthetic credentials), provider paths do not exist, and the profile directory and
 # journal are temporary copies.
 #
 # Usage: benchmarks/run-large-workspace.sh <build-dir> [conversations=3000]
 #        [repositories=150] [seconds=20] [sample-file]
-# The build needs KETPLUS_BUILD_TESTS=ON and KETPLUS_BUILD_BENCHMARKS=ON.
+# The build needs FAIFOCODE_BUILD_TESTS=ON and FAIFOCODE_BUILD_BENCHMARKS=ON.
 set -euo pipefail
 
 build=${1:?build directory}
@@ -18,8 +18,8 @@ seconds=${4:-20}
 sample_file=${5:-}
 
 app="$build/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro"
-daemon="$build/ketplus_fixture_daemon"
-generator="$build/ketplus_large_workspace_journal"
+daemon="$build/faifocode_fixture_daemon"
+generator="$build/faifocode_large_workspace_journal"
 for tool in "$app" "$daemon" "$generator"; do
     [[ -x "$tool" ]] || { echo "missing $tool" >&2; exit 2; }
 done

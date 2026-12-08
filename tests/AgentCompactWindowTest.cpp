@@ -11,7 +11,7 @@
 using namespace agent_workspace_test;
 
 void AgentWorkspaceViewTest::manualCompactWindow() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.resize(1000, 900);
@@ -32,7 +32,7 @@ void AgentWorkspaceViewTest::manualCompactWindow() {
         {"displayName", "Opus 5.5"},
         {"provider", "claude"},
         {"modelContextWindow", 1000000},
-        {"permissions", ketplus::CodexAppServer::permissionProfiles()},
+        {"permissions", faifocode::CodexAppServer::permissionProfiles()},
         {"defaultPermission", "workspace-write"},
         {"defaultReasoningEffort", "high"},
         {"supportedReasoningEfforts", QVariantList{QVariantMap{{"reasoningEffort", "high"}}}}}});
@@ -43,7 +43,7 @@ void AgentWorkspaceViewTest::manualCompactWindow() {
     auto* apply = root->findChild<QQuickItem*>("applyModelButton");
     auto* cancel = root->findChild<QQuickItem*>("cancelModelButton");
     QVERIFY(popup && opener && compact && apply && cancel);
-    QSignalSpy requests(&view, &ketplus::AgentWorkspaceView::conversationConfigurationRequested);
+    QSignalSpy requests(&view, &faifocode::AgentWorkspaceView::conversationConfigurationRequested);
     const auto open = [&] { return QMetaObject::invokeMethod(opener, "clicked"); };
     QVERIFY(open());
     QTRY_COMPARE(compact->property("preset").toInt(), 272000);
@@ -117,11 +117,11 @@ void AgentWorkspaceViewTest::manualCompactWindow() {
         QVERIFY(point.y() >= 0 && point.y() + apply->height() <= root->height());
         QVERIFY(popup->property("width").toDouble() <= root->width());
     };
-    ketplus::ThemeManager theme(*qobject_cast<QApplication*>(QCoreApplication::instance()));
+    faifocode::ThemeManager theme(*qobject_cast<QApplication*>(QCoreApplication::instance()));
     const auto catalog = view.models();
     for (bool dark : {true, false}) {
-        theme.previewMode(dark ? ketplus::ThemeManager::Mode::Dark
-                               : ketplus::ThemeManager::Mode::Light);
+        theme.previewMode(dark ? faifocode::ThemeManager::Mode::Dark
+                               : faifocode::ThemeManager::Mode::Light);
         view.applyTheme(theme.palette());
         for (const auto size : {QSize(1000, 900), QSize(420, 480)}) {
             view.resize(size);

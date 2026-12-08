@@ -10,7 +10,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 const QString pullRequestKind = QStringLiteral("pull_request");
@@ -413,4 +413,4 @@ void TeamCoordinator::noteGoalReached(const Team& team, QList<Update>& updates) 
                         .actor = QStringLiteral("daemon")});
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

@@ -5,7 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void CloudControlClient::initializePeerTransport() {
     peers_ = new transport::RemotePeers(
         [this](const QString& session, qint64 generation, qint64 cursor) {
@@ -228,4 +228,4 @@ transport::EventPage CloudControlClient::peerEvents(const QString& sessionId, qi
     page.live = page.nextCursor >= selected.cursor;
     return page;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

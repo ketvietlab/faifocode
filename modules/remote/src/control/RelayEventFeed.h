@@ -8,11 +8,11 @@
 
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class CredentialStore;
 }
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 // Where a conversation's event cursor survives a restart.
 class EventCursorStore {
@@ -127,4 +127,4 @@ class RelayEventFeed final {
     bool connected_{false};
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

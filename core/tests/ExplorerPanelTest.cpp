@@ -43,7 +43,7 @@ class ExplorerPanelTest final : public QObject {
 void ExplorerPanelTest::createsInlineWithoutOverwritingExistingFiles() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    ketplus::ExplorerPanel panel;
+    faifocode::ExplorerPanel panel;
     panel.resize(360, 600);
     panel.setRootPath(directory.path());
     panel.show();
@@ -53,7 +53,7 @@ void ExplorerPanelTest::createsInlineWithoutOverwritingExistingFiles() {
     field->setText(QStringLiteral("../outside.txt"));
     QTest::keyClick(field, Qt::Key_Return);
     QVERIFY(field->isVisible());
-    QSignalSpy opened(&panel, &ketplus::ExplorerPanel::fileOpenRequested);
+    QSignalSpy opened(&panel, &faifocode::ExplorerPanel::fileOpenRequested);
     field->setText(QStringLiteral("notes.md"));
     QTest::keyClick(field, Qt::Key_Return);
     QCOMPARE(opened.count(), 1);
@@ -98,7 +98,7 @@ void ExplorerPanelTest::filesAndFoldersShareTheIconAndNameColumns() {
         QFile file(directory.filePath(name));
         QVERIFY(file.open(QIODevice::WriteOnly));
     }
-    ketplus::ExplorerPanel panel;
+    faifocode::ExplorerPanel panel;
     panel.resize(420, 400);
     panel.setRootPath(directory.path());
     panel.show();
@@ -137,13 +137,13 @@ void ExplorerPanelTest::filesAndFoldersShareTheIconAndNameColumns() {
         // The folder's name above the tree has no icons; its entries start under it.
         auto* root = panel.findChild<faifo::FileRow*>(QStringLiteral("explorerRoot"));
         QVERIFY(root != nullptr && !root->iconsVisible());
-        QCOMPARE(ketplus::tree_rows::explorerColumns(recipe, 0, px).chevron,
+        QCOMPARE(faifocode::tree_rows::explorerColumns(recipe, 0, px).chevron,
                  qRound(root->indent()));
         // Every depth steps by the same amount, and a folder's entries start under its icon.
         for (int depth = 0; depth < 3; ++depth) {
-            const auto here = ketplus::tree_rows::explorerColumns(recipe, depth, px);
-            const auto next = ketplus::tree_rows::explorerColumns(recipe, depth + 1, px);
-            const auto after = ketplus::tree_rows::explorerColumns(recipe, depth + 2, px);
+            const auto here = faifocode::tree_rows::explorerColumns(recipe, depth, px);
+            const auto next = faifocode::tree_rows::explorerColumns(recipe, depth + 1, px);
+            const auto after = faifocode::tree_rows::explorerColumns(recipe, depth + 2, px);
             QVERIFY(qAbs((next.chevron - here.chevron) - (after.chevron - next.chevron)) <= 1);
             QVERIFY(qAbs(next.chevron - here.icon) <= 1);
         }
@@ -151,7 +151,7 @@ void ExplorerPanelTest::filesAndFoldersShareTheIconAndNameColumns() {
             QTRY_VERIFY_WITH_TIMEOUT(!rowOf(row.name).second.isEmpty(), 3000);
             const QRect rect = rowOf(row.name).second;
             const QColor background = image.pixelColor(image.width() - 8, rect.center().y());
-            const auto columns = ketplus::tree_rows::explorerColumns(recipe, row.depth, px);
+            const auto columns = faifocode::tree_rows::explorerColumns(recipe, row.depth, px);
             const QString label = QStringLiteral("zoom %1, depth %2, %3")
                                       .arg(step)
                                       .arg(row.depth)
@@ -162,7 +162,7 @@ void ExplorerPanelTest::filesAndFoldersShareTheIconAndNameColumns() {
             // Left of the chevron column there is only a faint guide for each folder above.
             int from = 0;
             for (int level = 0; level < row.depth; ++level) {
-                const int guide = ketplus::tree_rows::indentGuide(recipe, level, px);
+                const int guide = faifocode::tree_rows::indentGuide(recipe, level, px);
                 QVERIFY2(!hasInk(image, rect, from, guide, background), qPrintable(label));
                 QVERIFY2(hasInk(image, rect, guide, guide + 1, background), qPrintable(label));
                 from = guide + 1;
@@ -188,7 +188,7 @@ void ExplorerPanelTest::reportsInlineRenames() {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.close();
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.show();
     explorer.setRootPath(directory.path());
     auto* tree = explorer.findChild<QTreeView*>(QStringLiteral("explorerTree"));
@@ -197,7 +197,7 @@ void ExplorerPanelTest::reportsInlineRenames() {
     QVERIFY(model != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(model->index(path).isValid(), 3000);
 
-    QSignalSpy renamed(&explorer, &ketplus::ExplorerPanel::pathRenamed);
+    QSignalSpy renamed(&explorer, &faifocode::ExplorerPanel::pathRenamed);
     // What the tree's inline editor commits.
     QVERIFY(model->setData(model->index(path), QStringLiteral("todo.md")));
     QCOMPARE(renamed.count(), 1);
@@ -222,7 +222,7 @@ QByteArray readFile(const QString& path) {
 } // namespace
 
 void ExplorerPanelTest::transfersFilesAndFolders() {
-    namespace transfer = ketplus::file_transfer;
+    namespace transfer = faifocode::file_transfer;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QDir root(QFileInfo(directory.path()).canonicalFilePath());
@@ -277,7 +277,7 @@ void ExplorerPanelTest::copiesCutsAndPastesFromTheKeyboard() {
     const QString path = root.filePath(QStringLiteral("draft.md"));
     writeFile(path, "draft");
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.show();
     explorer.setRootPath(root.path());
     auto* tree = explorer.findChild<QTreeView*>(QStringLiteral("explorerTree"));
@@ -302,7 +302,7 @@ void ExplorerPanelTest::copiesCutsAndPastesFromTheKeyboard() {
     QVERIFY(QFileInfo::exists(path));
 
     // Cut then Paste moves it, and the open tabs hear of the new path.
-    QSignalSpy renamed(&explorer, &ketplus::ExplorerPanel::pathRenamed);
+    QSignalSpy renamed(&explorer, &faifocode::ExplorerPanel::pathRenamed);
     // The copy moves aside first: a taken name would refuse the move with a dialog.
     QVERIFY(QDir(root.filePath(QStringLiteral("docs")))
                 .rename(QStringLiteral("draft.md"), QStringLiteral("copy.md")));
@@ -329,7 +329,7 @@ void ExplorerPanelTest::dropsMoveIntoAFolder() {
     const QString path = root.filePath(QStringLiteral("main.cpp"));
     writeFile(path, "int main() {}");
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.show();
     explorer.setRootPath(root.path());
     auto* tree = explorer.findChild<QTreeView*>(QStringLiteral("explorerTree"));
@@ -339,7 +339,7 @@ void ExplorerPanelTest::dropsMoveIntoAFolder() {
     QVERIFY(folder.isValid());
     QVERIFY(model->flags(model->index(path)).testFlag(Qt::ItemIsDragEnabled));
 
-    QSignalSpy renamed(&explorer, &ketplus::ExplorerPanel::pathRenamed);
+    QSignalSpy renamed(&explorer, &faifocode::ExplorerPanel::pathRenamed);
     QMimeData data;
     data.setUrls({QUrl::fromLocalFile(path)});
     QVERIFY(model->dropMimeData(&data, Qt::MoveAction, -1, -1, folder));
@@ -365,7 +365,7 @@ void ExplorerPanelTest::revealsAnOpenFile() {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.close();
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.resize(280, 500);
     explorer.show();
     explorer.setRootPath(directory.path());
@@ -400,7 +400,7 @@ void ExplorerPanelTest::hiddenPanelLoadsItsRootWhenShown() {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.close();
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.resize(280, 500);
     explorer.show();
     explorer.setRootPath(first.path());
@@ -426,7 +426,7 @@ void ExplorerPanelTest::hiddenPanelLoadsItsRootWhenShown() {
 }
 
 void ExplorerPanelTest::loadsOnlyAfterReceivingARoot() {
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     QCOMPARE(explorer.rootPath(), QString());
 
     QTemporaryDir directory;
@@ -477,7 +477,7 @@ void ExplorerPanelTest::updatesTheLinkedWorktreeAfterExternalFileChanges() {
         QVERIFY(file.open(QIODevice::WriteOnly));
     }
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.setRootPath(worktree);
     auto* tree = explorer.findChild<QTreeView*>(QStringLiteral("explorerTree"));
     QVERIFY(tree);
@@ -511,7 +511,7 @@ void ExplorerPanelTest::opensFilesFromTheTree() {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.close();
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.resize(280, 500);
     explorer.show();
     explorer.setRootPath(directory.path());
@@ -523,7 +523,7 @@ void ExplorerPanelTest::opensFilesFromTheTree() {
     QTRY_VERIFY_WITH_TIMEOUT(model->index(path).isValid(), 3000);
 
     const QModelIndex index = model->index(path);
-    QSignalSpy opened(&explorer, &ketplus::ExplorerPanel::fileOpenRequested);
+    QSignalSpy opened(&explorer, &faifocode::ExplorerPanel::fileOpenRequested);
     QVERIFY(QMetaObject::invokeMethod(tree, "clicked", Qt::DirectConnection,
                                       Q_ARG(QModelIndex, index)));
 
@@ -537,7 +537,7 @@ void ExplorerPanelTest::togglesFoldersFromTheTree() {
     QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("nested")));
     const QString path = directory.filePath(QStringLiteral("nested"));
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.setRootPath(directory.path());
 
     auto* tree = explorer.findChild<QTreeView*>(QStringLiteral("explorerTree"));
@@ -547,7 +547,7 @@ void ExplorerPanelTest::togglesFoldersFromTheTree() {
     QTRY_VERIFY_WITH_TIMEOUT(model->index(path).isValid(), 3000);
 
     const QModelIndex index = model->index(path);
-    QSignalSpy opened(&explorer, &ketplus::ExplorerPanel::fileOpenRequested);
+    QSignalSpy opened(&explorer, &faifocode::ExplorerPanel::fileOpenRequested);
     QVERIFY(!tree->isExpanded(index));
 
     QVERIFY(QMetaObject::invokeMethod(tree, "clicked", Qt::DirectConnection,

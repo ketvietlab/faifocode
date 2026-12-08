@@ -7,7 +7,7 @@
 #include <QList>
 #include <QString>
 
-namespace ketplus::daemon::agent_messaging {
+namespace faifocode::daemon::agent_messaging {
 
 // "4821" from "4821", "#4821" or "@agent/4821", trimmed; other text unchanged.
 [[nodiscard]] QString bareNumber(const QString& reference);
@@ -41,4 +41,4 @@ struct TeamRoleContext final {
 // Conversations the user referenced with `#NNNN` or `@agent/NNNN`.
 [[nodiscard]] QString referenceText(const QList<AgentConversation>& conversations);
 
-} // namespace ketplus::daemon::agent_messaging
+} // namespace faifocode::daemon::agent_messaging

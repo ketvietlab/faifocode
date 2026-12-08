@@ -6,7 +6,7 @@
 
 #include <atomic>
 
-namespace ketplus::daemon::team_pull_requests {
+namespace faifocode::daemon::team_pull_requests {
 
 // The answer of `gh pr view --json state,mergeCommit`, or an error for an answer it cannot read.
 [[nodiscard]] teams::PullRequestFact parse(const QByteArray& json);
@@ -49,4 +49,4 @@ struct Lookup final {
                                            int timeoutMs = 30000,
                                            const std::atomic_bool* cancelled = nullptr);
 
-} // namespace ketplus::daemon::team_pull_requests
+} // namespace faifocode::daemon::team_pull_requests

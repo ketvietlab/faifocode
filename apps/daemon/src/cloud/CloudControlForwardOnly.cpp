@@ -1,7 +1,7 @@
 #include "cloud/CloudControlClient.h"
 #include "storage/LocalJournal.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 const QString forwardOnlyAccount = QStringLiteral("events-forward-only");
 }
@@ -106,4 +106,4 @@ bool CloudControlClient::advanceUploadCursorsToHead() {
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

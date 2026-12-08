@@ -14,7 +14,7 @@ class QAbstractButton;
 class QStackedWidget;
 class QWebView;
 
-namespace ketplus {
+namespace faifocode {
 class AtlasTab final : public QWidget {
     Q_OBJECT
   public:
@@ -87,4 +87,4 @@ class AtlasTab final : public QWidget {
     bool active_{true};
     bool applyingStyle_{false};
 };
-} // namespace ketplus
+} // namespace faifocode

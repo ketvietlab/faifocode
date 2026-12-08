@@ -7,7 +7,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 void NativeJobSupervisor::closeLaunchGate() {
     delete launchReady_;
     launchReady_ = nullptr;
@@ -106,4 +106,4 @@ void NativeJobSupervisor::commitLaunchIdentity() {
     close(launchIdentityPipe_[0]);
     launchIdentityPipe_[0] = -1;
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor

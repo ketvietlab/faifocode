@@ -8,7 +8,7 @@
 #include <QSignalBlocker>
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 SpotlightDialog::SpotlightDialog(QWidget* parent)
     : QWidget(parent, Qt::Popup | Qt::FramelessWindowHint),
       palette_(new faifo::CommandPalette(this)) {
@@ -117,4 +117,4 @@ void SpotlightDialog::filter() {
                                            : tr("Try a file name or path in this repository."));
     palette_->setGroups(groups);
 }
-} // namespace ketplus
+} // namespace faifocode

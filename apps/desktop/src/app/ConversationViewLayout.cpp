@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace ketplus::conversation_view {
+namespace faifocode::conversation_view {
 
 QString name(const View view) {
     switch (view) {
@@ -59,4 +59,4 @@ Geometry layout(const View view, const int workspaceWidth, const int windowWidth
             .chatWidth = chat};
 }
 
-} // namespace ketplus::conversation_view
+} // namespace faifocode::conversation_view

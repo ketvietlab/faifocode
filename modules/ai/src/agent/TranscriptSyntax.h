@@ -4,7 +4,7 @@
 class QString;
 class QTextDocument;
 
-namespace ketplus {
+namespace faifocode {
 struct ColorScheme;
 // Colour only fenced code; never rewrite source, links or Markdown blocks.
 void applyTranscriptSyntax(QTextDocument* document, faifo::Theme theme,
@@ -13,4 +13,4 @@ void applyTranscriptSyntax(QTextDocument* document, faifo::Theme theme,
 // An activity's details start with its command and add cwd, exit code and duration below it.
 void applyShellCommandSyntax(QTextDocument* document, const QString& command, faifo::Theme theme,
                              const ColorScheme* resolved = nullptr);
-} // namespace ketplus
+} // namespace faifocode

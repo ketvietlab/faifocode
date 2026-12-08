@@ -1,7 +1,7 @@
 #include "runner/peer/JobPeerSession.h"
 #include "runner/peer/PeerLog.h"
 
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 using namespace protocol;
 
@@ -65,4 +65,4 @@ void JobPeerSession::sendAck(const qint64 offset) {
     send(JobOutputAck{0, jobId_, offset});
 }
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

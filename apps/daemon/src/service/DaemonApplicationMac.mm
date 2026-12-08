@@ -4,7 +4,7 @@
 
 #import <Foundation/Foundation.h>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 void DaemonApplication::addBundledPluginPath() {
     const QDir executableDirectory(QCoreApplication::applicationDirPath());
@@ -22,4 +22,4 @@ bool DaemonApplication::notify(QObject* receiver, QEvent* event) {
     }
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -1,7 +1,7 @@
 #pragma once
 #include "ui/theme/ColorScheme.h"
 
-namespace ketplus {
+namespace faifocode {
 struct ColorSchemeCatalogResult {
     ColorScheme scheme;
     QList<SchemeDiagnostic> diagnostics;
@@ -25,4 +25,4 @@ class ColorSchemeCatalog {
   private:
     QString root_;
 };
-} // namespace ketplus
+} // namespace faifocode

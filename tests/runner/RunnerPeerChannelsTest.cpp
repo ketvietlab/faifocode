@@ -8,7 +8,7 @@
 namespace runner_peer_test {
 namespace {
 
-using ketplus::daemon::transport::FrameCodec;
+using faifocode::daemon::transport::FrameCodec;
 
 const QString kId = QString::fromLatin1(vectors::connectionId);
 
@@ -19,7 +19,7 @@ QByteArray pattern(const qsizetype size, const char seed) {
     return bytes;
 }
 
-void deliver(PeerHarness& h, const QList<ketplus::daemon::transport::Packet>& packets) {
+void deliver(PeerHarness& h, const QList<faifocode::daemon::transport::Packet>& packets) {
     for (const auto& packet : packets)
         h.connector.received(packet.channel, packet.bytes, packet.binary);
 }
@@ -173,7 +173,7 @@ void RunnerPeerChannelsTest::aFourMiBTransferArrivesWithItsId() {
 void RunnerPeerChannelsTest::fourInterleavedTransfersAndAFifth() {
     PeerHarness h;
     h.open();
-    QList<QList<ketplus::daemon::transport::Packet>> transfers;
+    QList<QList<faifocode::daemon::transport::Packet>> transfers;
     for (quint64 id = 1; id <= 5; ++id)
         transfers.append(FrameCodec::encodeTransfer(id, pattern(200'000, char(id))));
     for (int part = 0; part < transfers[0].size(); ++part) {

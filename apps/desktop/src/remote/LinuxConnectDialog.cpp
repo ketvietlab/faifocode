@@ -26,7 +26,7 @@
 
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("LinuxConnectDialog", text); }
@@ -483,4 +483,4 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

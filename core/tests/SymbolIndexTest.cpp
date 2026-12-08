@@ -24,7 +24,7 @@ bool writeFile(const QString& path, const QByteArray& content) {
     return file.write(content) == content.size();
 }
 
-ketplus::WorkspaceFileList listOf(const QStringList& paths) { return {paths, false}; }
+faifocode::WorkspaceFileList listOf(const QStringList& paths) { return {paths, false}; }
 
 } // namespace
 
@@ -48,7 +48,7 @@ void SymbolIndexTest::followsAFileThatChangedOnDisk() {
     const QString path = root.filePath(QStringLiteral("a.cpp"));
     QVERIFY(writeFile(path, "class Widget {};\n"));
 
-    ketplus::SymbolIndex index;
+    faifocode::SymbolIndex index;
     index.indexWorkspace(root.absolutePath(), listOf({QStringLiteral("a.cpp")}));
     QCOMPARE(index.lookup(root.absolutePath(), QStringLiteral("Widget")).first().line, 1);
 
@@ -77,7 +77,7 @@ void SymbolIndexTest::findsDeclarationsWithoutScanning() {
     QVERIFY(writeFile(root.filePath(QStringLiteral("a.cpp")), "class Widget {};\nint main() {}\n"));
     QVERIFY(writeFile(root.filePath(QStringLiteral("logo.png")), "class Widget {};\n"));
 
-    ketplus::SymbolIndex index;
+    faifocode::SymbolIndex index;
     index.indexWorkspace(root.absolutePath(),
                          listOf({QStringLiteral("a.cpp"), QStringLiteral("logo.png")}));
     QVERIFY(index.hasWorkspace(root.absolutePath()));
@@ -100,7 +100,7 @@ void SymbolIndexTest::sharesFilesWithIdenticalContents() {
     QVERIFY(writeFile(QDir(first.path()).filePath(QStringLiteral("a.cpp")), shared));
     QVERIFY(writeFile(QDir(second.path()).filePath(QStringLiteral("a.cpp")), shared));
 
-    ketplus::SymbolIndex index;
+    faifocode::SymbolIndex index;
     index.indexWorkspace(first.path(), listOf({QStringLiteral("a.cpp")}));
     const qint64 afterFirst = index.memoryBytes();
     QVERIFY(afterFirst > 0);
@@ -138,12 +138,12 @@ void SymbolIndexTest::dropsTheLeastRecentlyUsedWorkspaceOverBudget() {
     QVERIFY(fill(first.path()) && fill(second.path()) && fill(third.path()));
 
     // A budget of one workspace's worth, so adding a third drops the least recently used.
-    ketplus::SymbolIndex sizing;
+    faifocode::SymbolIndex sizing;
     sizing.indexWorkspace(first.path(), listOf({QStringLiteral("a.cpp")}));
     const qint64 oneWorkspace = sizing.memoryBytes();
 
     // Room for two of these workspaces, with a little slack for names of differing length.
-    ketplus::SymbolIndex index(oneWorkspace * 5 / 2);
+    faifocode::SymbolIndex index(oneWorkspace * 5 / 2);
     index.indexWorkspace(first.path(), listOf({QStringLiteral("a.cpp")}));
     index.indexWorkspace(second.path(), listOf({QStringLiteral("a.cpp")}));
     QCOMPARE(index.workspaceCount(), 2);
@@ -165,7 +165,7 @@ void SymbolIndexTest::dropsIdleWorkspaces() {
     QVERIFY(writeFile(QDir(first.path()).filePath(QStringLiteral("a.cpp")), "class A {};\n"));
     QVERIFY(writeFile(QDir(second.path()).filePath(QStringLiteral("b.cpp")), "class B {};\n"));
 
-    ketplus::SymbolIndex index;
+    faifocode::SymbolIndex index;
     index.indexWorkspace(first.path(), listOf({QStringLiteral("a.cpp")}));
     index.indexWorkspace(second.path(), listOf({QStringLiteral("b.cpp")}));
     QTest::qWait(30);
@@ -192,7 +192,7 @@ void SymbolIndexTest::keepsAFileSavedDuringTheFirstBuild() {
     const QByteArray gate = QFile::encodeName(root.filePath(QStringLiteral("b.cpp")));
     QCOMPARE(::mkfifo(gate.constData(), 0600), 0);
 
-    ketplus::SymbolIndex index;
+    faifocode::SymbolIndex index;
     std::thread build([&] {
         index.indexWorkspace(root.absolutePath(),
                              listOf({QStringLiteral("a.cpp"), QStringLiteral("b.cpp")}));
@@ -251,7 +251,7 @@ void SymbolIndexTest::anOlderReadDoesNotOverwriteANewerSave() {
         return written;
     };
 
-    ketplus::SymbolIndex index;
+    faifocode::SymbolIndex index;
     std::thread build([&] {
         index.indexWorkspace(root.absolutePath(),
                              listOf({QStringLiteral("a.cpp"), QStringLiteral("b.cpp")}));

@@ -16,7 +16,7 @@
 #include <cmath>
 #include <limits>
 
-namespace ketplus {
+namespace faifocode {
 using namespace agent_message;
 namespace {
 
@@ -1306,4 +1306,4 @@ void AgentSessionManager::copyDaemonHistoryPage(const SessionPtr& session, int g
         });
 }
 
-} // namespace ketplus
+} // namespace faifocode

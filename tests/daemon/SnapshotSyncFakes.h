@@ -14,7 +14,7 @@
 // answers the test releases, and a retention map.
 namespace snapshot_sync_test {
 
-using namespace ketplus::daemon::runner::sync;
+using namespace faifocode::daemon::runner::sync;
 
 inline constexpr qint64 chunk = protocol::limits::chunkBytes;
 inline const QString snapshotA = QString(40, QLatin1Char('a'));

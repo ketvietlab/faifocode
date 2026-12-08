@@ -13,7 +13,7 @@
 #include <limits>
 #include <unistd.h>
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 bool supervisorStopRequested();
 void NativeJobSupervisor::launch(const QJsonObject& message) {
     const auto execution = message.value("execution").toObject();
@@ -153,7 +153,7 @@ void NativeJobSupervisor::refreshKnown() {
         if (!parent || parent->birth != parents[index].birth || parent->zombie)
             continue;
         bool complete = false;
-        auto pids = ketplus::daemon::executor::children(parents[index].pid, &complete);
+        auto pids = faifocode::daemon::executor::children(parents[index].pid, &complete);
         const auto afterSnapshot = inspect(parents[index].pid);
         if (!complete && afterSnapshot && !afterSnapshot->zombie &&
             afterSnapshot->birth == parents[index].birth) {
@@ -385,4 +385,4 @@ void NativeJobSupervisor::finish() {
     }
     send("done", metadata_);
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor

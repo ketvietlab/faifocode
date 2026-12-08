@@ -11,7 +11,7 @@
 #if defined(Q_OS_UNIX)
 #include <sys/file.h>
 #endif
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 class Backend final : public CredentialBackend {
   public:

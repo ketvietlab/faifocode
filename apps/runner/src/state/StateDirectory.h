@@ -11,7 +11,7 @@
 // The runner's private directory: owned by the user running the runner, mode 0700, one
 // process at a time (an exclusive lock on its `lock` file), every file 0600 and replaced
 // atomically. Errors name the file, never its content.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 struct Environment;
 
@@ -72,4 +72,4 @@ class StateDirectory {
     bool m_inUse = false;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

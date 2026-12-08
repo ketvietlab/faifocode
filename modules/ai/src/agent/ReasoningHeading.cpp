@@ -3,7 +3,7 @@
 #include <QJsonArray>
 #include <QRegularExpression>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 QString reasoningHeading(const QJsonObject& item) {
     static const QRegularExpression bold(QStringLiteral(R"(^\s*\*\*([^*\n]{1,120})\*\*)"));
@@ -35,4 +35,4 @@ QString workingLine(const QString& status, const QString& detail) {
     return QStringLiteral("Working · %1").arg(detail);
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

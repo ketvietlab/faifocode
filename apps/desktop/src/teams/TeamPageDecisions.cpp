@@ -18,7 +18,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using team_page::px;
@@ -395,4 +395,4 @@ QWidget* TeamPage::decisionDraft(QWidget* card, const QString& id, const QString
     return box;
 }
 
-} // namespace ketplus
+} // namespace faifocode

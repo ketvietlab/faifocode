@@ -1,6 +1,6 @@
 #pragma once
 
-namespace ketplus::daemon::transcript_window_queries {
+namespace faifocode::daemon::transcript_window_queries {
 
 inline constexpr auto latestTurn =
     "SELECT turn_sequence FROM replay_events WHERE session_id = ? AND generation = ? "
@@ -33,4 +33,4 @@ inline constexpr auto previousItemContext =
     "AND turn_sequence = ? AND cursor < ? "
     "AND event_type IN ('assistant.delta', 'item.started') LIMIT 1";
 
-} // namespace ketplus::daemon::transcript_window_queries
+} // namespace faifocode::daemon::transcript_window_queries

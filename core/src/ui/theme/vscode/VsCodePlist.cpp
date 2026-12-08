@@ -1,7 +1,7 @@
 #include "VsCodeImport_p.h"
 #include <functional>
 
-namespace ketplus::vscode_detail {
+namespace faifocode::vscode_detail {
 bool plistRules(const QByteArray& bytes, const QString& path, QList<Rule>& rules,
                 ImportReport& out) {
     faifo::theme::io::XmlNode root;
@@ -78,4 +78,4 @@ bool plistRules(const QByteArray& bytes, const QString& path, QList<Rule>& rules
                "tmTheme plist decoded without DTD resolution; shared-role selector limits apply"));
     return true;
 }
-} // namespace ketplus::vscode_detail
+} // namespace faifocode::vscode_detail

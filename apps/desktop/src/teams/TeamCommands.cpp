@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // The kit's pressed look on the control that was activated, kept while it is disabled.
@@ -242,4 +242,4 @@ void TeamCommands::restore(Bound& bound) {
     bound.focusMovedTo = nullptr;
 }
 
-} // namespace ketplus
+} // namespace faifocode

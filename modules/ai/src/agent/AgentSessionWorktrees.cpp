@@ -15,7 +15,7 @@
 
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString gitExecutable() { return tool_locations::findTool(QStringLiteral("git")); }
 
@@ -267,4 +267,4 @@ void AgentSessionManager::hideOwnedWorktree(const QString& worktreePath,
     emit ownedWorktreesChanged(normalizedPath(worktreePath));
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -3,7 +3,7 @@
 #include <array>
 #include <string_view>
 
-namespace ketplus {
+namespace faifocode {
 struct LexerSchemeStyle {
     QColor fg;
     bool bold{false};
@@ -14,4 +14,4 @@ struct LexerSchemeStyle {
 // Roles a lexer cannot emit remain separate scheme data, with plain text fallback.
 [[nodiscard]] std::array<LexerSchemeStyle, 256> lexillaSchemeStyles(std::string_view lexer,
                                                                     const ColorScheme& scheme);
-} // namespace ketplus
+} // namespace faifocode

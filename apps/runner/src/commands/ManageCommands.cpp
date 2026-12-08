@@ -7,7 +7,7 @@
 #include "pairing/PairingSignatures.h"
 #include "state/RunnerState.h"
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 std::optional<RunnerIdentity> loadIdentity(const RunnerState& state, const Environment& environment,
@@ -175,4 +175,4 @@ ExitCode showStatus(const CommandOptions& options, const Environment& environmen
     return ExitCode::Ok;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

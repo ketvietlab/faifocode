@@ -16,10 +16,10 @@
 #include <utility>
 #include <vector>
 
-using ketplus::daemon::BackgroundTaskOutput;
-using ketplus::daemon::runner::output::TaskOutputSpool;
-using ketplus::daemon::runner::peer::OutputIntake;
-using ketplus::daemon::runner::peer::OutputStep;
+using faifocode::daemon::BackgroundTaskOutput;
+using faifocode::daemon::runner::output::TaskOutputSpool;
+using faifocode::daemon::runner::peer::OutputIntake;
+using faifocode::daemon::runner::peer::OutputStep;
 
 namespace {
 

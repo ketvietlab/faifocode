@@ -8,7 +8,7 @@
 #include <QSet>
 #include <QThreadPool>
 
-namespace ketplus {
+namespace faifocode {
 
 // Produces lightweight library artwork without starting KetAtlas or a WebView.
 // Work is bounded to two threads and the in-memory LRU has a hard byte budget.
@@ -39,4 +39,4 @@ class AtlasThumbnailCache final : public QObject {
     int cachedBytes_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

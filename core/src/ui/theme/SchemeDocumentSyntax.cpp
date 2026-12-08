@@ -2,7 +2,7 @@
 #include "FaifoSyntax.h"
 #include <QTextBlock>
 #include <QTextDocument>
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString roleName(faifo::SyntaxRole role) {
     switch (role) {
@@ -92,4 +92,4 @@ void applySchemeDocumentSyntax(QTextDocument* document, const ColorScheme& schem
         highlighter = new SchemeDocumentSyntax(document);
     static_cast<SchemeDocumentSyntax*>(highlighter)->update(scheme, enabled);
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -10,7 +10,7 @@
 
 #include <type_traits>
 
-namespace ketplus::runner::protocol {
+namespace faifocode::runner::protocol {
 namespace {
 
 bool isLowerHex(const QString& text, const qsizetype length) {
@@ -460,4 +460,4 @@ std::optional<FrameError> validate(const Frame& frame, const Direction direction
     return checker.error();
 }
 
-} // namespace ketplus::runner::protocol
+} // namespace faifocode::runner::protocol

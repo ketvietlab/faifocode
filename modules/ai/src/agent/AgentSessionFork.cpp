@@ -6,7 +6,7 @@
 #include <QDateTime>
 #include <QJsonObject>
 
-namespace ketplus {
+namespace faifocode {
 
 bool AgentSessionManager::isForkable(const SessionPtr& session) const {
     // The daemon snapshots the provider thread and journal without stopping the source turn.
@@ -69,4 +69,4 @@ void AgentSessionManager::forkConversation(const QString& worktreePath,
                });
 }
 
-} // namespace ketplus
+} // namespace faifocode

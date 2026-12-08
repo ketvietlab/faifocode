@@ -8,7 +8,7 @@
 // Commands scoped to a catalog worktree before a conversation exists there: sealed to the
 // machine's pinned agreement key, answered with a result sealed to this device and signed by the
 // pinned host key (CloudControlClient::executeWorktreeCommand is the host side).
-namespace ketplus::remote {
+namespace faifocode::remote {
 using control_v2::segment;
 namespace {
 constexpr qsizetype maximumPlaintext = 64 * 1024;
@@ -245,4 +245,4 @@ void ControlV2Client::pollWorktreeCommand(const QJsonObject& envelope, qint64 de
                            });
     });
 }
-} // namespace ketplus::remote
+} // namespace faifocode::remote

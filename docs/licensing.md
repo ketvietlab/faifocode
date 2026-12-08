@@ -60,7 +60,7 @@ application.
 | FaifoTerm app icon | `core/assets/brand/ketplus-terminal.svg`, Copyright 2026 Két Việt | Rendered into the Terminal app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Faifo Design | 0.4.0 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
-| Sparkle | 2.10.0 release archive pinned by SHA-256 | Unmodified framework in `Contents/Frameworks`, only when `KETPLUS_UPDATE_FEED_URL` is set (ADR 0019) | MIT, plus the bsdiff and other notices in its `LICENSE` | Ship `Sparkle-MIT.txt` complete |
+| Sparkle | 2.10.0 release archive pinned by SHA-256 | Unmodified framework in `Contents/Frameworks`, only when `FAIFOCODE_UPDATE_FEED_URL` is set (ADR 0019) | MIT, plus the bsdiff and other notices in its `LICENSE` | Ship `Sparkle-MIT.txt` complete |
 
 Scintilla and Lexilla license:
 https://www.scintilla.org/License.txt
@@ -184,7 +184,7 @@ Mermaid CLI: https://github.com/mermaid-js/mermaid-cli
 ### Bundled browser runtime
 
 `apps/browser` is not linked into FaifoCode, but macOS Release bundles built with
-`KETPLUS_BUNDLE_BROWSER_RUNTIME` (default ON) redistribute it as a separate
+`FAIFOCODE_BUNDLE_BROWSER_RUNTIME` (default ON) redistribute it as a separate
 helper process in `FaifoCode Pro.app/Contents/Resources/ketplus-browser`
 (on Windows, the Pro package installs the same tree in `lib\ketplus\ketplus-browser` with the
 same pinned Node.js, as `node.exe`, and copies its notices to

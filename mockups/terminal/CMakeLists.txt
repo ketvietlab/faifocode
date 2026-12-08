@@ -2,7 +2,7 @@
 # It links the real terminal from ../../core (PTY, libvterm session, view and tab), so it runs a
 # real shell. It is a standalone project and is not part of the Lite or Pro build.
 cmake_minimum_required(VERSION 3.24)
-project(ketplus_terminal_mock VERSION 0.1.0 LANGUAGES C CXX)
+project(faifocode_terminal_mock VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,54 +11,54 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Svg)
 qt_standard_project_setup(REQUIRES 6.8)
 
-set(ketplus_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+set(faifocode_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 
 # Share the FetchContent cache of the Lite and Pro builds (core/cmake/Dependencies.cmake); its
 # default under this project's source directory would land outside the ignored /.cache/.
 if(NOT DEFINED FETCHCONTENT_BASE_DIR)
-    set(FETCHCONTENT_BASE_DIR "${ketplus_root}/.cache/fetchcontent"
+    set(FETCHCONTENT_BASE_DIR "${faifocode_root}/.cache/fetchcontent"
         CACHE PATH "Shared FaifoCode FetchContent cache")
 endif()
 
 # The shipped terminal and the theme it takes its colours from, as core builds them for Lite and
 # Pro: the kit, libvterm and Porto Faifo come with core's own pins. EXCLUDE_FROM_ALL builds only the
 # libraries the mock links, never the editor.
-set(KETPLUS_CM_BUILD_APP OFF CACHE BOOL "" FORCE)
-set(KETPLUS_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(KETPLUS_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
-add_subdirectory("${ketplus_root}/core" core EXCLUDE_FROM_ALL)
+set(FAIFOCODE_CM_BUILD_APP OFF CACHE BOOL "" FORCE)
+set(FAIFOCODE_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(FAIFOCODE_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+add_subdirectory("${faifocode_root}/core" core EXCLUDE_FROM_ALL)
 
-qt_add_executable(ketplus_terminal_mock MACOSX_BUNDLE src/main.cpp src/TerminalMockWindow.cpp
+qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE src/main.cpp src/TerminalMockWindow.cpp
                   src/TerminalMockWindow.h)
-set_target_properties(ketplus_terminal_mock PROPERTIES OUTPUT_NAME "KetPlusTerminalMock")
+set_target_properties(faifocode_terminal_mock PROPERTIES OUTPUT_NAME "FaifoTermMock")
 
 # Porto Faifo Sans and Mono 1.1.1 (SIL OFL 1.1), the release archives core/cmake/BundledFonts.cmake
 # fetches.
-get_property(porto_faifo_sans_dir GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_SANS_DIR)
-qt_add_resources(ketplus_terminal_mock terminal_mock_fonts
+get_property(porto_faifo_sans_dir GLOBAL PROPERTY FAIFOCODE_CM_PORTO_FAIFO_SANS_DIR)
+qt_add_resources(faifocode_terminal_mock terminal_mock_fonts
     PREFIX "/fonts"
     BASE "${porto_faifo_sans_dir}/TTF"
     FILES
         "${porto_faifo_sans_dir}/TTF/PortoFaifoSans-Regular.ttf"
         "${porto_faifo_sans_dir}/TTF/PortoFaifoSans-Medium.ttf"
 )
-get_property(porto_faifo_mono_dir GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_MONO_DIR)
-qt_add_resources(ketplus_terminal_mock terminal_mock_mono
+get_property(porto_faifo_mono_dir GLOBAL PROPERTY FAIFOCODE_CM_PORTO_FAIFO_MONO_DIR)
+qt_add_resources(faifocode_terminal_mock terminal_mock_mono
     PREFIX "/fonts"
     BASE "${porto_faifo_mono_dir}/TTF"
     FILES "${porto_faifo_mono_dir}/TTF/PortoFaifoMono-Regular.ttf"
 )
 # The app icon, drawn for FaifoTerm and Lampion OS: Copyright 2026 Két Việt, SIL OFL 1.1
 # (licence alongside).
-qt_add_resources(ketplus_terminal_mock terminal_mock_assets
+qt_add_resources(faifocode_terminal_mock terminal_mock_assets
     PREFIX "/"
     BASE assets
     FILES assets/ketplus-terminal.svg
 )
-qt_add_resources(ketplus_terminal_mock terminal_mock_demo
+qt_add_resources(faifocode_terminal_mock terminal_mock_demo
     PREFIX "/"
     FILES demo/demo.sh
 )
 
-target_compile_definitions(ketplus_terminal_mock PRIVATE PROJECT_VERSION="${PROJECT_VERSION}")
-target_link_libraries(ketplus_terminal_mock PRIVATE KetPlusCM::terminal_ui FaifoQt::Widgets Qt6::Svg)
+target_compile_definitions(faifocode_terminal_mock PRIVATE PROJECT_VERSION="${PROJECT_VERSION}")
+target_link_libraries(faifocode_terminal_mock PRIVATE FaifoCodeCM::terminal_ui FaifoQt::Widgets Qt6::Svg)

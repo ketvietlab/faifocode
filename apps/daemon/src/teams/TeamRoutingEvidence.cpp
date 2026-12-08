@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <chrono>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 constexpr qsizetype maximumOutput = 256 * 1024;
 constexpr qsizetype maximumFile = 64 * 1024;
@@ -458,4 +458,4 @@ std::optional<risk::VerifiedEvidence> RoutingEvidence::lookup(const Team& team, 
     evidence.taskRevision = task.changedRevision;
     return evidence;
 }
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

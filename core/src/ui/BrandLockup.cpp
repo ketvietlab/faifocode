@@ -7,7 +7,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -161,4 +161,4 @@ void BrandLockup::paintEvent(QPaintEvent*) {
     painter.drawText(badge, Qt::AlignCenter, QStringLiteral("Pro"));
 }
 
-} // namespace ketplus
+} // namespace faifocode

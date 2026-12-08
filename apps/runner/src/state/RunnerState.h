@@ -16,7 +16,7 @@
 //   config.json      {"version": 1, name, labels}
 //   pins/<machineId>.json  one pairing::RunnerPin per desktop
 // No file holds a pairing token, a ticket secret or an access token.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 struct RunnerCredential {
     QString runnerId;
@@ -62,4 +62,4 @@ class RunnerState {
     const StateDirectory& m_directory;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

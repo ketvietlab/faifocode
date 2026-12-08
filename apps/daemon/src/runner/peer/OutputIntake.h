@@ -6,7 +6,7 @@
 
 // Takes a job's `job.output` and `job.output.gap` pages into its spool at their offsets and
 // decides when `job.output.ack` and `job.output.resume` are due. Pure: the session sends.
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 inline constexpr qint64 outputAckBytes = 256 * 1024;
 inline constexpr qint64 outputAckMs = 1000;
@@ -52,4 +52,4 @@ class OutputIntake {
     qint64 resumedAt_ = -1; // the spool size a resume was last asked from
 };
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

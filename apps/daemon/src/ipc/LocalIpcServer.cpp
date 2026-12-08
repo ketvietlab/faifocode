@@ -6,7 +6,7 @@
 #include "runner/RunnerService.h"
 #include "runtime/SessionHost.h"
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -24,7 +24,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QString lockPathFor(const QString& serverName) {
@@ -264,12 +264,13 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
             it->agentToken = agentToken;
             it->clientId =
                 QStringLiteral("agent:") + QUuid::createUuid().toString(QUuid::WithoutBraces);
-            send(socket, protocol::response(request, {{QStringLiteral("ok"), true},
-                                                      {QStringLiteral("protocol_version"),
-                                                       protocol::currentVersion},
-                                                      {QStringLiteral("agent"), true},
-                                                      {QStringLiteral("daemon_version"),
-                                                       QStringLiteral(KETPLUS_PRODUCT_VERSION)}}));
+            send(socket,
+                 protocol::response(request,
+                                    {{QStringLiteral("ok"), true},
+                                     {QStringLiteral("protocol_version"), protocol::currentVersion},
+                                     {QStringLiteral("agent"), true},
+                                     {QStringLiteral("daemon_version"),
+                                      QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}}));
             return;
         }
         if (!tokenMatches(payload.value(QStringLiteral("token")).toString().toUtf8())) {
@@ -294,7 +295,7 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
             {QStringLiteral("protocol_version"), protocol::currentVersion},
             {QStringLiteral("protocol_minor"), minor},
             {QStringLiteral("features"), protocol::features(minor)},
-            {QStringLiteral("daemon_version"), QStringLiteral(KETPLUS_PRODUCT_VERSION)},
+            {QStringLiteral("daemon_version"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
             {QStringLiteral("client_id"), it->clientId},
             {QStringLiteral("maximum_frame_bytes"),
              static_cast<qint64>(protocol::maximumFrameBytes)},
@@ -363,7 +364,7 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
     if (type == QStringLiteral("daemon.prepare_upgrade") ||
         type == QStringLiteral("daemon.stop_if_idle")) {
         const QVersionNumber current =
-            QVersionNumber::fromString(QStringLiteral(KETPLUS_PRODUCT_VERSION));
+            QVersionNumber::fromString(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
         const QVersionNumber replacement =
             QVersionNumber::fromString(request.value(QStringLiteral("payload"))
                                            .toObject()
@@ -602,4 +603,4 @@ bool LocalIpcServer::tokenMatches(const QByteArray& candidate) const {
     return difference == 0;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -12,7 +12,7 @@
 
 // The clocks of the session, the delivery and the peer pieces, each over the one TimerHub of
 // the run; and the hub over Qt timers.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class HubSessionClock final : public session::SessionClock {
   public:
@@ -71,4 +71,4 @@ class QtTimerHub final : public TimerHub {
     QHash<int, std::shared_ptr<QTimer>> m_timers;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

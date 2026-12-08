@@ -2,7 +2,7 @@
 
 // Exit codes of ketplus-runner. They are a stable interface: scripts and service managers
 // read them, and `ketplus-runner --help` lists them.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 enum class ExitCode : int {
     Ok = 0,
@@ -19,4 +19,4 @@ enum class ExitCode : int {
 
 [[nodiscard]] constexpr int toInt(const ExitCode code) { return static_cast<int>(code); }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

@@ -4,7 +4,7 @@ import path from "node:path";
 
 // The sources a staged runtime was built from: src/, the skill, package.json and
 // package-lock.json. Each file contributes "<relative path>\n<sha256>\n" in sorted path
-// order. cmake/KetPlusBrowserRuntime.cmake computes the same digest, so a prebuilt
+// order. cmake/FaifoCodeBrowserRuntime.cmake computes the same digest, so a prebuilt
 // runtime from another commit is refused at configure time.
 export function sourceDigest(appDir) {
   const files = ["package.json", "package-lock.json"];

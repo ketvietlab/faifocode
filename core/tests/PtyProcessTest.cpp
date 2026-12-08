@@ -42,7 +42,7 @@
 #include <sys/resource.h>
 #endif
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 class PaintCounter final : public QObject {
@@ -796,7 +796,7 @@ void PtyProcessTest::singleSessionHasNoTabChrome() {
     QVERIFY(create->isVisible());
 }
 
-} // namespace ketplus
+} // namespace faifocode
 
 namespace {
 
@@ -804,9 +804,9 @@ namespace {
 // Prints the pid of a shell that ignores SIGHUP, stops it and exits without waiting.
 int runExitProbe(int argc, char** argv) {
     QCoreApplication application(argc, argv);
-    ketplus::PtyProcess process;
+    faifocode::PtyProcess process;
     QByteArray output;
-    QObject::connect(&process, &ketplus::PtyProcess::outputReceived,
+    QObject::connect(&process, &faifocode::PtyProcess::outputReceived,
                      [&output](const QByteArray& bytes) { output.append(bytes); });
     if (!process.start(QDir::tempPath(), 24, 80))
         return 1;
@@ -869,7 +869,7 @@ int main(int argc, char** argv) {
     // As QTEST_MAIN sets it, so font metrics match the other GUI tests.
     application.setAttribute(Qt::AA_Use96Dpi, true);
     QTEST_SET_MAIN_SOURCE_PATH
-    ketplus::PtyProcessTest test;
+    faifocode::PtyProcessTest test;
     return QTest::qExec(&test, argc, argv);
 }
 

@@ -11,7 +11,7 @@
 #include <QLabel>
 #include <QTreeView>
 #include <QVBoxLayout>
-namespace ketplus {
+namespace faifocode {
 void ExplorerPanel::createEntry(bool directory) {
     applyPendingRoot();
     entryParent_ = targetDirectory();
@@ -111,4 +111,4 @@ bool ExplorerPanel::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
 }
 
-} // namespace ketplus
+} // namespace faifocode

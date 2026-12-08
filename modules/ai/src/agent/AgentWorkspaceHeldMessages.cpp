@@ -1,6 +1,6 @@
 #include "agent/AgentWorkspaceView.h"
 
-namespace ketplus {
+namespace faifocode {
 void AgentWorkspaceView::requestHeldMessageState(const QString& messageId) {
     if (messageId.isEmpty())
         return;
@@ -30,4 +30,4 @@ void AgentWorkspaceView::acceptHeldMessageState(const QString& messageId,
     heldMessageStates_.insert(messageId, state);
     emit heldMessageStatesChanged();
 }
-} // namespace ketplus
+} // namespace faifocode

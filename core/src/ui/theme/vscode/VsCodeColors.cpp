@@ -3,7 +3,7 @@
 #include <QSet>
 #include <algorithm>
 
-namespace ketplus::vscode_detail {
+namespace faifocode::vscode_detail {
 void report(ImportReport& out, ImportDisposition kind, const QString& source, const QString& target,
             const QString& reason) {
     if (out.items.size() < 4096)
@@ -69,4 +69,4 @@ void mapWorkbench(const AuthoredColors& colors, ColorScheme& scheme, ImportRepor
                        : QStringLiteral(
                              "Workbench color ID has no corresponding FaifoCode component"));
 }
-} // namespace ketplus::vscode_detail
+} // namespace faifocode::vscode_detail

@@ -8,7 +8,7 @@
 class QAction;
 class QMenu;
 
-namespace ketplus {
+namespace faifocode {
 
 class ScheduleWindow;
 
@@ -37,4 +37,4 @@ class ScheduleWindows final : public QObject {
     QPointer<ScheduleWindow> window_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

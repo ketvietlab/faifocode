@@ -5,7 +5,7 @@
 #include <QJsonObject>
 #include <QPointer>
 
-namespace ketplus {
+namespace faifocode {
 
 remote::DaemonClient* MainWindow::accountDaemon() {
     // One connection serves the sidebar and Settings → Account & devices; Connections keeps
@@ -45,4 +45,4 @@ void MainWindow::setupSidebarAccount() {
         read();
 }
 
-} // namespace ketplus
+} // namespace faifocode

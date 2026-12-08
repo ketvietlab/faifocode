@@ -7,7 +7,7 @@
 // kernel-bound signal targets). The Windows daemon does not offer them: ManagedTaskRuntime
 // refuses a "process" task before it reaches this client with "containment_unavailable".
 // These definitions exist so the daemon links, and every one of them fails closed.
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 namespace {
 const QString unsupported = QStringLiteral("Managed background jobs are not available on Windows.");
 }
@@ -42,5 +42,5 @@ QJsonObject NativeJobClient::receipt(QString* error) const {
         *error = unsupported;
     return {};
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor
 #endif

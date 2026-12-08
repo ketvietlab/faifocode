@@ -19,8 +19,8 @@
 #include <sys/stat.h>
 #endif
 
-using ketplus::daemon::ReadOnlyWorkspaceFiles;
-using ketplus::daemon::WorkspaceFileScope;
+using faifocode::daemon::ReadOnlyWorkspaceFiles;
+using faifocode::daemon::WorkspaceFileScope;
 
 namespace {
 

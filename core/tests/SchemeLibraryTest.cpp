@@ -30,7 +30,7 @@
 #include <QWindow>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 qsizetype embeddedSchemeCount() {
     QTemporaryDir directory;

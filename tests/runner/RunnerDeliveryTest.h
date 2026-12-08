@@ -17,7 +17,7 @@
 // moves it.
 namespace runner_delivery_test {
 
-using namespace ketplus::runner::delivery;
+using namespace faifocode::runner::delivery;
 
 class FakeRelayCalls final : public RelayCalls {
   public:

@@ -4,7 +4,7 @@
 #include <QString>
 #include <rtc/candidate.hpp>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 inline QString candidateKind(rtc::Candidate::Type type) {
     switch (type) {
     case rtc::Candidate::Type::Host:
@@ -54,4 +54,4 @@ inline QString selectedPathLog(rtc::Candidate::Type local, rtc::Candidate::Type 
                         : QStringLiteral("open"),
              at.toUTC().toString(Qt::ISODateWithMs));
 }
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

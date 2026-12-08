@@ -13,12 +13,12 @@
 // Runs a store's Git work on one serial queue and reads pack chunks on a separate worker, and
 // answers on the thread that created it. Destruction waits for running work and drops every
 // answer not yet delivered.
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
 class SnapshotWorker {
   public:
     SnapshotWorker(QString storePath, PackCache& packs,
-                   ketplus::runner::snapshot::GitTool tool = {});
+                   faifocode::runner::snapshot::GitTool tool = {});
     ~SnapshotWorker();
     SnapshotWorker(const SnapshotWorker&) = delete;
     SnapshotWorker& operator=(const SnapshotWorker&) = delete;
@@ -41,7 +41,7 @@ class SnapshotWorker {
 
     QString storePath_;
     PackCache& packs_;
-    ketplus::runner::snapshot::GitTool tool_;
+    faifocode::runner::snapshot::GitTool tool_;
     QThreadPool store_;
     QThreadPool chunks_;
     std::unique_ptr<QObject> context_;
@@ -69,4 +69,4 @@ class JobSyncWork final : public SyncWork {
 // size is no longer the pack's.
 [[nodiscard]] QString hashPackFile(const PackFile& pack);
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

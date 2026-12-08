@@ -8,7 +8,7 @@
 class QFileSystemWatcher;
 class QTimer;
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 
 // Applies browser tool settings to a running Codex app-server without restarting FaifoCode
 // (ADR 0008). The owner reports each launch with the arguments it used; a settings change
@@ -55,4 +55,4 @@ class CodexLaunchReloader final : public QObject {
     bool evaluating_{false};
 };
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

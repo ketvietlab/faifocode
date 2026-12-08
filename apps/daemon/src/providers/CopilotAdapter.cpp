@@ -9,7 +9,7 @@
 #include <QTimer>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QString safeExplanation(QString text) {
     // Provider output is untrusted. Never journal credentials echoed by a CLI diagnostic.
@@ -265,4 +265,4 @@ int CopilotAdapter::requestTimeoutMs(const QString& method) const {
         return 120 * 1000;
     return 30 * 1000;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -12,13 +12,13 @@ Qt 6.8 or later with Core, Gui, Qml, Quick, QuickControls2, Svg, Test and
 Widgets, and LinguistTools (`lrelease`). Tests are enabled by default
 (`BUILD_TESTING=ON`) and also require Python 3 and
 Qt's `qmltestrunner`, including its QtTest QML module. Install the Qt Quick Test
-tools with the SDK, or set `KETPLUS_MOCK_QMLTESTRUNNER` to the matching runner
+tools with the SDK, or set `FAIFOCODE_MOCK_QMLTESTRUNNER` to the matching runner
 executable if it is not in the SDK bin directory or `PATH`.
 
 ```sh
 cmake -S mockups/qt -B build/mock -G Ninja -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
 cmake --build build/mock
-build/mock/KetPlusMock.app/Contents/MacOS/KetPlusMock      # macOS
+build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock      # macOS
 ```
 
 Run the deterministic model, team-language and screen smoke checks offscreen:
@@ -38,8 +38,8 @@ cmake --build build/mock-interactive
 
 The kit is pinned by commit in `CMakeLists.txt`. Use a local checkout with
 `-DFETCHCONTENT_SOURCE_DIR_FAIFOQT=<path to faifo-qt>`, and offline copies of the
-Porto Faifo archives with `-DKETPLUS_MOCK_PORTO_FAIFO_SANS_ARCHIVE=<path>/PFSans-1.1.1.zip`
-and `-DKETPLUS_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.1.1.zip`.
+Porto Faifo archives with `-DFAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE=<path>/PFSans-1.1.1.zip`
+and `-DFAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.1.1.zip`.
 
 ## Product screenshot scenes
 
@@ -52,7 +52,7 @@ From the repository root on macOS, capture at 1440 × 900 logical pixels and 2×
 scale. Qt writes a 2880 × 1800 PNG. Use `--dark` for the dark variant.
 
 ```sh
-mock=build/mock/KetPlusMock.app/Contents/MacOS/KetPlusMock
+mock=build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock
 QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 "$mock" \
   --size=1440x900 --zoom=1 --light --screen=workspace --state=report-details \
   --screenshot=workspace-report-details-light@2x.png
@@ -82,16 +82,16 @@ requested size.
 ## Evidence
 
 ```sh
-KetPlusMock --smoke                                    # every screen and the teams checks, fails on QML warnings
-KetPlusMock --edition=lite --smoke                     # the same for FaifoCode, and every Search result
-KetPlusMock --edition=lite --smoke --keys              # also chooses View > Search in Files by keyboard
-KetPlusMock --smoke --display=secondary                # on another display, leaving the main one free
-KetPlusMock --edition=lite --chrome=windows --screen=search --screenshot=search.png
-KetPlusMock --screen=workspace --state=running --dark --zoom=1.25 --screenshot=out.png
-KetPlusMock --screen=teams --open=new-team --size=1024x640 --zoom=1.25 --screenshot=out.png
-KetPlusMock --screen=teams --state=vi --screenshot=teams-vi.png
-KetPlusMock --screen=teams --state=vi-paused --screenshot=teams-budget-vi.png
-KetPlusMock --screen=workspace --open=model --screenshot=model.png  # model, mode, limits (limits-cost opens Cost details, limits-api-key has none), reviewer, composer (focused) images (the image viewer), mermaid (diagrams instead of their source) toast (the app-wide toast, on any screen), or rename and delete (the conversation dialogs, on any screen)
+FaifoCodeMock --smoke                                    # every screen and the teams checks, fails on QML warnings
+FaifoCodeMock --edition=lite --smoke                     # the same for FaifoCode, and every Search result
+FaifoCodeMock --edition=lite --smoke --keys              # also chooses View > Search in Files by keyboard
+FaifoCodeMock --smoke --display=secondary                # on another display, leaving the main one free
+FaifoCodeMock --edition=lite --chrome=windows --screen=search --screenshot=search.png
+FaifoCodeMock --screen=workspace --state=running --dark --zoom=1.25 --screenshot=out.png
+FaifoCodeMock --screen=teams --open=new-team --size=1024x640 --zoom=1.25 --screenshot=out.png
+FaifoCodeMock --screen=teams --state=vi --screenshot=teams-vi.png
+FaifoCodeMock --screen=teams --state=vi-paused --screenshot=teams-budget-vi.png
+FaifoCodeMock --screen=workspace --open=model --screenshot=model.png  # model, mode, limits (limits-cost opens Cost details, limits-api-key has none), reviewer, composer (focused) images (the image viewer), mermaid (diagrams instead of their source) toast (the app-wide toast, on any screen), or rename and delete (the conversation dialogs, on any screen)
 ```
 
 Teams default to English; prefix a team state with `vi-` (or use `vi` for the
@@ -231,8 +231,8 @@ Run checks and capture evidence without visible windows:
 
 ```sh
 QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock --output-on-failure
-QT_QPA_PLATFORM=offscreen build/mock/KetPlusMock.app/Contents/MacOS/KetPlusMock --edition=lite --smoke
-python3 mockups/qt/tools/capture_schedules.py build/mock/KetPlusMock.app/Contents/MacOS/KetPlusMock
+QT_QPA_PLATFORM=offscreen build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock --edition=lite --smoke
+python3 mockups/qt/tools/capture_schedules.py build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock
 ```
 
 `--check-state` validates a requested startup state and exits. Startup checks and screenshot
@@ -401,7 +401,7 @@ The signed-out Connections introduction shows this mock and the FaifoCode App mo
 question (`assets/connections/{desktop,mobile}-question-{light,dark}.png`). Capture them again
 when either screen changes:
 
-- Desktop: `KetPlusMock --screen=workspace --state=question --light --screenshot=out.png` (and
+- Desktop: `FaifoCodeMock --screen=workspace --state=question --light --screenshot=out.png` (and
   `--dark`), scaled to 1440 × 900.
 - Mobile: a private mobile mock, at 393 × 852 CSS pixels and 2×,
   with focus moved off the sheet's Close button.

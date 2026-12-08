@@ -7,7 +7,7 @@
 
 #include <QTabWidget>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 WorkReportPane* workReportPane(QTabWidget* tabs) {
@@ -124,4 +124,4 @@ void MainWindow::refreshAgentChanges() {
     pane->setChanges(gitSnapshot_.repositoryRoot, gitSnapshot_.branch, paths);
 }
 
-} // namespace ketplus
+} // namespace faifocode

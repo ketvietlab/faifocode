@@ -7,7 +7,7 @@
 // Where a worktree keeps its git data, found by reading files rather than by running git
 // against the user's repository: running git there would read that repository's own config
 // (hooks, filter drivers, fsmonitor), which the snapshot must never execute.
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 
 struct RepositoryLayout {
     QString workTree;     // canonical worktree root
@@ -22,4 +22,4 @@ struct RepositoryLayout {
 // submodule checkout). Fails with NotAWorktree for a path that is not a worktree root.
 [[nodiscard]] Result<RepositoryLayout> readRepositoryLayout(const QString& worktreePath);
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

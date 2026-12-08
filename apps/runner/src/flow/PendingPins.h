@@ -11,7 +11,7 @@
 // A pending pin becomes active only once the desktop's approval verifies with the pinned
 // desktop key over the digest the runner computed itself. Used by `register` and `pair`
 // while they wait, and by `run` for pins still pending.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 struct Environment;
 
@@ -49,4 +49,4 @@ struct PendingCheck {
 [[nodiscard]] ExitCode reportTokenFailure(const AccessTokens::Result& result,
                                           const Environment& environment);
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

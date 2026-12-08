@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 bool isRunsOnLabel(const QString& label) {
     static const QRegularExpression pattern(
@@ -30,4 +30,4 @@ QStringList normalizedRunsOn(QStringList labels) {
     return labels;
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

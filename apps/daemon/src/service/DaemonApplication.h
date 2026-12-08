@@ -2,7 +2,7 @@
 
 #include <QCoreApplication>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The application object of the daemon and of its job executor.
 //
@@ -29,4 +29,4 @@ class DaemonApplication final : public QCoreApplication {
 inline void DaemonApplication::addBundledPluginPath() {}
 #endif
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

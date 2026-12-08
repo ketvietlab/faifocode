@@ -6,7 +6,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QString compact(const QJsonObject& value) {
@@ -416,4 +416,4 @@ LocalJournal::ThreadActivityRecord LocalJournal::threadActivity(const QString& s
     return result;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

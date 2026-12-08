@@ -15,5 +15,5 @@ synthetic. Compare them with the approved mock in `mockups/qt/evidence/schedules
 | `08-popover-at-time-{light,dark}.png` | At a time, with Tonight / Tomorrow presets and a time zone |
 
 Reproduce with `QT_QPA_PLATFORM=offscreen` and
-`KETPLUS_COMPOSER_SCHEDULE_CAPTURE=<directory>` on `ketplus_composer_schedule_tests`.
+`KETPLUS_COMPOSER_SCHEDULE_CAPTURE=<directory>` on `faifocode_composer_schedule_tests`.
 Without that variable the test does not write files.

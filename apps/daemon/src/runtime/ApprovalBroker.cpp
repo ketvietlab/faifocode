@@ -16,7 +16,7 @@
 #include <optional>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 QJsonObject approvalProviderResult(const QJsonObject& details, const bool accepted) {
     if (details.value(QStringLiteral("request_type")).toString() == QStringLiteral("mcp_tool_call"))
@@ -475,4 +475,4 @@ void ApprovalBroker::rememberResolved(const QString& approvalId, const QString& 
     }
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

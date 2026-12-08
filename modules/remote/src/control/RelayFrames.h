@@ -5,7 +5,7 @@
 #include <QString>
 #include <optional>
 
-namespace ketplus::remote::frames {
+namespace faifocode::remote::frames {
 
 // What a desktop sends: a subscribe or unsubscribe stays under this size.
 constexpr qsizetype outboundLimit = 4 * 1024;
@@ -37,4 +37,4 @@ struct Frame {
 // error names the reason and never carries event content.
 [[nodiscard]] std::optional<Frame> decode(const QByteArray& bytes, QString* error = nullptr);
 
-} // namespace ketplus::remote::frames
+} // namespace faifocode::remote::frames

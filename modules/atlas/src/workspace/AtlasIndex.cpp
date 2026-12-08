@@ -14,7 +14,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 constexpr qint64 maximumManifestSize = 4 * 1024 * 1024;
 const QString atlasDirectorySuffix = QStringLiteral(".ketatlas");
@@ -383,4 +383,4 @@ void AtlasIndex::verifyWatchedState() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

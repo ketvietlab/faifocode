@@ -2,7 +2,7 @@
 
 #include <QSet>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 QJsonObject backgroundTaskSummary(const QList<QJsonObject>& managed, const QJsonArray& legacy) {
     static const QSet<QString> live{QStringLiteral("queued"), QStringLiteral("starting"),
@@ -34,4 +34,4 @@ QJsonObject backgroundTaskSummary(const QList<QJsonObject>& managed, const QJson
             {QStringLiteral("job_title"), title}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

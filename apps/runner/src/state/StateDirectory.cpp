@@ -15,7 +15,7 @@
 #include <sys/stat.h>
 #include <utility>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 QByteArray native(const QString& path) { return QFile::encodeName(path); }
@@ -324,4 +324,4 @@ std::optional<QStringList> StateDirectory::list(const QString& subdirectory, QSt
     return names;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

@@ -16,7 +16,7 @@ K.bgTasks = () => {
         id: "build",
         type: "shell",
         title: "Rebuild agent tests",
-        command: "cmake --build build/mobile-fork --target ketplus_agent_tests -j4",
+        command: "cmake --build build/mobile-fork --target faifocode_agent_tests -j4",
         elapsed: "3m 12s",
         status: "running",
     };
@@ -115,12 +115,12 @@ K.bgPane = () => {
     const tail =
         output === "empty"
             ? `<p class="bg-empty">No output yet.</p>`
-            : `<pre class="bg-output"><code>[1/4] Automatic MOC and UIC for target ketplus_agent_tests
-[2/4] Building CXX object tests/CMakeFiles/ketplus_agent_tests.dir/AgentWorkspaceRenderingTest.cpp.o
-${task.status === "running" || task.status === "stopping" ? "[3/4] Linking CXX executable ketplus_agent_tests" : task.status === "failed" ? `tests/AgentWorkspaceRenderingTest.cpp:1015:13: error: use of undeclared identifier 'size'
-ninja: build stopped: subcommand failed.` : task.status === "completed" ? `[3/4] Linking CXX executable ketplus_agent_tests
+            : `<pre class="bg-output"><code>[1/4] Automatic MOC and UIC for target faifocode_agent_tests
+[2/4] Building CXX object tests/CMakeFiles/faifocode_agent_tests.dir/AgentWorkspaceRenderingTest.cpp.o
+${task.status === "running" || task.status === "stopping" ? "[3/4] Linking CXX executable faifocode_agent_tests" : task.status === "failed" ? `tests/AgentWorkspaceRenderingTest.cpp:1015:13: error: use of undeclared identifier 'size'
+ninja: build stopped: subcommand failed.` : task.status === "completed" ? `[3/4] Linking CXX executable faifocode_agent_tests
 [4/4] Copying test resources
-build=0` : "[3/4] Linking CXX executable ketplus_agent_tests\n^C ninja: build stopped: interrupted by user."}</code></pre>`;
+build=0` : "[3/4] Linking CXX executable faifocode_agent_tests\n^C ninja: build stopped: interrupted by user."}</code></pre>`;
     const caption = offline
         ? `${K.icon("wifi-off")} Showing the last tail received before the daemon disconnected.`
         : output === "empty"

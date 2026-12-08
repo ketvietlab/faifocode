@@ -12,7 +12,7 @@
 #include <QTimer>
 #include <QWidget>
 
-namespace ketplus {
+namespace faifocode {
 MarkdownModeController::MarkdownModeController(QWidget* surface, Source source, bool diff)
     : QObject(surface), surface_(surface), bar_(new QWidget(surface)),
       refreshTimer_(new QTimer(this)), source_(std::move(source)), diff_(diff) {
@@ -189,4 +189,4 @@ bool MarkdownModeController::eventFilter(QObject* watched, QEvent* event) {
     }
     return QObject::eventFilter(watched, event);
 }
-} // namespace ketplus
+} // namespace faifocode

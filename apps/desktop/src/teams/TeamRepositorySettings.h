@@ -12,7 +12,7 @@ namespace faifo {
 class Dialog;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamDirectory;
 
@@ -21,4 +21,4 @@ class TeamDirectory;
 [[nodiscard]] faifo::Dialog* teamRepositorySettings(QWidget* anchor, TeamDirectory* teams,
                                                     const QJsonObject& team);
 
-} // namespace ketplus
+} // namespace faifocode

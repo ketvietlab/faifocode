@@ -11,7 +11,7 @@
 #include <QPainterPath>
 #include <QPixmap>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 const QString previewCode = QStringLiteral("// Focus on what you are creating.\n"
@@ -224,4 +224,4 @@ void WorkspacePreview::paintEvent(QPaintEvent*) {
     painter.drawRoundedRect(frame, frameRadius(), frameRadius());
 }
 
-} // namespace ketplus
+} // namespace faifocode

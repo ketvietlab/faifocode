@@ -9,13 +9,13 @@
 #include <QStandardPaths>
 #include <QTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace team_test;
 
 namespace {
 
 QVariantMap blockOf(const TeamMessage& message) {
-    return ketplus::team_blocks::fromMessage({{"kind", message.kind}, {"body", message.body}});
+    return faifocode::team_blocks::fromMessage({{"kind", message.kind}, {"body", message.body}});
 }
 
 } // namespace

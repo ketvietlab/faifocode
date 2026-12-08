@@ -26,7 +26,7 @@
 #include <functional>
 #include <memory>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 

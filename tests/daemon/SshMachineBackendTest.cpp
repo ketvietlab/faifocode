@@ -15,21 +15,21 @@
 
 #include <memory>
 
-using ketplus::remote::MachineBackend;
-using ketplus::remote::ssh::hasKnownHost;
-using ketplus::remote::ssh::HostKey;
-using ketplus::remote::ssh::parseSshDestination;
-using ketplus::remote::ssh::recordHostKey;
-using ketplus::remote::ssh::SshLink;
-using ketplus::remote::ssh::SshMachineBackend;
-using ketplus::remote::ssh::SshMachineStore;
-using ketplus::remote::ssh::SshTarget;
-using ketplus::remote::ssh::sshTargetKey;
-using ketplus::remote::ssh::SshTunnel;
+using faifocode::remote::MachineBackend;
+using faifocode::remote::ssh::hasKnownHost;
+using faifocode::remote::ssh::HostKey;
+using faifocode::remote::ssh::parseSshDestination;
+using faifocode::remote::ssh::recordHostKey;
+using faifocode::remote::ssh::SshLink;
+using faifocode::remote::ssh::SshMachineBackend;
+using faifocode::remote::ssh::SshMachineStore;
+using faifocode::remote::ssh::SshTarget;
+using faifocode::remote::ssh::sshTargetKey;
+using faifocode::remote::ssh::SshTunnel;
 using State = MachineBackend::ConnectionState;
-using ketplus::remote::ssh::testing::FakeDaemon;
-using ketplus::remote::ssh::testing::FakeLink;
-using ketplus::remote::ssh::testing::token;
+using faifocode::remote::ssh::testing::FakeDaemon;
+using faifocode::remote::ssh::testing::FakeLink;
+using faifocode::remote::ssh::testing::token;
 
 namespace {
 
@@ -357,10 +357,10 @@ class SshMachineBackendTest final : public QObject {
         QTRY_VERIFY(backend->identityChanged());
         QCOMPARE(backend->connectionState(), State::Offline);
         QCOMPARE(backend->connectionReason(),
-                 ketplus::remote::DaemonClient::identityRejectedReason());
+                 faifocode::remote::DaemonClient::identityRejectedReason());
         QCOMPARE(backend->presentedMachineId(), QStringLiteral("daemon-key-B"));
         QCOMPARE(backend->machineId(), QStringLiteral("daemon-key-A"));
-        QCOMPARE(failure, ketplus::remote::DaemonClient::identityRejectedReason());
+        QCOMPARE(failure, faifocode::remote::DaemonClient::identityRejectedReason());
         QTRY_COMPARE(link->state(), SshTunnel::State::Idle);
         QCOMPARE(backend->connectionDetails().value("presented_machine_id").toString(),
                  QStringLiteral("daemon-key-B"));

@@ -1,6 +1,6 @@
 #include "MachineBackend.h"
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 void MachineBackend::prepareSession(const QJsonObject&, Callback callback) {
     callback({}, unsupportedReason(Feature::SessionPreparation));
@@ -50,4 +50,4 @@ void MachineBackend::setConversationArchived(const QString&, qint64, bool, Callb
     callback({}, unsupportedReason(Feature::Archive));
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

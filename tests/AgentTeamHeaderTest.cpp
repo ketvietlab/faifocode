@@ -32,7 +32,7 @@ QVariantMap leaderRole() {
 // add or manage tags, and leaves the role to the sidebar. A leader's worktree scope is locked
 // to the team's integration branch (ADR 0114).
 void AgentWorkspaceViewTest::teamMemberHeaderHasNoRole() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setActivePath(QDir::tempPath());
@@ -57,7 +57,7 @@ void AgentWorkspaceViewTest::teamMemberHeaderHasNoRole() {
     QVERIFY(scope && label);
     view.setExecutionBranch("main");
     QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));
-    QSignalSpy choose(&view, &ketplus::AgentWorkspaceView::executionWorktreeRequested);
+    QSignalSpy choose(&view, &faifocode::AgentWorkspaceView::executionWorktreeRequested);
     const auto clickScope = [&] {
         QTest::mouseClick(
             view.quickView(), Qt::LeftButton, {},
@@ -111,7 +111,7 @@ void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly() {
     const qreal previousZoom = appearance.zoom();
     appearance.setZoom(zoom);
     const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setActivePath(QDir::tempPath());

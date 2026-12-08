@@ -1,8 +1,8 @@
 # Production packaging opts in explicitly; ordinary developer/QA builds retain
 # the staging default in CMakeLists.txt and may use an explicit loopback relay.
-function(ketplus_configure_production_control)
-    option(KETPLUS_PRODUCTION_RELEASE "Build packages for the production control service" OFF)
-    if(KETPLUS_PRODUCTION_RELEASE)
+function(faifocode_configure_production_control)
+    option(FAIFOCODE_PRODUCTION_RELEASE "Build packages for the production control service" OFF)
+    if(FAIFOCODE_PRODUCTION_RELEASE)
         if(DEFINED KETPLUS_CONTROL_URL AND NOT KETPLUS_CONTROL_URL STREQUAL "https://api.ketplus.app")
             message(FATAL_ERROR "Production releases require KETPLUS_CONTROL_URL=https://api.ketplus.app")
         endif()
@@ -11,7 +11,7 @@ function(ketplus_configure_production_control)
     endif()
 endfunction()
 
-function(ketplus_verify_control_build_info build_info expected_url production)
+function(faifocode_verify_control_build_info build_info expected_url production)
     if(production AND NOT expected_url STREQUAL "https://api.ketplus.app")
         message(FATAL_ERROR "Production bundle verification requires https://api.ketplus.app")
     endif()

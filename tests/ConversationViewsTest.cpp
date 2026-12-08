@@ -29,7 +29,7 @@
 
 #include <algorithm>
 
-using namespace ketplus;
+using namespace faifocode;
 using conversation_view::View;
 
 namespace {

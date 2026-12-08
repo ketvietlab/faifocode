@@ -44,7 +44,7 @@ active turns. Missing `octet_length` defers metadata cleanup and warns once rath
 than falling back to loading unbounded values. Unsupported-data recovery,
 staged-attachment/cloud cleanup and explicit deletion remain separate plan items.
 
-`ketplus_daemon_metadata_retention_tests` reproduces the actual 256th-write path,
+`faifocode_daemon_metadata_retention_tests` reproduces the actual 256th-write path,
 clock rollback, byte-limited reopen, age/cap shared budget, unsupported-row
 fairness, orphan generation isolation, failure/commit rollback, busy deferral,
 capability absence and the actual prepared candidate/parent query plans. Synthetic

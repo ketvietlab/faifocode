@@ -2,7 +2,7 @@
 
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 AgentMutationOrigin::Bootstrap
 AgentMutationOrigin::prepare(const QString& session, const qint64 generation, const qint64 turn,
                              const QString& policy, const bool review,
@@ -40,4 +40,4 @@ std::optional<AgentMutationSnapshot> AgentMutationOrigin::authorize(const QStrin
         return std::nullopt;
     return snapshot_;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

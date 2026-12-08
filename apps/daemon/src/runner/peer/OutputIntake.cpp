@@ -1,6 +1,6 @@
 #include "runner/peer/OutputIntake.h"
 
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 namespace {
 
@@ -76,4 +76,4 @@ void OutputIntake::reconnected() {
     resumedAt_ = -1;
 }
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

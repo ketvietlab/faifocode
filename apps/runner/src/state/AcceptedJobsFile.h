@@ -13,7 +13,7 @@
 //   {"version": 1, "jobs": [{jobId, attempt, acceptedAt}]}
 // A record reaches the disk before add() returns true; older records are dropped on load and
 // on each add.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class StateDirectory;
 
@@ -48,4 +48,4 @@ class AcceptedJobsFile final : public session::AcceptedJobs {
     QString m_error;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

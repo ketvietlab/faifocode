@@ -2,7 +2,7 @@
 #include "storage/LocalJournal.h"
 #include <QJsonDocument>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QJsonArray CloudControlClient::sessionKeyEnvelopes(const QJsonArray& devices,
                                                    const bool requirePins, const qsizetype limit,
                                                    QJsonArray* trusted, QString* error) {
@@ -54,4 +54,4 @@ QJsonArray CloudControlClient::sessionKeyEnvelopes(const QJsonArray& devices,
         *trusted = eligible;
     return envelopes;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

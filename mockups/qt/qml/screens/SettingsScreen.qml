@@ -2,8 +2,8 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // Settings, in the order of apps/desktop SettingsWorkspacePage: Appearance (live theme and
 // zoom), Typography, Account & devices, Agent models (opens the model picker in the Agent
@@ -279,7 +279,7 @@ Item {
                             x: screen.px(16)
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: screen.px(8)
-                            Image { source: "qrc:/qt/qml/KetPlusMock/assets/ketplus-mark-v2.png"; width: screen.px(18); height: width; sourceSize: Qt.size(width * 2, height * 2) }
+                            Image { source: "qrc:/qt/qml/FaifoCodeMock/assets/ketplus-mark-v2.png"; width: screen.px(18); height: width; sourceSize: Qt.size(width * 2, height * 2) }
                             Text { text: "Ready for your next idea."; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                         }
                         FaifoBadge { anchors.right: parent.right; anchors.rightMargin: screen.px(16); anchors.verticalCenter: parent.verticalCenter; text: "Completed"; tone: FaifoTheme.BadgeTone.Success }

@@ -6,7 +6,7 @@
 #include <QJsonDocument>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 QJsonObject invoke(const QString& name, const QJsonObject& arguments,
                    const agent_mcp::DaemonCall& call) {

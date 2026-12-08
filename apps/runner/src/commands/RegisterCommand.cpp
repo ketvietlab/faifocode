@@ -9,7 +9,7 @@
 
 #include <QJsonArray>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 // Removes what this register created. Its own failure is printed and otherwise ignored: the
@@ -136,4 +136,4 @@ ExitCode registerRunner(const CommandOptions& options, const Environment& enviro
     return pinAndWait(*token, *desktop, runnerId, key, context);
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

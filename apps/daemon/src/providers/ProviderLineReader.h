@@ -9,7 +9,7 @@
 
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // A provider message too large to parse. `fields` holds the scalar values of the requested
 // paths (for example "id", "method" or "params.threadId") that appeared in the message.
@@ -65,4 +65,4 @@ class ProviderLineReader final {
     QByteArray scalar_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

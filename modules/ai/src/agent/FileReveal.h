@@ -4,7 +4,7 @@
 
 #include <functional>
 
-namespace ketplus::file_reveal {
+namespace faifocode::file_reveal {
 
 // Shows `absolutePath` selected in Finder, Explorer or the file manager without opening it.
 void reveal(const QString& absolutePath);
@@ -12,4 +12,4 @@ void reveal(const QString& absolutePath);
 // URL. An empty handler restores the platform behavior.
 void setHandler(std::function<void(const QString& absolutePath)> handler);
 
-} // namespace ketplus::file_reveal
+} // namespace faifocode::file_reveal

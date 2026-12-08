@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The conversation that reviews another conversation's finished turns (ADR 0067).
 struct ConversationReviewer final {
@@ -15,4 +15,4 @@ struct ConversationReviewer final {
     QString updatedAt;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

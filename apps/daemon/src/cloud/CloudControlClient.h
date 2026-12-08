@@ -31,7 +31,7 @@
 #include <memory>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 namespace runner {
 class CloudRunnerRelay;
@@ -386,4 +386,4 @@ class CloudControlClient final : public QObject {
     std::unique_ptr<runner::RunnerService> runners_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

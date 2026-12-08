@@ -12,7 +12,7 @@
 #include <QPointer>
 #include <QStorageInfo>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject refusedAnswer(const teams::TeamError& error) {
@@ -154,4 +154,4 @@ void SessionHost::teamStorageCommand(const QJsonObject& request, CommandCallback
         });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

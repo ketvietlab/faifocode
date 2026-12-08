@@ -7,7 +7,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 constexpr qsizetype maximumPending = 256;
 constexpr qsizetype maximumCompleted = 1024;
@@ -149,4 +149,4 @@ bool CommandOutbox::save(QString* error) {
     return true;
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

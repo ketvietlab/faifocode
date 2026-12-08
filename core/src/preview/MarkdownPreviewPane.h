@@ -12,7 +12,7 @@ class QLabel;
 class QResizeEvent;
 class QTimer;
 
-namespace ketplus {
+namespace faifocode {
 
 class MermaidRenderer;
 class PreviewBrowser;
@@ -74,4 +74,4 @@ class MarkdownPreviewPane final : public QWidget {
     int lineHeightPixels_{26};
 };
 
-} // namespace ketplus
+} // namespace faifocode

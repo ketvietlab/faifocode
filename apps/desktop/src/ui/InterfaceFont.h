@@ -3,7 +3,7 @@
 class QApplication;
 class QString;
 
-namespace ketplus {
+namespace faifocode {
 
 // Porto Faifo Sans, bundled Inter, then the platform UI font. Both editions use the
 // same primary face; this adapter resolves the family for existing Pro consumers.
@@ -14,4 +14,4 @@ struct InterfaceUiFont final {
     static void apply(QApplication& application, int pixelSize);
 };
 
-} // namespace ketplus
+} // namespace faifocode

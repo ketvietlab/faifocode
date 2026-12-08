@@ -4,7 +4,7 @@
 
 #include <QDialog>
 
-namespace ketplus {
+namespace faifocode {
 
 class MermaidDiagramDialog final : public QDialog {
     Q_OBJECT
@@ -14,4 +14,4 @@ class MermaidDiagramDialog final : public QDialog {
                                   QWidget* parent = nullptr);
 };
 
-} // namespace ketplus
+} // namespace faifocode

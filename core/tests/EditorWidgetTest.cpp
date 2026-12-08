@@ -77,7 +77,7 @@ class EditorWidgetTest final : public QObject {
 };
 
 void EditorWidgetTest::editsThroughClipboardAndHistory() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("KetPlus");
 
     editor.selectAllText();
@@ -103,7 +103,7 @@ void EditorWidgetTest::editsThroughClipboardAndHistory() {
 }
 
 void EditorWidgetTest::findsForwardBackwardAndWraps() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("one TWO one");
 
     auto result = editor.findText(QStringLiteral("one"), false, true, true);
@@ -130,7 +130,7 @@ void EditorWidgetTest::findsForwardBackwardAndWraps() {
 }
 
 void EditorWidgetTest::replacesMatchesAsOneUndoStep() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("cat scatter cat CAT");
 
     QCOMPARE(editor.replaceAll(QStringLiteral("cat"), QStringLiteral("dog"), false, true), 3);
@@ -145,7 +145,7 @@ void EditorWidgetTest::replacesMatchesAsOneUndoStep() {
 }
 
 void EditorWidgetTest::breadcrumbReservesSpaceWithoutChangingTheDocument() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.resize(640, 400);
     editor.setText("const value = 1;\n");
     const auto before = editor.text();
@@ -168,7 +168,7 @@ void EditorWidgetTest::breadcrumbReservesSpaceWithoutChangingTheDocument() {
 void EditorWidgetTest::breadcrumbKeepsTheFirstLinesPainted() {
     // Scintilla's Qt port measured its client area from the viewport's position in the editor,
     // so the lines under the breadcrumb's viewport margin were never painted.
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.resize(640, 400);
     QByteArray text;
     for (int line = 1; line <= 60; ++line)
@@ -190,8 +190,8 @@ void EditorWidgetTest::breadcrumbKeepsTheFirstLinesPainted() {
 }
 
 void EditorWidgetTest::matchesEditorTypography() {
-    ketplus::EditorWidget editor;
-    editor.applyTheme(ketplus::ThemePalette{});
+    faifocode::EditorWidget editor;
+    editor.applyTheme(faifocode::ThemePalette{});
 
     const int expectedSizeHundredthPoints = qRound(14.0 * 72.0 * 100.0 / editor.logicalDpiY());
     QCOMPARE(editor.send(message(Scintilla::Message::StyleGetSizeFractional), STYLE_DEFAULT),
@@ -200,13 +200,13 @@ void EditorWidgetTest::matchesEditorTypography() {
 }
 
 void EditorWidgetTest::appliesCustomTypography() {
-    auto settings = ketplus::EditorSettings::defaults();
+    auto settings = faifocode::EditorSettings::defaults();
     settings.fontSizePixels = 17;
     settings.lineHeightPixels = 31;
 
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setEditorSettings(settings);
-    editor.applyTheme(ketplus::ThemePalette{});
+    editor.applyTheme(faifocode::ThemePalette{});
 
     const int expectedSizeHundredthPoints = qRound(17.0 * 72.0 * 100.0 / editor.logicalDpiY());
     QCOMPARE(editor.send(message(Scintilla::Message::StyleGetSizeFractional), STYLE_DEFAULT),
@@ -220,7 +220,7 @@ void EditorWidgetTest::persistsEditorSettings() {
     QVERIFY(directory.isValid());
     const QString settingsPath = directory.filePath(QStringLiteral("settings.ini"));
 
-    auto expected = ketplus::EditorSettings::defaults();
+    auto expected = faifocode::EditorSettings::defaults();
     expected.fontSizePixels = 16;
     expected.lineHeightPixels = 29;
     {
@@ -231,12 +231,12 @@ void EditorWidgetTest::persistsEditorSettings() {
     }
 
     const QSettings settings(settingsPath, QSettings::IniFormat);
-    QCOMPARE(ketplus::EditorSettings::load(settings), expected);
+    QCOMPARE(faifocode::EditorSettings::load(settings), expected);
 }
 
 void EditorWidgetTest::emitsContextMenuRequest() {
-    ketplus::EditorWidget editor;
-    QSignalSpy requestSpy(&editor, &ketplus::EditorWidget::contextMenuRequested);
+    faifocode::EditorWidget editor;
+    QSignalSpy requestSpy(&editor, &faifocode::EditorWidget::contextMenuRequested);
     const QPoint localPosition(32, 24);
     QContextMenuEvent event(QContextMenuEvent::Mouse, localPosition,
                             editor.mapToGlobal(localPosition));
@@ -290,17 +290,17 @@ void EditorWidgetTest::selectsSyntaxFromPath() {
     QFETCH(QString, path);
     QFETCH(QString, syntax);
 
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.configureLexerForPath(path);
     QCOMPARE(editor.syntaxName(), syntax);
 }
 
 void EditorWidgetTest::highlightsGenericCode() {
     const QByteArray code = "if (value == 42) return \"ok\"; // comment";
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText(code);
     editor.configureLexerForPath(QStringLiteral("source.unknown"));
-    editor.applyTheme(ketplus::ThemePalette{});
+    editor.applyTheme(faifocode::ThemePalette{});
 
     QCOMPARE(editor.syntaxName(), QStringLiteral("generic"));
     QCOMPARE(editor.send(message(Scintilla::Message::GetStyleAt), 0), SCE_C_WORD);
@@ -349,11 +349,11 @@ void EditorWidgetTest::highlightsPopularLanguages_data() {
 }
 
 void EditorWidgetTest::revealsFoldArrowsOnMarginHover() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.resize(400, 300);
     editor.setText("root:\n  child: 1\n  other: 2\n");
     editor.configureLexerForPath(QStringLiteral("values.yaml"));
-    editor.applyTheme(ketplus::ThemePalette{});
+    editor.applyTheme(faifocode::ThemePalette{});
 
     const auto symbolOf = [&editor](const int markerNumber) {
         return editor.send(message(Scintilla::Message::MarkerSymbolDefined),
@@ -378,11 +378,11 @@ void EditorWidgetTest::revealsFoldArrowsOnMarginHover() {
 void EditorWidgetTest::colorsCssInsideHtmlStyleBlocks() {
     const QByteArray code = "<style>\n:root { --app: #15181d; }\n.panel { color: red; "
                             "}\n</style>\n<p>color: red;</p>\n";
-    ketplus::ThemePalette palette;
+    faifocode::ThemePalette palette;
     palette.info = QStringLiteral("#3B82F6");
     palette.warning = QStringLiteral("#E5A93C");
     palette.positive = QStringLiteral("#22C55E");
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.resize(600, 300);
     editor.show();
     QVERIFY(QTest::qWaitForWindowExposed(&editor));
@@ -406,13 +406,13 @@ void EditorWidgetTest::colorsCssInsideHtmlStyleBlocks() {
 }
 
 void EditorWidgetTest::splitPaneSwitchesBetweenSources() {
-    ketplus::EditorWidget first;
+    faifocode::EditorWidget first;
     first.setText("first");
-    ketplus::EditorWidget second;
+    faifocode::EditorWidget second;
     second.setText("second");
 
-    ketplus::EditorSplitPane pane;
-    QSignalSpy emptied(&pane, &ketplus::EditorSplitPane::emptied);
+    faifocode::EditorSplitPane pane;
+    QSignalSpy emptied(&pane, &faifocode::EditorSplitPane::emptied);
     pane.showSource(&first);
     pane.showSource(&second);
     QCOMPARE(pane.tabBar()->count(), 2);
@@ -436,10 +436,10 @@ void EditorWidgetTest::highlightsPopularLanguages() {
     QFETCH(QByteArray, code);
     QFETCH(int, expectedStyle);
 
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText(code);
     editor.configureLexerForPath(path);
-    editor.applyTheme(ketplus::ThemePalette{});
+    editor.applyTheme(faifocode::ThemePalette{});
 
     QCOMPARE(editor.send(message(Scintilla::Message::GetStyleAt), 0), expectedStyle);
 }
@@ -447,7 +447,7 @@ void EditorWidgetTest::highlightsPopularLanguages() {
 void EditorWidgetTest::colorsYamlRolesDistinctly() {
     const QByteArray code =
         "name: FaifoCode\ncount: 42\nenabled: true\ndescription: |\n  Lightweight editor\n";
-    ketplus::ThemePalette palette;
+    faifocode::ThemePalette palette;
     palette.textSecondary = QStringLiteral("#4E5156");
     palette.syntaxKeyword = QStringLiteral("#3F4DB8");
     palette.syntaxNumber = QStringLiteral("#B45309");
@@ -455,7 +455,7 @@ void EditorWidgetTest::colorsYamlRolesDistinctly() {
     palette.syntaxComment = QStringLiteral("#6A737D");
     palette.syntaxAttribute = QStringLiteral("#9A6700");
 
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText(code);
     editor.configureLexerForPath(QStringLiteral("ketplus.yaml"));
     editor.applyTheme(palette);
@@ -481,14 +481,14 @@ void EditorWidgetTest::splitPaneFollowsAReloadIntoLargeFileMode() {
         return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
     };
     QVERIFY(write("int small;\n"));
-    ketplus::EditorWidget source;
+    faifocode::EditorWidget source;
     QVERIFY(source.loadFile(path).ok);
-    ketplus::EditorSplitPane pane;
+    faifocode::EditorSplitPane pane;
     pane.showSource(&source);
     QVERIFY(!pane.editor()->isLargeFileMode());
 
     // The file grows past the threshold on disk and the tab reloads it.
-    QVERIFY(write(QByteArray(ketplus::EditorWidget::largeFileThresholdBytes, 'x')));
+    QVERIFY(write(QByteArray(faifocode::EditorWidget::largeFileThresholdBytes, 'x')));
     QVERIFY(source.reloadFromDisk().ok);
     QVERIFY(source.isLargeFileMode());
     QVERIFY(pane.editor()->isLargeFileMode());
@@ -501,8 +501,8 @@ void EditorWidgetTest::splitPaneFollowsAReloadIntoLargeFileMode() {
 }
 
 void EditorWidgetTest::usesLargeFileModeAtThreshold() {
-    ketplus::EditorWidget editor;
-    const QByteArray content(ketplus::EditorWidget::largeFileThresholdBytes, 'x');
+    faifocode::EditorWidget editor;
+    const QByteArray content(faifocode::EditorWidget::largeFileThresholdBytes, 'x');
 
     editor.setText(content);
     editor.configureLexerForPath(QStringLiteral("large.cpp"));
@@ -523,7 +523,7 @@ void EditorWidgetTest::hibernatesAndRestoresCleanFiles() {
     QCOMPARE(file.write(content), content.size());
     file.close();
 
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     const auto loadResult = editor.loadFile(path);
     QVERIFY2(loadResult.ok, qPrintable(loadResult.error));
     editor.send(message(Scintilla::Message::SetSel), 4, 15);
@@ -553,7 +553,7 @@ void EditorWidgetTest::keepsDirtyFilesResident() {
     QCOMPARE(file.write("clean"), 5);
     file.close();
 
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     const auto loadResult = editor.loadFile(path);
     QVERIFY2(loadResult.ok, qPrintable(loadResult.error));
     editor.send(message(Scintilla::Message::AddText), 1, reinterpret_cast<sptr_t>("!"));
@@ -565,16 +565,16 @@ void EditorWidgetTest::keepsDirtyFilesResident() {
 }
 
 void EditorWidgetTest::defersThemeChanges() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.markThemePending();
     QVERIFY(editor.hasPendingTheme());
 
-    editor.applyTheme(ketplus::ThemePalette{});
+    editor.applyTheme(faifocode::ThemePalette{});
     QVERIFY(!editor.hasPendingTheme());
 }
 
 void EditorWidgetTest::editsLinesAsUndoableSteps() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("alpha\nbeta\ngamma");
 
     editor.goToLine(2);
@@ -606,7 +606,7 @@ void EditorWidgetTest::editsLinesAsUndoableSteps() {
 }
 
 void EditorWidgetTest::sortsAndTrimsLines() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("pear\napple\npear\nfig\n");
 
     editor.sortLines(false);
@@ -622,7 +622,7 @@ void EditorWidgetTest::sortsAndTrimsLines() {
 }
 
 void EditorWidgetTest::togglesLineComments() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("int a;\n  int b;\n");
     editor.configureLexerForPath(QStringLiteral("sample.cpp"));
     editor.send(message(Scintilla::Message::SetSel), 0, 15);
@@ -650,9 +650,9 @@ void EditorWidgetTest::togglesLineComments() {
 }
 
 void EditorWidgetTest::findsAndReplacesWithRegex() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("id=12 name=x id=345");
-    const ketplus::SearchOptions options{.regex = true};
+    const faifocode::SearchOptions options{.regex = true};
 
     const auto result = editor.findText(QStringLiteral("id=([0-9]+)"), false, options);
     QVERIFY(result.found);
@@ -667,12 +667,12 @@ void EditorWidgetTest::findsAndReplacesWithRegex() {
 }
 
 void EditorWidgetTest::limitsReplaceToSelection() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("cat cat cat");
     editor.send(message(Scintilla::Message::SetSel), 4, 11);
     editor.setSearchScopeToSelection();
     QVERIFY(editor.hasSearchScope());
-    const ketplus::SearchOptions options{.matchCase = true, .inSelection = true};
+    const faifocode::SearchOptions options{.matchCase = true, .inSelection = true};
 
     QCOMPARE(editor.replaceAll(QStringLiteral("cat"), QStringLiteral("tiger"), options), 2);
     QCOMPARE(editor.text(), QByteArray("cat tiger tiger"));
@@ -686,22 +686,22 @@ void EditorWidgetTest::limitsReplaceToSelection() {
 
 void EditorWidgetTest::highlightsAllMatches() {
     constexpr uptr_t findIndicator = 8;
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("one two one two one");
 
     QCOMPARE(
-        editor.highlightMatches(QStringLiteral("one"), ketplus::SearchOptions{.matchCase = true}),
+        editor.highlightMatches(QStringLiteral("one"), faifocode::SearchOptions{.matchCase = true}),
         3);
     QCOMPARE(editor.send(message(Scintilla::Message::IndicatorValueAt), findIndicator, 0), 1);
     QCOMPARE(editor.send(message(Scintilla::Message::IndicatorValueAt), findIndicator, 4), 0);
 
     editor.clearMatchHighlights();
     QCOMPARE(editor.send(message(Scintilla::Message::IndicatorValueAt), findIndicator, 0), 0);
-    QCOMPARE(editor.highlightMatches(QString(), ketplus::SearchOptions{}), 0);
+    QCOMPARE(editor.highlightMatches(QString(), faifocode::SearchOptions{}), 0);
 }
 
 void EditorWidgetTest::navigatesLinesAndBookmarks() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("a\nb\nc\nd\n");
     QCOMPARE(editor.lineCount(), 5);
 
@@ -728,7 +728,7 @@ void EditorWidgetTest::navigatesLinesAndBookmarks() {
 }
 
 void EditorWidgetTest::jumpsToMatchingBrace() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("f(a[1]) x");
 
     editor.send(message(Scintilla::Message::SetEmptySelection), 1);
@@ -742,7 +742,7 @@ void EditorWidgetTest::jumpsToMatchingBrace() {
 }
 
 void EditorWidgetTest::autoClosesBracketsAndIndents() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("");
 
     QTest::keyClick(&editor, '(');
@@ -765,11 +765,11 @@ void EditorWidgetTest::autoClosesBracketsAndIndents() {
 }
 
 void EditorWidgetTest::appliesViewOptions() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("int main() {\n  return 0;\n}\n");
     editor.configureLexerForPath(QStringLiteral("main.cpp"));
 
-    ketplus::EditorViewOptions options;
+    faifocode::EditorViewOptions options;
     options.wordWrap = true;
     options.showWhitespace = true;
     options.showRuler = true;
@@ -790,10 +790,10 @@ void EditorWidgetTest::appliesViewOptions() {
     editor.setViewOptions(options);
     QCOMPARE(editor.send(message(Scintilla::Message::GetMarginWidthN), 2), 0);
 
-    ketplus::EditorWidget largeEditor;
+    faifocode::EditorWidget largeEditor;
     options.codeFolding = true;
     largeEditor.setViewOptions(options);
-    largeEditor.setText(QByteArray(ketplus::EditorWidget::largeFileThresholdBytes, 'x'));
+    largeEditor.setText(QByteArray(faifocode::EditorWidget::largeFileThresholdBytes, 'x'));
     largeEditor.configureLexerForPath(QStringLiteral("large.cpp"));
     QCOMPARE(largeEditor.send(message(Scintilla::Message::GetWrapMode)), 0);
     QCOMPARE(largeEditor.send(message(Scintilla::Message::GetMarginWidthN), 2), 0);
@@ -804,30 +804,30 @@ void EditorWidgetTest::persistsViewOptions() {
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("view.ini")), QSettings::IniFormat);
 
-    ketplus::EditorViewOptions options;
+    faifocode::EditorViewOptions options;
     options.wordWrap = true;
     options.tabWidth = 99;
     options.rulerColumn = 0;
     options.save(settings);
 
-    const auto loaded = ketplus::EditorViewOptions::load(settings);
+    const auto loaded = faifocode::EditorViewOptions::load(settings);
     QVERIFY(loaded.wordWrap);
-    QCOMPARE(loaded.tabWidth, ketplus::EditorViewOptions::maximumTabWidth);
-    QCOMPARE(loaded.rulerColumn, ketplus::EditorViewOptions::minimumRulerColumn);
+    QCOMPARE(loaded.tabWidth, faifocode::EditorViewOptions::maximumTabWidth);
+    QCOMPARE(loaded.rulerColumn, faifocode::EditorViewOptions::minimumRulerColumn);
 
     options.zoom = 99;
     options.save(settings);
-    QCOMPARE(ketplus::EditorViewOptions::load(settings).zoom,
-             ketplus::EditorViewOptions::maximumZoom);
+    QCOMPARE(faifocode::EditorViewOptions::load(settings).zoom,
+             faifocode::EditorViewOptions::maximumZoom);
 }
 
 void EditorWidgetTest::sharesDocumentBetweenViews() {
-    ketplus::EditorWidget source;
+    faifocode::EditorWidget source;
     source.setText("hello");
     source.configureLexerForPath(QStringLiteral("sample.cpp"));
 
     {
-        ketplus::EditorWidget mirror;
+        faifocode::EditorWidget mirror;
         mirror.shareDocumentWith(source);
         QCOMPARE(mirror.text(), QByteArray("hello"));
         QCOMPARE(mirror.syntaxName(), source.syntaxName());
@@ -842,7 +842,7 @@ void EditorWidgetTest::sharesDocumentBetweenViews() {
 }
 
 void EditorWidgetTest::appliesZoom() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     auto options = editor.viewOptions();
     options.zoom = 3;
     editor.setViewOptions(options);
@@ -851,11 +851,11 @@ void EditorWidgetTest::appliesZoom() {
     options.zoom = -50;
     editor.setViewOptions(options);
     QCOMPARE(editor.send(message(Scintilla::Message::GetZoom)),
-             ketplus::EditorViewOptions::minimumZoom);
+             faifocode::EditorViewOptions::minimumZoom);
 }
 
 void EditorWidgetTest::addsNextOccurrencesAsCursors() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("foo bar foo baz foo");
     editor.send(message(Scintilla::Message::SetEmptySelection), 1);
 
@@ -874,7 +874,7 @@ void EditorWidgetTest::addsNextOccurrencesAsCursors() {
 }
 
 void EditorWidgetTest::addsCursorsVerticallyAndSplitsLines() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("abc\nabc\nabc");
     editor.send(message(Scintilla::Message::SetEmptySelection), 1);
 
@@ -893,7 +893,7 @@ void EditorWidgetTest::addsCursorsVerticallyAndSplitsLines() {
 }
 
 void EditorWidgetTest::suggestsWordsFromDocument() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("configure configuration 123abc\n");
     editor.send(message(Scintilla::Message::SetEmptySelection),
                 static_cast<uptr_t>(editor.send(message(Scintilla::Message::GetLength))));
@@ -929,7 +929,7 @@ void EditorWidgetTest::scrollsALongLineSidewaysQuickly() {
     file.write(line + "\n" + line + "\n");
     file.close();
 
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.resize(1200, 700);
     editor.show();
     QVERIFY(QTest::qWaitForWindowExposed(&editor));

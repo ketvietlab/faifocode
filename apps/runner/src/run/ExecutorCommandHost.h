@@ -6,7 +6,7 @@
 #include <memory>
 
 // The run's CommandHost over the executor's command runner.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class ExecutorCommandHost final : public CommandHost {
   public:
@@ -29,4 +29,4 @@ class ExecutorCommandHost final : public CommandHost {
     std::unique_ptr<exec::ExecutorCommandRunner> m_runner;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

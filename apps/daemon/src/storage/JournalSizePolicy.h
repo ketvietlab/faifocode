@@ -1,7 +1,7 @@
 #pragma once
 #include <QJsonObject>
 #include <optional>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 struct JournalSizePolicy final {
     qint64 limitBytes{5'000'000'000LL}; // soft SQLite-page target; zero disables pressure
     int warningPercent{80};
@@ -11,4 +11,4 @@ struct JournalSizePolicy final {
     [[nodiscard]] QJsonObject toJson() const;
     [[nodiscard]] static std::optional<JournalSizePolicy> fromJson(const QJsonObject& value);
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

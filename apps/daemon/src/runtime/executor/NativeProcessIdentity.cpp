@@ -21,7 +21,7 @@
 #include <sys/syscall.h>
 #endif
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 QJsonObject NativeProcessIdentity::json() const {
     return {{"pid", pid}, {"parent_pid", parent}, {"process_group", group}, {"birth", birth}};
 }
@@ -252,5 +252,5 @@ bool signalIdentity(const NativeProcessIdentity& identity, int signal, QString* 
     const auto target = NativeProcessSignal::capture(identity, error);
     return target && target->send(signal, error);
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor
 #endif // !Q_OS_WIN

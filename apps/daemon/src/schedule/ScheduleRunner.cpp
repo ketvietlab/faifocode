@@ -8,10 +8,10 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon::schedule {
+namespace faifocode::daemon::schedule {
 namespace {
 
-namespace documents = ::ketplus::schedule;
+namespace documents = ::faifocode::schedule;
 
 QString stamp(const QDateTime& datetime) { return datetime.toUTC().toString(Qt::ISODateWithMs); }
 
@@ -448,4 +448,4 @@ void ScheduleRunner::publish(Schedule schedule) {
         runtime_.emitChanged(QString::fromLatin1(protocol::scheduleUpdatedChange), schedule);
 }
 
-} // namespace ketplus::daemon::schedule
+} // namespace faifocode::daemon::schedule

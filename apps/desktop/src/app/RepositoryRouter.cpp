@@ -18,7 +18,7 @@
 #include <QTimer>
 #include <QWidget>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 struct RepositoryLocation {
     QString identity;
@@ -426,4 +426,4 @@ void RepositoryRouter::openFileDiff(const QString& filePath) {
     requestRemote(location.identity, location.worktree, normalizedFile, true);
 }
 
-} // namespace ketplus
+} // namespace faifocode

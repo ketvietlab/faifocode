@@ -6,7 +6,7 @@
 #include <QPointer>
 #include <QTimer>
 
-namespace ketplus {
+namespace faifocode {
 ActivityGroupLoader::ActivityGroupLoader(Reader reader, QObject* parent,
                                          std::chrono::milliseconds replyTimeout)
     : QObject(parent), reader_(std::move(reader)), replyTimeout_(replyTimeout) {}
@@ -163,4 +163,4 @@ void ActivityGroupLoader::request(const QString& id) {
     });
     reader_(session, params, finish);
 }
-} // namespace ketplus
+} // namespace faifocode

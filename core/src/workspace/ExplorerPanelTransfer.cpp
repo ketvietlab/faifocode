@@ -16,7 +16,7 @@
 #include <functional>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // Drops go through the panel, which moves or copies with FileTransfer, rather than through
@@ -137,4 +137,4 @@ bool ExplorerPanel::handleClipboardKey(QKeyEvent* event) {
     return true;
 }
 
-} // namespace ketplus
+} // namespace faifocode

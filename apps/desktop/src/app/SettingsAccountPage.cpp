@@ -10,7 +10,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QLabel* textLabel(const QString& text, const QString& objectName, QWidget* parent) {
@@ -124,4 +124,4 @@ void SettingsAccountPage::apply(const QJsonObject& status) {
     signOut_->setVisible(signedIn);
 }
 
-} // namespace ketplus
+} // namespace faifocode

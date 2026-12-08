@@ -9,7 +9,7 @@
 
 #include <memory>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 TeamError notRemoved(const QString& message) {
@@ -276,4 +276,4 @@ void TeamCoordinator::worktreeRemoved(const qint64 teamId, const QString& taskId
     }
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

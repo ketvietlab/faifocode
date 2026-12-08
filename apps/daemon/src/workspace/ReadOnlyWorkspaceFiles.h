@@ -11,7 +11,7 @@
 
 class QObject;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 struct WorkspaceFileScope final {
     QString ownerSubjectId;
@@ -103,4 +103,4 @@ class ReadOnlyWorkspaceFiles final {
     mutable std::optional<QStringList> filterDrivers_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

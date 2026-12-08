@@ -9,7 +9,7 @@
 #include <QStatusBar>
 #include <QWindow>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 const auto kSidebarOpenSetting = QStringLiteral("sidebar/open");
 } // namespace
@@ -87,4 +87,4 @@ void MainWindow::titleBandRequested(const QString& action) {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

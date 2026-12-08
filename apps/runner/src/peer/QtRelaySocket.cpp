@@ -6,7 +6,7 @@
 #include <QWebSocket>
 #include <QWebSocketHandshakeOptions>
 
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 namespace {
 
 // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
@@ -134,4 +134,4 @@ void QtRelaySocket::close() {
     }
 }
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

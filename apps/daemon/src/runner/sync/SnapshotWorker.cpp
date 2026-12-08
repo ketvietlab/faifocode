@@ -11,9 +11,9 @@
 
 #include <utility>
 
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
-namespace snapshot = ketplus::runner::snapshot;
+namespace snapshot = faifocode::runner::snapshot;
 
 namespace {
 
@@ -151,4 +151,4 @@ QString hashPackFile(const PackFile& pack) {
     return QString::fromLatin1(hash.result().toHex());
 }
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

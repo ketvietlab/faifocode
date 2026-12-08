@@ -14,7 +14,7 @@ class QTimer;
 // The coordinator's clock on the event loop: one single-shot timer per task and kind, held in
 // memory. Arming an armed timer replaces its time; a disarmed timer never fires; a timer that
 // fires is gone afterwards.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 class QtJobClock final : public JobClock {
   public:
@@ -43,4 +43,4 @@ class QtJobClock final : public JobClock {
     std::unique_ptr<QObject> context_;
 };
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

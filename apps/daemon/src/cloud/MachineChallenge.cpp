@@ -3,7 +3,7 @@
 
 #include <QJsonArray>
 
-namespace ketplus::daemon::machine_challenge {
+namespace faifocode::daemon::machine_challenge {
 namespace {
 bool validId(const QString& value) {
     if (value.isEmpty() || value.size() > 128)
@@ -46,4 +46,4 @@ QByteArray signingBytes(const QJsonObject& challenge, const QString& machineId,
     bytes.append(nonce);
     return bytes;
 }
-} // namespace ketplus::daemon::machine_challenge
+} // namespace faifocode::daemon::machine_challenge

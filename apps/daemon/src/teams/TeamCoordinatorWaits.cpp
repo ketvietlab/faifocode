@@ -8,7 +8,7 @@
 
 #include "storage/LocalJournal.h"
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 TeamResult TeamCoordinator::wait(const qint64 teamId, const QString& sessionId, const int minutes,
                                  const QString& reason, const QString& requestedTaskId,
@@ -218,4 +218,4 @@ void TeamCoordinator::outsideMessageFailed(const QString& sessionId, const QStri
                   .join(QLatin1Char('\n'))});
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

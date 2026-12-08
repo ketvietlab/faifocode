@@ -3,7 +3,7 @@
 #include <QSet>
 #include <QStringList>
 
-namespace ketplus::daemon::workspace_exposure {
+namespace faifocode::daemon::workspace_exposure {
 
 bool isSecretPath(const QString& relativePath) {
     static const QSet<QString> names{QStringLiteral(".netrc"),
@@ -39,4 +39,4 @@ bool isSecretPath(const QString& relativePath) {
     return false;
 }
 
-} // namespace ketplus::daemon::workspace_exposure
+} // namespace faifocode::daemon::workspace_exposure

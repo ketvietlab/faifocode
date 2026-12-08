@@ -25,7 +25,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 constexpr qsizetype maximumProviderMessageBytes = 16 * 1024 * 1024;
@@ -611,4 +611,4 @@ QString ClaudeAdapter::findExecutable() {
     return {};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

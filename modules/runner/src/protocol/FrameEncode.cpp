@@ -5,7 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-namespace ketplus::runner::protocol {
+namespace faifocode::runner::protocol {
 namespace {
 
 using L = QLatin1StringView;
@@ -215,4 +215,4 @@ EncodeResult encode(const Frame& frame, const Direction direction) {
     return {std::move(message), std::nullopt};
 }
 
-} // namespace ketplus::runner::protocol
+} // namespace faifocode::runner::protocol

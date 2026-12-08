@@ -9,22 +9,22 @@ std::atomic<int> released{0};
 } // namespace
 
 // Compiled without ARC, so the probe is autoreleased explicitly, as framework code does.
-@interface KetPlusReleaseProbe : NSObject
+@interface FaifoCodeReleaseProbe : NSObject
 @end
 
-@implementation KetPlusReleaseProbe
+@implementation FaifoCodeReleaseProbe
 - (void)dealloc {
     ++released;
     [super dealloc];
 }
 @end
 
-namespace ketplus::test {
+namespace faifocode::test {
 
-void autoreleaseProbe() { [[[KetPlusReleaseProbe alloc] init] autorelease]; }
+void autoreleaseProbe() { [[[FaifoCodeReleaseProbe alloc] init] autorelease]; }
 
 int releasedProbes() { return released.load(); }
 
 void resetReleasedProbes() { released = 0; }
 
-} // namespace ketplus::test
+} // namespace faifocode::test

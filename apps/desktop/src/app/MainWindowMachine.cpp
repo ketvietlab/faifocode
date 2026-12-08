@@ -17,7 +17,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 MachineComposition* MainWindow::machineComposition() {
     if (machines_ != nullptr)
@@ -122,4 +122,4 @@ void MainWindow::setMachineWorkspaceVisible(const bool visible) {
     workspaceSplit_->setSizes(sizes);
 }
 
-} // namespace ketplus
+} // namespace faifocode

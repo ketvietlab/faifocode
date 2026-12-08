@@ -10,7 +10,7 @@
 
 #include <utility>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 namespace {
 
 // "|1|<base64 salt>|<base64 HMAC-SHA1(salt, name)>", as HashKnownHosts writes it.
@@ -155,4 +155,4 @@ int removeKnownHost(const QString& file, const QString& knownHostsName, QString*
     return fail(QStringLiteral("The FaifoCode known_hosts file kept changing; try again."));
 }
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

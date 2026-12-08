@@ -8,7 +8,7 @@
 #include <functional>
 
 // PeerClock over the system clock and single-shot QTimers.
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 class QtPeerClock final : public PeerClock {
   public:
@@ -25,4 +25,4 @@ class QtPeerClock final : public PeerClock {
     std::array<QTimer, timerCount> m_timers;
 };
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

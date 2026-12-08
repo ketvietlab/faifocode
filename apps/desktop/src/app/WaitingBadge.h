@@ -6,7 +6,7 @@
 
 class QObject;
 
-namespace ketplus {
+namespace faifocode {
 
 // The Dock badge counts conversations waiting for the user (#125), not unread ones. Every
 // window reports per worktree; a worktree shown in two windows counts once.
@@ -26,4 +26,4 @@ class WaitingBadge {
     int applied_{-1};
 };
 
-} // namespace ketplus
+} // namespace faifocode

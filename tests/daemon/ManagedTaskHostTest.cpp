@@ -15,7 +15,7 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 QJsonObject command(SessionHost& host, const QString& type, const QJsonObject& payload = {},

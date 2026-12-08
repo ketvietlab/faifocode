@@ -9,7 +9,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // A Codex app-server whose model catalog follows its version, as the real one's does.
 bool writeFixture(const QString& path, const QByteArray& model) {
@@ -114,7 +114,7 @@ class CodexExecutableUpdateTest final : public QObject {
     }
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 
-QTEST_GUILESS_MAIN(ketplus::daemon::CodexExecutableUpdateTest)
+QTEST_GUILESS_MAIN(faifocode::daemon::CodexExecutableUpdateTest)
 #include "CodexExecutableUpdateTest.moc"

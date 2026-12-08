@@ -12,7 +12,7 @@
 #include <QTimer>
 
 static void initializeInstallerResource() { Q_INIT_RESOURCE(DaemonInstaller); }
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 int daemonInstallTimeoutMs(qint64 archiveBytes) {
     constexpr qint64 uploadBytesPerSecond = 64 * 1024;
     const auto bytes = qBound<qint64>(0, archiveBytes, daemonArchiveLimit);
@@ -355,4 +355,4 @@ void SshDaemonInstaller::cancel() {
         complete(false, tr("Cancelled. Nothing was installed."));
     }
 }
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

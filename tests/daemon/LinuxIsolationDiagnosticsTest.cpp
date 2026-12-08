@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
             return 64;
         injected = failure;
         errno = EBADF; // Root refusal must not report a stale syscall's errno.
-        return ketplus::daemon::executor::linuxIsolationLaunch({}, true);
+        return faifocode::daemon::executor::linuxIsolationLaunch({}, true);
     }
     LinuxIsolationDiagnosticsTest test;
     return QTest::qExec(&test, argc, argv);

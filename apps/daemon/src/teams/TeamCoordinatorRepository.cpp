@@ -6,7 +6,7 @@
 
 #include <QJsonArray>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 namespace {
 
@@ -111,4 +111,4 @@ std::optional<TeamError> TeamCoordinator::taskRepository(const Team& team, const
     return std::nullopt;
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

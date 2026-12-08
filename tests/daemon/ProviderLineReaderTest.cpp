@@ -9,7 +9,7 @@
 #include <sys/resource.h>
 #endif
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 qint64 peakResidentBytes() {

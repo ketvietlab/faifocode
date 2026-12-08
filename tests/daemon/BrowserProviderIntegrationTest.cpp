@@ -18,8 +18,8 @@
 #include <QtTest>
 #include <algorithm>
 
-using namespace ketplus::daemon;
-namespace browser = ketplus::browser_tools;
+using namespace faifocode::daemon;
+namespace browser = faifocode::browser_tools;
 
 namespace {
 void writeFile(const QString& path, const QByteArray& bytes = {}) {
@@ -106,7 +106,7 @@ class BrowserProviderIntegrationTest final : public QObject {
         };
         for (bool available : {true, false}) {
             if (direct) {
-                ketplus::CodexAppServer adapter(provider);
+                faifocode::CodexAppServer adapter(provider);
                 exercise(adapter, available);
             } else {
                 CodexAdapter adapter(provider);

@@ -25,7 +25,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 namespace {
 QByteArray read(const QString& path) {
     QFile file(path);
@@ -407,5 +407,5 @@ QJsonObject linuxRecoverBoundary(const QString& task, const QString& lease,
     // process name/PID. A missing receipt cannot establish its subtree identity.
     return {{"clean", false}, {"reason", "linux_cleanup_pending"}};
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor
 #endif // !Q_OS_WIN

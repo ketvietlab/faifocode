@@ -13,7 +13,7 @@ if(NOT TARGET FaifoQt::Widgets)
         GIT_TAG 052579e013d67f0419091385c7365a3eb9fa1e00)
     FetchContent_MakeAvailable(faifoqt)
 endif()
-qt_add_executable(ketplus_ssh_install_ui_tests
+qt_add_executable(faifocode_ssh_install_ui_tests
     SshInstallUiTest.cpp
     ../../apps/desktop/src/remote/LinuxConnectDialog.cpp
     ../../apps/desktop/src/remote/LinuxDaemonInstallCard.cpp
@@ -21,14 +21,14 @@ qt_add_executable(ketplus_ssh_install_ui_tests
     ../../apps/desktop/src/remote/LinuxMachineModel.cpp
     ../../apps/desktop/src/remote/LinuxSshMachines.cpp
     ../../apps/desktop/src/remote/LinuxSshInstall.cpp)
-target_include_directories(ketplus_ssh_install_ui_tests PRIVATE
+target_include_directories(faifocode_ssh_install_ui_tests PRIVATE
     ../../apps/desktop/src ../daemon)
-target_link_libraries(ketplus_ssh_install_ui_tests PRIVATE Qt6::Test Qt6::Widgets
-    FaifoQt::Widgets ketplus_remote_ssh_backend ketplus_remote_control)
-target_compile_definitions(ketplus_ssh_install_ui_tests PRIVATE
-    KETPLUS_TEST_CTL="$<TARGET_FILE:ketplusctl>")
-add_dependencies(ketplus_ssh_install_ui_tests ketplusctl)
-ketplus_enable_warnings(ketplus_ssh_install_ui_tests)
-add_test(NAME ketplus_ssh_install_ui_tests COMMAND ketplus_ssh_install_ui_tests)
-set_tests_properties(ketplus_ssh_install_ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-ketplus_label_tests(desktop)
+target_link_libraries(faifocode_ssh_install_ui_tests PRIVATE Qt6::Test Qt6::Widgets
+    FaifoQt::Widgets faifocode_remote_ssh_backend faifocode_remote_control)
+target_compile_definitions(faifocode_ssh_install_ui_tests PRIVATE
+    FAIFOCODE_TEST_CTL="$<TARGET_FILE:ketplusctl>")
+add_dependencies(faifocode_ssh_install_ui_tests ketplusctl)
+faifocode_enable_warnings(faifocode_ssh_install_ui_tests)
+add_test(NAME faifocode_ssh_install_ui_tests COMMAND faifocode_ssh_install_ui_tests)
+set_tests_properties(faifocode_ssh_install_ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+faifocode_label_tests(desktop)

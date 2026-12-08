@@ -1238,7 +1238,7 @@ rather than a fresh uninterrupted full run. The stale failure-list timestamp
 predates both the focused passing run and this interrupted run.
 
 The continued run completed all remaining 106 tests in 1212.70 seconds:
-105 passed and `ketplus_team_reply_tests` failed. Across the full catalog this
+105 passed and `faifocode_team_reply_tests` failed. Across the full catalog this
 is **237 passed, one platform skip and one failed suite**, not a green full run.
 Its `theOutboxGitHoldsUpNothing` case received both assignments but did not observe
 both conversations in their task worktrees. The exact case passed in isolation;

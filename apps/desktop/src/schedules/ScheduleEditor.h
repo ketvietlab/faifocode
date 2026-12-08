@@ -20,7 +20,7 @@ class TextArea;
 class TextField;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class ScheduleClient;
 
@@ -80,4 +80,4 @@ class ScheduleEditor final : public QObject {
     QLabel* raw_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

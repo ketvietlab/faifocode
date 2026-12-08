@@ -1,21 +1,25 @@
-#include "agent/CodexAppServer.h"
 #include "agent/CodexRateLimits.h"
+#include "agent/CodexAppServer.h"
 #include "daemon/ScriptFixture.h"
 #include <QDateTime>
 #include <QFile>
-#include <QTemporaryDir>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 class CodexRateLimitsTest : public QObject {
     Q_OBJECT
     static QJsonObject payload(const QString& id = "codex", int duration = 10080) {
-        return {{"rateLimits", QJsonObject{{"limitId", id}, {"secondary", QJsonObject{
-            {"usedPercent", 50}, {"windowDurationMins", duration},
-            {"resetsAt", QDateTime::currentSecsSinceEpoch() + 3600}}}}}};
+        return {
+            {"rateLimits",
+             QJsonObject{{"limitId", id},
+                         {"secondary",
+                          QJsonObject{{"usedPercent", 50},
+                                      {"windowDurationMins", duration},
+                                      {"resetsAt", QDateTime::currentSecsSinceEpoch() + 3600}}}}}};
     }
-private slots:
+  private slots:
     void readsThroughExistingServer() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -53,20 +57,28 @@ for line in sys.stdin:
         const auto result = CodexRateLimits::parseWeeklyLimit(payload());
         QVERIFY(result.value("available").toBool());
         QCOMPARE(result.value("usedPercent").toInt(), 50);
-        QVERIFY(!CodexRateLimits::parseWeeklyLimit(payload("codex", 300)).value("available").toBool());
+        QVERIFY(
+            !CodexRateLimits::parseWeeklyLimit(payload("codex", 300)).value("available").toBool());
         QVERIFY(!CodexRateLimits::parseWeeklyLimit(payload("other")).value("available").toBool());
         QVERIFY(!CodexRateLimits::parseWeeklyLimit({}).value("available").toBool());
         auto bucket = payload().value("rateLimits").toObject();
         bucket.insert("primary", bucket.take("secondary"));
-        QVERIFY(CodexRateLimits::parseWeeklyLimit({{"rateLimitsByLimitId", QJsonObject{{"codex", bucket}}}}).value("available").toBool());
+        QVERIFY(CodexRateLimits::parseWeeklyLimit(
+                    {{"rateLimitsByLimitId", QJsonObject{{"codex", bucket}}}})
+                    .value("available")
+                    .toBool());
         auto window = bucket.value("primary").toObject();
         window.insert("resetsAt", 1);
         bucket.insert("primary", window);
-        QVERIFY(!CodexRateLimits::parseWeeklyLimit({{"rateLimits", bucket}}).value("available").toBool());
+        QVERIFY(!CodexRateLimits::parseWeeklyLimit({{"rateLimits", bucket}})
+                     .value("available")
+                     .toBool());
         window.insert("resetsAt", QJsonValue::Null);
         window.insert("usedPercent", QJsonValue::Null);
         bucket.insert("primary", window);
-        QVERIFY(!CodexRateLimits::parseWeeklyLimit({{"rateLimits", bucket}}).value("available").toBool());
+        QVERIFY(!CodexRateLimits::parseWeeklyLimit({{"rateLimits", bucket}})
+                     .value("available")
+                     .toBool());
     }
     void notificationsAndAccountChanges() {
         CodexAppServer server("/nonexistent/ketplus-test-codex");

@@ -25,7 +25,7 @@
 #include <QStandardPaths>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 AtlasConversationPanel::AtlasConversationPanel(AtlasIndex* index, QWidget* parent)
     : QWidget(parent), index_(index) {
@@ -254,4 +254,4 @@ void AtlasConversationPanel::installCli(const AtlasDescriptor& atlas) {
         npm, {QStringLiteral("install"), QStringLiteral("-g"), QStringLiteral("ketatlas@0.6.1")});
 }
 
-} // namespace ketplus
+} // namespace faifocode

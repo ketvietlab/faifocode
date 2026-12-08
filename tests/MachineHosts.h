@@ -8,7 +8,7 @@
 
 // The two hosts the machine composition tests talk to: a Linux host over SSH (the local
 // protocol's spelling) and one through the Relay (salted ids, the Relay's spelling).
-namespace ketplus::test {
+namespace faifocode::test {
 
 using Route = remote::MachineBackend::Route;
 using State = remote::MachineBackend::ConnectionState;
@@ -93,4 +93,4 @@ inline FakeMachineBackend::Answer relayHost(bool* verified) {
     };
 }
 
-} // namespace ketplus::test
+} // namespace faifocode::test

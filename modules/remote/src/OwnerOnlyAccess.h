@@ -3,7 +3,7 @@
 
 class QLocalSocket;
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 // Windows: replaces the object's DACL with one entry granting full control to the current
 // user only, and blocks inheritance from the parent (so a shared parent such as a profile
 // folder cannot add entries). On a directory the entry is inherited by everything created
@@ -16,4 +16,4 @@ bool restrictToCurrentUser(const QString& path, bool directory, QString* error =
 // user as this one; a client calls it before sending anything. Other platforms authenticate
 // through the owner-only socket directory and return true.
 bool serverRunsAsCurrentUser(QLocalSocket* socket, QString* error = nullptr);
-} // namespace ketplus::remote
+} // namespace faifocode::remote

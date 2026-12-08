@@ -3,7 +3,7 @@
 // answer reaches the leader and the owner of the blocked task once.
 #include "teams/TeamCoordinator.h"
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 constexpr int minimumChoices = 2;
@@ -366,4 +366,4 @@ bool TeamCoordinator::holdForFirstPlan(const qint64 teamId, const QString& taskI
     return true;
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

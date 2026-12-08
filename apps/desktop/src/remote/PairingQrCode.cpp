@@ -1,7 +1,7 @@
 #include "remote/PairingQrCode.h"
 
-namespace ketplus {
+namespace faifocode {
 
 QImage makePairingQrCode(const QString&, const int) { return {}; }
 
-} // namespace ketplus
+} // namespace faifocode

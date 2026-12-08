@@ -11,7 +11,7 @@
 
 #include <cstdlib>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString compact(const QJsonObject& object) {
@@ -615,4 +615,4 @@ void ComposerSchedule::rememberRuns(const bool announce) {
 
 void ComposerSchedule::publish() { emit changed(); }
 
-} // namespace ketplus
+} // namespace faifocode

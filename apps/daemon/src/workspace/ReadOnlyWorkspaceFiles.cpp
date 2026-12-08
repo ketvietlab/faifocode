@@ -28,7 +28,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace workspace_file_access {
 
 // APFS and NTFS are case-insensitive by default, so ".GIT/config" names the same file.
@@ -892,4 +892,4 @@ QString ReadOnlyWorkspaceFiles::readImage(const QString& relativePath, QByteArra
     return {};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

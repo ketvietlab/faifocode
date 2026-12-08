@@ -3,7 +3,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 /// Every checkout of a repository that still exists: the main one first, then each linked
 /// worktree Git lists under `.git/worktrees`, in name order.
@@ -44,4 +44,4 @@ struct AddedWorktree {
 /// so it runs off the main thread.
 AddedWorktree addWorktree(const QString& repository, const QString& branch, const QString& base);
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

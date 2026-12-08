@@ -7,7 +7,7 @@
 
 #include <utility>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 namespace {
 
@@ -384,4 +384,4 @@ void SshMachineBackend::setConversationArchived(const QString& sessionId, const 
     operations_->setConversationArchived(sessionId, generation, archived, std::move(callback));
 }
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

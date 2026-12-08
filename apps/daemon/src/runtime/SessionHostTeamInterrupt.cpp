@@ -2,7 +2,7 @@
 #include "agents/AgentBroker.h"
 #include "runtime/SessionHost.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject refusal(const QString& code, const QString& message) {
@@ -71,4 +71,4 @@ QJsonObject SessionHost::teamMemberInterrupt(const QString& leaderSession,
             {QStringLiteral("delivery"), QStringLiteral("starting")}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

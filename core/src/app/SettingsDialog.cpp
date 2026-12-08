@@ -29,7 +29,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -392,4 +392,4 @@ void SettingsDialog::keyPressEvent(QKeyEvent* event) {
     QDialog::keyPressEvent(event);
 }
 
-} // namespace ketplus
+} // namespace faifocode

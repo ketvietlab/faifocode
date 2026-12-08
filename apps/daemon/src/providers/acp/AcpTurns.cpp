@@ -45,7 +45,7 @@ QString mimeForPath(const QString& path) {
 
 } // namespace
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void AcpAdapter::call(const QString& method, const QJsonObject& params, Callback callback) {
     if (routeIsolatedCall(method, params, callback))
         return;
@@ -328,4 +328,4 @@ void AcpAdapter::handleSessionUpdate(const QJsonObject& params) {
     }
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

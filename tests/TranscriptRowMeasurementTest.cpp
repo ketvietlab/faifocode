@@ -7,8 +7,8 @@
 #include <QTextDocument>
 #include <QtTest>
 
-using ketplus::TranscriptRowGeometry;
-using ketplus::TranscriptRowMeasurer;
+using faifocode::TranscriptRowGeometry;
+using faifocode::TranscriptRowMeasurer;
 
 namespace {
 
@@ -27,7 +27,7 @@ qreal onThisThread(const QString& body, const bool markdown, const qreal width, 
     QTextDocument document;
     document.setDefaultFont(font);
     if (markdown)
-        document.setMarkdown(ketplus::chat_markdown::escapeRawHtml(body));
+        document.setMarkdown(faifocode::chat_markdown::escapeRawHtml(body));
     else
         document.setPlainText(body);
     document.setTextWidth(width);
@@ -186,7 +186,7 @@ void TranscriptRowMeasurementTest::unmeasuredKeysReportsNewestFirst() {
 }
 
 void TranscriptRowMeasurementTest::idleMeasurementExhaustsTextAndSkipsResourceBodies() {
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     model.reset(
         {QVariantMap{{"kind", "assistant"}, {"messageKey", "text"}, {"body", paragraphs(3)}},
          QVariantMap{

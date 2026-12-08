@@ -3,7 +3,7 @@
 #include <QString>
 #include <QUrl>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The relay can sit under a path: the tenant gateway serves it at /native/{tenant}. A request
 // path is appended to that base, never resolved against it, which would drop the prefix.
@@ -15,4 +15,4 @@ namespace ketplus::daemon {
     return QUrl::fromEncoded(prefix + path.toUtf8(), QUrl::StrictMode);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

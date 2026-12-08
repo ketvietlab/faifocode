@@ -4,7 +4,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QByteArray backgroundTaskFingerprint(QJsonObject request, const QJsonObject& defaults) {
     auto execution = request.value("execution_spec").toObject();
     if (request.value("kind") == "agent")
@@ -29,4 +29,4 @@ QByteArray backgroundTaskFingerprint(QJsonObject request, const QJsonObject& def
                                     QCryptographicHash::Sha256);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

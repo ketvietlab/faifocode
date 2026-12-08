@@ -6,7 +6,7 @@
 #include <QTimer>
 #include <functional>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 // Content-free notices that an event worth a phone notification was appended, sent on the
 // daemon's message socket while events are forwarded instead of uploaded. A notice holds exactly
 // five keys: type "push.signal", sessionId, routingId (the session's processInstanceId, which is
@@ -46,4 +46,4 @@ class PushSignals final : public QObject {
     Clock clock_;
     QTimer retry_;
 };
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

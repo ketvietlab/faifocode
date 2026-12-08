@@ -31,7 +31,7 @@
 #include <memory>
 #include <utility>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 
@@ -2192,7 +2192,7 @@ class DaemonLifecycleTest final : public QObject {
     }
     void boundsUnreadSocketBytesBeforeFrameDispatch() {
         QFETCH(bool, authenticated);
-        QTemporaryDir directory;
+        QTemporaryDir directory(QDir::tempPath() + "/kp-read-bound-XXXXXX");
         QVERIFY(directory.isValid());
         LocalJournal journal(directory.filePath("journal.sqlite3"));
         CodexAdapter adapter("/nonexistent/ketplus-codex");

@@ -25,7 +25,7 @@
 #include <QString>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class BackgroundTaskLedger;
 
@@ -741,4 +741,4 @@ class LocalJournal final {
         JournalStorageOptions::GeneratedImages::Preview};
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -7,7 +7,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
-namespace ketplus::daemon::remote_job_rows {
+namespace faifocode::daemon::remote_job_rows {
 
 bool initialize(QSqlDatabase database, QString* error) {
     QSqlQuery query(database);
@@ -82,4 +82,4 @@ QString changeRefusal(QSqlDatabase database, const QString& taskId, const QStrin
     return {};
 }
 
-} // namespace ketplus::daemon::remote_job_rows
+} // namespace faifocode::daemon::remote_job_rows

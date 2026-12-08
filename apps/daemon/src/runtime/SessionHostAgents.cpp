@@ -8,7 +8,7 @@
 #include <QJsonArray>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject internalRequest(const QString& type, const QString& sessionId, const qint64 generation,
@@ -308,4 +308,4 @@ QJsonObject SessionHost::heldAgentMessages(const QJsonObject& request, bool rele
                    : agents_->heldMessages(session->stored.id, session->stored.generation, ids);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

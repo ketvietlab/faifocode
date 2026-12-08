@@ -1,4 +1,4 @@
-function(ketplus_enable_warnings target)
+function(faifocode_enable_warnings target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive-)
     else()

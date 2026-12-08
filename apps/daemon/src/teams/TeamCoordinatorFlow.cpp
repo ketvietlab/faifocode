@@ -8,7 +8,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 QJsonObject heldJson(const TeamMessage& message) {
@@ -672,4 +672,4 @@ void TeamCoordinator::memberTurnEnded(const QString& sessionId,
     }
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

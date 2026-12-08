@@ -27,9 +27,9 @@
 #include <QUrl>
 #include <QtTest>
 
-using namespace ketplus;
-using namespace ketplus::daemon;
-using namespace ketplus::agent_message;
+using namespace faifocode;
+using namespace faifocode::daemon;
+using namespace faifocode::agent_message;
 
 namespace {
 struct Environment final {

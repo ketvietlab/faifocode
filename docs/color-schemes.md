@@ -111,7 +111,7 @@ adapters integrate it separately.
 
 ## VS Code import
 
-`KetPlusCM::vscode_import` exports `ui/theme/vscode/VsCodeImporter.h`.
+`FaifoCodeCM::vscode_import` exports `ui/theme/vscode/VsCodeImporter.h`.
 `importFile(path, rootDirectory)` accepts a local JSON/JSONC theme or `.vsix`;
 `importVsix(path)` reads `extension/package.json` and its `contributes.themes`.
 The result contains per-variant `ColorScheme`/`ImportReport` values and an aggregate
@@ -239,7 +239,7 @@ format's guarantees.
 
 ## JetBrains import
 
-`KetPlusCM::jetbrains_import` exports `ui/theme/import/JetBrainsImporter.h`.
+`FaifoCodeCM::jetbrains_import` exports `ui/theme/import/JetBrainsImporter.h`.
 `JetBrainsImporter::importFile(path, rootDirectory)` converts `.icls`, editor
 scheme `.xml`, `.theme.json`, or a local plugin `.jar`; `importArchive(path)`
 handles the JAR explicitly. Conversion returns `JetBrainsImportResult` containing
@@ -392,9 +392,9 @@ To reproduce (Python 3, curl and the normal Lite Qt build requirements):
 
 ```sh
 cmake --preset lite-dev
-cmake --build --preset lite-dev --target ketplus_generate_builtin_schemes
+cmake --build --preset lite-dev --target faifocode_generate_builtin_schemes
 python3 core/tools/color-schemes/regenerate.py \
-  --generator build/lite-dev/core/ketplus_generate_builtin_schemes --check
+  --generator build/lite-dev/core/faifocode_generate_builtin_schemes --check
 ```
 
 The script downloads only `core/tools/color-schemes/sources.lock.json` inputs,
@@ -403,16 +403,16 @@ bytes plus both installed license-text copies. Omit `--check` to regenerate;
 `--offline --cache <directory>` uses an already verified cache. No timestamps or
 machine paths enter the output. Network access is explicit in this developer
 command; normal catalog loads and unit tests stay offline. The generation tool
-is available only with `KETPLUS_CM_BUILD_TESTS=ON` and is not installed.
+is available only with `FAIFOCODE_CM_BUILD_TESTS=ON` and is not installed.
 
-`ketplus_builtin_scheme_tests` checks ordering/defaults, kind, source labels,
+`faifocode_builtin_scheme_tests` checks ordering/defaults, kind, source labels,
 round trips, all resolved color/style tokens, upstream editor color samples,
 contrast, report counts, reserved-ID collisions, and duplicate/remove behavior.
 
 ## Verification
 
-Build `ketplus_color_scheme_tests` and run it with `QT_QPA_PLATFORM=offscreen`.
-`ketplus_jetbrains_import_tests` covers the JetBrains fixtures, mapping tables,
+Build `faifocode_color_scheme_tests` and run it with `QT_QPA_PLATFORM=offscreen`.
+`faifocode_jetbrains_import_tests` covers the JetBrains fixtures, mapping tables,
 combined editor/UI variants, JAR discovery and import failures.
 The canonical model suite covers alpha parsing, unknown-data round trips, diagnostics, inheritance and
 explicit false flags, built-in palette parity, catalog reopen/identity/duplicate/
@@ -454,7 +454,7 @@ surviving atomic replacement of the file; consumers call `refresh()` on focus to
 recover missed notifications. `changed` fires once per newly observed revision.
 Previews belong in ThemeManager and must never call `commit` until confirmed.
 
-`ketplus_theme_selection_tests` exercises migration, reopen, idempotent and
+`faifocode_theme_selection_tests` exercises migration, reopen, idempotent and
 cross-instance commits, real child-process watcher propagation, lock contention,
 malformed/oversized/newer configurations and revision validation. It is a Qt Core
 only target and does not launch providers or native windows.

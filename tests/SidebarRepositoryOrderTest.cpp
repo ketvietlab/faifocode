@@ -35,8 +35,8 @@
 
 #include <memory>
 
-using ketplus::SidebarRepository;
-using ketplus::SidebarTeam;
+using faifocode::SidebarRepository;
+using faifocode::SidebarTeam;
 
 namespace {
 
@@ -92,13 +92,13 @@ class SidebarRepositoryOrderTest final : public QObject {
         QDir().mkpath(path);
         return QFileInfo(path).canonicalFilePath();
     }
-    QStringList shownOrder(const ketplus::SidebarRepositoryList& list) {
+    QStringList shownOrder(const faifocode::SidebarRepositoryList& list) {
         QStringList paths;
         for (auto* group : list.findChildren<QWidget*>(QStringLiteral("productRepositoryGroup")))
             paths << group->property("repositoryPath").toString();
         return paths;
     }
-    faifo::SidebarRepositoryHeader* headerOf(ketplus::SidebarRepositoryList& list,
+    faifo::SidebarRepositoryHeader* headerOf(faifocode::SidebarRepositoryList& list,
                                              const QString& path) {
         for (auto* group : list.findChildren<QWidget*>(QStringLiteral("productRepositoryGroup")))
             if (group->property("repositoryPath").toString() == path)
@@ -131,7 +131,7 @@ class SidebarRepositoryOrderTest final : public QObject {
             {.path = "/work/zed",
              .name = "zed",
              .teams = {team({member("lead", "leader", 10), member("dev", "developer", 500)})}}};
-        ketplus::sortSidebarRepositories(repositories);
+        faifocode::sortSidebarRepositories(repositories);
         QCOMPARE(pathsOf(repositories), (QStringList{"/work/alpha", "/work/beta", "/work/zed"}));
         // The members keep the order the team gave them.
         const QVariantList members = repositories.last().teams.first().members;
@@ -146,14 +146,14 @@ class SidebarRepositoryOrderTest final : public QObject {
              .name = "mixed",
              .conversations = {conversation("older", 100), conversation("newer", 200)},
              .teams = {team({member("dev", "developer", 400)})}}};
-        ketplus::sortSidebarRepositories(repositories);
+        faifocode::sortSidebarRepositories(repositories);
         QCOMPARE(pathsOf(repositories), (QStringList{"/work/mixed", "/work/own"}));
         QCOMPARE(repositories.first().conversations.first().toMap().value("id").toString(),
                  QStringLiteral("newer"));
         // Removing a team or starting a newer turn elsewhere cannot move repository groups.
         repositories[0].teams.clear();
         repositories[1].conversations = {conversation("own-new", 900)};
-        ketplus::sortSidebarRepositories(repositories);
+        faifocode::sortSidebarRepositories(repositories);
         QCOMPARE(pathsOf(repositories), (QStringList{"/work/mixed", "/work/own"}));
     }
 
@@ -162,7 +162,7 @@ class SidebarRepositoryOrderTest final : public QObject {
                                                 {.path = "/b/Alpha", .name = "Alpha"},
                                                 {.path = "/a/alpha", .name = "alpha"},
                                                 {.path = "/b/beta", .name = "beta"}};
-        ketplus::sortSidebarRepositories(repositories);
+        faifocode::sortSidebarRepositories(repositories);
         QCOMPARE(pathsOf(repositories),
                  (QStringList{"/a/alpha", "/b/Alpha", "/b/beta", "/b/zeta"}));
     }
@@ -195,7 +195,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         else
             repositories[2].conversations = {conversation("z", 0)};
 
-        ketplus::SidebarRepositoryList list;
+        faifocode::SidebarRepositoryList list;
         list.resize(260, 600);
         list.setRepositories(repositories);
         list.show();
@@ -216,7 +216,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         QCOMPARE(shownOrder(list), expected);
         QCOMPARE(headerOf(list, alpha), alphaHeader.data());
 
-        QSignalSpy requested(&list, &ketplus::SidebarRepositoryList::conversationRequested);
+        QSignalSpy requested(&list, &faifocode::SidebarRepositoryList::conversationRequested);
         QAbstractButton* selected = nullptr;
         for (auto* row : list.findChildren<QAbstractButton*>("productConversationButton"))
             if (row->property("conversationId").toString() == QStringLiteral("z"))
@@ -258,7 +258,7 @@ class SidebarRepositoryOrderTest final : public QObject {
             {.path = quiet, .name = "quiet", .pinnable = true},
             {.path = later, .name = "later", .pinnable = true}};
         {
-            ketplus::SidebarRepositoryList list;
+            faifocode::SidebarRepositoryList list;
             list.resize(260, 600);
             list.setRepositories(repositories);
             QCOMPARE(shownOrder(list), (QStringList{busy, later, quiet}));
@@ -275,7 +275,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         }
         {
             // A new list, as after a restart, reads the pins back.
-            ketplus::SidebarRepositoryList list;
+            faifocode::SidebarRepositoryList list;
             list.resize(260, 600);
             list.setRepositories(repositories);
             QCOMPARE(shownOrder(list), (QStringList{quiet, later, busy}));
@@ -291,7 +291,7 @@ class SidebarRepositoryOrderTest final : public QObject {
     void theHeaderMenuPinsAndUnpins() {
         const QString shop = folder("shop");
         const QString other = folder("other");
-        ketplus::SidebarRepositoryList list;
+        faifocode::SidebarRepositoryList list;
         list.resize(260, 600);
         list.setRepositories({{.path = other,
                                .name = "other",
@@ -320,7 +320,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         // A pin by path does not reach a repository that cannot be pinned.
         const QString remote = folder("remote");
         QSettings().setValue("sidebar/pinnedRepositories", QStringList{remote});
-        ketplus::SidebarRepositoryList fresh;
+        faifocode::SidebarRepositoryList fresh;
         fresh.setRepositories({{.path = remote, .name = "remote"},
                                {.path = other, .name = "other", .pinnable = true}});
         QCOMPARE(fresh.pins().paths(), QStringList{remote});
@@ -333,7 +333,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         const QString gone = folder("gone");
         QSettings().setValue("sidebar/pinnedRepositories", QStringList{gone, kept});
         QVERIFY(QDir(gone).removeRecursively());
-        ketplus::SidebarRepositoryList list;
+        faifocode::SidebarRepositoryList list;
         QCOMPARE(list.pins().paths(), QStringList{kept});
         QCOMPARE(QSettings().value("sidebar/pinnedRepositories").toStringList(), QStringList{kept});
     }
@@ -353,7 +353,7 @@ class SidebarRepositoryOrderTest final : public QObject {
              .name = full,
              .conversations = {conversation("long-1", 800), conversation("long-2", 700)},
              .pinnable = true}};
-        ketplus::SidebarRepositoryList list;
+        faifocode::SidebarRepositoryList list;
         list.resize(260, 600);
         list.setRepositories(repositories);
         list.setRepositoryPinned(shortName, true);
@@ -417,7 +417,7 @@ class SidebarRepositoryOrderTest final : public QObject {
                              .name = "ketplus-desktop",
                              .teams = {golive},
                              .pinnable = true});
-        ketplus::ActivityBar bar;
+        faifocode::ActivityBar bar;
         bar.resize(300, 560);
         bar.show();
         auto* list = bar.repositoryList();
@@ -448,14 +448,14 @@ class SidebarRepositoryOrderTest final : public QObject {
             git(root, {"init", "-q", "-b", "main"});
             git(root, {"commit", "-q", "--allow-empty", "-m", "fixture"});
         }
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(execution);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* server = window.findChild<ketplus::CodexAppServer*>();
-        auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+        auto* server = window.findChild<faifocode::CodexAppServer*>();
+        auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
         QVERIFY(server);
         QVERIFY(list);
         QJsonObject session{{"session_id", "placement-row"},
@@ -527,20 +527,20 @@ class SidebarRepositoryOrderTest final : public QObject {
                  QJsonObject{{"session_id", "origin-lead"}, {"role", "leader"}, {"name", "Lead"}},
                  QJsonObject{
                      {"session_id", "origin-dev"}, {"role", "developer"}, {"name", "Developer"}}}}};
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(execution);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* server = window.findChild<ketplus::CodexAppServer*>();
-        auto* directory = window.findChild<ketplus::TeamDirectory*>();
-        auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+        auto* server = window.findChild<faifocode::CodexAppServer*>();
+        auto* directory = window.findChild<faifocode::TeamDirectory*>();
+        auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
         QVERIFY(server);
         QVERIFY(directory);
         QVERIFY(list);
         directory->setTransport(
-            [&team](const QString&, const QJsonObject&, ketplus::TeamDirectory::Reply reply) {
+            [&team](const QString&, const QJsonObject&, faifocode::TeamDirectory::Reply reply) {
                 reply({{"ok", true},
                        {"team", team},
                        {"teams", QJsonArray{team}},
@@ -624,13 +624,13 @@ class SidebarRepositoryOrderTest final : public QObject {
             git(repository, {"init", "-q", "-b", "main"});
             git(repository, {"commit", "-q", "--allow-empty", "-m", "start"});
         }
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(alpha);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* appServer = window.findChild<ketplus::CodexAppServer*>();
+        auto* appServer = window.findChild<faifocode::CodexAppServer*>();
         QVERIFY(appServer);
         const auto started = [](const qint64 seconds) {
             return QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC)
@@ -655,7 +655,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(groupOf(QStringLiteral("switched")), alpha, 10000);
         QTest::qWait(300);
         QCOMPARE(groupOf(QStringLiteral("switched")), alpha);
-        auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+        auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
         QVERIFY(list);
         const QStringList order = shownOrder(*list);
         QCOMPARE(order.first(), alpha);
@@ -680,19 +680,19 @@ class SidebarRepositoryOrderTest final : public QObject {
             {"sidebar_repository", link},
             {"members", QJsonArray{QJsonObject{
                             {"session_id", "moved-lead"}, {"role", "leader"}, {"name", "Lead"}}}}};
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(moved);
         window.resize(1200, 800);
         window.show();
-        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<ketplus::CodexAppServer*>() != nullptr, 10000);
-        auto* server = window.findChild<ketplus::CodexAppServer*>();
-        auto* directory = window.findChild<ketplus::TeamDirectory*>();
-        auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+        QTRY_VERIFY_WITH_TIMEOUT(window.findChild<faifocode::CodexAppServer*>() != nullptr, 10000);
+        auto* server = window.findChild<faifocode::CodexAppServer*>();
+        auto* directory = window.findChild<faifocode::TeamDirectory*>();
+        auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
         QVERIFY(directory);
         QVERIFY(list);
         directory->setTransport(
-            [&team](const QString&, const QJsonObject&, ketplus::TeamDirectory::Reply reply) {
+            [&team](const QString&, const QJsonObject&, faifocode::TeamDirectory::Reply reply) {
                 reply({{"ok", true},
                        {"team", team},
                        {"teams", QJsonArray{team}},
@@ -746,7 +746,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         QCOMPARE(order.count(moved), 1);
         QVERIFY(!order.contains(link));
         // The editor kept its place: the agent pane was created for the sidebar only.
-        auto* pane = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* pane = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(pane);
         QVERIFY(!pane->isVisible());
     }

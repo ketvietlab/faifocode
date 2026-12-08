@@ -13,7 +13,7 @@
 
 #include <functional>
 
-using namespace ketplus::browser_tools;
+using namespace faifocode::browser_tools;
 
 namespace {
 
@@ -288,7 +288,7 @@ class BundledBrowserRuntimeTest final : public QObject {
     }
 
     void defaultSkillsAreFoundFromDesktopAndDaemonDirectories() {
-        using namespace ketplus::agent_skills;
+        using namespace faifocode::agent_skills;
         FakeBundle bundle;
         QDir().mkpath(bundle.macos());
         QDir().mkpath(bundle.helpers());
@@ -330,8 +330,8 @@ class BundledBrowserRuntimeTest final : public QObject {
     }
 
     void bundledSkillInstructionsFollowTeamRole() {
-        using ketplus::agent_skills::BundledSkill;
-        using ketplus::agent_skills::defaultSkillInstructions;
+        using faifocode::agent_skills::BundledSkill;
+        using faifocode::agent_skills::defaultSkillInstructions;
         const QList<BundledSkill> skills{
             {QStringLiteral("ket-atlas"), QStringLiteral("/fixture/atlas/SKILL.md")},
             {QStringLiteral("enterprise-grade"), QStringLiteral("/fixture/enterprise/SKILL.md")},

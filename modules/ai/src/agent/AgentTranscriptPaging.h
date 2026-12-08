@@ -4,7 +4,7 @@
 #include <QString>
 
 // Pure, unit-testable transcript window paging parameters (daemon session.transcript_window).
-namespace ketplus::transcript_paging {
+namespace faifocode::transcript_paging {
 
 inline constexpr int minimumTurns = 3;
 inline constexpr int maximumTurns = 20;
@@ -50,4 +50,4 @@ enum class Direction { Older, Newer };
                                        qint64 snapshotCursor, qint64 projectionRevision,
                                        int turnLimit = minimumTurns);
 
-} // namespace ketplus::transcript_paging
+} // namespace faifocode::transcript_paging

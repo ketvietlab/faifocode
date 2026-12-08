@@ -1,7 +1,7 @@
 # Keep the configured appcast and the installed bundle bound to one release scope (ADR 0019).
-function(ketplus_verify_update_scope feed channel arch)
+function(faifocode_verify_update_scope feed channel arch)
     if(NOT channel MATCHES "^(staging|production)$")
-        message(FATAL_ERROR "KETPLUS_UPDATE_CHANNEL must be staging or production for Sparkle updates")
+        message(FATAL_ERROR "FAIFOCODE_UPDATE_CHANNEL must be staging or production for Sparkle updates")
     endif()
     if(NOT arch MATCHES "^(arm64|x86_64)$")
         message(FATAL_ERROR "Sparkle updates require exactly one explicit CMAKE_OSX_ARCHITECTURES value: arm64 or x86_64")

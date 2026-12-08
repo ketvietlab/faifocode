@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::daemon::work_report {
+namespace faifocode::daemon::work_report {
 
 // ADR 0106: a conversation's work report is one ledger of items with stable keys. The agent
 // reports items through the work_report tool; the daemon merges them by key and the app counts.
@@ -62,4 +62,4 @@ struct Merge final {
 // reconcile its report with what it no longer remembers.
 [[nodiscard]] QJsonObject summary(const Merge& merge);
 
-} // namespace ketplus::daemon::work_report
+} // namespace faifocode::daemon::work_report

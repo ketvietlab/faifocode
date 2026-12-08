@@ -6,7 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QString administration(const QString& common) {
@@ -157,4 +157,4 @@ bool WorktreePathCache::current(const Repository& repository, const QString& com
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

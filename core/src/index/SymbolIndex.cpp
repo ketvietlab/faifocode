@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // Per symbol: the name, its kind, the line, and the share of the containers holding them.
@@ -339,4 +339,4 @@ int SymbolIndex::fileCount(const QString& root) const {
     return count;
 }
 
-} // namespace ketplus
+} // namespace faifocode

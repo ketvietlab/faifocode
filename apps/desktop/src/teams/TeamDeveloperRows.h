@@ -12,7 +12,7 @@ class TextField;
 } // namespace faifo
 class QVBoxLayout;
 
-namespace ketplus {
+namespace faifocode {
 
 namespace team_developers {
 // T-4: names for `count` more developers of `team`: "Developer N" for the next numbers that no
@@ -52,4 +52,4 @@ class TeamDeveloperRows final : public QWidget {
     QList<Row> rows_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

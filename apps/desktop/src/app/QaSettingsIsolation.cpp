@@ -7,7 +7,7 @@
 #include <QSettings>
 #include <QTemporaryFile>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr auto kDirectoryVariable = "KETPLUS_QA_SETTINGS_DIR";
@@ -82,4 +82,4 @@ QString configureQaSettingsIsolation(const QString& organization, const QString&
     return {};
 }
 
-} // namespace ketplus
+} // namespace faifocode

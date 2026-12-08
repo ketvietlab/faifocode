@@ -10,7 +10,7 @@
 
 #include <optional>
 
-namespace ketplus::computer_tools {
+namespace faifocode::computer_tools {
 
 // ADR 0030. The FaifoComputer agent app enforces access; this module decides whether a
 // conversation gets the stdio front at all and mints the token the agent checks.
@@ -79,4 +79,4 @@ launchForConversation(const Settings& settings, const QString& conversationId,
 bool setRemoteTurn(const QString& conversationId, bool remote,
                    const QString& directory = agentDirectory());
 
-} // namespace ketplus::computer_tools
+} // namespace faifocode::computer_tools

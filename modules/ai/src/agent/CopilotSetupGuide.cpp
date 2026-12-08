@@ -4,7 +4,7 @@
 #include <QCoreApplication>
 #include <QVariantList>
 
-namespace ketplus::provider_setup {
+namespace faifocode::provider_setup {
 namespace {
 QString tr(const char* text) { return QCoreApplication::translate("ProviderSetupGuide", text); }
 QVariantMap step(const QString& text, const QString& command = {}) {
@@ -92,4 +92,4 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
                      "check --copilot or restart the daemon to refresh its environment.")},
         {"ready", tr("GitHub Copilot is ready")}};
 }
-} // namespace ketplus::provider_setup
+} // namespace faifocode::provider_setup

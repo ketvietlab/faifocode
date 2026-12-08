@@ -14,7 +14,7 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QLabel* textLabel(const QString& text, const QString& objectName, QWidget* parent) {
@@ -152,4 +152,4 @@ void SettingsUpdatesPage::refresh() {
     automaticDownloads_->setEnabled(configured);
 }
 
-} // namespace ketplus
+} // namespace faifocode

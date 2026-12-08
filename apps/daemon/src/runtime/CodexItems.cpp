@@ -6,7 +6,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 namespace {
 
@@ -36,9 +36,8 @@ QJsonObject withCommandDescription(QJsonObject item) {
             QString phrase = query.isEmpty() ? QStringLiteral("Search files")
                                              : QStringLiteral("Search for “%1”").arg(query);
             if (!path.isEmpty())
-                phrase += QStringLiteral(" in %1").arg(QFileInfo(path).fileName().isEmpty()
-                                                             ? path
-                                                             : QFileInfo(path).fileName());
+                phrase += QStringLiteral(" in %1").arg(
+                    QFileInfo(path).fileName().isEmpty() ? path : QFileInfo(path).fileName());
             phrases.append(phrase);
         } else if (type == QStringLiteral("listFiles")) {
             phrases.append(path.isEmpty() ? QStringLiteral("List files")
@@ -113,4 +112,4 @@ QJsonArray codexPlanLimits(const QJsonObject& params) {
     return limits;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

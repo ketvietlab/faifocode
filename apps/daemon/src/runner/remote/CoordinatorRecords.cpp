@@ -2,7 +2,7 @@
 
 #include <limits>
 
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 namespace {
 peer::RecordAnswer answer(const jobs::JobDecision& decision) { return {decision.code}; }
@@ -82,4 +82,4 @@ QString CoordinatorRecords::jobOf(const QString& taskId) const {
     return found ? found->jobId : QString();
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

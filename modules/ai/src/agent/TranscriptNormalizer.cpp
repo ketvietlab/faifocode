@@ -9,7 +9,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 
-namespace ketplus {
+namespace faifocode {
 
 TranscriptEvent ActivityNormalizer::normalize(const QJsonObject& item,
                                               const TranscriptPhase lifecycle,
@@ -231,4 +231,4 @@ QVariantList TranscriptLifecycleMerger::variantEvents() const {
     return result;
 }
 
-} // namespace ketplus
+} // namespace faifocode

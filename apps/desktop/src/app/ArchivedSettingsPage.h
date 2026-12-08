@@ -12,7 +12,7 @@ namespace faifo {
 class EmptyState;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 // Settings → Archived as in the mock: one card per archived conversation or worktree with
 // its number, folder and archive date, Restore and Delete…, and Stop turn while it runs.
@@ -41,4 +41,4 @@ class ArchivedSettingsPage final : public SettingsPage {
     QVBoxLayout* cards_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

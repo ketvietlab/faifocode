@@ -15,7 +15,7 @@
 
 #include <initializer_list>
 
-namespace ketplus {
+namespace faifocode {
 namespace team_language = remote::team_language;
 namespace {
 
@@ -244,4 +244,4 @@ void TeamPage::rebuildSections(const QList<Section>& sections) {
         restoreFocus(focus);
 }
 
-} // namespace ketplus
+} // namespace faifocode

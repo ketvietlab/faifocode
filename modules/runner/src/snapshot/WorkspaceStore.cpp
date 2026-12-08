@@ -15,7 +15,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 namespace {
 
 QString oneLine(const QByteArray& output) { return QString::fromUtf8(output).trimmed(); }
@@ -221,4 +221,4 @@ Result<bool> removeWorkspace(const QString& mirrorPath, const QString& workspace
     return true;
 }
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

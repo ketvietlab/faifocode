@@ -18,7 +18,7 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 class AboutBody final : public QScrollArea {
   public:
@@ -60,7 +60,7 @@ AboutInformation aboutInformation(const BrandLockup::Edition edition,
 void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition) {
     showAboutDialog(parent, edition,
                     aboutInformation(edition, QCoreApplication::applicationDirPath(),
-                                     QStringLiteral(KETPLUS_ABOUT_SOURCE_REVISION)));
+                                     QStringLiteral(FAIFOCODE_ABOUT_SOURCE_REVISION)));
 }
 
 void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition,
@@ -183,4 +183,4 @@ void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition,
     dialog->open();
 }
 
-} // namespace ketplus
+} // namespace faifocode

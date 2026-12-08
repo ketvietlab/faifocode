@@ -6,7 +6,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Whether a provider can start a turn, and the commands that fix it when it cannot (#170,
 // ADR 0110). Readiness is read without starting a turn, so it never spends provider quota:
@@ -74,4 +74,4 @@ class ProviderReadiness final {
     QHash<QString, Entry> shown_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

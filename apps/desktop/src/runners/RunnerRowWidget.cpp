@@ -9,7 +9,7 @@
 #include <QLabel>
 #include <QVBoxLayout>
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 namespace {
 
 constexpr int shownLabels = 6;
@@ -171,4 +171,4 @@ faifo::Button* RunnerRowWidget::button(const RowAction action) const {
     return nullptr;
 }
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

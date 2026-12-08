@@ -33,7 +33,7 @@ inline QString scriptSourcePath(const QString& executable) {
 // closed or closable; on Windows its file name must end in `.exe` (use fixtureName()).
 inline bool finalizeScriptFixture(QFile& script) {
     script.close();
-#if defined(Q_OS_WIN) && !defined(KETPLUS_SCRIPT_LAUNCHER)
+#if defined(Q_OS_WIN) && !defined(FAIFOCODE_SCRIPT_LAUNCHER)
     return false; // No Python interpreter was found at configure time, so no launcher was built.
 #elif defined(Q_OS_WIN)
     const QString path = script.fileName();
@@ -41,7 +41,7 @@ inline bool finalizeScriptFixture(QFile& script) {
     QFile::remove(source);
     return path.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive) &&
            QFile::rename(path, source) &&
-           QFile::copy(QStringLiteral(KETPLUS_SCRIPT_LAUNCHER), path);
+           QFile::copy(QStringLiteral(FAIFOCODE_SCRIPT_LAUNCHER), path);
 #else
     return script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                  QFileDevice::ExeOwner);

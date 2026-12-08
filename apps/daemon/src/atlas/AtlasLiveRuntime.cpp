@@ -7,7 +7,7 @@
 #include <QUuid>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 AtlasLiveRuntime::AtlasLiveRuntime(QObject* parent) : QObject(parent) {
     timeout_.setSingleShot(true);
     connect(&timeout_, &QTimer::timeout, this, [this] { fail("atlas_start_timeout"); });
@@ -164,4 +164,4 @@ void AtlasLiveRuntime::stop() {
     key_.fill(0);
     bearer_.clear();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

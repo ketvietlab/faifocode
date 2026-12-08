@@ -17,15 +17,15 @@
 #include <QTest>
 
 using namespace agent_test;
-using Access = ketplus::daemon::CloudPrivacyTestAccess;
-using ketplus::daemon::CloudControlClient;
-using ketplus::daemon::CloudCrypto;
-using ketplus::daemon::CredentialStore;
+using Access = faifocode::daemon::CloudPrivacyTestAccess;
+using faifocode::daemon::CloudControlClient;
+using faifocode::daemon::CloudCrypto;
+using faifocode::daemon::CredentialStore;
 
 namespace {
 
 QJsonObject contract() {
-    QFile file(QStringLiteral(KETPLUS_TEST_FIXTURES "/team-remote-v1.json"));
+    QFile file(QStringLiteral(FAIFOCODE_TEST_FIXTURES "/team-remote-v1.json"));
     if (!file.open(QIODevice::ReadOnly))
         return {};
     return QJsonDocument::fromJson(file.readAll()).object();
@@ -411,7 +411,7 @@ class TeamRemoteCloudTest final : public QObject {
                          {"expected_revision", relay.revision() - 1}});
         const auto audit = relay.fixture.journal->remoteCommands("team-phone", 10);
         QVERIFY(audit);
-        QHash<QString, ketplus::daemon::RemoteCommandAudit> byId;
+        QHash<QString, faifocode::daemon::RemoteCommandAudit> byId;
         for (const auto& entry : *audit)
             byId.insert(entry.commandId, entry);
         QVERIFY(!byId.contains("audit-read"));
@@ -420,7 +420,7 @@ class TeamRemoteCloudTest final : public QObject {
         QCOMPARE(byId.value("audit-write").deviceKeyVersion, 1);
         QCOMPARE(byId.value("audit-write").resultCode, QStringLiteral("ok"));
         QCOMPARE(byId.value("audit-stale").resultCode, QStringLiteral("stale_team"));
-        const QJsonArray listed = ketplus::daemon::remoteAuditJson(*audit);
+        const QJsonArray listed = faifocode::daemon::remoteAuditJson(*audit);
         QCOMPARE(listed.first().toObject().value("team_id"), QJsonValue(relay.team));
     }
 

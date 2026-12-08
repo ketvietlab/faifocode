@@ -9,7 +9,7 @@
 #include <QString>
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 
 enum class SchemeKind { Light, Dark, HighContrast };
 enum class DiagnosticSeverity { Warning, Error };
@@ -80,4 +80,4 @@ struct ImportReport {
     QList<SchemeDiagnostic> diagnostics;
     bool operator==(const ImportReport&) const = default;
 };
-} // namespace ketplus
+} // namespace faifocode

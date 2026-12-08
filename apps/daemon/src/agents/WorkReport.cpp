@@ -11,7 +11,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::work_report {
+namespace faifocode::daemon::work_report {
 namespace {
 
 const QStringList& statuses() {
@@ -428,4 +428,4 @@ QJsonObject summary(const Merge& merge) {
     return answer;
 }
 
-} // namespace ketplus::daemon::work_report
+} // namespace faifocode::daemon::work_report

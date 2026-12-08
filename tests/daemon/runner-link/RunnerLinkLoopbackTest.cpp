@@ -14,8 +14,8 @@
 namespace runner_link_test {
 namespace {
 
-namespace peer = ketplus::runner::peer;
-namespace protocol = ketplus::runner::protocol;
+namespace peer = faifocode::runner::peer;
+namespace protocol = faifocode::runner::protocol;
 const QString kId = QString::fromLatin1(vectors::connectionId);
 
 class RunnerSigner final : public peer::OfferSigner {

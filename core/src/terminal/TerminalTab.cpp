@@ -12,7 +12,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString displayNameForDirectory(const QString& path) {
@@ -213,4 +213,4 @@ QByteArray TerminalTab::commandForPath(const QString& path) {
     return (command.line + QLatin1Char('\r')).toUtf8();
 }
 
-} // namespace ketplus
+} // namespace faifocode

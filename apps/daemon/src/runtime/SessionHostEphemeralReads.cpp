@@ -9,7 +9,7 @@
 
 #include <chrono>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // A phone opened an image from the file tree: a preview of the file as it is on disk now.
 QJsonObject worktreeImagePreview(const QString& worktree, const QString& path) {
@@ -145,4 +145,4 @@ void SessionHost::startMediaRead(std::function<QJsonObject()> work, CommandCallb
             Qt::QueuedConnection);
     });
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

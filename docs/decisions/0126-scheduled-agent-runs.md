@@ -36,7 +36,7 @@ manages; it does not create.
      `error_code`, `error_message`.
 
    The C++ types and their JSON live in `modules/remote/src/Schedule.h`
-   (`ketplus::schedule`). The daemon and the desktop both link `ketplus_remote`
+   (`faifocode::schedule`). The daemon and the desktop both link `faifocode_remote`
    and include `Schedule.h`. The last 50 runs of a schedule are kept
    (`maximumRetainedRuns`).
 

@@ -8,7 +8,7 @@
 
 #include <utility>
 
-namespace ketplus::file_reveal {
+namespace faifocode::file_reveal {
 namespace {
 
 std::function<void(const QString&)>& handler() {
@@ -37,4 +37,4 @@ void setHandler(std::function<void(const QString& absolutePath)> replacement) {
     handler() = std::move(replacement);
 }
 
-} // namespace ketplus::file_reveal
+} // namespace faifocode::file_reveal

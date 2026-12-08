@@ -2,7 +2,7 @@
 #include <QDateTime>
 #include <QJsonObject>
 #include <optional>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 struct JournalRetentionPolicy final {
     int fullDetailDays{30}; // zero means no age-based detail trimming
     bool automaticDetailRetention{true};
@@ -11,4 +11,4 @@ struct JournalRetentionPolicy final {
     [[nodiscard]] static std::optional<JournalRetentionPolicy> fromJson(const QJsonObject& value);
     [[nodiscard]] std::optional<QDateTime> cutoff(const QDateTime& now) const;
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -9,7 +9,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::compat {
+namespace faifocode::daemon::compat {
 namespace {
 
 QJsonObject builtInManifest() {
@@ -272,4 +272,4 @@ Runtime bundledClaude(const QString& sidecarEntry, const Policy& policy) {
     return runtime;
 }
 
-} // namespace ketplus::daemon::compat
+} // namespace faifocode::daemon::compat

@@ -1,6 +1,6 @@
 #include "TranscriptVisibility.h"
 
-namespace ketplus::remote::transcript_visibility {
+namespace faifocode::remote::transcript_visibility {
 namespace {
 constexpr auto kServer = "ketplus_agents";
 
@@ -39,4 +39,4 @@ bool hidden(const QString& eventType, const QJsonObject& payload) {
     return internalTool(item.isEmpty() ? payload : item);
 }
 
-} // namespace ketplus::remote::transcript_visibility
+} // namespace faifocode::remote::transcript_visibility

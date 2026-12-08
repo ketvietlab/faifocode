@@ -56,8 +56,8 @@ class SpotlightTest final : public QObject {
         QCoreApplication::setApplicationName("KetPlusSpotlightTest");
     }
     void searchesAndActivates() {
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::SpotlightDialog dialog;
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::SpotlightDialog dialog;
         dialog.setEntries({{"one", "KetPlus.cpp", "/dev/ketplus/src", "Files"},
                            {"two", "Website.md", "/dev/client/website", "Files"},
                            {"missing", "Missing.md", "/old/missing", "Files", false}});
@@ -86,7 +86,7 @@ class SpotlightTest final : public QObject {
         query->setText("nothing-found");
         QVERIFY(results->groups().isEmpty());
         query->clear();
-        QSignalSpy activated(&dialog, &ketplus::SpotlightDialog::entryActivated);
+        QSignalSpy activated(&dialog, &faifocode::SpotlightDialog::entryActivated);
         QTest::keyClick(query, Qt::Key_Down);
         QTest::keyClick(query, Qt::Key_Return);
         QCOMPARE(activated.count(), 1);
@@ -99,20 +99,20 @@ class SpotlightTest final : public QObject {
     void remembersAndReusesWindow() {
         QTemporaryDir repo;
         QWidget window;
-        ketplus::RepositoryRouter router;
+        faifocode::RepositoryRouter router;
         router.registerWindow(repo.path(), &window);
         router.registerWindow(repo.path() + "/.", &window);
-        QCOMPARE(ketplus::RepositoryRouter::recentRepositories().count(
-                     ketplus::RepositoryRouter::canonicalPath(repo.path())),
+        QCOMPARE(faifocode::RepositoryRouter::recentRepositories().count(
+                     faifocode::RepositoryRouter::canonicalPath(repo.path())),
                  1);
-        QSignalSpy requested(&router, &ketplus::RepositoryRouter::openRequested);
+        QSignalSpy requested(&router, &faifocode::RepositoryRouter::openRequested);
         router.activate(repo.path());
         QVERIFY(window.isVisible());
         QCOMPARE(requested.count(), 0);
         window.hide();
-        ketplus::RepositoryRouter remote;
-        QSignalSpy remoteOpen(&remote, &ketplus::RepositoryRouter::openRequested);
-        QSignalSpy errors(&remote, &ketplus::RepositoryRouter::activationFailed);
+        faifocode::RepositoryRouter remote;
+        QSignalSpy remoteOpen(&remote, &faifocode::RepositoryRouter::openRequested);
+        QSignalSpy errors(&remote, &faifocode::RepositoryRouter::activationFailed);
         remote.activate(repo.path());
         QTRY_VERIFY(window.isVisible());
         QTest::qWait(100);
@@ -122,10 +122,10 @@ class SpotlightTest final : public QObject {
     void dropsOversizedRoutingRequests() {
         QTemporaryDir repo;
         QWidget window;
-        ketplus::RepositoryRouter router;
+        faifocode::RepositoryRouter router;
         router.registerWindow(repo.path(), &window);
         QLocalSocket client;
-        client.connectToServer(ketplus::RepositoryRouter::endpointName(repo.path()));
+        client.connectToServer(faifocode::RepositoryRouter::endpointName(repo.path()));
         QVERIFY(client.waitForConnected(1000));
         // A client that never ends its line is cut off instead of buffering until the timeout.
         client.write(QByteArray(32 * 1024, 'a'));
@@ -151,13 +151,13 @@ class SpotlightTest final : public QObject {
         file.write("text\n");
         file.close();
         QWidget window;
-        ketplus::RepositoryRouter router;
+        faifocode::RepositoryRouter router;
         router.registerWindow(linked, &window);
-        QCOMPARE(ketplus::RepositoryRouter::repositoryRoot(linked + "/src"),
-                 ketplus::RepositoryRouter::canonicalPath(root));
-        QSignalSpy worktrees(&router, &ketplus::RepositoryRouter::worktreeRequested);
-        QSignalSpy files(&router, &ketplus::RepositoryRouter::fileRequested);
-        QSignalSpy opened(&router, &ketplus::RepositoryRouter::openFileRequested);
+        QCOMPARE(faifocode::RepositoryRouter::repositoryRoot(linked + "/src"),
+                 faifocode::RepositoryRouter::canonicalPath(root));
+        QSignalSpy worktrees(&router, &faifocode::RepositoryRouter::worktreeRequested);
+        QSignalSpy files(&router, &faifocode::RepositoryRouter::fileRequested);
+        QSignalSpy opened(&router, &faifocode::RepositoryRouter::openFileRequested);
         const auto oldPath = qgetenv("PATH");
         qputenv("PATH", slowGitDirectory(directory).toUtf8());
         router.openFile(file.fileName());
@@ -172,10 +172,10 @@ class SpotlightTest final : public QObject {
         QTemporaryDir repo;
         QTemporaryDir directory;
         QWidget window;
-        ketplus::RepositoryRouter router;
+        faifocode::RepositoryRouter router;
         router.registerWindow(repo.path(), &window);
         QLocalSocket client;
-        client.connectToServer(ketplus::RepositoryRouter::endpointName(repo.path()));
+        client.connectToServer(faifocode::RepositoryRouter::endpointName(repo.path()));
         QVERIFY(client.waitForConnected(1000));
         const auto oldPath = qgetenv("PATH");
         qputenv("PATH", slowGitDirectory(directory).toUtf8());
@@ -197,13 +197,13 @@ class SpotlightTest final : public QObject {
         QTemporaryDir first;
         QTemporaryDir second;
         QWidget window;
-        ketplus::RepositoryRouter router;
-        QSignalSpy requested(&router, &ketplus::RepositoryRouter::openRequested);
+        faifocode::RepositoryRouter router;
+        QSignalSpy requested(&router, &faifocode::RepositoryRouter::openRequested);
         // The later folder wins even if the earlier lookup lands after it.
         router.registerWindowLater(first.path(), &window);
         router.registerWindowLater(second.path(), &window);
-        QTRY_VERIFY(ketplus::RepositoryRouter::recentRepositories().contains(
-            ketplus::RepositoryRouter::canonicalPath(second.path())));
+        QTRY_VERIFY(faifocode::RepositoryRouter::recentRepositories().contains(
+            faifocode::RepositoryRouter::canonicalPath(second.path())));
         router.activate(second.path());
         QVERIFY(window.isVisible());
         QCOMPARE(requested.count(), 0);
@@ -212,7 +212,7 @@ class SpotlightTest final : public QObject {
         QTRY_COMPARE(requested.count(), 1);
         QVERIFY(!window.isVisible());
         QCOMPARE(requested.first().first().toString(),
-                 ketplus::RepositoryRouter::canonicalPath(first.path()));
+                 faifocode::RepositoryRouter::canonicalPath(first.path()));
         // A window closed before its lookup lands is never registered.
         auto* closing = new QWidget;
         router.registerWindowLater(first.path(), closing);
@@ -223,7 +223,7 @@ class SpotlightTest final : public QObject {
         QTRY_COMPARE(requested.count(), 1);
     }
     void searchesOnlyFilesAndAtlases() {
-        ketplus::SpotlightDialog dialog;
+        faifocode::SpotlightDialog dialog;
         dialog.setEntries({{"file", "main.cpp", "/worktrees/pos/src", "Files", true, "file"},
                            {"atlas", "Checkout", "/worktrees/pos/docs/atlas.json", "Atlases", true,
                             "atlas", "/other/linked-checkout/docs/atlas.json"}});
@@ -245,27 +245,27 @@ class SpotlightTest final : public QObject {
         QSettings settings;
         settings.setValue("spotlight/repositories", QStringList{linked, root});
         settings.setValue("workspace/recentFolders", QStringList{linked});
-        const auto repos = ketplus::RepositoryRouter::recentRepositories();
-        QCOMPARE(repos, QStringList{ketplus::RepositoryRouter::canonicalPath(root)});
-        QCOMPARE(ketplus::RepositoryRouter::repositoryRoot(linked), repos.first());
+        const auto repos = faifocode::RepositoryRouter::recentRepositories();
+        QCOMPARE(repos, QStringList{faifocode::RepositoryRouter::canonicalPath(root)});
+        QCOMPARE(faifocode::RepositoryRouter::repositoryRoot(linked), repos.first());
         // Cached navigation reads survive Git being unavailable and retain deduplication.
         const auto oldPath = qgetenv("PATH");
         qputenv("PATH", directory.filePath("no-executables").toUtf8());
-        const auto cachedRoot = ketplus::RepositoryRouter::cachedRepositoryRoot(linked);
-        const auto cachedRepos = ketplus::RepositoryRouter::cachedRecentRepositories();
+        const auto cachedRoot = faifocode::RepositoryRouter::cachedRepositoryRoot(linked);
+        const auto cachedRepos = faifocode::RepositoryRouter::cachedRecentRepositories();
         qputenv("PATH", oldPath);
         QCOMPARE(cachedRoot, repos.first());
         QCOMPARE(cachedRepos, repos);
     }
     void opensClosedAndRejectsMissing() {
         QTemporaryDir repo;
-        ketplus::RepositoryRouter router;
-        QSignalSpy requested(&router, &ketplus::RepositoryRouter::openRequested);
-        QSignalSpy errors(&router, &ketplus::RepositoryRouter::activationFailed);
+        faifocode::RepositoryRouter router;
+        QSignalSpy requested(&router, &faifocode::RepositoryRouter::openRequested);
+        QSignalSpy errors(&router, &faifocode::RepositoryRouter::activationFailed);
         router.activate(repo.path());
         QTRY_COMPARE(requested.count(), 1);
         QCOMPARE(requested.first().first().toString(),
-                 ketplus::RepositoryRouter::canonicalPath(repo.path()));
+                 faifocode::RepositoryRouter::canonicalPath(repo.path()));
         router.activate(repo.filePath("missing"));
         QCOMPARE(errors.count(), 1);
         QCOMPARE(requested.count(), 1);
@@ -275,14 +275,14 @@ class SpotlightTest final : public QObject {
         const auto root = directory.filePath("repo");
         const auto linked = directory.filePath("linked worktree");
         QVERIFY(createWorktree(root, linked));
-        QCOMPARE(ketplus::RepositoryRouter::endpointName(root),
-                 ketplus::RepositoryRouter::endpointName(linked));
+        QCOMPARE(faifocode::RepositoryRouter::endpointName(root),
+                 faifocode::RepositoryRouter::endpointName(linked));
         QWidget window;
-        ketplus::RepositoryRouter router;
+        faifocode::RepositoryRouter router;
         router.registerWindow(root, &window);
-        QSignalSpy opened(&router, &ketplus::RepositoryRouter::openRequested);
-        QSignalSpy switched(&router, &ketplus::RepositoryRouter::worktreeRequested);
-        connect(&router, &ketplus::RepositoryRouter::worktreeRequested, &router,
+        QSignalSpy opened(&router, &faifocode::RepositoryRouter::openRequested);
+        QSignalSpy switched(&router, &faifocode::RepositoryRouter::worktreeRequested);
+        connect(&router, &faifocode::RepositoryRouter::worktreeRequested, &router,
                 [&router](QWidget* target, const QString& path) {
                     router.registerWindow(path, target);
                 });
@@ -291,7 +291,7 @@ class SpotlightTest final : public QObject {
         QCOMPARE(switched.count(), 1);
         QCOMPARE(switched.first().at(0).value<QWidget*>(), &window);
         QCOMPARE(switched.first().at(1).toString(),
-                 ketplus::RepositoryRouter::canonicalPath(linked));
+                 faifocode::RepositoryRouter::canonicalPath(linked));
         router.activate(linked);
         QCOMPARE(switched.count(), 1);
         router.activate(root);
@@ -310,12 +310,12 @@ class SpotlightTest final : public QObject {
         file.close();
 
         QWidget window;
-        ketplus::RepositoryRouter router;
+        faifocode::RepositoryRouter router;
         router.registerWindow(root, &window);
-        QSignalSpy switched(&router, &ketplus::RepositoryRouter::worktreeRequested);
-        QSignalSpy opened(&router, &ketplus::RepositoryRouter::fileRequested);
-        QSignalSpy diffed(&router, &ketplus::RepositoryRouter::fileDiffRequested);
-        connect(&router, &ketplus::RepositoryRouter::worktreeRequested, &router,
+        QSignalSpy switched(&router, &faifocode::RepositoryRouter::worktreeRequested);
+        QSignalSpy opened(&router, &faifocode::RepositoryRouter::fileRequested);
+        QSignalSpy diffed(&router, &faifocode::RepositoryRouter::fileDiffRequested);
+        connect(&router, &faifocode::RepositoryRouter::worktreeRequested, &router,
                 [&router](QWidget* target, const QString& path) {
                     router.registerWindow(path, target);
                 });
@@ -323,11 +323,11 @@ class SpotlightTest final : public QObject {
         router.openFile(filePath);
         QCOMPARE(switched.count(), 1);
         QCOMPARE(switched.constFirst().at(1).toString(),
-                 ketplus::RepositoryRouter::canonicalPath(linked));
+                 faifocode::RepositoryRouter::canonicalPath(linked));
         QCOMPARE(opened.count(), 1);
         QCOMPARE(opened.constFirst().at(0).value<QWidget*>(), &window);
         QCOMPARE(opened.constFirst().at(1).toString(),
-                 ketplus::RepositoryRouter::canonicalPath(filePath));
+                 faifocode::RepositoryRouter::canonicalPath(filePath));
         QVERIFY(window.isVisible());
 
         router.openFileDiff(filePath);
@@ -335,7 +335,7 @@ class SpotlightTest final : public QObject {
         QCOMPARE(diffed.count(), 1);
         QCOMPARE(diffed.constFirst().at(0).value<QWidget*>(), &window);
         QCOMPARE(diffed.constFirst().at(1).toString(),
-                 ketplus::RepositoryRouter::canonicalPath(filePath));
+                 faifocode::RepositoryRouter::canonicalPath(filePath));
     }
     void opensWindowForFileWhenClosed() {
         QTemporaryDir directory;
@@ -348,36 +348,36 @@ class SpotlightTest final : public QObject {
         QVERIFY(file.write("int external = 1;\n") > 0);
         file.close();
 
-        ketplus::RepositoryRouter router;
-        QSignalSpy opened(&router, &ketplus::RepositoryRouter::openFileRequested);
-        QSignalSpy diffed(&router, &ketplus::RepositoryRouter::openFileDiffRequested);
-        QSignalSpy errors(&router, &ketplus::RepositoryRouter::activationFailed);
+        faifocode::RepositoryRouter router;
+        QSignalSpy opened(&router, &faifocode::RepositoryRouter::openFileRequested);
+        QSignalSpy diffed(&router, &faifocode::RepositoryRouter::openFileDiffRequested);
+        QSignalSpy errors(&router, &faifocode::RepositoryRouter::activationFailed);
         router.openFile(filePath);
         QTRY_COMPARE(opened.count(), 1);
         QCOMPARE(errors.count(), 0);
         QCOMPARE(opened.constFirst().at(0).toString(),
-                 ketplus::RepositoryRouter::canonicalPath(linked));
+                 faifocode::RepositoryRouter::canonicalPath(linked));
         QCOMPARE(opened.constFirst().at(1).toString(),
-                 ketplus::RepositoryRouter::canonicalPath(filePath));
+                 faifocode::RepositoryRouter::canonicalPath(filePath));
 
         router.openFileDiff(filePath);
         QTRY_COMPARE(diffed.count(), 1);
         QCOMPARE(diffed.constFirst().at(0).toString(),
-                 ketplus::RepositoryRouter::canonicalPath(linked));
+                 faifocode::RepositoryRouter::canonicalPath(linked));
         QCOMPARE(diffed.constFirst().at(1).toString(),
-                 ketplus::RepositoryRouter::canonicalPath(filePath));
+                 faifocode::RepositoryRouter::canonicalPath(filePath));
     }
     void servesPeer() {
         const auto path = qEnvironmentVariable("KETPLUS_TEST_REPOSITORY");
         if (path.isEmpty())
             QSKIP("Only used by the cross-process test");
         QWidget window;
-        ketplus::RepositoryRouter router;
+        faifocode::RepositoryRouter router;
         router.registerWindow(path, &window);
-        QSignalSpy switched(&router, &ketplus::RepositoryRouter::worktreeRequested);
-        QSignalSpy files(&router, &ketplus::RepositoryRouter::fileRequested);
-        QSignalSpy diffs(&router, &ketplus::RepositoryRouter::fileDiffRequested);
-        connect(&router, &ketplus::RepositoryRouter::worktreeRequested, &router,
+        QSignalSpy switched(&router, &faifocode::RepositoryRouter::worktreeRequested);
+        QSignalSpy files(&router, &faifocode::RepositoryRouter::fileRequested);
+        QSignalSpy diffs(&router, &faifocode::RepositoryRouter::fileDiffRequested);
+        connect(&router, &faifocode::RepositoryRouter::worktreeRequested, &router,
                 [&router](QWidget* target, const QString& worktree) {
                     router.registerWindow(worktree, target);
                 });
@@ -388,7 +388,7 @@ class SpotlightTest final : public QObject {
         if (!expected.isEmpty()) {
             QCOMPARE(switched.count(), 1);
             QCOMPARE(switched.first().at(1).toString(),
-                     ketplus::RepositoryRouter::canonicalPath(expected));
+                     faifocode::RepositoryRouter::canonicalPath(expected));
         }
         const auto expectedFile = qEnvironmentVariable("KETPLUS_TEST_FILE");
         if (!expectedFile.isEmpty()) {
@@ -396,7 +396,7 @@ class SpotlightTest final : public QObject {
             const QSignalSpy& routed = expectsDiff ? diffs : files;
             QCOMPARE(routed.count(), 1);
             QCOMPARE(routed.constFirst().at(1).toString(),
-                     ketplus::RepositoryRouter::canonicalPath(expectedFile));
+                     faifocode::RepositoryRouter::canonicalPath(expectedFile));
         }
         QTest::qWait(100);
     }
@@ -414,9 +414,9 @@ class SpotlightTest final : public QObject {
         QVERIFY(peer.waitForStarted());
         QByteArray output;
         QTRY_VERIFY_WITH_TIMEOUT((output += peer.readAllStandardOutput()).contains("READY"), 5000);
-        ketplus::RepositoryRouter router;
-        QSignalSpy opened(&router, &ketplus::RepositoryRouter::openRequested);
-        QSignalSpy errors(&router, &ketplus::RepositoryRouter::activationFailed);
+        faifocode::RepositoryRouter router;
+        QSignalSpy opened(&router, &faifocode::RepositoryRouter::openRequested);
+        QSignalSpy errors(&router, &faifocode::RepositoryRouter::activationFailed);
         router.activate(linked);
         QTRY_COMPARE_WITH_TIMEOUT(peer.state(), QProcess::NotRunning, 5000);
         QCOMPARE(peer.exitCode(), 0);
@@ -444,9 +444,9 @@ class SpotlightTest final : public QObject {
         QVERIFY(peer.waitForStarted());
         QByteArray output;
         QTRY_VERIFY_WITH_TIMEOUT((output += peer.readAllStandardOutput()).contains("READY"), 5000);
-        ketplus::RepositoryRouter router;
-        QSignalSpy opened(&router, &ketplus::RepositoryRouter::openFileRequested);
-        QSignalSpy errors(&router, &ketplus::RepositoryRouter::activationFailed);
+        faifocode::RepositoryRouter router;
+        QSignalSpy opened(&router, &faifocode::RepositoryRouter::openFileRequested);
+        QSignalSpy errors(&router, &faifocode::RepositoryRouter::activationFailed);
         router.openFile(filePath);
         QTRY_COMPARE_WITH_TIMEOUT(peer.state(), QProcess::NotRunning, 5000);
         QCOMPARE(peer.exitCode(), 0);
@@ -475,9 +475,9 @@ class SpotlightTest final : public QObject {
         QVERIFY(peer.waitForStarted());
         QByteArray output;
         QTRY_VERIFY_WITH_TIMEOUT((output += peer.readAllStandardOutput()).contains("READY"), 5000);
-        ketplus::RepositoryRouter router;
-        QSignalSpy opened(&router, &ketplus::RepositoryRouter::openFileDiffRequested);
-        QSignalSpy errors(&router, &ketplus::RepositoryRouter::activationFailed);
+        faifocode::RepositoryRouter router;
+        QSignalSpy opened(&router, &faifocode::RepositoryRouter::openFileDiffRequested);
+        QSignalSpy errors(&router, &faifocode::RepositoryRouter::activationFailed);
         router.openFileDiff(filePath);
         QTRY_COMPARE_WITH_TIMEOUT(peer.state(), QProcess::NotRunning, 5000);
         QCOMPARE(peer.exitCode(), 0);

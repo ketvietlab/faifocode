@@ -11,7 +11,7 @@ namespace faifo {
 class TextField;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 // Settings → Teams (ADR 0114, open point 2): the automatic turns a new team starts with. The
 // daemon keeps the value, so a team created from a phone or by an agent gets it too; changing
@@ -48,4 +48,4 @@ class SettingsTeamsPage final : public QWidget {
     bool queuedSave_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

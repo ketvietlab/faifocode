@@ -2,7 +2,7 @@
 #include "agent/DaemonTranscriptProjection.h"
 #include "agent/ProviderDisplay.h"
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 namespace {
 QString stateLabel(const QString& state, const QString& delivery, const QString& reason) {
     if (state == QLatin1String("sent"))
@@ -126,4 +126,4 @@ QStringList agentRepliesTo(const QJsonArray& agentMessages) {
     return ids;
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

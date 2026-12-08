@@ -10,7 +10,7 @@
 #include <QTabBar>
 #include <QTabWidget>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // The path of a file below the workspace root, with `/` separators; empty outside it.
@@ -116,4 +116,4 @@ void MainWindow::closeSavedTabs() {
         createNewDocument();
 }
 
-} // namespace ketplus
+} // namespace faifocode

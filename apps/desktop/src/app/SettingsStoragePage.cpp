@@ -12,7 +12,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <utility>
-namespace ketplus {
+namespace faifocode {
 namespace {
 QLabel* label(const QString& text, const QString& name, QWidget* parent) {
     auto* result = new QLabel(text, parent);
@@ -343,4 +343,4 @@ void SettingsStoragePage::fail(const QString& message) {
     refresh_->show();
     setBusy(false);
 }
-} // namespace ketplus
+} // namespace faifocode

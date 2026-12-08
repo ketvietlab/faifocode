@@ -29,7 +29,7 @@
 #include "agent/DaemonTranscriptProjection.h"
 #include "agent/TranscriptTrace.h"
 
-namespace ketplus {
+namespace faifocode {
 using namespace agent_message;
 
 namespace {
@@ -1763,4 +1763,4 @@ void AgentSessionManager::updateRestoreState(const SessionPtr& session) {
     emit restoreStateChanged(restoring_);
 }
 
-} // namespace ketplus
+} // namespace faifocode

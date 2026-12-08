@@ -160,14 +160,14 @@ int main(int argc, char** argv) {
     // workspace/error is the mock's Claude conversation whose provider stopped answering.
     const QString captureProvider =
         transcript.isEmpty() || transcript == "error" ? QStringLiteral("claude") : transcript;
-    ketplus::ThemeManager theme(app);
+    faifocode::ThemeManager theme(app);
     // Applied before the view exists, like a saved appearance, for app/mock captures.
     auto& appearance = faifo::Appearance::instance();
     if (themeName != "system")
         appearance.setMode(themeName == "dark" ? faifo::Appearance::Mode::Dark
                                                : faifo::Appearance::Mode::Light);
     appearance.setZoom(zoom);
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.setWindowTitle("FaifoCode idle CPU fixture");
     view.resize(1440, 900);
     view.setAgentAvailable(true);
@@ -190,7 +190,7 @@ int main(int argc, char** argv) {
         if (transcript == "error" && work != "running")
             active.insert("status", "Error");
         conversations[0] = active;
-        QObject::connect(&view, &ketplus::AgentWorkspaceView::reviewerRequested, &view,
+        QObject::connect(&view, &faifocode::AgentWorkspaceView::reviewerRequested, &view,
                          [&view] { view.acceptReviewerState({{"available", true}}); });
         const auto resetsAt = [](int day, int hour, int minute) {
             return QDateTime(QDate(2026, 11, day), QTime(hour, minute)).toSecsSinceEpoch();
@@ -220,7 +220,7 @@ int main(int argc, char** argv) {
                                                  {"available", true},
                                                  {"usedPercent", 0},
                                                  {"resetsAt", resetsAt(8, 7, 0)}}}}});
-        view.setClaudeUsageRequester([](ketplus::AgentWorkspaceView::UsageReply reply) {
+        view.setClaudeUsageRequester([](faifocode::AgentWorkspaceView::UsageReply reply) {
             reply({{"configured", false}}, {});
         });
     }
@@ -241,7 +241,7 @@ int main(int argc, char** argv) {
             {"modelContextWindow", 500000},
             {"defaultReasoningEffort", "medium"},
             {"supportedReasoningEfforts", efforts},
-            {"permissions", ketplus::CodexAppServer::permissionProfilesFor(provider)},
+            {"permissions", faifocode::CodexAppServer::permissionProfilesFor(provider)},
             {"defaultPermission", "workspace-write"}};
     };
     const QVariantList catalog{
@@ -252,13 +252,14 @@ int main(int argc, char** argv) {
         model("codex", "astra", "GPT-6-Astra", "Available through Codex", true),
         model("codex", "luna", "GPT-5.6-Luna", "Available through Codex", false)};
     view.setModels(catalog);
-    QObject::connect(&view, &ketplus::AgentWorkspaceView::modelsRequested, &view,
+    QObject::connect(&view, &faifocode::AgentWorkspaceView::modelsRequested, &view,
                      [&view, catalog] { view.setModels(catalog); });
     if (welcome)
         view.resetMessages({}, "idle-cpu-fixture");
     else if (!transcript.isEmpty())
-        view.resetMessages(ketplus::benchmark::transcriptFixture(transcript, KETPLUS_MOCK_ASSETS),
-                           "idle-cpu-fixture");
+        view.resetMessages(
+            faifocode::benchmark::transcriptFixture(transcript, FAIFOCODE_MOCK_ASSETS),
+            "idle-cpu-fixture");
     else
         view.resetMessages(
             {QVariantMap{{"kind", "user"},
@@ -401,7 +402,7 @@ int main(int argc, char** argv) {
         QTimer::singleShot(1000, &view, [&view] {
             auto* viewer = view.quickView()->rootObject()->findChild<QObject*>("imagePreview");
             const QString shot =
-                QUrl::fromLocalFile(QStringLiteral(KETPLUS_MOCK_ASSETS "/screenshot-sidebar.png"))
+                QUrl::fromLocalFile(QStringLiteral(FAIFOCODE_MOCK_ASSETS "/screenshot-sidebar.png"))
                     .toString();
             if (!viewer ||
                 !QMetaObject::invokeMethod(viewer, "showImages",

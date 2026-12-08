@@ -9,7 +9,7 @@
 #include <QSignalBlocker>
 #include <QStyleHints>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 bool darkScheme(const ColorScheme& scheme) {
     if (scheme.kind != SchemeKind::HighContrast)
@@ -97,4 +97,4 @@ bool SchemeLibraryPanel::prepareRemoval(const ColorScheme& scheme) {
         next.darkSchemeId = QStringLiteral("builtin-dark");
     return next == theme_->schemeSelection() || theme_->setSchemeSelection(next);
 }
-} // namespace ketplus
+} // namespace faifocode

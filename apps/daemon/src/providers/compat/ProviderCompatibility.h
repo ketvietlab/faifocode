@@ -5,7 +5,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus::daemon::compat {
+namespace faifocode::daemon::compat {
 
 // Provider CLI compatibility (ADR 0015): the supported range of each user-installed CLI comes
 // from provider-compatibility.json; a detected version maps to one support status.
@@ -98,4 +98,4 @@ struct Runtime final {
 // Tests: the same against a manifest document.
 [[nodiscard]] Runtime bundledClaude(const QString& sidecarEntry, const Policy& policy);
 
-} // namespace ketplus::daemon::compat
+} // namespace faifocode::daemon::compat

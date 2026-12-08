@@ -16,7 +16,7 @@
 // A loopback sshd on 127.0.0.1 with throwaway host and user keys, and the ssh client config that
 // reaches it. Without `listening`, no fake daemon binds daemon.sock and a real one can. No real
 // host, account, agent or ~/.ssh file is used. Shared by the SSH tunnel and backend tests.
-namespace ketplus::remote::ssh::testing {
+namespace faifocode::remote::ssh::testing {
 
 inline QByteArray
 runTool(const QString& program, const QStringList& arguments,
@@ -186,4 +186,4 @@ struct SshFixture {
 };
 
 inline constexpr int patience = 30000;
-} // namespace ketplus::remote::ssh::testing
+} // namespace faifocode::remote::ssh::testing

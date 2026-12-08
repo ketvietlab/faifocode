@@ -17,7 +17,7 @@
 
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 constexpr qsizetype userRequestBytes = 4 * 1024;
 constexpr qsizetype fileListBytes = 4 * 1024;
@@ -380,4 +380,4 @@ bool AgentBroker::recordReviewReply(AgentMessageRecord& reply, const AgentMessag
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

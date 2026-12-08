@@ -39,7 +39,7 @@
 #include <sys/acl.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 constexpr QFileDevice::Permissions ownerFile = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
@@ -352,4 +352,4 @@ QByteArray DaemonService::loadOrCreateToken() {
     return token;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

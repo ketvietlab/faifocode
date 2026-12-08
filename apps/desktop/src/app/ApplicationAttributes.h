@@ -2,7 +2,7 @@
 
 #include <QCoreApplication>
 
-namespace ketplus {
+namespace faifocode {
 
 // Called before the QApplication exists, by main() and by tests that build a MainWindow.
 inline void applyApplicationAttributes() {
@@ -15,4 +15,4 @@ inline void applyApplicationAttributes() {
     QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
 }
 
-} // namespace ketplus
+} // namespace faifocode

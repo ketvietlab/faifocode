@@ -9,7 +9,7 @@
 
 // Daemon steps of SshTunnel: locating the socket and token, then the `ssh -W` bridge to a
 // private local socket (docs/ssh-transport.md, steps 4 and 5).
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 void SshTunnel::locate() {
     run(options_.sshProgram,
@@ -154,4 +154,4 @@ void SshTunnel::settle(quint64 generation) {
     setState(State::Connected);
 }
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

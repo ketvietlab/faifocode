@@ -75,7 +75,7 @@ This foundation must itself receive ordinary independent reviewer review.
 ## Contract and verification
 
 See [team-risk-routing.md](../team-risk-routing.md) and the synthetic fixtures in
-`tests/daemon/fixtures/team-risk-routing-v1.json`. `ketplus_team_risk_policy_tests`
+`tests/daemon/fixtures/team-risk-routing-v1.json`. `faifocode_team_risk_policy_tests`
 uses a real temporary journal and a fake trusted host, without a provider, real
 account or filesystem worktree. Regression coverage includes allowed low-risk,
 mandatory/unknown domains, missing evidence, failures, stale/replayed revisions,

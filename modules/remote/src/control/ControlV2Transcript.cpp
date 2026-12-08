@@ -4,7 +4,7 @@
 
 // Transcript windows over Control v2: one restore request per page (ControlV2Restore.cpp), a
 // smaller root when the host cannot seal a page, and a continuation chain for each large event.
-namespace ketplus::remote {
+namespace faifocode::remote {
 using control_v2::sha256;
 namespace {
 constexpr int maximumContinuations = 4096;
@@ -211,4 +211,4 @@ void ControlV2Client::requestLargeFragment(const std::shared_ptr<RestoreState>& 
                                               {"total_bytes", assembler.totalBytes()},
                                               {"offset", assembler.nextOffset()}}}});
 }
-} // namespace ketplus::remote
+} // namespace faifocode::remote

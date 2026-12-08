@@ -38,7 +38,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 const QString ketAtlasPackage = QStringLiteral("ketatlas@0.6.1");
 
@@ -824,4 +824,4 @@ void AtlasTab::showMissingCli() {
     chooseAnother_->hide();
     pages_->setCurrentWidget(messagePage_);
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -49,30 +49,30 @@ class SearchViewTest final : public QObject {
 
 void SearchViewTest::buildsSearchExpressions() {
     QString error;
-    auto expression = ketplus::buildSearchExpression({.query = QStringLiteral("a.b")}, &error);
+    auto expression = faifocode::buildSearchExpression({.query = QStringLiteral("a.b")}, &error);
     QVERIFY(error.isEmpty());
     QVERIFY(expression.match(QStringLiteral("xa.by")).hasMatch());
     QVERIFY(!expression.match(QStringLiteral("axb")).hasMatch());
 
-    expression = ketplus::buildSearchExpression(
+    expression = faifocode::buildSearchExpression(
         {.query = QStringLiteral("cat"), .matchCase = true, .wholeWord = true}, &error);
     QVERIFY(expression.match(QStringLiteral("a cat")).hasMatch());
     QVERIFY(!expression.match(QStringLiteral("a Cat")).hasMatch());
     QVERIFY(!expression.match(QStringLiteral("scatter")).hasMatch());
 
     expression =
-        ketplus::buildSearchExpression({.query = QStringLiteral("("), .regex = true}, &error);
+        faifocode::buildSearchExpression({.query = QStringLiteral("("), .regex = true}, &error);
     QVERIFY(!error.isEmpty());
-    ketplus::buildSearchExpression({}, &error);
+    faifocode::buildSearchExpression({}, &error);
     QVERIFY(!error.isEmpty());
 }
 
 void SearchViewTest::searchesTextLineByLine() {
     QString error;
     const auto expression =
-        ketplus::buildSearchExpression({.query = QStringLiteral("one")}, &error);
+        faifocode::buildSearchExpression({.query = QStringLiteral("one")}, &error);
     const auto matches =
-        ketplus::searchText(QStringLiteral("one two\r\nthree One\n"), expression, 100);
+        faifocode::searchText(QStringLiteral("one two\r\nthree One\n"), expression, 100);
 
     QCOMPARE(matches.size(), 2);
     QCOMPARE(matches.at(0).line, 1);
@@ -81,54 +81,56 @@ void SearchViewTest::searchesTextLineByLine() {
     QCOMPARE(matches.at(0).preview, QStringLiteral("one two"));
     QCOMPARE(matches.at(1).line, 2);
     QCOMPARE(matches.at(1).column, 6);
-    QCOMPARE(ketplus::searchText(QStringLiteral("one one one"), expression, 2).size(), 2);
+    QCOMPARE(faifocode::searchText(QStringLiteral("one one one"), expression, 2).size(), 2);
 }
 
 void SearchViewTest::replacesTextLineByLine() {
     QString error;
     int replacements = 0;
-    const auto plain = ketplus::buildSearchExpression({.query = QStringLiteral("a.b")}, &error);
-    QCOMPARE(ketplus::replaceInText(QStringLiteral("a.b\r\naxb a.b"), plain, QStringLiteral("$1"),
-                                    false, &replacements),
+    const auto plain = faifocode::buildSearchExpression({.query = QStringLiteral("a.b")}, &error);
+    QCOMPARE(faifocode::replaceInText(QStringLiteral("a.b\r\naxb a.b"), plain, QStringLiteral("$1"),
+                                      false, &replacements),
              QStringLiteral("$1\r\naxb $1"));
     QCOMPARE(replacements, 2);
 
-    const auto regex = ketplus::buildSearchExpression(
+    const auto regex = faifocode::buildSearchExpression(
         {.query = QStringLiteral("id=(\\d+)"), .regex = true}, &error);
-    QCOMPARE(ketplus::replaceInText(QStringLiteral("id=12 id=3\nnone"), regex,
-                                    QStringLiteral("#\\1 $1"), true, &replacements),
+    QCOMPARE(faifocode::replaceInText(QStringLiteral("id=12 id=3\nnone"), regex,
+                                      QStringLiteral("#\\1 $1"), true, &replacements),
              QStringLiteral("#12 12 #3 3\nnone"));
     QCOMPARE(replacements, 2);
 
     // Empty matches are never listed by search, so replace leaves them alone.
     const auto emptyMatches =
-        ketplus::buildSearchExpression({.query = QStringLiteral("x*"), .regex = true}, &error);
-    QCOMPARE(ketplus::replaceInText(QStringLiteral("abc\nxx"), emptyMatches, QStringLiteral("-"),
-                                    true, &replacements),
+        faifocode::buildSearchExpression({.query = QStringLiteral("x*"), .regex = true}, &error);
+    QCOMPARE(faifocode::replaceInText(QStringLiteral("abc\nxx"), emptyMatches, QStringLiteral("-"),
+                                      true, &replacements),
              QStringLiteral("abc\n-"));
     QCOMPARE(replacements, 1);
 
     // A lone CR is a line break too, and is written back unchanged.
-    const auto word = ketplus::buildSearchExpression({.query = QStringLiteral("two")}, &error);
-    QCOMPARE(ketplus::replaceInText(QStringLiteral("one\rtwo\r\ntwo"), word, QStringLiteral("2"),
-                                    false, &replacements),
+    const auto word = faifocode::buildSearchExpression({.query = QStringLiteral("two")}, &error);
+    QCOMPARE(faifocode::replaceInText(QStringLiteral("one\rtwo\r\ntwo"), word, QStringLiteral("2"),
+                                      false, &replacements),
              QStringLiteral("one\r2\r\n2"));
-    const auto classicMac = ketplus::searchText(QStringLiteral("one\rtwo"), word, 10);
+    const auto classicMac = faifocode::searchText(QStringLiteral("one\rtwo"), word, 10);
     QCOMPARE(classicMac.size(), 1);
     QCOMPARE(classicMac.first().line, 2);
     QCOMPARE(classicMac.first().column, 0);
 }
 
 void SearchViewTest::filtersIncludePatterns() {
-    QVERIFY(ketplus::matchesIncludePatterns(QStringLiteral("src/a.cpp"), QString()));
-    QVERIFY(ketplus::matchesIncludePatterns(QStringLiteral("src/a.cpp"), QStringLiteral("*.cpp")));
-    QVERIFY(!ketplus::matchesIncludePatterns(QStringLiteral("src/a.h"), QStringLiteral("*.cpp")));
-    QVERIFY(ketplus::matchesIncludePatterns(QStringLiteral("src/x/y.h"), QStringLiteral("src/**")));
-    QVERIFY(ketplus::matchesIncludePatterns(QStringLiteral("src/x/y.h"), QStringLiteral("src/")));
+    QVERIFY(faifocode::matchesIncludePatterns(QStringLiteral("src/a.cpp"), QString()));
     QVERIFY(
-        !ketplus::matchesIncludePatterns(QStringLiteral("lib/src.h"), QStringLiteral("src/**")));
-    QVERIFY(ketplus::matchesIncludePatterns(QStringLiteral("docs/a.md"),
-                                            QStringLiteral("*.cpp, *.md")));
+        faifocode::matchesIncludePatterns(QStringLiteral("src/a.cpp"), QStringLiteral("*.cpp")));
+    QVERIFY(!faifocode::matchesIncludePatterns(QStringLiteral("src/a.h"), QStringLiteral("*.cpp")));
+    QVERIFY(
+        faifocode::matchesIncludePatterns(QStringLiteral("src/x/y.h"), QStringLiteral("src/**")));
+    QVERIFY(faifocode::matchesIncludePatterns(QStringLiteral("src/x/y.h"), QStringLiteral("src/")));
+    QVERIFY(
+        !faifocode::matchesIncludePatterns(QStringLiteral("lib/src.h"), QStringLiteral("src/**")));
+    QVERIFY(faifocode::matchesIncludePatterns(QStringLiteral("docs/a.md"),
+                                              QStringLiteral("*.cpp, *.md")));
 }
 
 void SearchViewTest::readsOnlySearchableFiles() {
@@ -142,19 +144,20 @@ void SearchViewTest::readsOnlySearchableFiles() {
     QVERIFY(writeFile(latin1, QByteArray("caf\xE9")));
 
     QString content;
-    QVERIFY(ketplus::readSearchableFile(text, &content));
+    QVERIFY(faifocode::readSearchableFile(text, &content));
     QCOMPARE(content, QStringLiteral("Xin chào"));
-    QVERIFY(!ketplus::readSearchableFile(binary, &content));
+    QVERIFY(!faifocode::readSearchableFile(binary, &content));
     // Decoded as the editor shows them.
-    QVERIFY(ketplus::readSearchableFile(latin1, &content));
+    QVERIFY(faifocode::readSearchableFile(latin1, &content));
     QCOMPARE(content, QStringLiteral("café"));
     const QString utf16 = directory.filePath(QStringLiteral("Localizable.strings"));
     QStringEncoder encoder(QStringConverter::Utf16LE);
     QVERIFY(writeFile(utf16, QByteArray("\xFF\xFE", 2) + QByteArray(encoder.encode(QStringLiteral(
                                                              "\"key\" = \"Xin chào\";")))));
-    QVERIFY(ketplus::readSearchableFile(utf16, &content));
+    QVERIFY(faifocode::readSearchableFile(utf16, &content));
     QCOMPARE(content, QStringLiteral("\"key\" = \"Xin chào\";"));
-    QVERIFY(!ketplus::readSearchableFile(directory.filePath(QStringLiteral("missing")), &content));
+    QVERIFY(
+        !faifocode::readSearchableFile(directory.filePath(QStringLiteral("missing")), &content));
 }
 
 void SearchViewTest::searchDoesNotFollowSymlinkedFolders() {
@@ -179,24 +182,24 @@ void SearchViewTest::searchDoesNotFollowSymlinkedFolders() {
     QVERIFY(QFile::link(outside.path(), root.filePath(QStringLiteral("src"))));
 
     QString error;
-    const ketplus::WorkspaceSearchOptions options{.query = QStringLiteral("needle")};
-    const auto expression = ketplus::buildSearchExpression(options, &error);
+    const faifocode::WorkspaceSearchOptions options{.query = QStringLiteral("needle")};
+    const auto expression = faifocode::buildSearchExpression(options, &error);
     QStringList found;
-    const auto summary = ketplus::searchWorkspace(
+    const auto summary = faifocode::searchWorkspace(
         root.absolutePath(), options, expression, {}, nullptr,
-        [&found](const ketplus::WorkspaceSearchFileResult& file) { found.append(file.path); });
+        [&found](const faifocode::WorkspaceSearchFileResult& file) { found.append(file.path); });
     // Replace All works from these results, so the outside file is never listed.
     QVERIFY2(found.isEmpty(), qPrintable(found.join(u',')));
     QCOMPARE(summary.matchCount, 0);
 }
 
 void SearchViewTest::skipsAssetsByFileSuffix() {
-    QVERIFY(ketplus::hasBinaryFileSuffix(QStringLiteral("output/img/photo.JPG")));
-    QVERIFY(ketplus::hasBinaryFileSuffix(QStringLiteral("docs/manual.pdf")));
-    QVERIFY(!ketplus::hasBinaryFileSuffix(QStringLiteral("src/main.cpp")));
-    QVERIFY(!ketplus::hasBinaryFileSuffix(QStringLiteral("Makefile")));
+    QVERIFY(faifocode::hasBinaryFileSuffix(QStringLiteral("output/img/photo.JPG")));
+    QVERIFY(faifocode::hasBinaryFileSuffix(QStringLiteral("docs/manual.pdf")));
+    QVERIFY(!faifocode::hasBinaryFileSuffix(QStringLiteral("src/main.cpp")));
+    QVERIFY(!faifocode::hasBinaryFileSuffix(QStringLiteral("Makefile")));
     // A dot in a folder name says nothing about the file.
-    QVERIFY(!ketplus::hasBinaryFileSuffix(QStringLiteral("a.b/README")));
+    QVERIFY(!faifocode::hasBinaryFileSuffix(QStringLiteral("a.b/README")));
 
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -206,21 +209,21 @@ void SearchViewTest::skipsAssetsByFileSuffix() {
     QVERIFY(writeFile(root.filePath(QStringLiteral("banner.png")), "alpha\n"));
 
     QString error;
-    const ketplus::WorkspaceSearchOptions options{.query = QStringLiteral("alpha")};
-    const auto expression = ketplus::buildSearchExpression(options, &error);
+    const faifocode::WorkspaceSearchOptions options{.query = QStringLiteral("alpha")};
+    const auto expression = faifocode::buildSearchExpression(options, &error);
     QStringList found;
     const auto summary =
-        ketplus::searchWorkspace(root.absolutePath(), options, expression, {}, nullptr,
-                                 [&found](const ketplus::WorkspaceSearchFileResult& file) {
-                                     found.append(file.relativePath);
-                                 });
+        faifocode::searchWorkspace(root.absolutePath(), options, expression, {}, nullptr,
+                                   [&found](const faifocode::WorkspaceSearchFileResult& file) {
+                                       found.append(file.relativePath);
+                                   });
     QCOMPARE(found, QStringList{QStringLiteral("page.html")});
     QCOMPARE(summary.fileCount, 1);
 
     // A caller that already listed the tree searches that list instead of walking again.
-    const ketplus::WorkspaceFileList known{{QStringLiteral("page.html")}, false};
-    QCOMPARE(ketplus::searchWorkspaceFiles(root.absolutePath(), known, options, expression, {},
-                                           nullptr, {})
+    const faifocode::WorkspaceFileList known{{QStringLiteral("page.html")}, false};
+    QCOMPARE(faifocode::searchWorkspaceFiles(root.absolutePath(), known, options, expression, {},
+                                             nullptr, {})
                  .matchCount,
              1);
 }
@@ -235,8 +238,8 @@ void SearchViewTest::searchesWorkspaceWithOpenBuffers() {
     QVERIFY(writeFile(root.filePath(QStringLiteral("data.bin")), QByteArray("hello\0", 6)));
 
     QString error;
-    const ketplus::WorkspaceSearchOptions options{.query = QStringLiteral("hello")};
-    const auto expression = ketplus::buildSearchExpression(options, &error);
+    const faifocode::WorkspaceSearchOptions options{.query = QStringLiteral("hello")};
+    const auto expression = faifocode::buildSearchExpression(options, &error);
     // Keys are canonical paths, as MainWindow builds them; macOS temp folders are symlinks.
     const QHash<QString, QString> buffers{
         {QFileInfo(root.absoluteFilePath(QStringLiteral("src/b.cpp"))).canonicalFilePath(),
@@ -244,44 +247,45 @@ void SearchViewTest::searchesWorkspaceWithOpenBuffers() {
 
     QStringList found;
     const auto summary =
-        ketplus::searchWorkspace(root.absolutePath(), options, expression, buffers, nullptr,
-                                 [&found](const ketplus::WorkspaceSearchFileResult& file) {
-                                     found.append(file.relativePath);
-                                 });
+        faifocode::searchWorkspace(root.absolutePath(), options, expression, buffers, nullptr,
+                                   [&found](const faifocode::WorkspaceSearchFileResult& file) {
+                                       found.append(file.relativePath);
+                                   });
     QCOMPARE(found, QStringList{QStringLiteral("a.txt")});
     QCOMPARE(summary.fileCount, 1);
     QCOMPARE(summary.matchCount, 1);
 
     auto filtered = options;
     filtered.includePatterns = QStringLiteral("*.cpp");
-    QCOMPARE(ketplus::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr, {})
+    QCOMPARE(faifocode::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr, {})
                  .fileCount,
              1);
     // A leading `!` leaves files out; a name without a slash matches a folder too.
     filtered.includePatterns = QStringLiteral("!src");
     QStringList included;
-    ketplus::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr,
-                             [&included](const ketplus::WorkspaceSearchFileResult& file) {
-                                 included.append(file.relativePath);
-                             });
+    faifocode::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr,
+                               [&included](const faifocode::WorkspaceSearchFileResult& file) {
+                                   included.append(file.relativePath);
+                               });
     QCOMPARE(included, QStringList{QStringLiteral("a.txt")});
     filtered.includePatterns = QStringLiteral("src, !*.txt");
-    QCOMPARE(ketplus::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr, {})
+    QCOMPARE(faifocode::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr, {})
                  .fileCount,
              1);
     filtered.includePatterns = QStringLiteral("*.txt, !a.txt");
-    QCOMPARE(ketplus::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr, {})
+    QCOMPARE(faifocode::searchWorkspace(root.absolutePath(), filtered, expression, {}, nullptr, {})
                  .fileCount,
              0);
 
     const std::atomic_bool cancelled{true};
-    QCOMPARE(ketplus::searchWorkspace(root.absolutePath(), options, expression, {}, &cancelled, {})
-                 .matchCount,
-             0);
+    QCOMPARE(
+        faifocode::searchWorkspace(root.absolutePath(), options, expression, {}, &cancelled, {})
+            .matchCount,
+        0);
 }
 
 void SearchViewTest::collectsSearchPanelResults() {
-    ketplus::SearchPanel panel;
+    faifocode::SearchPanel panel;
     panel.addFileResult(
         {QStringLiteral("/tmp/a.txt"),
          QStringLiteral("a.txt"),
@@ -308,7 +312,7 @@ void SearchViewTest::collectsSearchPanelResults() {
 
 void SearchViewTest::highlightsSelectedWordMatches() {
     constexpr uptr_t selectionIndicator = 9;
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("foo bar foo foobar");
 
     editor.send(message(Scintilla::Message::SetSel), 0, 3);
@@ -328,12 +332,12 @@ void SearchViewTest::highlightsSelectedWordMatches() {
 }
 
 void SearchViewTest::convertsLineEndingsAndOverridesSyntax() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("a\nb");
-    QCOMPARE(editor.lineEnding(), ketplus::LineEnding::Lf);
-    editor.setLineEnding(ketplus::LineEnding::CrLf);
+    QCOMPARE(editor.lineEnding(), faifocode::LineEnding::Lf);
+    editor.setLineEnding(faifocode::LineEnding::CrLf);
     QCOMPARE(editor.text(), QByteArray("a\r\nb"));
-    QCOMPARE(editor.lineEnding(), ketplus::LineEnding::CrLf);
+    QCOMPARE(editor.lineEnding(), faifocode::LineEnding::CrLf);
     editor.undoEdit();
     QCOMPARE(editor.text(), QByteArray("a\nb"));
 
@@ -352,7 +356,7 @@ void SearchViewTest::convertsLineEndingsAndOverridesSyntax() {
 }
 
 void SearchViewTest::replacesAllTextAsOneUndoStep() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("x\n\xC3\xA1 y");
 
     editor.replaceAllText("changed");
@@ -366,15 +370,15 @@ void SearchViewTest::replacesAllTextAsOneUndoStep() {
 }
 
 void SearchViewTest::listsSyntaxChoices() {
-    const auto& choices = ketplus::syntaxChoices();
+    const auto& choices = faifocode::syntaxChoices();
     QVERIFY(choices.size() >= 28);
     for (std::size_t index = 1; index < choices.size(); ++index) {
         QVERIFY(QLatin1String(choices[index - 1].displayName)
                     .compare(QLatin1String(choices[index].displayName), Qt::CaseInsensitive) <= 0);
     }
-    QVERIFY(ketplus::syntaxDefinitionByName(QStringLiteral("rust")) != nullptr);
-    QVERIFY(ketplus::syntaxDefinitionByName(QStringLiteral("nope")) == nullptr);
-    QCOMPARE(ketplus::syntaxDisplayName(QStringLiteral("c-cpp")), QStringLiteral("C / C++"));
+    QVERIFY(faifocode::syntaxDefinitionByName(QStringLiteral("rust")) != nullptr);
+    QVERIFY(faifocode::syntaxDefinitionByName(QStringLiteral("nope")) == nullptr);
+    QCOMPARE(faifocode::syntaxDisplayName(QStringLiteral("c-cpp")), QStringLiteral("C / C++"));
 }
 
 QTEST_MAIN(SearchViewTest)

@@ -14,11 +14,11 @@
 
 #include <optional>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 // Fixed English system text. The language argument remains for source compatibility.
 [[nodiscard]] inline QString say(const QString& language, const char* source) {
-    return ::ketplus::remote::team_language::text(language, "Team", source);
+    return ::faifocode::remote::team_language::text(language, "Team", source);
 }
 
 // ADR 0114. Role, state and policy names are the protocol's strings.
@@ -58,8 +58,8 @@ inline const QString pauseTeamChoice = QString::fromLatin1(pauseTeamSource);
 
 // Fixed English status text. auto keeps the same canonical words as legacy English.
 [[nodiscard]] inline QString stateName(const QString& language, const QString& value) {
-    if (::ketplus::remote::team_language::orEnglish(language) !=
-        ::ketplus::remote::team_language::vietnamese)
+    if (::faifocode::remote::team_language::orEnglish(language) !=
+        ::faifocode::remote::team_language::vietnamese)
         return value;
     if (value == state::todo)
         return say(language, QT_TRANSLATE_NOOP("Team", "todo"));
@@ -448,4 +448,4 @@ inline constexpr int maximumPage = 200;
 
 [[nodiscard]] QString nowIso();
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

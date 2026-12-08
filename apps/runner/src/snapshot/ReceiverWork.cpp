@@ -15,7 +15,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-namespace ketplus::runner::receiver {
+namespace faifocode::runner::receiver {
 namespace {
 
 using snapshot::Error;
@@ -333,4 +333,4 @@ qint64 diskBytes(const QString& path) {
     return total;
 }
 
-} // namespace ketplus::runner::receiver
+} // namespace faifocode::runner::receiver

@@ -10,7 +10,7 @@
 class QLabel;
 class QVBoxLayout;
 
-namespace ketplus {
+namespace faifocode {
 
 // Settings → Providers: the agent CLI versions the daemon found and whether FaifoCode supports
 // them (ADR 0015). Read-only; the daemon owns detection and the supported ranges. Below them,
@@ -53,4 +53,4 @@ class SettingsProvidersPage final : public QWidget {
     QSet<QString> checking_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

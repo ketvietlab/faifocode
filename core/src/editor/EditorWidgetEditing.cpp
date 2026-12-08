@@ -4,7 +4,7 @@
 
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr unsigned int message(const Scintilla::Message value) {
@@ -223,4 +223,4 @@ void EditorWidget::useConfiguredIndentation() {
     applyViewOptions();
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -3,7 +3,7 @@
 #include "transport/RemotePeers.h"
 #include "transport/WebRtcPeerLink.h"
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 class Signaling final : public QObject {
     Q_OBJECT
   public:
@@ -66,4 +66,4 @@ class Signaling final : public QObject {
     QHash<QString, qint64> used_;
     QTimer timer_;
 };
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

@@ -15,7 +15,7 @@
 
 class QSocketNotifier;
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 // Who asked the supervisor to stop: the signal and the sender the kernel reported.
 struct SupervisorStopSignal final {
     int signal{0}; // 0: none received
@@ -90,4 +90,4 @@ class NativeJobSupervisor final : public QObject {
     QString stopCause_;
     bool leaseOrChannelExpired();
 };
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor

@@ -10,7 +10,7 @@
 // The specs of remote jobs, held in memory only: nothing of a spec is ever written to disk or
 // logged. A spec is kept per task, follows the task's record to its job id, and is dropped when
 // the record ends. After a restart nothing is held, so every job answers that it has no spec.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 class RemoteJobSpecs final : public peer::JobSpecSource {
   public:
@@ -35,4 +35,4 @@ class RemoteJobSpecs final : public peer::JobSpecSource {
     QSet<QString> ended_;                           // tasks whose record ended
 };
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

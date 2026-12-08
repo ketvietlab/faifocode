@@ -34,7 +34,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 void MainWindow::hideUtilityWorkspaces() {
     if (teamPage_ != nullptr) {
         teamPage_->hide();
@@ -330,4 +330,4 @@ void MainWindow::moveConversationToCreatedWorktree(const QString& worktreePath,
         });
 }
 
-} // namespace ketplus
+} // namespace faifocode

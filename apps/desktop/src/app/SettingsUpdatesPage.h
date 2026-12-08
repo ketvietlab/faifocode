@@ -10,7 +10,7 @@ class Badge;
 class UpdateCard;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class AppUpdater;
 
@@ -39,4 +39,4 @@ class SettingsUpdatesPage final : public QWidget {
     QString laterVersion_; // Later hides the actions for this downloaded version
 };
 
-} // namespace ketplus
+} // namespace faifocode

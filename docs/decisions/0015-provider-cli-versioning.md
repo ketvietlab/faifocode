@@ -203,7 +203,7 @@ first.
   `tests/providers/codex/schemas/<version>/` (the raw schema is 5 MB).
   `tests/providers/codex/ketplus-usage.json` declares the methods and fields the
   daemon sends or reads. `contract.test.mjs` (ctest
-  `ketplus_codex_contract_tests`) checks that every tested version has a
+  `faifocode_codex_contract_tests`) checks that every tested version has a
   snapshot, that the declared usage exists in each, and that every Codex method
   named in daemon code is declared.
 - Cursor: synthetic `agent models` samples per tested build under

@@ -7,7 +7,7 @@
 #include <QDateTime>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QString nowIso() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }
@@ -109,4 +109,4 @@ void AgentBroker::answerRequests(const QString& sessionId, const qint64 generati
     }
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

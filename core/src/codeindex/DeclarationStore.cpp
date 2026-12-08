@@ -7,7 +7,7 @@
 
 #include <atomic>
 
-namespace ketplus::codeindex {
+namespace faifocode::codeindex {
 namespace {
 
 QString toQString(const std::string& text) {
@@ -139,7 +139,7 @@ std::optional<qint64> DeclarationStore::module(const QByteArray& blobId) {
 }
 
 std::optional<qint64> DeclarationStore::add(const QByteArray& blobId, const qint64 sourceBytes,
-                                            const syntax::ModuleSummary& summary) {
+                                            const ketplus::syntax::ModuleSummary& summary) {
     if (!open_)
         return std::nullopt;
     if (const auto existing = module(blobId))
@@ -177,17 +177,17 @@ std::optional<qint64> DeclarationStore::add(const QByteArray& blobId, const qint
     return id;
 }
 
-std::optional<syntax::ModuleExport> DeclarationStore::exportOf(const qint64 module,
-                                                               const QString& name) {
+std::optional<ketplus::syntax::ModuleExport> DeclarationStore::exportOf(const qint64 module,
+                                                                        const QString& name) {
     if (!open_)
         return std::nullopt;
     findExport_.addBindValue(module);
     findExport_.addBindValue(name);
-    std::optional<syntax::ModuleExport> result;
+    std::optional<ketplus::syntax::ModuleExport> result;
     if (findExport_.exec() && findExport_.next()) {
-        syntax::ModuleExport item;
+        ketplus::syntax::ModuleExport item;
         item.name = name.toStdString();
-        item.kind = static_cast<syntax::LocalKind>(findExport_.value(0).toInt());
+        item.kind = static_cast<ketplus::syntax::LocalKind>(findExport_.value(0).toInt());
         item.signature = toStd(findExport_.value(1));
         item.comment = toStd(findExport_.value(2));
         result = std::move(item);
@@ -196,8 +196,8 @@ std::optional<syntax::ModuleExport> DeclarationStore::exportOf(const qint64 modu
     return result;
 }
 
-std::vector<syntax::ModuleReexport> DeclarationStore::reexportsOf(const qint64 module) {
-    std::vector<syntax::ModuleReexport> result;
+std::vector<ketplus::syntax::ModuleReexport> DeclarationStore::reexportsOf(const qint64 module) {
+    std::vector<ketplus::syntax::ModuleReexport> result;
     if (!open_)
         return result;
     findReexports_.addBindValue(module);
@@ -250,4 +250,4 @@ DeclarationStore::Stats DeclarationStore::stats() {
     return stats;
 }
 
-} // namespace ketplus::codeindex
+} // namespace faifocode::codeindex

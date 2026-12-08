@@ -2,7 +2,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // Private allocation receipt. It is deliberately not a StoredSession or transcript row.
 struct SessionPreparation final {
     QString sessionId;
@@ -14,4 +14,4 @@ struct SessionPreparation final {
     QString state{QStringLiteral("prepared")};
 };
 inline constexpr qint64 sessionPreparationTtlMs = 24LL * 60 * 60 * 1000;
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

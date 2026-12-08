@@ -2,7 +2,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <mutex>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 template <class T> class Owned {
   public:
@@ -168,4 +168,4 @@ std::shared_ptr<CredentialBackend> keychainCredentialBackend(SecKeychainRef keyc
 std::shared_ptr<CredentialBackend> platformCredentialBackend() {
     return keychainCredentialBackend();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

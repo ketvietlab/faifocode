@@ -18,7 +18,7 @@
 #include <thread>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 class CatalogFixture final : public ProviderAdapter {
   public:
@@ -518,6 +518,6 @@ class ManagedTaskOriginHostTest final : public QObject {
                     .toBool());
     }
 };
-} // namespace ketplus::daemon
-QTEST_GUILESS_MAIN(ketplus::daemon::ManagedTaskOriginHostTest)
+} // namespace faifocode::daemon
+QTEST_GUILESS_MAIN(faifocode::daemon::ManagedTaskOriginHostTest)
 #include "ManagedTaskOriginHostTest.moc"

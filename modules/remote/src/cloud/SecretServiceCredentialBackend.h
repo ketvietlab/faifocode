@@ -3,7 +3,7 @@
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusObjectPath>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 struct SecretServiceValue {
     QDBusObjectPath session;
     QByteArray parameters;
@@ -14,5 +14,5 @@ QDBusArgument& operator<<(QDBusArgument&, const SecretServiceValue&);
 const QDBusArgument& operator>>(const QDBusArgument&, SecretServiceValue&);
 std::shared_ptr<CredentialBackend>
 secretServiceCredentialBackend(const QDBusConnection& connection);
-} // namespace ketplus::daemon
-Q_DECLARE_METATYPE(ketplus::daemon::SecretServiceValue)
+} // namespace faifocode::daemon
+Q_DECLARE_METATYPE(faifocode::daemon::SecretServiceValue)

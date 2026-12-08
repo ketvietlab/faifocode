@@ -6,7 +6,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // cmd.exe expands %VAR% even inside quotes and treats a quote as a boundary it cannot escape
 // reliably; refuse rather than run a different command than the one asked for.
@@ -99,4 +99,4 @@ ScriptLaunch scriptLaunchForHost(const QString& executable, const QStringList& a
     return scriptLaunch(executable, arguments, false, {});
 #endif
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

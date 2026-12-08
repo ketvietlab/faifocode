@@ -5,7 +5,7 @@
 #include <type_traits>
 #include <variant>
 
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 using namespace protocol;
 
@@ -262,4 +262,4 @@ void JobPeerSession::sendCancelIfStopping() {
         sendCancel(sessionClosedReason);
 }
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

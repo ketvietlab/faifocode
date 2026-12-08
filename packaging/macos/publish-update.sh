@@ -3,7 +3,7 @@
 #
 # It archives the app, signs the archive with the EdDSA private key, and regenerates the appcast
 # in an updates directory. It never uploads anything: publishing the directory to the host behind
-# KETPLUS_UPDATE_FEED_URL is a separate, explicitly approved release step.
+# FAIFOCODE_UPDATE_FEED_URL is a separate, explicitly approved release step.
 #
 # The private key stays outside this repository. By default Sparkle's generate_appcast reads it
 # from the login Keychain (created by `generate_keys`); --ed-key-file names an exported key file
@@ -70,7 +70,7 @@ version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plis
 [[ "$version" =~ ^[0-9][A-Za-z0-9.+_-]*$ ]] ||
     fail "CFBundleShortVersionString must be a nonempty filename-safe version starting with a digit"
 feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$plist" 2>/dev/null)" ||
-    fail "$app was built without KETPLUS_UPDATE_FEED_URL; it could never install updates"
+    fail "$app was built without FAIFOCODE_UPDATE_FEED_URL; it could never install updates"
 [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]] || fail "$app does not embed Sparkle"
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd -P)"

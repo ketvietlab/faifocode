@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 // The bold heading a provider puts at the start of its latest reasoning summary, as Codex does
 // ("**Profiling the provider handshake**"), with its first letter lowercased for the running
@@ -14,4 +14,4 @@ namespace ketplus::agent_message {
 // "Working · <detail>" while a turn works and a heading is known, otherwise `status` unchanged.
 [[nodiscard]] QString workingLine(const QString& status, const QString& detail);
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

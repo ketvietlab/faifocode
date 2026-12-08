@@ -4,7 +4,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QtTest>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 QDateTime cutoff() { return QDateTime::currentDateTimeUtc().addDays(-30); }
@@ -274,14 +274,14 @@ class ReplayDetailCompactorTest final : public QObject {
     void sharedSanitizerKeepsTextAndMultipleUrlBoundaries() {
         const QString input = "before https://user:pass@example.invalid/?token=secret between "
                               "https://example.invalid/path?q=ok after";
-        QCOMPARE(ketplus::TranscriptSanitizer::text(input),
+        QCOMPARE(faifocode::TranscriptSanitizer::text(input),
                  QString("before https://redacted:redacted@example.invalid/?token=[redacted] "
                          "between https://example.invalid/path?q=ok after"));
         const QString plain = QString(7000, 'x') + " no URLs or secrets";
-        QCOMPARE(ketplus::TranscriptSanitizer::text(plain), plain);
+        QCOMPARE(faifocode::TranscriptSanitizer::text(plain), plain);
         const QString markdown = "[link](https://example.invalid/a?token=secret) and "
                                  "\"https://example.invalid/b?key=secret\".";
-        const auto safe = ketplus::TranscriptSanitizer::text(markdown);
+        const auto safe = faifocode::TranscriptSanitizer::text(markdown);
         QVERIFY(!safe.contains("secret"));
         QVERIFY(safe.startsWith("[link]("));
         QVERIFY(safe.contains(" and "));
@@ -445,7 +445,7 @@ class ReplayDetailCompactorTest final : public QObject {
         QVERIFY(preview.toUtf8().size() <= 63 * 1024);
         QVERIFY(diff.startsWith(preview));
         QVERIFY(!preview.contains(QChar::ReplacementCharacter));
-        const auto stats = ketplus::fileChangeStatistics(changes.first().toObject());
+        const auto stats = faifocode::fileChangeStatistics(changes.first().toObject());
         QCOMPARE(stats.known, kind != "unknown");
         QCOMPARE(stats.added, kind == "add"                        ? 10000
                               : kind == "update" || kind == "move" ? 5000
@@ -453,7 +453,7 @@ class ReplayDetailCompactorTest final : public QObject {
         QCOMPARE(stats.removed, kind == "delete"                     ? 10000
                                 : kind == "update" || kind == "move" ? 5000
                                                                      : 0);
-        QVERIFY(!ketplus::rawFileChangeStatistics(changes.first().toObject()).known);
+        QVERIFY(!faifocode::rawFileChangeStatistics(changes.first().toObject()).known);
         const auto info = retained.take("compacted").toObject();
         QCOMPARE(info.value("original_bytes").toInteger(), diff.toUtf8().size());
         QCOMPARE(info.value("retained_bytes").toInteger(), preview.toUtf8().size());
@@ -505,7 +505,7 @@ class ReplayDetailCompactorTest final : public QObject {
                  QJsonObject{
                      {"policy", "file-diff-v1"},
                      {"stats", QJsonObject{{"known", true}, {"added", invalid}, {"removed", 0}}}}}};
-            QVERIFY(!ketplus::fileChangeStatistics(change).known);
+            QVERIFY(!faifocode::fileChangeStatistics(change).known);
         }
     }
     void invalidCutoffDoesNotTransform() {

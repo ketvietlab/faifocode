@@ -5,7 +5,7 @@
 #include <QObject>
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 
 // The transcript's row geometry, owned here instead of inferred by ListView.
 //
@@ -151,4 +151,4 @@ class TranscriptRowGeometry final : public QObject {
     void rebuildTops() const;
 };
 
-} // namespace ketplus
+} // namespace faifocode

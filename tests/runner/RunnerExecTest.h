@@ -16,8 +16,8 @@
 // The command runner over a fake executor and platform policy.
 namespace runner_exec_test {
 
-using namespace ketplus::runner;
-using namespace ketplus::runner::exec;
+using namespace faifocode::runner;
+using namespace faifocode::runner::exec;
 
 // What one fake executor job was asked, and its event callback.
 struct JobState {

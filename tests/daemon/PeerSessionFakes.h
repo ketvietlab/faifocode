@@ -16,8 +16,8 @@
 // that only moves when a test moves it.
 namespace peer_session_test {
 
-using namespace ketplus::daemon::runner::peer;
-namespace protocol = ketplus::runner::protocol;
+using namespace faifocode::daemon::runner::peer;
+namespace protocol = faifocode::runner::protocol;
 
 struct SentFrame {
     QString connectionId;

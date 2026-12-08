@@ -21,7 +21,7 @@ class Button;
 class Dialog;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 // Whether a card named `cardName` is open over `window`. A closed card lingers until the
 // event loop deletes it, so finding one is not enough.
@@ -118,4 +118,4 @@ class AgentConversationDeleteDialog final : public QWidget {
     QPointer<faifo::Button> confirm_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

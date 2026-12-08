@@ -52,7 +52,7 @@ class ExplorerPanelTest final : public QObject {
 };
 
 void ExplorerPanelTest::loadsOnlyAfterReceivingARoot() {
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     QCOMPARE(explorer.rootPath(), QString());
 
     QTemporaryDir directory;
@@ -82,7 +82,7 @@ void ExplorerPanelTest::opensFilesFromTheTree() {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.close();
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.resize(280, 500);
     explorer.show();
     explorer.setRootPath(directory.path());
@@ -94,7 +94,7 @@ void ExplorerPanelTest::opensFilesFromTheTree() {
     QTRY_VERIFY_WITH_TIMEOUT(model->index(path).isValid(), 3000);
 
     const QModelIndex index = model->index(path);
-    QSignalSpy opened(&explorer, &ketplus::ExplorerPanel::fileOpenRequested);
+    QSignalSpy opened(&explorer, &faifocode::ExplorerPanel::fileOpenRequested);
     QVERIFY(QMetaObject::invokeMethod(tree, "clicked", Qt::DirectConnection,
                                       Q_ARG(QModelIndex, index)));
 
@@ -108,7 +108,7 @@ void ExplorerPanelTest::togglesFoldersFromTheTree() {
     QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("nested")));
     const QString path = directory.filePath(QStringLiteral("nested"));
 
-    ketplus::ExplorerPanel explorer;
+    faifocode::ExplorerPanel explorer;
     explorer.setRootPath(directory.path());
 
     auto* tree = explorer.findChild<QTreeView*>(QStringLiteral("explorerTree"));
@@ -118,7 +118,7 @@ void ExplorerPanelTest::togglesFoldersFromTheTree() {
     QTRY_VERIFY_WITH_TIMEOUT(model->index(path).isValid(), 3000);
 
     const QModelIndex index = model->index(path);
-    QSignalSpy opened(&explorer, &ketplus::ExplorerPanel::fileOpenRequested);
+    QSignalSpy opened(&explorer, &faifocode::ExplorerPanel::fileOpenRequested);
     QVERIFY(!tree->isExpanded(index));
 
     QVERIFY(QMetaObject::invokeMethod(tree, "clicked", Qt::DirectConnection,
@@ -133,7 +133,7 @@ void ExplorerPanelTest::togglesFoldersFromTheTree() {
 }
 
 void ExplorerPanelTest::identityNamesTheSignedInAccount() {
-    ketplus::ActivityBar bar;
+    faifocode::ActivityBar bar;
     auto* identity = bar.findChild<QToolButton*>(QStringLiteral("productIdentityButton"));
     auto* name = bar.findChild<QLabel*>(QStringLiteral("productIdentityName"));
     auto* subtitle = bar.findChild<QLabel*>(QStringLiteral("productIdentitySubtitle"));
@@ -154,7 +154,7 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QCOMPARE(avatar->text(), QStringLiteral("MT"));
     QCOMPARE(identity->toolTip(), QStringLiteral("Minh Tran"));
     // Both lines start after the avatar, as in the mock, not centred in the button.
-    bar.resize(ketplus::ActivityBar::kWidth, 600);
+    bar.resize(faifocode::ActivityBar::kWidth, 600);
     bar.show();
     QVERIFY(QTest::qWaitForWindowExposed(&bar));
     QTRY_VERIFY(name->width() > 0);
@@ -167,7 +167,7 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QVERIFY2(name->text().endsWith(QChar(0x2026)), qPrintable(name->text()));
     QVERIFY(name->fontMetrics().horizontalAdvance(name->text()) <= name->width());
     QCOMPARE(identity->toolTip(), longName);
-    QCOMPARE(bar.width(), ketplus::ActivityBar::kWidth);
+    QCOMPARE(bar.width(), faifocode::ActivityBar::kWidth);
     // Signing out returns to the product name.
     bar.setAccount({});
     QCOMPARE(name->text(), QStringLiteral("FaifoCode"));
@@ -175,8 +175,8 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
 }
 
 void ExplorerPanelTest::switchesActivityModes() {
-    ketplus::ActivityBar bar;
-    QSignalSpy requested(&bar, &ketplus::ActivityBar::modeRequested);
+    faifocode::ActivityBar bar;
+    QSignalSpy requested(&bar, &faifocode::ActivityBar::modeRequested);
     QVERIFY(bar.findChild<QToolButton*>(QStringLiteral("atlasActivityButton")) == nullptr);
     // Files and changes left the sidebar for the View menu; the top band switches between the
     // Agent Workspace and Connections.
@@ -193,24 +193,24 @@ void ExplorerPanelTest::switchesActivityModes() {
     QCOMPARE(destinations->currentIndex(), -1);
 
     QVERIFY(sidebar_destinations::openAgentWorkspace(bar));
-    QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
+    QCOMPARE(bar.mode(), faifocode::ActivityBar::Mode::AgentWorkspace);
     QCOMPARE(requested.count(), 1);
     QVERIFY(sidebar_destinations::openConnections(bar));
-    QCOMPARE(bar.mode(), ketplus::ActivityBar::Mode::Remote);
+    QCOMPARE(bar.mode(), faifocode::ActivityBar::Mode::Remote);
     QCOMPARE(destinations->currentIndex(), 1);
     QCOMPARE(requested.count(), 2);
     // A click on the selected destination still asks for it, as from another screen.
     QVERIFY(sidebar_destinations::openConnections(bar));
     QCOMPARE(requested.count(), 3);
-    QCOMPARE(requested.last().first().value<ketplus::ActivityBar::Mode>(),
-             ketplus::ActivityBar::Mode::Remote);
+    QCOMPARE(requested.last().first().value<faifocode::ActivityBar::Mode>(),
+             faifocode::ActivityBar::Mode::Remote);
 
     // The shell's mode moves the selection without asking again; Atlas is the Agent Workspace's.
-    bar.setMode(ketplus::ActivityBar::Mode::SourceControl);
+    bar.setMode(faifocode::ActivityBar::Mode::SourceControl);
     QCOMPARE(destinations->currentIndex(), -1);
-    bar.setMode(ketplus::ActivityBar::Mode::Atlas);
+    bar.setMode(faifocode::ActivityBar::Mode::Atlas);
     QCOMPARE(destinations->currentIndex(), 0);
-    bar.setMode(ketplus::ActivityBar::Mode::Settings);
+    bar.setMode(faifocode::ActivityBar::Mode::Settings);
     QCOMPARE(destinations->currentIndex(), -1);
     QCOMPARE(requested.count(), 3);
 
@@ -230,11 +230,11 @@ void ExplorerPanelTest::switchesActivityModes() {
                     {QStringLiteral("started"), true},
                     {QStringLiteral("lastTurnStartedAt"), 10},
                     {QStringLiteral("path"), QStringLiteral("/repo/feature")}}};
-    QSignalSpy conversationRequested(&bar, &ketplus::ActivityBar::conversationRequested);
+    QSignalSpy conversationRequested(&bar, &faifocode::ActivityBar::conversationRequested);
     QSignalSpy conversationMenuRequested(&bar,
-                                         &ketplus::ActivityBar::conversationContextMenuRequested);
-    QSignalSpy repositoryActivation(&bar, &ketplus::ActivityBar::repositoryActivationRequested);
-    QSignalSpy newConversation(&bar, &ketplus::ActivityBar::newConversationRequested);
+                                         &faifocode::ActivityBar::conversationContextMenuRequested);
+    QSignalSpy repositoryActivation(&bar, &faifocode::ActivityBar::repositoryActivationRequested);
+    QSignalSpy newConversation(&bar, &faifocode::ActivityBar::newConversationRequested);
     bar.setRepositories({{QStringLiteral("/repo"), QStringLiteral("repo"), true, conversations},
                          {QStringLiteral("/other"), QStringLiteral("other"), false, {}}});
     QVERIFY(bar.findChildren<QToolButton*>(QStringLiteral("productWorktreeButton")).isEmpty());
@@ -284,7 +284,7 @@ void ExplorerPanelTest::switchesActivityModes() {
     QCOMPARE(newConversation.constFirst().constFirst().toString(), QStringLiteral("/other"));
 
     // Double-clicking a conversation asks to rename that conversation in its own worktree.
-    QSignalSpy renameRequested(&bar, &ketplus::ActivityBar::conversationRenameRequested);
+    QSignalSpy renameRequested(&bar, &faifocode::ActivityBar::conversationRenameRequested);
     QTest::mouseDClick(rows.at(1), Qt::LeftButton);
     QCOMPARE(renameRequested.count(), 1);
     QCOMPARE(renameRequested.constFirst().at(0).toString(), QStringLiteral("/repo/feature"));
@@ -293,62 +293,63 @@ void ExplorerPanelTest::switchesActivityModes() {
     // Quota is gone from the sidebar; Settings lives in the user menu.
     QVERIFY(bar.findChild<QProgressBar*>(QStringLiteral("productQuotaProgress")) == nullptr);
     QVERIFY(bar.findChild<QToolButton*>(QStringLiteral("productSettingsButton")) == nullptr);
-    QSignalSpy settingsRequested(&bar, &ketplus::ActivityBar::settingsRequested);
+    QSignalSpy settingsRequested(&bar, &faifocode::ActivityBar::settingsRequested);
     auto* settingsAction = bar.findChild<QAction*>(QStringLiteral("productSettingsAction"));
     QVERIFY(settingsAction);
     settingsAction->trigger();
     QCOMPARE(settingsRequested.count(), 1);
 
     // The sidebar is resizable within its bounds.
-    QSignalSpy widthChanged(&bar, &ketplus::ActivityBar::sidebarWidthChanged);
+    QSignalSpy widthChanged(&bar, &faifocode::ActivityBar::sidebarWidthChanged);
     bar.setSidebarWidth(1000);
-    QCOMPARE(bar.width(), ketplus::ActivityBar::kMaxWidth);
+    QCOMPARE(bar.width(), faifocode::ActivityBar::kMaxWidth);
     bar.setSidebarWidth(10);
-    QCOMPARE(bar.width(), ketplus::ActivityBar::kMinWidth);
+    QCOMPARE(bar.width(), faifocode::ActivityBar::kMinWidth);
     QCOMPARE(widthChanged.count(), 2);
 
     // Interface zoom scales the shown width and keeps the unscaled choice.
-    ketplus::ThemeManager theme(*qApp);
-    bar.setSidebarWidth(ketplus::ActivityBar::kWidth);
+    faifocode::ThemeManager theme(*qApp);
+    bar.setSidebarWidth(faifocode::ActivityBar::kWidth);
     widthChanged.clear();
     const int large = 125;
     bar.applyPalette(theme.palette(), large);
-    const int scaled = ketplus::InterfaceZoomMetrics::geometry(ketplus::ActivityBar::kWidth, large);
-    QVERIFY(scaled > ketplus::ActivityBar::kWidth);
+    const int scaled =
+        faifocode::InterfaceZoomMetrics::geometry(faifocode::ActivityBar::kWidth, large);
+    QVERIFY(scaled > faifocode::ActivityBar::kWidth);
     QCOMPARE(bar.width(), scaled);
-    QCOMPARE(bar.sidebarWidth(), ketplus::ActivityBar::kWidth);
+    QCOMPARE(bar.sidebarWidth(), faifocode::ActivityBar::kWidth);
     QCOMPARE(widthChanged.count(), 1);
     QCOMPARE(widthChanged.last().first().toInt(), scaled);
-    bar.applyPalette(theme.palette(), ketplus::InterfaceZoomMetrics::defaultPercent);
-    QCOMPARE(bar.width(), ketplus::ActivityBar::kWidth);
+    bar.applyPalette(theme.palette(), faifocode::InterfaceZoomMetrics::defaultPercent);
+    QCOMPARE(bar.width(), faifocode::ActivityBar::kWidth);
 
     // In a window narrower than 1600 points the sidebar gives up 15% and keeps the chosen width;
     // from 1600 it shows all of it.
     QWidget window;
     window.resize(1200, 700);
-    auto* hosted = new ketplus::ActivityBar(&window);
-    hosted->setSidebarWidth(ketplus::ActivityBar::kWidth);
+    auto* hosted = new faifocode::ActivityBar(&window);
+    hosted->setSidebarWidth(faifocode::ActivityBar::kWidth);
     // 15% less, but never narrower than the sidebar's own content (the FaifoCode lockup).
     const int narrowWidth =
-        qMax(qRound(ketplus::ActivityBar::kWidth * ketplus::ActivityBar::kNarrowFactor),
+        qMax(qRound(faifocode::ActivityBar::kWidth * faifocode::ActivityBar::kNarrowFactor),
              hosted->layout()->minimumSize().width());
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QTRY_COMPARE(hosted->width(), narrowWidth);
-    QCOMPARE(hosted->widthFactor(), ketplus::ActivityBar::kNarrowFactor);
-    window.resize(ketplus::ActivityBar::kWideWindow, 700);
-    QTRY_COMPARE(hosted->width(), ketplus::ActivityBar::kWidth);
-    QCOMPARE(hosted->sidebarWidth(), ketplus::ActivityBar::kWidth);
+    QCOMPARE(hosted->widthFactor(), faifocode::ActivityBar::kNarrowFactor);
+    window.resize(faifocode::ActivityBar::kWideWindow, 700);
+    QTRY_COMPARE(hosted->width(), faifocode::ActivityBar::kWidth);
+    QCOMPARE(hosted->sidebarWidth(), faifocode::ActivityBar::kWidth);
     window.resize(1200, 700);
     QTRY_COMPARE(hosted->width(), narrowWidth);
     // Never so narrow that the switch runs under the toggle.
-    hosted->setSidebarWidth(ketplus::ActivityBar::kMinWidth);
+    hosted->setSidebarWidth(faifocode::ActivityBar::kMinWidth);
     auto* toggle = hosted->titleBand()->sidebarToggle();
     auto* hostedSwitch = hosted->destinationSwitch();
     QTRY_COMPARE(hostedSwitch->size(), hostedSwitch->sizeHint());
     QVERIFY(hostedSwitch->mapTo(hosted, QPoint()).x() >=
             toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 8);
-    QCOMPARE(hosted->width(), qMax(qRound(ketplus::ActivityBar::kMinWidth * 0.85),
+    QCOMPARE(hosted->width(), qMax(qRound(faifocode::ActivityBar::kMinWidth * 0.85),
                                    qRound(hosted->titleBand()->toggleRight()) + 18 +
                                        hostedSwitch->sizeHint().width()));
 }
@@ -370,7 +371,7 @@ void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {
                                          {"lastTurnStartedAt", 100 - index},
                                          {"path", QStringLiteral("/repo/develop")}});
     }
-    ketplus::ActivityBar bar;
+    faifocode::ActivityBar bar;
     bar.setRepositories({{QStringLiteral("/repo"), QStringLiteral("repo"), true, conversations},
                          {QStringLiteral("/other"), QStringLiteral("other"), false, {}}});
     // Only the five previewed rows are built until "Show 2 more" adds the rest.
@@ -405,7 +406,7 @@ void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {
     QCOMPARE(groups.size(), 2);
     QCOMPARE(groups.at(0)->accessibleName(), QStringLiteral("other"));
     QCOMPARE(groups.at(1)->accessibleName(), QStringLiteral("repo"));
-    QSignalSpy activation(&bar, &ketplus::ActivityBar::repositoryActivationRequested);
+    QSignalSpy activation(&bar, &faifocode::ActivityBar::repositoryActivationRequested);
     groups.at(1)->click();
     QCOMPARE(activation.count(), 0);
     QCOMPARE(visibleIds().size(), 0);
@@ -422,7 +423,7 @@ void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {
 }
 
 void ExplorerPanelTest::conversationStatusMarksUnreadCompletionAndRotatesWorkingIcon() {
-    ketplus::ActivityBar bar;
+    faifocode::ActivityBar bar;
     const QVariantList conversations{
         QVariantMap{{QStringLiteral("id"), QStringLiteral("seen")},
                     {QStringLiteral("title"), QStringLiteral("Already read")},
@@ -500,7 +501,7 @@ void ExplorerPanelTest::conversationStatusMarksUnreadCompletionAndRotatesWorking
 }
 
 void ExplorerPanelTest::runningAgentTurnNamesItsSender() {
-    ketplus::ActivityBar bar;
+    faifocode::ActivityBar bar;
     QVariantMap woken{{QStringLiteral("id"), QStringLiteral("woken")},
                       {QStringLiteral("title"), QStringLiteral("Sidebar")},
                       {QStringLiteral("number"), QStringLiteral("1093")},
@@ -517,7 +518,7 @@ void ExplorerPanelTest::runningAgentTurnNamesItsSender() {
     auto* conversation = qobject_cast<faifo::SidebarRow*>(row());
     QVERIFY(conversation);
     QCOMPARE(conversation->number(), QStringLiteral("1093"));
-    ketplus::ThemeManager theme(*qApp);
+    faifocode::ThemeManager theme(*qApp);
     bar.applyPalette(theme.palette());
     bar.resize(bar.width(), 400);
     bar.show();
@@ -534,7 +535,7 @@ void ExplorerPanelTest::runningAgentTurnNamesItsSender() {
 }
 
 void ExplorerPanelTest::ordersRepositoryConversationsByLatestTurnAcrossWorktrees() {
-    ketplus::ActivityBar bar;
+    faifocode::ActivityBar bar;
     const auto conversation = [](const QString& id, const QString& path, const qint64 startedAt) {
         return QVariantMap{
             {QStringLiteral("id"), id},        {QStringLiteral("title"), id},
@@ -566,7 +567,7 @@ void ExplorerPanelTest::ordersRepositoryConversationsByLatestTurnAcrossWorktrees
 }
 
 void ExplorerPanelTest::ordersRepositoriesByNameRegardlessOfConversationActivity() {
-    ketplus::ActivityBar bar;
+    faifocode::ActivityBar bar;
     const auto conversation = [](const QString& id, const QString& title, const qint64 startedAt) {
         return QVariantMap{{QStringLiteral("id"), id},
                            {QStringLiteral("title"), title},
@@ -611,7 +612,7 @@ void ExplorerPanelTest::ordersRepositoriesByNameRegardlessOfConversationActivity
 }
 
 void ExplorerPanelTest::drawsNoTagsAndUsesAuthoritativeStorageWarning() {
-    ketplus::ActivityBar bar;
+    faifocode::ActivityBar bar;
     bar.resize(260, 680);
     bar.show();
     const QVariantList conversations{
@@ -647,7 +648,7 @@ void ExplorerPanelTest::drawsNoTagsAndUsesAuthoritativeStorageWarning() {
     for (auto* label : banner->findChildren<QLabel*>())
         QCOMPARE(label->palette().color(label->foregroundRole()),
                  label->palette().color(QPalette::WindowText));
-    QSignalSpy opened(&bar, &ketplus::ActivityBar::settingsSectionRequested);
+    QSignalSpy opened(&bar, &faifocode::ActivityBar::settingsSectionRequested);
     QTest::mouseClick(warning->findChild<QAbstractButton*>("sidebarStorageSettings"),
                       Qt::LeftButton);
     QCOMPARE(opened.size(), 1);
@@ -678,7 +679,7 @@ void ExplorerPanelTest::drawsNoTagsAndUsesAuthoritativeStorageWarning() {
 }
 
 void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
-    ketplus::ThemePalette palette;
+    faifocode::ThemePalette palette;
     palette.border = QStringLiteral("#2B3037");
     palette.sidebarBackground = QStringLiteral("#1B1F24");
     palette.textMain = QStringLiteral("#F2F4F7");
@@ -696,15 +697,15 @@ void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
     palette.dark = true;
 
     const auto& profile = faifo::Profile::current();
-    QCOMPARE(ketplus::TypeScale::pixels(ketplus::TypeStep::Body, 100),
+    QCOMPARE(faifocode::TypeScale::pixels(faifocode::TypeStep::Body, 100),
              qRound(profile.buttonFontPixels));
-    QCOMPARE(ketplus::TypeScale::pixels(ketplus::TypeStep::Body, 125),
-             ketplus::InterfaceZoomMetrics::scale(qRound(profile.buttonFontPixels), 125));
-    QCOMPARE(ketplus::TypeScale::pixels(ketplus::TypeStep::Reading, 125),
-             ketplus::InterfaceZoomMetrics::scale(qRound(profile.readingPixels), 125));
+    QCOMPARE(faifocode::TypeScale::pixels(faifocode::TypeStep::Body, 125),
+             faifocode::InterfaceZoomMetrics::scale(qRound(profile.buttonFontPixels), 125));
+    QCOMPARE(faifocode::TypeScale::pixels(faifocode::TypeStep::Reading, 125),
+             faifocode::InterfaceZoomMetrics::scale(qRound(profile.readingPixels), 125));
 
-    ketplus::ActivityBar bar;
-    bar.applyPalette(palette, ketplus::InterfaceZoomMetrics::defaultPercent);
+    faifocode::ActivityBar bar;
+    bar.applyPalette(palette, faifocode::InterfaceZoomMetrics::defaultPercent);
     const QString medium = bar.styleSheet();
     QVERIFY(
         medium.contains(QStringLiteral("font-size: %1px").arg(qRound(profile.buttonFontPixels))));
@@ -712,7 +713,7 @@ void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
     bar.applyPalette(palette, 125);
     const QString large = bar.styleSheet();
     QVERIFY(large.contains(QStringLiteral("font-size: %1px")
-                               .arg(ketplus::TypeScale::pixels(ketplus::TypeStep::Body, 125))));
+                               .arg(faifocode::TypeScale::pixels(faifocode::TypeStep::Body, 125))));
     bar.applyPalette(palette, 100);
     QCOMPARE(bar.styleSheet(), medium);
 }

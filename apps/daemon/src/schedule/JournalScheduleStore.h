@@ -2,7 +2,7 @@
 
 #include "schedule/ScheduleRunner.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class LocalJournal;
 
@@ -11,19 +11,19 @@ class JournalScheduleStore final : public schedule::ScheduleStore {
   public:
     explicit JournalScheduleStore(LocalJournal* journal);
 
-    [[nodiscard]] QList<::ketplus::schedule::Schedule> schedules() const override;
-    [[nodiscard]] std::optional<::ketplus::schedule::Schedule>
+    [[nodiscard]] QList<::faifocode::schedule::Schedule> schedules() const override;
+    [[nodiscard]] std::optional<::faifocode::schedule::Schedule>
     schedule(const QString& id) const override;
-    bool save(const ::ketplus::schedule::Schedule& schedule) override;
-    ::ketplus::schedule::Run insertRun(::ketplus::schedule::Run run) override;
-    bool saveRun(const ::ketplus::schedule::Run& run) override;
-    [[nodiscard]] std::optional<::ketplus::schedule::Run> run(const QString& id) const override;
-    [[nodiscard]] std::optional<::ketplus::schedule::Run>
+    bool save(const ::faifocode::schedule::Schedule& schedule) override;
+    ::faifocode::schedule::Run insertRun(::faifocode::schedule::Run run) override;
+    bool saveRun(const ::faifocode::schedule::Run& run) override;
+    [[nodiscard]] std::optional<::faifocode::schedule::Run> run(const QString& id) const override;
+    [[nodiscard]] std::optional<::faifocode::schedule::Run>
     queuedRun(const QString& scheduleId) const override;
-    [[nodiscard]] QList<::ketplus::schedule::Run> unfinishedRuns() const override;
+    [[nodiscard]] QList<::faifocode::schedule::Run> unfinishedRuns() const override;
 
   private:
     LocalJournal* journal_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -8,7 +8,7 @@
 
 #include <utility>
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 
 Requester daemonRequester(remote::DaemonClient* daemon) {
     return [daemon = QPointer<remote::DaemonClient>(daemon)](
@@ -36,4 +36,4 @@ void followDaemon(remote::DaemonClient* daemon, SettingsRunnersPage* page) {
     });
 }
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

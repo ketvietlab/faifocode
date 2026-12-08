@@ -39,7 +39,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QString modelCatalogRevision(const QJsonArray& models) {
@@ -3155,4 +3155,4 @@ void SessionHost::routeProviderError(const QJsonValue& taggedId, const QString& 
     (target != nullptr ? target : adapter_)->respondError(requestId, code, message);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

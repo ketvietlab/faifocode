@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 QString unquoteShellToken(QString value) {
     value = value.trimmed();
@@ -51,4 +51,4 @@ QString fileLocation(const QString& path, const int line, const QString& command
     return line > 1 ? QStringLiteral("%1:%2").arg(absolute).arg(line) : absolute;
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

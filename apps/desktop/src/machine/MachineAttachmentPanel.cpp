@@ -14,7 +14,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 MachineAttachmentPanel::MachineAttachmentPanel(remote::MachineBackend* backend, QString sessionId,
                                                qint64 generation, QWidget* parent)
     : QWidget(parent), backend_(backend), sessionId_(std::move(sessionId)), generation_(generation),
@@ -209,4 +209,4 @@ void MachineAttachmentPanel::sent(bool success) {
     }
     setSending(false);
 }
-} // namespace ketplus
+} // namespace faifocode

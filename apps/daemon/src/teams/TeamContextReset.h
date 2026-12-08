@@ -4,7 +4,7 @@
 // turn begins with instead of the context it no longer has. Pure functions of the team.
 #include "teams/Team.h"
 
-namespace ketplus::daemon::teams::context_reset {
+namespace faifocode::daemon::teams::context_reset {
 
 inline const QString taskChanged = QStringLiteral("task_changed");
 inline const QString thresholdReached = QStringLiteral("threshold");
@@ -44,4 +44,4 @@ inline constexpr qsizetype briefingHistory = 5;
 // Only for developers and reviewers: the leader is never reset.
 [[nodiscard]] QString briefing(const Team& team, const Member& member, const QString& task);
 
-} // namespace ketplus::daemon::teams::context_reset
+} // namespace faifocode::daemon::teams::context_reset

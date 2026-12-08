@@ -7,7 +7,7 @@
 #include <QTimer>
 #include <QtMath>
 
-namespace ketplus {
+namespace faifocode {
 using toast_avoidance::ownerProperty;
 
 void AgentWorkspaceView::setupToastAvoidance() {
@@ -78,4 +78,4 @@ void AgentWorkspaceView::updateToastAvoidance() {
     faifo::Toast::setBottomAvoidance(host, qMax(0, host->height() - top));
 }
 
-} // namespace ketplus
+} // namespace faifocode

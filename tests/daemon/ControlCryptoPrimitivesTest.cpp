@@ -1,11 +1,11 @@
-// ketplus_control_crypto_primitives alone: this executable links only that target and Qt Test.
+// faifocode_control_crypto_primitives alone: this executable links only that target and Qt Test.
 #include "cloud/CryptoPrimitives.h"
 
 #include <QtTest>
 
 #include <openssl/evp.h>
 
-using namespace ketplus::control_crypto;
+using namespace faifocode::control_crypto;
 
 namespace {
 QByteArray hex(const char* text) { return QByteArray::fromHex(text); }
@@ -83,7 +83,7 @@ class ControlCryptoPrimitivesTest final : public QObject {
         QFETCH(QByteArray, message);
         QFETCH(QByteArray, signature);
         QString error;
-        QCOMPARE(ketplus::control_crypto::publicKey(privateKey, EVP_PKEY_ED25519, &error),
+        QCOMPARE(faifocode::control_crypto::publicKey(privateKey, EVP_PKEY_ED25519, &error),
                  publicKey);
         QCOMPARE(signEd25519(privateKey, message, &error), signature);
         QVERIFY(error.isEmpty());
@@ -124,7 +124,7 @@ class ControlCryptoPrimitivesTest final : public QObject {
             QVERIFY(signEd25519(key, message, &error).isEmpty());
             QVERIFY(error.startsWith(QStringLiteral("Unable to sign content.")));
             QVERIFY(!error.contains(QString::fromLatin1(pair.privateKey.toHex())));
-            QVERIFY(ketplus::control_crypto::publicKey(key, EVP_PKEY_ED25519).isEmpty());
+            QVERIFY(faifocode::control_crypto::publicKey(key, EVP_PKEY_ED25519).isEmpty());
         }
     }
 
@@ -136,7 +136,7 @@ class ControlCryptoPrimitivesTest final : public QObject {
         QCOMPARE(first.privateKey.size(), 32);
         QCOMPARE(first.publicKey.size(), 32);
         QVERIFY(first.privateKey != second.privateKey);
-        QCOMPARE(ketplus::control_crypto::publicKey(first.privateKey, EVP_PKEY_ED25519),
+        QCOMPARE(faifocode::control_crypto::publicKey(first.privateKey, EVP_PKEY_ED25519),
                  first.publicKey);
         const QByteArray message = canonical({"ketplus", 2, "pairing"});
         const auto signature = signEd25519(first.privateKey, message);
@@ -147,7 +147,7 @@ class ControlCryptoPrimitivesTest final : public QObject {
 
         const auto agreement = generatePrivateKey(EVP_PKEY_X25519, &error);
         QCOMPARE(agreement.size(), 32);
-        QCOMPARE(ketplus::control_crypto::publicKey(agreement, EVP_PKEY_X25519).size(), 32);
+        QCOMPARE(faifocode::control_crypto::publicKey(agreement, EVP_PKEY_X25519).size(), 32);
     }
 
     void base64UrlRoundTripsWithoutPadding_data() {

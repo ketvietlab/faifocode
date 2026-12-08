@@ -42,9 +42,9 @@ class ExecutionWorktreeDialogTest final : public QObject {
         QVERIFY(git({"-c", "user.email=fixture@example.invalid", "-c", "user.name=Fixture", "-c",
                      "commit.gpgsign=false", "commit", "--allow-empty", "-m", "initial"}));
 
-        ketplus::AgentWorktreeCreator creator;
-        QSignalSpy created(&creator, &ketplus::AgentWorktreeCreator::created);
-        QSignalSpy failed(&creator, &ketplus::AgentWorktreeCreator::failed);
+        faifocode::AgentWorktreeCreator creator;
+        QSignalSpy created(&creator, &faifocode::AgentWorktreeCreator::created);
+        QSignalSpy failed(&creator, &faifocode::AgentWorktreeCreator::failed);
         const auto branch = QStringLiteral("feature/literal;branch");
         creator.create(repository, repository, branch);
         QTRY_COMPARE(created.size(), 1);
@@ -64,10 +64,10 @@ class ExecutionWorktreeDialogTest final : public QObject {
         QTRY_COMPARE(failed.size(), 1);
         failed.clear();
         QVERIFY(!QFileInfo::exists(
-            ketplus::AgentWorktreeCreator::worktreePath(repository, "duplicate")));
+            faifocode::AgentWorktreeCreator::worktreePath(repository, "duplicate")));
 
 #ifndef Q_OS_WIN
-        const auto dangling = ketplus::AgentWorktreeCreator::worktreePath(repository, "dangling");
+        const auto dangling = faifocode::AgentWorktreeCreator::worktreePath(repository, "dangling");
         QVERIFY(QFile::link(temp.filePath("missing"), dangling));
         creator.create(repository, repository, QStringLiteral("dangling"));
         QCOMPARE(failed.size(), 1);
@@ -101,9 +101,9 @@ class ExecutionWorktreeDialogTest final : public QObject {
                      "-m", "local commit"}));
         QVERIFY(git({"-C", repository, "worktree", "add", "-b", "local", linked}));
 
-        ketplus::AgentWorktreeCreator creator;
-        QSignalSpy removed(&creator, &ketplus::AgentWorktreeCreator::removed);
-        QSignalSpy failed(&creator, &ketplus::AgentWorktreeCreator::failed);
+        faifocode::AgentWorktreeCreator creator;
+        QSignalSpy removed(&creator, &faifocode::AgentWorktreeCreator::removed);
+        QSignalSpy failed(&creator, &faifocode::AgentWorktreeCreator::failed);
         creator.remove(repository, linked);
         QTRY_COMPARE(failed.size(), 1);
         QVERIFY(failed.takeFirst().first().toString().contains("no remote branch"));
@@ -135,7 +135,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
                 window.move(screen->geometry().topLeft() + QPoint(40, 40));
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ketplus::showExecutionWorktreeDialog(
+        faifocode::showExecutionWorktreeDialog(
             &window, [](const QString&, const QJsonObject&, auto done) { done({}, {}); },
             [](const QString&) {}, "/workspace/a", {"/workspace/a"}, "/workspace/a");
         auto* dialog = window.findChild<faifo::Dialog*>("executionWorktreeDialog");
@@ -166,7 +166,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
         parent.show();
         QString selected;
         QJsonObject switched;
-        ketplus::showExecutionWorktreeDialog(
+        faifocode::showExecutionWorktreeDialog(
             &parent,
             [&](const QString& type, const QJsonObject& payload, auto done) {
                 if (type == "session.worktree.switch") {
@@ -223,7 +223,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
     void repositoryListsItsWorktreesThenUseSwitchesAfterAck() {
         // As in the app, the theme manager exists before any dialog, so it restyles the
         // application before the kit's widgets refresh their recipes.
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         QWidget parent; // the picker is a card inside this window
         parent.resize(900, 600);
         parent.show();
@@ -234,7 +234,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
         QString current = "/workspace/a";
         bool created = false;
         bool olderService = true;
-        ketplus::showExecutionWorktreeDialog(
+        faifocode::showExecutionWorktreeDialog(
             &parent,
             [&](const QString& type, const QJsonObject& payload, auto done) {
                 if (type == "session.worktree.switch") {
@@ -318,7 +318,8 @@ class ExecutionWorktreeDialogTest final : public QObject {
         QVERIFY(dialog->isVisible());
         QVERIFY(use->isEnabled());
         QCOMPARE(dialog->findChild<QLabel*>("worktreeStatus")->text(), "Mac offline");
-        for (auto mode : {ketplus::ThemeManager::Mode::Light, ketplus::ThemeManager::Mode::Dark}) {
+        for (auto mode :
+             {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
             theme.setMode(mode);
             QTest::qWait(30);
             QLabel* title = nullptr;
@@ -336,7 +337,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
             QVERIFY2(repoRow >= 32 && repoRow <= 40, qPrintable(QString::number(repoRow)));
             QVERIFY2(treeRow > repoRow + 10, qPrintable(QString::number(treeRow)));
             if (const auto dir = qEnvironmentVariable("KETPLUS_PICKER_CAPTURE_DIR"); !dir.isEmpty())
-                dialog->grab().save(dir + (mode == ketplus::ThemeManager::Mode::Light
+                dialog->grab().save(dir + (mode == faifocode::ThemeManager::Mode::Light
                                                ? "/picker-light.png"
                                                : "/picker-dark.png"));
         }
@@ -365,7 +366,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
         bool holdListing = false;
         qint64 revision = 4;
         bool stale = true;
-        ketplus::showExecutionWorktreeDialog(
+        faifocode::showExecutionWorktreeDialog(
             &parent,
             [&](const QString& type, const QJsonObject& payload, auto done) {
                 if (type == "session.worktree.switch") {
@@ -486,7 +487,7 @@ class ExecutionWorktreeDialogTest final : public QObject {
         parent.show();
         QString repository;
         qint64 revision = 0;
-        ketplus::showExecutionWorktreeDialog(
+        faifocode::showExecutionWorktreeDialog(
             &parent,
             [](const QString&, const QJsonObject&, auto done) {
                 done({{"worktrees", QJsonArray{}},

@@ -5,7 +5,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 volatile sig_atomic_t signalPipe = -1;
 void notifySignal(int signal) {
@@ -55,5 +55,5 @@ UnixSignals::~UnixSignals() {
         if (fd >= 0)
             ::close(fd);
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 #endif

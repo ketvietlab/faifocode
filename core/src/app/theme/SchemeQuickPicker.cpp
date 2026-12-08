@@ -10,7 +10,7 @@
 #include <QLineEdit>
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 // Pro's Agent Workspace embeds native child windows (the transcript's QQuickView), which paint
 // over any child widget of the main window. The palette therefore sits in a frameless,
@@ -164,4 +164,4 @@ void showColorSchemePicker(ThemeManager& theme, QWidget* anchor) {
     }
     (new SchemeQuickPicker(theme, anchor))->open();
 }
-} // namespace ketplus
+} // namespace faifocode

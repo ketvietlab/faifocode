@@ -68,7 +68,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString normalizedPath(const QString& path) {
     if (path.isEmpty()) {
@@ -597,4 +597,4 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     event->accept();
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -11,7 +11,7 @@
 #include <QTimer>
 #include <QUuid>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // A pause in typing this long saves the changed files when Auto Save is on.
@@ -179,4 +179,4 @@ void MainWindow::autoSaveDocuments() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

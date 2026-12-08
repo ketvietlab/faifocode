@@ -1,4 +1,4 @@
-// ketplus_peer_link on its own: a real in-process libdatachannel pair, offerer against answerer,
+// faifocode_peer_link on its own: a real in-process libdatachannel pair, offerer against answerer,
 // with the signals passed directly instead of through a relay. No session host, network or TURN.
 #include "transport/FrameCodec.h"
 #include "transport/SendQueue.h"
@@ -13,7 +13,7 @@
 #include <functional>
 #include <memory>
 
-using namespace ketplus::daemon::transport;
+using namespace faifocode::daemon::transport;
 
 namespace {
 QtMessageHandler previousHandler = nullptr;

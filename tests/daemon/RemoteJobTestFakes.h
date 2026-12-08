@@ -10,8 +10,8 @@
 // the test moves, runner pins and the peer session's cancel requests.
 namespace remote_job_test {
 
-using namespace ketplus::daemon::runner;
-using namespace ketplus::daemon::runner::jobs;
+using namespace faifocode::daemon::runner;
+using namespace faifocode::daemon::runner::jobs;
 
 inline RelayJob relayJob(const QString& state, const std::optional<QString>& runnerId = {},
                          const int attempt = 0, const std::optional<QString>& reason = {}) {

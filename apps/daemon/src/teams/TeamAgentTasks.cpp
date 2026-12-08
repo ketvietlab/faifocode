@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 QString readHint(const Task& task, const qsizetype index) {
@@ -118,4 +118,4 @@ QJsonObject agentTaskEntry(const Task& task, const qsizetype index,
             {QStringLiteral("history_total"), task.history.size()}};
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

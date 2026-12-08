@@ -21,7 +21,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 QQuickItem* visual(QQuickItem* item, const QString& name) {

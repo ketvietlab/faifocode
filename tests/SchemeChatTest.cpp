@@ -26,8 +26,8 @@ class SchemeChatTest : public QObject {
                 dell = screen;
         QVERIFY2(dell, "A DELL display is required; no window was opened");
         QTemporaryDir directory;
-        ketplus::ThemeManager theme(*qApp, nullptr, directory.path());
-        ketplus::AgentWorkspaceView view;
+        faifocode::ThemeManager theme(*qApp, nullptr, directory.path());
+        faifocode::AgentWorkspaceView view;
         view.setScreen(dell);
         view.setGeometry(
             QRect(dell->availableGeometry().topLeft() + QPoint(80, 70), QSize(1100, 850)));
@@ -46,11 +46,12 @@ class SchemeChatTest : public QObject {
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         QCOMPARE(view.screen(), dell);
-        for (auto kind : {ketplus::SchemeKind::Light, ketplus::SchemeKind::Dark}) {
-            const auto name = kind == ketplus::SchemeKind::Light ? QStringLiteral("light")
-                                                                 : QStringLiteral("dark");
-            theme.setMode(kind == ketplus::SchemeKind::Light ? ketplus::ThemeManager::Mode::Light
-                                                             : ketplus::ThemeManager::Mode::Dark);
+        for (auto kind : {faifocode::SchemeKind::Light, faifocode::SchemeKind::Dark}) {
+            const auto name = kind == faifocode::SchemeKind::Light ? QStringLiteral("light")
+                                                                   : QStringLiteral("dark");
+            theme.setMode(kind == faifocode::SchemeKind::Light
+                              ? faifocode::ThemeManager::Mode::Light
+                              : faifocode::ThemeManager::Mode::Dark);
             view.applyTheme(theme.palette());
             view.quickView()->update();
             QTest::qWait(800);
@@ -68,9 +69,9 @@ class SchemeChatTest : public QObject {
     }
     void schemeRefreshRetainsQuickTranscriptAndDocument() {
         QTemporaryDir directory;
-        ketplus::ThemeManager theme(*qApp, nullptr, directory.path());
-        theme.setMode(ketplus::ThemeManager::Mode::Light);
-        ketplus::AgentWorkspaceView view;
+        faifocode::ThemeManager theme(*qApp, nullptr, directory.path());
+        theme.setMode(faifocode::ThemeManager::Mode::Light);
+        faifocode::AgentWorkspaceView view;
         view.applyColorScheme(theme.colorScheme());
         view.resetMessages(
             {QVariantMap{{"kind", "assistant"}, {"body", "streaming text"}, {"messageKey", "one"}}},
@@ -93,11 +94,11 @@ TextEdit { width: 400; textFormat: TextEdit.MarkdownText; text: "```cpp\nint n =
         const auto text = document->toPlainText();
         view.formatMessageDocument(quickDocument, 14, 400);
         QVERIFY(QMetaObject::invokeMethod(item.data(), "select", Q_ARG(int, 0), Q_ARG(int, 3)));
-        connect(&theme, &ketplus::ThemeManager::themeChanged, &view,
+        connect(&theme, &faifocode::ThemeManager::themeChanged, &view,
                 [&] { view.applyColorScheme(theme.colorScheme()); });
-        connect(&view, &ketplus::AgentWorkspaceView::documentStyleChanged, &view,
+        connect(&view, &faifocode::AgentWorkspaceView::documentStyleChanged, &view,
                 [&] { view.formatMessageDocument(quickDocument, 14, 400); });
-        QSignalSpy styles(&view, &ketplus::AgentWorkspaceView::documentStyleChanged);
+        QSignalSpy styles(&view, &faifocode::AgentWorkspaceView::documentStyleChanged);
         auto scheme = theme.colorScheme();
         scheme.id = QStringLiteral("preview");
         auto& keyword = scheme.syntax[QStringLiteral("keyword")];

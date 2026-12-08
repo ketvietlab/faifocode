@@ -5,7 +5,7 @@
 #include <QDBusVariant>
 #include <QDBusVirtualObject>
 #include <QTextStream>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 class Service final : public QDBusVirtualObject {
     QByteArray record_;
     bool exists_{false};

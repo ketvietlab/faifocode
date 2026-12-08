@@ -45,7 +45,7 @@
 #include <algorithm>
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 void MainWindow::createActions() {
     const auto addViewOption = [this](QMenu* menu, const QString& label,
                                       const QKeySequence& shortcut,
@@ -600,4 +600,4 @@ void MainWindow::createActions() {
     connect(aboutAction, &QAction::triggered, this,
             [this] { showAboutDialog(this, BrandLockup::Edition::Lite); });
 }
-} // namespace ketplus
+} // namespace faifocode

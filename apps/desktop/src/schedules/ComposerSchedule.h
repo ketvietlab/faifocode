@@ -8,7 +8,7 @@
 #include <QStringList>
 #include <QTimeZone>
 
-namespace ketplus {
+namespace faifocode {
 
 class ScheduleClient;
 
@@ -166,4 +166,4 @@ class ComposerSchedule final : public QObject {
     QString savedSummary_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

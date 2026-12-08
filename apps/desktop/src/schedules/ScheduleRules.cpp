@@ -7,7 +7,7 @@
 #include <QJsonDocument>
 #include <QTimeZone>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QStringList keysFor(const QString& kind) {
@@ -358,4 +358,4 @@ QString scheduleFailureText(const QJsonObject& result, const QString& error) {
     return QStringLiteral("Something went wrong.");
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -1,6 +1,6 @@
 #include "agent/AgentWorkspaceView.h"
 
-namespace ketplus {
+namespace faifocode {
 void AgentWorkspaceView::setBackgroundTaskState(const QVariantMap& value) {
     if (value.isEmpty() || value.value("scope") != backgroundTaskState_.value("scope")) {
         backgroundTaskActions_.clear();
@@ -90,4 +90,4 @@ void AgentWorkspaceView::acceptBackgroundTaskResult(const QString& taskId, const
     }
     emit backgroundTaskOutputChanged();
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -4,7 +4,7 @@
 #include "FaifoToast.h"
 #include "git/GitChangesPanel.h"
 #include <QVBoxLayout>
-namespace ketplus {
+namespace faifocode {
 void GitChangesPanel::createCommitControls(QVBoxLayout* layout) {
     auto* controls = new QWidget(this);
     auto* column = new QVBoxLayout(controls);
@@ -49,4 +49,4 @@ void GitChangesPanel::mutationFinished(const QString& operation, bool ok, const 
         faifo::Toast::showMessage(this, tr("Staged changes committed"));
     }
 }
-} // namespace ketplus
+} // namespace faifocode

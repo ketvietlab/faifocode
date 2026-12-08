@@ -2,7 +2,7 @@
 
 #include <QSet>
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 namespace {
 
 const QSet<QString>& relayFailedReasons() {
@@ -164,4 +164,4 @@ std::optional<QString> rejectionReason(const QString& code) {
     return std::nullopt;
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

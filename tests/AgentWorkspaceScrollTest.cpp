@@ -121,7 +121,7 @@ void AgentWorkspaceViewTest::streamingTableKeepsReadingParagraph_data() {
 void AgentWorkspaceViewTest::streamingTableKeepsReadingParagraph() {
     QFETCH(int, width);
     QFETCH(int, offset);
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(width, 700);
     view.show();
@@ -212,7 +212,7 @@ void AgentWorkspaceViewTest::scrollingWhileStreamingKeepsReadingPosition() {
     QFETCH(bool, mixedHeights);
     QFETCH(bool, wheelPhases);
     QFETCH(bool, stream);
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -311,7 +311,7 @@ void AgentWorkspaceViewTest::scrollingWhileStreamingKeepsReadingPosition() {
 }
 
 void AgentWorkspaceViewTest::boundedWheelStabilizationPreservesContinuedAndReverseInput() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -382,7 +382,7 @@ void AgentWorkspaceViewTest::boundedWheelStabilizationPreservesContinuedAndRever
 // A notch is applied by the view itself: it must travel its whole distance, but
 // over several frames rather than as one jump, and show the scrollbar meanwhile.
 void AgentWorkspaceViewTest::notchedWheelGlidesItsFullDistance() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -456,7 +456,7 @@ void AgentWorkspaceViewTest::notchedWheelGlidesItsFullDistance() {
 // be recomputed between the two against half-updated geometry, came out empty,
 // and destroyed every delegate only to create them again.
 void AgentWorkspaceViewTest::prependKeepsVisibleDelegates() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -469,7 +469,8 @@ void AgentWorkspaceViewTest::prependKeepsVisibleDelegates() {
                 {"messageKey", QString("m%1").arg(index)},
                 {"kind", index % 3 == 0 ? "user" : "assistant"},
                 {"meta", "Codex"},
-                {"body", QString("Row %1 with **bold** text.\n\n").arg(index).repeated(1 + index % 4)}});
+                {"body",
+                 QString("Row %1 with **bold** text.\n\n").arg(index).repeated(1 + index % 4)}});
         return rows;
     };
     view.resetMessages(page(40, 80), "prepend-delegates");
@@ -519,7 +520,7 @@ void AgentWorkspaceViewTest::windowTrimAboveKeepsReadingRow_data() {
 
 void AgentWorkspaceViewTest::windowTrimAboveKeepsReadingRow() {
     QFETCH(bool, gliding);
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -602,7 +603,7 @@ void AgentWorkspaceViewTest::windowTrimAboveKeepsReadingRow() {
 // reports nothing, and must still keep its real height rather than fall back to
 // the provisional one -- otherwise the rows below are drawn over it.
 void AgentWorkspaceViewTest::resizeKeepsRowsFromOverlapping() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -612,9 +613,9 @@ void AgentWorkspaceViewTest::resizeKeepsRowsFromOverlapping() {
     for (int index = 0; index < 60; ++index) {
         // Short lines stay one line at any width; code blocks do not wrap. Both
         // keep their height across the resize while being far from 120 px.
-        const QString body = index % 3 == 0
-                                 ? QString("```\n%1\n```").arg(QString("line\n").repeated(12 + index % 5))
-                                 : QString("Short reply %1.").arg(index);
+        const QString body =
+            index % 3 == 0 ? QString("```\n%1\n```").arg(QString("line\n").repeated(12 + index % 5))
+                           : QString("Short reply %1.").arg(index);
         history.append(QVariantMap{{"messageKey", QString("r%1").arg(index)},
                                    {"kind", index % 4 == 1 ? "user" : "assistant"},
                                    {"meta", "Codex"},
@@ -644,9 +645,9 @@ void AgentWorkspaceViewTest::resizeKeepsRowsFromOverlapping() {
             const double bottom = rows.at(row).first + rows.at(row).second->height();
             if (bottom > rows.at(row + 1).first + 1)
                 return QString("%1: row %2 (height %3) overlaps the next row by %4 px")
-                           .arg(stage, rows.at(row).second->property("messageKey").toString())
-                           .arg(rows.at(row).second->height())
-                           .arg(bottom - rows.at(row + 1).first);
+                    .arg(stage, rows.at(row).second->property("messageKey").toString())
+                    .arg(rows.at(row).second->height())
+                    .arg(bottom - rows.at(row + 1).first);
         }
         return {};
     };
@@ -658,8 +659,9 @@ void AgentWorkspaceViewTest::resizeKeepsRowsFromOverlapping() {
     const auto connection = QObject::connect(
         view.quickView(), &QQuickWindow::beforeSynchronizing, view.quickView(), [&] {
             ++framesChecked;
-            const QString failure = rowsOverlap(
-                QString("frame at %1x%2").arg(view.quickView()->width()).arg(view.quickView()->height()));
+            const QString failure = rowsOverlap(QString("frame at %1x%2")
+                                                    .arg(view.quickView()->width())
+                                                    .arg(view.quickView()->height()));
             if (!failure.isEmpty() && frameFailures.size() < 5)
                 frameFailures << failure;
         });
@@ -681,7 +683,7 @@ void AgentWorkspaceViewTest::resizeKeepsRowsFromOverlapping() {
 }
 
 void AgentWorkspaceViewTest::widthReflowKeepsReadingAnchor() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -741,7 +743,7 @@ void AgentWorkspaceViewTest::imageAttachmentReservesHeight() {
     QVERIFY(image.save(path));
     const QUrl source = QUrl::fromLocalFile(path);
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     QCOMPARE(view.messageImageSize(source), QSize(800, 400));
@@ -799,7 +801,7 @@ void AgentWorkspaceViewTest::imageAttachmentReservesHeight() {
 void AgentWorkspaceViewTest::messageImageSizeRejectsNonRegularFiles() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
 
 #if defined(Q_OS_UNIX)
     // A FIFO would block QImageReader forever; it must be rejected unopened. Windows has no
@@ -826,11 +828,12 @@ void AgentWorkspaceViewTest::messageImageSizeRejectsNonRegularFiles() {
     QVERIFY(image.save(missing));
     QVERIFY(!view.messageImageSize(missingSource).isValid());
     // A different source still reads normally.
-    QCOMPARE(view.messageImageSize(QUrl::fromLocalFile(directory.filePath("./later.png"))), QSize(10, 20));
+    QCOMPARE(view.messageImageSize(QUrl::fromLocalFile(directory.filePath("./later.png"))),
+             QSize(10, 20));
 }
 
 void AgentWorkspaceViewTest::programmaticScrollAfterWheelIsNotUndone() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -878,10 +881,11 @@ void AgentWorkspaceViewTest::programmaticScrollAfterWheelIsNotUndone() {
         frame();
     QTest::qWait(50);
     const double after = transcript->property("contentY").toDouble();
-    QVERIFY2(qAbs(after - wheelY) > 1000,
-             qPrintable(QString("Programmatic scroll was undone back to the wheel position %1 (now %2)")
-                            .arg(wheelY)
-                            .arg(after)));
+    QVERIFY2(
+        qAbs(after - wheelY) > 1000,
+        qPrintable(QString("Programmatic scroll was undone back to the wheel position %1 (now %2)")
+                       .arg(wheelY)
+                       .arg(after)));
     row = delegateForKey(transcript, key);
     QVERIFY2(row, "The programmatic reading row must remain materialized");
     QVERIFY2(qAbs(row->mapToItem(transcript, QPointF()).y() - screenY) < 2,
@@ -893,7 +897,7 @@ void AgentWorkspaceViewTest::programmaticScrollAfterWheelIsNotUndone() {
 }
 
 void AgentWorkspaceViewTest::streamingRefreshDuringWheelKeepsPosition() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -946,7 +950,8 @@ void AgentWorkspaceViewTest::streamingRefreshDuringWheelKeepsPosition() {
         frame();
     }
     QVariant active;
-    QVERIFY(QMetaObject::invokeMethod(root, "transcriptInputActive", Q_RETURN_ARG(QVariant, active)));
+    QVERIFY(
+        QMetaObject::invokeMethod(root, "transcriptInputActive", Q_RETURN_ARG(QVariant, active)));
     QVERIFY2(active.toBool(), "The touchpad gesture must still be in flight");
     QVERIFY(anchorIndex > 0);
     QVERIFY(above);
@@ -960,8 +965,8 @@ void AgentWorkspaceViewTest::streamingRefreshDuringWheelKeepsPosition() {
     // A streamed revision of the row directly above the reader: its deferred
     // Markdown refresh changes geometry above the anchor mid-gesture.
     auto entry = view.messageModel()->get(anchorIndex - 1);
-    entry["body"] = entry.value("body").toString()
-                    + QString("Streamed paragraph inserted above the reader.\n\n").repeated(6);
+    entry["body"] = entry.value("body").toString() +
+                    QString("Streamed paragraph inserted above the reader.\n\n").repeated(6);
     view.updateMessage(anchorIndex - 1, entry);
     for (int settle = 0; settle < 3; ++settle) {
         // Keep the gesture alive with zero-distance updates (no motion).
@@ -979,10 +984,10 @@ void AgentWorkspaceViewTest::streamingRefreshDuringWheelKeepsPosition() {
              "The row above the reader must have re-rendered during the gesture");
     QCOMPARE(root->property("transcriptRenderAnchorCaptures").toInt(), capturesBefore);
     const double after = reading->mapToItem(transcript, QPointF()).y();
-    QVERIFY2(qAbs(after - readingY) < 2,
-             qPrintable(QString("Reading row jumped from %1 to %2 px during wheel")
-                            .arg(readingY)
-                            .arg(after)));
+    QVERIFY2(
+        qAbs(after - readingY) < 2,
+        qPrintable(
+            QString("Reading row jumped from %1 to %2 px during wheel").arg(readingY).arg(after)));
     wheel(0, Qt::ScrollEnd);
     for (int settle = 0; settle < 2000 && transcript->property("moving").toBool(); ++settle)
         frame();
@@ -990,7 +995,7 @@ void AgentWorkspaceViewTest::streamingRefreshDuringWheelKeepsPosition() {
 }
 
 void AgentWorkspaceViewTest::measuredHeightsAreReusedPerWidth() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -1011,9 +1016,10 @@ void AgentWorkspaceViewTest::measuredHeightsAreReusedPerWidth() {
     const auto measured = [&](QQuickItem* text) {
         QVariant result;
         auto* row = delegateForKey(transcript, key);
-        QMetaObject::invokeMethod(
-            transcript, "measuredBodyHeight", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, key),
-            Q_ARG(QVariant, row->property("body").toString().size()), Q_ARG(QVariant, text->width()));
+        QMetaObject::invokeMethod(transcript, "measuredBodyHeight", Q_RETURN_ARG(QVariant, result),
+                                  Q_ARG(QVariant, key),
+                                  Q_ARG(QVariant, row->property("body").toString().size()),
+                                  Q_ARG(QVariant, text->width()));
         return result.toDouble();
     };
 
@@ -1030,7 +1036,8 @@ void AgentWorkspaceViewTest::measuredHeightsAreReusedPerWidth() {
     // A body revision is not served a stale measurement.
     QVariant stale;
     QMetaObject::invokeMethod(transcript, "measuredBodyHeight", Q_RETURN_ARG(QVariant, stale),
-                              Q_ARG(QVariant, key), Q_ARG(QVariant, 1), Q_ARG(QVariant, text->width()));
+                              Q_ARG(QVariant, key), Q_ARG(QVariant, 1),
+                              Q_ARG(QVariant, text->width()));
     QCOMPARE(stale.toDouble(), -1.0);
 
     // A width change invalidates the bucket: the old-width measurement is no
@@ -1055,7 +1062,7 @@ void AgentWorkspaceViewTest::measuredHeightsAreReusedPerWidth() {
 // (set KETPLUS_PREFETCH_BASELINE=1 to only measure, e.g. against the old QML).
 void AgentWorkspaceViewTest::historyPrefetchChainsThroughLongHistoryWithMomentum() {
     const bool baseline = qEnvironmentVariableIsSet("KETPLUS_PREFETCH_BASELINE");
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -1089,7 +1096,7 @@ void AgentWorkspaceViewTest::historyPrefetchChainsThroughLongHistoryWithMomentum
     QTRY_COMPARE(transcript->opacity(), 1.0);
     transcript->setProperty("idlePrefetchDone", true); // Measure scrolling only.
     QTest::qWait(100);
-    QSignalSpy requests(&view, &ketplus::AgentWorkspaceView::olderMessagesRequested);
+    QSignalSpy requests(&view, &faifocode::AgentWorkspaceView::olderMessagesRequested);
     view.setHistoryState({{"hasOlder", true}});
 
     ManualAnimationDriver driver;
@@ -1131,7 +1138,7 @@ void AgentWorkspaceViewTest::historyPrefetchChainsThroughLongHistoryWithMomentum
     const auto serve = [&] {
         if (dueFrame < 0 && requests.size() > handled) {
             const auto arguments = requests.at(handled++);
-            pageTurns = ketplus::transcript_paging::adaptiveTurnLimit(
+            pageTurns = faifocode::transcript_paging::adaptiveTurnLimit(
                 arguments.value(0).toDouble(), arguments.value(1).toDouble(), 2.0, 20);
             dueFrame = frameNumber + 5; // Simulated daemon/IPC latency.
             view.setHistoryState({{"hasOlder", true}, {"loading", true}});
@@ -1258,7 +1265,7 @@ void AgentWorkspaceViewTest::historyPrefetchChainsThroughLongHistoryWithMomentum
 // The jump button belongs to the viewport, and a jump from far above lands on
 // the newest message without the reader seeing the transcript travel there.
 void AgentWorkspaceViewTest::jumpToLatestFromFarAboveShowsNoScroll() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -1291,7 +1298,8 @@ void AgentWorkspaceViewTest::jumpToLatestFromFarAboveShowsNoScroll() {
     QTRY_VERIFY(latest->isVisible());
     // On screen at the bottom right of the viewport, whatever is scrolled.
     const auto onScreen = [&] {
-        const QPointF corner = latest->mapToItem(transcript, QPointF(latest->width(), latest->height()));
+        const QPointF corner =
+            latest->mapToItem(transcript, QPointF(latest->width(), latest->height()));
         return corner.y() <= transcript->height() + 0.5 && corner.y() >= latest->height() &&
                corner.x() <= transcript->width() + 0.5;
     };
@@ -1306,12 +1314,12 @@ void AgentWorkspaceViewTest::jumpToLatestFromFarAboveShowsNoScroll() {
     // The newest rows arrive while the reader is far above, so no delegate has
     // ever laid them out.
     for (int index = 160; index < 200; ++index)
-        view.appendMessage(QVariantMap{
-            {"messageKey", QString("j%1").arg(index)},
-            {"kind", "assistant"},
-            {"meta", "Codex"},
-            {"body", QString("Later reply %1.\n\n").arg(index).repeated(1 + index % 6) +
-                         "![diagram](missing.png)\n\n"}});
+        view.appendMessage(
+            QVariantMap{{"messageKey", QString("j%1").arg(index)},
+                        {"kind", "assistant"},
+                        {"meta", "Codex"},
+                        {"body", QString("Later reply %1.\n\n").arg(index).repeated(1 + index % 6) +
+                                     "![diagram](missing.png)\n\n"}});
     QTest::qWait(50);
 
     // Every frame shown during the jump is either where the reader was or the
@@ -1320,13 +1328,12 @@ void AgentWorkspaceViewTest::jumpToLatestFromFarAboveShowsNoScroll() {
     QStringList travelled;
     double shownNewestY = -1e9;
     const auto connection = QObject::connect(
-        view.quickView(), &QQuickWindow::beforeSynchronizing, view.quickView(),
-        [&] {
+        view.quickView(), &QQuickWindow::beforeSynchronizing, view.quickView(), [&] {
             if (transcript->opacity() < 1.0)
                 return;
             const double y = transcript->property("contentY").toDouble();
-            const double end = std::max(
-                0.0, transcript->property("contentHeight").toDouble() - transcript->height());
+            const double end = std::max(0.0, transcript->property("contentHeight").toDouble() -
+                                                 transcript->height());
             if (qAbs(y - start) > 1 && qAbs(y - end) > 1)
                 travelled.append(QString("%1/%2").arg(y).arg(end));
             // Once the bottom is on screen, the rows there hold still.
@@ -1341,7 +1348,8 @@ void AgentWorkspaceViewTest::jumpToLatestFromFarAboveShowsNoScroll() {
             if (shownNewestY < -1e8)
                 shownNewestY = newestY;
             else if (qAbs(newestY - shownNewestY) > 1)
-                travelled.append(QString("newest row moved %1 -> %2").arg(shownNewestY).arg(newestY));
+                travelled.append(
+                    QString("newest row moved %1 -> %2").arg(shownNewestY).arg(newestY));
         });
     view.quickView()->requestActivate();
     // Cmd+Down on macOS. A test window is not always given focus; the shortcut
@@ -1357,7 +1365,8 @@ void AgentWorkspaceViewTest::jumpToLatestFromFarAboveShowsNoScroll() {
     QVERIFY2(travelled.isEmpty(),
              qPrintable("Frames shown between start and bottom: " + travelled.join(", ")));
     QVariant belowValue;
-    QVERIFY(QMetaObject::invokeMethod(transcript, "contentBelow", Q_RETURN_ARG(QVariant, belowValue)));
+    QVERIFY(
+        QMetaObject::invokeMethod(transcript, "contentBelow", Q_RETURN_ARG(QVariant, belowValue)));
     const double below = belowValue.toDouble();
     QVERIFY2(below < 1, qPrintable(QString("%1 px left below after the jump").arg(below)));
 }
@@ -1365,7 +1374,7 @@ void AgentWorkspaceViewTest::jumpToLatestFromFarAboveShowsNoScroll() {
 // The position indicator shows where the reader is in the whole conversation,
 // so loading a page of older history above them does not move it.
 void AgentWorkspaceViewTest::positionIndicatorIgnoresLoadedPages() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1000, 700);
     view.show();
@@ -1381,15 +1390,19 @@ void AgentWorkspaceViewTest::positionIndicatorIgnoresLoadedPages() {
                     {"turnId", QString("daemon-turn:%1").arg(turn)},
                     {"kind", part ? "assistant" : "user"},
                     {"meta", "Codex"},
-                    {"body", QString("Turn %1 part %2.\n\n").arg(turn).arg(part).repeated(1 + turn % 3)}});
+                    {"body",
+                     QString("Turn %1 part %2.\n\n").arg(turn).arg(part).repeated(1 + turn % 3)}});
         return rows;
     };
     const auto stateFor = [](int firstTurn) {
         QVariantMap cursors;
         for (int turn = firstTurn; turn <= 129; ++turn)
-            cursors.insert(QString("daemon-turn:%1").arg(turn), QVariantList{2 * turn + 1, 2 * turn + 2});
-        return QVariantMap{{"hasOlder", firstTurn > 0}, {"hasNewer", false},
-                           {"turnCursors", cursors}, {"headCursor", 260}};
+            cursors.insert(QString("daemon-turn:%1").arg(turn),
+                           QVariantList{2 * turn + 1, 2 * turn + 2});
+        return QVariantMap{{"hasOlder", firstTurn > 0},
+                           {"hasNewer", false},
+                           {"turnCursors", cursors},
+                           {"headCursor", 260}};
     };
     view.setHistoryState(stateFor(100));
     view.resetMessages(rowsFor(100, 129), "position-indicator");
@@ -1418,8 +1431,9 @@ void AgentWorkspaceViewTest::positionIndicatorIgnoresLoadedPages() {
     view.prependMessages(rowsFor(80, 99));
     QTest::qWait(200);
     const double after = position();
-    QVERIFY2(qAbs(after - before) < 0.01,
-             qPrintable(QString("indicator moved from %1 to %2 on a page load").arg(before).arg(after)));
+    QVERIFY2(
+        qAbs(after - before) < 0.01,
+        qPrintable(QString("indicator moved from %1 to %2 on a page load").arg(before).arg(after)));
     auto* thumb = findVisualItem(root, "transcriptPositionThumb");
     QVERIFY(thumb);
     QCOMPARE(thumb->height(), 40.0);

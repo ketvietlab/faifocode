@@ -2,7 +2,7 @@
 
 #include "runner/sync/SnapshotKeys.h"
 
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 TaskSnapshots::TaskSnapshots(peer::JobSpecSource& specs, Owner owner, Secret secret)
     : specs_(specs), owner_(std::move(owner)), secret_(std::move(secret)) {}
@@ -66,4 +66,4 @@ std::optional<SnapshotPlan> TaskSnapshots::plan(const QString& jobId, const QStr
     return plan;
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

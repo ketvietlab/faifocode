@@ -29,7 +29,7 @@ class QCloseEvent;
 namespace faifo {
 class Dialog;
 }
-namespace ketplus {
+namespace faifocode {
 class LinuxMachines;
 }
 class QEvent;
@@ -47,11 +47,11 @@ class QTimer;
 class QToolButton;
 class QVariant;
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class DaemonClient;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 class DocumentFormatControls;
 
@@ -623,4 +623,4 @@ class MainWindow final : public QMainWindow {
     QThreadPool repositoryLookupPool_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

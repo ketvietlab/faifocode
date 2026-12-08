@@ -9,7 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 namespace {
 
 std::optional<struct stat> statOf(const QString& path, const bool follow) {
@@ -68,4 +68,4 @@ void LinuxSystemHost::probeMounts(const QString& program, std::function<void(boo
         [done = std::move(done)](const bool available, const QString&) { done(available); });
 }
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

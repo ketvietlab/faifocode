@@ -9,7 +9,7 @@
 // Runner side of a job's source: take a pack from the desktop, which is untrusted input, into
 // a runner-owned bare mirror, then bring a workspace to exactly the snapshot's tree while
 // keeping everything an incremental build relies on.
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 
 struct ApplyLimits {
     qint64 maxPackBytes = qint64(2) * 1024 * 1024 * 1024;
@@ -64,4 +64,4 @@ struct MirrorApplyRequest {
 // Whether a tree path from an untrusted snapshot is safe to create under a workspace.
 [[nodiscard]] bool isSafeSnapshotPath(const QString& path);
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

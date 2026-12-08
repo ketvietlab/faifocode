@@ -24,7 +24,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 #ifdef Q_OS_LINUX
 namespace {
 constexpr auto namespaceRequirement = "user/mount/PID/cgroup namespaces are required";
@@ -442,4 +442,4 @@ int linuxContainmentProbe(const QString& task, const QString& lease, bool mounts
     return 125;
 #endif
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor

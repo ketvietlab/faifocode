@@ -16,11 +16,11 @@
 #include <thread>
 
 // Internal link seam: test the production GC predicate, not a copied SQL approximation.
-namespace ketplus::daemon::detail {
+namespace faifocode::daemon::detail {
 QString largePayloadUnreferenced();
 }
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 class Database {

@@ -9,7 +9,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 constexpr auto codex = "codex";
 constexpr auto claude = "claude";
@@ -249,4 +249,4 @@ void ProviderReadiness::save() const {
     file.commit();
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

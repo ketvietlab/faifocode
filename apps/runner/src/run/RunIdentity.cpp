@@ -2,7 +2,7 @@
 
 #include "pairing/PairingSignatures.h"
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 QByteArray IdentitySigner::sign(const QByteArray& bytes) const {
     return pairing::signPayload(m_identity.privateKey, bytes);
@@ -19,4 +19,4 @@ std::optional<pairing::RunnerPin> StatePins::activePin(const QString& machineId)
     return std::nullopt;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

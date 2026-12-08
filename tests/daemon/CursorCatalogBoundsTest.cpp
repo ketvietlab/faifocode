@@ -10,7 +10,7 @@
 #include <QTimer>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 constexpr qsizetype outputLimit = 1024 * 1024;

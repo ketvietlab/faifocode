@@ -27,10 +27,10 @@
 
 namespace runner_test {
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using Access = CloudPrivacyTestAccess;
-namespace pairing = ketplus::runner::pairing;
-namespace crypto = ketplus::control_crypto;
+namespace pairing = faifocode::runner::pairing;
+namespace crypto = faifocode::control_crypto;
 
 inline QString b64(const QByteArray& bytes) {
     return QString::fromLatin1(crypto::base64Url(bytes));

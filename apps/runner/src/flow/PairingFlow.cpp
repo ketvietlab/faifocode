@@ -5,7 +5,7 @@
 #include "cloud/CryptoPrimitives.h"
 #include "pairing/PairingSignatures.h"
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 QJsonObject signedTicketFields(const pairing::PairingToken& token, const RunnerKey& key,
                                const QDateTime& now) {
@@ -102,4 +102,4 @@ ExitCode reportTicketRefusal(const RelayResult& result, const Environment& envir
     return ExitCode::Failure;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

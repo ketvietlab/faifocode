@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // FaifoCode Search, in the left column: a query across the open folder, results grouped by
 // file with the matching lines, and the empty state when nothing matches. Choosing a line

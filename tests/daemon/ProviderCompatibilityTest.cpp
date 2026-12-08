@@ -22,7 +22,7 @@
 #include <algorithm>
 #include <optional>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 
@@ -135,7 +135,7 @@ class ProviderCompatibilityTest final : public QObject {
     }
 
     void prefersHomebrewUpdateForHomebrewInstalls() {
-        KETPLUS_SKIP_ON_WINDOWS("Homebrew installs are macOS/Linux only");
+        FAIFOCODE_SKIP_ON_WINDOWS("Homebrew installs are macOS/Linux only");
         const compat::Policy policy = compat::policyFrom(manifest, QStringLiteral("codex"));
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

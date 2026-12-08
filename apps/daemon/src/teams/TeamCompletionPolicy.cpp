@@ -8,7 +8,7 @@
 #include <QUrl>
 #include <algorithm>
 
-namespace ketplus::daemon::teams::completion {
+namespace faifocode::daemon::teams::completion {
 namespace {
 bool fullHead(const QString& head) {
     static const QRegularExpression expression(QStringLiteral("\\A[0-9a-f]{40}\\z"));
@@ -135,4 +135,4 @@ bool canFinish(const Team& team, const Task& task) {
                return dependency && dependency->state == state::done;
            });
 }
-} // namespace ketplus::daemon::teams::completion
+} // namespace faifocode::daemon::teams::completion

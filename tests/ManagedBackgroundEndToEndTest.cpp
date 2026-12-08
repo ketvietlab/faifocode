@@ -19,8 +19,8 @@
 #include <QtTest>
 #include <memory>
 
-using namespace ketplus;
-using namespace ketplus::daemon;
+using namespace faifocode;
+using namespace faifocode::daemon;
 
 class ManagedBackgroundEndToEndTest final : public QObject {
     Q_OBJECT
@@ -34,7 +34,7 @@ class ManagedBackgroundEndToEndTest final : public QObject {
 
     void registryEventsReachDesktopAndWakeOnlyTheirOwner() {
         QStandardPaths::setTestModeEnabled(true);
-        QTemporaryDir directory;
+        QTemporaryDir directory(QDir::tempPath() + "/kp-bg-e2e-XXXXXX");
         QVERIFY(directory.isValid());
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto otherCwd = directory.filePath("other");

@@ -6,7 +6,7 @@
 #include <QElapsedTimer>
 #include <memory>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // User-installed GitHub Copilot CLI. Authentication stays with the CLI/environment.
 class CopilotAdapter final : public AcpAdapter {
     Q_OBJECT
@@ -57,4 +57,4 @@ class CopilotAdapter final : public AcpAdapter {
     std::unique_ptr<ManagedMcpFile> managedMcpFile_;
     QJsonObject managedMcpBootstrap_;
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

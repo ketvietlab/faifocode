@@ -3,10 +3,10 @@
 #include <QCoreApplication>
 #include <QPointer>
 
-namespace ketplus {
+namespace faifocode {
 
 AppUpdater* createPlatformAppUpdater(QObject* parent);
-#ifdef KETPLUS_HAS_SPARKLE
+#ifdef FAIFOCODE_HAS_SPARKLE
 bool platformAppUpdaterAllowedInQa();
 #endif
 
@@ -22,7 +22,7 @@ bool qaSettingsIsolationEnabled = false;
 bool updaterAllowed() {
     if (!qaSettingsIsolationEnabled)
         return true;
-#ifdef KETPLUS_HAS_SPARKLE
+#ifdef FAIFOCODE_HAS_SPARKLE
     return platformAppUpdaterAllowedInQa();
 #else
     return false;
@@ -46,7 +46,7 @@ class DisabledAppUpdater final : public AppUpdater {
     [[nodiscard]] QDateTime lastUpdateCheck() const override { return {}; }
 };
 
-#ifndef KETPLUS_HAS_SPARKLE
+#ifndef FAIFOCODE_HAS_SPARKLE
 AppUpdater* createPlatformAppUpdater(QObject* parent) { return new DisabledAppUpdater(parent); }
 #endif
 
@@ -80,4 +80,4 @@ void AppUpdater::setPendingVersion(const QString& version, const bool downloaded
     emit pendingVersionChanged(version);
 }
 
-} // namespace ketplus
+} // namespace faifocode

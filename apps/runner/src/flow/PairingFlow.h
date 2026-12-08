@@ -12,7 +12,7 @@
 #include <optional>
 
 // The steps `register` and `pair` share once the Relay has accepted the ticket.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 struct RunnerKey {
     QByteArray privateKey;
@@ -40,4 +40,4 @@ void reportLostAnswer(const Environment& environment);
 [[nodiscard]] ExitCode reportTicketRefusal(const RelayResult& result,
                                            const Environment& environment);
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

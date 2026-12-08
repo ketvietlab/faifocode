@@ -1,23 +1,24 @@
 #pragma once
 
-#include <QObject>
 #include <QJsonObject>
+#include <QObject>
 #include <QTimer>
 #include <QVariantMap>
 
-namespace ketplus {
+namespace faifocode {
 class CodexAppServer;
 
 class CodexRateLimits final : public QObject {
     Q_OBJECT
-public:
+  public:
     explicit CodexRateLimits(CodexAppServer* server, QObject* parent = nullptr);
     QVariantMap weeklyLimit() const { return state_; }
     void refresh();
     static QVariantMap parseWeeklyLimit(const QJsonObject& payload);
-signals:
+  signals:
     void weeklyLimitChanged(const QVariantMap& state);
-private:
+
+  private:
     void publish(const QVariantMap& state);
     void invalidate();
     CodexAppServer* server_;
@@ -30,4 +31,4 @@ private:
     bool pending_{false};
     bool supported_{true};
 };
-}
+} // namespace faifocode

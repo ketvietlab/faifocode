@@ -15,7 +15,7 @@ namespace faifo {
 class ExpandableText;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 // ADR 0114: a team's goal. It is the leader's main input, so it is a multi-line kit field
 // (faifo::TextArea) with `@agent/<number>` mentions of the conversations on this computer; the
@@ -80,4 +80,4 @@ class TeamGoalEditor final : public QObject {
     int pendingAt_ = -1;
 };
 
-} // namespace ketplus
+} // namespace faifocode

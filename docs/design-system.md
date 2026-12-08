@@ -21,7 +21,7 @@ production implementation or backend support.
 Choose a kit component before composing a custom control. Product composition
 owns placement and behavior; the kit owns its shared visual mechanics. Changes
 needed by Lite and Pro belong in `core/`, with public include paths and exported
-`KetPlusCM::*` targets. Never introduce a Pro dependency into core.
+`FaifoCodeCM::*` targets. Never introduce a Pro dependency into core.
 
 ## Tokens, profile and style
 
@@ -275,7 +275,7 @@ compatibility forwarding call to `FaifoTheme.px`, not a second metric table. The
 unused local motion-clock wrapper has been removed; running indicators hold the
 kit's gated shared clock directly.
 
-Lite's window follows the Lite mock (`KetPlusMock --edition=lite`): the side panel
+Lite's window follows the Lite mock (`FaifoCodeMock --edition=lite`): the side panel
 starts closed, also after opening a folder, and its activity-bar button or shortcut
 toggles it (an open panel stays open when another folder opens); the activity bar
 marks the panel on screen with the selected nav fill and an accent rule; the
@@ -291,7 +291,7 @@ encoding and line endings. It composes
 timeouts, format menus and visibility APIs stay intact while the kit paints/scales the
 bar. The host keeps the bar's height, and the menu buttons opt out of the app's
 `QToolButton` minimum height, so every entry is centred in the bar.
-`ketplus_lite_window_tests` builds the Lite window and checks this layout.
+`faifocode_lite_window_tests` builds the Lite window and checks this layout.
 
 Core confirmations, messages and number prompts (Go to Line) use `ui/MessageDialog`, a
 synchronous adapter over `faifo::Dialog`; the FaifoTerm About box uses it too.

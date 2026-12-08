@@ -20,7 +20,7 @@
 #include <QMenuBar>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 

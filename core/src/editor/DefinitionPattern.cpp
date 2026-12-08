@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 bool isSymbolName(const QString& symbol) {
@@ -173,4 +173,4 @@ bool looksLikeFileReference(const QString& token) {
     return suffix.match(token).hasMatch();
 }
 
-} // namespace ketplus
+} // namespace faifocode

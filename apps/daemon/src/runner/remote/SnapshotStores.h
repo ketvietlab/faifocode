@@ -13,12 +13,12 @@
 // The daemon's snapshot stores, one per repository, each with its Git queue and its retention,
 // and the one pack cache they share. Stores are keyed by task id inside: the in-flight ref and
 // the pack of a remote job are named after its task, which exists before the job id does.
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 class SnapshotStores final {
   public:
     SnapshotStores(QString storesRoot, QString packDirectory,
-                   ketplus::runner::snapshot::GitTool tool = {});
+                   faifocode::runner::snapshot::GitTool tool = {});
     ~SnapshotStores();
     SnapshotStores(const SnapshotStores&) = delete;
     SnapshotStores& operator=(const SnapshotStores&) = delete;
@@ -30,7 +30,7 @@ class SnapshotStores final {
     };
 
     [[nodiscard]] const QString& storesRoot() const { return storesRoot_; }
-    [[nodiscard]] const ketplus::runner::snapshot::GitTool& tool() const { return tool_; }
+    [[nodiscard]] const faifocode::runner::snapshot::GitTool& tool() const { return tool_; }
     [[nodiscard]] sync::PackCache& packs() { return packs_; }
 
     // The store at `path`, opened (its confirmed refs read) on first use. Nothing when `path`
@@ -49,9 +49,9 @@ class SnapshotStores final {
 
   private:
     QString storesRoot_;
-    ketplus::runner::snapshot::GitTool tool_;
+    faifocode::runner::snapshot::GitTool tool_;
     sync::PackCache packs_;
     QHash<QString, std::shared_ptr<Store>> stores_;
 };
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

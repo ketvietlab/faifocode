@@ -14,7 +14,7 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 
-namespace ketplus {
+namespace faifocode {
 
 void MainWindow::setRemoteWorkspaceVisible(const bool visible) {
     if (!visible) {
@@ -99,4 +99,4 @@ void MainWindow::useLinuxMachines(LinuxMachines* machines) {
     remoteControl_->linuxMachines()->setMachines(machines);
 }
 
-} // namespace ketplus
+} // namespace faifocode

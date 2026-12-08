@@ -16,9 +16,9 @@
 
 // SshTunnel against a loopback sshd on 127.0.0.1 with throwaway host and user keys; a
 // QLocalServer plays the daemon. No real host, account, agent or ~/.ssh file is used.
-using namespace ketplus::remote::ssh;
+using namespace faifocode::remote::ssh;
 
-using namespace ketplus::remote::ssh::testing;
+using namespace faifocode::remote::ssh::testing;
 
 class SshTunnelTest : public QObject {
     Q_OBJECT

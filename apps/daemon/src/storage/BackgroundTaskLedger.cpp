@@ -10,7 +10,7 @@
 #include <QVariant>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -368,4 +368,4 @@ QJsonObject BackgroundTaskLedger::change(const QString& id, qint64 expectedRevis
     return changeImpl(id, expectedRevision, change);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

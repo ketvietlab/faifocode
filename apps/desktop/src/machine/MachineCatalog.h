@@ -6,7 +6,7 @@
 #include <QObject>
 #include <QPointer>
 
-namespace ketplus {
+namespace faifocode {
 
 // ADR 0119: the repositories, worktrees and conversations of the selected machine, read through
 // its MachineBackend. Switching machines replaces the lists, never merges them; answers from a
@@ -72,4 +72,4 @@ class MachineCatalog final : public QObject {
     QVector<remote::MachineConversation> conversations_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

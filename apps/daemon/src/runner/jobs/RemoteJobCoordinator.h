@@ -13,7 +13,7 @@
 // The desktop's remote job records. Inputs come from the start and Stop requests, the Relay's
 // answers and job.changed hints, the authenticated peer session of each job, timers, runner
 // removal; effects go through the ports.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 inline constexpr int maximumOutstanding = 64;
 inline constexpr qint64 firstRetryMs = 1000;
@@ -111,4 +111,4 @@ class RemoteJobCoordinator final {
     QHash<QString, Live> live_;
 };
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

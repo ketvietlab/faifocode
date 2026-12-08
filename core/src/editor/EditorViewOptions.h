@@ -2,7 +2,7 @@
 
 class QSettings;
 
-namespace ketplus {
+namespace faifocode {
 
 struct EditorViewOptions final {
     static constexpr int minimumTabWidth = 1;
@@ -45,4 +45,4 @@ struct EditorViewOptions final {
     bool operator==(const EditorViewOptions&) const = default;
 };
 
-} // namespace ketplus
+} // namespace faifocode

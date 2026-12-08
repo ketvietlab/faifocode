@@ -14,7 +14,7 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 QJsonObject request(const QString& type, const QJsonObject& payload, const QString& owner = {}) {
     QJsonObject result{{"protocol_version", protocol::currentVersion},

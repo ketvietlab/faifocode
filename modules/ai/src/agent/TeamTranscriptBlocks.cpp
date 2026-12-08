@@ -3,7 +3,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 
-namespace ketplus::team_blocks {
+namespace faifocode::team_blocks {
 namespace {
 
 QString stateLabel(const QString& state) {
@@ -258,4 +258,4 @@ QString accessibleName(const QVariantMap& block) {
                                             block.value(QStringLiteral("title")).toString());
 }
 
-} // namespace ketplus::team_blocks
+} // namespace faifocode::team_blocks

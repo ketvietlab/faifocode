@@ -7,7 +7,7 @@
 #include <span>
 
 // Codes carried by `job.rejected` and `snapshot.error`.
-namespace ketplus::runner::protocol {
+namespace faifocode::runner::protocol {
 
 enum class ErrorCode {
     // job.rejected
@@ -38,4 +38,4 @@ enum class ErrorFrame { JobRejected, SnapshotError };
 [[nodiscard]] std::optional<ErrorCode> errorCodeFromString(QStringView text);
 [[nodiscard]] ErrorFrame errorFrame(ErrorCode code);
 
-} // namespace ketplus::runner::protocol
+} // namespace faifocode::runner::protocol

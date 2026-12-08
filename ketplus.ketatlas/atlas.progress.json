@@ -880,7 +880,7 @@
         {
           "id": "command-input-collapse-native",
           "kind": "test",
-          "title": "Command preview, expansion, scroll anchor and output regression; ketplus_agent_tests CTest passed",
+          "title": "Command preview, expansion, scroll anchor and output regression; faifocode_agent_tests CTest passed",
           "url": "../tests/TranscriptInteractionTest.cpp",
           "state": "passed",
           "revision": "528b57d7146b825fb9fb9001b8723d9d35d4dd29",

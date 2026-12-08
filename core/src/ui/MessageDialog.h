@@ -3,7 +3,7 @@
 #include <QMessageBox>
 
 #include <optional>
-namespace ketplus::message_dialog {
+namespace faifocode::message_dialog {
 struct Choice {
     QMessageBox::StandardButton value;
     QString text;
@@ -29,4 +29,4 @@ QMessageBox::StandardButton question(QWidget*, const QString&, const QString&,
 // A whole number from `minimum` to `maximum`, such as Go to Line; empty when cancelled.
 std::optional<int> number(QWidget* parent, const QString& title, const QString& label, int value,
                           int minimum, int maximum, const QString& acceptText);
-} // namespace ketplus::message_dialog
+} // namespace faifocode::message_dialog

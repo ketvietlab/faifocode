@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // One block of a conversation, in the order the journal replays it. `host.type`:
 //   day, user, steer, queued, commentary, answer, activity, changes, question, approval,

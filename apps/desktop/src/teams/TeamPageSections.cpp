@@ -19,7 +19,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using team_page::px;
@@ -337,4 +337,4 @@ void TeamPage::buildUpdates() {
     layout_->addWidget(panel);
 }
 
-} // namespace ketplus
+} // namespace faifocode

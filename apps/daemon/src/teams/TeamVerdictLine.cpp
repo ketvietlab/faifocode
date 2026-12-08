@@ -5,7 +5,7 @@
 #include <QSet>
 #include <QStringList>
 
-namespace ketplus::daemon::teams::verdict_line {
+namespace faifocode::daemon::teams::verdict_line {
 
 Severities count(const QString& reply) {
     Severities found;
@@ -138,4 +138,4 @@ QString text(const Verdict& verdict) {
     return line;
 }
 
-} // namespace ketplus::daemon::teams::verdict_line
+} // namespace faifocode::daemon::teams::verdict_line

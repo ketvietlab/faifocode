@@ -10,7 +10,7 @@
 #include <QJsonObject>
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 std::optional<review_integrity::Scope>
 TeamCoordinator::reviewScope(const QString& reviewerSession, const QString& messageId) const {
@@ -93,4 +93,4 @@ void TeamCoordinator::reviewTampered(const QString& reviewerSession, const QStri
     (void)commit(*team, before, QStringLiteral("daemon"), updates);
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

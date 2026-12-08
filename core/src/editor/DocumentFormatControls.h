@@ -11,7 +11,7 @@ class QMenu;
 class QToolButton;
 class QWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class EditorWidget;
 
@@ -63,4 +63,4 @@ class DocumentFormatControls final : public QObject {
     QToolButton* languageButton_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -424,7 +424,7 @@
     const codeSamples = {
       feature: [
         ['#include <QProcess>', 'kw'], ['#include "terminal/SessionRegistry.h"', 'kw'], ['', ''],
-        ['namespace ketplus {', ''], ['', ''],
+        ['namespace faifocode {', ''], ['', ''],
         ['void MainWindow::switchToWorktree(const QString& path) {', ''],
         ['    sessionRegistry_->remember(activeWorktree_);', ''],
         ['    openFolder(path);', ''],
@@ -436,7 +436,7 @@
         ['}', '']
       ],
       main: [
-        ['#include "app/MainWindow.h"', 'kw'], ['', ''], ['namespace ketplus {', ''],
+        ['#include "app/MainWindow.h"', 'kw'], ['', ''], ['namespace faifocode {', ''],
         ['MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)', ''],
         ['    : QMainWindow(parent), theme_(theme) {', ''],
         ['    setWindowTitle(QStringLiteral("KetPlus"));', ''],
@@ -459,7 +459,7 @@
     };
 
     const shellSamples = {
-      feature: '<span class="muted">~/dev/ketplus-agent-sessions</span> <span class="prompt">feature/agent-sessions</span>\n$ cmake --build --preset dev\n[12/18] Building CXX object SessionRegistry.cpp.o\n[18/18] Linking CXX executable FaifoCode\n<span class="ok">Build completed</span>\n$ ctest --preset dev\nTest #4: ketplus_terminal_tests ........ <span class="ok">Passed</span>\n$ <span class="cursor"></span>',
+      feature: '<span class="muted">~/dev/ketplus-agent-sessions</span> <span class="prompt">feature/agent-sessions</span>\n$ cmake --build --preset dev\n[12/18] Building CXX object SessionRegistry.cpp.o\n[18/18] Linking CXX executable FaifoCode\n<span class="ok">Build completed</span>\n$ ctest --preset dev\nTest #4: faifocode_terminal_tests ........ <span class="ok">Passed</span>\n$ <span class="cursor"></span>',
       main: '<span class="muted">~/dev/ketplus</span> <span class="prompt">main</span>\n$ ./tools/dev-server\nKetPlus preview bridge listening on <span class="ok">http://localhost:4173</span>\nWatching 46 source files…\n<span class="muted">This process stayed alive while you visited another worktree.</span>\n<span class="cursor"></span>',
       preview: '<span class="muted">~/dev/ketplus-preview</span> <span class="prompt">feature/preview</span>\n$ ctest --preset dev --repeat until-fail:10\n[==========] 42 of 58 checks passed\n[ RUN      ] MarkdownPreviewPaneTest.mermaidFallback\n<span class="cursor"></span>'
       ,agentLinks: '<span class="muted">~/dev/.codex/worktrees/ketplus/file-links</span> <span class="prompt">codex/file-links</span>\n$ git status --short\n M src/terminal/FileReferenceDetector.cpp\n$ <span class="cursor"></span>'

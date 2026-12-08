@@ -8,7 +8,7 @@
 // ADR 0139: a resting conversation compacts its native context while the provider's prompt
 // cache is still warm, so the next turn does not rewrite the whole history into a cold cache.
 // This is the policy alone; SessionHostIdleCompaction.cpp times it and starts the turn.
-namespace ketplus::daemon::idle_compaction {
+namespace faifocode::daemon::idle_compaction {
 
 // The cache lifetime share after which the thread compacts, from the end of its last turn.
 inline constexpr double lifetimeShare = 0.9;
@@ -50,4 +50,4 @@ struct Moment final {
 // Why the due compaction does not run now ("lapsed", "small", "busy", "no_thread"), or empty.
 [[nodiscard]] QString refusal(const Moment& moment);
 
-} // namespace ketplus::daemon::idle_compaction
+} // namespace faifocode::daemon::idle_compaction

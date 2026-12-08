@@ -31,7 +31,7 @@
 // explorer and the content tabs (Editor) or the worktree's changes and their diff (Git), with
 // the conversation in a column on the right and the header across the window.
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using conversation_view::View;
@@ -308,4 +308,4 @@ void MainWindow::openFileInEditorView(const QString& filePath) {
     openFile(filePath);
 }
 
-} // namespace ketplus
+} // namespace faifocode

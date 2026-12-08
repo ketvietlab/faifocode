@@ -54,7 +54,7 @@ ctest --preset lite-dev
 
 All presets share downloaded sources through `.cache/fetchcontent`. CMake uses
 `sccache` or `ccache` automatically when either executable is available. Set
-`-DKETPLUS_USE_COMPILER_CACHE=OFF` to disable the compiler cache.
+`-DFAIFOCODE_USE_COMPILER_CACHE=OFF` to disable the compiler cache.
 
 Run the development build:
 
@@ -85,7 +85,7 @@ monospace family (Porto Faifo Mono when installed, then the platform's).
 - `Cmd+Shift+[` / `Cmd+Shift+]` or `Ctrl+Shift+Tab` / `Ctrl+Tab` switch tabs.
 - Opening a folder starts a tab in that folder. Opening an executable shell
   script runs it in a new terminal window.
-- Set `-DKETPLUS_CM_BUILD_TERMINAL_APP=OFF` to omit the bundle.
+- Set `-DFAIFOCODE_CM_BUILD_TERMINAL_APP=OFF` to omit the bundle.
 
 Input methods see the text typed since the shell's cursor last moved (an arrow,
 Tab, Enter, a click or a paste ends it) as the text before the cursor. When one
@@ -117,28 +117,28 @@ inside that app.
 FaifoCode can also be embedded without building its application or tests:
 
 ```cmake
-set(KETPLUS_CM_BUILD_APP OFF CACHE BOOL "" FORCE)
-set(KETPLUS_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(KETPLUS_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(FAIFOCODE_CM_BUILD_APP OFF CACHE BOOL "" FORCE)
+set(FAIFOCODE_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(FAIFOCODE_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
 add_subdirectory(vendor/ketplus-cm EXCLUDE_FROM_ALL)
 
 target_link_libraries(my_app PRIVATE
-    KetPlusCM::core
-    KetPlusCM::editor
-    KetPlusCM::git
-    KetPlusCM::git_ui
-    KetPlusCM::preview
-    KetPlusCM::settings_ui
-    KetPlusCM::terminal
-    KetPlusCM::ui
-    KetPlusCM::workspace
+    FaifoCodeCM::core
+    FaifoCodeCM::editor
+    FaifoCodeCM::git
+    FaifoCodeCM::git_ui
+    FaifoCodeCM::preview
+    FaifoCodeCM::settings_ui
+    FaifoCodeCM::terminal
+    FaifoCodeCM::ui
+    FaifoCodeCM::workspace
 )
 ```
 
-`KetPlusCM::terminal` remains the compatibility target for the complete terminal.
-Consumers that need a narrower boundary can link `KetPlusCM::terminal_core` for
+`FaifoCodeCM::terminal` remains the compatibility target for the complete terminal.
+Consumers that need a narrower boundary can link `FaifoCodeCM::terminal_core` for
 PTY, VT state, input encoding, and bounded scrollback without Qt Widgets, or
-`KetPlusCM::terminal_ui` for the complete `TerminalView` and `TerminalPanel` UI.
+`FaifoCodeCM::terminal_ui` for the complete `TerminalView` and `TerminalPanel` UI.
 
 Consumers should pin an immutable release commit or tag. `develop` is the
 integration branch; `main` and `cm-v*` tags identify production revisions.

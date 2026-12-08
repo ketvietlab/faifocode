@@ -16,7 +16,7 @@
 #include <QWebSocket>
 #include <QWebSocketServer>
 #include <QtTest>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 // A live Atlas is opened for one device and one conversation; it must not outlive either.
 class AtlasAccessTest final : public QObject {

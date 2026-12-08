@@ -1,12 +1,12 @@
 #include "transport/RemotePeers.h"
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "transport/RelayPeerLink.h"
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QSet>
 #include <QUuid>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 namespace {
 qint64 timeOf(const QJsonValue& value) {
     return QDateTime::fromString(value.toString(), Qt::ISODateWithMs).toMSecsSinceEpoch();
@@ -199,7 +199,7 @@ void RemotePeers::receive(const QString& id, Channel channel, const QByteArray& 
         send(id, {{"type", "welcome"},
                   {"connectionId", id},
                   {"capabilities", QJsonArray{"transport.webrtc/1"}},
-                  {"daemonVersion", KETPLUS_PRODUCT_VERSION}});
+                  {"daemonVersion", FAIFOCODE_PRODUCT_VERSION}});
     } else if (type == "command") {
         auto command = frame.value("command").toObject();
         if (!authorized(id, command)) {
@@ -418,4 +418,4 @@ void RemotePeers::closeAll() {
     for (const auto& id : peers_.keys())
         close(id, "host_closed");
 }
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

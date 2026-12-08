@@ -8,7 +8,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& params,
                                      Callback& callback) {
     if (isolatedWorker_)
@@ -227,4 +227,4 @@ void CodexAdapter::stopSessionWorkers() {
         if (worker.adapter)
             worker.adapter->stop();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -6,7 +6,7 @@ namespace faifo {
 class Badge;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 // The Appearance page's sample of the workspace, as in the mock: an editor tab strip, a
 // highlighted code block in the editor font and a finished agent message. Everything is drawn
@@ -39,4 +39,4 @@ class WorkspacePreview final : public QWidget {
     faifo::Badge* badge_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

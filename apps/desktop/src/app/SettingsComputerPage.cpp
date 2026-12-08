@@ -19,7 +19,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QLabel* textLabel(const QString& text, const QString& objectName, QWidget* parent) {
@@ -189,4 +189,4 @@ void SettingsComputerPage::saveDisplay(const int index) {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

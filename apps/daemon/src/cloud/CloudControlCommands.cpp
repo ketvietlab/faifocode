@@ -10,7 +10,7 @@
 #include <QRandomGenerator>
 #include <QUrlQuery>
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "protocol/DaemonProtocol.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -37,7 +37,7 @@
 
 // Relay commands from paired devices: polling, executing and acknowledging them.
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 using cloud_control::object;
 using cloud_control::opaquePathId;
 using cloud_control::responseCode;
@@ -953,4 +953,4 @@ void CloudControlClient::acknowledgeCommand(const QJsonObject& command,
             });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

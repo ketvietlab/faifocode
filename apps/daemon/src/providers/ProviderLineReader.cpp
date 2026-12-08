@@ -6,7 +6,7 @@
 #include <optional>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // Ids, methods and thread ids are short; longer strings are never reported.
@@ -229,4 +229,4 @@ QString ProviderLineReader::valuePath() const {
     return keys.join(QLatin1Char('.'));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

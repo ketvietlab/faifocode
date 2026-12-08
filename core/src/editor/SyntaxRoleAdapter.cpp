@@ -2,31 +2,31 @@
 #include <SciLexer.h>
 #include <ketplus/syntax/Tokens.h>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
-const char* roleFor(syntax::Token token) {
+const char* roleFor(ketplus::syntax::Token token) {
     switch (token) {
-    case syntax::Token::keyword:
+    case ketplus::syntax::Token::keyword:
         return "keyword";
-    case syntax::Token::declaration:
+    case ketplus::syntax::Token::declaration:
         return "declaration";
-    case syntax::Token::function:
+    case ketplus::syntax::Token::function:
         return "function";
-    case syntax::Token::property:
+    case ketplus::syntax::Token::property:
         return "property";
-    case syntax::Token::parameter:
+    case ketplus::syntax::Token::parameter:
         return "parameter";
-    case syntax::Token::constant:
+    case ketplus::syntax::Token::constant:
         return "constant";
-    case syntax::Token::string:
+    case ketplus::syntax::Token::string:
         return "string";
-    case syntax::Token::number:
+    case ketplus::syntax::Token::number:
         return "number";
-    case syntax::Token::type:
+    case ketplus::syntax::Token::type:
         return "type";
-    case syntax::Token::comment:
+    case ketplus::syntax::Token::comment:
         return "comment";
-    case syntax::Token::attribute:
+    case ketplus::syntax::Token::attribute:
         return "attribute";
     default:
         return nullptr;
@@ -80,7 +80,7 @@ const char* extendedRole(std::string_view lexer, int style) {
 std::array<LexerSchemeStyle, 256> lexillaSchemeStyles(std::string_view lexer,
                                                       const ColorScheme& scheme) {
     const auto resolved = resolveColorScheme(scheme);
-    const auto& tokens = syntax::tokenStyles(lexer);
+    const auto& tokens = ketplus::syntax::tokenStyles(lexer);
     const auto base = builtinColorScheme(resolved.extends == u"builtin-dark" ? SchemeKind::Dark
                                                                              : SchemeKind::Light);
     const bool legacyFonts = (resolved.id == u"builtin-light" || resolved.id == u"builtin-dark") &&
@@ -104,16 +104,16 @@ std::array<LexerSchemeStyle, 256> lexillaSchemeStyles(std::string_view lexer,
             continue;
         }
         switch (token.token) {
-        case syntax::Token::danger:
+        case ketplus::syntax::Token::danger:
             style.fg = resolved.ui.value(QStringLiteral("chrome.danger"));
             break;
-        case syntax::Token::added:
+        case ketplus::syntax::Token::added:
             style.fg = resolved.ui.value(QStringLiteral("chrome.positive"));
             break;
-        case syntax::Token::changed:
+        case ketplus::syntax::Token::changed:
             style.fg = resolved.ui.value(QStringLiteral("chrome.warning"));
             break;
-        case syntax::Token::secondary:
+        case ketplus::syntax::Token::secondary:
             style.fg = resolved.ui.value(QStringLiteral("chrome.textSecondary"));
             break;
         default:
@@ -122,4 +122,4 @@ std::array<LexerSchemeStyle, 256> lexillaSchemeStyles(std::string_view lexer,
     }
     return result;
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -10,7 +10,7 @@
 
 #include <openssl/rand.h>
 
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
 namespace {
 
@@ -104,4 +104,4 @@ QString workspaceKey(const QByteArray& secret, const QString& runnerId, const QS
     return derive(secret, QJsonArray{runnerId, repositoryId, worktreeId});
 }
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

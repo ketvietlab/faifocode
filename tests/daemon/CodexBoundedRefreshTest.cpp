@@ -15,7 +15,7 @@
 #include <csignal>
 #endif
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 bool writeFile(const QString& path, const QByteArray& contents, bool executable = false) {
     QFile file(path);
@@ -154,7 +154,7 @@ class CodexBoundedRefreshTest final : public QObject {
         const auto work = root + "/work";
         const auto log = root + "/processes.jsonl";
         QVERIFY(QDir().mkpath(work));
-        const auto fixture = QString::fromUtf8(KETPLUS_CODEX_LIVE_FIXTURE);
+        const auto fixture = QString::fromUtf8(FAIFOCODE_CODEX_LIVE_FIXTURE);
         const auto configPath = root + "/launch.json";
         QVERIFY(writeFile(
             configPath,

@@ -12,7 +12,7 @@ class FieldRow;
 class TextField;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamDirectory;
 
@@ -63,4 +63,4 @@ class TeamTurnBudgetForm final : public QWidget {
     QString error_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

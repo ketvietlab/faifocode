@@ -5,7 +5,7 @@
 
 class QTabWidget;
 
-namespace ketplus {
+namespace faifocode {
 class TerminalTab;
 }
 
@@ -19,7 +19,7 @@ class TerminalMockWindow final : public QMainWindow {
     explicit TerminalMockWindow(QString workingDirectory, QWidget* parent = nullptr);
 
     void addTab(const QString& workingDirectory, const QString& commandPath = {});
-    [[nodiscard]] ketplus::TerminalTab* currentTab() const;
+    [[nodiscard]] faifocode::TerminalTab* currentTab() const;
 
   signals:
     void newWindowRequested(const QString& workingDirectory);
@@ -30,7 +30,7 @@ class TerminalMockWindow final : public QMainWindow {
     void activateAdjacentTab(int delta);
     void changeFontSize(int delta);
     void applyTheme();
-    void applyTypography(ketplus::TerminalTab* tab) const;
+    void applyTypography(faifocode::TerminalTab* tab) const;
     void showStatus(const QString& message);
     void updateWindowTitle();
 

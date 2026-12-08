@@ -78,7 +78,7 @@ functions:
   4.5 MiB for 100 KiB; 20 buffers of 100 KiB add 124 MiB and 0.5 s to open and
   style, against 34 MiB without a tree.
 
-`ketplus_editor_hover_tests` keeps a coarse guard on lookup time in a large
+`faifocode_editor_hover_tests` keeps a coarse guard on lookup time in a large
 buffer.
 
 ### Ownership

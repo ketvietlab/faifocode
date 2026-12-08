@@ -9,7 +9,7 @@ class QGridLayout;
 class QLabel;
 class QAbstractButton;
 
-namespace ketplus {
+namespace faifocode {
 
 class ConnectionsScene;
 
@@ -59,4 +59,4 @@ class RemoteConnectionsIntro final : public QWidget {
     bool laidOut_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

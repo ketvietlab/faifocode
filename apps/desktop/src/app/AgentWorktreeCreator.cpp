@@ -9,7 +9,7 @@
 #include <QStandardPaths>
 #include <QtConcurrentRun>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 constexpr qsizetype maximumOutputBytes = 64 * 1024;
 constexpr int creationTimeoutMs = 30'000;
@@ -214,4 +214,4 @@ void AgentWorktreeCreator::prune(const QString& repositoryPath) {
     timeout_.start(creationTimeoutMs);
 }
 
-} // namespace ketplus
+} // namespace faifocode

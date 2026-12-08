@@ -3,7 +3,7 @@
 #include <QRegularExpression>
 #include <QString>
 
-namespace ketplus::conversation_title {
+namespace faifocode::conversation_title {
 
 // First-message titles are a UI summary, never a copy of a pasted handoff.
 // Prefer the request explicitly identified inside a handoff when present.
@@ -34,4 +34,4 @@ inline QString suggest(const QString& text, const qsizetype maximum = 56) {
     return candidate;
 }
 
-} // namespace ketplus::conversation_title
+} // namespace faifocode::conversation_title

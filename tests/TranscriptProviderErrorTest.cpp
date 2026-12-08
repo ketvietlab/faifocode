@@ -24,12 +24,12 @@ QQuickItem* shownItem(QQuickItem* item, const QString& name) {
 
 // The mock's Codex failure: a model at capacity offers another model, not the same one again.
 void AgentWorkspaceViewTest::capacityErrorOffersAnotherModel() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.resize(900, 700);
     view.show();
-    auto rows = ketplus::agent_message::daemonWindowMessages(
+    auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events",
           QJsonArray{QJsonObject{{"cursor", 1},
                                  {"turn_sequence", 1},
@@ -52,7 +52,7 @@ void AgentWorkspaceViewTest::capacityErrorOffersAnotherModel() {
     auto* picker = root->property("modelPicker").value<QObject*>();
     QVERIFY(picker);
     QVERIFY(!picker->property("opened").toBool());
-    QSignalSpy sent(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
+    QSignalSpy sent(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
     QVERIFY(QMetaObject::invokeMethod(action, "clicked"));
     QTRY_VERIFY(picker->property("opened").toBool());
     QCOMPARE(sent.count(), 0);
@@ -61,12 +61,12 @@ void AgentWorkspaceViewTest::capacityErrorOffersAnotherModel() {
 // The mock's workspace/error: a provider that went quiet reads "stopped responding", with
 // Retry, and the failed turn's end adds no "Failed" line under the banner.
 void AgentWorkspaceViewTest::silentProviderReadsAsTheMocksError() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.resize(900, 700);
     view.show();
-    auto rows = ketplus::agent_message::daemonWindowMessages(
+    auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events",
           QJsonArray{
               QJsonObject{{"cursor", 1},
@@ -94,7 +94,7 @@ void AgentWorkspaceViewTest::silentProviderReadsAsTheMocksError() {
     QVERIFY(!shownItem(root, "transcriptTurnEnd"));
 
     // Any other failure keeps its own words and its turn's end line.
-    rows = ketplus::agent_message::daemonWindowMessages(
+    rows = faifocode::agent_message::daemonWindowMessages(
         {{"events", QJsonArray{QJsonObject{{"cursor", 1},
                                            {"turn_sequence", 1},
                                            {"event_type", "user.message"},

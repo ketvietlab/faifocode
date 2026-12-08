@@ -4,10 +4,10 @@ Side by side of the mock and the app for the Linux rows, the "Connect a Linux
 machine" dialog and a machine's Details (ADR 0119 states). Both were rendered
 offscreen.
 
-- Mock: `KetPlusMock --screen=connections --size=1280x1640` and
+- Mock: `FaifoCodeMock --screen=connections --size=1280x1640` and
   `--open=linux-hostkey|linux-relay|linux-details` at 1280 × 900.
-- App: `KETPLUS_CONNECTIONS_CAPTURE=<dir> ketplus_remote_workspace_tests` in a
-  Debug build with `KETPLUS_ENABLE_REMOTE_DEMO=ON`. The page is 1040 px wide,
+- App: `KETPLUS_CONNECTIONS_CAPTURE=<dir> faifocode_remote_workspace_tests` in a
+  Debug build with `FAIFOCODE_ENABLE_REMOTE_DEMO=ON`. The page is 1040 px wide,
   which is the mock's window without its 240 px sidebar.
 
 | | Mock | App |

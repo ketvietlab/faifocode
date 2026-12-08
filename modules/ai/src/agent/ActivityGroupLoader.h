@@ -7,7 +7,7 @@
 #include <chrono>
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 
 // Details are transient. Closing a group releases them and fences late replies; summaries
 // remain canonical transcript rows. Only one page per group may be in flight.
@@ -46,4 +46,4 @@ class ActivityGroupLoader final : public QObject {
     std::chrono::milliseconds replyTimeout_;
     QHash<QString, State> states_;
 };
-} // namespace ketplus
+} // namespace faifocode

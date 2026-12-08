@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 #endif
 
-namespace ketplus::daemon::team_git {
+namespace faifocode::daemon::team_git {
 namespace {
 
 struct GitAnswer final {
@@ -104,7 +104,7 @@ QString worktreeRemovalRefusal(const QString& path) {
     if (QFileInfo(QDir(path).filePath(QStringLiteral(".git"))).isDir())
         return QStringLiteral("%1 is a repository's main checkout, which is never removed.")
             .arg(path);
-    return ketplus::git::linkedWorktreeRefusal(path, ketplus::git::IgnoredFiles::Keep);
+    return faifocode::git::linkedWorktreeRefusal(path, faifocode::git::IgnoredFiles::Keep);
 }
 
 QString removeCheckedWorktree(const QString& repository, const Checkout& checkout) {
@@ -119,7 +119,7 @@ QString removeCheckedWorktree(const QString& repository, const Checkout& checkou
     if (!found->keepReason.isEmpty())
         return found->keepReason;
     // Repository removal keeps ignored files.
-    return ketplus::git::removeLinkedWorktree(repository, checkout.path);
+    return faifocode::git::removeLinkedWorktree(repository, checkout.path);
 }
 
 QString pruneWorktrees(const QString& repository) {
@@ -135,8 +135,8 @@ QString removeWorktree(const QString& repository, const QString& worktree) {
     if (info.canonicalFilePath().isEmpty() || info.isSymLink())
         return QStringLiteral("The worktree is missing or its path changed.");
     // The dedicated team cleanup also removes ignored build files. Repository removal keeps them.
-    return ketplus::git::removeLinkedWorktree(repository, worktree, {},
-                                              ketplus::git::IgnoredFiles::Remove);
+    return faifocode::git::removeLinkedWorktree(repository, worktree, {},
+                                                faifocode::git::IgnoredFiles::Remove);
 }
 
 void removeInBackground(QThreadPool& pool, QObject* receiver, const QString& repository,
@@ -152,4 +152,4 @@ void removeInBackground(QThreadPool& pool, QObject* receiver, const QString& rep
     });
 }
 
-} // namespace ketplus::daemon::team_git
+} // namespace faifocode::daemon::team_git

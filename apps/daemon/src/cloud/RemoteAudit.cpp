@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QSet>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool remoteCommandMayChange(const QString& kind) {
     static const QSet<QString> reads{
@@ -43,4 +43,4 @@ QJsonArray remoteAuditJson(const QList<RemoteCommandAudit>& entries,
     return result;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

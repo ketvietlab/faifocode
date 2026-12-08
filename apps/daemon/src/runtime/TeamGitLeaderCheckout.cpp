@@ -11,7 +11,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon::team_git {
+namespace faifocode::daemon::team_git {
 namespace {
 
 constexpr auto ownershipMarker = "ketplus-leader-checkout";
@@ -321,4 +321,4 @@ void removeUnusedLeaderCheckout(const QString& worktree) {
         (void)output(repository, {"worktree", "remove", "--", worktree});
 }
 
-} // namespace ketplus::daemon::team_git
+} // namespace faifocode::daemon::team_git

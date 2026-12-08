@@ -3,7 +3,7 @@
 #include <QSqlError>
 #include <limits>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 QJsonArray LocalJournal::appendTurnStart(const StoredSession& session, const QJsonObject& prompt,
                                          const QJsonObject& configuration, QString* error) {
@@ -56,4 +56,4 @@ QJsonArray LocalJournal::appendTurnStart(const StoredSession& session, const QJs
     return events;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

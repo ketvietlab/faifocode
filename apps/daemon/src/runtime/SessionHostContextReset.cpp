@@ -7,7 +7,7 @@
 
 #include <QJsonDocument>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Session& session,
                                                                             const QString& adapter,
@@ -129,4 +129,4 @@ void SessionHost::resetTeamContext(Session& session, const QString& hint) {
     teams_->noteContextReset(sessionId, plan->task, session.stored.currentTurnSequence);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

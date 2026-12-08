@@ -6,9 +6,9 @@
 #include "state/StateDirectory.h"
 
 // `ketplus-runner run`: the production wiring of the run loop, until a stop signal or an exit.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 [[nodiscard]] ExitCode runJobs(PairingContext& context, const RunnerIdentity& identity,
                                const StateDirectory& directory, const QString& workDirOption);
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

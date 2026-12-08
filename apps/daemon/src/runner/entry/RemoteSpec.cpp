@@ -6,7 +6,7 @@
 #include <QJsonArray>
 #include <QSet>
 
-namespace ketplus::daemon::runner::entry {
+namespace faifocode::daemon::runner::entry {
 
 namespace {
 
@@ -87,4 +87,4 @@ QString remoteSpecProblem(const QJsonObject& execution, const qint64 timeoutMs) 
     return {};
 }
 
-} // namespace ketplus::daemon::runner::entry
+} // namespace faifocode::daemon::runner::entry

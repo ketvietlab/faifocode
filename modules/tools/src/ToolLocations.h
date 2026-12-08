@@ -6,7 +6,7 @@
 
 #include <optional>
 
-namespace ketplus::tool_locations {
+namespace faifocode::tool_locations {
 
 // Directories where developer tools usually live although a GUI app started from the
 // Finder or the Start menu does not have them on PATH.
@@ -57,4 +57,4 @@ struct Command final {
 [[nodiscard]] std::optional<Command> npmCliCommand(const QString& executable,
                                                    const QString& package, const QString& binName);
 
-} // namespace ketplus::tool_locations
+} // namespace faifocode::tool_locations

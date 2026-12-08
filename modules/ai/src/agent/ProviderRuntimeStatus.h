@@ -4,7 +4,7 @@
 #include <QObject>
 #include <QVariantMap>
 
-namespace ketplus {
+namespace faifocode {
 class CodexAppServer;
 
 // Provider capabilities reported by the daemon (`provider.runtime_status`, ADR 0015). Desktop
@@ -41,4 +41,4 @@ class ProviderRuntimeStatus final : public QObject {
     quint64 generation_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

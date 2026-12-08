@@ -6,7 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 const QString capabilitiesAccount = QStringLiteral("device-capabilities");
 
@@ -106,4 +106,4 @@ void ControlV2Client::setFrameSocketFactory(std::function<FrameSocket*(QObject*)
     frameSocketFactory_ = std::move(factory);
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

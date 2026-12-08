@@ -4,7 +4,7 @@
 #include <QFileInfo>
 #include <QUrl>
 
-namespace ketplus {
+namespace faifocode {
 QVariantMap AgentWorkspaceView::inspectAtlasResult(const QString& link) const {
     const QUrl url(link);
     const auto unavailable = [](const QString& reason) {
@@ -40,4 +40,4 @@ void AgentWorkspaceView::openAtlasResult(const QString& link, const bool inBrows
     emit atlasResultOpenRequested(result.value("path").toString(), result.value("root").toString(),
                                   inBrowser);
 }
-} // namespace ketplus
+} // namespace faifocode

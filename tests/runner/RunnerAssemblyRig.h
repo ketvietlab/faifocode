@@ -13,7 +13,7 @@
 #include <memory>
 #include <optional>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 class RunnerAssembly;
 }
 
@@ -24,7 +24,7 @@ class RunnerAssembly;
 // desktop, and real time.
 namespace runner_assembly_test {
 
-using namespace ketplus::runner;
+using namespace faifocode::runner;
 using runner_app_test::FakeRelay;
 
 // The socket the assembly opens: it says ready at once, keeps what the runner sends and lets the

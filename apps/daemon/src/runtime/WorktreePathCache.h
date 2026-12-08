@@ -6,7 +6,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 /// The checkouts of a repository, read from the files Git keeps for them instead of from a
 /// `git worktree list` process, so the daemon thread can ask on every provider tool call.
@@ -50,4 +50,4 @@ class WorktreePathCache final {
     QHash<QString, Repository> repositories_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

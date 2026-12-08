@@ -12,16 +12,16 @@
 #include <memory>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class BrowserSignIn;
 }
-namespace ketplus::remote {
+namespace faifocode::remote {
 class EventCursorStore;
 class FrameSocket;
 class RelayFrameLink;
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 // Qt backend for a paired Desktop acting as a remote client. It never resolves host paths,
 // starts a local daemon, or hands credentials/transcript contents to the Desktop UI implicitly.
 class ControlV2Client final : public QObject {
@@ -237,4 +237,4 @@ class ControlV2Client final : public QObject {
     bool refreshing_{false};
     QList<std::function<void(const QString&, const QString&)>> refreshWaiters_;
 };
-} // namespace ketplus::remote
+} // namespace faifocode::remote

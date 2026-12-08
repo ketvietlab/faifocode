@@ -5,7 +5,7 @@
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QByteArray aad(const QString& channel, bool daemon, quint64 sequence) {
     // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
@@ -93,4 +93,4 @@ bool AtlasTunnelCodec::open(const QByteArray& wire, AtlasTunnelFrame* frame) {
     received_ = sequence;
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

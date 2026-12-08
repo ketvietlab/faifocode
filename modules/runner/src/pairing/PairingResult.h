@@ -5,7 +5,7 @@
 #include <optional>
 #include <utility>
 
-namespace ketplus::runner::pairing {
+namespace faifocode::runner::pairing {
 
 // Errors carry no input: a token or key never reaches a message.
 enum class PairingError {
@@ -42,4 +42,4 @@ template <typename T> class PairingResult {
     PairingError m_error = PairingError::InvalidKey;
 };
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

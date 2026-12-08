@@ -33,12 +33,12 @@ fi
 cmake -S "$repository_dir" -B "$build_dir" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$QT_ROOT" \
-    -DKETPLUS_BUILD_TESTS=OFF \
-    -DKETPLUS_BUILD_BENCHMARKS=ON
+    -DFAIFOCODE_BUILD_TESTS=OFF \
+    -DFAIFOCODE_BUILD_BENCHMARKS=ON
 cmake --build "$build_dir" --parallel
 
-benchmark_binary="$build_dir/ketplus_editor_benchmark"
-agent_benchmark_binary="$build_dir/ketplus_agent_benchmark"
+benchmark_binary="$build_dir/faifocode_editor_benchmark"
+agent_benchmark_binary="$build_dir/faifocode_agent_benchmark"
 if [[ "$(uname -s)" == "Darwin" ]]; then
     app_binary="$build_dir/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro"
 else

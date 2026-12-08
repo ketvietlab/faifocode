@@ -1,7 +1,7 @@
 #pragma once
 #include "ui/theme/ColorSchemeCatalog.h"
 
-namespace ketplus {
+namespace faifocode {
 struct SchemeImportCandidate {
     ColorScheme scheme;
     ImportReport report;
@@ -28,4 +28,4 @@ class SchemeLibrary {
   private:
     ColorSchemeCatalog catalog_;
 };
-} // namespace ketplus
+} // namespace faifocode

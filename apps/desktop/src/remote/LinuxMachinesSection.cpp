@@ -18,7 +18,7 @@
 #include <QStyle>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 LinuxMachinesSection::LinuxMachinesSection(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("linuxMachinesSection"));
@@ -299,4 +299,4 @@ void LinuxMachinesSection::openConnectCard(const QString& sshHost, bool manageDa
                                             LinuxConnectMode::Ssh, sshHost, manageDaemon);
 }
 
-} // namespace ketplus
+} // namespace faifocode

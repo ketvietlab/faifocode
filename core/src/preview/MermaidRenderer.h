@@ -10,7 +10,7 @@
 
 class QProcess;
 
-namespace ketplus {
+namespace faifocode {
 
 class MermaidRenderer final : public QObject {
     Q_OBJECT
@@ -81,4 +81,4 @@ class MermaidRenderer final : public QObject {
     std::optional<Job> currentJob_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

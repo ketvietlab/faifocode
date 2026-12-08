@@ -23,8 +23,8 @@ The release task, conversation number, branch, test count and timings are fictio
 Build the standalone mock as described in ../../README.md. From the repository root, using its normal build path:
 
 ```sh
-build/mock/KetPlusMock.app/Contents/MacOS/KetPlusMock --screen=workspace --state=turn-report --light --screenshot=mockups/qt/marketing/turn-report/desktop-light.png
-build/mock/KetPlusMock.app/Contents/MacOS/KetPlusMock --screen=workspace --state=turn-report --dark --screenshot=mockups/qt/marketing/turn-report/desktop-dark.png
+build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock --screen=workspace --state=turn-report --light --screenshot=mockups/qt/marketing/turn-report/desktop-light.png
+build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock --screen=workspace --state=turn-report --dark --screenshot=mockups/qt/marketing/turn-report/desktop-dark.png
 ```
 
 The captures are unretouched native window output. The explanatory headline and captions above are supplied separately for marketing layouts.

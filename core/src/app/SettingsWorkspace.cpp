@@ -28,7 +28,7 @@
 
 #include "FaifoSelect.h"
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // The mock's 1220 px reading width.
@@ -467,4 +467,4 @@ QDialog[kvRole="settingsDialog"] { border:0; background:transparent; }
     chrome_geometry::apply(this, zoom);
 }
 
-} // namespace ketplus
+} // namespace faifocode

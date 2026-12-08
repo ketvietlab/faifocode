@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 
 WaitingBadge& WaitingBadge::instance() {
     static WaitingBadge badge;
@@ -54,4 +54,4 @@ void WaitingBadge::apply() {
         app->setBadgeNumber(count);
 }
 
-} // namespace ketplus
+} // namespace faifocode

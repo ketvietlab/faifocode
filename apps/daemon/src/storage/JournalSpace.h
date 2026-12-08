@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::daemon::journal_space {
+namespace faifocode::daemon::journal_space {
 
 // The journal's pages, read with PRAGMAs (#128).
 struct Usage final {
@@ -45,4 +45,4 @@ struct MigrationResult final {
 // start, before LocalJournal opens the file.
 [[nodiscard]] MigrationResult migrateToIncrementalVacuum(const QString& path);
 
-} // namespace ketplus::daemon::journal_space
+} // namespace faifocode::daemon::journal_space

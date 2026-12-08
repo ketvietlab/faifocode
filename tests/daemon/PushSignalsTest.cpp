@@ -5,7 +5,7 @@
 #include <QJsonDocument>
 #include <QtTest>
 
-using namespace ketplus::daemon::transport;
+using namespace faifocode::daemon::transport;
 
 namespace {
 QJsonObject journalEvent(const QString& type, qint64 cursor = 7,

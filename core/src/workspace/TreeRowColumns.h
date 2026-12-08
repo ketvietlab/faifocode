@@ -6,7 +6,7 @@
 
 #include <QColor>
 
-namespace ketplus::tree_rows {
+namespace faifocode::tree_rows {
 
 // Where a tree row puts its parts, in pixels from the row's left edge. `px` turns a kit length
 // into device-independent pixels at the interface zoom. A file and a folder at one depth share
@@ -65,4 +65,4 @@ template <typename Scale>
     return columns;
 }
 
-} // namespace ketplus::tree_rows
+} // namespace faifocode::tree_rows

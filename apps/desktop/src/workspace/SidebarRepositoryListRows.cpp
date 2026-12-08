@@ -8,7 +8,7 @@
 
 #include <QFileInfo>
 
-namespace ketplus {
+namespace faifocode {
 namespace sidebar_list {
 
 faifo::ConversationStatus conversationStatus(const QVariantMap& conversation) {
@@ -160,4 +160,4 @@ void SidebarRepositoryList::updateRow(faifo::SidebarRow* row,
     row->setToolTip(hint.join(QLatin1Char('\n')));
 }
 
-} // namespace ketplus
+} // namespace faifocode

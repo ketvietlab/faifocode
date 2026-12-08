@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { sourceDigest } from "../scripts/source-digest.mjs";
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const cmakeModule = path.resolve(appDir, "../../cmake/KetPlusBrowserRuntime.cmake");
+const cmakeModule = path.resolve(appDir, "../../cmake/FaifoCodeBrowserRuntime.cmake");
 
 function cmakeDigest(dir) {
   try {
@@ -17,7 +17,7 @@ function cmakeDigest(dir) {
     return null;
   }
   // message() writes to stderr.
-  const result = spawnSync("cmake", [`-DKETPLUS_BROWSER_APP_DIR=${dir}`, "-P", cmakeModule], {
+  const result = spawnSync("cmake", [`-DFAIFOCODE_BROWSER_APP_DIR=${dir}`, "-P", cmakeModule], {
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stderr);
@@ -73,8 +73,8 @@ test("the build-time check refuses a runtime the sources moved away from", (t) =
   const stage = () =>
     fs.writeFileSync(path.join(runtime, "runtime.json"), JSON.stringify({ sourceSha256: sourceDigest(dir) }));
   const check = (allowStale = "OFF") =>
-    spawnSync("cmake", [`-DKETPLUS_BROWSER_APP_DIR=${dir}`, `-DKETPLUS_BROWSER_RUNTIME_DIR=${runtime}`,
-      `-DKETPLUS_BROWSER_RUNTIME_ALLOW_STALE=${allowStale}`, "-P", cmakeModule], { encoding: "utf8" });
+    spawnSync("cmake", [`-DFAIFOCODE_BROWSER_APP_DIR=${dir}`, `-DFAIFOCODE_BROWSER_RUNTIME_DIR=${runtime}`,
+      `-DFAIFOCODE_BROWSER_RUNTIME_ALLOW_STALE=${allowStale}`, "-P", cmakeModule], { encoding: "utf8" });
 
   stage();
   assert.equal(check().status, 0, check().stderr);

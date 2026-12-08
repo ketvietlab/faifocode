@@ -9,7 +9,7 @@
 #include <QSqlQuery>
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QString itemId(const QJsonObject& payload) {
     return payload.value("item_id").toString(
@@ -801,4 +801,4 @@ QJsonObject LocalJournal::activityGroupPage(const QString& session, qint64 gener
             {"next_cursor", more ? next : snapshot},
             {"has_more", more}};
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

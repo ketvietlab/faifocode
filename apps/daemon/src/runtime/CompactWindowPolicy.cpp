@@ -1,6 +1,6 @@
 #include "runtime/CompactWindowPolicy.h"
 
-namespace ketplus::daemon::context_harness {
+namespace faifocode::daemon::context_harness {
 namespace {
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -36,4 +36,4 @@ QJsonObject codexCompactConfig(const qint64 tokens) {
             {QStringLiteral("model_auto_compact_token_limit_scope"), QStringLiteral("total")}};
 }
 
-} // namespace ketplus::daemon::context_harness
+} // namespace faifocode::daemon::context_harness

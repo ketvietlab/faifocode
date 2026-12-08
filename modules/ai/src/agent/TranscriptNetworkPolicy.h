@@ -5,7 +5,7 @@
 class QQmlEngine;
 class QUrl;
 
-namespace ketplus {
+namespace faifocode {
 
 // The transcript shows what a model wrote. Rich text there could name a remote image or style
 // sheet, and loading it would tell a server that the message was read. The transcript engine
@@ -24,4 +24,4 @@ void installLocalOnlyNetwork(QQmlEngine* engine);
 // that share.
 [[nodiscard]] bool transcriptMayOpen(const QString& path, const QString& worktree = {});
 
-} // namespace ketplus
+} // namespace faifocode

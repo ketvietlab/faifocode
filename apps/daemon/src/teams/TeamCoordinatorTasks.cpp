@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 // T-93 (ADR 0123 §9, review L1): the repository's branches were not listed yet.
@@ -678,4 +678,4 @@ void TeamCoordinator::deliverAssignment(const Team& storedTeam, const Task& stor
     wake(team, message);
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

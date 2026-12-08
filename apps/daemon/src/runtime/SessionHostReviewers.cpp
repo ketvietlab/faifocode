@@ -4,7 +4,7 @@
 
 #include <QSet>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // ADR 0027 holds messages past hop 6; three rounds of review and reply stay within it.
 constexpr int maximumReviewRounds = 3;
@@ -96,4 +96,4 @@ QJsonObject SessionHost::conversationReviewer(const QJsonObject& request, const 
             {QStringLiteral("reviewer"), reviewer.isEmpty() ? QJsonValue() : QJsonValue(reviewer)}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

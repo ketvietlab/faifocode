@@ -9,7 +9,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QProcessEnvironment environmentWith(const QStringList& names) {
@@ -225,7 +225,7 @@ class RunCommandTest final : public QObject {
 };
 
 } // namespace
-} // namespace ketplus
+} // namespace faifocode
 
-QTEST_MAIN(ketplus::RunCommandTest)
+QTEST_MAIN(faifocode::RunCommandTest)
 #include "RunCommandTest.moc"

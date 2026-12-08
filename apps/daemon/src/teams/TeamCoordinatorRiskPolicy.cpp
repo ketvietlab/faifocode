@@ -6,7 +6,7 @@
 #include <QSet>
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 TeamResult refused(const QString& code, const QString& message) {
     return {.error = TeamError{code, message}};
@@ -212,4 +212,4 @@ void TeamCoordinator::refreshAcceptances(Team& team, QList<Update>& updates) {
     }
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

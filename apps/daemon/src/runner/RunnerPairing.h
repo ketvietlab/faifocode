@@ -12,7 +12,7 @@
 
 // One pairing this desktop started: what it knows of the ticket and of the runner that claimed
 // it. It never holds the ticket secret or the token.
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 
 class RunnerPairing final {
   public:
@@ -80,11 +80,11 @@ class RunnerPairing final {
     QDateTime expiresAt_;
     State state_ = State::Ticketed;
     std::optional<RunnerClaim> claim_;
-    std::optional<ketplus::runner::pairing::PairingCode> code_;
+    std::optional<faifocode::runner::pairing::PairingCode> code_;
     int wrongCodes_ = 0;
     bool approvalSent_ = false;
     QString failureReason_;
     QString lastError_;
 };
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

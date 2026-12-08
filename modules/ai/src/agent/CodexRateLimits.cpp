@@ -6,16 +6,17 @@
 #include <cmath>
 #include <limits>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QJsonObject codexBucket(const QJsonObject& payload) {
     const auto buckets = payload.value("rateLimitsByLimitId").toObject();
-    if (buckets.contains("codex")) return buckets.value("codex").toObject();
+    if (buckets.contains("codex"))
+        return buckets.value("codex").toObject();
     const auto bucket = payload.value("rateLimits").toObject();
     const auto id = bucket.value("limitId").toString();
     return id.isEmpty() || id == "codex" ? bucket : QJsonObject{};
 }
-}
+} // namespace
 
 QVariantMap CodexRateLimits::parseWeeklyLimit(const QJsonObject& payload) {
     const auto bucket = codexBucket(payload);
@@ -23,9 +24,11 @@ QVariantMap CodexRateLimits::parseWeeklyLimit(const QJsonObject& payload) {
         const auto window = bucket.value(QLatin1String(key)).toObject();
         const auto used = window.value("usedPercent");
         if (window.value("windowDurationMins").toInt() != 10080 || !used.isDouble() ||
-            !std::isfinite(used.toDouble()) || used.toDouble() < 0) continue;
+            !std::isfinite(used.toDouble()) || used.toDouble() < 0)
+            continue;
         const auto reset = window.value("resetsAt").toInteger();
-        if (reset > 0 && reset <= QDateTime::currentSecsSinceEpoch()) continue;
+        if (reset > 0 && reset <= QDateTime::currentSecsSinceEpoch())
+            continue;
         return {{"available", true}, {"usedPercent", used.toDouble()}, {"resetsAt", reset}};
     }
     return {{"available", false}};
@@ -38,34 +41,39 @@ CodexRateLimits::CodexRateLimits(CodexAppServer* server, QObject* parent)
     timeout_.setInterval(15000);
     reset_.setSingleShot(true);
     connect(&poll_, &QTimer::timeout, this, [this] {
-        if (server_->isReady()) refresh();
+        if (server_->isReady())
+            refresh();
     });
     connect(&timeout_, &QTimer::timeout, this, [this] { invalidate(); });
     connect(&reset_, &QTimer::timeout, this, [this] {
         invalidate();
-        if (server_->isReady()) refresh();
+        if (server_->isReady())
+            refresh();
     });
     connect(server_, &CodexAppServer::readyChanged, this, [this](bool ready) {
-        if (ready && enabled_) refresh();
-        else if (!ready) invalidate();
+        if (ready && enabled_)
+            refresh();
+        else if (!ready)
+            invalidate();
     });
     connect(server_, &CodexAppServer::serverStopped, this, [this] { invalidate(); });
     connect(server_, &CodexAppServer::serverReloaded, this, [this] { invalidate(); });
     connect(server_, &CodexAppServer::notificationReceived, this,
             [this](const QString& method, const QJsonObject& params) {
-        if (method == "account/updated") {
-            invalidate();
-            const auto auth = params.value("authMode").toString();
-            supported_ = auth == "chatgpt" || auth == "chatgptAuthTokens";
-            if (enabled_ && supported_) refresh();
-        } else if (method == "account/rateLimits/updated" && supported_ &&
-                   !codexBucket(params).isEmpty()) {
-            ++generation_; // A newer push must win over an in-flight read.
-            pending_ = false;
-            timeout_.stop();
-            publish(parseWeeklyLimit(params));
-        }
-    });
+                if (method == "account/updated") {
+                    invalidate();
+                    const auto auth = params.value("authMode").toString();
+                    supported_ = auth == "chatgpt" || auth == "chatgptAuthTokens";
+                    if (enabled_ && supported_)
+                        refresh();
+                } else if (method == "account/rateLimits/updated" && supported_ &&
+                           !codexBucket(params).isEmpty()) {
+                    ++generation_; // A newer push must win over an in-flight read.
+                    pending_ = false;
+                    timeout_.stop();
+                    publish(parseWeeklyLimit(params));
+                }
+            });
 }
 
 void CodexRateLimits::publish(const QVariantMap& state) {
@@ -88,8 +96,12 @@ void CodexRateLimits::invalidate() {
 void CodexRateLimits::refresh() {
     enabled_ = true;
     poll_.start();
-    if (pending_ || !supported_) return;
-    if (!server_->isAvailable()) { invalidate(); return; }
+    if (pending_ || !supported_)
+        return;
+    if (!server_->isAvailable()) {
+        invalidate();
+        return;
+    }
     pending_ = true;
     const auto generation = ++generation_;
     auto loading = state_;
@@ -97,13 +109,14 @@ void CodexRateLimits::refresh() {
     publish(loading);
     timeout_.start();
     server_->call("account/rateLimits/read", {},
-                  [self = QPointer<CodexRateLimits>(this), generation]
-                  (const QJsonObject& result, const QString& error) {
-        if (!self || generation != self->generation_) return;
-        self->pending_ = false;
-        self->timeout_.stop();
-        self->publish(error.isEmpty() ? parseWeeklyLimit(result)
-                                     : QVariantMap{{"available", false}});
-    });
+                  [self = QPointer<CodexRateLimits>(this), generation](const QJsonObject& result,
+                                                                       const QString& error) {
+                      if (!self || generation != self->generation_)
+                          return;
+                      self->pending_ = false;
+                      self->timeout_.stop();
+                      self->publish(error.isEmpty() ? parseWeeklyLimit(result)
+                                                    : QVariantMap{{"available", false}});
+                  });
 }
-}
+} // namespace faifocode

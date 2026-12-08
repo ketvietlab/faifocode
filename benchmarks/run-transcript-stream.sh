@@ -5,4 +5,4 @@ build_dir="${1:-build/release}"
 output="${2:-/tmp/ketplus-transcript-stream-benchmark.log}"
 QT_QPA_PLATFORM=offscreen KETPLUS_DISABLE_DAEMON_AUTOSTART=1 \
   KETPLUS_RUN_STREAM_BENCHMARK=1 \
-  "$build_dir/ketplus_agent_streaming_tests" streamBenchmark 2>&1 | tee "$output"
+  "$build_dir/faifocode_agent_streaming_tests" streamBenchmark 2>&1 | tee "$output"

@@ -24,7 +24,7 @@
 #include <QStandardPaths>
 #include <QtTest>
 
-using ketplus::SettingsClaudeCredentials;
+using faifocode::SettingsClaudeCredentials;
 class ClaudeCredentialsSettingsTest : public QObject {
     Q_OBJECT
   private slots:
@@ -35,17 +35,17 @@ class ClaudeCredentialsSettingsTest : public QObject {
     }
     // A card applies its theme at once; Escape closes without taking it back.
     void choosingAThemeAppliesIt() {
-        ketplus::ThemeManager theme(*qApp);
-        theme.setMode(ketplus::ThemeManager::Mode::Light);
+        faifocode::ThemeManager theme(*qApp);
+        theme.setMode(faifocode::ThemeManager::Mode::Light);
         QVERIFY(!theme.palette().dark);
-        ketplus::SettingsDialog dialog(ketplus::AppearanceSettings{}, theme);
+        faifocode::SettingsDialog dialog(faifocode::AppearanceSettings{}, theme);
         auto* dark = dialog.findChild<faifo::ThemeCard*>("darkThemeCard");
         QVERIFY(dark);
         dark->click();
-        QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
+        QCOMPARE(theme.mode(), faifocode::ThemeManager::Mode::Dark);
         dialog.show();
         QTest::keyClick(&dialog, Qt::Key_Escape);
-        QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
+        QCOMPARE(theme.mode(), faifocode::ThemeManager::Mode::Dark);
         QVERIFY(theme.palette().dark);
         QVERIFY(dark->isChecked());
     }
@@ -55,7 +55,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         const qreal zoom = appearance.zoom();
         const auto restore = qScopeGuard([&] { appearance.setZoom(zoom); });
         appearance.setZoom(1.0);
-        ketplus::WorkspacePreview preview;
+        faifocode::WorkspacePreview preview;
         preview.resize(preview.sizeHint());
         preview.show();
         const int codePixels = preview.codeFont().pixelSize();
@@ -71,9 +71,9 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QVERIFY(preview.rect().contains(badge->geometry()));
     }
     void composedSettingsFitAndRenderInBothThemes() {
-        ketplus::ThemeManager theme(*qApp);
-        auto* dialog = new ketplus::SettingsDialog(ketplus::AppearanceSettings{}, theme);
-        ketplus::SettingsWorkspacePage page(
+        faifocode::ThemeManager theme(*qApp);
+        auto* dialog = new faifocode::SettingsDialog(faifocode::AppearanceSettings{}, theme);
+        faifocode::SettingsWorkspacePage page(
             dialog, [](bool, auto reply) { reply({}, {}); }, nullptr,
             [](const QString&, const QJsonObject&, auto reply) {
                 reply({{"configured", true},
@@ -87,8 +87,8 @@ class ClaudeCredentialsSettingsTest : public QObject {
         page.showSection("providers");
         const auto evidence = qEnvironmentVariable("KETPLUS_BYOK_EVIDENCE_DIR");
         for (const bool dark : {false, true}) {
-            theme.previewMode(dark ? ketplus::ThemeManager::Mode::Dark
-                                   : ketplus::ThemeManager::Mode::Light);
+            theme.previewMode(dark ? faifocode::ThemeManager::Mode::Dark
+                                   : faifocode::ThemeManager::Mode::Light);
             page.resize(dark ? 960 : 1220, 900);
             page.show();
             auto* key = page.findChild<QLineEdit*>("claudeApiKey");
@@ -116,7 +116,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QString operation;
         QJsonObject payload;
         SettingsClaudeCredentials::Reply pending;
-        ketplus::SettingsClaudeAnalytics page(
+        faifocode::SettingsClaudeAnalytics page(
             [&](const QString& op, const QJsonObject& p, auto reply) {
                 operation = op;
                 payload = p;
@@ -152,8 +152,8 @@ class ClaudeCredentialsSettingsTest : public QObject {
     void idleCompactionAppliesWithTheDaemonRevision() {
         QStringList operations;
         QJsonObject last;
-        ketplus::SettingsIdleCompaction::Reply pending;
-        ketplus::SettingsIdleCompaction page(
+        faifocode::SettingsIdleCompaction::Reply pending;
+        faifocode::SettingsIdleCompaction page(
             [&](const QString& op, const QJsonObject& payload, auto reply) {
                 operations << op;
                 last = payload;
@@ -272,9 +272,9 @@ class ClaudeCredentialsSettingsTest : public QObject {
     }
     // The bundled fonts read by their own name, and the preview's code uses the editor font.
     void settingsNameTheBundledFonts() {
-        ketplus::ThemeManager theme(*qApp);
-        auto* dialog = new ketplus::SettingsDialog(ketplus::AppearanceSettings{}, theme);
-        ketplus::SettingsWorkspacePage page(dialog, [](bool, auto reply) { reply({}, {}); });
+        faifocode::ThemeManager theme(*qApp);
+        auto* dialog = new faifocode::SettingsDialog(faifocode::AppearanceSettings{}, theme);
+        faifocode::SettingsWorkspacePage page(dialog, [](bool, auto reply) { reply({}, {}); });
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));
         auto* family = page.findChild<QComboBox*>("editorFontFamily");
@@ -282,7 +282,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         QCOMPARE(family->currentData().toString(), QStringLiteral("Porto Faifo Mono"));
         QCOMPARE(family->currentText(), QStringLiteral("Porto Faifo Mono"));
         QCOMPARE(dialog->settings().fontFamily, QStringLiteral("Porto Faifo Mono"));
-        auto* code = page.findChild<ketplus::WorkspacePreview*>("settingsWorkspacePreview");
+        auto* code = page.findChild<faifocode::WorkspacePreview*>("settingsWorkspacePreview");
         QVERIFY(code);
         QCOMPARE(code->codeFamily(), QStringLiteral("Porto Faifo Mono"));
         QCOMPARE(QFontInfo(code->codeFont()).family(), QStringLiteral("Porto Faifo Mono"));
@@ -305,10 +305,10 @@ class ClaudeCredentialsSettingsTest : public QObject {
     // Account & devices names the account the daemon reports (ADR 0109) and leaves signing
     // in and out to Connections.
     void accountPageShowsTheSignedInAccount() {
-        ketplus::ThemeManager theme(*qApp);
-        theme.previewMode(ketplus::ThemeManager::Mode::Light);
-        auto* dialog = new ketplus::SettingsDialog(ketplus::AppearanceSettings{}, theme);
-        ketplus::SettingsWorkspacePage page(dialog, [](bool, auto reply) { reply({}, {}); });
+        faifocode::ThemeManager theme(*qApp);
+        theme.previewMode(faifocode::ThemeManager::Mode::Light);
+        auto* dialog = new faifocode::SettingsDialog(faifocode::AppearanceSettings{}, theme);
+        faifocode::SettingsWorkspacePage page(dialog, [](bool, auto reply) { reply({}, {}); });
         QJsonObject status;
         std::function<void(const QJsonObject&)> pending;
         page.setAccountStatusReader(
@@ -316,7 +316,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         page.resize(1440, 900);
         page.show();
         page.showSection(QStringLiteral("account-devices"));
-        auto* account = page.findChild<ketplus::SettingsAccountPage*>();
+        auto* account = page.findChild<faifocode::SettingsAccountPage*>();
         QVERIFY(account && account->isVisible());
         const auto role = [account](const char* name) {
             for (auto* label : account->findChildren<QLabel*>())
@@ -347,8 +347,8 @@ class ClaudeCredentialsSettingsTest : public QObject {
             !directory.isEmpty())
             QVERIFY(page.grab().save(QDir(directory).filePath("account-signed-in.png")));
 
-        QSignalSpy manageSpy(&page, &ketplus::SettingsWorkspacePage::accountDevicesRequested);
-        QSignalSpy signOutSpy(&page, &ketplus::SettingsWorkspacePage::accountSignOutRequested);
+        QSignalSpy manageSpy(&page, &faifocode::SettingsWorkspacePage::accountDevicesRequested);
+        QSignalSpy signOutSpy(&page, &faifocode::SettingsWorkspacePage::accountSignOutRequested);
         signOut->click();
         QCOMPARE(signOutSpy.size(), 1);
 
@@ -364,10 +364,10 @@ class ClaudeCredentialsSettingsTest : public QObject {
     // Every section opens a page; with KETPLUS_SETTINGS_CAPTURE_DIR set, each is saved for the
     // side-by-side with the mock's settings/<state> captures.
     void everySectionOpensItsPage() {
-        ketplus::ThemeManager theme(*qApp);
-        theme.previewMode(ketplus::ThemeManager::Mode::Light);
-        auto* dialog = new ketplus::SettingsDialog(ketplus::AppearanceSettings{}, theme);
-        ketplus::SettingsWorkspacePage page(dialog, [](bool, auto reply) { reply({}, {}); });
+        faifocode::ThemeManager theme(*qApp);
+        theme.previewMode(faifocode::ThemeManager::Mode::Light);
+        auto* dialog = new faifocode::SettingsDialog(faifocode::AppearanceSettings{}, theme);
+        faifocode::SettingsWorkspacePage page(dialog, [](bool, auto reply) { reply({}, {}); });
         page.resize(1440, 900);
         page.show();
         QVERIFY(QTest::qWaitForWindowExposed(&page));

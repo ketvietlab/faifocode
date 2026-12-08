@@ -8,7 +8,7 @@
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QTreeView>
-namespace ketplus {
+namespace faifocode {
 namespace {
 // FileRow recipes on a virtualized filesystem model; inline edits keep QFileSystemModel's
 // rename operation instead of creating a widget for every file. The folder's name above the tree
@@ -128,4 +128,4 @@ void ExplorerPanel::setFileStatuses(const QHash<QString, QString>& statuses) {
     fileStatuses_ = statuses;
     tree_->viewport()->update();
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -33,7 +33,7 @@ QVariantMap access(const QString& scope = "owner:1") {
 // The daemon settles cleanup itself: whatever state a task is in, the user is shown no cleanup
 // warning, no acknowledgement control and no assurance line.
 void AgentWorkspaceViewTest::managedTaskNeverShowsCleanupToTheUser() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setActivePath(QDir::tempPath());
@@ -74,7 +74,7 @@ void AgentWorkspaceViewTest::managedTaskNeverShowsCleanupToTheUser() {
 // ADR 0127: a turn that ended on a live job says so in the sidebar, and the opened job says
 // when it was created, its timeout and that the agent continues with its result.
 void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setBackgroundTaskState(access());
@@ -114,7 +114,7 @@ void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
     QVERIFY(rows.at(0).toList().value(1).toString().startsWith(QStringLiteral("3m 1")));
     QCOMPARE(rows.at(1).toList().value(1).toString(), QStringLiteral("30m"));
     // KETPLUS_JOB_WAIT_CAPTURE_DIR saves the sidebar and the opened job, to set beside
-    // KetPlusMock --screen=workspace/job-running --open=job.
+    // FaifoCodeMock --screen=workspace/job-running --open=job.
     const auto captures = qEnvironmentVariable("KETPLUS_JOB_WAIT_CAPTURE_DIR");
     const auto capture = [&](const QString& name) {
         if (captures.isEmpty())
@@ -135,11 +135,11 @@ void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
 }
 
 void AgentWorkspaceViewTest::managedTaskOutputFencesRequestsAndKeepsCursors() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.setAgentAvailable(true);
     view.setBackgroundTaskState(access());
     view.setBackgroundTasks({task("job", "running")});
-    QSignalSpy reads(&view, &ketplus::AgentWorkspaceView::backgroundTaskOutputRequested);
+    QSignalSpy reads(&view, &faifocode::AgentWorkspaceView::backgroundTaskOutputRequested);
     view.requestBackgroundTaskOutput("job");
     QCOMPARE(reads.count(), 1);
     const auto old = reads.last().at(2).toULongLong();
@@ -186,7 +186,7 @@ void AgentWorkspaceViewTest::managedTaskOutputFencesRequestsAndKeepsCursors() {
 }
 
 void AgentWorkspaceViewTest::managedTaskOutputRetriesAfterReadError() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setBackgroundTaskState(access());
@@ -195,7 +195,7 @@ void AgentWorkspaceViewTest::managedTaskOutputRetriesAfterReadError() {
     view.resize(900, 760);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
-    QSignalSpy reads(&view, &ketplus::AgentWorkspaceView::backgroundTaskOutputRequested);
+    QSignalSpy reads(&view, &faifocode::AgentWorkspaceView::backgroundTaskOutputRequested);
     view.requestBackgroundTaskOutput("job");
     QCOMPARE(reads.count(), 1);
     view.acceptBackgroundTaskResult("job", "output", {{"error", "Temporary read failure"}});
@@ -264,7 +264,7 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
     faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
                                                : faifo::Appearance::Mode::Light);
     faifo::Appearance::instance().setZoom(width == 390 ? 1.25 : 1.0);
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setActivePath(QDir::tempPath());
@@ -320,7 +320,7 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
     QVERIFY(
         findVisualItem(root, "backgroundTaskDetails_running")->property("leftPadding").toReal() >
         0);
-    QSignalSpy pages(&view, &ketplus::AgentWorkspaceView::backgroundTasksRequested);
+    QSignalSpy pages(&view, &faifocode::AgentWorkspaceView::backgroundTasksRequested);
     auto* more = findVisualItem(root, "backgroundTasksLoadMore");
     QVERIFY(more);
     QVERIFY(QMetaObject::invokeMethod(more, "clicked"));

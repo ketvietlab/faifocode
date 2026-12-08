@@ -2,7 +2,7 @@
 
 #include "runner/RunnerPinStore.h"
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 std::optional<QString> PinRunnerTrust::pinnedName(const QString& runnerId) const {
     if (runnerId.isEmpty())
@@ -13,4 +13,4 @@ std::optional<QString> PinRunnerTrust::pinnedName(const QString& runnerId) const
     return pin->name;
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

@@ -23,7 +23,7 @@
 #include <QTimeZone>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QStringList zoneChoices(const QString& current) {
@@ -392,4 +392,4 @@ void ScheduleEditor::save() {
                      });
 }
 
-} // namespace ketplus
+} // namespace faifocode

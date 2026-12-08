@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Provider-only response guidance, never persisted in user transcript text. It belongs to the
 // session's host instructions (Claude system prompt, Codex developerInstructions), not to each
@@ -40,4 +40,4 @@ inline QString withResponseGuidance(const QString& instructions, const bool work
                : instructions + QStringLiteral("\n\n") + responseGuidance(workReport);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

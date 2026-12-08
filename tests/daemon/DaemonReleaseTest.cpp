@@ -7,7 +7,7 @@
 #include <QtTest>
 #include <openssl/evp.h>
 
-using namespace ketplus::remote::ssh;
+using namespace faifocode::remote::ssh;
 class DaemonReleaseTest final : public QObject {
     Q_OBJECT
     EVP_PKEY* key_{nullptr};

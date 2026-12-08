@@ -79,8 +79,8 @@ class AtlasWorkspaceTest final : public QObject {
         qputenv("KETPLUS_KETATLAS_CLI", cli.fileName().toUtf8());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1000, 720);
         if (QGuiApplication::platformName() == "cocoa") {
@@ -91,18 +91,19 @@ class AtlasWorkspaceTest final : public QObject {
             window.move(screens.at(1)->availableGeometry().topLeft() + QPoint(24, 24));
         }
         window.show();
-        auto* bar = window.findChild<ketplus::ActivityBar*>();
+        auto* bar = window.findChild<faifocode::ActivityBar*>();
         QVERIFY(bar);
         QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
-        auto* chat = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* chat = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(chat);
         chat->setActivePath(workspace.path());
         chat->setExecutionBranch("main", workspace.path(), 1);
         chat->requestProductNavigation("atlas");
-        auto* panel = window.findChild<ketplus::AtlasConversationPanel*>("conversationAtlasPanel");
+        auto* panel =
+            window.findChild<faifocode::AtlasConversationPanel*>("conversationAtlasPanel");
         QVERIFY(panel);
         QTRY_VERIFY(panel->findChild<QAbstractButton*>("conversationAtlasOpen"));
-        auto* registry = ketplus::ManagedAtlasViewers::instance();
+        auto* registry = faifocode::ManagedAtlasViewers::instance();
         const auto canonical = QFileInfo(path).canonicalFilePath();
         const auto stop = qScopeGuard([&] { registry->stop(canonical); });
         panel->findChild<QAbstractButton*>("conversationAtlasOpen")->click();
@@ -133,13 +134,13 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(writeAtlas(workspace.filePath("sample.ketatlas/atlas.json"), "Sample Atlas"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
-        auto* bar = window.findChild<ketplus::ActivityBar*>();
+        auto* bar = window.findChild<faifocode::ActivityBar*>();
         QVERIFY(bar);
         QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
-        auto* chat = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* chat = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(chat);
         chat->setActivePath(workspace.path());
         chat->setExecutionBranch("main", workspace.path(), 1);
@@ -156,7 +157,7 @@ class AtlasWorkspaceTest final : public QObject {
                 qputenv("KETPLUS_KETATLAS_CLI", previousCli);
         });
         qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
-        QSignalSpy viewerChanges(chat, &ketplus::AgentWorkspaceView::atlasResultsChanged);
+        QSignalSpy viewerChanges(chat, &faifocode::AgentWorkspaceView::atlasResultsChanged);
         chat->openAtlasResult("sample.ketatlas/atlas.json", true);
         QVERIFY(!viewerChanges.isEmpty());
         QVERIFY(!chat->inspectAtlasResult("sample.ketatlas/atlas.json")
@@ -166,7 +167,7 @@ class AtlasWorkspaceTest final : public QObject {
         chat->openAtlasResult("sample.ketatlas/atlas.json", false);
         auto* tabs = window.findChild<QTabWidget*>("atlasWorkspaceTabs");
         QVERIFY(tabs);
-        auto* builder = qobject_cast<ketplus::AtlasBuilderTab*>(tabs->currentWidget());
+        auto* builder = qobject_cast<faifocode::AtlasBuilderTab*>(tabs->currentWidget());
         QVERIFY(builder);
         QTRY_COMPARE(
             builder->atlasPath(),
@@ -183,22 +184,22 @@ class AtlasWorkspaceTest final : public QObject {
                            QStringLiteral("Sample Atlas")));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1440, 900);
         window.show();
-        auto* bar = window.findChild<ketplus::ActivityBar*>();
+        auto* bar = window.findChild<faifocode::ActivityBar*>();
         QVERIFY(bar);
         QVERIFY(!bar->findChild<QAbstractButton*>(QStringLiteral("atlasActivityButton")));
         QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
-        auto* workspaceView = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* workspaceView = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(workspaceView);
         auto* headerAtlas = workspaceView->quickView()->rootObject()->findChild<QQuickItem*>(
             QStringLiteral("headerAtlasButton"));
         QVERIFY(headerAtlas);
         workspaceView->requestProductNavigation(QStringLiteral("atlas"));
-        auto* panel = window.findChild<ketplus::AtlasConversationPanel*>(
+        auto* panel = window.findChild<faifocode::AtlasConversationPanel*>(
             QStringLiteral("conversationAtlasPanel"));
         QVERIFY(panel);
         QTRY_VERIFY(panel->isVisible());
@@ -241,7 +242,7 @@ class AtlasWorkspaceTest final : public QObject {
         edit->click();
         auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("atlasWorkspaceTabs"));
         QVERIFY(tabs);
-        auto* builder = qobject_cast<ketplus::AtlasBuilderTab*>(tabs->currentWidget());
+        auto* builder = qobject_cast<faifocode::AtlasBuilderTab*>(tabs->currentWidget());
         QVERIFY(builder);
         QTRY_COMPARE(
             builder->atlasPath(),
@@ -261,11 +262,11 @@ class AtlasWorkspaceTest final : public QObject {
         QTemporaryDir settings;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.resize(1440, 900);
         window.show();
-        auto* bar = window.findChild<ketplus::ActivityBar*>();
+        auto* bar = window.findChild<faifocode::ActivityBar*>();
         QVERIFY(bar);
         // The mock's places, 35 px lower since the 44 px top band (window buttons, the sidebar
         // toggle and the Agent Workspace | Connections switch) sits above the brand. The
@@ -305,8 +306,8 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(!bar->findChild<QAbstractButton*>(QStringLiteral("productAddRepositoryButton"))
                      ->isEnabled());
         // Once its backend lists one, the sidebar shows it and the notice goes.
-        bar->setRepositories({ketplus::SidebarRepository{.path = QStringLiteral("/srv/ketplus"),
-                                                         .name = QStringLiteral("ketplus")}});
+        bar->setRepositories({faifocode::SidebarRepository{.path = QStringLiteral("/srv/ketplus"),
+                                                           .name = QStringLiteral("ketplus")}});
         QVERIFY(!notice->isVisible());
     }
 
@@ -321,12 +322,12 @@ class AtlasWorkspaceTest final : public QObject {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
         const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
         qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1000, 700);
         window.show();
-        auto* bar = window.findChild<ketplus::ActivityBar*>();
+        auto* bar = window.findChild<faifocode::ActivityBar*>();
         auto* atlasButton = window.findChild<QAbstractButton*>("atlasActivityButton");
         auto* newAtlas = window.findChild<QAction*>("newAtlasTabAction");
         QVERIFY(bar && newAtlas);
@@ -342,29 +343,29 @@ class AtlasWorkspaceTest final : public QObject {
         QTRY_VERIFY(tabs->rect().contains(QRect(addTab->mapTo(tabs, QPoint()), addTab->size())));
         QVERIFY(tabs->isVisible());
         QVERIFY(!tabs->tabBar()->expanding());
-        QCOMPARE(bar->mode(), ketplus::ActivityBar::Mode::Atlas);
+        QCOMPARE(bar->mode(), faifocode::ActivityBar::Mode::Atlas);
         QVERIFY(!window.statusBar()->isVisible());
         QCOMPARE(tabs->count(), 1);
-        auto* first = qobject_cast<ketplus::AtlasTab*>(tabs->widget(0));
+        auto* first = qobject_cast<faifocode::AtlasTab*>(tabs->widget(0));
         QVERIFY(first);
         auto* firstGrid = first->findChild<QListWidget*>("atlasGrid");
         QTRY_COMPARE(firstGrid->count(), 2);
-        theme.setMode(ketplus::ThemeManager::Mode::Dark);
+        theme.setMode(faifocode::ThemeManager::Mode::Dark);
         QTRY_VERIFY(first->styleSheet().contains(
             faifo::Tokens::color(u"page-bg", faifo::Theme::Dark).name(QColor::HexArgb)));
-        theme.setMode(ketplus::ThemeManager::Mode::Light);
+        theme.setMode(faifocode::ThemeManager::Mode::Light);
         QTRY_VERIFY(first->styleSheet().contains(
             faifo::Tokens::color(u"page-bg", faifo::Theme::Light).name(QColor::HexArgb)));
         auto* createAtlas = first->findChild<QAbstractButton*>("atlasCreateButton");
         QVERIFY(createAtlas);
         createAtlas->click();
         QCOMPARE(tabs->count(), 1);
-        auto* builder = qobject_cast<ketplus::AtlasBuilderTab*>(tabs->currentWidget());
+        auto* builder = qobject_cast<faifocode::AtlasBuilderTab*>(tabs->currentWidget());
         QVERIFY(builder);
-        theme.setMode(ketplus::ThemeManager::Mode::Dark);
+        theme.setMode(faifocode::ThemeManager::Mode::Dark);
         QTRY_VERIFY(builder->styleSheet().contains(
             faifo::Tokens::color(u"page-bg", faifo::Theme::Dark).name(QColor::HexArgb)));
-        theme.setMode(ketplus::ThemeManager::Mode::Light);
+        theme.setMode(faifocode::ThemeManager::Mode::Light);
         QTRY_VERIFY(builder->styleSheet().contains(
             faifo::Tokens::color(u"page-bg", faifo::Theme::Light).name(QColor::HexArgb)));
         QVERIFY(builder->conversationId().size() > 0);
@@ -403,7 +404,7 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(guidance->height() <= wrappedTextHeight(guidance) + 4);
         addTab->click();
         QCOMPARE(tabs->count(), 2);
-        auto* duplicatePicker = qobject_cast<ketplus::AtlasTab*>(tabs->currentWidget());
+        auto* duplicatePicker = qobject_cast<faifocode::AtlasTab*>(tabs->currentWidget());
         QVERIFY(duplicatePicker);
         auto* duplicateCreate = duplicatePicker->findChild<QAbstractButton*>("atlasCreateButton");
         QVERIFY(duplicateCreate);
@@ -416,7 +417,7 @@ class AtlasWorkspaceTest final : public QObject {
         QCOMPARE(builderClose->objectName(), QStringLiteral("atlasCloseTabButton"));
         builderClose->click();
         QCOMPARE(tabs->count(), 1);
-        first = qobject_cast<ketplus::AtlasTab*>(tabs->widget(0));
+        first = qobject_cast<faifocode::AtlasTab*>(tabs->widget(0));
         QVERIFY(first);
         firstGrid = first->findChild<QListWidget*>("atlasGrid");
         QTRY_COMPARE(firstGrid->count(), 2);
@@ -425,7 +426,7 @@ class AtlasWorkspaceTest final : public QObject {
         QTRY_VERIFY(!first->atlasPath().isEmpty());
         addTab->click();
         QCOMPARE(tabs->count(), 2);
-        auto* second = qobject_cast<ketplus::AtlasTab*>(tabs->currentWidget());
+        auto* second = qobject_cast<faifocode::AtlasTab*>(tabs->currentWidget());
         QVERIFY(second);
         auto* secondGrid = second->findChild<QListWidget*>("atlasGrid");
         QTRY_COMPARE(secondGrid->count(), 2);
@@ -450,17 +451,17 @@ class AtlasWorkspaceTest final : public QObject {
         QCOMPARE(tabs->count(), 2);
         QVERIFY(QMetaObject::invokeMethod(tabs, "tabCloseRequested", Q_ARG(int, 0)));
         QCOMPARE(tabs->count(), 1);
-        auto* picker = qobject_cast<ketplus::AtlasTab*>(tabs->widget(0));
+        auto* picker = qobject_cast<faifocode::AtlasTab*>(tabs->widget(0));
         QVERIFY(picker && picker->atlasId().isEmpty());
         QVERIFY(sidebar_destinations::openExplorer(window));
         newAtlas->trigger();
-        QCOMPARE(bar->mode(), ketplus::ActivityBar::Mode::Atlas);
+        QCOMPARE(bar->mode(), faifocode::ActivityBar::Mode::Atlas);
         QCOMPARE(tabs->count(), 2);
         for (auto* host : window.findChildren<QTabWidget*>()) {
             if (host == tabs)
                 continue;
             for (int i = 0; i < host->count(); ++i)
-                QVERIFY(!qobject_cast<ketplus::AtlasTab*>(host->widget(i)));
+                QVERIFY(!qobject_cast<faifocode::AtlasTab*>(host->widget(i)));
         }
         if (const auto screenshot = qEnvironmentVariable("KETPLUS_ATLAS_WORKSPACE_SCREENSHOT");
             !screenshot.isEmpty()) {
@@ -481,8 +482,8 @@ class AtlasWorkspaceTest final : public QObject {
         const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
         qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1000, 700);
         window.show();
@@ -491,13 +492,13 @@ class AtlasWorkspaceTest final : public QObject {
         newAtlas->trigger();
         auto* tabs = window.findChild<QTabWidget*>("atlasWorkspaceTabs");
         QVERIFY(tabs);
-        auto* picker = qobject_cast<ketplus::AtlasTab*>(tabs->currentWidget());
+        auto* picker = qobject_cast<faifocode::AtlasTab*>(tabs->currentWidget());
         QVERIFY(picker);
         auto* create = picker->findChild<QAbstractButton*>("atlasCreateButton");
         QVERIFY(create && create->isVisible());
         create->click();
 
-        auto* builder = qobject_cast<ketplus::AtlasBuilderTab*>(tabs->currentWidget());
+        auto* builder = qobject_cast<faifocode::AtlasBuilderTab*>(tabs->currentWidget());
         QVERIFY(builder);
         auto* chat = builder->chatView();
         const auto conversation = builder->conversationId();
@@ -505,7 +506,7 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(frame);
         QCoreApplication::processEvents();
         const auto chatGeometry = frame->geometry();
-        auto* atlasIndex = window.findChild<ketplus::AtlasIndex*>();
+        auto* atlasIndex = window.findChild<faifocode::AtlasIndex*>();
         QVERIFY(atlasIndex);
         // The initial background scan must finish before publishing this two-file batch.
         // Otherwise it can discover only z-created while a-created is still being written.
@@ -522,7 +523,7 @@ class AtlasWorkspaceTest final : public QObject {
             QFileInfo(workspace.filePath("a-created.ketatlas/atlas.json")).canonicalFilePath());
         auto* collapse = builder->findChild<QAbstractButton*>("atlasBuilderChatCollapse");
         QVERIFY(collapse && collapse->isVisible());
-        auto* preview = builder->findChild<ketplus::AtlasTab*>("atlasBuilderPreview");
+        auto* preview = builder->findChild<faifocode::AtlasTab*>("atlasBuilderPreview");
         QVERIFY(preview);
         QCOMPARE(builder->chatView(), chat);
         QCOMPARE(builder->conversationId(), conversation);
@@ -544,7 +545,7 @@ class AtlasWorkspaceTest final : public QObject {
         QCOMPARE(builder->promptContext().value("atlasFlowId").toString(),
                  QStringLiteral("primary"));
         QCOMPARE(builder->promptContext().value("atlasConversationId").toString(), conversation);
-        QSignalSpy titles(builder, &ketplus::AtlasBuilderTab::titleChanged);
+        QSignalSpy titles(builder, &faifocode::AtlasBuilderTab::titleChanged);
         QVERIFY(writeAtlas(builder->atlasPath(), QStringLiteral("Updated while streaming")));
         QTRY_VERIFY_WITH_TIMEOUT(!titles.isEmpty(), 5000);
         QCOMPARE(titles.last().first().toString(), QStringLiteral("Updated while streaming"));
@@ -592,9 +593,9 @@ class AtlasWorkspaceTest final : public QObject {
 
     void aiPanelTogglePreservesConversation() {
         QTemporaryDir workspace;
-        ketplus::AtlasIndex index;
+        faifocode::AtlasIndex index;
         index.setRoot(workspace.path());
-        ketplus::AtlasBuilderTab builder(&index, workspace.path());
+        faifocode::AtlasBuilderTab builder(&index, workspace.path());
         builder.resize(1100, 750);
         builder.show();
         auto* chat = builder.chatView();
@@ -603,7 +604,7 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(!back->isEnabled());
         builder.setConversationId(QStringLiteral("atlas-conversation"));
         QVERIFY(back->isEnabled());
-        QSignalSpy backRequested(&builder, &ketplus::AtlasBuilderTab::conversationRequested);
+        QSignalSpy backRequested(&builder, &faifocode::AtlasBuilderTab::conversationRequested);
         back->click();
         QCOMPARE(backRequested.count(), 1);
         QCOMPARE(backRequested.first().at(0).toString(), workspace.path());
@@ -616,7 +617,7 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(ai->isChecked());
         prompt->setProperty("text", "Keep my draft");
         chat->setSessionState("Atlas", "Working", true);
-        QSignalSpy stopped(chat, &ketplus::AgentWorkspaceView::stopRequested);
+        QSignalSpy stopped(chat, &faifocode::AgentWorkspaceView::stopRequested);
         collapse->click();
         QVERIFY(!chat->isVisible());
         QVERIFY(ai->isVisible() && !ai->isChecked());
@@ -651,17 +652,17 @@ class AtlasWorkspaceTest final : public QObject {
                            QStringLiteral("Sample Atlas")));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         if (const auto screens = QGuiApplication::screens(); screens.size() > 1)
             window.move(screens.last()->geometry().topLeft() + QPoint(40, 40));
         window.resize(1440, 900);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        auto* bar = window.findChild<ketplus::ActivityBar*>();
+        auto* bar = window.findChild<faifocode::ActivityBar*>();
         QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
-        auto* workspaceView = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* workspaceView = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(workspaceView);
         const auto drawn = [&] {
             const QPixmap shot = window.screen()->grabWindow(window.winId());
@@ -679,14 +680,14 @@ class AtlasWorkspaceTest final : public QObject {
         qInfo() << "colours before" << before;
         QVERIFY(before > 3);
         workspaceView->requestProductNavigation(QStringLiteral("atlas"));
-        auto* panel = window.findChild<ketplus::AtlasConversationPanel*>(
+        auto* panel = window.findChild<faifocode::AtlasConversationPanel*>(
             QStringLiteral("conversationAtlasPanel"));
         QTRY_COMPARE(panel->findChildren<QWidget*>(QStringLiteral("conversationAtlasRow")).size(),
                      1);
         QTest::qWait(500);
         panel->findChild<QAbstractButton*>(QStringLiteral("conversationAtlasEdit"))->click();
         auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("atlasWorkspaceTabs"));
-        QTRY_VERIFY(tabs && qobject_cast<ketplus::AtlasBuilderTab*>(tabs->currentWidget()));
+        QTRY_VERIFY(tabs && qobject_cast<faifocode::AtlasBuilderTab*>(tabs->currentWidget()));
         QTest::qWait(1500);
         QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
         QTRY_VERIFY(workspaceView->isVisible());
@@ -699,9 +700,9 @@ class AtlasWorkspaceTest final : public QObject {
         if (!qEnvironmentVariableIsSet("KETPLUS_NATIVE_ATLAS_TEST"))
             QSKIP("Enable native WebView test explicitly");
         QTemporaryDir workspace;
-        ketplus::AtlasIndex index;
+        faifocode::AtlasIndex index;
         index.setRoot(workspace.path());
-        ketplus::AtlasBuilderTab builder(&index, workspace.path());
+        faifocode::AtlasBuilderTab builder(&index, workspace.path());
         builder.setConversationId(QStringLiteral("live-builder"));
         builder.resize(1200, 750);
         builder.show();
@@ -709,9 +710,9 @@ class AtlasWorkspaceTest final : public QObject {
         chat->resetMessages({QVariantMap{{"kind", "assistant"}, {"body", "Building screens"}}},
                             "live-builder");
         chat->setSessionState("Atlas", "Working", true);
-        auto* preview = builder.findChild<ketplus::AtlasTab*>("atlasBuilderPreview");
+        auto* preview = builder.findChild<faifocode::AtlasTab*>("atlasBuilderPreview");
         QVERIFY(preview);
-        QSignalSpy loaded(preview, &ketplus::AtlasTab::loaded);
+        QSignalSpy loaded(preview, &faifocode::AtlasTab::loaded);
         const auto write = [](const QString& path, const QByteArray& content) {
             QDir().mkpath(QFileInfo(path).absolutePath());
             QFile file(path);
@@ -746,21 +747,21 @@ class AtlasWorkspaceTest final : public QObject {
 
     // #155 follow-up: an Atlas opened after choosing a zoom starts at it, not at 100%.
     void atlasTabsOpenAtTheCurrentZoom() {
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         const auto restore = qScopeGuard([&theme] { theme.setInterfaceScale(14, 100); });
         theme.setInterfaceScale(14, 125);
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        ketplus::AtlasIndex index;
-        ketplus::AtlasTab atlas(&index);
+        faifocode::AtlasIndex index;
+        faifocode::AtlasTab atlas(&index);
         QCOMPARE(atlas.property("_ketChromeZoom").toInt(), 125);
-        ketplus::AtlasBuilderTab builder(&index, root.path());
+        faifocode::AtlasBuilderTab builder(&index, root.path());
         QCOMPARE(builder.property("_ketChromeZoom").toInt(), 125);
     }
 };
 
 int main(int argc, char** argv) {
-    ketplus::applyApplicationAttributes();
+    faifocode::applyApplicationAttributes();
     QApplication app(argc, argv);
     AtlasWorkspaceTest test;
     QTEST_SET_MAIN_SOURCE_PATH

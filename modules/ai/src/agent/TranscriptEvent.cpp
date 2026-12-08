@@ -3,7 +3,7 @@
 #include <QCryptographicHash>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -156,4 +156,4 @@ TranscriptEvent TranscriptEvent::fromVariantMap(const QVariantMap& presentation,
     return event;
 }
 
-} // namespace ketplus
+} // namespace faifocode

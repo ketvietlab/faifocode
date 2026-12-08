@@ -55,8 +55,8 @@ for line in sys.stdin:
 )PY");
     script.close();
     QVERIFY(finalizeScriptFixture(script));
-    ketplus::CodexAppServer server(scriptPath);
-    ketplus::AgentSessionManager manager(&server);
+    faifocode::CodexAppServer server(scriptPath);
+    faifocode::AgentSessionManager manager(&server);
     const auto path = directory.path();
     manager.submitPrompt(path, "Find documentation");
     QTRY_COMPARE(manager.status(path), QStringLiteral("Thinking…"));
@@ -74,7 +74,7 @@ for line in sys.stdin:
     QCOMPARE(entry.value("subtype").toString(), "webSearch");
     QVERIFY(entry.value("running").toBool());
     const auto key = entry.value("messageKey");
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(600, 640);
     view.show();
@@ -136,7 +136,7 @@ for line in sys.stdin:
              QStringLiteral("tool.dynamic"));
     QCOMPARE(manager.messages(path).last().toMap().value("title").toString(),
              QStringLiteral("Used custom"));
-    ketplus::AgentSessionManager restored(&server);
+    faifocode::AgentSessionManager restored(&server);
     restored.activate(path);
     QTRY_COMPARE(restored.messages(path).size(), 1);
     QTRY_VERIFY(!restored.historyState(path).value(QStringLiteral("loading")).toBool());
@@ -147,7 +147,7 @@ for line in sys.stdin:
 }
 
 void AgentWorkspaceViewTest::messageModelUpdatesIncrementally() {
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
     model.reset(
         {QVariantMap{{"messageKey", "current"}, {"body", "before"}, {"kind", "assistant"}}});
@@ -169,7 +169,7 @@ void AgentWorkspaceViewTest::messageModelUpdatesIncrementally() {
 }
 
 void AgentWorkspaceViewTest::expiredQuestionsLeaveNoTranscriptRow() {
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
     QVariantMap question{
         {"messageKey", "question"}, {"kind", "tool"}, {"subtype", "question"}, {"running", true}};
@@ -206,7 +206,7 @@ void AgentWorkspaceViewTest::expiredQuestionsLeaveNoTranscriptRow() {
 void AgentWorkspaceViewTest::appendDuringGiantRenderKeepsRows() {
     const QString paragraph = QStringLiteral("A paragraph of a very long answer.\n\n");
     QString body = paragraph.repeated(600 * 1024 / paragraph.size());
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     model.reset({QVariantMap{{"messageKey", "before"}, {"kind", "user"}, {"body", "Go"}},
                  QVariantMap{{"messageKey", "giant"}, {"kind", "assistant"}, {"body", body}}});
     QTRY_VERIFY_WITH_TIMEOUT(!model.materializing(), 5000);
@@ -242,7 +242,7 @@ void AgentWorkspaceViewTest::chunksPathologicalAssistantMessages() {
     while (source.size() < 8 * 1024 * 1024)
         source += paragraph;
 
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     model.reset({QVariantMap{
         {"messageKey", "giant"}, {"kind", "assistant"}, {"body", source}, {"meta", "Codex"}}});
     QVERIFY(model.materializing());
@@ -300,7 +300,7 @@ void AgentWorkspaceViewTest::chunksPathologicalAssistantMessages() {
     QVERIFY(!model.get(0).value("partialBody").toBool());
     QCOMPARE(model.get(0).value("meta").toString(), QStringLiteral("Codex"));
 
-    ketplus::AgentMessageModel interleaved;
+    faifocode::AgentMessageModel interleaved;
     QString bodyA = paragraph.repeated(9'000);
     QString bodyB = paragraph.repeated(9'000);
     interleaved.reset(
@@ -334,7 +334,7 @@ void AgentWorkspaceViewTest::chunksPathologicalAssistantMessages() {
 
     // A small status/tool update also advances the model generation. It must
     // not strand an in-flight giant row at its previous rendered revision.
-    ketplus::AgentMessageModel mixedRows;
+    faifocode::AgentMessageModel mixedRows;
     QString mixedGiant = source;
     mixedRows.reset(
         {QVariantMap{{"messageKey", "mixed-giant"}, {"kind", "assistant"}, {"body", mixedGiant}},
@@ -360,7 +360,7 @@ void AgentWorkspaceViewTest::chunksPathologicalAssistantMessages() {
     QCOMPARE(mixedRendered, mixedGiant);
     QCOMPARE(mixedRows.source(1).value("body").toString(), QStringLiteral("new"));
 
-    ketplus::AgentMessageModel unsafeMarkdown;
+    faifocode::AgentMessageModel unsafeMarkdown;
     const QString unbroken = QString(200 * 1024, u'x');
     unsafeMarkdown.reset(
         {QVariantMap{{"messageKey", "unbroken"}, {"kind", "assistant"}, {"body", unbroken}}});
@@ -369,7 +369,7 @@ void AgentWorkspaceViewTest::chunksPathologicalAssistantMessages() {
     for (int row = 0; row < unsafeMarkdown.count(); ++row)
         QVERIFY(unsafeMarkdown.get(row).value("partialBody").toBool());
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 700);
     view.show();
@@ -387,7 +387,7 @@ void AgentWorkspaceViewTest::chunksPathologicalAssistantMessages() {
         5000);
     QVERIFY(renderedBody->property("text").toString().size() <= 16 * 1024);
 
-    ketplus::AgentMessageModel fenced;
+    faifocode::AgentMessageModel fenced;
     fenced.reset({QVariantMap{
         {"messageKey", "stale"}, {"kind", "assistant"}, {"body", source}, {"meta", "Codex"}}});
     QVERIFY(fenced.materializing());
@@ -405,11 +405,11 @@ void AgentWorkspaceViewTest::chunksPathologicalAssistantMessages() {
                                 {"turnId", QStringLiteral("turn:%1").arg(index / 2)},
                                 {"body", QString(2048, u'x')}});
     }
-    const auto newest =
-        ketplus::transcript_window::trim(rows, ketplus::transcript_window::RetainedEdge::Newest);
+    const auto newest = faifocode::transcript_window::trim(
+        rows, faifocode::transcript_window::RetainedEdge::Newest);
     QVERIFY(newest.changed);
     QVERIFY(newest.removedOlder);
-    QVERIFY(rows.size() <= ketplus::transcript_window::maximumMessages);
+    QVERIFY(rows.size() <= faifocode::transcript_window::maximumMessages);
     QCOMPARE(rows.constLast().value("messageKey").toString(), QStringLiteral("9999"));
 
     QVector<QVariantMap> olderRows;
@@ -419,11 +419,11 @@ void AgentWorkspaceViewTest::chunksPathologicalAssistantMessages() {
                                      {"turnId", QStringLiteral("turn:%1").arg(index / 2)},
                                      {"body", QString(1024, u'y')}});
     }
-    const auto oldest = ketplus::transcript_window::trim(
-        olderRows, ketplus::transcript_window::RetainedEdge::Oldest);
+    const auto oldest = faifocode::transcript_window::trim(
+        olderRows, faifocode::transcript_window::RetainedEdge::Oldest);
     QVERIFY(oldest.changed);
     QVERIFY(oldest.removedNewer);
-    QVERIFY(olderRows.size() <= ketplus::transcript_window::maximumMessages);
+    QVERIFY(olderRows.size() <= faifocode::transcript_window::maximumMessages);
     QCOMPARE(olderRows.constFirst().value("messageKey").toString(), QStringLiteral("0"));
 
     QVector<QVariantMap> pathologicalTurn;
@@ -433,17 +433,17 @@ void AgentWorkspaceViewTest::chunksPathologicalAssistantMessages() {
                                             {"turnId", "one-pathological-turn"},
                                             {"body", QString(128, u'z')}});
     }
-    const auto hardBound = ketplus::transcript_window::trim(
-        pathologicalTurn, ketplus::transcript_window::RetainedEdge::Newest);
+    const auto hardBound = faifocode::transcript_window::trim(
+        pathologicalTurn, faifocode::transcript_window::RetainedEdge::Newest);
     QVERIFY(hardBound.changed);
     QVERIFY(hardBound.removedOlder);
-    QCOMPARE(pathologicalTurn.size(), ketplus::transcript_window::maximumMessages);
+    QCOMPARE(pathologicalTurn.size(), faifocode::transcript_window::maximumMessages);
     QCOMPARE(pathologicalTurn.constLast().value("messageKey").toString(),
              QStringLiteral("single:999"));
 }
 
 void AgentWorkspaceViewTest::transcriptModelDeduplicatesPagesAndBoundsPayloads() {
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     model.reset({QVariantMap{{"messageKey", "current"}, {"body", "current"}}});
     model.prepend({QVariantMap{{"messageKey", "older"}, {"body", "older"}},
                    QVariantMap{{"messageKey", "current"}, {"body", "duplicate"}},
@@ -527,11 +527,11 @@ void AgentWorkspaceViewTest::presentationGroupingIsDerivedAndDeterministic() {
         "# Context\nMany instructions and previous results.\n"
         "User request: Thực hiện harden mock UI của FaifoCode Desktop, sử dụng Atlas\n"
         "<ketplus_response_preferences>More instructions");
-    const QString suggested = ketplus::agent_message::firstLine(handoff);
+    const QString suggested = faifocode::agent_message::firstLine(handoff);
     QVERIFY(suggested.startsWith(QStringLiteral("Thực hiện harden mock UI")));
     QVERIFY(suggested.size() <= 56);
     QVERIFY(!suggested.contains(QStringLiteral("response_preferences")));
-    QCOMPARE(ketplus::agent_message::firstLine(QStringLiteral("Fix the diff gutter")),
+    QCOMPARE(faifocode::agent_message::firstLine(QStringLiteral("Fix the diff gutter")),
              QStringLiteral("Fix the diff gutter"));
     const QVariantList canonical{
         QVariantMap{{"messageKey", "one"},
@@ -545,8 +545,8 @@ void AgentWorkspaceViewTest::presentationGroupingIsDerivedAndDeterministic() {
                     {"images", QVariantList{"two.png"}},
                     {"details", QVariantMap{{"itemIds", QVariantList{"two"}}}}}};
     const QVariantList untouched = canonical;
-    const QVariantList first = ketplus::TranscriptPresentationGrouper::group(canonical);
-    const QVariantList second = ketplus::TranscriptPresentationGrouper::group(canonical);
+    const QVariantList first = faifocode::TranscriptPresentationGrouper::group(canonical);
+    const QVariantList second = faifocode::TranscriptPresentationGrouper::group(canonical);
     QCOMPARE(canonical, untouched);
     QCOMPARE(first, second);
     QCOMPARE(first.size(), 1);
@@ -571,8 +571,8 @@ for line in sys.stdin:
 )PY");
     script.close();
     QVERIFY(finalizeScriptFixture(script));
-    ketplus::CodexAppServer server(scriptPath);
-    ketplus::AgentSessionManager manager(&server);
+    faifocode::CodexAppServer server(scriptPath);
+    faifocode::AgentSessionManager manager(&server);
     manager.activate(directory.path());
     manager.submitPrompt(directory.path(), QStringLiteral("Stream"));
     QTRY_COMPARE(manager.status(directory.path()), QStringLiteral("Thinking…"));
@@ -584,7 +584,7 @@ for line in sys.stdin:
                                                                       {"type", "agentMessage"},
                                                                       {"phase", "final_answer"},
                                                                       {"text", ""}}}});
-    QSignalSpy updates(&manager, &ketplus::AgentSessionManager::messageUpdated);
+    QSignalSpy updates(&manager, &faifocode::AgentSessionManager::messageUpdated);
     QString expected;
     for (int index = 0; index < 100; ++index) {
         expected += QLatin1Char('x');
@@ -660,7 +660,7 @@ void AgentWorkspaceViewTest::normalizesTranscriptV2() {
                     {"phase", "final_answer"},
                     {"text", "Transcript updated."}}};
     QSet<QString> turns;
-    const QVariantList entries = ketplus::agent_message::historyMessages(
+    const QVariantList entries = faifocode::agent_message::historyMessages(
         QJsonArray{QJsonObject{{"id", "turn"}, {"status", "completed"}, {"items", items}}}, turns);
 
     QCOMPARE(entries.size(), 7);
@@ -691,12 +691,12 @@ void AgentWorkspaceViewTest::normalizesTranscriptV2() {
     QCOMPARE(entries.last().toMap().value("category").toString(), QStringLiteral("final"));
     QCOMPARE(entries.last().toMap().value("body").toString(),
              QStringLiteral("Transcript updated."));
-    const QString copied = ketplus::agent_message::transcriptText(entries);
+    const QString copied = faifocode::agent_message::transcriptText(entries);
     QVERIFY(copied.contains(QStringLiteral("I am checking")));
     QVERIFY(copied.contains(QStringLiteral("Ran: curl")));
 
     QSet<QString> legacyTurns;
-    const QVariantList legacy = ketplus::agent_message::historyMessages(
+    const QVariantList legacy = faifocode::agent_message::historyMessages(
         QJsonArray{QJsonObject{
             {"id", "legacy"},
             {"items",
@@ -710,7 +710,7 @@ void AgentWorkspaceViewTest::normalizesTranscriptV2() {
 }
 
 void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
-    const auto build = ketplus::agent_message::activityMessage(
+    const auto build = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "build"},
                     {"type", "commandExecution"},
                     {"command", "cmake --build build/dev --target ketplus"},
@@ -719,7 +719,7 @@ void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
     QCOMPARE(build.value("title").toString(), QStringLiteral("Run build: ketplus"));
     QCOMPARE(build.value("subtype").toString(), QStringLiteral("command"));
 
-    const auto read = ketplus::agent_message::activityMessage(
+    const auto read = faifocode::agent_message::activityMessage(
         QJsonObject{
             {"id", "read"},
             {"type", "commandExecution"},
@@ -730,7 +730,7 @@ void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
     QCOMPARE(read.value("subtype").toString(), QStringLiteral("fileRead"));
     QCOMPARE(read.value("title").toString(), QStringLiteral("Read: CursorAdapter.cpp L1–240"));
     // A tool's own read and search name their lines and their place the same way.
-    const auto toolRead = ketplus::agent_message::activityMessage(
+    const auto toolRead = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "tool-read"},
                     {"type", "dynamicToolCall"},
                     {"tool", "Read"},
@@ -741,7 +741,7 @@ void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
         true);
     QCOMPARE(toolRead.value("title").toString(),
              QStringLiteral("Read: modules/ai/src/Sidebar.qml L540–600"));
-    const auto toolSearch = ketplus::agent_message::activityMessage(
+    const auto toolSearch = faifocode::agent_message::activityMessage(
         QJsonObject{
             {"id", "tool-search"},
             {"type", "dynamicToolCall"},
@@ -757,7 +757,7 @@ void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
     // The row opens the file it read, at the first line shown.
     QCOMPARE(read.value("fileLocation").toString(),
              QStringLiteral("/project/modules/ai/src/CursorAdapter.cpp"));
-    const auto readAfterCd = ketplus::agent_message::activityMessage(
+    const auto readAfterCd = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "read-cd"},
                     {"type", "commandExecution"},
                     {"command", "cd /repo/app && sed -n '40,73p' docs/benchmarks.md"},
@@ -766,7 +766,7 @@ void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
         true);
     QCOMPARE(readAfterCd.value("fileLocation").toString(),
              QStringLiteral("/repo/app/docs/benchmarks.md:40"));
-    const auto readInWrapper = ketplus::agent_message::activityMessage(
+    const auto readInWrapper = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "read-wrapped"},
                     {"type", "commandExecution"},
                     {"command", "/bin/zsh -lc \"cd 'pkg' && cat tsconfig.build.json\""},
@@ -776,7 +776,7 @@ void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
     QCOMPARE(readInWrapper.value("fileLocation").toString(),
              QStringLiteral("/repo/pkg/tsconfig.build.json"));
 
-    const auto search = ketplus::agent_message::activityMessage(
+    const auto search = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "search"},
                     {"type", "commandExecution"},
                     {"command", "rg -n -C 5 'stopRequested' tests/AgentWorkspaceTest.cpp"},
@@ -787,7 +787,7 @@ void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
     QCOMPARE(search.value("title").toString(),
              QStringLiteral("Searched code: “stopRequested” in AgentWorkspaceTest.cpp"));
 
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     QVariantMap readRow = read;
     QVariantMap searchRow = search;
     readRow.insert("turnId", "turn");
@@ -827,12 +827,12 @@ void AgentWorkspaceViewTest::userMessageShowsTheImagesItWasSentWith() {
                     {"mime", "image/png"},
                     {"bytes", 12}},
         QJsonObject{{"type", "image"}, {"media_ref", "sha256:../../etc"}, {"mime", "image/png"}}};
-    const QVariantList images = ketplus::mcp_media::messageImages(blocks, media.path());
+    const QVariantList images = faifocode::mcp_media::messageImages(blocks, media.path());
     QCOMPARE(images.size(), 1);
     QCOMPARE(images.first().toString(),
              QUrl::fromLocalFile(QDir(media.path()).absoluteFilePath(hex + QStringLiteral(".png")))
                  .toString());
-    QVERIFY(ketplus::mcp_media::messageImages({}, media.path()).isEmpty());
+    QVERIFY(faifocode::mcp_media::messageImages({}, media.path()).isEmpty());
 }
 
 void AgentWorkspaceViewTest::localImageActivityRendersRetainedMediaAfterSourceCleanup() {
@@ -863,7 +863,7 @@ void AgentWorkspaceViewTest::localImageActivityRendersRetainedMediaAfterSourceCl
         {"type", "image"}, {"media_ref", "sha256:" + hex}, {"mime", "image/png"}};
     for (const QString& type : {QStringLiteral("imageView"), QStringLiteral("imageGeneration")}) {
         const QString key = type == "imageView" ? "path" : "savedPath";
-        const auto entry = ketplus::agent_message::activityMessage(
+        const auto entry = faifocode::agent_message::activityMessage(
             {{"id", "image"},
              {"type", type},
              {key, path},
@@ -874,7 +874,7 @@ void AgentWorkspaceViewTest::localImageActivityRendersRetainedMediaAfterSourceCl
                  QVariantList{QUrl::fromLocalFile(retained).toString()});
         QCOMPARE(entry.value("filePath").toString(), retained);
         QCOMPARE(entry.value("target").toString(), QUrl::fromLocalFile(retained).toString());
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.applyTheme(testPalette());
         view.resize(900, 640);
         view.show();
@@ -910,11 +910,11 @@ void AgentWorkspaceViewTest::localImageActivityRendersRetainedMediaAfterSourceCl
         }
     }
     // A generation that returned no image has nothing to open.
-    ketplus::AgentWorkspaceView empty;
+    faifocode::AgentWorkspaceView empty;
     empty.applyTheme(testPalette());
     empty.resize(900, 640);
     empty.show();
-    empty.resetMessages({ketplus::agent_message::activityMessage(
+    empty.resetMessages({faifocode::agent_message::activityMessage(
         {{"id", "nothing"}, {"type", "imageGeneration"}, {"revisedPrompt", "a gauge"}}, true)});
     QQuickItem* generated = nullptr;
     QTRY_VERIFY((generated = findVisualItem(empty.quickView()->rootObject(),
@@ -925,9 +925,9 @@ void AgentWorkspaceViewTest::localImageActivityRendersRetainedMediaAfterSourceCl
 }
 
 void AgentWorkspaceViewTest::normalizesTypedTranscriptCorpus() {
-    using ketplus::ActivityNormalizer;
-    using ketplus::TranscriptCategory;
-    using ketplus::TranscriptPhase;
+    using faifocode::ActivityNormalizer;
+    using faifocode::TranscriptCategory;
+    using faifocode::TranscriptPhase;
 
     const ActivityNormalizer::Context context{QStringLiteral("session"), 7, QStringLiteral("turn"),
                                               10, 2};
@@ -1032,9 +1032,9 @@ void AgentWorkspaceViewTest::normalizesTypedTranscriptCorpus() {
 }
 
 void AgentWorkspaceViewTest::mergesLiveAndReplayTranscriptLifecycle() {
-    using ketplus::ActivityNormalizer;
-    using ketplus::TranscriptLifecycleMerger;
-    using ketplus::TranscriptPhase;
+    using faifocode::ActivityNormalizer;
+    using faifocode::TranscriptLifecycleMerger;
+    using faifocode::TranscriptPhase;
 
     const ActivityNormalizer::Context context{QStringLiteral("session"), 1, QStringLiteral("turn"),
                                               0, 1};
@@ -1088,7 +1088,7 @@ void AgentWorkspaceViewTest::mergesLiveAndReplayTranscriptLifecycle() {
 }
 
 void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
-    using ketplus::TranscriptSanitizer;
+    using faifocode::TranscriptSanitizer;
 
     const QJsonObject payload{
         {"authorization", "Bearer top-secret"},
@@ -1126,8 +1126,8 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
 }
 
 void AgentWorkspaceViewTest::coversVersionedTranscriptCorpus() {
-    using ketplus::ActivityNormalizer;
-    using ketplus::TranscriptPhase;
+    using faifocode::ActivityNormalizer;
+    using faifocode::TranscriptPhase;
 
     const QString corpusPath = QFINDTESTDATA("fixtures/transcript-v2/canonical-items.json");
     QVERIFY2(!corpusPath.isEmpty(), "The versioned transcript corpus is missing");
@@ -1138,8 +1138,8 @@ void AgentWorkspaceViewTest::coversVersionedTranscriptCorpus() {
 
     const auto registeredItems = ActivityNormalizer::registeredRawTypes();
     int sequence = 0;
-    ketplus::TranscriptLifecycleMerger liveCorpus;
-    ketplus::TranscriptLifecycleMerger replayCorpus;
+    faifocode::TranscriptLifecycleMerger liveCorpus;
+    faifocode::TranscriptLifecycleMerger replayCorpus;
     for (const auto& value : corpus.value(QStringLiteral("cases")).toArray()) {
         const QJsonObject fixture = value.toObject();
         const QJsonObject item = fixture.value(QStringLiteral("item")).toObject();
@@ -1207,7 +1207,7 @@ void AgentWorkspaceViewTest::coversVersionedTranscriptCorpus() {
         QCOMPARE(policyName(ActivityNormalizer::protocolPolicy(type)),
                  fixture.value(QStringLiteral("expectedPolicy")).toString());
         const QString safePayload =
-            QString::fromUtf8(QJsonDocument(ketplus::TranscriptSanitizer::json(
+            QString::fromUtf8(QJsonDocument(faifocode::TranscriptSanitizer::json(
                                                 fixture.value(QStringLiteral("payload")))
                                                 .toObject())
                                   .toJson(QJsonDocument::Compact));
@@ -1234,8 +1234,8 @@ for line in sys.stdin:
 )PY");
     script.close();
     QVERIFY(finalizeScriptFixture(script));
-    ketplus::CodexAppServer server(scriptPath);
-    ketplus::AgentSessionManager manager(&server);
+    faifocode::CodexAppServer server(scriptPath);
+    faifocode::AgentSessionManager manager(&server);
     const QString path = directory.path();
     manager.submitPrompt(path, QStringLiteral("Implement transcript"));
     QTRY_COMPARE(manager.status(path), QStringLiteral("Thinking…"));
@@ -1351,16 +1351,16 @@ for line in sys.stdin:
 )PY");
     script.close();
     QVERIFY(finalizeScriptFixture(script));
-    ketplus::CodexAppServer server(scriptPath);
+    faifocode::CodexAppServer server(scriptPath);
     const auto path = directory.path();
     {
-        ketplus::AgentSessionManager seed(&server);
+        faifocode::AgentSessionManager seed(&server);
         seed.submitPrompt(path, "Seed persisted thread");
         QTRY_VERIFY(!seed.isRunning(path));
     }
-    ketplus::AgentSessionManager manager(&server);
-    QSignalSpy prepended(&manager, &ketplus::AgentSessionManager::messagesPrepended);
-    QSignalSpy copied(&manager, &ketplus::AgentSessionManager::conversationCopyReady);
+    faifocode::AgentSessionManager manager(&server);
+    QSignalSpy prepended(&manager, &faifocode::AgentSessionManager::messagesPrepended);
+    QSignalSpy copied(&manager, &faifocode::AgentSessionManager::conversationCopyReady);
     manager.activate(path);
     QTRY_COMPARE(manager.messages(path).size(), 40);
     QCOMPARE(manager.messages(path).first().toMap().value("body").toString(), "Prompt 25");
@@ -1429,7 +1429,7 @@ for line in sys.stdin:
     QFile legacy(directory.filePath("legacy"));
     QVERIFY(legacy.open(QIODevice::WriteOnly));
     legacy.close();
-    ketplus::AgentSessionManager restored(&server);
+    faifocode::AgentSessionManager restored(&server);
     restored.activate(path);
     QTRY_COMPARE(restored.messages(path).size(), 90);
     QVERIFY(!restored.historyState(path).value("hasOlder").toBool());
@@ -1443,7 +1443,7 @@ void AgentWorkspaceViewTest::prependingAndStreamingKeepMessageAnchor_data() {
 
 void AgentWorkspaceViewTest::prependingAndStreamingKeepMessageAnchor() {
     QFETCH(int, width);
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(width, 700);
     view.show();
@@ -1565,7 +1565,7 @@ void AgentWorkspaceViewTest::prependingAndStreamingKeepMessageAnchor() {
     // The 56 px "Load older messages" bar is now a slim (<= 24 px) edge row: reaching
     // the top requests a page by distance, a spinner shows while it loads, and a
     // retry control appears only on error.
-    QSignalSpy requested(&view, &ketplus::AgentWorkspaceView::olderMessagesRequested);
+    QSignalSpy requested(&view, &faifocode::AgentWorkspaceView::olderMessagesRequested);
     view.setHistoryState({{"hasOlder", true}});
     QVERIFY(QMetaObject::invokeMethod(transcript, "positionViewAtBeginning"));
     QVERIFY(QMetaObject::invokeMethod(transcript, "movementEnded"));
@@ -1592,7 +1592,7 @@ void AgentWorkspaceViewTest::prependingAndStreamingKeepMessageAnchor() {
 }
 
 void AgentWorkspaceViewTest::wheelStopsTailFollowing() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1400, 700);
     view.show();
@@ -1666,9 +1666,9 @@ for line in sys.stdin:
 )PY");
     script.close();
     QVERIFY(finalizeScriptFixture(script));
-    ketplus::CodexAppServer server(scriptPath);
-    ketplus::AgentSessionManager manager(&server);
-    QSignalSpy finished(&manager, &ketplus::AgentSessionManager::steeringFinished);
+    faifocode::CodexAppServer server(scriptPath);
+    faifocode::AgentSessionManager manager(&server);
+    QSignalSpy finished(&manager, &faifocode::AgentSessionManager::steeringFinished);
     manager.submitPrompt(directory.path(), "Original task");
     manager.steerPrompt(directory.path(), "Before ready");
     QCOMPARE(finished.size(), 1);
@@ -1735,7 +1735,7 @@ for line in sys.stdin:
 
 void AgentWorkspaceViewTest::keepsSteeringDrafts() {
     QTemporaryDir directory;
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setActivePath(directory.path());
     const QString path = view.activePath();
@@ -1773,7 +1773,7 @@ void AgentWorkspaceViewTest::keepsSteeringDrafts() {
     QCOMPARE(attachGlyph->size(), QSizeF(faifo::Profile::current().composerAttachIconSize,
                                          faifo::Profile::current().composerAttachIconSize));
     QSignalSpy configuration(&view,
-                             &ketplus::AgentWorkspaceView::conversationConfigurationRequested);
+                             &faifocode::AgentWorkspaceView::conversationConfigurationRequested);
     view.updateConversationConfiguration("next-model", "high", "read-only");
     QCOMPARE(configuration.count(), 1);
     QImage attachment(8, 8, QImage::Format_RGB32);
@@ -1784,10 +1784,10 @@ void AgentWorkspaceViewTest::keepsSteeringDrafts() {
     QCOMPARE(view.attachments().size(), 1);
     view.removeAttachment(0);
     QVERIFY(stop->isVisible());
-    QSignalSpy stopRequested(&view, &ketplus::AgentWorkspaceView::stopRequested);
+    QSignalSpy stopRequested(&view, &faifocode::AgentWorkspaceView::stopRequested);
     QVERIFY(QMetaObject::invokeMethod(stop, "clicked"));
     QCOMPARE(stopRequested.count(), 1);
-    QSignalSpy submitted(&view, &ketplus::AgentWorkspaceView::steeringPromptSubmitted);
+    QSignalSpy submitted(&view, &faifocode::AgentWorkspaceView::steeringPromptSubmitted);
     prompt->setProperty("text", "Focus on tests");
     QVERIFY(send->isVisible());
     QVERIFY(!stop->isVisible());
@@ -1860,19 +1860,20 @@ void AgentWorkspaceViewTest::keepsSteeringDrafts() {
 void AgentWorkspaceViewTest::renamesAndRestoresConversations() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    ketplus::AgentWorkspaceView view;
-    QSignalSpy renameRequested(&view, &ketplus::AgentWorkspaceView::conversationRenameRequested);
+    faifocode::AgentWorkspaceView view;
+    QSignalSpy renameRequested(&view, &faifocode::AgentWorkspaceView::conversationRenameRequested);
     view.requestRenameConversation(QStringLiteral("target"));
     QCOMPARE(renameRequested.count(), 1);
     QCOMPARE(renameRequested.first().first().toString(), QStringLiteral("target"));
     view.requestRenameConversation({});
     QCOMPARE(renameRequested.count(), 1);
-    QSignalSpy archiveRequested(&view, &ketplus::AgentWorkspaceView::conversationArchiveRequested);
+    QSignalSpy archiveRequested(&view,
+                                &faifocode::AgentWorkspaceView::conversationArchiveRequested);
     view.requestArchiveConversation(QStringLiteral("target"));
     QCOMPARE(archiveRequested.count(), 1);
     view.requestArchiveConversation({});
     QCOMPARE(archiveRequested.count(), 1);
-    QSignalSpy deleteRequested(&view, &ketplus::AgentWorkspaceView::conversationDeleteRequested);
+    QSignalSpy deleteRequested(&view, &faifocode::AgentWorkspaceView::conversationDeleteRequested);
     view.requestDeleteConversation(QStringLiteral("target"));
     QCOMPARE(deleteRequested.count(), 1);
     view.requestDeleteConversation({});
@@ -1881,12 +1882,12 @@ void AgentWorkspaceViewTest::renamesAndRestoresConversations() {
     QString firstId;
     QString secondId;
     {
-        ketplus::AgentSessionManager manager;
+        faifocode::AgentSessionManager manager;
         manager.activate(directory.path());
         firstId = manager.conversations(directory.path()).first().toMap().value("id").toString();
         manager.newSession(directory.path());
         secondId = manager.conversations(directory.path()).first().toMap().value("id").toString();
-        QSignalSpy stateChanged(&manager, &ketplus::AgentSessionManager::sessionStateChanged);
+        QSignalSpy stateChanged(&manager, &faifocode::AgentSessionManager::sessionStateChanged);
         manager.renameConversation(directory.path(), firstId, QStringLiteral("  Earlier chat  "));
         QCOMPARE(stateChanged.count(), 0);
         QCOMPARE(manager.conversations(directory.path()).last().toMap().value("title").toString(),
@@ -1902,7 +1903,7 @@ void AgentWorkspaceViewTest::renamesAndRestoresConversations() {
         QCOMPARE(stateChanged.count(), 1);
         QCOMPARE(manager.title(directory.path()), QStringLiteral("Current chat"));
     }
-    ketplus::AgentSessionManager restored;
+    faifocode::AgentSessionManager restored;
     restored.activate(directory.path());
     QCOMPARE(restored.title(directory.path()), QStringLiteral("Current chat"));
     QCOMPARE(restored.conversations(directory.path()).first().toMap().value("id").toString(),
@@ -1931,7 +1932,7 @@ void AgentWorkspaceViewTest::persistsConversationConfiguration() {
     QString firstId;
     QString secondId;
     {
-        ketplus::AgentSessionManager manager;
+        faifocode::AgentSessionManager manager;
         manager.activate(directory.path());
         firstId = manager.activeConversationId(directory.path());
         manager.setConversationConfiguration(
@@ -1972,7 +1973,7 @@ void AgentWorkspaceViewTest::persistsConversationConfiguration() {
         manager.selectConversation(directory.path(), secondId);
     }
 
-    ketplus::AgentSessionManager restored;
+    faifocode::AgentSessionManager restored;
     restored.activate(directory.path());
     QCOMPARE(restored.activeConversationId(directory.path()), secondId);
     QVariantMap restoredConfig = restored.conversationConfiguration(directory.path());
@@ -1992,7 +1993,7 @@ void AgentWorkspaceViewTest::persistsConversationConfiguration() {
 
     QTemporaryDir other;
     QVERIFY(other.isValid());
-    ketplus::AgentSessionManager seeded;
+    faifocode::AgentSessionManager seeded;
     seeded.activate(other.path());
     const QVariantMap lastUsed = seeded.conversationConfiguration(other.path());
     QCOMPARE(lastUsed.value(QStringLiteral("model")).toString(), QStringLiteral("gpt-second"));
@@ -2048,9 +2049,9 @@ for line in sys.stdin:
 
     QString conversationId;
     {
-        ketplus::CodexAppServer server(scriptPath);
-        ketplus::AgentSessionManager manager(&server);
-        QSignalSpy snapshot(&manager, &ketplus::AgentSessionManager::usageSnapshotChanged);
+        faifocode::CodexAppServer server(scriptPath);
+        faifocode::AgentSessionManager manager(&server);
+        QSignalSpy snapshot(&manager, &faifocode::AgentSessionManager::usageSnapshotChanged);
         manager.submitPrompt(directory.path(), QStringLiteral("Count tokens"));
         QTRY_VERIFY(!manager.isRunning(directory.path()));
         conversationId = manager.activeConversationId(directory.path());
@@ -2073,7 +2074,7 @@ for line in sys.stdin:
         QCOMPARE(restoredLive.value(QStringLiteral("usedTokens")).toLongLong(), 5168);
     }
 
-    ketplus::AgentSessionManager restored;
+    faifocode::AgentSessionManager restored;
     restored.activate(directory.path());
     restored.selectConversation(directory.path(), conversationId);
     const QVariantMap restoredContext =
@@ -2136,8 +2137,8 @@ for line in sys.stdin:
 
     QString conversationId;
     {
-        ketplus::CodexAppServer server(scriptPath);
-        ketplus::AgentSessionManager manager(&server);
+        faifocode::CodexAppServer server(scriptPath);
+        faifocode::AgentSessionManager manager(&server);
         manager.submitPrompt(directory.path(), QStringLiteral("Read my plan"));
         QTRY_VERIFY(!manager.isRunning(directory.path()));
         conversationId = manager.activeConversationId(directory.path());
@@ -2151,7 +2152,7 @@ for line in sys.stdin:
         QCOMPARE(limits.first().toMap().value(QStringLiteral("usedPercent")).toDouble(), 41.5);
     }
 
-    ketplus::AgentSessionManager restored;
+    faifocode::AgentSessionManager restored;
     restored.activate(directory.path());
     restored.selectConversation(directory.path(), conversationId);
     const QVariantList restoredLimits =
@@ -2205,8 +2206,8 @@ for line in sys.stdin:
 
     QString savedConversationId;
     {
-        ketplus::CodexAppServer server(scriptPath);
-        ketplus::AgentSessionManager manager(&server);
+        faifocode::CodexAppServer server(scriptPath);
+        faifocode::AgentSessionManager manager(&server);
         manager.submitPrompt(directory.path(), QStringLiteral("Original prompt"));
         QTRY_VERIFY(!manager.isRunning(directory.path()));
         savedConversationId = manager.activeConversationId(directory.path());
@@ -2214,8 +2215,8 @@ for line in sys.stdin:
         QVERIFY(manager.messages(directory.path()).isEmpty());
     }
 
-    ketplus::CodexAppServer server(scriptPath);
-    ketplus::AgentSessionManager manager(&server);
+    faifocode::CodexAppServer server(scriptPath);
+    faifocode::AgentSessionManager manager(&server);
     manager.activate(directory.path());
     QVERIFY(manager.messages(directory.path()).isEmpty());
     manager.selectConversation(directory.path(), savedConversationId);

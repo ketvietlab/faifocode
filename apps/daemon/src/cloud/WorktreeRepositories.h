@@ -3,7 +3,7 @@
 #include <QHash>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class LocalJournal;
 
@@ -27,4 +27,4 @@ QString worktreeRepository(const QString& worktree);
 /// of these apply.
 QHash<QString, QString> resolveWorktreeRepositories(LocalJournal& journal);
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

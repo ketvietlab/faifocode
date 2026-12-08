@@ -6,7 +6,7 @@
 #include <QLocale>
 #include <QVariantList>
 
-namespace ketplus::provider_setup {
+namespace faifocode::provider_setup {
 namespace {
 // The guide names the computer the way its system does.
 QString thisComputer() {
@@ -479,4 +479,4 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
     return value;
 }
 
-} // namespace ketplus::provider_setup
+} // namespace faifocode::provider_setup

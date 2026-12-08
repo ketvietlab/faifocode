@@ -7,7 +7,7 @@
 // Job delivery's Relay calls over the RelayClient, with an access token. Each call blocks like
 // every Relay call of the runner; its answer is handed back from the event loop, never from
 // inside send().
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class AccessTokens;
 class RelayClient;
@@ -28,4 +28,4 @@ class RelayLeaseCalls final : public delivery::RelayCalls {
     Answer m_answer;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

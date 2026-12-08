@@ -6,7 +6,7 @@
 // (ReviewIntegrity). Cursor forwards prompts and never reviews.
 #include <QString>
 
-namespace ketplus::daemon::reviewer {
+namespace faifocode::daemon::reviewer {
 
 // A Codex reviewer's turns run with Full access; the branch check stands in for the guard.
 [[nodiscard]] inline bool checksBranch(const QString& provider) {
@@ -33,4 +33,4 @@ namespace ketplus::daemon::reviewer {
     return QStringLiteral("A reviewer must be a Claude conversation, or Codex with Full access.");
 }
 
-} // namespace ketplus::daemon::reviewer
+} // namespace faifocode::daemon::reviewer

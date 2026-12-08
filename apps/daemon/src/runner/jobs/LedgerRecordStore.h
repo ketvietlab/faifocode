@@ -5,14 +5,14 @@
 #include <QHash>
 #include <QSqlDatabase>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class BackgroundTaskLedger;
 }
 
 // Remote job records in the background task registry. Each put writes the record and moves
 // its registry task in one transaction; a task must have been created with runs_on, and its
 // first record needs the task still queued and approved.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 class LedgerRecordStore final : public RecordStore {
   public:
@@ -49,4 +49,4 @@ class LedgerRecordStore final : public RecordStore {
     mutable QStringList unreadable_;
 };
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

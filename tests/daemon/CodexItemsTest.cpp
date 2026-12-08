@@ -3,7 +3,7 @@
 #include <QJsonArray>
 #include <QtTest>
 
-using ketplus::daemon::withCommandDescription;
+using faifocode::daemon::withCommandDescription;
 
 namespace {
 

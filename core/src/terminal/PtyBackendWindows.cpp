@@ -26,7 +26,7 @@
 #endif
 #include <windows.h>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // Honours SHELL when it names a real executable, then prefers PowerShell and falls back to cmd.
@@ -391,4 +391,4 @@ class WindowsPtyBackend final : public PtyBackend {
 
 std::unique_ptr<PtyBackend> PtyBackend::create() { return std::make_unique<WindowsPtyBackend>(); }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -12,7 +12,7 @@
 #include <atomic>
 #include <csignal>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 std::atomic_int stopSignalCount{0};
@@ -78,4 +78,4 @@ ExitCode runJobs(PairingContext& context, const RunnerIdentity& identity,
     return exit.value_or(ExitCode::Failure);
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

@@ -11,7 +11,7 @@ namespace faifo {
 class Banner;
 class Meter;
 } // namespace faifo
-namespace ketplus {
+namespace faifocode {
 // Settings → Storage as in the mock (ADR 0108): what the journal holds, the retention
 // choices, the largest conversations, Compact now and Export. Every choice applies when it is
 // made, with the daemon's revision as a fence; a failed or conflicting save requires a reload.
@@ -105,4 +105,4 @@ class SettingsStoragePage final : public QWidget {
     quint64 generation_{0};
     quint64 jobsGeneration_{0};
 };
-} // namespace ketplus
+} // namespace faifocode

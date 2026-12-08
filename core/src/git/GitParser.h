@@ -4,10 +4,10 @@
 
 #include <QByteArray>
 
-namespace ketplus::git_parser {
+namespace faifocode::git_parser {
 
 [[nodiscard]] GitSnapshot parseStatus(const QByteArray& output, const QString& repositoryRoot);
 [[nodiscard]] QVector<GitWorktree> parseWorktrees(const QByteArray& output,
                                                   const QString& currentRoot);
 
-} // namespace ketplus::git_parser
+} // namespace faifocode::git_parser

@@ -9,7 +9,7 @@
 
 class QTableWidget;
 
-namespace ketplus::team_page {
+namespace faifocode::team_page {
 
 // Logical pixels at the kit's zoom.
 [[nodiscard]] int px(qreal logical);
@@ -140,4 +140,4 @@ class TaskRows final : public QStyledItemDelegate {
     int hovered_{-1};
 };
 
-} // namespace ketplus::team_page
+} // namespace faifocode::team_page

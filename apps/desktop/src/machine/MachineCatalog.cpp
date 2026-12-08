@@ -7,7 +7,7 @@
 
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -188,4 +188,4 @@ remote::MachineConversation MachineCatalog::conversation(const QString& sessionI
     return {};
 }
 
-} // namespace ketplus
+} // namespace faifocode

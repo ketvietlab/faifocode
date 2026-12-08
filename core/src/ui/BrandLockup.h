@@ -3,7 +3,7 @@
 #include <QPixmap>
 #include <QWidget>
 
-namespace ketplus {
+namespace faifocode {
 
 // The approved FaifoCode / FaifoCode Pro lockup for widget surfaces, the widget twin of
 // mockups/qt/qml/parts/BrandLockup.qml: the mark at 1.45× the wordmark pixel size, a gap of
@@ -52,4 +52,4 @@ class BrandLockup : public QWidget {
     QPixmap mark_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

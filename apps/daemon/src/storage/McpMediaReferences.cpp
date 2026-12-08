@@ -14,7 +14,7 @@
 #include <optional>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 constexpr QFileDevice::Permissions ownerFile = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
@@ -350,4 +350,4 @@ QJsonObject McpMediaStore::preview(const QString& sessionId, const QString& refe
     return unavailable();
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

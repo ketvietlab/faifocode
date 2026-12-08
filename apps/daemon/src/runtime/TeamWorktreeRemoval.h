@@ -12,7 +12,7 @@
 class QObject;
 class QThreadPool;
 
-namespace ketplus::daemon::team_git {
+namespace faifocode::daemon::team_git {
 
 struct Checkout {
     QString path;
@@ -38,4 +38,4 @@ struct Checkout {
 void removeInBackground(QThreadPool& pool, QObject* receiver, const QString& repository,
                         const QString& worktree, std::function<void(const QString&)> done);
 
-} // namespace ketplus::daemon::team_git
+} // namespace faifocode::daemon::team_git

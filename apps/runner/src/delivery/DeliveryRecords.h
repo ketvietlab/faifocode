@@ -9,7 +9,7 @@
 
 // The Relay's answers on the job routes, checked against the contract, and the journal record
 // as JSON. A reply that breaks a rule reads as nothing.
-namespace ketplus::runner::delivery {
+namespace faifocode::runner::delivery {
 
 // The success of job.acquire.
 [[nodiscard]] std::optional<HeldLease> leaseFromReply(const QJsonObject& body);
@@ -27,4 +27,4 @@ namespace ketplus::runner::delivery {
 [[nodiscard]] QJsonObject journalToJson(const JournalRecord& record);
 [[nodiscard]] std::optional<JournalRecord> journalFromJson(const QJsonObject& object);
 
-} // namespace ketplus::runner::delivery
+} // namespace faifocode::runner::delivery

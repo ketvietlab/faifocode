@@ -26,7 +26,7 @@ class Choice;
 class Dialog;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamDirectory;
 namespace team_page {
@@ -236,4 +236,4 @@ class TeamPage final : public QWidget {
     QString storageTasks_{QStringLiteral("-")};
 };
 
-} // namespace ketplus
+} // namespace faifocode

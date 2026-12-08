@@ -15,9 +15,9 @@
 // What the desktop's peer sessions of remote jobs need from the rest of the daemon. A session
 // opens no connection, reads no clock and writes no file: every effect goes through these ports
 // and every answer comes back as a call on the session.
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
-namespace protocol = ketplus::runner::protocol;
+namespace protocol = faifocode::runner::protocol;
 
 // The authenticated peer connections of the daemon, by connection id.
 class PeerLinks {
@@ -130,4 +130,4 @@ class SnapshotPort {
     virtual void cancel(const QString& jobId) = 0;
 };
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

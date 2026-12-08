@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::daemon::agent_tools {
+namespace faifocode::daemon::agent_tools {
 
 // ADR 0027: the ketplus_agents MCP server is the daemon executable in its MCP mode. It reaches
 // the daemon's local socket with one conversation's capability token.
@@ -32,4 +32,4 @@ struct Launch final {
 // a nested `mcp_servers` object would replace them (ketplus_browser included).
 [[nodiscard]] QJsonObject codexConfig(const Launch& launch);
 
-} // namespace ketplus::daemon::agent_tools
+} // namespace faifocode::daemon::agent_tools

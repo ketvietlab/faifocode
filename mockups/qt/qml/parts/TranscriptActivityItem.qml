@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // One step inside an activity group, as the journal records it: a command, a file read,
 // a code search, an edit, a browser or MCP tool, a web search, an image, reasoning or a

@@ -18,7 +18,7 @@ class Button;
 class TextField;
 } // namespace faifo
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 
 // Adds a runner, or pairs a listed one again: creates a token, shows it masked with the
 // command to run on the node, then shows the runner and the confirmation code once the node
@@ -104,4 +104,4 @@ class RunnerPairingDialog final : public QObject {
     bool closed_{false};
 };
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

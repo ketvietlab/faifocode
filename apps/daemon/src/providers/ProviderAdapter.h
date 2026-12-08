@@ -9,7 +9,7 @@
 
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The surface SessionHost drives on every provider process: Codex, Claude, Cursor and Copilot.
 // ACP providers and Claude translate their protocol into canonical journal events in the adapter.
@@ -53,4 +53,4 @@ class ProviderAdapter : public QObject {
     void stopped(const QString& reason);
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

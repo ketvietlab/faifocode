@@ -6,7 +6,7 @@
 // The journal is the operator's own data: it is copied into a temporary state
 // directory, never written back, and nothing from it enters the repository.
 //
-// Usage: ketplus_transcript_scroll_benchmark <journal.sqlite3> <scenario> <outdir>
+// Usage: faifocode_transcript_scroll_benchmark <journal.sqlite3> <scenario> <outdir>
 //                                            [--title-substr S]
 // Scenarios: prefetch-up, notch-down, notch-up, pad-down, pad-up, flick-down,
 //            flick-up, full, all
@@ -40,8 +40,8 @@
 #include <cstdio>
 #include <functional>
 
-using namespace ketplus;
-using namespace ketplus::daemon;
+using namespace faifocode;
+using namespace faifocode::daemon;
 
 namespace {
 QElapsedTimer gClock;
@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
         [&](const QString& scope, const QString& key, const QString& kind) {
             return desktop.transcriptPayload(path, scope, key, kind);
         });
-    ketplus::ThemeManager theme(app);
+    faifocode::ThemeManager theme(app);
     view.applyTheme(theme.palette());
     view.resize(1100, 900);
 

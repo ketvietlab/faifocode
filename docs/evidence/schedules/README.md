@@ -20,5 +20,5 @@ border. The form scrolls above Cancel and Save, and the rule summary stays in th
 | `01-view-menu-{light,dark}.png` | View › Schedules… |
 
 Reproduce with `QT_QPA_PLATFORM=offscreen` and
-`KETPLUS_SCHEDULE_CAPTURE=<directory>` on `ketplus_schedule_window_tests`.
+`KETPLUS_SCHEDULE_CAPTURE=<directory>` on `faifocode_schedule_window_tests`.
 Without that variable the test does not write files.

@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     int result = 1;
-    ketplus::remote::DaemonClient client;
+    faifocode::remote::DaemonClient client;
     QTimer deadline;
     deadline.setSingleShot(true);
     QObject::connect(&deadline, &QTimer::timeout, &app, [&] {
@@ -176,7 +176,7 @@ int main(int argc, char** argv) {
             QTextStream(stderr) << "Cannot create the private catalog spool.\n";
             return 1;
         }
-        ketplus::remote::readSessionCatalog(
+        faifocode::remote::readSessionCatalog(
             &client, &app, [] { return true; },
             [&](const QJsonArray& rows, bool reset) {
                 if (reset) {

@@ -4,11 +4,11 @@
 #include <QWidget>
 
 class QVBoxLayout;
-namespace ketplus::remote {
+namespace faifocode::remote {
 class MachineBackend;
 class MachineAttachmentUpload;
-} // namespace ketplus::remote
-namespace ketplus {
+} // namespace faifocode::remote
+namespace faifocode {
 class MachineAttachmentPanel final : public QWidget {
     Q_OBJECT
   public:
@@ -43,4 +43,4 @@ class MachineAttachmentPanel final : public QWidget {
     QVBoxLayout* layout_;
     QList<Row> rows_;
 };
-} // namespace ketplus
+} // namespace faifocode

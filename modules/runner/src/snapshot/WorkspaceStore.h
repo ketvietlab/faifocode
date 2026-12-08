@@ -9,7 +9,7 @@
 
 // What a runner mirror keeps for each workspace it checked out, and the questions a receiver
 // asks the mirror before it takes a pack.
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 
 // The index and the ref the mirror keeps for a workspace, named after the workspace's
 // canonical path.
@@ -39,4 +39,4 @@ struct WorkspaceState {
 [[nodiscard]] Result<bool> removeWorkspace(const QString& mirrorPath, const QString& workspacePath,
                                            const GitTool& tool = {});
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

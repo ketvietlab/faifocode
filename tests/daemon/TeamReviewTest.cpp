@@ -13,7 +13,7 @@
 #include <QStandardPaths>
 #include <QTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace team_test;
 
 namespace {
@@ -545,7 +545,7 @@ class TeamReviewTest final : public QObject {
         QFETCH(QString, action);
         QFETCH(QString, field);
         if (action.startsWith("mv "))
-            KETPLUS_SKIP_ON_WINDOWS("Windows cannot rename the directory the reviewer runs in");
+            FAIFOCODE_SKIP_ON_WINDOWS("Windows cannot rename the directory the reviewer runs in");
         agent_test::Fixture fixture;
         QVERIFY(fixture.open(true));
         const QString origin = fixture.directory.filePath("origin.git");

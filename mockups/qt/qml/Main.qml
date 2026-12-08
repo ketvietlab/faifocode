@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 import "schedules/ScheduleRules.js" as ScheduleRules
 import "schedules/ScheduleSamples.js" as ScheduleSamples
 

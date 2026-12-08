@@ -2,7 +2,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <optional>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // The Storage page's remaining choices (ADR 0108). They live apart from the detail and
 // size policies, so a client that saves one of those never resets them.
 struct JournalStorageOptions final {
@@ -14,4 +14,4 @@ struct JournalStorageOptions final {
     [[nodiscard]] QJsonObject toJson() const;
     [[nodiscard]] static std::optional<JournalStorageOptions> fromJson(const QJsonObject& value);
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -8,7 +8,7 @@
 
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 class AtlasProcess final : public QObject {
     Q_OBJECT
   public:
@@ -42,4 +42,4 @@ class AtlasProcess final : public QObject {
     bool stopping_{false};
     bool ready_{false};
 };
-} // namespace ketplus
+} // namespace faifocode

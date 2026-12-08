@@ -3,7 +3,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 
-namespace ketplus::daemon::teams::context_reset {
+namespace faifocode::daemon::teams::context_reset {
 namespace {
 
 QString line(QString text, const qsizetype bound) {
@@ -158,4 +158,4 @@ QString briefing(const Team& team, const Member& member, const QString& taskId) 
     return withinBytes(text.join(QLatin1Char('\n')) + QStringLiteral("\n\n"), maximumBriefingBytes);
 }
 
-} // namespace ketplus::daemon::teams::context_reset
+} // namespace faifocode::daemon::teams::context_reset

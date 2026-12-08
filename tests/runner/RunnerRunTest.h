@@ -28,8 +28,8 @@
 // time; the job pieces, the journal, the accepted-jobs record and the pins are the real ones.
 namespace runner_run_test {
 
-using namespace ketplus::runner;
-using namespace ketplus::runner::app;
+using namespace faifocode::runner;
+using namespace faifocode::runner::app;
 
 // Vector 0 of the pairing tests.
 namespace vectors {

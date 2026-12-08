@@ -1,7 +1,7 @@
 #include "cloud/KeychainCredentialBackend.h"
 #include <QCoreApplication>
 #include <QFile>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     if (app.arguments().size() != 2)

@@ -7,7 +7,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::daemon::copilot_cli;
+using namespace faifocode::daemon::copilot_cli;
 
 namespace {
 QProcessEnvironment windowsEnvironment() {
@@ -330,7 +330,7 @@ class CopilotCliTest final : public QObject {
 
     void daemonRecognizesCopilotOptionWithoutStartingAProvider() {
         QProcess process;
-        process.start(QStringLiteral(KETPLUS_TEST_DAEMON),
+        process.start(QStringLiteral(FAIFOCODE_TEST_DAEMON),
                       {"--copilot", "/not-a-real-provider/copilot", "--build-info"});
         QVERIFY(process.waitForFinished(5000));
         QCOMPARE(process.exitCode(), 0);

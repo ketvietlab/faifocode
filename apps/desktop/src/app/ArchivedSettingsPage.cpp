@@ -16,7 +16,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // The mock's archived row: a panel with a hairline border and 7 px corners.
@@ -185,4 +185,4 @@ void ArchivedSettingsPage::refresh() {
     cards_->parentWidget()->setVisible(!empty);
 }
 
-} // namespace ketplus
+} // namespace faifocode

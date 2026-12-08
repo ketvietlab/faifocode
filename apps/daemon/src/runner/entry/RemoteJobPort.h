@@ -6,13 +6,13 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 struct BackgroundTaskIntent;
 }
 
 // What the background task runtime asks of remote jobs. A task with runs_on never runs on this
 // machine; without a port such a task is refused before it exists.
-namespace ketplus::daemon::runner::entry {
+namespace faifocode::daemon::runner::entry {
 
 class RemoteJobPort {
   public:
@@ -48,4 +48,4 @@ class RemoteJobPort {
     [[nodiscard]] virtual bool hasRecord(const QString& taskId) const = 0;
 };
 
-} // namespace ketplus::daemon::runner::entry
+} // namespace faifocode::daemon::runner::entry

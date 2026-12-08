@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 // One job: the sender's link, retention (by task id) and events.
 class SnapshotPorts::Job final : public sync::SyncLink,
@@ -182,4 +182,4 @@ void SnapshotPorts::answer(const QString& jobId, const std::optional<QString>& c
     });
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

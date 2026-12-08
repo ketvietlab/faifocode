@@ -3,7 +3,7 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-using ketplus::TranscriptRowGeometry;
+using faifocode::TranscriptRowGeometry;
 
 namespace {
 QStringList keys(const std::initializer_list<const char*> names) {

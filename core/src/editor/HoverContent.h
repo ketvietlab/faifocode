@@ -3,7 +3,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 
 // What a hover card shows: a code block, Markdown below it and a muted footer.
 struct HoverContent final {
@@ -47,4 +47,4 @@ inline constexpr int maxHoverCodeLines = 12;
 // Cuts code to `maxHoverCodeLines`, keeping its own indentation relative to the first line.
 [[nodiscard]] QString trimCode(const QString& code);
 
-} // namespace ketplus
+} // namespace faifocode

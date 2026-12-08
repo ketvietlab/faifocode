@@ -99,7 +99,7 @@ int main(int argc, char* argv[]) {
 
     if (const QString text = parser.value(find); !text.isEmpty()) {
         QTimer::singleShot(3000, window, [window, text] {
-            if (ketplus::TerminalTab* tab = window->currentTab()) {
+            if (faifocode::TerminalTab* tab = window->currentTab()) {
                 tab->view()->openSearch();
                 if (auto* edit =
                         tab->view()->findChild<QLineEdit*>(QStringLiteral("terminalSearchEdit")))

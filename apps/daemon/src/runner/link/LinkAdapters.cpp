@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::runner::link {
+namespace faifocode::daemon::runner::link {
 
 using transport::WebRtcPeerLink;
 
@@ -97,4 +97,4 @@ void QtLinkClock::disarm(const QString& connectionId) {
     }
 }
 
-} // namespace ketplus::daemon::runner::link
+} // namespace faifocode::daemon::runner::link

@@ -18,8 +18,8 @@
 // test moves it, and the signing vectors of the pairing tests.
 namespace runner_link_test {
 
-using namespace ketplus::daemon::runner::link;
-namespace pairing = ketplus::runner::pairing;
+using namespace faifocode::daemon::runner::link;
+namespace pairing = faifocode::runner::pairing;
 
 // Vector 0 of the pairing tests: keys, ids, the offer SDP and its signature.
 namespace vectors {
@@ -112,7 +112,7 @@ struct TransportRecord {
     QString offerSdp;
     QJsonArray iceServers;
     QList<std::pair<QString, QString>> candidates;
-    QList<ketplus::daemon::transport::Packet> sent;
+    QList<faifocode::daemon::transport::Packet> sent;
     QMap<int, quint64> buffered;
     bool answerOk = true;
     bool candidateOk = true;

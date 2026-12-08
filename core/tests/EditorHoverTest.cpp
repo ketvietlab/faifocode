@@ -12,7 +12,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 
@@ -139,9 +139,11 @@ class EditorHoverTest final : public QObject {
             return int(editor.send(message(Scintilla::Message::GetStyleAt),
                                    static_cast<uptr_t>(position)));
         };
-        QCOMPARE(styleAt(offsetOf(source, "name.repeat")), syntax::identifierStyle::parameter);
-        QCOMPARE(styleAt(offsetOf(source, "times);")), syntax::identifierStyle::parameter);
-        QVERIFY(styleAt(offsetOf(source, "total))")) != syntax::identifierStyle::parameter);
+        QCOMPARE(styleAt(offsetOf(source, "name.repeat")),
+                 ketplus::syntax::identifierStyle::parameter);
+        QCOMPARE(styleAt(offsetOf(source, "times);")), ketplus::syntax::identifierStyle::parameter);
+        QVERIFY(styleAt(offsetOf(source, "total))")) !=
+                ketplus::syntax::identifierStyle::parameter);
     }
 
     void otherLanguagesHaveNoTree() {

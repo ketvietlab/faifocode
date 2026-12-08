@@ -16,7 +16,7 @@
 #include <QPointer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("LinuxMachineRow", text); }
@@ -442,4 +442,4 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
     dialog->open();
 }
 
-} // namespace ketplus
+} // namespace faifocode

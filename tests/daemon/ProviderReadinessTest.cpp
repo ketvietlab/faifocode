@@ -6,8 +6,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using ketplus::daemon::ProviderReadiness;
-namespace compat = ketplus::daemon::compat;
+using faifocode::daemon::ProviderReadiness;
+namespace compat = faifocode::daemon::compat;
 
 namespace {
 compat::Runtime runtime(const QString& provider, compat::SupportStatus status,
@@ -204,8 +204,8 @@ class ProviderReadinessTest final : public QObject {
     }
 
     void classifiesTurnErrors() {
-        using ketplus::daemon::providerErrorCode;
-        using ketplus::daemon::readinessForErrorCode;
+        using faifocode::daemon::providerErrorCode;
+        using faifocode::daemon::readinessForErrorCode;
         const QJsonValue none;
         // Structured fields decide first.
         QCOMPARE(providerErrorCode(QStringLiteral("codex"), QStringLiteral("usageLimitExceeded"),

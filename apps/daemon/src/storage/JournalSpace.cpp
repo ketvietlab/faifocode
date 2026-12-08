@@ -25,7 +25,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::daemon::journal_space {
+namespace faifocode::daemon::journal_space {
 namespace {
 
 QString compactDirectory(const QString& path) {
@@ -335,4 +335,4 @@ MigrationResult migrateToIncrementalVacuum(const QString& path) {
     return result;
 }
 
-} // namespace ketplus::daemon::journal_space
+} // namespace faifocode::daemon::journal_space

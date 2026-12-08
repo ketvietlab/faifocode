@@ -21,7 +21,7 @@
 #include <QTextEdit>
 #include <QUrl>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString normalizedPath(const QString& path) {
@@ -216,4 +216,4 @@ void MainWindow::openTranscriptUrl(const QUrl& url) {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

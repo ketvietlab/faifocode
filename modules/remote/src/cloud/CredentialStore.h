@@ -8,7 +8,7 @@
 #include <memory>
 #include <mutex>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class CredentialBackend;
 class CredentialStore final {
   public:
@@ -49,4 +49,4 @@ class CredentialStore final {
     mutable std::mutex cacheMutex_;
     mutable Cache cache_;
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -10,7 +10,7 @@
 #include <QSaveFile>
 #include <QUuid>
 
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 namespace {
 
 const QString identityFile = QStringLiteral("identity.json");
@@ -99,4 +99,4 @@ bool ExecutorDirectories::remove(const Entry& entry) const {
     return QDir(entry.path).removeRecursively();
 }
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

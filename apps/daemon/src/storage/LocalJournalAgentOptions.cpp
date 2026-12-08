@@ -4,7 +4,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 std::optional<LocalJournal::AgentOptions> LocalJournal::agentOptions() const {
     setError({});
@@ -52,4 +52,4 @@ bool LocalJournal::setAgentOptions(const AgentOptions& options, const qint64 exp
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

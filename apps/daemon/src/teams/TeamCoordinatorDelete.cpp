@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 QString canonical(const QString& path) {
@@ -94,4 +94,4 @@ void TeamCoordinator::continueDelete(const qint64 teamId, const std::shared_ptr<
                    });
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

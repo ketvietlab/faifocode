@@ -10,7 +10,7 @@
 
 #include <memory>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 // The fake provider answers a version probe and otherwise reads until its input closes, so a

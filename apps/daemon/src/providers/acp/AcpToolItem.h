@@ -2,7 +2,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // ACP sends partial tool updates. Preserve the original input and accumulate output.
 inline QJsonObject acpToolUpdate(QJsonObject previous, const QJsonObject& update) {
     for (auto it = update.begin(); it != update.end(); ++it) {
@@ -79,4 +79,4 @@ inline QJsonObject acpToolItem(const QJsonObject& raw) {
     }
     return item;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

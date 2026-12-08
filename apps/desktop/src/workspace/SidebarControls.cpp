@@ -5,7 +5,7 @@
 #include "workspace/SidebarFilterText.h"
 #include <QKeyEvent>
 #include <QLabel>
-namespace ketplus {
+namespace faifocode {
 QKeySequence SidebarFilterField::shortcut() { return QKeySequence(QStringLiteral("Ctrl+Alt+K")); }
 SidebarFilterField::SidebarFilterField(QWidget* parent)
     : QWidget(parent), field_(new faifo::TextField(this)), hint_(new QLabel(field_)) {
@@ -80,4 +80,4 @@ void SidebarFilterField::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     refresh();
 }
-} // namespace ketplus
+} // namespace faifocode

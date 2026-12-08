@@ -13,7 +13,7 @@
 #include <QRegularExpression>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace team_budget {
 
@@ -161,4 +161,4 @@ faifo::Dialog* TeamTurnBudgetForm::present(QWidget* anchor, TeamDirectory* teams
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -21,11 +21,11 @@
 class QProcess;
 class QTimer;
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 class CodexLaunchReloader;
 }
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class CodexAdapter final : public ProviderAdapter {
     Q_OBJECT
@@ -174,4 +174,4 @@ class CodexAdapter final : public ProviderAdapter {
     compat::ProviderVersionProbe::Fingerprint launchedExecutable_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -17,7 +17,7 @@
 #include <QUrl>
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject failure(const QString& code, const QString& message) {
@@ -707,4 +707,4 @@ void SessionHost::followRecreatedWorktree(Session& session) {
                  qUtf8Printable(moved.value("error_message").toString()));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

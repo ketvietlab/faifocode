@@ -3,7 +3,7 @@
 #include <QString>
 
 // Whether the runner can take a job's command now.
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 
 struct Readiness {
     enum class State { Unknown, Ready, Unavailable };
@@ -14,4 +14,4 @@ struct Readiness {
     bool operator==(const Readiness&) const = default;
 };
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

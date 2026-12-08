@@ -9,7 +9,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon::schedule {
+namespace faifocode::daemon::schedule {
 
 // v1 recurrence for a scheduled agent run. The daemon stores the canonical JSON
 // of a rule as an opaque string; this unit parses it, finds the next fire time
@@ -112,4 +112,4 @@ struct ParseResult final {
 // "next: choose a day", the mock's own fallback. An invalid `now` returns summary().
 [[nodiscard]] QString liveSummary(const ScheduleRule& rule, const QDateTime& now);
 
-} // namespace ketplus::daemon::schedule
+} // namespace faifocode::daemon::schedule

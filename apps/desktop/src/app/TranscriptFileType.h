@@ -4,7 +4,7 @@
 
 class QUrl;
 
-namespace ketplus {
+namespace faifocode {
 
 // Only transcript activation uses this policy; explicit editor/diff actions are unchanged.
 bool isTranscriptTextFile(const QString& path);
@@ -23,4 +23,4 @@ enum class TranscriptUrlAction { Open, Confirm, Refuse };
 // (and on Windows sends the user's credentials), so it is refused before any file access.
 [[nodiscard]] bool isRemoteFileLink(const QString& link);
 
-} // namespace ketplus
+} // namespace faifocode

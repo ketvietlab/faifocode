@@ -11,7 +11,7 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
-namespace ketplus {
+namespace faifocode {
 TerminalPanel::TerminalPanel(QWidget* parent)
     : QWidget(parent), tabs_(new QTabWidget(this)), palette_(currentThemePalette()) {
     setProperty("kvRole", QStringLiteral("terminalPanel"));
@@ -161,4 +161,4 @@ bool TerminalPanel::isSessionRunning() const {
             return true;
     return false;
 }
-} // namespace ketplus
+} // namespace faifocode

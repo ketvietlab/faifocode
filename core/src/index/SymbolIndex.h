@@ -5,14 +5,14 @@
 
 #include <QByteArray>
 #include <QHash>
-#include <QMutex>
 #include <QList>
+#include <QMutex>
 #include <QString>
 #include <QStringList>
 
 #include <atomic>
 
-namespace ketplus {
+namespace faifocode {
 
 // Where a symbol was declared, relative to the workspace root that holds it.
 struct SymbolHit final {
@@ -96,4 +96,4 @@ class SymbolIndex final {
     quint64 useSequence_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

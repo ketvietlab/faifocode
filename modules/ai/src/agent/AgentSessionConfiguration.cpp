@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QSettings>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 void rememberLastConversationConfiguration(const QString& model, const QString& effort,
                                            const QString& permission, const QString& provider) {
@@ -149,4 +149,4 @@ void AgentSessionManager::setConversationConfiguration(const QString& worktreePa
     finish();
 }
 
-} // namespace ketplus
+} // namespace faifocode

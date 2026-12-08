@@ -13,8 +13,8 @@
 #include <QVBoxLayout>
 #include <QtTest>
 
-using ketplus::SidebarRepository;
-using ketplus::SidebarRepositoryList;
+using faifocode::SidebarRepository;
+using faifocode::SidebarRepositoryList;
 
 namespace {
 

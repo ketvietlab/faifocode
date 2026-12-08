@@ -51,10 +51,10 @@ class TranscriptFileOpeningTest final : public QObject {
         QDesktopServices::unsetUrlHandler("file");
         QDesktopServices::unsetUrlHandler("smb");
         QDesktopServices::unsetUrlHandler("zoommtg");
-        ketplus::file_reveal::setHandler({});
+        faifocode::file_reveal::setHandler({});
     }
     void choosesLinkActions() {
-        using ketplus::TranscriptFileAction;
+        using faifocode::TranscriptFileAction;
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QDir root(directory.path());
@@ -77,7 +77,7 @@ class TranscriptFileOpeningTest final : public QObject {
         QVERIFY(root.mkpath("folder"));
 
         const auto action = [&root](const QString& name) {
-            return ketplus::transcriptFileAction(root.filePath(name));
+            return faifocode::transcriptFileAction(root.filePath(name));
         };
         QCOMPARE(action("image.png"), TranscriptFileAction::View);
         QCOMPARE(action("report.pdf"), TranscriptFileAction::View);
@@ -90,23 +90,23 @@ class TranscriptFileOpeningTest final : public QObject {
             QVERIFY2(action(name) == TranscriptFileAction::Reveal, qPrintable(name));
         QCOMPARE(action("missing.png"), TranscriptFileAction::Missing);
 
-        using ketplus::TranscriptUrlAction;
-        QCOMPARE(ketplus::transcriptUrlAction(QUrl("https://example.com")),
+        using faifocode::TranscriptUrlAction;
+        QCOMPARE(faifocode::transcriptUrlAction(QUrl("https://example.com")),
                  TranscriptUrlAction::Open);
-        QCOMPARE(ketplus::transcriptUrlAction(QUrl("mailto:team@example.com")),
+        QCOMPARE(faifocode::transcriptUrlAction(QUrl("mailto:team@example.com")),
                  TranscriptUrlAction::Open);
         for (const char* link : {"smb://attacker.example/share", "ssh://host", "zoommtg:join",
                                  "ms-msdt:/id", "vscode://file/x"})
-            QVERIFY2(ketplus::transcriptUrlAction(QUrl(link)) == TranscriptUrlAction::Confirm,
+            QVERIFY2(faifocode::transcriptUrlAction(QUrl(link)) == TranscriptUrlAction::Confirm,
                      link);
-        QCOMPARE(ketplus::transcriptUrlAction(QUrl("file://attacker.example/share/x")),
+        QCOMPARE(faifocode::transcriptUrlAction(QUrl("file://attacker.example/share/x")),
                  TranscriptUrlAction::Refuse);
-        QVERIFY(ketplus::isRemoteFileLink("//attacker.example/share/x"));
-        QVERIFY(ketplus::isRemoteFileLink("\\\\attacker.example\\share"));
-        QVERIFY(ketplus::isRemoteFileLink("file://attacker.example/share/x"));
-        QVERIFY(!ketplus::isRemoteFileLink("file:///tmp/x"));
-        QVERIFY(!ketplus::isRemoteFileLink("file://localhost/tmp/x"));
-        QVERIFY(!ketplus::isRemoteFileLink("/tmp/x"));
+        QVERIFY(faifocode::isRemoteFileLink("//attacker.example/share/x"));
+        QVERIFY(faifocode::isRemoteFileLink("\\\\attacker.example\\share"));
+        QVERIFY(faifocode::isRemoteFileLink("file://attacker.example/share/x"));
+        QVERIFY(!faifocode::isRemoteFileLink("file:///tmp/x"));
+        QVERIFY(!faifocode::isRemoteFileLink("file://localhost/tmp/x"));
+        QVERIFY(!faifocode::isRemoteFileLink("/tmp/x"));
     }
 
     void classifiesFiles_data() {
@@ -164,7 +164,7 @@ class TranscriptFileOpeningTest final : public QObject {
         QVERIFY(file.open(QIODevice::WriteOnly));
         QCOMPARE(file.write(contents), contents.size());
         file.close();
-        QCOMPARE(ketplus::isTranscriptTextFile(path), text);
+        QCOMPARE(faifocode::isTranscriptTextFile(path), text);
     }
 
     void routesTranscriptLinks() {
@@ -202,7 +202,7 @@ class TranscriptFileOpeningTest final : public QObject {
         QDesktopServices::setUrlHandler("smb", this, "recordOpen");
         QDesktopServices::setUrlHandler("zoommtg", this, "recordOpen");
         QStringList revealed;
-        ketplus::file_reveal::setHandler(
+        faifocode::file_reveal::setHandler(
             [&revealed](const QString& path) { revealed.append(path); });
         // Answers the next confirmation the window asks.
         const auto answerNextQuestion = [](QMessageBox::StandardButton button) {
@@ -211,8 +211,8 @@ class TranscriptFileOpeningTest final : public QObject {
                     box->button(button)->click();
             });
         };
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.resize(1100, 700);
         window.openFolder(directory.path());
         window.show();
@@ -220,18 +220,18 @@ class TranscriptFileOpeningTest final : public QObject {
             if (action->text() == "Agent Workspace")
                 action->setChecked(true);
         }
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agent);
         agent->openRelativeFile(root.filePath("notes.txt") + ":2");
-        ketplus::EditorWidget* textEditor = nullptr;
-        for (auto* editor : window.findChildren<ketplus::EditorWidget*>()) {
+        faifocode::EditorWidget* textEditor = nullptr;
+        for (auto* editor : window.findChildren<faifocode::EditorWidget*>()) {
             if (editor->document().filePath() == root.filePath("notes.txt"))
                 textEditor = editor;
         }
         QVERIFY(textEditor);
         QCOMPARE(textEditor->currentLine(), 2);
         QCOMPARE(opened_.size(), 0);
-        const auto editorCount = window.findChildren<ketplus::EditorWidget*>().size();
+        const auto editorCount = window.findChildren<faifocode::EditorWidget*>().size();
 
 #if defined(Q_OS_WIN)
         const QStringList names{"ảnh #1.png", "report.pdf"};
@@ -242,7 +242,7 @@ class TranscriptFileOpeningTest final : public QObject {
             const QString path = root.filePath(name);
             agent->openRelativeFile(QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded));
             QCOMPARE(opened_.last().toLocalFile(), QFileInfo(path).canonicalFilePath());
-            QCOMPARE(window.findChildren<ketplus::EditorWidget*>().size(), editorCount);
+            QCOMPARE(window.findChildren<faifocode::EditorWidget*>().size(), editorCount);
             QCOMPARE(textEditor->currentLine(), 2);
         }
         QCOMPARE(opened_.size(), names.size());
@@ -289,7 +289,7 @@ class TranscriptFileOpeningTest final : public QObject {
     }
 
     void verifiedOutsideLinksPreviewTextAndConfirmMedia() {
-#if defined(Q_OS_WIN) && !defined(KETPLUS_SCRIPT_LAUNCHER)
+#if defined(Q_OS_WIN) && !defined(FAIFOCODE_SCRIPT_LAUNCHER)
         QSKIP("The fake provider requires the Python script launcher.");
 #endif
         QTemporaryDir directory(QDir::temp().filePath("kp-link-XXXXXX"));
@@ -324,7 +324,7 @@ class TranscriptFileOpeningTest final : public QObject {
             QString::fromUtf8(QJsonDocument(recordedFiles).toJson(QJsonDocument::Compact)));
         QProcess daemon;
         daemon.setProcessEnvironment(environment);
-        daemon.start(QStringLiteral(KETPLUS_TEST_DAEMON),
+        daemon.start(QStringLiteral(FAIFOCODE_TEST_DAEMON),
                      {"--socket", socket, "--token-file", token, "--state",
                       directory.filePath("journal.sqlite"), "--codex", fakeProvider});
         QVERIFY(daemon.waitForStarted());
@@ -338,17 +338,17 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_VERIFY2(QFile::exists(token), daemon.readAllStandardError().constData());
         qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
         qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
-        qputenv("KETPLUS_DAEMON_EXECUTABLE", QByteArray(KETPLUS_TEST_DAEMON));
+        qputenv("KETPLUS_DAEMON_EXECUTABLE", QByteArray(FAIFOCODE_TEST_DAEMON));
         const auto restoreEnvironment = qScopeGuard([this] {
             qputenv("KETPLUS_DAEMON_SOCKET", settings_.filePath("isolated.sock").toUtf8());
             qputenv("KETPLUS_DAEMON_TOKEN_FILE", settings_.filePath("isolated-token").toUtf8());
             qunsetenv("KETPLUS_DAEMON_EXECUTABLE");
         });
-        ketplus::remote::DaemonClient client;
+        faifocode::remote::DaemonClient client;
         QTRY_VERIFY(client.isReady());
         const QString conversation = "recorded-conversation";
         bool completed = false;
-        connect(&client, &ketplus::remote::DaemonClient::eventReceived, this,
+        connect(&client, &faifocode::remote::DaemonClient::eventReceived, this,
                 [&](const QJsonObject& event) {
                     completed |=
                         event.value("session_id") == conversation &&
@@ -367,15 +367,15 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_VERIFY(completed);
         opened_.clear();
         QDesktopServices::setUrlHandler("file", this, "recordOpen");
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(worktree);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
         QVERIFY(agent && manager);
-        const auto* server = manager->findChild<ketplus::CodexAppServer*>();
+        const auto* server = manager->findChild<faifocode::CodexAppServer*>();
         QVERIFY(server);
         QTRY_VERIFY(server->hasDaemonSession(conversation));
         manager->selectConversation(agent->activePath(), conversation);

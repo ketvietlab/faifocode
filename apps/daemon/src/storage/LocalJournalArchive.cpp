@@ -3,7 +3,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool LocalJournal::setSessionArchived(const QString& sessionId, const qint64 generation,
                                       const QString& archivedAt) {
@@ -22,4 +22,4 @@ bool LocalJournal::setSessionArchived(const QString& sessionId, const qint64 gen
     return query.numRowsAffected() == 1;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

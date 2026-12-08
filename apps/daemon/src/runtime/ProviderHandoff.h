@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class LocalJournal;
 
@@ -44,4 +44,4 @@ void rememberThread(QJsonObject& threads, const QString& provider, const QString
 [[nodiscard]] QString contextResetNote(const QString& transcriptPath);
 
 } // namespace provider_handoff
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // Repository & worktree: choose where the conversation's next turn runs. The current turn
 // keeps its worktree; the choice applies from the next turn.

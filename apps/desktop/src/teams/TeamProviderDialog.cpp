@@ -27,7 +27,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("TeamProviderDialog", text); }
@@ -467,4 +467,4 @@ faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -189,8 +189,8 @@ class TeamSidebarWindowTest final : public QObject {
         ScriptedDaemon daemon(socket, {{"ok", true}, {"teams", QJsonArray{team(canonical)}}});
         QVERIFY(daemon.listening);
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(repository);
         window.resize(1280, 800);
         window.show();
@@ -207,7 +207,7 @@ class TeamSidebarWindowTest final : public QObject {
                                           "productTeamFolderAdd")) != nullptr,
                                      10000);
             QVERIFY(add->isEnabled());
-            QVERIFY(!ketplus::agentDialogOpen(&window, QStringLiteral("addMemberDialog")));
+            QVERIFY(!faifocode::agentDialogOpen(&window, QStringLiteral("addMemberDialog")));
             // Hovering the folder shows its +, as in the app.
             auto* branch = add->parentWidget();
             QEnterEvent enter(QPointF(4, 4), QPointF(4, 4), branch->mapToGlobal(QPointF(4, 4)));
@@ -217,10 +217,10 @@ class TeamSidebarWindowTest final : public QObject {
             QVERIFY(editor && editor->isVisible());
             const int editorWidth = editor->width();
             add->click();
-            QTRY_VERIFY(ketplus::agentDialogOpen(&window, QStringLiteral("addMemberDialog")));
+            QTRY_VERIFY(faifocode::agentDialogOpen(&window, QStringLiteral("addMemberDialog")));
             // Only the dialog opens: the agent pane stays closed and the editor keeps its width.
             QApplication::processEvents();
-            auto* agent = window.template findChild<ketplus::AgentWorkspaceView*>();
+            auto* agent = window.template findChild<faifocode::AgentWorkspaceView*>();
             QVERIFY(agent == nullptr || !agent->isVisible());
             QVERIFY(editor->isVisible());
             QCOMPARE(editor->width(), editorWidth);
@@ -228,9 +228,9 @@ class TeamSidebarWindowTest final : public QObject {
     }
 
     void repositoryRemovalConfirmsDaemonPlanAndRefreshesTheSidebar() {
-        withSidebarWindow([](ketplus::MainWindow& window, ScriptedDaemon& daemon,
+        withSidebarWindow([](faifocode::MainWindow& window, ScriptedDaemon& daemon,
                              const QString& repository) {
-            auto* list = window.findChild<ketplus::SidebarRepositoryList*>();
+            auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
             QVERIFY(list);
             std::unique_ptr<QMenu> menu;
             QAction* remove = nullptr;

@@ -18,7 +18,7 @@
 #include <Scintilla.h>
 #include <ScintillaMessages.h>
 #include <ketplus/syntax/Lexers.h>
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 constexpr unsigned int message(Scintilla::Message value) {
     return static_cast<unsigned int>(value);
@@ -113,13 +113,17 @@ class SchemeConsumerTest final : public QObject {
         QTest::newRow("cpp-declaration")
             << QByteArray("cpp") << SCE_C_GLOBALCLASS << QStringLiteral("declaration");
         QTest::newRow("cpp-function")
-            << QByteArray("cpp") << syntax::identifierStyle::function << QStringLiteral("function");
+            << QByteArray("cpp") << ketplus::syntax::identifierStyle::function
+            << QStringLiteral("function");
         QTest::newRow("cpp-property")
-            << QByteArray("cpp") << syntax::identifierStyle::property << QStringLiteral("property");
+            << QByteArray("cpp") << ketplus::syntax::identifierStyle::property
+            << QStringLiteral("property");
         QTest::newRow("cpp-constant")
-            << QByteArray("cpp") << syntax::identifierStyle::constant << QStringLiteral("constant");
+            << QByteArray("cpp") << ketplus::syntax::identifierStyle::constant
+            << QStringLiteral("constant");
         QTest::newRow("cpp-type-name")
-            << QByteArray("cpp") << syntax::identifierStyle::type << QStringLiteral("type");
+            << QByteArray("cpp") << ketplus::syntax::identifierStyle::type
+            << QStringLiteral("type");
         QTest::newRow("cpp-operator")
             << QByteArray("cpp") << SCE_C_OPERATOR << QStringLiteral("operator");
         QTest::newRow("bash-variable")

@@ -11,7 +11,7 @@
 #include <QTextBrowser>
 #include <QTextLayout>
 #include <QtTest>
-using namespace ketplus;
+using namespace faifocode;
 class SchemeRenderingTest : public QObject {
     Q_OBJECT
   private slots:

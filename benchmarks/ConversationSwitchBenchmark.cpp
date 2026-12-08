@@ -19,8 +19,8 @@
 #include <QTimer>
 #include <cstdio>
 #include <ctime>
-using namespace ketplus;
-using namespace ketplus::daemon;
+using namespace faifocode;
+using namespace faifocode::daemon;
 static void spin(int ms) {
     QEventLoop loop;
     QTimer::singleShot(ms, &loop, &QEventLoop::quit);

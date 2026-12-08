@@ -11,7 +11,7 @@
 // What a snapshot store keeps, and the source HEAD of a worktree. Refs live only in the store,
 // under storeRefPrefix; pruning removes the store's own unreferenced loose objects and never
 // touches the repository the store reads from.
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 
 inline constexpr auto storeRefPrefix = "refs/ketplus/";
 
@@ -48,4 +48,4 @@ struct SourceHead {
 // resolved through loose refs and packed-refs. Git never runs on the repository.
 [[nodiscard]] SourceHead readSourceHead(const RepositoryLayout& layout);
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

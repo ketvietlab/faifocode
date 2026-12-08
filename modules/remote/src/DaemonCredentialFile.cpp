@@ -11,7 +11,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 QByteArray readLocalDaemonCredential(const QString& path, QString* error) {
     if (error)
@@ -75,4 +75,4 @@ QByteArray readLocalDaemonCredential(const QString& path, QString* error) {
     return token;
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

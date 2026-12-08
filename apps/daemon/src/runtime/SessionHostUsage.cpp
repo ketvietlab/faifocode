@@ -2,7 +2,7 @@
 #include "runtime/SessionHost.h"
 #include <QPointer>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void SessionHost::readClaudeAccountUsage(const QJsonObject& request, const QString& clientId,
                                          CommandCallback done) {
     // Reuse the existing paired, encrypted configuration read. Validate generation,
@@ -53,4 +53,4 @@ void SessionHost::readClaudeAccountUsage(const QJsonObject& request, const QStri
             done(current);
         });
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

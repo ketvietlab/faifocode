@@ -3,7 +3,7 @@
 class QTabWidget;
 class QWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class EditorWidget;
 
@@ -24,4 +24,4 @@ namespace disk_change {
 void refreshCleanTabs(QTabWidget* tabs);
 
 } // namespace disk_change
-} // namespace ketplus
+} // namespace faifocode

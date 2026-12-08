@@ -2,7 +2,7 @@
 
 #include <QJsonObject>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // ProviderAdapter callbacks carry object results. Preserve null for existing void
 // responses, but never turn a missing/scalar result or ambiguous envelope into success.
@@ -19,4 +19,4 @@ namespace ketplus::daemon {
     return result.isObject() || result.isNull();
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

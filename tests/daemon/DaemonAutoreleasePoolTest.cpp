@@ -10,8 +10,8 @@
 
 #include <functional>
 
-using namespace ketplus::daemon;
-using namespace ketplus::test;
+using namespace faifocode::daemon;
+using namespace faifocode::test;
 
 namespace {
 

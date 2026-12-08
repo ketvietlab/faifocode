@@ -22,34 +22,34 @@ void AgentWorkspaceViewTest::atlasResultsUseExplicitCompletedLinks() {
                              "<a href=\"raw.ketatlas/atlas.json\">Raw HTML</a>\n\n"
                              "[Web](https://example.test/remote.ketatlas/atlas.json)\n\n"
                              "[Host](file://example.test/remote.ketatlas/atlas.json)";
-    QCOMPARE(ketplus::transcriptAtlasLinks(markdown), QStringList{href});
-    QVERIFY(ketplus::transcriptAtlasLinks(QString(128 * 1024, 'x') + markdown).isEmpty());
+    QCOMPARE(faifocode::transcriptAtlasLinks(markdown), QStringList{href});
+    QVERIFY(faifocode::transcriptAtlasLinks(QString(128 * 1024, 'x') + markdown).isEmpty());
     QString many;
     for (int i = 0; i < 12; ++i)
         many += QString("[Bundle](bundle%1.ketatlas/atlas.json)\n\n").arg(i);
-    QCOMPARE(ketplus::transcriptAtlasLinks(many).size(), 8);
+    QCOMPARE(faifocode::transcriptAtlasLinks(many).size(), 8);
     QVariantMap source{
         {"kind", "assistant"}, {"body", markdown}, {"messageKey", "result"}, {"running", true}};
-    QVERIFY(ketplus::AgentMessageModel::renderedItems(source, 0)
+    QVERIFY(faifocode::AgentMessageModel::renderedItems(source, 0)
                 .first()
                 .value("atlasLinks")
                 .toStringList()
                 .isEmpty());
     source["running"] = false;
-    QCOMPARE(ketplus::AgentMessageModel::renderedItems(source, 0)
+    QCOMPARE(faifocode::AgentMessageModel::renderedItems(source, 0)
                  .first()
                  .value("atlasLinks")
                  .toStringList(),
              QStringList{href});
     // Long answers publish one receipt at the end, parsing the complete Markdown.
     source["body"] = QString("Paragraph.\n\n").repeated(4000) + markdown;
-    const auto chunks = ketplus::AgentMessageModel::renderedItems(source, 0);
+    const auto chunks = faifocode::AgentMessageModel::renderedItems(source, 0);
     QVERIFY(chunks.size() > 1);
     for (int i = 0; i < chunks.size() - 1; ++i)
         QVERIFY(chunks[i].value("atlasLinks").toStringList().isEmpty());
     QCOMPARE(chunks.last().value("atlasLinks").toStringList(), QStringList{href});
     source["kind"] = "user";
-    QVERIFY(ketplus::AgentMessageModel::renderedItems(source, 0)
+    QVERIFY(faifocode::AgentMessageModel::renderedItems(source, 0)
                 .first()
                 .value("atlasLinks")
                 .toStringList()
@@ -69,7 +69,7 @@ void AgentWorkspaceViewTest::atlasResultCardFencesChangedWorktrees() {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.write("{}");
     file.close();
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.setActivePath(workspace.path());
@@ -81,8 +81,8 @@ void AgentWorkspaceViewTest::atlasResultCardFencesChangedWorktrees() {
                            {"flows", 2},
                            {"relativePath", "sample.ketatlas/atlas.json"}};
     });
-    QSignalSpy opened(&view, &ketplus::AgentWorkspaceView::atlasResultOpenRequested);
-    QSignalSpy errors(&view, &ketplus::AgentWorkspaceView::composerErrorOccurred);
+    QSignalSpy opened(&view, &faifocode::AgentWorkspaceView::atlasResultOpenRequested);
+    QSignalSpy errors(&view, &faifocode::AgentWorkspaceView::composerErrorOccurred);
     view.resize(900, 680);
     view.show();
     view.resetMessages({QVariantMap{{"kind", "assistant"},

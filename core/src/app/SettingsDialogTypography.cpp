@@ -17,7 +17,7 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace settings_fonts {
 
@@ -223,9 +223,9 @@ QWidget* SettingsDialog::createTypographyCard() {
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidget(content);
-    const QList<ketplus::PixelSelect*> sizeBoxes = {interfaceFontSizeBox_, editorFontSizeBox_};
-    for (ketplus::PixelSelect* box : sizeBoxes) {
-        connect(box, &ketplus::PixelSelect::valueChanged, this, [this, box] {
+    const QList<faifocode::PixelSelect*> sizeBoxes = {interfaceFontSizeBox_, editorFontSizeBox_};
+    for (faifocode::PixelSelect* box : sizeBoxes) {
+        connect(box, &faifocode::PixelSelect::valueChanged, this, [this, box] {
             if (box == editorFontSizeBox_) {
                 editorLineHeightBox_->setMinimum(
                     qMax(EditorSettings::minimumLineHeightPixels, box->value()));
@@ -234,7 +234,7 @@ QWidget* SettingsDialog::createTypographyCard() {
             applyChanges();
         });
     }
-    connect(editorLineHeightBox_, &ketplus::PixelSelect::valueChanged, this, [this] {
+    connect(editorLineHeightBox_, &faifocode::PixelSelect::valueChanged, this, [this] {
         updatePreview();
         applyChanges();
     });
@@ -252,4 +252,4 @@ void SettingsDialog::updatePreview() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

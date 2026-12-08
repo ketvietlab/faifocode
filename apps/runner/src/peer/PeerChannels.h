@@ -10,7 +10,7 @@
 
 // The session's PeerChannel over the connector's three channels: frames on `control` and
 // `events` pass through as bytes, transfers on `bulk` are assembled and handed over whole.
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 inline constexpr quint64 eventsBufferLimit = 256 * 1024;
 inline constexpr qint64 runnerTransferTimeoutMs = 300'000;
@@ -59,4 +59,4 @@ class PeerChannels final : public session::PeerChannel, public ConnectorEvents {
     mutable bool m_saidNotWritable = false;
 };
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

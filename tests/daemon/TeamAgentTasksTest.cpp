@@ -301,7 +301,7 @@ class TeamAgentTasksTest final : public QObject {
         QVERIFY2(desktopText.endsWith(QStringLiteral(" more characters)")),
                  qPrintable(desktopText.right(80)));
         QVERIFY(!desktopText.contains(QStringLiteral("team_tasks")));
-        QVERIFY(desktopText.size() <= ketplus::daemon::teams::maximumHistoryText);
+        QVERIFY(desktopText.size() <= faifocode::daemon::teams::maximumHistoryText);
         QVERIFY(shown.startsWith(desktopText.left(desktopText.size() - 40)));
 
         const QJsonObject whole = fixture.agents(team.developer, "agents.team_tasks",

@@ -13,7 +13,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr qsizetype maximumCommandOutput = 8 * 1024 * 1024;
@@ -460,4 +460,4 @@ bool GitService::isUntracked(const QString& relativePath) const {
     return false;
 }
 
-} // namespace ketplus
+} // namespace faifocode

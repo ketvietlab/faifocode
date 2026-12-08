@@ -1,4 +1,4 @@
-add_library(ketplus_atlas STATIC
+add_library(faifocode_atlas STATIC
     src/atlas/AtlasProcess.cpp
     src/atlas/ManagedAtlasViewers.cpp
     src/atlas/ManagedAtlasViewers.h
@@ -12,17 +12,17 @@ add_library(ketplus_atlas STATIC
     src/workspace/AtlasIndex.cpp
     src/workspace/AtlasIndex.h
 )
-target_link_libraries(ketplus_atlas PUBLIC
+target_link_libraries(faifocode_atlas PUBLIC
     Qt6::Concurrent
     Qt6::Network
     Qt6::Svg
     Qt6::WebView
     Qt6::Widgets
-    ketplus_tool_locations
-    ketplus_typography
+    faifocode_tool_locations
+    faifocode_typography
     FaifoQt::Widgets
 )
-target_include_directories(ketplus_atlas PUBLIC
+target_include_directories(faifocode_atlas PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_atlas)
+faifocode_enable_warnings(faifocode_atlas)

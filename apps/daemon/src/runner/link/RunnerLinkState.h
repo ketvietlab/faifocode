@@ -9,7 +9,7 @@
 
 // One connection of RunnerLinks: its verified offer, its transport and its signaling counters.
 // Internal to the links.
-namespace ketplus::daemon::runner::link {
+namespace faifocode::daemon::runner::link {
 
 class RunnerLinks::Link final : public LinkTransportEvents {
     RunnerLinks& m_owner;
@@ -68,4 +68,4 @@ class RunnerLinks::Link final : public LinkTransportEvents {
     }
 };
 
-} // namespace ketplus::daemon::runner::link
+} // namespace faifocode::daemon::runner::link

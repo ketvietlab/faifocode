@@ -1,5 +1,5 @@
 // Windows launcher for script fixtures: `<name>.exe` runs `<name>.exe.py` with the Python
-// interpreter given at build time (KETPLUS_SCRIPT_INTERPRETER), passing its own arguments and
+// interpreter given at build time (FAIFOCODE_SCRIPT_INTERPRETER), passing its own arguments and
 // stdio through. The interpreter lives in a job object that dies with the launcher, so a
 // provider the daemon kills does not leave the script behind.
 #include <windows.h>
@@ -33,7 +33,7 @@ int wmain() {
     if (length == 0 || length >= std::size(self))
         return 126;
     const std::wstring script = std::wstring(self, length) + L".py";
-    const std::wstring interpreter = L"" KETPLUS_SCRIPT_INTERPRETER;
+    const std::wstring interpreter = L"" FAIFOCODE_SCRIPT_INTERPRETER;
 
     std::wstring commandLine = L"\"" + interpreter + L"\" \"" + script + L"\"";
     if (const std::wstring rest = argumentsOf(GetCommandLineW()); !rest.empty())

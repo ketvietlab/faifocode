@@ -17,7 +17,7 @@ class Choice;
 class Dialog;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamAgentChooser;
 class TeamDirectory;
@@ -107,4 +107,4 @@ namespace team_provider {
 [[nodiscard]] QString resultBadge(const QJsonObject& result);
 } // namespace team_provider
 
-} // namespace ketplus
+} // namespace faifocode

@@ -32,7 +32,7 @@ var markAssets = [
     { file: "assets/ketplus-mark-v2-128.png", size: "128 × 128" },
     { file: "assets/ketplus-mark-v2-64.png", size: "64 × 64" }
 ]
-var markSource = "qrc:/qt/qml/KetPlusMock/assets/ketplus-mark-v2.png"
+var markSource = "qrc:/qt/qml/FaifoCodeMock/assets/ketplus-mark-v2.png"
 var rights = "The mark, its derivatives and the lockups are trademarks, all rights reserved; " +
              "no licence is granted."
 

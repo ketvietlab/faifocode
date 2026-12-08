@@ -21,7 +21,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using sidebar_list::previewedConversationIds;
@@ -360,4 +360,4 @@ bool SidebarRepositoryList::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
 }
 
-} // namespace ketplus
+} // namespace faifocode

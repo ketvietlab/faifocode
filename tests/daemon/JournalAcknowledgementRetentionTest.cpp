@@ -9,11 +9,11 @@
 #include <QtTest>
 #include <memory>
 
-namespace ketplus::daemon::detail {
+namespace faifocode::daemon::detail {
 QString acknowledgedEventFenceQuery();
 QString acknowledgedEventCandidatesQuery();
-} // namespace ketplus::daemon::detail
-using namespace ketplus::daemon;
+} // namespace faifocode::daemon::detail
+using namespace faifocode::daemon;
 namespace {
 class Fixture {
   public:

@@ -6,7 +6,7 @@
 
 class QQuickView;
 
-namespace ketplus {
+namespace faifocode {
 
 // ADR 0106: the details pane's Report tab. It shows one conversation's whole work report with
 // the transcript's card in ledger mode, and follows that conversation's later reports.
@@ -45,4 +45,4 @@ class WorkReportPane final : public QWidget {
     bool loading_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

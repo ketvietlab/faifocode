@@ -15,7 +15,7 @@
 #include <QSignalBlocker>
 #include <QStackedWidget>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // Holds the chosen conversation width until Save, so the public dialog's Save
@@ -148,4 +148,4 @@ void SettingsWorkspacePage::addConversationWidth() {
                      conversationWidth);
 }
 
-} // namespace ketplus
+} // namespace faifocode

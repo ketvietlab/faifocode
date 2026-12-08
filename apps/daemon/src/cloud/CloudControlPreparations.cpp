@@ -1,4 +1,4 @@
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "cloud/CloudControlClient.h"
 #include "cloud/CloudControlSupport.h"
 #include "storage/LocalJournal.h"
@@ -7,7 +7,7 @@
 #include <QJsonArray>
 #include <QPointer>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Publish routing and the creator's existing-format key wrap before returning success.
 // Normal heartbeats/key distribution enumerate only active journal sessions, so an inactive
@@ -69,7 +69,7 @@ void CloudControlClient::publishPreparedSession(const QJsonObject& command,
     for (const auto* key : {"repositoryId", "worktreeId", "repositoryLabel", "worktreeLabel"})
         snapshot.insert(QLatin1String(key), scope.value(QLatin1String(key)));
     const QJsonObject body{{"machineId", machineId_},
-                           {"daemonVersion", KETPLUS_PRODUCT_VERSION},
+                           {"daemonVersion", FAIFOCODE_PRODUCT_VERSION},
                            {"capabilities", cloud_control::daemonCapabilities()},
                            {"worktrees", QJsonArray{}},
                            {"sessions", QJsonArray{snapshot}}};
@@ -127,4 +127,4 @@ void CloudControlClient::publishPreparedSession(const QJsonObject& command,
                 });
         });
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

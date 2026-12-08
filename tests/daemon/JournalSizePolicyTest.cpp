@@ -12,7 +12,7 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 bool sql(const QString& path, const QString& statement) {
     const auto name = QUuid::createUuid().toString();

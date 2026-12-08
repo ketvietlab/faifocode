@@ -3,7 +3,7 @@
 #include <QDirIterator>
 #include <QFontDatabase>
 
-namespace ketplus {
+namespace faifocode {
 
 QStringList registerBundledFonts() {
     QStringList families;
@@ -25,4 +25,4 @@ QStringList registerBundledFonts() {
     return families;
 }
 
-} // namespace ketplus
+} // namespace faifocode

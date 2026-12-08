@@ -4,7 +4,7 @@
 #include <QString>
 #include <QStringView>
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 
 // Availability must come from the provider's captured MCP launch, never turn input.
 [[nodiscard]] QString browserAgentInstructions(bool available);
@@ -19,4 +19,4 @@ namespace ketplus::browser_tools {
 [[nodiscard]] QJsonObject withCodexBrowserInstructions(const QString& method, QJsonObject params,
                                                        bool available);
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

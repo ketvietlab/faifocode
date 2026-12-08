@@ -15,7 +15,7 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using team_page::px;
@@ -217,4 +217,4 @@ faifo::Dialog* TeamPage::openTask(const QString& taskId) {
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -14,7 +14,7 @@
 #include <QUuid>
 #include <QtDebug>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 class Connection final {
   public:
@@ -262,4 +262,4 @@ QStringList ConversationWorktreeStore::createdDuringTurn(const QStringList& befo
     return created;
 }
 
-} // namespace ketplus
+} // namespace faifocode

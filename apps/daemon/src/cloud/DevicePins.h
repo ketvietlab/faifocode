@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class CredentialStore;
 
@@ -51,4 +51,4 @@ class DevicePins final {
     CredentialStore* store_{nullptr};
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

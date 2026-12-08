@@ -8,7 +8,7 @@
 #include <QWebSocket>
 #include <QWebSocketHandshakeOptions>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
 const QString relayProtocol = QStringLiteral("ketplus.control.v2");
@@ -186,4 +186,4 @@ void RelayFrameLink::received(const QByteArray& message) {
         machineId, QJsonDocument(object.value("frame").toObject()).toJson(QJsonDocument::Compact));
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

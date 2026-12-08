@@ -51,17 +51,17 @@ void InterfaceFontTest::initTestCase() {
 }
 
 void InterfaceFontTest::resolvedFamilyPrefersEmbeddedPortoFaifoSans() {
-    const QString family = ketplus::InterfaceUiFont::resolvedFamily();
+    const QString family = faifocode::InterfaceUiFont::resolvedFamily();
     QCOMPARE(family, QStringLiteral("Porto Faifo Sans"));
-    QCOMPARE(ketplus::InterfaceUiFont::settingsLabel(), QStringLiteral("Porto Faifo Sans"));
-    const QString sheet = ketplus::InterfaceUiFont::styleSheetFamilyList();
+    QCOMPARE(faifocode::InterfaceUiFont::settingsLabel(), QStringLiteral("Porto Faifo Sans"));
+    const QString sheet = faifocode::InterfaceUiFont::styleSheetFamilyList();
     QVERIFY(sheet.startsWith(QStringLiteral("\"Porto Faifo Sans\",")));
     QVERIFY(!sheet.contains(QStringLiteral("SF Pro")));
     QVERIFY(sheet.contains(QStringLiteral("sans-serif")));
 #ifdef Q_OS_MACOS
     if (QGuiApplication::platformName() != QStringLiteral("offscreen")) {
         QVERIFY(family != QStringLiteral("Sans Serif"));
-        const QString label = ketplus::InterfaceUiFont::settingsLabel();
+        const QString label = faifocode::InterfaceUiFont::settingsLabel();
         QCOMPARE(label, QStringLiteral("Porto Faifo Sans"));
     }
 #endif
@@ -78,7 +78,7 @@ void InterfaceFontTest::embeddedWeightsCoverVietnamese_data() {
 
 void InterfaceFontTest::embeddedWeightsCoverVietnamese() {
     QFETCH(int, weight);
-    QFont font(ketplus::InterfaceUiFont::resolvedFamily());
+    QFont font(faifocode::InterfaceUiFont::resolvedFamily());
     font.setPixelSize(16);
     font.setWeight(QFont::Weight(weight));
     const auto raw = QRawFont::fromFont(font);
@@ -105,12 +105,13 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
     QSettings().clear();
 
-    auto appearance = ketplus::AppearanceSettings::defaults();
+    auto appearance = faifocode::AppearanceSettings::defaults();
     appearance.editor.fontFamily = QStringLiteral("Courier New");
     appearance.save();
-    QCOMPARE(ketplus::AppearanceSettings::load().editor.fontFamily, QStringLiteral("Courier New"));
+    QCOMPARE(faifocode::AppearanceSettings::load().editor.fontFamily,
+             QStringLiteral("Courier New"));
 
-    ketplus::ThemeManager theme(*qApp);
+    faifocode::ThemeManager theme(*qApp);
     auto& kit = faifo::Appearance::instance();
     const auto previousMode = kit.mode();
     const auto previousZoom = kit.zoom();
@@ -121,7 +122,7 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
         kit.setZoom(previousZoom);
     });
     QTest::failOnWarning(QRegularExpression(".*(Unable to assign|ReferenceError|TypeError).*"));
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.resize(1100, 740);
     view.setAgentAvailable(true);
     view.setSessionState("Review theme and typography", "Ready", false);
@@ -144,7 +145,7 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     QVERIFY(title && pane);
     QCOMPARE(view.monoFontFamily(), QStringLiteral("Courier New"));
     QCOMPARE(title->property("font").value<QFont>().family(),
-             ketplus::InterfaceUiFont::resolvedFamily());
+             faifocode::InterfaceUiFont::resolvedFamily());
     QVERIFY(view.metaObject()->indexOfProperty("tokens") < 0);
 
     const auto findVisual = [](auto&& self, QQuickItem* item, const QString& name) -> QQuickItem* {
@@ -224,8 +225,8 @@ void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {
     QTRY_COMPARE(title->property("font").value<QFont>().pixelSize(), qRound(19 * 18.0 / 14));
     appearance.editor.fontFamily = QStringLiteral("Menlo");
     appearance.save();
-    view.applyTheme(ketplus::currentThemePalette());
-    QTRY_COMPARE(view.monoFontFamily(), ketplus::AppearanceSettings::load().editor.fontFamily);
+    view.applyTheme(faifocode::currentThemePalette());
+    QTRY_COMPARE(view.monoFontFamily(), faifocode::AppearanceSettings::load().editor.fontFamily);
 }
 
 void InterfaceFontTest::typeScaleApplyAndLiteralScalingAreMediumInert() {
@@ -233,11 +234,11 @@ void InterfaceFontTest::typeScaleApplyAndLiteralScalingAreMediumInert() {
         "QLabel { font-size: {{body}}px; } QPushButton { font-size: {{reading}}px; } "
         "QToolButton { font-size: {{title}}px; }");
     const QString medium =
-        ketplus::TypeScale::apply(templateSheet, ketplus::InterfaceZoomMetrics::defaultPercent);
+        faifocode::TypeScale::apply(templateSheet, faifocode::InterfaceZoomMetrics::defaultPercent);
     const auto& p = faifo::Profile::current();
     const auto expected = [&p](int zoom) {
         const auto px = [zoom](qreal n) {
-            return ketplus::InterfaceZoomMetrics::scale(qRound(n), zoom);
+            return faifocode::InterfaceZoomMetrics::scale(qRound(n), zoom);
         };
         return QStringLiteral("QLabel { font-size: %1px; } QPushButton { font-size: %2px; } "
                               "QToolButton { font-size: %3px; }")
@@ -246,17 +247,17 @@ void InterfaceFontTest::typeScaleApplyAndLiteralScalingAreMediumInert() {
             .arg(px(p.dialogTitlePixels));
     };
     QCOMPARE(medium, expected(100));
-    QCOMPARE(ketplus::TypeScale::apply(templateSheet, 125), expected(125));
+    QCOMPARE(faifocode::TypeScale::apply(templateSheet, 125), expected(125));
 
-    QCOMPARE(ketplus::TypeScale::apply(QStringLiteral("QLabel { font-size:{{px:30}}px; }"), 150),
+    QCOMPARE(faifocode::TypeScale::apply(QStringLiteral("QLabel { font-size:{{px:30}}px; }"), 150),
              QStringLiteral("QLabel { font-size:45px; }"));
     // Input samples for scaleLiteralFontSizes — intentional raw literals.
     const QString literals =
         QStringLiteral("QLabel { font-size: 12px; } QPushButton { font-size:14px; }");
-    QCOMPARE(ketplus::TypeScale::scaleLiteralFontSizes(
-                 literals, ketplus::InterfaceZoomMetrics::defaultPercent),
+    QCOMPARE(faifocode::TypeScale::scaleLiteralFontSizes(
+                 literals, faifocode::InterfaceZoomMetrics::defaultPercent),
              literals);
-    QCOMPARE(ketplus::TypeScale::scaleLiteralFontSizes(literals, 125),
+    QCOMPARE(faifocode::TypeScale::scaleLiteralFontSizes(literals, 125),
              QStringLiteral("QLabel { font-size: 15px; } QPushButton { font-size:18px; }"));
 }
 

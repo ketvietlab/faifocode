@@ -9,7 +9,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // The longest the timer sleeps, so a clock that jumped (a resumed computer) is noticed.
@@ -151,4 +151,4 @@ QJsonObject SessionHost::agentOptions(const QString& type, const QJsonObject& pa
             {"options", QJsonObject{{"idle_compaction", current->idleCompaction}}}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

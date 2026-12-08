@@ -27,7 +27,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace remote_activity {
 
@@ -607,4 +607,4 @@ void RemoteActivitySection::runDialog(const QString& title, const QString& devic
         revoke();
 }
 
-} // namespace ketplus
+} // namespace faifocode

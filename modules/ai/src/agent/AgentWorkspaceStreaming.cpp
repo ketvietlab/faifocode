@@ -6,7 +6,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 void AgentWorkspaceView::updateMessage(const int index, const QVariantMap& message) {
     if (!view_->rootObject() || !activeMessageModel_ || index < 0 ||
@@ -18,9 +18,10 @@ void AgentWorkspaceView::updateMessage(const int index, const QVariantMap& messa
     const bool historyPrefixChanged =
         message.value("bodyPrefixCharacters").toLongLong() !=
         activeMessageModel_->source(index).value("bodyPrefixCharacters").toLongLong();
-    const bool streaming = message.value("kind") == "assistant" && !historyPrefixChanged &&
-                           (message.value("meta").toString().endsWith(QStringLiteral(" · streaming")) ||
-                            message.value("partialBody").toBool());
+    const bool streaming =
+        message.value("kind") == "assistant" && !historyPrefixChanged &&
+        (message.value("meta").toString().endsWith(QStringLiteral(" · streaming")) ||
+         message.value("partialBody").toBool());
     if (streaming) {
         pendingStreamingMessages_.insert(index, message);
         if (!streamUpdateTimer_->isActive()) {
@@ -55,4 +56,4 @@ void AgentWorkspaceView::flushStreamingMessages() {
                                   Q_ARG(QVariant, updates));
 }
 
-} // namespace ketplus
+} // namespace faifocode

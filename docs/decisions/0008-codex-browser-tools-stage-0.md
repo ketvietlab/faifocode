@@ -88,7 +88,7 @@ experimental, default-off setting, from a source checkout only.
   `browser-tools.json` under `prereqCache`, keyed by the Node binary mtime and
   size, the `apps/browser/package-lock.json` hash, `node_modules` presence and
   the Playwright browser cache mtime, shown immediately and revalidated.
-- **Launch.** `ketplus_browser_tools` (`modules/browser`, Qt Core only) builds
+- **Launch.** `faifocode_browser_tools` (`modules/browser`, Qt Core only) builds
   the extra `codex app-server` arguments used by both the daemon `CodexAdapter`
   and the desktop `CodexAppServer`:
   `-c mcp_servers.ketplus_browser.command="<node>"`,

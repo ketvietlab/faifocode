@@ -18,7 +18,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace agent_test;
 
 namespace {

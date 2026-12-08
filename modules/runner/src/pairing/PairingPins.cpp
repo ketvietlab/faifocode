@@ -9,7 +9,7 @@
 #include <limits>
 #include <optional>
 
-namespace ketplus::runner::pairing {
+namespace faifocode::runner::pairing {
 namespace {
 
 constexpr int recordVersion = 1;
@@ -211,4 +211,4 @@ PairingResult<DesktopRunnerPin> DesktopRunnerPin::fromJson(const QJsonObject& ob
     return pin;
 }
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

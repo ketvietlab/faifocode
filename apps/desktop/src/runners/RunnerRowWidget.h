@@ -9,7 +9,7 @@ namespace faifo {
 class Button;
 } // namespace faifo
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 
 enum class RowAction { Pair, Disable, Enable, Unpair, Remove };
 
@@ -32,7 +32,7 @@ class RunnerRowWidget final : public QWidget {
     [[nodiscard]] faifo::Button* button(RowAction action) const;
 
   signals:
-    void actionRequested(ketplus::runners::RowAction action, const QString& runnerId);
+    void actionRequested(faifocode::runners::RowAction action, const QString& runnerId);
 
   private:
     void addAction(RowAction action, faifo::Button* button);
@@ -43,4 +43,4 @@ class RunnerRowWidget final : public QWidget {
     bool busy_{false};
 };
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

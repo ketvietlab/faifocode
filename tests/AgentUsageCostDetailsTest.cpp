@@ -25,7 +25,7 @@ QVariantMap claudeSnapshot(const QString& mode) {
 }
 
 struct UsagePopover {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     QObject* popup = nullptr;
     QQuickItem* content = nullptr;
     int reads = 0;
@@ -36,7 +36,7 @@ struct UsagePopover {
         view.setConversations(
             {QVariantMap{{"id", "claude"}, {"provider", "claude"}, {"active", true}}});
         view.setUsageSnapshot(snapshot);
-        view.setClaudeUsageRequester([this](ketplus::AgentWorkspaceView::UsageReply reply) {
+        view.setClaudeUsageRequester([this](faifocode::AgentWorkspaceView::UsageReply reply) {
             ++reads;
             reply({{"configured", true},
                    {"report", QJsonObject{{"costUsd", 42.5}, {"totalTokens", 50000}}}},
@@ -67,8 +67,8 @@ struct UsagePopover {
             return;
         QTest::qWait(150);
         view.quickView()->grabWindow().save(QDir(folder).filePath(name + "-dark.png"));
-        ketplus::ThemeManager theme(*qApp);
-        theme.previewMode(ketplus::ThemeManager::Mode::Light);
+        faifocode::ThemeManager theme(*qApp);
+        theme.previewMode(faifocode::ThemeManager::Mode::Light);
         view.applyTheme(theme.palette());
         QTest::qWait(250);
         view.quickView()->grabWindow().save(QDir(folder).filePath(name + "-light.png"));

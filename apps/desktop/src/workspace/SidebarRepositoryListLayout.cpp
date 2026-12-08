@@ -8,7 +8,7 @@
 
 #include <cmath>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString where(const QWidget* part) {
@@ -99,4 +99,4 @@ QStringList SidebarRepositoryList::layoutProblems() const {
     return problems;
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -15,7 +15,7 @@
 
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 
 class AgentMessageModel final : public QAbstractListModel {
     Q_OBJECT
@@ -25,9 +25,9 @@ class AgentMessageModel final : public QAbstractListModel {
     Q_PROPERTY(int sourceRevision READ sourceRevision NOTIFY sourceRevisionChanged)
     // Row geometry: every row's height and top, as a sum of measurements rather
     // than an extrapolation. The transcript view places rows from it.
-    Q_PROPERTY(ketplus::TranscriptRowGeometry* geometry READ geometry CONSTANT)
+    Q_PROPERTY(faifocode::TranscriptRowGeometry* geometry READ geometry CONSTANT)
     // The rows near the viewport that currently need a delegate.
-    Q_PROPERTY(ketplus::TranscriptWindowModel* window READ window CONSTANT)
+    Q_PROPERTY(faifocode::TranscriptWindowModel* window READ window CONSTANT)
   public:
     explicit AgentMessageModel(QObject* parent = nullptr);
     int count() const { return int(visible_.size()); }
@@ -243,4 +243,4 @@ class AgentMessageModel final : public QAbstractListModel {
     static constexpr int kMaximumPayloadCount = 64;
 };
 
-} // namespace ketplus
+} // namespace faifocode

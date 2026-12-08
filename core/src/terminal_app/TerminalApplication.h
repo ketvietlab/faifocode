@@ -5,7 +5,7 @@
 
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 
 // macOS delivers Finder "Open With" requests as QFileOpenEvent instances,
 // including requests that arrive before the first application window exists.
@@ -25,4 +25,4 @@ class TerminalApplication final : public QApplication {
     QStringList pendingPaths_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

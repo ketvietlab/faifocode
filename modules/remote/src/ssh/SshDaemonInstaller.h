@@ -11,7 +11,7 @@ class QNetworkReply;
 class QProcess;
 class QTemporaryDir;
 class QFile;
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 class SshTunnel;
 
 // Five minutes for validation/startup plus upload time at a conservative 64 KiB/s.
@@ -90,4 +90,4 @@ class SshDaemonInstaller final : public QObject {
     int generation_{0};
     quint64 sshGeneration_{0};
 };
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

@@ -1,6 +1,6 @@
 #include "ui/theme/ColorSchemeKitAdapter.h"
 
-namespace ketplus {
+namespace faifocode {
 QHash<QString, QColor> colorSchemeKitOverrides(const ColorScheme& authored) {
     const auto scheme = resolveColorScheme(authored);
     const auto base = resolveColorScheme(builtinColorScheme(
@@ -82,4 +82,4 @@ QHash<QString, QColor> colorSchemeKitOverrides(const ColorScheme& authored) {
     }
     return result;
 }
-} // namespace ketplus
+} // namespace faifocode

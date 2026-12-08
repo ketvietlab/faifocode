@@ -10,7 +10,7 @@
 #include <QtTest>
 #include <cmath>
 
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 double luminance(const QColor& color) {
     const auto linear = [](double channel) {
@@ -153,7 +153,7 @@ class BuiltinSchemeTest : public QObject {
                         .match(entry.toObject()["sha256"].toString())
                         .hasMatch());
         const auto reportMetadata = metadata["importReport"].toObject();
-        QFile reportFile(QStringLiteral(KETPLUS_SOURCE_ROOT "/") +
+        QFile reportFile(QStringLiteral(FAIFOCODE_SOURCE_ROOT "/") +
                          reportMetadata["path"].toString());
         QVERIFY(reportFile.open(QIODevice::ReadOnly));
         const auto report = QJsonDocument::fromJson(reportFile.readAll()).object();

@@ -10,9 +10,9 @@
 #include <QtTest>
 #include <functional>
 #include <optional>
-using namespace ketplus::daemon;
-using namespace ketplus::remote;
-namespace ketplus::remote {
+using namespace faifocode::daemon;
+using namespace faifocode::remote;
+namespace faifocode::remote {
 class RemoteControlTestAccess {
   public:
     static void transport(ControlV2Client& client, QNetworkAccessManager& transport) {
@@ -74,7 +74,7 @@ class RemoteControlTestAccess {
         client.credential_.insert("expiresAt", "2020-01-01T00:00:00.000Z");
     }
 };
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 namespace {
 QJsonObject credential(const QString& subject = "fixture-owner") {
     return {{"accessToken", "ketplus_access_" + QString(43, 'A')},

@@ -3,7 +3,7 @@
 #include <QString>
 #include <limits>
 
-namespace ketplus {
+namespace faifocode {
 struct FileChangeStatistics {
     int added{0};
     int removed{0};
@@ -55,4 +55,4 @@ inline FileChangeStatistics fileChangeStatistics(const QJsonObject& change) {
     return {stats.value(QStringLiteral("added")).toInt(),
             stats.value(QStringLiteral("removed")).toInt(), true};
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -100,41 +100,41 @@ int main(int argc, char* argv[]) {
     const QByteArray oneMebibyte = makeDocument(mebibyte);
     const QByteArray tenMebibytes = makeDocument(10 * mebibyte);
     const QByteArray fiftyMebibytes = makeDocument(50 * mebibyte);
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
 
     editor.setText(oneMebibyte);
     printMetric(output, QStringLiteral("set_text_1_mib"),
                 measure(15, [&] { editor.setText(oneMebibyte); }), 15, oneMebibyte.size());
 
     editor.configureLexerForPath(QStringLiteral("benchmark.cpp"));
-    ketplus::ThemePalette palette;
-    auto typography = ketplus::EditorSettings::defaults();
+    faifocode::ThemePalette palette;
+    auto typography = faifocode::EditorSettings::defaults();
     bool useAlternateTypography = false;
-    printMetric(
-        output, QStringLiteral("apply_typography_1_mib"),
-        measure(15, [&] {
-            useAlternateTypography = !useAlternateTypography;
-            typography.fontSizePixels = useAlternateTypography ? 14 : 13;
-            typography.lineHeightPixels = useAlternateTypography ? 25 : 24;
-            editor.setEditorSettings(typography);
-            editor.applyTheme(palette);
-        }),
-        15, oneMebibyte.size());
+    printMetric(output, QStringLiteral("apply_typography_1_mib"),
+                measure(15,
+                        [&] {
+                            useAlternateTypography = !useAlternateTypography;
+                            typography.fontSizePixels = useAlternateTypography ? 14 : 13;
+                            typography.lineHeightPixels = useAlternateTypography ? 25 : 24;
+                            editor.setEditorSettings(typography);
+                            editor.applyTheme(palette);
+                        }),
+                15, oneMebibyte.size());
 
     // Same work with code folding off, to separate fold-level cost from theme cost.
     auto foldingOff = editor.viewOptions();
     foldingOff.codeFolding = false;
     editor.setViewOptions(foldingOff);
-    printMetric(
-        output, QStringLiteral("apply_typography_no_folding_1_mib"),
-        measure(15, [&] {
-            useAlternateTypography = !useAlternateTypography;
-            typography.fontSizePixels = useAlternateTypography ? 14 : 13;
-            typography.lineHeightPixels = useAlternateTypography ? 25 : 24;
-            editor.setEditorSettings(typography);
-            editor.applyTheme(palette);
-        }),
-        15, oneMebibyte.size());
+    printMetric(output, QStringLiteral("apply_typography_no_folding_1_mib"),
+                measure(15,
+                        [&] {
+                            useAlternateTypography = !useAlternateTypography;
+                            typography.fontSizePixels = useAlternateTypography ? 14 : 13;
+                            typography.lineHeightPixels = useAlternateTypography ? 25 : 24;
+                            editor.setEditorSettings(typography);
+                            editor.applyTheme(palette);
+                        }),
+                15, oneMebibyte.size());
     foldingOff.codeFolding = true;
     editor.setViewOptions(foldingOff);
 
@@ -174,10 +174,13 @@ int main(int argc, char* argv[]) {
                 9, oneMebibyte.size());
 
     int highlightCount = 0;
-    printMetric(output, QStringLiteral("highlight_matches_1_mib"), measure(9, [&] {
-                    highlightCount = editor.highlightMatches(
-                        QStringLiteral("alpha"), ketplus::SearchOptions{.matchCase = true});
-                }),
+    printMetric(output, QStringLiteral("highlight_matches_1_mib"),
+                measure(9,
+                        [&] {
+                            highlightCount = editor.highlightMatches(
+                                QStringLiteral("alpha"),
+                                faifocode::SearchOptions{.matchCase = true});
+                        }),
                 9, oneMebibyte.size());
     output << "DETAIL highlight_matches_capped=" << highlightCount << '\n';
 
@@ -191,24 +194,27 @@ int main(int argc, char* argv[]) {
     printMetric(output, QStringLiteral("selection_highlight_1_mib"),
                 measure(15, [&] { selectionMatches = editor.highlightSelectionMatches(); }), 15,
                 oneMebibyte.size());
-    output << "DETAIL selection_matches_visible=" << selectionMatches
-           << " lines_on_screen="
+    output << "DETAIL selection_matches_visible=" << selectionMatches << " lines_on_screen="
            << editor.send(static_cast<unsigned int>(Scintilla::Message::LinesOnScreen)) << '\n';
     editor.hide();
 
     editor.setCaretPosition(oneMebibyte.size() / 2);
     editor.send(static_cast<unsigned int>(Scintilla::Message::AddText), 3,
                 reinterpret_cast<sptr_t>("alp"));
-    printMetric(output, QStringLiteral("word_completion_1_mib"), measure(15, [&] {
-                    editor.showWordCompletions(true);
-                    editor.send(static_cast<unsigned int>(Scintilla::Message::AutoCCancel));
-                }),
+    printMetric(output, QStringLiteral("word_completion_1_mib"),
+                measure(15,
+                        [&] {
+                            editor.showWordCompletions(true);
+                            editor.send(static_cast<unsigned int>(Scintilla::Message::AutoCCancel));
+                        }),
                 15, oneMebibyte.size());
 
     printMetric(output, QStringLiteral("sort_lines_1_mib"),
-                measure(5, [&] { editor.sortLines(true); }, [&] { editor.setText(oneMebibyte); }),
+                measure(
+                    5, [&] { editor.sortLines(true); }, [&] { editor.setText(oneMebibyte); }),
                 5, oneMebibyte.size());
-    printMetric(output, QStringLiteral("toggle_comment_1_mib"), measure(
+    printMetric(output, QStringLiteral("toggle_comment_1_mib"),
+                measure(
                     5, [&] { editor.toggleComment(); },
                     [&] {
                         editor.setText(oneMebibyte);
@@ -216,22 +222,28 @@ int main(int argc, char* argv[]) {
                         editor.selectAllText();
                     }),
                 5, oneMebibyte.size());
-    printMetric(output, QStringLiteral("trim_trailing_whitespace_1_mib"),
-                measure(5, [&] { editor.trimTrailingWhitespace(); },
-                        [&] { editor.setText(oneMebibyte); }),
-                5, oneMebibyte.size());
+    printMetric(
+        output, QStringLiteral("trim_trailing_whitespace_1_mib"),
+        measure(
+            5, [&] { editor.trimTrailingWhitespace(); }, [&] { editor.setText(oneMebibyte); }),
+        5, oneMebibyte.size());
 
     int symbolCount = 0;
-    printMetric(output, QStringLiteral("extract_symbols_1_mib"), measure(9, [&] {
-                    symbolCount = static_cast<int>(
-                        ketplus::extractDocumentSymbols(oneMebibyte, QStringLiteral("c-cpp")).size());
-                }),
-                9, oneMebibyte.size());
+    printMetric(
+        output, QStringLiteral("extract_symbols_1_mib"),
+        measure(
+            9,
+            [&] {
+                symbolCount = static_cast<int>(
+                    faifocode::extractDocumentSymbols(oneMebibyte, QStringLiteral("c-cpp")).size());
+            }),
+        9, oneMebibyte.size());
     output << "DETAIL symbols=" << symbolCount << '\n';
 
-    printMetric(output, QStringLiteral("detect_encoding_10_mib"),
-                measure(9, [&] { static_cast<void>(ketplus::Document::detectEncoding(tenMebibytes)); }),
-                9, tenMebibytes.size());
+    printMetric(
+        output, QStringLiteral("detect_encoding_10_mib"),
+        measure(9, [&] { static_cast<void>(faifocode::Document::detectEncoding(tenMebibytes)); }),
+        9, tenMebibytes.size());
 
     QStringList paths;
     for (int index = 0; index < 50000; ++index) {
@@ -241,12 +253,15 @@ int main(int argc, char* argv[]) {
                          .arg(index));
     }
     int fuzzyMatches = 0;
-    printMetric(output, QStringLiteral("fuzzy_match_50k_paths"), measure(9, [&] {
-                    fuzzyMatches = 0;
-                    for (const QString& path : paths) {
-                        fuzzyMatches += ketplus::fuzzyMatchScore(u"cmpsrc123", path) >= 0 ? 1 : 0;
-                    }
-                }),
+    printMetric(output, QStringLiteral("fuzzy_match_50k_paths"),
+                measure(9,
+                        [&] {
+                            fuzzyMatches = 0;
+                            for (const QString& path : paths) {
+                                fuzzyMatches +=
+                                    faifocode::fuzzyMatchScore(u"cmpsrc123", path) >= 0 ? 1 : 0;
+                            }
+                        }),
                 9);
     output << "DETAIL fuzzy_matches=" << fuzzyMatches << '\n';
 
@@ -266,30 +281,36 @@ int main(int argc, char* argv[]) {
         }
         const qsizetype workspaceBytes = workspaceFileCount * workspaceFileBytes;
 
-        printMetric(output, QStringLiteral("collect_workspace_files_2k"),
-                    measure(5, [&] { static_cast<void>(ketplus::collectWorkspaceFiles(root.path())); }),
-                    5);
+        printMetric(
+            output, QStringLiteral("collect_workspace_files_2k"),
+            measure(5, [&] { static_cast<void>(faifocode::collectWorkspaceFiles(root.path())); }),
+            5);
 
-        const ketplus::WorkspaceSearchOptions options{.query = QStringLiteral("gamma"),
-                                                      .matchCase = true};
+        const faifocode::WorkspaceSearchOptions options{.query = QStringLiteral("gamma"),
+                                                        .matchCase = true};
         QString error;
-        const QRegularExpression expression = ketplus::buildSearchExpression(options, &error);
-        ketplus::WorkspaceSearchSummary summary;
-        printMetric(output, QStringLiteral("search_workspace_2k_files_40_mib"), measure(3, [&] {
-                        summary = ketplus::searchWorkspace(root.path(), options, expression, {},
-                                                           nullptr, {});
-                    }),
+        const QRegularExpression expression = faifocode::buildSearchExpression(options, &error);
+        faifocode::WorkspaceSearchSummary summary;
+        printMetric(output, QStringLiteral("search_workspace_2k_files_40_mib"),
+                    measure(3,
+                            [&] {
+                                summary = faifocode::searchWorkspace(root.path(), options,
+                                                                     expression, {}, nullptr, {});
+                            }),
                     3, workspaceBytes);
         output << "DETAIL workspace_search_files=" << summary.fileCount
                << " matches=" << summary.matchCount << " truncated=" << summary.truncated << '\n';
 
-        const ketplus::WorkspaceSearchOptions rareOptions{.query = QStringLiteral("NOT_PRESENT_\\d+"),
-                                                          .regex = true};
-        const QRegularExpression rareExpression = ketplus::buildSearchExpression(rareOptions, &error);
-        printMetric(output, QStringLiteral("search_workspace_regex_no_match_40_mib"), measure(3, [&] {
-                        summary = ketplus::searchWorkspace(root.path(), rareOptions, rareExpression,
-                                                           {}, nullptr, {});
-                    }),
+        const faifocode::WorkspaceSearchOptions rareOptions{
+            .query = QStringLiteral("NOT_PRESENT_\\d+"), .regex = true};
+        const QRegularExpression rareExpression =
+            faifocode::buildSearchExpression(rareOptions, &error);
+        printMetric(output, QStringLiteral("search_workspace_regex_no_match_40_mib"),
+                    measure(3,
+                            [&] {
+                                summary = faifocode::searchWorkspace(
+                                    root.path(), rareOptions, rareExpression, {}, nullptr, {});
+                            }),
                     3, workspaceBytes);
     }
 

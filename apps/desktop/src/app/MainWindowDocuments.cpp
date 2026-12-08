@@ -74,7 +74,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 constexpr int maximumResidentTabCount = 12;
 constexpr qsizetype residentTextBudgetBytes = 64 * 1024 * 1024;
@@ -1125,4 +1125,4 @@ void MainWindow::applyThemeToEditors() {
     updateMarkdownPreview();
 }
 
-} // namespace ketplus
+} // namespace faifocode

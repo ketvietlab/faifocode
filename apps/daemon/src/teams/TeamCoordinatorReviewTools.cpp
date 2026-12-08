@@ -5,7 +5,7 @@
 
 #include <iterator>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 TeamResult refused(const qint64 teamId, const QString& code, const QString& message) {
@@ -127,4 +127,4 @@ TeamResult TeamCoordinator::voidReview(const qint64 teamId, const QString& taskI
     return {.error = std::nullopt, .teamId = teamId};
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

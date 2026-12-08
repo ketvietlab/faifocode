@@ -5,7 +5,7 @@
 
 #include <QTimer>
 
-namespace ketplus {
+namespace faifocode {
 
 void AgentSessionManager::catchUpDaemonHistory(const SessionPtr& session) {
     if (!session || session->historyLoading || session->historyCatchingUp)
@@ -107,4 +107,4 @@ void AgentSessionManager::continueDaemonHistoryCatchup(const SessionPtr& session
         });
 }
 
-} // namespace ketplus
+} // namespace faifocode

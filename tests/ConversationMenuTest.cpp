@@ -17,7 +17,8 @@ class ConversationMenuTest final : public QObject {
     // The sidebar's conversation menu, item for item as the mock's (Sidebar.qml rowMenu).
     void readsAsTheMockMenu() {
         QMenu menu;
-        const auto actions = ketplus::addConversationMenuActions(menu, true, false, "@agent/8941");
+        const auto actions =
+            faifocode::addConversationMenuActions(menu, true, false, "@agent/8941");
         QStringList texts;
         for (const auto* action : menu.actions())
             texts.append(action->isSeparator() ? QStringLiteral("—") : action->text());
@@ -41,7 +42,7 @@ class ConversationMenuTest final : public QObject {
     // nothing to copy.
     void runningConversationExplainsDelete() {
         QMenu menu;
-        const auto actions = ketplus::addConversationMenuActions(menu, false, true, {});
+        const auto actions = faifocode::addConversationMenuActions(menu, false, true, {});
         QVERIFY(!actions.fork->isEnabled());
         QVERIFY(!actions.remove->isEnabled());
         QCOMPARE(actions.remove->property(faifo::Style::kDescriptionProperty).toString(),

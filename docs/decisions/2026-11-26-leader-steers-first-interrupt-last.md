@@ -55,8 +55,8 @@ the batching of normal messages are unchanged.
 
 ## Tests
 
-`ketplus_team_agent_tools_tests`: the leader steers a running member (`steering`,
+`faifocode_team_agent_tools_tests`: the leader steers a running member (`steering`,
 `turn.steered`), a developer and a reviewer are refused with `urgent_leader_only`, a normal
 member-to-member message is still queued, and a leader's steer into a tool call reports
-`waiting_on`. `ketplus_agent_urgent_delivery_tests`: outside a team `urgent` stays queued;
+`waiting_on`. `faifocode_agent_urgent_delivery_tests`: outside a team `urgent` stays queued;
 the instructions and `agents_send` description name every delivery state.

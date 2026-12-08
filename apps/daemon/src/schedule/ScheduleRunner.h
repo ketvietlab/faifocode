@@ -12,7 +12,7 @@
 #include <memory>
 #include <optional>
 
-namespace ketplus::daemon::schedule {
+namespace faifocode::daemon::schedule {
 
 // One timer for the earliest enabled schedule. Storage and the turn host plug in
 // behind ScheduleStore and ScheduleRuntime; this unit does not open the journal or
@@ -36,8 +36,9 @@ inline constexpr std::chrono::milliseconds maximumAlarmDelay{60LL * 60 * 1000};
 [[nodiscard]] std::chrono::milliseconds cappedAlarmDelay(std::chrono::milliseconds delay);
 
 // The user.message a future host journals for a prompt delivery. Wire names are snake_case.
-[[nodiscard]] inline QJsonObject scheduledUserMessage(const ::ketplus::schedule::Schedule& schedule,
-                                                      const ::ketplus::schedule::Run& run) {
+[[nodiscard]] inline QJsonObject
+scheduledUserMessage(const ::faifocode::schedule::Schedule& schedule,
+                     const ::faifocode::schedule::Run& run) {
     return QJsonObject{{QStringLiteral("text"), schedule.prompt},
                        {QStringLiteral("schedule_id"), schedule.id},
                        {QStringLiteral("run_id"), run.id}};
@@ -102,33 +103,34 @@ struct Delivery final {
 class ScheduleStore {
   public:
     virtual ~ScheduleStore() = default;
-    [[nodiscard]] virtual QList<::ketplus::schedule::Schedule> schedules() const = 0;
-    [[nodiscard]] virtual std::optional<::ketplus::schedule::Schedule>
+    [[nodiscard]] virtual QList<::faifocode::schedule::Schedule> schedules() const = 0;
+    [[nodiscard]] virtual std::optional<::faifocode::schedule::Schedule>
     schedule(const QString& id) const = 0;
-    virtual bool save(const ::ketplus::schedule::Schedule& schedule) = 0;
+    virtual bool save(const ::faifocode::schedule::Schedule& schedule) = 0;
     // Assigns id when it is empty, then stores the run.
-    virtual ::ketplus::schedule::Run insertRun(::ketplus::schedule::Run run) = 0;
-    virtual bool saveRun(const ::ketplus::schedule::Run& run) = 0;
-    [[nodiscard]] virtual std::optional<::ketplus::schedule::Run> run(const QString& id) const = 0;
-    [[nodiscard]] virtual std::optional<::ketplus::schedule::Run>
+    virtual ::faifocode::schedule::Run insertRun(::faifocode::schedule::Run run) = 0;
+    virtual bool saveRun(const ::faifocode::schedule::Run& run) = 0;
+    [[nodiscard]] virtual std::optional<::faifocode::schedule::Run>
+    run(const QString& id) const = 0;
+    [[nodiscard]] virtual std::optional<::faifocode::schedule::Run>
     queuedRun(const QString& scheduleId) const = 0;
     // Runs still queued or running. A restart closes the ones whose turn is gone.
-    [[nodiscard]] virtual QList<::ketplus::schedule::Run> unfinishedRuns() const = 0;
+    [[nodiscard]] virtual QList<::faifocode::schedule::Run> unfinishedRuns() const = 0;
 };
 
 class ScheduleRuntime {
   public:
     virtual ~ScheduleRuntime() = default;
     [[nodiscard]] virtual Inspection
-    inspect(const ::ketplus::schedule::Schedule& schedule) const = 0;
+    inspect(const ::faifocode::schedule::Schedule& schedule) const = 0;
     // Journal scheduledUserMessage and start the turn, or start the team. Do not re-enter
     // the runner. After a successful delivery, a later inspect of that conversation is Busy
     // until the turn ends.
-    virtual Delivery deliver(const ::ketplus::schedule::Schedule& schedule,
-                             const ::ketplus::schedule::Run& run) = 0;
-    virtual void emitRun(const ::ketplus::schedule::Run& run) = 0;
+    virtual Delivery deliver(const ::faifocode::schedule::Schedule& schedule,
+                             const ::faifocode::schedule::Run& run) = 0;
+    virtual void emitRun(const ::faifocode::schedule::Run& run) = 0;
     virtual void emitChanged(const QString& change,
-                             const ::ketplus::schedule::Schedule& schedule) = 0;
+                             const ::faifocode::schedule::Schedule& schedule) = 0;
 };
 
 struct RunNowResult final {
@@ -150,7 +152,7 @@ class ScheduleRunner final {
     // runtime_stopped. Does not move nextRunAt. A queued run whose turn is still
     // in progress stays queued.
     void abandonRunsWithoutATurn(
-        const std::function<bool(const ::ketplus::schedule::Run&)>& turnStillExists);
+        const std::function<bool(const ::faifocode::schedule::Run&)>& turnStillExists);
     // Wake, or a wall-clock jump. One catch-up or one missed record per schedule.
     void noteClockChanged();
     // schedule.create, update, delete or setEnabled.
@@ -165,8 +167,8 @@ class ScheduleRunner final {
     [[nodiscard]] RunNowResult runNow(const QString& scheduleId);
 
   private:
-    using Schedule = ::ketplus::schedule::Schedule;
-    using Run = ::ketplus::schedule::Run;
+    using Schedule = ::faifocode::schedule::Schedule;
+    using Run = ::faifocode::schedule::Run;
 
     void fillMissingNext();
     void reconcile();
@@ -176,7 +178,7 @@ class ScheduleRunner final {
     [[nodiscard]] Run fire(Schedule schedule, const QDateTime& due, const QDateTime& now,
                            bool consume);
     [[nodiscard]] Run finish(Schedule schedule, const QDateTime& due, const QDateTime& now,
-                             ::ketplus::schedule::RunStatus status, const QString& code,
+                             ::faifocode::schedule::RunStatus status, const QString& code,
                              const QString& message, bool consume);
     [[nodiscard]] Run enqueue(Schedule schedule, const QDateTime& due, const QDateTime& now,
                               const QString& waitSessionId, bool consume);
@@ -195,4 +197,4 @@ class ScheduleRunner final {
     ScheduleRuntime& runtime_;
 };
 
-} // namespace ketplus::daemon::schedule
+} // namespace faifocode::daemon::schedule

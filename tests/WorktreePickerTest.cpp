@@ -41,20 +41,20 @@ class WorktreePickerTest : public QObject {
         git.start("git", {"-C", second, "init", "-q"});
         QVERIFY(git.waitForFinished());
         QCOMPARE(git.exitCode(), 0);
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(first);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agent);
         const auto before = agent->activePath();
         agent->setExecutionBranch("agent-branch", first, 2);
         window.setFileContextWorktree(second);
         QCOMPARE(agent->activePath(), before);
-        QCOMPARE(window.findChild<ketplus::ExplorerPanel*>()->rootPath(),
+        QCOMPARE(window.findChild<faifocode::ExplorerPanel*>()->rootPath(),
                  QFileInfo(second).canonicalFilePath());
-        auto* service = window.findChild<ketplus::GitService*>();
+        auto* service = window.findChild<faifocode::GitService*>();
         QVERIFY(service);
         QTRY_COMPARE(service->snapshot().repositoryRoot, QFileInfo(second).canonicalFilePath());
         QCOMPARE(agent->executionPath(), first);
@@ -75,14 +75,14 @@ class WorktreePickerTest : public QObject {
             QVERIFY(QDir().mkpath(root));
             QCOMPARE(QProcess::execute("git", {"-C", root, "init", "-q"}), 0);
         }
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(a);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
-        auto* server = manager->findChild<ketplus::CodexAppServer*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
+        auto* server = manager->findChild<faifocode::CodexAppServer*>();
         QVERIFY(agent && manager && server);
         const auto anchor = agent->activePath();
         emit server->daemonSessionDiscovered({{"session_id", "same-conversation"},
@@ -99,7 +99,7 @@ class WorktreePickerTest : public QObject {
         QCOMPARE(manager->activeConversationId(anchor), QString("same-conversation"));
         QCOMPARE(agent->executionPath(), b);
         QCOMPARE(agent->repositoryName(), QString("repo-b"));
-        QCOMPARE(window.findChild<ketplus::ExplorerPanel*>()->rootPath(),
+        QCOMPARE(window.findChild<faifocode::ExplorerPanel*>()->rootPath(),
                  QFileInfo(b).canonicalFilePath());
         QCOMPARE(manager->conversations(anchor).first().toMap().value("executionPath").toString(),
                  b);
@@ -158,22 +158,22 @@ class WorktreePickerTest : public QObject {
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write("worktree fixture\n");
         file.close();
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(first);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* service = window.findChild<ketplus::GitService*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* service = window.findChild<faifocode::GitService*>();
         QVERIFY(agent && service);
         const auto conversation = agent->activePath();
         agent->setSessionState("Conversation", "Working", true);
-        QSignalSpy routedFile(&window, &ketplus::MainWindow::repositoryFileRequested);
-        QSignalSpy routedDiff(&window, &ketplus::MainWindow::repositoryFileDiffRequested);
-        QSignalSpy diffReady(service, &ketplus::GitService::diffReady);
+        QSignalSpy routedFile(&window, &faifocode::MainWindow::repositoryFileRequested);
+        QSignalSpy routedDiff(&window, &faifocode::MainWindow::repositoryFileDiffRequested);
+        QSignalSpy diffReady(service, &faifocode::GitService::diffReady);
         agent->fileDiffRequested(filePath);
         QVERIFY(diffReady.isEmpty());
-        QCOMPARE(window.findChild<ketplus::ExplorerPanel*>()->rootPath(),
+        QCOMPARE(window.findChild<faifocode::ExplorerPanel*>()->rootPath(),
                  QFileInfo(first).canonicalFilePath());
         agent->setExecutionBranch({}, second);
         agent->fileDiffRequested(QStringLiteral("example.txt"));
@@ -185,12 +185,12 @@ class WorktreePickerTest : public QObject {
         QCOMPARE(routedDiff.count(), 0);
         window.setFileContextWorktree(first);
         agent->fileOpenRequested(filePath);
-        QCOMPARE(window.findChild<ketplus::ExplorerPanel*>()->rootPath(),
+        QCOMPARE(window.findChild<faifocode::ExplorerPanel*>()->rootPath(),
                  QFileInfo(second).canonicalFilePath());
         QCOMPARE(agent->activePath(), conversation);
         QCOMPARE(routedFile.count(), 0);
         bool opened = false;
-        for (auto* editor : window.findChildren<ketplus::EditorWidget*>())
+        for (auto* editor : window.findChildren<faifocode::EditorWidget*>())
             opened |= editor->document().filePath() == filePath ||
                       editor->document().filePath() == QFileInfo(filePath).canonicalFilePath();
         QVERIFY(opened);
@@ -202,7 +202,7 @@ class WorktreePickerTest : public QObject {
         parent.show();
         QString selected;
         QStringList methods;
-        ketplus::showExecutionWorktreeDialog(
+        faifocode::showExecutionWorktreeDialog(
             &parent,
             [&](const QString& type, const QJsonObject& params, auto done) {
                 methods.append(type);

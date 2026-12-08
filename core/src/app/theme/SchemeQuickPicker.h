@@ -7,7 +7,7 @@ class QWidget;
 namespace faifo {
 class CommandPalette;
 }
-namespace ketplus {
+namespace faifocode {
 class ThemeManager;
 class SchemeQuickPicker final : public QObject {
     Q_OBJECT
@@ -35,4 +35,4 @@ class SchemeQuickPicker final : public QObject {
 };
 // Shared menu/command entry point for Lite and Pro.
 void showColorSchemePicker(ThemeManager& theme, QWidget* anchor);
-} // namespace ketplus
+} // namespace faifocode

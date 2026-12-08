@@ -31,7 +31,7 @@
 #include <QXmlStreamReader>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 
@@ -146,7 +146,7 @@ struct Text {
 
 // All preserved catalog entries, including English/Vietnamese homographs.
 QList<Text> catalog() {
-    QFile file(QStringLiteral(KETPLUS_TEAM_TS));
+    QFile file(QStringLiteral(FAIFOCODE_TEAM_TS));
     if (!file.open(QIODevice::ReadOnly))
         return {};
     QList<Text> texts;
@@ -240,7 +240,7 @@ class TeamPageLanguageTest final : public QObject {
     }
 
     void hidingOneTeamPageKeepsTheOtherPagesLanguage() {
-        namespace language = ketplus::remote::team_language;
+        namespace language = faifocode::remote::team_language;
         start(fixture("vi"), "Đã giao T-1 cho Dev 1.");
         TeamPage first(teams_.get(), "7", "/work/shop");
         TeamPage second(teams_.get(), "7", "/work/shop");

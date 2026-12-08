@@ -9,7 +9,7 @@
 // command wrote, at most `capacity` bytes: beyond it the oldest bytes are dropped. Offsets count
 // every byte the command wrote, dropped ones included. Bytes lost before they reached the buffer
 // leave a range that is never held.
-namespace ketplus::runner::session {
+namespace faifocode::runner::session {
 
 inline constexpr qint64 outputRingBytes = 16LL * 1024 * 1024;
 
@@ -46,4 +46,4 @@ class OutputBuffer {
     std::deque<Piece> m_pieces; // the held bytes, in offset order
 };
 
-} // namespace ketplus::runner::session
+} // namespace faifocode::runner::session

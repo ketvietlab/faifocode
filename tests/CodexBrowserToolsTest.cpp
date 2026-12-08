@@ -12,7 +12,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::browser_tools;
+using namespace faifocode::browser_tools;
 
 namespace {
 
@@ -611,7 +611,7 @@ void CodexBrowserToolsTest::reloaderFollowsFileAndInProcessNotifications() {
 }
 
 void CodexBrowserToolsTest::autoApprovesOnlyInjectedBrowserToolApprovals() {
-    using namespace ketplus::codex_requests;
+    using namespace faifocode::codex_requests;
     QJsonObject tagged{{"serverName", "ketplus_browser"},
                        {"mode", "form"},
                        {"_meta", QJsonObject{{"codex_approval_kind", "mcp_tool_call"}}},
