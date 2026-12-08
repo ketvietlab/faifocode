@@ -6,7 +6,7 @@ target_include_directories(faifocode_runner_backoff PUBLIC
 )
 faifocode_enable_warnings(faifocode_runner_backoff)
 
-# ketplus-runner: the process on a build node. Identity, registration, pairing, access tokens
+# faifocode-runner: the process on a build node. Identity, registration, pairing, access tokens
 # and heartbeat; its keys live in its own state directory, never in an OS credential store.
 add_library(faifocode_runner_app STATIC
     src/Environment.h
@@ -214,15 +214,15 @@ target_link_libraries(faifocode_runner_run
     PRIVATE faifocode_runner_pairing)
 faifocode_enable_warnings(faifocode_runner_run)
 
-add_executable(ketplus-runner src/main.cpp)
-target_link_libraries(ketplus-runner PRIVATE faifocode_runner_run FaifoCodeCM::core)
-faifocode_enable_warnings(ketplus-runner)
+add_executable(faifocode-runner src/main.cpp)
+target_link_libraries(faifocode-runner PRIVATE faifocode_runner_run FaifoCodeCM::core)
+faifocode_enable_warnings(faifocode-runner)
 
 # Runners are Linux nodes; the macOS build exists for tests only and ships no runner.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    install(TARGETS ketplus-runner RUNTIME DESTINATION bin COMPONENT Runtime)
+    install(TARGETS faifocode-runner RUNTIME DESTINATION bin COMPONENT Runtime)
     include("${PROJECT_SOURCE_DIR}/packaging/linux/RuntimePlugins.cmake")
-    qt_generate_deploy_app_script(TARGET ketplus-runner OUTPUT_SCRIPT faifocode_runner_deploy
+    qt_generate_deploy_app_script(TARGET faifocode-runner OUTPUT_SCRIPT faifocode_runner_deploy
         NO_TRANSLATIONS EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
         EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_linux_excluded_runtime_plugins})
     install(SCRIPT "${faifocode_runner_deploy}" COMPONENT Runtime)
@@ -235,19 +235,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         if(FAIFOCODE_LINUX_DESKTOP_PACKAGE)
             message(FATAL_ERROR "The runner package and the desktop package need separate builds")
         endif()
-        if(NOT TARGET ketplus_job_executor)
+        if(NOT TARGET faifocode_job_executor)
             message(FATAL_ERROR "The runner package needs the job executor")
         endif()
-        install(TARGETS ketplus-runner ketplus_job_executor RUNTIME DESTINATION bin
+        install(TARGETS faifocode-runner faifocode_job_executor RUNTIME DESTINATION bin
             COMPONENT Runner EXCLUDE_FROM_ALL)
         list(JOIN faifocode_linux_excluded_runtime_plugins " " faifocode_runner_excluded_plugins)
         # The built files, as qt_generate_deploy_app_script names them: the deploy tool reads
         # their dependencies and copies the libraries and plugins into the install prefix.
-        qt_generate_deploy_script(TARGET ketplus-runner NAME faifocode_runner_package
+        qt_generate_deploy_script(TARGET faifocode-runner NAME faifocode_runner_package
             OUTPUT_SCRIPT faifocode_runner_package_deploy CONTENT "
 qt_deploy_runtime_dependencies(
-    EXECUTABLE \"$<TARGET_FILE:ketplus-runner>\"
-    ADDITIONAL_EXECUTABLES \"$<TARGET_FILE:ketplus_job_executor>\"
+    EXECUTABLE \"$<TARGET_FILE:faifocode-runner>\"
+    ADDITIONAL_EXECUTABLES \"$<TARGET_FILE:faifocode_job_executor>\"
     GENERATE_QT_CONF NO_TRANSLATIONS
     EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
     EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_runner_excluded_plugins})

@@ -24,7 +24,7 @@ class LinuxDesktopPackagesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             prefix = Path(directory)
             (prefix / 'bin').mkdir()
-            launcher = prefix / 'ketplus-pro'
+            launcher = prefix / 'faifocode-pro'
             shutil.copyfile(ROOT / 'packaging/linux/run-desktop.sh', launcher)
             launcher.chmod(0o755)
             # Every launcher route spawns another real process. No mocked environment API.

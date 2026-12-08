@@ -11,7 +11,7 @@
 // once and signs its result. Shared by the Relay backend tests and the Desktop end-to-end tests.
 namespace {
 using ConnectionState = MachineBackend::ConnectionState;
-const QString origin = "https://synthetic.invalid/native/ketplus";
+const QString origin = "https://synthetic.invalid/native/faifocode";
 
 QJsonObject sealedMetadata(CloudCrypto& host, const QString& id, int generation, int cursor,
                            const QJsonObject& metadata) {
@@ -31,7 +31,7 @@ QJsonObject worktreeDto(const QString& id, const QString& label) {
             {"machineId", "linux-host"},
             {"repositoryId", "repo-1"},
             {"worktreeId", id},
-            {"repositoryLabel", "ketplus"},
+            {"repositoryLabel", "faifocode"},
             {"worktreeLabel", label},
             {"machineDisplayName", "builder"},
             {"catalogRevision", 0},
@@ -103,9 +103,9 @@ class SyntheticRelay {
                                    {"title", "Sealed title"},
                                    {"state", "ready"},
                                    {"repositoryId", "repo-1"},
-                                   {"repositoryLabel", "ketplus"},
+                                   {"repositoryLabel", "faifocode"},
                                    {"worktreeId", "wt-a"},
-                                   {"worktreeLabel", "ketplus"}};
+                                   {"worktreeLabel", "faifocode"}};
         metadata_ = metadata;
         // As the relay's sessionDto.
         sessions = QJsonArray{QJsonObject{
@@ -122,7 +122,7 @@ class SyntheticRelay {
             {"worktreeId", "wt-a"},
             {"encryptedMetadata", sealedMetadata(fixture.host, "opaque-session", 3, 9, metadata)}}};
         network.replies.insert(prefix + "/v2/mobile/sessions", sessions);
-        worktrees = {worktreeDto("wt-a", "ketplus"), worktreeDto("wt-empty", "empty")};
+        worktrees = {worktreeDto("wt-a", "faifocode"), worktreeDto("wt-empty", "empty")};
         network.handler = [this](const QNetworkRequest& request, const QByteArray& body) {
             return handle(request, body);
         };
@@ -296,7 +296,7 @@ class SyntheticRelay {
                 {"configuration", QJsonObject{}},
                 {"worktree", QJsonObject{{"repositoryId", "repo-1"},
                                          {"worktreeId", worktreeId},
-                                         {"repositoryLabel", "ketplus"},
+                                         {"repositoryLabel", "faifocode"},
                                          {"worktreeLabel", hostLabels.value(worktreeId, label)},
                                          {"catalogRevision", 0},
                                          {"lifecycleRevision", 0}}}};

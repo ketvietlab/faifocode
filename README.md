@@ -2,12 +2,12 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ketplus-pro-lockup-dark.png">
-    <img src="assets/brand/ketplus-pro-lockup-light.png" alt="FaifoCode Pro" height="72">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/faifocode-pro-lockup-dark.png">
+    <img src="assets/brand/faifocode-pro-lockup-light.png" alt="FaifoCode Pro" height="72">
   </picture>
 </p>
 
-FaifoCode (formerly KetPlus) is an early-stage, fast, lightweight, cross-platform
+FaifoCode is an early-stage, fast, lightweight, cross-platform
 text editor for Windows, macOS, and Linux. One source tree builds two editions:
 
 | Edition | Product | Contents |
@@ -17,13 +17,13 @@ text editor for Windows, macOS, and Linux. One source tree builds two editions:
 
 The editions were named FaifoCode and FaifoCode Pro; the applications now show the FaifoCode
 names. The repository, bundle identifiers, executables, the daemon and settings keep the
-ketplus names.
+faifocode names.
 
 Both editions are open source under MPL 2.0. The FaifoCode mobile apps and the
 hosted relay, gateway and account services are separate proprietary products.
 
 <p align="center">
-  <img src="docs/images/ketplus-pro-team.png" alt="A team page in FaifoCode Pro: the decisions waiting for the user, the tasks with their owners, lanes and states, and the sidebar tree of repositories, teams and conversations" width="900">
+  <img src="docs/images/faifocode-pro-team.png" alt="A team page in FaifoCode Pro: the decisions waiting for the user, the tasks with their owners, lanes and states, and the sidebar tree of repositories, teams and conversations" width="900">
 </p>
 
 A team in FaifoCode Pro: a leader plans the tasks, developers work on them and a

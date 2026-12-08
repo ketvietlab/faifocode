@@ -39,16 +39,16 @@ class SymbolIconTest final : public QObject {
         // The agent resources are linked, so the removals above are real; the approved FaifoCode
         // mark replaced the Két Symbol SVG marks and tile. QML loads only its 128 px derivative
         // (sharp up to a 64 pt mark at 2x), never the 1024 px master.
-        const QImage mark(QStringLiteral(":/agent/icons/ketplus-mark-128.png"));
+        const QImage mark(QStringLiteral(":/agent/icons/faifocode-mark-128.png"));
         QVERIFY(!mark.isNull());
         QCOMPARE(mark.size(), QSize(128, 128));
-        QVERIFY(!QFile::exists(QStringLiteral(":/agent/icons/ketplus-mark.png")));
-        QVERIFY(!QFile::exists(QStringLiteral(":/agent/icons/ketplus-mark-64.png")));
+        QVERIFY(!QFile::exists(QStringLiteral(":/agent/icons/faifocode-mark.png")));
+        QVERIFY(!QFile::exists(QStringLiteral(":/agent/icons/faifocode-mark-64.png")));
         for (const char* old :
-             {"ketplus-mark-light.svg", "ketplus-mark-dark.svg", "ketplus-mark-tile.svg"})
+             {"faifocode-mark-light.svg", "faifocode-mark-dark.svg", "faifocode-mark-tile.svg"})
             QVERIFY2(!QFile::exists(QStringLiteral(":/agent/icons/%1").arg(QLatin1String(old))),
                      old);
-        QVERIFY(!QFile::exists(QStringLiteral(":/agent/brand/ketplus-logo-light.png")));
+        QVERIFY(!QFile::exists(QStringLiteral(":/agent/brand/faifocode-logo-light.png")));
         QVERIFY(QFile::exists(QStringLiteral(":/agent/BrandLockup.qml")));
     }
 };

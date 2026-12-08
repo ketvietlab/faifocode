@@ -43,7 +43,7 @@ ExitCode registerRunner(const CommandOptions& options, const Environment& enviro
         return ExitCode::Usage;
     if (token->kind() != pairing::PairingToken::Kind::NewRunner) {
         environment.err(QStringLiteral("This pairing token adds a desktop to a runner that is "
-                                       "already registered; use `ketplus-runner pair`."));
+                                       "already registered; use `faifocode-runner pair`."));
         return ExitCode::Usage;
     }
     if (!relayConfigured(environment))
@@ -53,9 +53,9 @@ ExitCode registerRunner(const CommandOptions& options, const Environment& enviro
         return ExitCode::State;
     const RunnerState state(*directory);
     if (state.hasIdentity()) {
-        environment.err(QStringLiteral("%1 already holds a runner. Use `ketplus-runner run` or "
-                                       "`ketplus-runner status`; to add a desktop, use "
-                                       "`ketplus-runner pair`.")
+        environment.err(QStringLiteral("%1 already holds a runner. Use `faifocode-runner run` or "
+                                       "`faifocode-runner status`; to add a desktop, use "
+                                       "`faifocode-runner pair`.")
                             .arg(directory->path()));
         return ExitCode::Usage;
     }

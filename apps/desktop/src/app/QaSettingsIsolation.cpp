@@ -15,7 +15,7 @@ constexpr auto kDirectoryVariable = "FAIFOCODE_QA_SETTINGS_DIR";
 bool prepareDirectory(const QString& path) {
     if (QFileInfo(path).isSymLink() || !QDir().mkpath(path))
         return false;
-    QTemporaryFile probe(QDir(path).filePath(QStringLiteral(".ketplus-qa-XXXXXX")));
+    QTemporaryFile probe(QDir(path).filePath(QStringLiteral(".faifocode-qa-XXXXXX")));
     return probe.open();
 }
 

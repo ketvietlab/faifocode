@@ -12,7 +12,7 @@ implementation, not final acceptance or release.
 Excluded by the user: phase 6 (conversation Plan / daemon continuation, #198),
 phase 7 release packaging, deployment and device installation, and Repo Memory implementation. The Plan mock remains in #197.
 
-Baseline: public `ketplus/integration`, commit `698f0510`, the two-edition source
+Baseline: public `faifocode/integration`, commit `698f0510`, the two-edition source
 layout from ADR 0029. `core/` builds independently of Pro. Shared components are
 consumed from faifo-qt, pinned to `d47638214f80695524cd2724996674da7afdbb6a`.
 The native references are `mockups/qt` and `mockups/terminal` (ADR 0033–34).

@@ -10,7 +10,7 @@ tested scope, not production deployment acceptance.
 | Installed Linux runtime | Passed | Clean Ubuntu without Qt SDK, display or provider accounts; SQLite plugin, relative library discovery, daemon/CLI, token mode 0600, zero-session catalog restart, SIGTERM and systemd unit syntax |
 | Standalone release/privacy regression | Passed | 3/3 CTest targets |
 | Fake Claude SDK checks | Passed | 14/14 Node tests; no provider calls |
-| Control device authorization | Passed | Deployment `ketplus`: 12/12 SQLite and 12/12 PostgreSQL cases; additional focused log-privacy assertion passed |
+| Control device authorization | Passed | Deployment `faifocode`: 12/12 SQLite and 12/12 PostgreSQL cases; additional focused log-privacy assertion passed |
 | Encrypted hosted service platform matrix | Passed | Linux host with synthetic iOS, Android, macOS, Linux and Windows clients; all five topologies passed |
 | Browser consent | Passed | Vietnamese/English, light/dark, 390×844 and 1280×800; mobile action 44px, desktop 36px, no horizontal overflow or CSP errors; approval/completion checked and all sessions closed |
 | iOS | Passed | 449 Swift tests in 11 suites with `--no-parallel`; unsigned iOS Simulator build succeeded |

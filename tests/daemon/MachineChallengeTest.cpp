@@ -180,6 +180,9 @@ class MachineChallengeTest final : public QObject {
                  QJsonValue("challenge_1"));
         const auto signature = CloudCrypto::fromBase64Url(QString::fromLatin1(
             transport.requests.last().rawHeader("X-KetPlus-Machine-Signature")));
+        // ADR 0141: the same value under the new name, until the relay reads only that one.
+        QCOMPARE(transport.requests.last().rawHeader("X-FaifoCode-Machine-Signature"),
+                 transport.requests.last().rawHeader("X-KetPlus-Machine-Signature"));
         const auto key = CloudCrypto::fromBase64Url(
             Access::crypto(client).publicKeys().value("signingPublicKey").toString());
         // Literal bytes independently of the serializer under test.

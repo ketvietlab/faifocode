@@ -7,7 +7,7 @@ namespace faifocode {
 
 QStringList registerBundledFonts() {
     QStringList families;
-    QDirIterator fonts(QStringLiteral(":/ketplus/fonts"), {QStringLiteral("*.ttf")}, QDir::Files,
+    QDirIterator fonts(QStringLiteral(":/faifocode/fonts"), {QStringLiteral("*.ttf")}, QDir::Files,
                        QDirIterator::Subdirectories);
     while (fonts.hasNext()) {
         const QString path = fonts.next();

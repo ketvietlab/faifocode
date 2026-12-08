@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sample output for review captures: ANSI colours, a Git summary and a test run.
 clear
-printf '\033]0;ketplus — demo\007'
+printf '\033]0;faifocode — demo\007'
 b='\033[1m'; d='\033[2m'; r='\033[0m'
 g='\033[32m'; y='\033[33m'; c='\033[36m'; m='\033[35m'; red='\033[31m'; bl='\033[34m'
 printf "${d}\$${r} git status --short --branch\n"

@@ -53,7 +53,7 @@ Records are bounded to 16 MiB;
 exceeding the bound is an explicit error, never truncation or a file fallback.
 
 - macOS uses a generic-password item in the default login keychain. The service
-  name is prefixed with `dev.ketplus.credentials.v1.`, and the account is `accounts`.
+  name is prefixed with `dev.faifocode.credentials.v1.`, and the account is `accounts`.
   Items do not opt into synchronization. Default Keychain access binds the creating
   application; a differently signed or rebuilt executable may need authorization.
   Access is refused when the keychain is locked. The legacy login-keychain API is

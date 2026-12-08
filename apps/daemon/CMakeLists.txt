@@ -122,7 +122,7 @@ target_link_libraries(faifocode_daemon_core PUBLIC
 set_source_files_properties(src/providers/compat/provider-compatibility.json
     PROPERTIES QT_RESOURCE_ALIAS "provider-compatibility.json")
 qt_add_resources(faifocode_daemon_core "faifocode_daemon_compat"
-    PREFIX "/ketplus/daemon"
+    PREFIX "/faifocode/daemon"
     FILES src/providers/compat/provider-compatibility.json
 )
 
@@ -143,15 +143,15 @@ faifocode_enable_warnings(faifoagent)
 
 if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory(src/runtime/executor)
-    add_dependencies(faifoagent ketplus_job_executor)
+    add_dependencies(faifoagent faifocode_job_executor)
     if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
-        install(TARGETS ketplus_job_executor RUNTIME DESTINATION bin COMPONENT Runtime)
+        install(TARGETS faifocode_job_executor RUNTIME DESTINATION bin COMPONENT Runtime)
     endif()
 endif()
 
 # Claude Agent SDK sidecar: JS + production node_modules. Node itself is not
-# copied; the daemon runs this tree with ketplus-browser's bundled node
-# (Contents/Resources/ketplus-browser/bin/node) or a build-host node on PATH.
+# copied; the daemon runs this tree with faifocode-browser's bundled node
+# (Contents/Resources/faifocode-browser/bin/node) or a build-host node on PATH.
 # Always staged: without it every Claude session fails with "Claude Agent SDK
 # sidecar was not found". Staging runs `npm ci`, which needs a build-host Node
 # and the network, unless FAIFOCODE_CLAUDE_SIDECAR_DIR points at a staged tree.
@@ -240,9 +240,9 @@ add_custom_command(TARGET faifoagent POST_BUILD
 if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
     install(TARGETS faifoagent RUNTIME DESTINATION bin COMPONENT Runtime)
     install(DIRECTORY "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}/"
-        DESTINATION lib/ketplus/claude-sidecar USE_SOURCE_PERMISSIONS COMPONENT Runtime)
+        DESTINATION lib/faifocode/claude-sidecar USE_SOURCE_PERMISSIONS COMPONENT Runtime)
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/agent-skills"
-        DESTINATION lib/ketplus COMPONENT Runtime)
+        DESTINATION lib/faifocode COMPONENT Runtime)
 endif()
 
 add_executable(faifoctl src/cli/main.cpp)
@@ -261,18 +261,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         NO_TRANSLATIONS EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
         EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_linux_excluded_runtime_plugins})
     install(SCRIPT "${faifocode_ctl_deploy}" COMPONENT Runtime)
-    qt_generate_deploy_app_script(TARGET ketplus_job_executor OUTPUT_SCRIPT faifocode_job_deploy
+    qt_generate_deploy_app_script(TARGET faifocode_job_executor OUTPUT_SCRIPT faifocode_job_deploy
         NO_TRANSLATIONS EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
         EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_linux_excluded_runtime_plugins})
     install(SCRIPT "${faifocode_job_deploy}" COMPONENT Runtime)
-    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/ketplus-daemon.service"
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/faifoagent.service"
         DESTINATION share/systemd/user COMPONENT Runtime)
-    # ADR 0141: the names from before FaifoAgent, for units and scripts that still start
-    # them. Remove one release after the rename.
-    install(CODE "
-        foreach(pair \"ketplus_daemon;faifoagent\" \"ketplusctl;faifoctl\")
-            list(GET pair 0 legacy)
-            list(GET pair 1 current)
-            file(CREATE_LINK \"\${current}\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/\${legacy}\" SYMBOLIC)
-        endforeach()" COMPONENT Runtime)
 endif()

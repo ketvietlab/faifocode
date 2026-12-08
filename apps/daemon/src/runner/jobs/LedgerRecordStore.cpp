@@ -13,7 +13,7 @@ namespace faifocode::daemon::runner::jobs {
 
 namespace {
 
-Q_LOGGING_CATEGORY(ketplusRemoteJobStore, "ketplus.runner.jobs")
+Q_LOGGING_CATEGORY(faifocodeRemoteJobStore, "faifocode.runner.jobs")
 
 QStringList labelsOf(const QVariant& stored) {
     QStringList labels;
@@ -124,7 +124,7 @@ QList<RemoteJobRecord> LedgerRecordStore::load() const {
         auto record = decodeRecord(query.value(2).toByteArray());
         if (!record || record->taskId != taskId || record->runsOn != labelsOf(query.value(3)) ||
             record->timeoutMs != query.value(4).toLongLong()) {
-            qCWarning(ketplusRemoteJobStore).noquote()
+            qCWarning(faifocodeRemoteJobStore).noquote()
                 << "remote job record unreadable task=" + taskId;
             unreadable_.append(taskId);
             continue;
@@ -220,7 +220,7 @@ std::optional<QString> LedgerRecordStore::abandonUnreadable(const QString& taskI
     if (!update.exec() || update.numRowsAffected() != 1 || !database_.commit())
         return fail();
     unreadable_.removeAll(taskId);
-    qCWarning(ketplusRemoteJobStore).noquote() << "remote job record abandoned task=" + taskId;
+    qCWarning(faifocodeRemoteJobStore).noquote() << "remote job record abandoned task=" + taskId;
     return record.jobId;
 }
 

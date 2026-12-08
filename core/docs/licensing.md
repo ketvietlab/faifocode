@@ -9,7 +9,7 @@ not legal advice.
 | Repository or product | Visibility | License |
 | --- | --- | --- |
 | `faifocode` / FaifoCode | Public | MPL 2.0 |
-| `ketplus-desktop` / FaifoCode | Private | Proprietary |
+| `faifocode-desktop` / FaifoCode | Private | Proprietary |
 | the private mobile app | Private | Proprietary |
 | Ketsuite cloud services and daemon | Private | Proprietary |
 
@@ -37,7 +37,7 @@ placing proprietary implementation in CM files.
 | FaifoQt | `052579e013d67f0419091385c7365a3eb9fa1e00` | Compiled statically (ADR 0035) | MPL 2.0 |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT |
 | Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1; ship `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
-| FaifoTerm app icon | `assets/brand/ketplus-terminal.svg`, Copyright 2026 Két Việt | Rendered into the FaifoTerm app icon | SIL OFL 1.1; keep the SVG's SPDX lines |
+| FaifoTerm app icon | `assets/brand/faifoterm.svg`, Copyright 2026 Két Việt | Rendered into the FaifoTerm app icon | SIL OFL 1.1; keep the SVG's SPDX lines |
 
 The Mermaid configuration in `resources/mermaid` is FaifoCode's own: it selects
 themes, look and layout built into Mermaid and copies no third-party data.

@@ -321,7 +321,7 @@ void RunnerAppRunTest::unpairRemovesThePinFirst() {
     };
     QCOMPARE(host.run({"unpair", "desktop-1"}), 1);
     QVERIFY(!QFile::exists(host.stateDir() + "/pins/desktop-1.json"));
-    QVERIFY(host.output().contains("run `ketplus-runner unpair desktop-1` again"));
+    QVERIFY(host.output().contains("run `faifocode-runner unpair desktop-1` again"));
     host.relay->rewrite = nullptr;
     // The Relay already ended the pair; not_paired counts as done.
     QCOMPARE(host.run({"unpair", "desktop-1"}), 0);

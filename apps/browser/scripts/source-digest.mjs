@@ -16,7 +16,7 @@ export function sourceDigest(appDir) {
     }
   };
   walk("src");
-  walk(".claude/skills/ketplus-browser");
+  walk(".claude/skills/faifocode-browser");
   files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   let manifest = "";
   for (const file of files) {

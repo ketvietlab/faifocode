@@ -1,5 +1,5 @@
 #include "ssh/SshTunnel.h"
-#include "core/LegacyAppData.h"
+#include "core/ProductData.h"
 #include "ssh/SshProcess.h"
 #include <QDir>
 #include <QFile>
@@ -13,7 +13,7 @@
 #include <QTimer>
 
 namespace faifocode::remote::ssh {
-Q_LOGGING_CATEGORY(lcSsh, "ketplus.remote.ssh")
+Q_LOGGING_CATEGORY(lcSsh, "faifocode.remote.ssh")
 
 namespace {
 // ssh_config tokens only: never an option ("-..."), whitespace or a shell metacharacter.

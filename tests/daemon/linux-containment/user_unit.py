@@ -14,8 +14,8 @@ from probe import CGROUP, emit, read_event, supervise, wait_file
 
 def main():
     assert sys.platform == "linux" and os.getuid() != 0
-    unit = "ketplus-t7-crash-" + uuid.uuid4().hex + ".service"
-    with tempfile.TemporaryDirectory(prefix="ketplus-user-unit-") as directory:
+    unit = "faifocode-t7-crash-" + uuid.uuid4().hex + ".service"
+    with tempfile.TemporaryDirectory(prefix="faifocode-user-unit-") as directory:
         marker = Path(directory) / "ready"
         command = [
             "systemd-run", "--user", "--quiet", "--wait", "--collect", "--pipe",

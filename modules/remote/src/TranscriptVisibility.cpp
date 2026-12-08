@@ -3,12 +3,7 @@
 namespace faifocode::remote::transcript_visibility {
 namespace {
 constexpr auto kServer = "faifocode_agents";
-// The server's name before the FaifoCode rename (ADR 0141), still found in older journals.
-constexpr auto kLegacyServer = "ketplus_agents";
-
-bool isAgentsServer(const QString& name) {
-    return name == QLatin1String(kServer) || name == QLatin1String(kLegacyServer);
-}
+bool isAgentsServer(const QString& name) { return name == QLatin1String(kServer); }
 
 QString itemType(const QJsonObject& payload, const QJsonObject& item) {
     return item.value(QStringLiteral("type"))
@@ -26,9 +21,7 @@ bool internalTool(const QJsonObject& item) {
         return true;
     const QString tool =
         item.value(QStringLiteral("tool")).toString(item.value(QStringLiteral("name")).toString());
-    return server.isEmpty() &&
-           (tool.startsWith(QStringLiteral("mcp__%1__").arg(QLatin1String(kServer))) ||
-            tool.startsWith(QStringLiteral("mcp__%1__").arg(QLatin1String(kLegacyServer))));
+    return server.isEmpty() && tool.startsWith(QStringLiteral("mcp__%1__").arg(QLatin1String(kServer)));
 }
 
 bool hidden(const QString& eventType, const QJsonObject& payload) {

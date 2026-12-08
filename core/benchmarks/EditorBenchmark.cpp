@@ -32,7 +32,7 @@ struct Sample final {
 
 QByteArray makeDocument(const qsizetype size) {
     static const QByteArray line =
-        "const alpha = beta + gamma; // KetPlus benchmark source line 0123456789\n";
+        "const alpha = beta + gamma; // FaifoCode benchmark source line 0123456789\n";
     QByteArray content;
     content.reserve(size);
     while (content.size() < size) {

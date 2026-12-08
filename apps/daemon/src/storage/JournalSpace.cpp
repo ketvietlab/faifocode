@@ -45,7 +45,7 @@ constexpr auto groupOrOther = QFileDevice::ReadGroup | QFileDevice::WriteGroup |
 class Connection final {
   public:
     explicit Connection(const QString& path, const QString& options = {})
-        : name_(QStringLiteral("ketplus-journal-space-%1")
+        : name_(QStringLiteral("faifocode-journal-space-%1")
                     .arg(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
         database_ = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name_);
         database_.setDatabaseName(path);

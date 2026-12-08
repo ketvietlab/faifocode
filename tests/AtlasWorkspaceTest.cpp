@@ -306,8 +306,8 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(!bar->findChild<QAbstractButton*>(QStringLiteral("productAddRepositoryButton"))
                      ->isEnabled());
         // Once its backend lists one, the sidebar shows it and the notice goes.
-        bar->setRepositories({faifocode::SidebarRepository{.path = QStringLiteral("/srv/ketplus"),
-                                                           .name = QStringLiteral("ketplus")}});
+        bar->setRepositories({faifocode::SidebarRepository{.path = QStringLiteral("/srv/faifocode"),
+                                                           .name = QStringLiteral("faifocode")}});
         QVERIFY(!notice->isVisible());
     }
 

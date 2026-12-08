@@ -763,7 +763,7 @@ The daemon and `faifoctl` build on Windows (MSVC, Qt 6) with the `daemon-dev` pr
 differs from macOS/Linux:
 
 - **Local IPC.** The endpoint is a named pipe, not a socket path. `DaemonPaths::socket()` returns
-  `faifoagent-v0-<USERNAME>` (`ketplus-daemon-v0-<USERNAME>` before FaifoAgent, still tried when the new one is absent) (a `QLocalServer` name; the pipe namespace is machine-wide, so
+  `faifoagent-v0-<USERNAME>` (`faifoagent-v0-<USERNAME>` before FaifoAgent, still tried when the new one is absent) (a `QLocalServer` name; the pipe namespace is machine-wide, so
   the user is part of the name). `LocalIpcServer` keeps `QLocalServer::UserAccessOption`, which
   makes Qt create the pipe with a security descriptor that admits only the current user. The
   bearer credential in `local.token` is still required in `daemon.hello`; the pipe ACL is
@@ -774,7 +774,7 @@ differs from macOS/Linux:
   server's connection) therefore calls `remote::serverRunsAsCurrentUser`: it asks the pipe for its
   server process (`GetNamedPipeServerProcessId`), opens that process's token and compares its user
   SID with its own; a different or unreadable user closes the connection unsent.
-- **State and credential files.** Data lives under `%LOCALAPPDATA%\Ketsuite\KetPlus`
+- **State and credential files.** Data lives under `%LOCALAPPDATA%\Ketsuite\FaifoCode`
   (`QStandardPaths::GenericDataLocation`). Mode bits and `umask` do not exist, so
   `DaemonService::start()` replaces the DACL of the state and token directories with one
   full-control entry for the current user, with inheritance blocked and object/container
@@ -802,7 +802,7 @@ differs from macOS/Linux:
   `nativeArguments`, and a path or argument containing quotes, percent signs or newlines is
   refused, not run. Cursor model ids, which reach that command line, must also match
   `[A-Za-z0-9][A-Za-z0-9._:/@+-]*`; the launch check reports a refusal as the provider error.
-- **Not available.** Managed background process jobs (`ketplus_job_executor`, cgroup/process
+- **Not available.** Managed background process jobs (`faifocode_job_executor`, cgroup/process
   group supervision) are POSIX-only. On Windows `ManagedTaskRuntime` refuses a `process` task with
   `containment_unavailable`; `NativeJobUnsupported.cpp` only lets the daemon link.
 

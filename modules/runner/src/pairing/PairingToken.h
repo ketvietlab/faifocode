@@ -33,8 +33,8 @@ struct PairingTokenFields {
 class PairingToken {
   public:
     enum class Kind {
-        NewRunner,  // `ketplus-runner register`
-        AddDesktop, // `ketplus-runner pair`
+        NewRunner,  // `faifocode-runner register`
+        AddDesktop, // `faifocode-runner pair`
     };
 
     // Checks every field: non-empty ids, a key version of at least 1 and a fingerprint that

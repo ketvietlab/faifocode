@@ -16,7 +16,7 @@
 // planned for ADR 0009 and plugs in as another provider without changing callers.
 namespace faifocode::browser_tools {
 
-inline constexpr auto browserToolId = "ketplus.browser";
+inline constexpr auto browserToolId = "faifocode.browser";
 inline constexpr auto mcpStdioProtocol = "mcp-stdio";
 
 struct ToolLaunch final {

@@ -303,10 +303,7 @@ QString deliveryText(const QList<AgentMessageRecord>& messages) {
 }
 
 bool isDeliveryText(const QString& text) {
-    // Journals written before the rename carry the KetPlus prefix.
-    const QString trimmed = text.trimmed();
-    return trimmed.startsWith(QStringLiteral("[FaifoCode agent message]")) ||
-           trimmed.startsWith(QStringLiteral("[KetPlus agent message]"));
+    return text.trimmed().startsWith(QStringLiteral("[FaifoCode agent message]"));
 }
 
 QString automaticTurnGuidance(const QJsonArray& messages) {
@@ -324,7 +321,7 @@ QString automaticTurnGuidance(const QJsonArray& messages) {
                              "for something back, such as a fix to re-review or a result, send "
                              "it with agents_send and reply_to set to their message ID, then end "
                              "with a short note on what you sent.");
-    return QStringLiteral("<ketplus_agent_turn>\n"
+    return QStringLiteral("<faifocode_agent_turn>\n"
                           "Another agent's message started this turn; no user is waiting on it. "
                           "Do the requested work within this conversation's own permissions and "
                           "instructions. ") +
@@ -332,7 +329,7 @@ QString automaticTurnGuidance(const QJsonArray& messages) {
            QStringLiteral(" Do not add a progress matrix or call work_report. Use the user's "
                           "language conventions "
                           "from this conversation when writing for the user.\n"
-                          "</ketplus_agent_turn>");
+                          "</faifocode_agent_turn>");
 }
 
 QString referenceText(const QList<AgentConversation>& conversations) {

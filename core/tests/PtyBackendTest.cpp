@@ -54,12 +54,12 @@ class PtyBackendTest final : public QObject {
         QVERIFY(process.start(directory.path(), 24, 80));
         QVERIFY(process.isRunning());
         QVERIFY(!process.shellPath().isEmpty());
-        process.send(QByteArray("echo ketplus-pty-ok") + kNewline + "exit 7" + kNewline);
+        process.send(QByteArray("echo faifocode-pty-ok") + kNewline + "exit 7" + kNewline);
 
         QTRY_COMPARE_WITH_TIMEOUT(exitSpy.count(), 1, 15000);
         QCOMPARE(exitSpy.takeFirst().at(0).toInt(), 7);
         QVERIFY(!process.isRunning());
-        QVERIFY2(output.contains("ketplus-pty-ok"), output.constData());
+        QVERIFY2(output.contains("faifocode-pty-ok"), output.constData());
     }
 
     void startsInRequestedDirectory() {
@@ -186,8 +186,8 @@ class PtyBackendTest final : public QObject {
     void rejectsMissingWorkingDirectory() {
         PtyProcess process;
         QSignalSpy errorSpy(&process, &PtyProcess::errorOccurred);
-        QVERIFY(
-            !process.start(QDir::tempPath() + QStringLiteral("/ketplus-no-such-dir-xyz"), 24, 80));
+        QVERIFY(!process.start(QDir::tempPath() + QStringLiteral("/faifocode-no-such-dir-xyz"), 24,
+                               80));
         QCOMPARE(errorSpy.count(), 1);
         QVERIFY(!process.isRunning());
     }

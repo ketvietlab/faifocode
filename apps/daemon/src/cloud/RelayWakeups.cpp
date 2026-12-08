@@ -15,7 +15,7 @@
 namespace faifocode::daemon {
 namespace {
 
-// Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
+// Protocol constant: keeps the FaifoCode name after the FaifoCode rename (ADR 0141).
 const QString relayProtocol = QStringLiteral("ketplus.control.v2");
 // A connection that lasted this long was healthy: its end starts the backoff over.
 constexpr qint64 healthyMilliseconds = 30'000;
@@ -115,6 +115,8 @@ void RelayWakeups::connectNow() {
         QNetworkRequest request(self->url_);
         request.setRawHeader("Authorization", "Bearer " + token.toUtf8());
         request.setRawHeader("X-KetPlus-Control-Version", "2");
+        // ADR 0141: both names until the relay reads the new one.
+        request.setRawHeader("X-FaifoCode-Control-Version", "2");
         QWebSocketHandshakeOptions options;
         options.setSubprotocols({relayProtocol});
         socket->open(request, options);

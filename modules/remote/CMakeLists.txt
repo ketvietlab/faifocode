@@ -60,13 +60,13 @@ if(Python3_Interpreter_FOUND AND TARGET Qt6::lupdate)
         COMMAND Python3::Interpreter
             "${CMAKE_CURRENT_SOURCE_DIR}/translations/update_team_translations.py"
             "$<TARGET_FILE:Qt6::lupdate>" "${CMAKE_CURRENT_SOURCE_DIR}/../.."
-            "${CMAKE_CURRENT_SOURCE_DIR}/translations/ketplus_teams_vi.ts"
+            "${CMAKE_CURRENT_SOURCE_DIR}/translations/faifocode_teams_vi.ts"
         VERBATIM)
 endif()
-qt_add_lrelease(TS_FILES translations/ketplus_teams_vi.ts
+qt_add_lrelease(TS_FILES translations/faifocode_teams_vi.ts
     QM_FILES_OUTPUT_VARIABLE faifocode_team_qm_files)
 qt_add_resources(faifocode_team_language faifocode_team_translations
-    PREFIX "/ketplus/i18n"
+    PREFIX "/faifocode/i18n"
     BASE "${CMAKE_CURRENT_BINARY_DIR}"
     FILES ${faifocode_team_qm_files})
 
@@ -138,7 +138,7 @@ add_library(faifocode_remote_ssh STATIC
     src/ssh/SshDaemonInstaller.cpp src/ssh/SshDaemonInstaller.h
     src/ssh/SshDaemonDownload.cpp)
 qt_add_resources(faifocode_remote_ssh "DaemonInstaller"
-    PREFIX "/ketplus/ssh-install" BASE "src/ssh/install"
+    PREFIX "/faifocode/ssh-install" BASE "src/ssh/install"
     FILES src/ssh/install/transaction.py)
 target_link_libraries(faifocode_remote_ssh PUBLIC Qt6::Core Qt6::Network faifocode_product_version OpenSSL::Crypto)
 target_link_libraries(faifocode_remote_ssh PRIVATE FaifoCodeCM::core)

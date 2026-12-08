@@ -80,14 +80,13 @@ void specRows() {
         return [name](S& f) { f.env = {{name, QStringLiteral("v")}}; };
     };
     spec<S>("env name underscore", envName("_A1"));
-    spec<S>("env name lower prefix", envName("ketplus_ok"));
+    spec<S>("env name lower prefix", envName("faifocode_ok"));
     spec<S>("env name digit first", envName("1A"), "env");
     spec<S>("env name dash", envName("A-B"), "env");
     spec<S>("env name empty", envName(""), "env");
     spec<S>("env name non-ASCII", envName(QStringLiteral("É")), "env");
     spec<S>("env FAIFOCODE_ prefix", envName("FAIFOCODE_X"), "env");
     spec<S>("env FAIFOCODE_ alone", envName("FAIFOCODE_"), "env");
-    spec<S>("env KETPLUS_ prefix", envName("KETPLUS_X"), "env");
     spec<S>(
         "env value NUL",
         [](S& f) { f.env = {{QStringLiteral("A"), QStringLiteral("a") + QChar()}}; }, "env");

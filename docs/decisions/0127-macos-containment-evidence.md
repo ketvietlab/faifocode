@@ -198,7 +198,7 @@ for mode in ['killpg', 'supervisor_crash', 'launchd_crash', 'launchd_bootout']:
         try:
             args = [sys.executable, '-c', worker, str(base/'s')]
             if mode.startswith('launchd'):
-                label = 'org.ketplus.containment-probe.'+uuid.uuid4().hex
+                label = 'org.faifocode.containment-probe.'+uuid.uuid4().hex
                 domain = 'gui/'+str(os.getuid())
                 target = domain+'/'+label
                 plist = base/'job.plist'

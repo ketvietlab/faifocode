@@ -15,7 +15,7 @@ void AcpAdapter::handleStrictPermission(const QJsonValue& requestId, const QJson
         if (requestKey(pending.providerId) == requestKey(requestId))
             return;
     const QString acpId = params.value("sessionId").toString();
-    const QString sessionId = ketplusByAcp_.value(acpId);
+    const QString sessionId = faifocodeByAcp_.value(acpId);
     const auto turn = turns_.constFind(sessionId);
     if (turn == turns_.cend() || turn->acpSessionId != acpId || turn->interrupted ||
         permissions_.size() >= 128) {
@@ -38,7 +38,8 @@ void AcpAdapter::handleStrictPermission(const QJsonValue& requestId, const QJson
     }
     // Monotonic host IDs survive process restarts. A late broker answer cannot hit a
     // replacement turn even when the provider restarts its own ids at the same value.
-    const QString hostId = QStringLiteral("ketplus-acp-permission-%1").arg(nextPermissionNumber_++);
+    const QString hostId =
+        QStringLiteral("faifocode-acp-permission-%1").arg(nextPermissionNumber_++);
     permissions_.insert(requestKey(hostId), {requestId, sessionId, turn->turnId, options});
     const QJsonObject tool = params.value("toolCall").toObject();
     if (autoApprovePermission(sessionId, tool)) {

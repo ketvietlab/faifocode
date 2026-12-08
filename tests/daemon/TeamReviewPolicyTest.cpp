@@ -32,7 +32,7 @@ class TeamReviewPolicyTest final : public QObject {
         QVERIFY(!review_policy::reply("Verdict: no findings", head, "rev", 1, false));
         const QString json =
             QString::fromUtf8(QJsonDocument(report(finding("p0"))).toJson(QJsonDocument::Compact));
-        const QString text = "```ketplus-findings-v1\n" + json + "\n```\nVerdict: no findings";
+        const QString text = "```faifocode-findings-v1\n" + json + "\n```\nVerdict: no findings";
         r = review_policy::reply(text, head, "rev", 1, false);
         QVERIFY(r && !r->legacy && review_policy::blocks(*r));
         QVERIFY(review_policy::reply(text + text, head, "rev", 1, false)->legacy);

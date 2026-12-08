@@ -108,7 +108,7 @@ QJsonObject dist(const QList<double>& v) {
 int main(int argc, char** argv) {
     gClock.start();
     QApplication app(argc, argv);
-    QCoreApplication::setOrganizationName("KetPlusScrollBench");
+    QCoreApplication::setOrganizationName("FaifoCodeScrollBench");
     QCoreApplication::setApplicationName("ScrollBench");
     // Rendered Mermaid diagrams are cached on disk. A warm cache makes every
     // diagram arrive already finished, so the loading-to-rendered transition the
@@ -160,7 +160,7 @@ int main(int argc, char** argv) {
     qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     DaemonService service({state.filePath("journal.sqlite3"), state.filePath("local.token"),
                            QString("kpsb-%1").arg(QCoreApplication::applicationPid()),
-                           "/nonexistent/ketplus-bench-codex"});
+                           "/nonexistent/faifocode-bench-codex"});
     if (!service.start()) {
         std::fprintf(stderr, "daemon start failed: %s\n", qPrintable(service.errorString()));
         return 4;

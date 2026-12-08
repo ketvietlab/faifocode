@@ -1,5 +1,5 @@
 #include "ssh/SshMachineStore.h"
-#include "core/LegacyAppData.h"
+#include "core/ProductData.h"
 
 #include <QDir>
 #include <QFile>

@@ -43,7 +43,7 @@ target_link_libraries(faifocode_runner_fake_relay PUBLIC
     Qt6::Network Qt6::WebSockets faifocode_runner_pairing faifocode_control_crypto_primitives
     OpenSSL::Crypto)
 
-# ketplus-runner against an in-process Relay on loopback: state directory, registration,
+# faifocode-runner against an in-process Relay on loopback: state directory, registration,
 # pairing, access tokens, heartbeat and job calls. No network beyond 127.0.0.1.
 qt_add_executable(faifocode_runner_app_tests
     RunnerAppDeliveryFilesTest.cpp RunnerAppLoopHost.cpp RunnerAppJobCallsTest.cpp RunnerAppPairingTest.cpp
@@ -53,7 +53,7 @@ target_link_libraries(faifocode_runner_app_tests PRIVATE
     Qt6::Test Qt6::Network faifocode_runner_run faifocode_runner_fake_relay OpenSSL::Crypto)
 add_test(NAME faifocode_runner_app_tests COMMAND faifocode_runner_app_tests)
 
-# `ketplus-runner run`: the run loop over a fake Relay, socket, peer transport, command
+# `faifocode-runner run`: the run loop over a fake Relay, socket, peer transport, command
 # runner and clock, with the real job pieces, journal, accepted jobs and pins.
 qt_add_executable(faifocode_runner_run_tests
     RunnerRunCleanupTest.cpp RunnerRunJobTest.cpp RunnerRunLoopbackTest.cpp RunnerRunSnapshotTest.cpp RunnerRunStartTest.cpp RunnerRunStopTest.cpp
@@ -63,12 +63,12 @@ target_link_libraries(faifocode_runner_run_tests PRIVATE
     Qt6::Test faifocode_runner_run faifocode_runner_snapshot faifocode_control_crypto_primitives)
 add_test(NAME faifocode_runner_run_tests COMMAND faifocode_runner_run_tests)
 set_tests_properties(faifocode_runner_run_tests PROPERTIES TIMEOUT 180)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET ketplus_job_executor)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET faifocode_job_executor)
     # Real jobs through the run loop; they run only with FAIFOCODE_RUN_LINUX_JOB_TESTS=1.
     target_sources(faifocode_runner_run_tests PRIVATE RunnerRunLinuxTest.cpp)
     target_compile_definitions(faifocode_runner_run_tests PRIVATE
-        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:ketplus_job_executor>")
-    add_dependencies(faifocode_runner_run_tests ketplus_job_executor)
+        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
+    add_dependencies(faifocode_runner_run_tests faifocode_job_executor)
 endif()
 
 # The runner's job session over fake channel, lease, snapshot receiver, command and clock.
@@ -136,8 +136,8 @@ if((APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND TARGET faifocode_runner_exe
     target_link_libraries(faifocode_runner_exec_native_tests PRIVATE
         Qt6::Test faifocode_runner_exec_native)
     target_compile_definitions(faifocode_runner_exec_native_tests PRIVATE
-        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:ketplus_job_executor>")
-    add_dependencies(faifocode_runner_exec_native_tests ketplus_job_executor)
+        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
+    add_dependencies(faifocode_runner_exec_native_tests faifocode_job_executor)
     add_test(NAME faifocode_runner_exec_native_tests COMMAND faifocode_runner_exec_native_tests)
     set_tests_properties(faifocode_runner_exec_native_tests PROPERTIES TIMEOUT 300)
 endif()
@@ -150,8 +150,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET faifocode_runner_exec_native)
     target_link_libraries(faifocode_runner_linux_job_tests PRIVATE
         Qt6::Test faifocode_runner_exec_native)
     target_compile_definitions(faifocode_runner_linux_job_tests PRIVATE
-        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:ketplus_job_executor>")
-    add_dependencies(faifocode_runner_linux_job_tests ketplus_job_executor)
+        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
+    add_dependencies(faifocode_runner_linux_job_tests faifocode_job_executor)
     add_test(NAME faifocode_runner_linux_job_tests COMMAND faifocode_runner_linux_job_tests)
     set_tests_properties(faifocode_runner_linux_job_tests PROPERTIES TIMEOUT 900)
 endif()
@@ -160,21 +160,21 @@ endif()
 # executor beside the test binary, the fake Relay over HTTP and a paired desktop the test plays;
 # then a runner killed during its job and started again. Runs only with
 # FAIFOCODE_RUN_LINUX_JOB_TESTS=1.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET ketplus_job_executor)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET faifocode_job_executor)
     qt_add_executable(faifocode_runner_assembly_linux_tests
         RunnerAssemblyLinuxTest.cpp RunnerAssemblyRig.cpp RunnerAssemblyRig.h)
     faifocode_enable_warnings(faifocode_runner_assembly_linux_tests)
     target_link_libraries(faifocode_runner_assembly_linux_tests PRIVATE
         Qt6::Test Qt6::Network faifocode_runner_fake_relay faifocode_runner_run
         faifocode_runner_snapshot)
-    add_dependencies(faifocode_runner_assembly_linux_tests ketplus_job_executor)
+    add_dependencies(faifocode_runner_assembly_linux_tests faifocode_job_executor)
     add_test(NAME faifocode_runner_assembly_linux_tests COMMAND faifocode_runner_assembly_linux_tests)
     set_tests_properties(faifocode_runner_assembly_linux_tests PROPERTIES TIMEOUT 900)
 endif()
 
 # The runner binary against the desktop daemon's remote job parts (tests/runner-desktop).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET faifocode_runner_exec_native AND
-   TARGET faifocode_daemon_core AND TARGET ketplus-runner)
+   TARGET faifocode_daemon_core AND TARGET faifocode-runner)
     add_subdirectory("${PROJECT_SOURCE_DIR}/tests/runner-desktop"
         "${CMAKE_BINARY_DIR}/tests/runner-desktop")
 endif()

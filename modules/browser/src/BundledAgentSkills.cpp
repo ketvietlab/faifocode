@@ -17,7 +17,7 @@ QString skillsRoot(const QString& applicationDirPath) {
     const QString name = QLatin1String(bundledSkillsDirName);
     for (const QString& candidate :
          {appDir.filePath(QStringLiteral("../Resources/") + name),
-          appDir.filePath(QStringLiteral("../lib/ketplus/") + name), appDir.filePath(name)}) {
+          appDir.filePath(QStringLiteral("../lib/faifocode/") + name), appDir.filePath(name)}) {
         const QFileInfo info(QDir::cleanPath(candidate));
         if (info.isDir())
             return info.canonicalFilePath();

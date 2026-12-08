@@ -456,10 +456,10 @@ void PtyProcessTest::echoesTypedTextBeforeEnter() {
     terminal.start(QDir::tempPath());
     QTRY_VERIFY_WITH_TIMEOUT(!outputSpy.isEmpty(), 10000);
     paints.count = 0;
-    QTest::keyClicks(&terminal, QStringLiteral("ketplus_live_echo"));
+    QTest::keyClicks(&terminal, QStringLiteral("faifocode_live_echo"));
 
     // A slow runner's shell can still be starting after its first output; echo is what is checked.
-    QTRY_VERIFY2_WITH_TIMEOUT(unwrapped(terminal.visibleText()).contains("ketplus_live_echo"),
+    QTRY_VERIFY2_WITH_TIMEOUT(unwrapped(terminal.visibleText()).contains("faifocode_live_echo"),
                               qPrintable(terminal.visibleText()), shellStartMs);
     QTRY_VERIFY_WITH_TIMEOUT(paints.count > 0, 200);
     session.sendBytes(QByteArray(1, '\x03'));

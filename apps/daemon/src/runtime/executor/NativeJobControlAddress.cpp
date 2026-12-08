@@ -12,9 +12,9 @@ namespace faifocode::daemon::executor {
 namespace {
 QString controlDirectory() {
 #ifdef Q_OS_MACOS
-    return QStringLiteral("/private/tmp/ketplus-jobs-%1").arg(geteuid());
+    return QStringLiteral("/private/tmp/faifocode-jobs-%1").arg(geteuid());
 #else
-    return QStringLiteral("/tmp/ketplus-jobs-%1").arg(geteuid());
+    return QStringLiteral("/tmp/faifocode-jobs-%1").arg(geteuid());
 #endif
 }
 } // namespace

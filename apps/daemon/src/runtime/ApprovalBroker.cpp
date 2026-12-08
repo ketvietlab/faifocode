@@ -425,7 +425,7 @@ void ApprovalBroker::expireAssistantQuestions(const QString& sessionId, const qi
     QHash<QString, Pending> expiredQuestions;
     for (auto it = pending_.begin(); it != pending_.end();) {
         if (it->sessionId == sessionId && it->generation == generation &&
-            it->providerRequestId.toObject().value("ketplus_async_question").toBool()) {
+            it->providerRequestId.toObject().value("faifocode_async_question").toBool()) {
             expiredQuestions.insert(it.key(), *it);
             it = pending_.erase(it);
         } else {

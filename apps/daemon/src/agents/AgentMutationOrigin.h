@@ -16,7 +16,7 @@ struct AgentMutationGrant final {
     AgentMutationSnapshot snapshot;
     QString credential;
 };
-inline constexpr auto mutationOriginField = "_ketplus_mutation_origin";
+inline constexpr auto mutationOriginField = "_faifocode_mutation_origin";
 
 class AgentMutationOrigin final {
   public:

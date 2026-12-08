@@ -21,8 +21,8 @@ cmake -S "$source_dir" -B "$build_dir" -G Ninja \
   -DFAIFOCODE_LINUX_DESKTOP_PACKAGE=ON \
   -DFAIFOCODE_LINUX_PACKAGE_OUTPUT_DIR="$output_dir"
 nice -n 10 cmake --build "$build_dir" --parallel 3 --target \
-  ketplus faifoagent faifoctl faifocode_bundled_browser_runtime_tests faifocode_daemon_claude_adapter_tests
+  faifocode faifoagent faifoctl faifocode_bundled_browser_runtime_tests faifocode_daemon_claude_adapter_tests
 ctest --test-dir "$build_dir" --output-on-failure \
-  -R '^ketplus_(bundled_browser_runtime|production_control|daemon_control_build_info|daemon_claude_adapter)_tests$'
+  -R '^faifocode_(bundled_browser_runtime|production_control|daemon_control_build_info|daemon_claude_adapter)_tests$'
 python3 "$source_dir/tests/packaging/test_linux_desktop_packages.py"
 nice -n 10 cmake --build "$build_dir" --parallel 3 --target faifocode_linux_packages

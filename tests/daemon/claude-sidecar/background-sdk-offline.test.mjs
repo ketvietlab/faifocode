@@ -96,7 +96,7 @@ input.on('line', line => {
   if (request.method === 'initialize') {
     note('initialized');
     result = {protocolVersion: request.params.protocolVersion, capabilities: {tools: {}},
-      serverInfo: {name: 'ketplus-origin-fixture', version: epoch}};
+      serverInfo: {name: 'faifocode-origin-fixture', version: epoch}};
   } else if (request.method === 'tools/list') result = {tools: []};
   process.stdout.write(JSON.stringify({jsonrpc: '2.0', id: request.id, result}) + '\\n');
 });
@@ -115,12 +115,12 @@ input.on('line', line => {
         abortController: controller,
       } });
       await q.initializationResult();
-      const first = await q.setMcpServers({ ketplus_origin_fixture: server('first') });
+      const first = await q.setMcpServers({ faifocode_origin_fixture: server('first') });
       assert.deepEqual(first.errors, {});
-      assert.ok(first.added.includes('ketplus_origin_fixture'));
+      assert.ok(first.added.includes('faifocode_origin_fixture'));
       const removed = await q.setMcpServers({});
       assert.deepEqual(removed.errors, {});
-      assert.ok(removed.removed.includes('ketplus_origin_fixture'));
+      assert.ok(removed.removed.includes('faifocode_origin_fixture'));
       const beforeReplacement = (await readFile(events, 'utf8')).trim().split('\n').map(JSON.parse);
       const firstPid = beforeReplacement.find(e => e.epoch === 'first').pid;
       const alive = pid => {
@@ -131,9 +131,9 @@ input.on('line', line => {
       while (alive(firstPid) && Date.now() < deadline)
         await new Promise(resolve => setTimeout(resolve, 10));
       assert.equal(alive(firstPid), false, 'removed fixture worker must actually exit');
-      const second = await q.setMcpServers({ ketplus_origin_fixture: server('second') });
+      const second = await q.setMcpServers({ faifocode_origin_fixture: server('second') });
       assert.deepEqual(second.errors, {});
-      assert.ok(second.added.includes('ketplus_origin_fixture'));
+      assert.ok(second.added.includes('faifocode_origin_fixture'));
       const entries = (await readFile(events, 'utf8')).trim().split('\n').map(JSON.parse);
       assert.ok(entries.some(e => e.epoch === 'first' && e.event === 'initialized'));
       assert.ok(entries.some(e => e.epoch === 'second' && e.event === 'initialized'));

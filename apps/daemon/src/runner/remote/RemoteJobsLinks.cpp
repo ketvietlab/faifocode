@@ -11,7 +11,7 @@
 namespace faifocode::daemon::runner::remote {
 
 namespace {
-Q_LOGGING_CATEGORY(lcRemoteLinks, "ketplus.runner.remote")
+Q_LOGGING_CATEGORY(lcRemoteLinks, "faifocode.runner.remote")
 } // namespace
 
 bool RemoteJobs::relayMessage(const QJsonObject& message) {

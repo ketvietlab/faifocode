@@ -18,7 +18,7 @@ start)
         ssh -o BatchMode=yes "$FAIFOCODE_WIN_HOST" "if not exist \"${FAIFOCODE_WIN_ROOT//\//\\}\" mkdir \"${FAIFOCODE_WIN_ROOT//\//\\}\"" >/dev/null
         mutagen sync create --name "$SESSION" --mode one-way-replica --ignore-vcs \
             --ignore '/build' --ignore '/build-*' --ignore '/.cache' --ignore '.DS_Store' \
-            --ignore '/.claude' --ignore '/.ketplus' \
+            --ignore '/.claude' --ignore '/.faifocode' \
             "$REPO_ROOT" "$FAIFOCODE_WIN_HOST:$WIN_DIR_BS"
     fi
     mutagen sync flush "$SESSION"

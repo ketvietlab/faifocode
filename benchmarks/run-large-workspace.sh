@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens ketPlus Pro on a synthetic install with thousands of conversations, against a
+# Opens FaifoCode Pro on a synthetic install with thousands of conversations, against a
 # private fixture daemon, and reports launch-to-idle CPU, memory and an optional
 # time profile. Nothing touches the installed app's preferences, its daemon, the OS
 # credential store or a provider: the daemon is faifocode_fixture_daemon (file-backed
@@ -24,13 +24,13 @@ for tool in "$app" "$daemon" "$generator"; do
     [[ -x "$tool" ]] || { echo "missing $tool" >&2; exit 2; }
 done
 
-cache="${TMPDIR:-/tmp}/ketplus-large-workspace-$conversations-$repositories"
+cache="${TMPDIR:-/tmp}/faifocode-large-workspace-$conversations-$repositories"
 if [[ ! -f "$cache/journal.sqlite3" ]]; then
     mkdir -p "$cache"
     "$generator" "$cache" "$conversations" "$repositories" 3 10 >/dev/null
 fi
 
-run=$(mktemp -d "${TMPDIR:-/tmp}/ketplus-large-run.XXXXXX")
+run=$(mktemp -d "${TMPDIR:-/tmp}/faifocode-large-run.XXXXXX")
 daemon_pid=""
 app_pid=""
 cleanup() {

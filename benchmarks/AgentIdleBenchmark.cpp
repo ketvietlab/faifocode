@@ -86,7 +86,7 @@ class FixtureWatcher final : public QObject {
 int main(int argc, char** argv) {
     qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     QApplication app(argc, argv);
-    app.setOrganizationName("KetPlusBenchmark");
+    app.setOrganizationName("FaifoCodeBenchmark");
     app.setApplicationName("Agent idle CPU");
     app.setQuitOnLastWindowClosed(false);
     QTemporaryDir settings;

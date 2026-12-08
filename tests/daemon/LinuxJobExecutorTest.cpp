@@ -146,7 +146,7 @@ class LinuxJobExecutorTest final : public QObject {
         QVERIFY(fixture.initialize(&error));
         const auto bus = qgetenv("DBUS_SESSION_BUS_ADDRESS");
         const auto restore = qScopeGuard([&] { qputenv("DBUS_SESSION_BUS_ADDRESS", bus); });
-        qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ketplus-test-bus");
+        qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/faifocode-test-bus");
         const auto result = fixture.start(fixture.intent(), fixture.execution({"/usr/bin/true"}));
         QCOMPARE(result.value("error_code"), "containment_unavailable");
         QVERIFY(fixture.ledger.nonterminal().value("tasks").toArray().isEmpty());

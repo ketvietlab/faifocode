@@ -52,7 +52,7 @@ class TerminalAppTest final : public QObject {
 
 void TerminalAppTest::initTestCase() {
     // Keep the developer's own FaifoTerm preferences out of the test.
-    QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTerminalAppTest"));
+    QCoreApplication::setOrganizationName(QStringLiteral("FaifoTermAppTest"));
     QCoreApplication::setApplicationName(QStringLiteral("TerminalAppTest"));
     QSettings().clear();
     // The app's own setup (main.cpp), so the window is tested under the profile and style it
@@ -222,7 +222,6 @@ void TerminalAppTest::showsTheFaifoTermName() {
     }
     QVERIFY(texts.contains(QStringLiteral("Quit FaifoTerm")));
     QVERIFY(texts.contains(QStringLiteral("About FaifoTerm")));
-    QVERIFY(!texts.join(QLatin1Char('\n')).contains(QStringLiteral("KetPlus Terminal")));
 }
 
 void TerminalAppTest::aboutUsesTheKitDialog() {

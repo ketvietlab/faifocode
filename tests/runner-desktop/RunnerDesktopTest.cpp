@@ -14,7 +14,7 @@ namespace state = faifocode::daemon::runner::jobs::state;
 namespace placement = faifocode::daemon::runner::jobs::placement;
 namespace cleanup = faifocode::daemon::runner::jobs::cleanup;
 
-// The real ketplus-runner and the desktop daemon's real remote job parts, over a fake Relay on
+// The real faifocode-runner and the desktop daemon's real remote job parts, over a fake Relay on
 // this machine and real WebRTC without ICE servers. Linux with job containment only, and only
 // with FAIFOCODE_RUN_RUNNER_DESKTOP_E2E=1. Each scenario states its limit; the whole suite stays
 // under five minutes.

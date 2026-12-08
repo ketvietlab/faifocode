@@ -54,12 +54,13 @@ class BrowserSignInTest final : public QObject {
 
   private slots:
     void controlEndpointAppendsToTheBasePath() {
-        QCOMPARE(controlEndpoint(QUrl(QStringLiteral("https://app.example/native/ketplus")),
+        QCOMPARE(controlEndpoint(QUrl(QStringLiteral("https://app.example/native/faifocode")),
                                  QStringLiteral("/v2/auth/handoffs")),
-                 QUrl(QStringLiteral("https://app.example/native/ketplus/v2/auth/handoffs")));
-        QCOMPARE(controlEndpoint(QUrl(QStringLiteral("https://app.example/native/ketplus/?x=1#f")),
-                                 QStringLiteral("/v2/relay")),
-                 QUrl(QStringLiteral("https://app.example/native/ketplus/v2/relay")));
+                 QUrl(QStringLiteral("https://app.example/native/faifocode/v2/auth/handoffs")));
+        QCOMPARE(
+            controlEndpoint(QUrl(QStringLiteral("https://app.example/native/faifocode/?x=1#f")),
+                            QStringLiteral("/v2/relay")),
+            QUrl(QStringLiteral("https://app.example/native/faifocode/v2/relay")));
         QCOMPARE(controlEndpoint(QUrl(QStringLiteral("http://127.0.0.1:43110")),
                                  QStringLiteral("/v2/machines:enroll?limit=5")),
                  QUrl(QStringLiteral("http://127.0.0.1:43110/v2/machines:enroll?limit=5")));

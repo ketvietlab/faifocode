@@ -12,7 +12,7 @@ namespace faifocode {
 class AgentWorkspaceView;
 class MachineConversationSession;
 
-// ketplus#598: the transcript of a conversation on another machine, drawn by This Mac's rich
+// faifocode#598: the transcript of a conversation on another machine, drawn by This Mac's rich
 // renderer (AgentWorkspaceView in transcript-only mode). The rows are projected from the
 // session's cached journal events, in the shape remote::windowEvent() delivers, by the same
 // agent_message::daemonWindowMessages() This Mac uses, so Markdown, tool calls, diffs and

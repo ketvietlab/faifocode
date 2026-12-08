@@ -86,8 +86,8 @@ The size target was also opt-in: it did nothing until the user saved it once.
     folder.
 - **Export.**
   - `storage.export.start {directory}` writes into a new owner-only
-    `KetPlus conversations <time>` folder inside an existing absolute directory. It
-    writes one owner-only JSON file per conversation (`ketplus.conversation-export/1`):
+    `FaifoCode conversations <time>` folder inside an existing absolute directory. It
+    writes one owner-only JSON file per conversation (`faifocode.conversation-export/1`):
     the conversation's metadata and its replay events, with large items put back together.
   - It reads every conversation from one read transaction, so a conversation deleted or
     expired during the export is still written whole.

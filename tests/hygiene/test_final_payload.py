@@ -45,10 +45,10 @@ class FinalPayloadTest(unittest.TestCase):
             root = Path(temporary)
             artifact = root / "fixture.deb"
             self.fixture_archive(artifact, {
-                "opt/ketplus-pro/bin/faifocode-pro": b"\x7fELFproduct",
-                "usr/bin/faifocode-pro": b"#!/bin/sh\nexec /opt/ketplus-pro/bin/faifocode-pro\n",
-                "usr/lib/systemd/user/ketplus.service": b"[Service]\n",
-                "opt/ketplus-pro/share/licenses/ketplus/LICENSE": b"Synthetic product license",
+                "opt/faifocode-pro/bin/faifocode-pro": b"\x7fELFproduct",
+                "usr/bin/faifocode-pro": b"#!/bin/sh\nexec /opt/faifocode-pro/bin/faifocode-pro\n",
+                "usr/lib/systemd/user/faifocode.service": b"[Service]\n",
+                "opt/faifocode-pro/share/licenses/faifocode/LICENSE": b"Synthetic product license",
                 "DEBIAN/control": b"Package: fixture\n", "DEBIAN/postinst": b"#!/bin/sh\nexit 0\n",
                 "usr/share/new-future-component.txt": b"Must not disappear from evidence"})
             stage = root / "payload"
@@ -56,7 +56,7 @@ class FinalPayloadTest(unittest.TestCase):
             inv = inventory.inventory(stage, "a" * 40, "fixture", 1)
             names = {entry["path"] for entry in inv["files"]}
             self.assertIn("DEBIAN/postinst", names)
-            self.assertIn("usr/lib/systemd/user/ketplus.service", names)
+            self.assertIn("usr/lib/systemd/user/faifocode.service", names)
             self.assertIn("usr/share/new-future-component.txt", names)
             self.assertEqual(len(names), 7)
             evidence = root / "deb-evidence"
@@ -78,8 +78,8 @@ class FinalPayloadTest(unittest.TestCase):
             notice = b"Synthetic runtime and static dependency notice"
             self.fixture_archive(artifact, {"AppRun": b"#!/bin/sh\nexit 0\n",
                 "fixture.desktop": b"[Desktop Entry]\n", "usr/bin/faifocode-pro": b"\x7fELFproduct",
-                "usr/share/licenses/ketplus/LICENSE": b"Synthetic product license",
-                "usr/share/licenses/ketplus/AppImage-runtime.txt": notice},
+                "usr/share/licenses/faifocode/LICENSE": b"Synthetic product license",
+                "usr/share/licenses/faifocode/AppImage-runtime.txt": notice},
                 runtime.read_bytes())
             artifact.chmod(0o755)
             stage = root / "payload"
@@ -96,9 +96,9 @@ class FinalPayloadTest(unittest.TestCase):
             evidence = root / "appimage-evidence"
             inventory.write_evidence(stage, evidence, "a" * 40, "fixture", 1)
             pin = {"sourceCommit": "b" * 40, "sourceUrl": "https://github.com/example/runtime/tree/" + "b" * 40,
-                   "licenseSha256": inventory.digest(stage / "rootfs/usr/share/licenses/ketplus/AppImage-runtime.txt")}
+                   "licenseSha256": inventory.digest(stage / "rootfs/usr/share/licenses/faifocode/AppImage-runtime.txt")}
             payload.reconcile_recipe_sources(stage, evidence, "appimage", "a" * 40, "1.0.0", pin)
-            (stage / "rootfs/usr/share/licenses/ketplus/AppImage-runtime.txt").write_bytes(b"wrong")
+            (stage / "rootfs/usr/share/licenses/faifocode/AppImage-runtime.txt").write_bytes(b"wrong")
             with self.assertRaisesRegex(ValueError, "notice"):
                 payload.reconcile_recipe_sources(stage, evidence, "appimage", "a" * 40, "1.0.0", pin)
             artifact.write_bytes(b"X" + artifact.read_bytes()[1:])

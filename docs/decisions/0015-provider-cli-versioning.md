@@ -201,7 +201,7 @@ first.
   request, notification and server request with its params and response field
   paths. The reduced `surface.json` for each `tested` version is stored under
   `tests/providers/codex/schemas/<version>/` (the raw schema is 5 MB).
-  `tests/providers/codex/ketplus-usage.json` declares the methods and fields the
+  `tests/providers/codex/faifocode-usage.json` declares the methods and fields the
   daemon sends or reads. `contract.test.mjs` (ctest
   `faifocode_codex_contract_tests`) checks that every tested version has a
   snapshot, that the declared usage exists in each, and that every Codex method

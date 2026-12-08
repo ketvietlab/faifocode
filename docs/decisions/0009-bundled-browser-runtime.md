@@ -14,7 +14,7 @@ browser is already installed.
 
 ## Decision
 
-**Bundle the runtime in the app.** `FaifoCode Pro.app/Contents/Resources/ketplus-browser/`
+**Bundle the runtime in the app.** `FaifoCode Pro.app/Contents/Resources/faifocode-browser/`
 holds the tree below. It is not in `Contents/Helpers`: codesign treats every file
 under Helpers as nested code, so signing the app fails on the first JavaScript or
 license file there.
@@ -24,7 +24,7 @@ bin/node                         Node.js v24.21.0 LTS (arm64), unmodified nodejs
 src/                             browser.v0 server (mcp.mjs, cli.mjs, engine.mjs, ...)
 node_modules/                    production dependencies only, pruned
 package.json, package-lock.json
-.claude/skills/ketplus-browser/  the skill shipped with its tool
+.claude/skills/faifocode-browser/  the skill shipped with its tool
 THIRD_PARTY_NOTICES.md, licenses/
 runtime.json                     {name, version, nodeVersion, node, protocols:["browser.v0"],
                                   entrypoints:{mcp, jsonrpc}, skill, playwrightCore, packageLockSha256,
@@ -60,7 +60,7 @@ runtime.json                     {name, version, nodeVersion, node, protocols:["
 - **Browser selection, no Chromium in the bundle.** At the first session the
   server picks, in order: installed Google Chrome, installed Microsoft Edge, a
   FaifoCode-managed Chrome for Testing in `FAIFOCODE_BROWSER_CACHE` (default
-  `$GenericDataLocation/Ketsuite/KetPlus/browser-runtime/chrome`). Chrome for
+  `$GenericDataLocation/Ketsuite/FaifoCode/browser-runtime/chrome`). Chrome for
   Testing is downloaded only when neither system browser exists, through
   Playwright's registry (its pinned revision, retries and install lock) in a
   child process. Playwright 1.63 does not verify a checksum or signature for
@@ -86,10 +86,10 @@ runtime.json                     {name, version, nodeVersion, node, protocols:["
   Chrome capture is never compared with a Chrome for Testing capture.
 - **Discovery.** `modules/browser/src/BundledBrowserRuntime.{h,cpp}` validates
   `runtime.json` (entrypoints must stay inside the runtime directory, node must be
-  executable) from `Contents/Resources/ketplus-browser`, then `Contents/Helpers/ketplus-browser`,
-  then a sibling `ketplus-browser`, from Desktop (`Contents/MacOS`) or the daemon
+  executable) from `Contents/Resources/faifocode-browser`, then `Contents/Helpers/faifocode-browser`,
+  then a sibling `faifocode-browser`, from Desktop (`Contents/MacOS`) or the daemon
   (`Contents/Helpers`), and
-  `BundledRuntimeProvider` resolves `ketplus.browser` + `mcp-stdio` to
+  `BundledRuntimeProvider` resolves `faifocode.browser` + `mcp-stdio` to
   `node src/mcp.mjs` with `FAIFOCODE_BROWSER_CACHE`. `resolveBrowserLaunch`
   registers it before the source checkout provider; settings are owned by the
   default-on browser tools work (ADR 0008).
@@ -119,15 +119,15 @@ Chrome for Testing are not redistributed. See `docs/licensing.md`.
 - `bin/node` is a Mach-O executable and must be signed with the app's Developer
   ID, hardened runtime and a secure timestamp before the app bundle is signed
   (inside-out; do not rely on `--deep` for release). V8 needs
-  `packaging/macos/ketplus-browser-node.entitlements`
+  `packaging/macos/faifocode-browser-node.entitlements`
   (`com.apple.security.cs.allow-jit`,
   `com.apple.security.cs.allow-unsigned-executable-memory`), which match Node's
   own notarized builds. Those entitlements apply to
-  `Contents/Resources/ketplus-browser/bin/node` only, never to FaifoCode or
+  `Contents/Resources/faifocode-browser/bin/node` only, never to FaifoCode or
   `faifoagent`. CMake only copies the runtime and does not sign anything:
   the release signing pipeline must sign `bin/node` with these entitlements
   (`codesign --options runtime --timestamp --entitlements
-  packaging/macos/ketplus-browser-node.entitlements`) before signing the app,
+  packaging/macos/faifocode-browser-node.entitlements`) before signing the app,
   or the notarized node cannot JIT and browser tools fail to start.
 - `BundledRuntimeProvider` launches node with `NODE_OPTIONS` set to empty (and
   the `PLAYWRIGHT_*` download host variables empty), because Codex passes the

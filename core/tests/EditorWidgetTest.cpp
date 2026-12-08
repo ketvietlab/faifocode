@@ -78,7 +78,7 @@ class EditorWidgetTest final : public QObject {
 
 void EditorWidgetTest::editsThroughClipboardAndHistory() {
     faifocode::EditorWidget editor;
-    editor.setText("KetPlus");
+    editor.setText("FaifoCode");
 
     editor.selectAllText();
     QVERIFY(editor.hasSelection());
@@ -86,20 +86,20 @@ void EditorWidgetTest::editsThroughClipboardAndHistory() {
     QCOMPARE(editor.text(), QByteArray());
 
     editor.pasteClipboard();
-    QCOMPARE(editor.text(), QByteArray("KetPlus"));
+    QCOMPARE(editor.text(), QByteArray("FaifoCode"));
     QVERIFY(editor.canUndoEdit());
     editor.undoEdit();
     QCOMPARE(editor.text(), QByteArray());
     QVERIFY(editor.canRedoEdit());
     editor.redoEdit();
-    QCOMPARE(editor.text(), QByteArray("KetPlus"));
+    QCOMPARE(editor.text(), QByteArray("FaifoCode"));
 
     editor.selectAllText();
     editor.copySelection();
     editor.deleteSelection();
     QCOMPARE(editor.text(), QByteArray());
     editor.pasteClipboard();
-    QCOMPARE(editor.text(), QByteArray("KetPlus"));
+    QCOMPARE(editor.text(), QByteArray("FaifoCode"));
 }
 
 void EditorWidgetTest::findsForwardBackwardAndWraps() {
@@ -457,7 +457,7 @@ void EditorWidgetTest::colorsYamlRolesDistinctly() {
 
     faifocode::EditorWidget editor;
     editor.setText(code);
-    editor.configureLexerForPath(QStringLiteral("ketplus.yaml"));
+    editor.configureLexerForPath(QStringLiteral("faifocode.yaml"));
     editor.applyTheme(palette);
 
     const auto fore = [&editor](const int style) {

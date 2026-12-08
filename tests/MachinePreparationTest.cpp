@@ -55,7 +55,7 @@ class MachinePreparationTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        QCoreApplication::setOrganizationName("dev.ketplus.tests.first-attachment");
+        QCoreApplication::setOrganizationName("dev.faifocode.tests.first-attachment");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         QVERIFY(QSettings().fileName().startsWith(settings_.path()));

@@ -526,7 +526,7 @@ void AgentWorkspaceViewTest::presentationGroupingIsDerivedAndDeterministic() {
     const QString handoff = QStringLiteral(
         "# Context\nMany instructions and previous results.\n"
         "User request: Thực hiện harden mock UI của FaifoCode Desktop, sử dụng Atlas\n"
-        "<ketplus_response_preferences>More instructions");
+        "<faifocode_response_preferences>More instructions");
     const QString suggested = faifocode::agent_message::firstLine(handoff);
     QVERIFY(suggested.startsWith(QStringLiteral("Thực hiện harden mock UI")));
     QVERIFY(suggested.size() <= 56);
@@ -713,10 +713,10 @@ void AgentWorkspaceViewTest::semanticCommandLabelsStayExpandable() {
     const auto build = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "build"},
                     {"type", "commandExecution"},
-                    {"command", "cmake --build build/dev --target ketplus"},
+                    {"command", "cmake --build build/dev --target faifocode"},
                     {"status", "completed"}},
         true);
-    QCOMPARE(build.value("title").toString(), QStringLiteral("Run build: ketplus"));
+    QCOMPARE(build.value("title").toString(), QStringLiteral("Run build: faifocode"));
     QCOMPARE(build.value("subtype").toString(), QStringLiteral("command"));
 
     const auto read = faifocode::agent_message::activityMessage(

@@ -21,7 +21,7 @@ namespace {
 int probeArchitecture(NSBundle* bundle, bool expectOffer) {
     NSString* domain = bundle.bundleIdentifier;
     NSURL* feed = [NSURL URLWithString:[bundle objectForInfoDictionaryKey:@"SUFeedURL"] ?: @""];
-    if (![domain hasPrefix:@"dev.ketplus.tests.updater-architecture."] ||
+    if (![domain hasPrefix:@"dev.faifocode.tests.updater-architecture."] ||
         ![feed.scheme isEqualToString:@"http"] || ![feed.host isEqualToString:@"127.0.0.1"] ||
         feed.port == nil || std::getenv("FAIFOCODE_QA_SETTINGS_DIR") == nullptr)
         return 3;
@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
                 return probeArchitecture(bundle, option == QStringLiteral("--expect-offer"));
             return 3;
         }
-        NSString* domain = @"dev.ketplus.tests.updater-feed";
+        NSString* domain = @"dev.faifocode.tests.updater-feed";
         if (![bundle.bundleIdentifier isEqualToString:domain])
             return 1;
         NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
@@ -93,8 +93,8 @@ int main(int argc, char** argv) {
             if (![controller.updater.feedURL.absoluteString isEqualToString:expected])
                 ++failures;
         }
-        const bool qaIdentityPolicy = !faifocode::sparkleQaBundleAllowed(@"dev.ketplus.editor") &&
-                                      !faifocode::sparkleQaBundleAllowed(@"DEV.KETPLUS.EDITOR") &&
+        const bool qaIdentityPolicy = !faifocode::sparkleQaBundleAllowed(@"dev.faifocode.pro") &&
+                                      !faifocode::sparkleQaBundleAllowed(@"DEV.FAIFOCODE.EDITOR") &&
                                       !faifocode::sparkleQaBundleAllowed(nil) &&
                                       !faifocode::sparkleQaBundleAllowed(@"") &&
                                       faifocode::sparkleQaBundleAllowed(bundle.bundleIdentifier);

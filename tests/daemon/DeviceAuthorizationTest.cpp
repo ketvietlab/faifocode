@@ -13,7 +13,7 @@ class DeviceTransport final : public QNetworkAccessManager {
     QList<QJsonObject> bodies;
     QList<QString> paths;
     QString approval =
-        "https://synthetic.invalid/native/ketplus/v2/auth/continue?handoff=synthetic";
+        "https://synthetic.invalid/native/faifocode/v2/auth/continue?handoff=synthetic";
     QString reason = "authorization_pending";
 
   protected:

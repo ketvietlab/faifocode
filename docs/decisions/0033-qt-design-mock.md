@@ -5,7 +5,7 @@ Date: 2026-11-06
 
 ## Context
 
-FaifoCode Pro's design reference was `ketplus.ketatlas`, a static HTML and
+FaifoCode Pro's design reference was `faifocode.ketatlas`, a static HTML and
 JavaScript bundle with its own CSS copy of Két Design System. Native work then
 re-created each screen in Qt, and the two drifted: metrics, fonts and states had
 to be matched by hand and compared with screenshots. The Két Qt kit
@@ -17,7 +17,7 @@ component in that mock, with FaifoCode metrics in `faifo::Profile`.
 - **`mockups/qt` is the design reference.** It is an interactive Qt Quick app
   built from the kit's `Faifo` QML module, with deterministic fixtures and no
   daemon, Git or provider access. New design work changes this mock first.
-- **`ketplus.ketatlas` is frozen.** It stays in the repository as the record of
+- **`faifocode.ketatlas` is frozen.** It stays in the repository as the record of
   earlier decisions and its evidence, but it is not updated. The Atlas product
   feature (opening `*.ketatlas` bundles) is unaffected.
 - **Standalone build.** The mock is its own CMake project, not part of the Lite

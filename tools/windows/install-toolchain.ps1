@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installs the KetPlus Windows build toolchain on a Windows 10/11 x64 machine.
+  Installs the FaifoCode Windows build toolchain on a Windows 10/11 x64 machine.
 
 .DESCRIPTION
   Run in an elevated PowerShell (or over ssh as an administrator). Installs
@@ -10,10 +10,10 @@
   locations as parameters.
 
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File install-toolchain.ps1 -Root C:\ketplus-tools
+  powershell -NoProfile -ExecutionPolicy Bypass -File install-toolchain.ps1 -Root C:\faifocode-tools
 #>
 param(
-    [string]$Root = 'C:\ketplus-tools',
+    [string]$Root = 'C:\faifocode-tools',
     [string]$QtVersion = '6.11.3',
     [string]$QtArch = 'win64_msvc2022_64',
     [string[]]$QtModules = @('qtwebsockets', 'qtwebview', 'qt5compat', 'qtshadertools', 'qtimageformats'),

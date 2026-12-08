@@ -667,7 +667,7 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] static QString reviewerFor(const Team& team, const QString& sessionId);
     void reviewFinished(const QString& reviewerSession, const QString& messageId,
                         const QString& text, bool noFindings, const QString& failure = {});
-    // ketplus#295 (TeamCoordinatorTamper.cpp): what the review bound to `messageId` reviews;
+    // faifocode#295 (TeamCoordinatorTamper.cpp): what the review bound to `messageId` reviews;
     // nothing when that review is not in flight.
     [[nodiscard]] std::optional<review_integrity::Scope>
     reviewScope(const QString& reviewerSession, const QString& messageId) const;

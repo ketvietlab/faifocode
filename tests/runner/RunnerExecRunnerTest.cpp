@@ -294,7 +294,7 @@ void RunnerExecRunnerTest::unverifiedEndBlocksUntilConfirmed() {
 
 // Job ids, byte counts and codes only: never the command, its environment or its paths.
 void RunnerExecRunnerTest::logsHoldNoCommandData() {
-    QLoggingCategory::setFilterRules(QStringLiteral("ketplus.runner.exec*=true"));
+    QLoggingCategory::setFilterRules(QStringLiteral("faifocode.runner.exec*=true"));
     captured.clear();
     const QtMessageHandler previous = qInstallMessageHandler(capture);
     {

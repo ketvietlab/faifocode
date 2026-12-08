@@ -61,7 +61,7 @@ bool RunnerState::hasIdentity() const {
 
 std::optional<RunnerIdentity> RunnerState::loadIdentity(QString* error) const {
     if (!hasIdentity()) {
-        *error = QStringLiteral("This runner is not registered; run `ketplus-runner register`");
+        *error = QStringLiteral("This runner is not registered; run `faifocode-runner register`");
         return std::nullopt;
     }
     RunnerIdentity identity;

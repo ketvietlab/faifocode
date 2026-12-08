@@ -16,7 +16,7 @@ namespace faifocode::computer_tools {
 // conversation gets the stdio front at all and mints the token the agent checks.
 inline constexpr auto serverName = "faifocode_computer";
 inline constexpr auto agentAppName = "FaifoComputer.app";
-inline constexpr auto frontExecutable = "Contents/MacOS/ketplus-computer-mcp";
+inline constexpr auto frontExecutable = "Contents/MacOS/faifocomputer-mcp";
 
 // The agent app is macOS-only (ADR 0030), so Windows hosts never offer or launch computer use.
 [[nodiscard]] constexpr bool isSupportedOnThisPlatform() noexcept {

@@ -94,7 +94,7 @@ transcript windows carry `event_type` and the data as `payload`.
   rows are rebuilt from every kept
   event, so a turn split across pages reads as one. They render through This
   Mac's `AgentWorkspaceView` in transcript-only mode (`MachineRichTranscript`,
-  ketplus#598): the same Markdown, tool, diff and changed-file rows, with the
+  faifocode#598): the same Markdown, tool, diff and changed-file rows, with the
   machine view's own composer and cards; file actions that need this Mac's disk
   say why they are unavailable (ADR 0119, "Rich renderer").
   Attach is shown disabled with its reason.
@@ -911,7 +911,7 @@ The agent app is the enforcement point:
 - Each action appends a line, with its mode but without images or typed text,
   to `computer/audit/<conversation stem>.jsonl`.
 
-Outside FaifoCode, `ketplus-computer-mcp --local-client <name>` mints a token for
+Outside FaifoCode, `faifocomputer-mcp --local-client <name>` mints a token for
 the conversation `local:<name>` from the user-only host key; approval, tiers,
 the lease and the audit apply unchanged (see `apps/computer/README.md`).
 
@@ -1017,7 +1017,7 @@ models and modes depends on the installed daemon's Copilot adapter.
 
 Authenticated Claude turns need the Agent SDK sidecar. Packaged FaifoCode stages
 it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`, `node_modules`,
-`runtime.json`) and runs it with the bundled `ketplus-browser` Node. Override
+`runtime.json`) and runs it with the bundled `faifocode-browser` Node. Override
 with `--claude` / `FAIFOCODE_CLAUDE_SIDECAR`, or `FAIFOCODE_CLAUDE_NODE` to pick a
 different Node. A source checkout can `npm install` in
 `apps/daemon/providers/claude-sidecar` and point the env vars at that tree.
@@ -1055,7 +1055,7 @@ Set `FAIFOCODE_CHAT_LAYOUT_TRACE` to a writable JSONL file before launching a fr
 app process. Existing processes do not pick up this setting:
 
 ```sh
-FAIFOCODE_CHAT_LAYOUT_TRACE=/tmp/ketplus-chat-live.jsonl \
+FAIFOCODE_CHAT_LAYOUT_TRACE=/tmp/faifocode-chat-live.jsonl \
   "build/dev/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro" /path/to/repository
 ```
 
@@ -1094,8 +1094,8 @@ The native pixel comparison can be run separately from the offscreen test suite:
 
 ```sh
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal \
-FAIFOCODE_CHAT_CAPTURE=/tmp/ketplus-chat \
-FAIFOCODE_CHAT_LAYOUT_TRACE=/tmp/ketplus-chat-test.jsonl \
+FAIFOCODE_CHAT_CAPTURE=/tmp/faifocode-chat \
+FAIFOCODE_CHAT_LAYOUT_TRACE=/tmp/faifocode-chat-test.jsonl \
   build/dev/faifocode_agent_tests streamingPreservesReadingPosition
 ```
 
@@ -1232,7 +1232,7 @@ For a synthetic native browser-transcript capture (no browser or provider calls)
 ```sh
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal \
 FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1 \
-FAIFOCODE_BROWSER_TRANSCRIPT_CAPTURE=/tmp/ketplus-browser-transcript \
+FAIFOCODE_BROWSER_TRANSCRIPT_CAPTURE=/tmp/faifocode-browser-transcript \
   build/dev/faifocode_agent_tests browserEvidenceStaysVisible
 ```
 
@@ -1244,7 +1244,7 @@ missing media, and readable browser errors without raw JSON.
 `browserStepsCollapseAroundEvidence` verifies internal browser steps are absent from
 the UI while the canonical transcript retains them, alongside visible open,
 capture and comparison at 1100 px and 520 px and on history replay. Set
-`FAIFOCODE_BROWSER_GROUP_CAPTURE=/tmp/ketplus-browser-groups-`
+`FAIFOCODE_BROWSER_GROUP_CAPTURE=/tmp/faifocode-browser-groups-`
 to save native screenshots while running that test. Capture/comparison rows remain
 separate before results arrive.
 

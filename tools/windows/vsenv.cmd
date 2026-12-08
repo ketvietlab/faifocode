@@ -1,15 +1,15 @@
 @echo off
-rem Runs a command inside the KetPlus Windows build environment:
+rem Runs a command inside the FaifoCode Windows build environment:
 rem MSVC x64 (vcvars64), CMake, Ninja, Qt (QT_ROOT) and OpenSSL (OPENSSL_ROOT_DIR).
 rem
 rem   vsenv.cmd cmake --preset lite-dev
 rem
 rem FAIFOCODE_TOOLS_ROOT is where tools\windows\install-toolchain.ps1 installed
-rem everything (default C:\ketplus-tools). With no arguments it only prints the
+rem everything (default C:\faifocode-tools). With no arguments it only prints the
 rem resolved environment. QT_ROOT / OPENSSL_ROOT_DIR already set are kept;
 rem FAIFOCODE_QT_VERSION (e.g. 6.11.3) selects a Qt version.
 setlocal
-if not defined FAIFOCODE_TOOLS_ROOT set "FAIFOCODE_TOOLS_ROOT=C:\ketplus-tools"
+if not defined FAIFOCODE_TOOLS_ROOT set "FAIFOCODE_TOOLS_ROOT=C:\faifocode-tools"
 rem Qt: QT_ROOT wins; else FAIFOCODE_QT_VERSION picks <root>\Qt\<version>\msvc2022_64;
 rem else the highest installed version (compared as version numbers, so 6.11 > 6.9).
 if not defined QT_ROOT if defined FAIFOCODE_QT_VERSION set "QT_ROOT=%FAIFOCODE_TOOLS_ROOT%\Qt\%FAIFOCODE_QT_VERSION%\msvc2022_64"

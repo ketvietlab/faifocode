@@ -1,5 +1,5 @@
 # The browser.v0 runtime for the Windows desktop (ADR 0009): the pinned node.exe, the apps/browser
-# production dependencies and the skill, installed in lib\ketplus\ketplus-browser where
+# production dependencies and the skill, installed in lib\faifocode\faifocode-browser where
 # findBundledBrowserRuntime looks beside bin\FaifoCodePro.exe. No browser is bundled: the runtime uses
 # the installed Microsoft Edge or Google Chrome, or downloads Chrome for Testing on first need,
 # and reports BROWSER_UNAVAILABLE with the reason when neither works.
@@ -14,7 +14,7 @@ else()
     set(faifocode_windows_browser_default OFF)
 endif()
 option(FAIFOCODE_BUNDLE_BROWSER_RUNTIME
-    "Install the browser.v0 runtime in lib/ketplus/ketplus-browser"
+    "Install the browser.v0 runtime in lib/faifocode/faifocode-browser"
     ${faifocode_windows_browser_default})
 if(NOT FAIFOCODE_BUNDLE_BROWSER_RUNTIME)
     return()
@@ -40,9 +40,9 @@ else()
             "FAIFOCODE_BROWSER_RUNTIME_DIR to a staged runtime, or pass "
             "-DFAIFOCODE_BUNDLE_BROWSER_RUNTIME=OFF.")
     endif()
-    set(faifocode_browser_stage "${CMAKE_BINARY_DIR}/browser-runtime/ketplus-browser")
+    set(faifocode_browser_stage "${CMAKE_BINARY_DIR}/browser-runtime/faifocode-browser")
     file(GLOB_RECURSE faifocode_browser_inputs CONFIGURE_DEPENDS
-        "${faifocode_browser_app}/src/*" "${faifocode_browser_app}/.claude/skills/ketplus-browser/*")
+        "${faifocode_browser_app}/src/*" "${faifocode_browser_app}/.claude/skills/faifocode-browser/*")
     set(faifocode_browser_cache_argument)
     if(FAIFOCODE_NODE_CACHE)
         set(faifocode_browser_cache_argument --node-cache "${FAIFOCODE_NODE_CACHE}")
@@ -74,10 +74,10 @@ install(CODE "
     endif()
 " COMPONENT Runtime)
 install(DIRECTORY "${faifocode_browser_stage}/"
-    DESTINATION lib/ketplus/ketplus-browser COMPONENT Runtime)
+    DESTINATION lib/faifocode/faifocode-browser COMPONENT Runtime)
 
 # The runtime's own notices also sit with the other license texts, where the audit looks.
 install(DIRECTORY "${faifocode_browser_stage}/licenses/"
-    DESTINATION share/licenses/ketplus/browser-runtime COMPONENT Runtime)
+    DESTINATION share/licenses/faifocode/browser-runtime COMPONENT Runtime)
 install(FILES "${faifocode_browser_stage}/THIRD_PARTY_NOTICES.md"
-    DESTINATION share/licenses/ketplus/browser-runtime COMPONENT Runtime)
+    DESTINATION share/licenses/faifocode/browser-runtime COMPONENT Runtime)

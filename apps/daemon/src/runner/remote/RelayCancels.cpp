@@ -9,7 +9,7 @@
 namespace faifocode::daemon::runner::remote {
 
 namespace {
-Q_LOGGING_CATEGORY(lcCancels, "ketplus.runner.remote")
+Q_LOGGING_CATEGORY(lcCancels, "faifocode.runner.remote")
 const QString userReason = QStringLiteral("user");
 const QString jobNotFound = QStringLiteral("job_not_found");
 } // namespace

@@ -21,7 +21,7 @@ std::unique_ptr<TaskOutputSpool> TaskOutputSpool::open(QSqlDatabase database,
     QString error;
     const auto size = output.total(taskId, &error);
     if (!size) {
-        qCWarning(ketplusRunnerPeer)
+        qCWarning(faifocodeRunnerPeer)
             << "output spool not opened for task" << taskId << "storage_error";
         return nullptr;
     }
@@ -39,7 +39,7 @@ bool TaskOutputSpool::append(const QByteArray& bytes) {
         return false;
     QString error;
     if (!output_.appendAt(taskId_, size_, bytes, &error)) {
-        qCWarning(ketplusRunnerPeer)
+        qCWarning(faifocodeRunnerPeer)
             << "output spool append failed for task" << taskId_ << "at" << size_ << codeOf(error);
         return false;
     }
@@ -52,7 +52,7 @@ bool TaskOutputSpool::markGap(const qint64 toOffset) {
         return false;
     QString error;
     if (!output_.markGap(taskId_, size_, toOffset, &error)) {
-        qCWarning(ketplusRunnerPeer)
+        qCWarning(faifocodeRunnerPeer)
             << "output spool gap failed for task" << taskId_ << "at" << size_ << codeOf(error);
         return false;
     }

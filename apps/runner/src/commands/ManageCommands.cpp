@@ -42,7 +42,7 @@ ExitCode relayFailure(const AccessTokens::Call& call, const Environment& environ
 
 ExitCode unpairDesktop(const CommandOptions& options, const Environment& environment) {
     if (options.positional.size() != 1 || !isRelayId(options.positional.front())) {
-        environment.err(QStringLiteral("Usage: ketplus-runner unpair MACHINE_ID"));
+        environment.err(QStringLiteral("Usage: faifocode-runner unpair MACHINE_ID"));
         return ExitCode::Usage;
     }
     const QString machineId = options.positional.front();
@@ -72,15 +72,16 @@ ExitCode unpairDesktop(const CommandOptions& options, const Environment& environ
         environment.out(QStringLiteral("Unpaired from desktop %1.").arg(machineId));
         return ExitCode::Ok;
     }
-    return relayFailure(call, environment,
-                        QStringLiteral("The desktop is no longer trusted here; run `ketplus-runner "
-                                       "unpair %1` again to tell the Relay.")
-                            .arg(machineId));
+    return relayFailure(
+        call, environment,
+        QStringLiteral("The desktop is no longer trusted here; run `faifocode-runner "
+                       "unpair %1` again to tell the Relay.")
+            .arg(machineId));
 }
 
 ExitCode deregisterRunner(const CommandOptions& options, const Environment& environment) {
     if (!options.positional.isEmpty()) {
-        environment.err(QStringLiteral("Usage: ketplus-runner deregister [--local-only]"));
+        environment.err(QStringLiteral("Usage: faifocode-runner deregister [--local-only]"));
         return ExitCode::Usage;
     }
     if (!options.localOnly && !relayConfigured(environment))
@@ -112,8 +113,8 @@ ExitCode deregisterRunner(const CommandOptions& options, const Environment& envi
                        (call.relay.ok() || call.relay.refused("runner_removed")));
     if (!gone) {
         return relayFailure(call, environment,
-                            QStringLiteral("Nothing was removed. Run `ketplus-runner deregister` "
-                                           "again, or `ketplus-runner deregister --local-only` "
+                            QStringLiteral("Nothing was removed. Run `faifocode-runner deregister` "
+                                           "again, or `faifocode-runner deregister --local-only` "
                                            "when the Relay no longer accepts this runner."));
     }
     if (!state.removeIdentity(&error)) {
@@ -126,7 +127,7 @@ ExitCode deregisterRunner(const CommandOptions& options, const Environment& envi
 
 ExitCode showStatus(const CommandOptions& options, const Environment& environment) {
     if (!options.positional.isEmpty()) {
-        environment.err(QStringLiteral("Usage: ketplus-runner status"));
+        environment.err(QStringLiteral("Usage: faifocode-runner status"));
         return ExitCode::Usage;
     }
     // Reading only: no lock, so it also works while `run` holds it.
@@ -140,7 +141,7 @@ ExitCode showStatus(const CommandOptions& options, const Environment& environmen
     const RunnerState state(*directory);
     environment.out(QStringLiteral("State directory: %1").arg(directory->path()));
     environment.out(directory->inUse()
-                        ? QStringLiteral("In use: another ketplus-runner holds the lock")
+                        ? QStringLiteral("In use: another faifocode-runner holds the lock")
                         : QStringLiteral("In use: no"));
     if (!state.hasIdentity()) {
         environment.out(QStringLiteral("Not registered."));

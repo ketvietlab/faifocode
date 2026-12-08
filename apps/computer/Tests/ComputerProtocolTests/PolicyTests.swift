@@ -32,11 +32,11 @@ final class ConversationTokenTests: XCTestCase {
 
 final class AppPolicyTests: XCTestCase {
     func testTiers() {
-        XCTAssertEqual(AppPolicy.tier(for: "dev.ketplus.editor"), .blocked)
+        XCTAssertEqual(AppPolicy.tier(for: "dev.faifocode.pro"), .blocked)
         XCTAssertEqual(AppPolicy.tier(for: AgentPaths.bundleIdentifier), .blocked)
-        XCTAssertEqual(AppPolicy.tier(for: "com.ketsuite.ketplus.cm"), .blocked)
-        XCTAssertEqual(AppPolicy.tier(for: "com.ketsuite.ketplus.terminal"), .blocked)
-        XCTAssertFalse(AppPolicy.allows(AppPolicy.tier(for: "com.ketsuite.ketplus.terminal"), .keyboard))
+        XCTAssertEqual(AppPolicy.tier(for: "dev.faifocode.lite"), .blocked)
+        XCTAssertEqual(AppPolicy.tier(for: "dev.faifocode.term"), .blocked)
+        XCTAssertFalse(AppPolicy.allows(AppPolicy.tier(for: "dev.faifocode.term"), .keyboard))
         XCTAssertEqual(AppPolicy.tier(for: "com.apple.keychainaccess"), .blocked)
         XCTAssertEqual(AppPolicy.tier(for: ""), .blocked)
         XCTAssertEqual(AppPolicy.tier(for: "com.google.Chrome"), .viewOnly)
@@ -172,7 +172,7 @@ final class RepositoryAppsTests: XCTestCase {
                 identifiers.insert(String(text[Range(match.range(at: 1), in: text)!]))
             }
         }
-        XCTAssertEqual(identifiers, ["dev.ketplus.editor", "com.ketsuite.ketplus.cm", "com.ketsuite.ketplus.terminal"])
+        XCTAssertEqual(identifiers, ["dev.faifocode.pro", "dev.faifocode.lite", "dev.faifocode.term"])
         for identifier in identifiers { XCTAssertEqual(AppPolicy.tier(for: identifier), .blocked, identifier) }
     }
 }

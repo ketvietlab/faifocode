@@ -73,7 +73,7 @@ class SecretService final : public CredentialBackend {
         return true;
     }
     static QMap<QString, QString> attributes(const QString& service) {
-        return {{"application", "dev.ketplus.control"}, {"service", service}, {"format", "1"}};
+        return {{"application", "dev.faifocode.control"}, {"service", service}, {"format", "1"}};
     }
     QString openSession(QString* error) const {
         const auto reply = call(rootPath, serviceInterface, "OpenSession",
@@ -172,7 +172,7 @@ std::shared_ptr<CredentialBackend> platformCredentialBackend() {
     // credentials through a TCP or fallback address supplied by the environment.
     const auto address = qgetenv("DBUS_SESSION_BUS_ADDRESS");
     if (!address.isEmpty() && (!address.startsWith("unix:") || address.contains(';')))
-        return secretServiceCredentialBackend(QDBusConnection("ketplus-nonlocal-bus-refused"));
+        return secretServiceCredentialBackend(QDBusConnection("faifocode-nonlocal-bus-refused"));
     return secretServiceCredentialBackend(QDBusConnection::sessionBus());
 }
 #endif

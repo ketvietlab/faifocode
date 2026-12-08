@@ -65,7 +65,7 @@ bool CursorAdapter::handleExtensionRequest(const QJsonObject& object) {
     const QJsonObject params = object.value(QStringLiteral("params")).toObject();
     if (method == QStringLiteral("cursor/ask_question")) {
         const QString acpSessionId = params.value(QStringLiteral("sessionId")).toString();
-        const QString sessionId = ketplusByAcp_.value(acpSessionId);
+        const QString sessionId = faifocodeByAcp_.value(acpSessionId);
         QJsonArray questions;
         for (const QJsonValue& questionValue :
              params.value(QStringLiteral("questions")).toArray()) {
@@ -96,7 +96,7 @@ bool CursorAdapter::handleExtensionRequest(const QJsonObject& object) {
         return true;
     }
     if (method == QStringLiteral("cursor/create_plan")) {
-        QString sessionId = ketplusByAcp_.value(params.value("sessionId").toString());
+        QString sessionId = faifocodeByAcp_.value(params.value("sessionId").toString());
         if (sessionId.isEmpty()) {
             for (auto turn = turns_.cbegin(); turn != turns_.cend(); ++turn)
                 if (turn->toolItems.contains(params.value("toolCallId").toString())) {

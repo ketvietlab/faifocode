@@ -29,16 +29,16 @@ rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 const key = randomBytes(32);
 writeFileSync(join(dir, "host.key"), key, { mode: 0o600 });
-try { execFileSync("pkill", ["-f", "Contents/MacOS/KetPlusComputer$"], { stdio: "ignore" }); } catch {}
+try { execFileSync("pkill", ["-f", "Contents/MacOS/FaifoComputer$"], { stdio: "ignore" }); } catch {}
 await new Promise((done) => setTimeout(done, 500));
 execFileSync("/usr/bin/open", ["-g", "--env", `FAIFOCODE_COMPUTER_DIR=${dir}`,
   "--env", "FAIFOCODE_COMPUTER_TEST_APPROVAL=allow", "-a", app]);
-const fixture = spawn(join(fixtureApp, "Contents/MacOS/KetPlusComputerFixture"), ["/tmp/kpc-approval-fixture.txt"],
+const fixture = spawn(join(fixtureApp, "Contents/MacOS/FaifoComputerFixture"), ["/tmp/kpc-approval-fixture.txt"],
   { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((done) => createInterface({ input: fixture.stdout }).once("line", done));
 
 const conversation = "approval-check";
-const server = spawn(join(app, "Contents/MacOS/ketplus-computer-mcp"), [], {
+const server = spawn(join(app, "Contents/MacOS/faifocomputer-mcp"), [], {
   stdio: ["pipe", "pipe", "inherit"],
   env: { ...process.env, FAIFOCODE_COMPUTER_DIR: dir, FAIFOCODE_COMPUTER_CONVERSATION: conversation,
          FAIFOCODE_COMPUTER_TOKEN: createHmac("sha256", key).update(`computer.v0:${conversation}`).digest("hex") },
@@ -61,7 +61,7 @@ async function request(instruction) {
   console.log(`\n>>> A "FaifoComputer" panel opens. ${instruction}`);
   const started = Date.now();
   const answer = JSON.parse(await call("request_access", {
-    apps: ["dev.ketplus.computer.fixture"], reason: "Approval check: type into the fixture's field.",
+    apps: ["dev.faifocode.computer.fixture"], reason: "Approval check: type into the fixture's field.",
   }));
   return { answer, seconds: (Date.now() - started) / 1000 };
 }
@@ -79,12 +79,12 @@ check("Esc denies", escape.answer.decision === "deny" && escape.answer.granted.l
 
 const allow = await request('Wait a second, then click "Allow for this conversation".');
 check("Allow grants the fixture", allow.answer.decision === "allow"
-  && allow.answer.granted.includes("dev.ketplus.computer.fixture"), JSON.stringify(allow.answer));
+  && allow.answer.granted.includes("dev.faifocode.computer.fixture"), JSON.stringify(allow.answer));
 check("a screenshot works after Allow", (await call("screenshot")).startsWith("Screenshot"));
 
 terminal.close();
 server.stdin.end();
 fixture.kill();
-try { execFileSync("pkill", ["-f", "Contents/MacOS/KetPlusComputer$"], { stdio: "ignore" }); } catch {}
+try { execFileSync("pkill", ["-f", "Contents/MacOS/FaifoComputer$"], { stdio: "ignore" }); } catch {}
 console.log(failures === 0 ? "\nall checks passed" : `\n${failures} check(s) failed`);
 process.exit(failures === 0 ? 0 : 1);

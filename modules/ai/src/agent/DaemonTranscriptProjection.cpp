@@ -380,7 +380,7 @@ QString agentMessageStateText(const QJsonObject& data) {
         return QStringLiteral("%1 can no longer review (Claude, or Codex with Full access), so it "
                               "did not review this turn.")
             .arg(named);
-    // ketplus#295: the daemon compared the branch before and after a Codex review.
+    // faifocode#295: the daemon compared the branch before and after a Codex review.
     if (state == QStringLiteral("review_tampered"))
         return QStringLiteral("%1 changed the branch during its review, so the review does not "
                               "count: %2. Nothing was reverted.")

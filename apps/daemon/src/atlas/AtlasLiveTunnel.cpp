@@ -41,7 +41,7 @@ void AtlasLiveTunnel::connectRelay(const QUrl& url, const QString& bearer) {
     QNetworkRequest request(url);
     request.setRawHeader("Authorization", "Bearer " + bearer.toUtf8());
     QWebSocketHandshakeOptions options;
-    // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
+    // Protocol constant: keeps the FaifoCode name after the FaifoCode rename (ADR 0141).
     options.setSubprotocols({"ketplus.atlas.v1"});
     socket_.open(request, options);
 }

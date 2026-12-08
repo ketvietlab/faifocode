@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 build_dir="${1:-build/release}"
-result_file="${2:-/tmp/ketplus-conversation-switch.txt}"
+result_file="${2:-/tmp/faifocode-conversation-switch.txt}"
 baseline="${3:-}"
 if ! grep -q '^CMAKE_BUILD_TYPE:STRING=Release$' "$build_dir/CMakeCache.txt"; then
     echo 'Configure a Release tree with FAIFOCODE_BUILD_BENCHMARKS=ON first.' >&2

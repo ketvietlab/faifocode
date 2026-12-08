@@ -27,7 +27,7 @@ path that must not trust the download server or the network.
   never contacts an update server. The Sparkle delegate pins this compiled URL;
   a restored `SUFeedURL` user default cannot override it.
 - Each published item declares its executable architecture through the
-  Sparkle item channel `ketplus-arm64` or `ketplus-x86_64`. The delegate
+  Sparkle item channel `faifocode-arm64` or `faifocode-x86_64`. The delegate
   allows only the running executable slice, and rejects untagged or invalid
   items before offering them. Release tooling checks the Mach-O slice before
   generating the item, and R2 publication and rollback validate its tag.

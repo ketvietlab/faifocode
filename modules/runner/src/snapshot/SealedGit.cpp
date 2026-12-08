@@ -14,7 +14,7 @@ namespace {
 // A path that never exists, for HOME and XDG_CONFIG_HOME: git finds no ~/.gitconfig,
 // ~/.config/git/ignore or ~/.config/git/attributes there.
 QString sealedHome() {
-    return QDir::rootPath() + QStringLiteral("nonexistent/ketplus-runner-sealed-home");
+    return QDir::rootPath() + QStringLiteral("nonexistent/faifocode-runner-sealed-home");
 }
 
 // The file git reads as empty. QProcess::nullDevice() is "\\.\NUL" on Windows, which git

@@ -9,10 +9,10 @@ results_dir="$benchmark_dir/results"
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 commit="$(git -C "$repository_dir" rev-parse --short HEAD)"
 result_file="${1:-$results_dir/raw-$timestamp-$commit.txt}"
-temporary_dir="$(mktemp -d /tmp/ketplus-benchmark.XXXXXX)"
+temporary_dir="$(mktemp -d /tmp/faifocode-benchmark.XXXXXX)"
 
 cleanup() {
-    if [[ "$temporary_dir" == /tmp/ketplus-benchmark.* && -d "$temporary_dir" ]]; then
+    if [[ "$temporary_dir" == /tmp/faifocode-benchmark.* && -d "$temporary_dir" ]]; then
         rm -rf -- "$temporary_dir"
     fi
 }
@@ -42,7 +42,7 @@ agent_benchmark_binary="$build_dir/faifocode_agent_benchmark"
 if [[ "$(uname -s)" == "Darwin" ]]; then
     app_binary="$build_dir/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro"
 else
-    app_binary="$build_dir/KetPlus"
+    app_binary="$build_dir/FaifoCode"
 fi
 
 "$benchmark_binary" --write-fixture "$temporary_dir/fixture-1mib.txt" 1048576
@@ -52,7 +52,7 @@ cp "$temporary_dir/fixture-10mib.txt" "$temporary_dir/fixture-10mib.cpp"
 cp "$temporary_dir/fixture-10mib.txt" "$temporary_dir/fixture-10mib.unknown"
 
 {
-    echo "KetPlus benchmark raw results"
+    echo "FaifoCode benchmark raw results"
     echo "timestamp_utc=$timestamp"
     echo "commit=$commit"
     echo "os=$(uname -srvmp)"

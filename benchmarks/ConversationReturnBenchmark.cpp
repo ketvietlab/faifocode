@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
     QTemporaryDir settings;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-    QCoreApplication::setOrganizationName("KetPlusDiagnostic");
+    QCoreApplication::setOrganizationName("FaifoCodeDiagnostic");
     QCoreApplication::setApplicationName("ConversationReturn");
     const QString scenario = argc > 1 ? argv[1] : "clean";
     const int rounds = argc > 2 ? QString(argv[2]).toInt() : 10;
@@ -186,7 +186,7 @@ int main(int argc, char** argv) {
             service = new DaemonService({tmp.filePath("journal.sqlite3"),
                                          tmp.filePath("local.token"),
                                          socket,
-                                         "/nonexistent/ketplus-return-codex",
+                                         "/nonexistent/faifocode-return-codex",
                                          {},
                                          {}});
             started = service->start();

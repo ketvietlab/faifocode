@@ -114,7 +114,7 @@ class TeamBranchNameTest final : public QObject {
         QTest::newRow("plain English") << "Team task branch names" << "feat"
                                        << "team-task-branch-names";
         QTest::newRow("type prefix, aside")
-            << "Fix: sidebar repo ordering (ketplus#92)" << "fix" << "sidebar-repo-ordering";
+            << "Fix: sidebar repo ordering (faifocode#92)" << "fix" << "sidebar-repo-ordering";
         QTest::newRow("defect word") << "Desktop sidebar crash when the list is empty" << "fix"
                                      << "desktop-sidebar-crash-list-empty";
         QTest::newRow("Vietnamese fix") << "Sửa lỗi đăng nhập trên iOS" << "fix"

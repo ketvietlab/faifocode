@@ -35,7 +35,7 @@ const token = (conversation) => createHmac("sha256", key).update(`computer.v0:${
 const stem = (conversation) => createHash("sha256").update(conversation).digest("hex").slice(0, 32);
 
 // A running agent keeps its old environment, so wait until it has exited.
-const agentPattern = "Contents/MacOS/KetPlusComputer$";
+const agentPattern = "Contents/MacOS/FaifoComputer$";
 const agentRunning = () => { try { execFileSync("pgrep", ["-f", agentPattern]); return true; } catch { return false; } };
 for (let attempt = 0; attempt < 30 && agentRunning(); attempt++) {
   try { execFileSync("pkill", [attempt < 20 ? "-TERM" : "-KILL", "-f", agentPattern], { stdio: "ignore" }); } catch {}
@@ -49,7 +49,7 @@ for (let attempt = 0; attempt < 50 && !existsSync(join(dir, "agent.sock")); atte
 }
 
 function front(conversation, presentedToken = token(conversation)) {
-  const server = spawn(join(app, "Contents/MacOS/ketplus-computer-mcp"), [], {
+  const server = spawn(join(app, "Contents/MacOS/faifocomputer-mcp"), [], {
     stdio: ["pipe", "pipe", "inherit"],
     env: { ...process.env, FAIFOCODE_COMPUTER_DIR: dir, FAIFOCODE_COMPUTER_CONVERSATION: conversation,
            FAIFOCODE_COMPUTER_TOKEN: presentedToken },
@@ -86,7 +86,7 @@ check("nothing is captured before a grant", text(await a.call("screenshot")).sta
 
 // Each fixture run opens on the main display and exits after Submit, writing the field.
 async function launchFixture() {
-  const process_ = spawn(join(fixtureApp, "Contents/MacOS/KetPlusComputerFixture"), [output],
+  const process_ = spawn(join(fixtureApp, "Contents/MacOS/FaifoComputerFixture"), [output],
     { stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((resolve) => createInterface({ input: process_.stdout }).once("line", resolve));
   await new Promise((resolve) => setTimeout(resolve, 800));
@@ -95,7 +95,7 @@ async function launchFixture() {
 const centre = ([x, y, w, h]) => [Math.round(x + w / 2), Math.round(y + h / 2)];
 const received = () => (existsSync(output) ? readFileSync(output, "utf8").trim() : null);
 const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const fixtureId = "dev.ketplus.computer.fixture";
+const fixtureId = "dev.faifocode.computer.fixture";
 
 // A screenshot's image size and the global rectangle of its display, from its text.
 async function capture(args = {}) {
@@ -123,8 +123,8 @@ check("list_apps names one work display", displays.filter((entry) => entry.work)
 if (displays.length > 1) check("the work display defaults to a secondary display", work?.main === false);
 const listed = apps.find((entry) => entry.bundleId === fixtureId);
 check("list_apps shows the fixture as full and not granted", listed?.tier === "full" && listed?.granted === false);
-const ketplus = apps.find((entry) => entry.bundleId === "dev.ketplus.editor");
-if (ketplus) check("FaifoCode itself is blocked", ketplus.tier === "blocked");
+const faifocode = apps.find((entry) => entry.bundleId === "dev.faifocode.pro");
+if (faifocode) check("FaifoCode itself is blocked", faifocode.tier === "blocked");
 
 const blocked = json(await a.call("request_access", { apps: ["com.apple.keychainaccess"], reason: "e2e" }));
 check("blocked apps are never offered for approval", blocked.blocked.length === 1 && blocked.granted.length === 0);
@@ -260,7 +260,7 @@ if (manualEsc) {
   // Esc stops the agent while a granted app is frontmost; the fixture activates itself.
   fixture = await launchFixture();
   await a.call("list_apps");
-  check("lease is active before Esc", JSON.parse(execFileSync(join(app, "Contents/MacOS/ketplus-computer-mcp"),
+  check("lease is active before Esc", JSON.parse(execFileSync(join(app, "Contents/MacOS/faifocomputer-mcp"),
     ["--status"], { env: { ...process.env, FAIFOCODE_COMPUTER_DIR: dir } })).controlling === true);
   const waitFor = async (prompt) => {
     console.log(`\n>>> ${prompt} (within 20 s)…`);

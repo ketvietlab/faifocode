@@ -37,7 +37,7 @@ namespace {
 // v8: Két Blue theme snapshots from design system 0.1.44 (v7: 12px diagram corners).
 // v11: the mermaid.live look (ELK layout, neo look, redux themes) with mermaid's own corners.
 // v12: labels measured and drawn in Porto Faifo Sans.
-constexpr auto cacheVersion = "ketplus-mermaid-v12";
+constexpr auto cacheVersion = "faifocode-mermaid-v12";
 
 bool isExecutableFile(const QString& path) {
     const QFileInfo file(path);
@@ -70,8 +70,8 @@ QString withHexColours(QString css) {
 
 QByteArray mermaidConfiguration(const bool darkTheme) {
     initializeMermaidThemeResources();
-    QFile resource(darkTheme ? QStringLiteral(":/ketplus/mermaid/dark.json")
-                             : QStringLiteral(":/ketplus/mermaid/light.json"));
+    QFile resource(darkTheme ? QStringLiteral(":/faifocode/mermaid/dark.json")
+                             : QStringLiteral(":/faifocode/mermaid/light.json"));
     if (!resource.open(QIODevice::ReadOnly))
         return {};
     QString source = QString::fromUtf8(resource.readAll());
@@ -109,7 +109,7 @@ MermaidRenderer::MermaidRenderer(QObject* parent)
     cacheDirectory_ = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     if (cacheDirectory_.isEmpty()) {
         cacheDirectory_ = QStandardPaths::writableLocation(QStandardPaths::TempLocation) +
-                          QStringLiteral("/ketplus");
+                          QStringLiteral("/faifocode");
     }
     cacheDirectory_ += QStringLiteral("/mermaid");
     QDir().mkpath(cacheDirectory_);

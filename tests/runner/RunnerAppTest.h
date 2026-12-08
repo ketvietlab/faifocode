@@ -17,7 +17,7 @@ class TestHost {
     TestHost();
 
     [[nodiscard]] faifocode::runner::app::Environment environment();
-    // Runs `ketplus-runner ARGS --state-dir <state>`; the output of earlier runs is kept.
+    // Runs `faifocode-runner ARGS --state-dir <state>`; the output of earlier runs is kept.
     int run(QStringList arguments);
     [[nodiscard]] QString output() const { return (out + err).join(QLatin1Char('\n')); }
     [[nodiscard]] QString stateDir() const { return directory.path() + QStringLiteral("/state"); }

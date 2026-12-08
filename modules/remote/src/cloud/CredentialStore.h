@@ -12,7 +12,7 @@ namespace faifocode::daemon {
 class CredentialBackend;
 class CredentialStore final {
   public:
-    explicit CredentialStore(QString service = QStringLiteral("dev.ketplus.daemon.control"));
+    explicit CredentialStore(QString service = QStringLiteral("dev.faifocode.daemon.control"));
     // Explicit backend/path injection is for isolated fixtures; production uses the OS store.
     CredentialStore(QString service, std::shared_ptr<CredentialBackend> backend,
                     QString legacyPath);

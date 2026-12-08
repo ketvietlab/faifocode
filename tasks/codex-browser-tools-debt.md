@@ -106,7 +106,7 @@ unit.
 
 ## Built-in skill source
 
-The built-in `ketplus-browser` skill is read from the source checkout
-(`apps/browser/.claude/skills/ketplus-browser/SKILL.md`) and its summary is
+The built-in `faifocode-browser` skill is read from the source checkout
+(`apps/browser/.claude/skills/faifocode-browser/SKILL.md`) and its summary is
 duplicated in `apps/browser/src/instructions.mjs`. Keep both in sync until the
 QAPack manifest declares the skill with the tool package.

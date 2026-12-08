@@ -191,7 +191,7 @@ faifocode_add_daemon_test(faifocode_daemon_forward_only_upload_tests cloud-priva
 target_sources(faifocode_daemon_forward_only_upload_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(heartbeat_snapshot_symbol _ZNK7ketplus6daemon18CloudControlClient17worktreeSnapshotsEv)
+    set(heartbeat_snapshot_symbol _ZNK7faifocode6daemon18CloudControlClient17worktreeSnapshotsEv)
     add_executable(faifocode_heartbeat_worktree_catalog_benchmark EXCLUDE_FROM_ALL
         ../../benchmarks/HeartbeatWorktreeCatalogBenchmark.cpp
         ../../benchmarks/HeartbeatCatalogCallTiming.cpp
@@ -281,7 +281,7 @@ faifocode_add_daemon_test(faifocode_remote_output_spool_tests RemoteOutputSpoolT
 target_link_libraries(faifocode_remote_output_spool_tests PRIVATE faifocode_daemon_runner_output)
 # Signed builds may run PCRE2 without JIT; cloud projection must stay linear there too.
 set_tests_properties(faifocode_daemon_cloud_privacy_tests PROPERTIES ENVIRONMENT
-    "FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1;FAIFOCODE_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/ketplus_daemon_cloud_privacy_tests-browser-tools.json;FAIFOCODE_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/ketplus_daemon_cloud_privacy_tests-computer-tools.json;FAIFOCODE_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/ketplus_daemon_cloud_privacy_tests-computer;QT_ENABLE_REGEXP_JIT=0")
+    "FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1;FAIFOCODE_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/faifocode_daemon_cloud_privacy_tests-browser-tools.json;FAIFOCODE_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/faifocode_daemon_cloud_privacy_tests-computer-tools.json;FAIFOCODE_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/faifocode_daemon_cloud_privacy_tests-computer;QT_ENABLE_REGEXP_JIT=0")
 faifocode_add_daemon_test(faifocode_daemon_activity_groups_tests DaemonActivityGroupsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_transcript_window_tests DaemonTranscriptWindowTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_workspace_files_tests DaemonWorkspaceFilesTest.cpp)
@@ -291,18 +291,18 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_host_tests ManagedTaskHostTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_ipc_tests ManagedTaskIpcTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_origin_host_tests ManagedTaskOriginHostTest.cpp)
-    add_dependencies(faifocode_managed_task_host_tests ketplus_job_executor)
-    add_dependencies(faifocode_managed_task_ipc_tests ketplus_job_executor)
-    add_dependencies(faifocode_managed_task_origin_host_tests ketplus_job_executor)
+    add_dependencies(faifocode_managed_task_host_tests faifocode_job_executor)
+    add_dependencies(faifocode_managed_task_ipc_tests faifocode_job_executor)
+    add_dependencies(faifocode_managed_task_origin_host_tests faifocode_job_executor)
     faifocode_add_daemon_test(faifocode_managed_task_remote_host_tests ManagedTaskRemoteHostTest.cpp)
-    add_dependencies(faifocode_managed_task_remote_host_tests ketplus_job_executor)
+    add_dependencies(faifocode_managed_task_remote_host_tests faifocode_job_executor)
     # The session host joined to real remote jobs, a Relay and a runner the test plays.
     faifocode_add_daemon_test(faifocode_managed_task_remote_jobs_tests ManagedTaskRemoteJobsTest.cpp)
     target_sources(faifocode_managed_task_remote_jobs_tests PRIVATE
         ManagedTaskRemoteJoined.h RemoteJobsRunnerEnd.cpp RemoteJobsRunnerEnd.h)
     target_link_libraries(faifocode_managed_task_remote_jobs_tests PRIVATE
         faifocode_runner_pairing faifocode_control_crypto_primitives)
-    add_dependencies(faifocode_managed_task_remote_jobs_tests ketplus_job_executor)
+    add_dependencies(faifocode_managed_task_remote_jobs_tests faifocode_job_executor)
 endif()
 if(NOT WIN32)
     # The containment probe's bounded wait for an emptied boundary; no cgroup needed.
@@ -318,8 +318,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endforeach()
     faifocode_add_daemon_test(faifocode_linux_job_executor_tests LinuxJobExecutorTest.cpp)
     target_compile_definitions(faifocode_linux_job_executor_tests PRIVATE
-        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:ketplus_job_executor>")
-    add_dependencies(faifocode_linux_job_executor_tests ketplus_job_executor)
+        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
+    add_dependencies(faifocode_linux_job_executor_tests faifocode_job_executor)
 endif()
 if(FAIFOCODE_BUILD_DESKTOP)
 faifocode_add_daemon_test(faifocode_desktop_start_retention_tests DesktopStartRetentionTest.cpp)

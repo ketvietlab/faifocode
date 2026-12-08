@@ -27,7 +27,7 @@ def prepare(root):
     for name in ["config", "data", "work", "work/.cursor"]:
         (root / name).mkdir(mode=0o700)
     source = pathlib.Path(__file__).resolve()
-    identity = "ketplus_t3_cursor_discovery_" + uuid.uuid4().hex[:12]
+    identity = "faifocode_t3_cursor_discovery_" + uuid.uuid4().hex[:12]
     server = dict(command=sys.executable, args=[str(source), "--serve", "--root", str(root)], env={})
     manifest = dict(identity=identity, tool="t3_probe_status", cwd=str(root / "work"),
                     source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(), server=server,

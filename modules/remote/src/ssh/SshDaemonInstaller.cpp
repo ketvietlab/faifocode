@@ -24,7 +24,7 @@ SshDaemonInstaller::SshDaemonInstaller(SshTunnel* tunnel, DaemonReleaseChannel c
                                        QObject* parent)
     : QObject(parent), tunnel_(tunnel), channel_(std::move(channel)),
       network_(new QNetworkAccessManager(this)),
-      work_(std::make_unique<QTemporaryDir>(QDir::tempPath() + "/ketplus-install-XXXXXX")) {
+      work_(std::make_unique<QTemporaryDir>(QDir::tempPath() + "/faifocode-install-XXXXXX")) {
     initializeInstallerResource();
     if (work_->isValid())
         QFile::setPermissions(work_->path(),
@@ -96,7 +96,7 @@ void SshDaemonInstaller::command(const QJsonObject& description, bool transactio
         fail(tr("The verified SSH identity changed. Review the operation again."));
         return;
     }
-    QFile script(":/ketplus/ssh-install/transaction.py");
+    QFile script(":/faifocode/ssh-install/transaction.py");
     if (!script.open(QIODevice::ReadOnly)) {
         fail(tr("The installer resource is missing."));
         return;
@@ -271,7 +271,7 @@ void SshDaemonInstaller::describe() {
             : tr("Starts a user process for SSH; no login service or sudo. An upgrade stops only "
                  "an idle managed FaifoAgent. Rollback restores the previous runtime and data.");
     emit consentRequested(tr("%1 FaifoAgent %2 on %3\nSSH host key: %4\nArchitecture: %5%6\n"
-                             "Location: ~/.local/opt/ketplus (this account only).\n%7")
+                             "Location: ~/.local/opt/faifocode (this account only).\n%7")
                               .arg(verb, release, tunnel_ ? tunnel_->targetAlias() : QString(),
                                    fingerprint_, preflight_.value("arch").toString(), size,
                                    behavior));

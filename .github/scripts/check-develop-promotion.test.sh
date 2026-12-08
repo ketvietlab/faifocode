@@ -35,7 +35,7 @@ check() {
 
 check pass develop integration
 check fail develop integration feature/x
-check fail develop integration integration someone/ketplus
+check fail develop integration integration someone/faifocode
 
 # The policy runs from develop's checkout and judges the head only as data.
 git checkout --quiet --detach develop

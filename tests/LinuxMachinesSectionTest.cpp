@@ -806,7 +806,7 @@ void LinuxMachinesSectionTest::aForgottenKeyReopensTheCardOnThatHost() {
 void LinuxMachinesSectionTest::savedMachinesConnectAtLaunchBeforeTheCardIsShown() {
     QTemporaryDir directory;
     const QString daemonName =
-        QStringLiteral("ketplus-launch-%1").arg(QCoreApplication::applicationPid());
+        QStringLiteral("faifocode-launch-%1").arg(QCoreApplication::applicationPid());
     remote::ssh::testing::FakeDaemon daemon(daemonName);
     const QString store = directory.filePath(QStringLiteral("machines.json"));
     const QString known = directory.filePath(QStringLiteral("known_hosts"));

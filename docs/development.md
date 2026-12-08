@@ -43,7 +43,7 @@ nothing here names a host, so pass it through the environment.
 On the Windows machine, in an administrator PowerShell or over ssh as an
 administrator, run `tools/windows/install-toolchain.ps1` (copy it with
 `install_qt.py`; both sit side by side). `-Root` selects the install folder
-(default `C:\ketplus-tools`). It installs Python 3, CMake, Ninja, MSVC Build
+(default `C:\faifocode-tools`). It installs Python 3, CMake, Ninja, MSVC Build
 Tools 2022 with the Windows SDK, Qt 6.11 `msvc2022_64` with the add-ons the
 project needs (WebSockets, WebView, Core5Compat, ShaderTools, ImageFormats) and
 the prebuilt OpenSSL 3 that Qt publishes. Qt is fetched by `install_qt.py`
@@ -55,7 +55,7 @@ an old Build Tools install is brought up to date with
 
 `tools/windows/vsenv.cmd <command>` runs a command with `vcvars64`, CMake,
 Ninja, `QT_ROOT` and `OPENSSL_ROOT_DIR` set from `FAIFOCODE_TOOLS_ROOT` (default
-`C:\ketplus-tools`); run it without arguments to print the resolved tools. A
+`C:\faifocode-tools`); run it without arguments to print the resolved tools. A
 `QT_ROOT` already set wins; otherwise `FAIFOCODE_QT_VERSION` (for example
 `6.11.3`) selects a version, and without it the highest installed version is
 used (compared as version numbers). The
@@ -84,7 +84,7 @@ of a snapshot:
 
 ```sh
 export FAIFOCODE_WIN_HOST=user@host            # required
-export FAIFOCODE_WIN_ROOT=C:/ketplus-work      # optional parent folder on Windows
+export FAIFOCODE_WIN_ROOT=C:/faifocode-work      # optional parent folder on Windows
 tools/windows/win-sync.sh start              # also: stop | status | flush
 tools/windows/win-run.sh cmake --preset lite-dev
 tools/windows/win-run.sh cmake --build --preset lite-dev
@@ -113,7 +113,7 @@ cmake --build --preset daemon-release --target package
 ```
 
 `package` runs `cmake --install` into CPack's staging tree, so nothing is copied from the build
-tree by hand, and zips `bin\`, `plugins\`, `lib\ketplus\` and `share\licenses\ketplus\` as
+tree by hand, and zips `bin\`, `plugins\`, `lib\faifocode\` and `share\licenses\faifocode\` as
 `FaifoCode-Daemon-<version>-Windows-AMD64.zip` (`FaifoCode-<version>-windows-AMD64.zip` for the
 desktop). The install rules are in `packaging/windows/WindowsDeploy.cmake`: `windeployqt` runs on
 every executable (Qt DLLs and plugins), the MSVC runtime DLLs and the two OpenSSL 3 DLLs are
@@ -132,7 +132,7 @@ still be running after a few seconds; a missing Qt DLL or plugin shows as an ear
 proves the libraries load, not that the window looks right.
 
 The Pro package (`release` preset, `FAIFOCODE_BUNDLE_BROWSER_RUNTIME` default ON for Release) also
-installs the browser runtime in `lib\ketplus\ketplus-browser`, where `FaifoCodePro.exe` finds it
+installs the browser runtime in `lib\faifocode\faifocode-browser`, where `FaifoCodePro.exe` finds it
 (ADR 0009): the pinned `node.exe` (win32-x64 zip, sha256 in `apps/browser/runtime/node-runtime.json`),
 the `apps/browser` production dependencies and the skill, staged by
 `apps/browser/scripts/package-runtime.mjs` (`packaging/windows/BrowserRuntime.cmake`). Staging needs
@@ -142,7 +142,7 @@ staged earlier, `-DFAIFOCODE_NODE_CACHE=<dir>` supplies the Node archive, and
 `-DFAIFOCODE_BUNDLE_BROWSER_RUNTIME=OFF` leaves the runtime out. No browser is bundled: the runtime
 drives the installed Google Chrome or Microsoft Edge, and otherwise downloads Chrome for Testing
 on first need or reports `BROWSER_UNAVAILABLE` with the reason. The runtime's notices are also
-installed in `share\licenses\ketplus\browser-runtime`, and `VerifyStagedTree` checks them by name
+installed in `share\licenses\faifocode\browser-runtime`, and `VerifyStagedTree` checks them by name
 and starts the bundled `node.exe` against the browser server.
 
 Not done yet: code signing, an installer (NSIS/WiX), a bundled Node for the Claude sidecar (the
@@ -231,7 +231,7 @@ cmake -S . -B build/remote-demo -G Ninja \
   -DCMAKE_BUILD_TYPE=Debug \
   -DFAIFOCODE_ENABLE_REMOTE_DEMO=ON \
   -DCMAKE_PREFIX_PATH="$QT_ROOT"
-cmake --build build/remote-demo --target ketplus
+cmake --build build/remote-demo --target faifocode
 FAIFOCODE_REMOTE_DEMO=1 open "build/remote-demo/FaifoCode Pro.app"
 ```
 
@@ -291,7 +291,7 @@ For a macOS app-only build (no DMG), use
 `cmake --build --preset release --target faifocode_bundle_browser_runtime` so the app
 includes its matching daemon, Claude sidecar and browser/Node runtime. With browser
 bundling explicitly disabled, use `faifocode_bundle_daemon` instead. Building only
-`ketplus` does not refresh those helpers. Product versions must advance when distributing changed daemon behavior;
+`faifocode` does not refresh those helpers. Product versions must advance when distributing changed daemon behavior;
 equal versions do not trigger the idle-daemon replacement handshake.
 
 Never distribute the app directly from the build tree or copy an individual executable
@@ -339,7 +339,7 @@ only a UI label does not upgrade the provider runtime.
 Claude Team queries pass a names-only `skills` allowlist to the SDK. It includes
 project skills in `.claude/skills/<name>/SKILL.md` at the workspace root and
 under its subdirectories, the repository development skills, and
-`ketplus-browser`. The scan skips hidden directories such as `.git`, dependency
+`faifocode-browser`. The scan skips hidden directories such as `.git`, dependency
 trees named `node_modules`, output directories named `build` or starting with
 `build-`, and directories named `dist`, `target`, `out`, `vendor`,
 `DerivedData`, or `venv`. It visits directories breadth-first up to eight levels
@@ -371,7 +371,7 @@ as the security boundary.
 
 ### Linux runner package
 
-`ketplus-runner` ships as its own unsigned engineering `.deb`, separate from the
+`faifocode-runner` ships as its own unsigned engineering `.deb`, separate from the
 desktop package and from a build directory of its own: configure a fresh Release
 tree with the Runner install component on and the desktop off, build the runner
 and its job executor, and assemble the package from that component.
@@ -380,7 +380,7 @@ and its job executor, and assemble the package from that component.
 cmake -S . -B build-runner -G Ninja -DFAIFOCODE_EDITION=pro -DCMAKE_BUILD_TYPE=Release \
     -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_LINUX_RUNNER_PACKAGE=ON \
     -DFAIFOCODE_CONTROL_URL=https://<hosted service>
-cmake --build build-runner --target ketplus-runner ketplus_job_executor
+cmake --build build-runner --target faifocode-runner faifocode_job_executor
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) \
     packaging/linux/runner/build-runner-package.py --build build-runner \
     --out dist/runner --expected-control-url https://<hosted service> [--revision N]
@@ -391,23 +391,23 @@ refuses a component with a missing file, a GUI plugin, a SQL driver other than
 SQLite, a symlink leaving the package, a run path other than `$ORIGIN`, an absolute
 `qt.conf` path, a binary naming the build or source tree, or a library `ldd` cannot
 resolve on the build host, and takes the package's `Depends` from the system
-libraries it loads. The version is the project version (`ketplus-runner --version`
+libraries it loads. The version is the project version (`faifocode-runner --version`
 must report it) plus `-N`, 1 by default. It writes
-`ketplus-runner_<version>-<N>_<arch>.deb` and `SHA256SUMS`. A tree configured with
+`faifocode-runner_<version>-<N>_<arch>.deb` and `SHA256SUMS`. A tree configured with
 `FAIFOCODE_LINUX_RUNNER_PACKAGE=ON` must not be used for the desktop package: a plain
 `cmake --install` installs every component.
 
 Installed, the package holds:
 
-- `/usr/lib/ketplus-runner`: the runner, `ketplus_job_executor` beside it, and
+- `/usr/lib/faifocode-runner`: the runner, `faifocode_job_executor` beside it, and
   their Qt libraries and plugins;
-- `/usr/bin/ketplus-runner`: a wrapper that runs the runner as the
-  `ketplus-runner` account with the state directory `/var/lib/ketplus-runner/state`
-  and the work directory `/var/cache/ketplus-runner/work`;
-- `ketplus-runner.service`: a system service under that account, started once the
+- `/usr/bin/faifocode-runner`: a wrapper that runs the runner as the
+  `faifocode-runner` account with the state directory `/var/lib/faifocode-runner/state`
+  and the work directory `/var/cache/faifocode-runner/work`;
+- `faifocode-runner.service`: a system service under that account, started once the
   runner is registered; jobs run in the account's user manager, which the package
   keeps running with `loginctl enable-linger`;
-- `/etc/apparmor.d/ketplus-job-executor`: allows user namespaces for the job
+- `/etc/apparmor.d/faifocode-job-executor`: allows user namespaces for the job
   executor only, where Ubuntu restricts them. Processes a job starts inherit it,
   nested user namespaces included.
 
@@ -415,10 +415,10 @@ Register as root, with the token on standard input so it stays out of the proces
 list and the sudo log; the wrapper starts the service when registration succeeds:
 
 ```sh
-sudo ketplus-runner register - --name <name> < token-file
-sudo ketplus-runner status
-systemctl status ketplus-runner
-sudo ketplus-runner deregister
+sudo faifocode-runner register - --name <name> < token-file
+sudo faifocode-runner status
+systemctl status faifocode-runner
+sudo faifocode-runner deregister
 ```
 
 `pair`, `unpair` and `deregister` take the state directory's lock, so the wrapper
@@ -582,7 +582,7 @@ with the existing local grouping until a separately scheduled daemon upgrade.
 
 The daemon build fetches the pinned, data-only libdatachannel dependency from
 `cmake/WebRtc.cmake`. Offline builds may provide
-`FETCHCONTENT_SOURCE_DIR_KETPLUS_LIBDATACHANNEL` with the complete pinned source
+`FETCHCONTENT_SOURCE_DIR_FAIFOCODE_LIBDATACHANNEL` with the complete pinned source
 and its three pinned submodules. Dependency build trees stay local to each build.
 The daemon advertises the peer-transport capability; it admits offers only after a heartbeat
 negotiates that capability. Hosted service feature flags remain the rollout control.

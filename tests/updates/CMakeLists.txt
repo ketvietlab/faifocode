@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 # Also support a small standalone build: no Desktop/daemon or provider runtime is built.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    project(KetPlusUpdaterPolicyTests LANGUAGES CXX OBJCXX)
+    project(FaifoCodeUpdaterPolicyTests LANGUAGES CXX OBJCXX)
     enable_testing()
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_AUTOMOC ON)

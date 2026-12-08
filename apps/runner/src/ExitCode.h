@@ -1,7 +1,7 @@
 #pragma once
 
-// Exit codes of ketplus-runner. They are a stable interface: scripts and service managers
-// read them, and `ketplus-runner --help` lists them.
+// Exit codes of faifocode-runner. They are a stable interface: scripts and service managers
+// read them, and `faifocode-runner --help` lists them.
 namespace faifocode::runner::app {
 
 enum class ExitCode : int {

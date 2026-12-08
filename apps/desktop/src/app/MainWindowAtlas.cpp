@@ -451,7 +451,7 @@ void MainWindow::showConversationAtlases() {
         auto* panel = new AtlasConversationPanel(atlasIndex_, tabs);
         conversationAtlasPanel_ = panel;
         connect(panel, &AtlasConversationPanel::editRequested, this,
-                &MainWindow::editAtlasInKetPlus);
+                &MainWindow::editAtlasInFaifoCode);
         connect(panel, &AtlasConversationPanel::newRequested, this, [this] {
             setAtlasWorkspaceVisible(true);
             openAtlasBuilder(createAtlasTab());
@@ -462,7 +462,7 @@ void MainWindow::showConversationAtlases() {
     updateAgentDetailTabs();
 }
 
-void MainWindow::editAtlasInKetPlus(const AtlasDescriptor& atlas) {
+void MainWindow::editAtlasInFaifoCode(const AtlasDescriptor& atlas) {
     if (atlas.path.isEmpty() || workspaceRoot_.isEmpty())
         return;
     setAtlasWorkspaceVisible(true);

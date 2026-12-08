@@ -161,10 +161,10 @@ QJsonArray instrumentedSnapshots(LocalJournal& journal, Phases& phases, bool tra
     // compares the complete output with the production function on the same journal.
     const auto record = [&](Phase phase, auto&& operation) {
         if (trace)
-            std::fprintf(stderr, "ketplus-phase:%d\n", int(phase));
+            std::fprintf(stderr, "faifocode-phase:%d\n", int(phase));
         phases[phase].add(measure(operation));
         if (trace)
-            std::fputs("ketplus-phase:end\n", stderr);
+            std::fputs("faifocode-phase:end\n", stderr);
     };
     constexpr int pageSize = 128;
     QStringList paths;

@@ -1,7 +1,7 @@
 # Trademarks
 
-**FaifoCode** and **FaifoCode Pro**, **FaifoCode** and **FaifoCode Pro**, the mark and the
-FaifoCode / FaifoCode Pro and FaifoCode / FaifoCode Pro wordmark lockups are trademarks of Két Việt.
+**FaifoCode** and **FaifoCode Pro**, **ketPlus** and **ketPlus Pro**, the mark and the
+FaifoCode / FaifoCode Pro and ketPlus / ketPlus Pro wordmark lockups are trademarks of Két Việt.
 All rights reserved.
 
 The files that carry them are published in this repository so that the source builds and
@@ -16,18 +16,18 @@ reviewers can see the product as shipped. Publishing them grants no licence:
 ## What is covered
 
 - The names **FaifoCode** and **FaifoCode Pro**, which the applications show, and the
-  earlier names **FaifoCode**, **FaifoCode Pro**, **FaifoCode**, **FaifoCode Pro** and **FaifoCode**
+  earlier names **ketPlus**, **ketPlus Pro**, **KétPlus**, **KétPlus Pro** and **KetPlus**
   used for the same product.
-- The FaifoCode mark: `mockups/qt/assets/ketplus-mark-v2.png` and its derivatives
-  `mockups/qt/assets/ketplus-mark-v2-64.png` and `mockups/qt/assets/ketplus-mark-v2-128.png`.
+- The FaifoCode mark: `mockups/qt/assets/faifocode-mark-v2.png` and its derivatives
+  `mockups/qt/assets/faifocode-mark-v2-64.png` and `mockups/qt/assets/faifocode-mark-v2-128.png`.
 - Every image derived from that mark, wherever it appears in this repository: copies and
   resized versions of the mark, the wordmark lockups (the mark with `FaifoCode` or the
-  earlier `FaifoCode`, with or without the framed **Pro** badge), the README lockups, and the application icons,
+  earlier `ketPlus`, with or without the framed **Pro** badge), the README lockups, and the application icons,
   installer artwork and screenshots drawn from it. As the applications move to the mark,
-  this covers the `ketplus-mark*.png` and `*lockup*.png` files, the `ketplus-app-icon.png`,
-  `KetPlus.icns` and `KetPlus.ico` icons under `assets/` and `core/assets/`, and the Linux
-  icon sets and installer artwork under `packaging/` and `core/assets/linux/`. The FaifoCode
-  Terminal icon is not drawn from the mark and stays under its own licence, as below.
+  this covers the `faifocode-mark*.png` and `*lockup*.png` files, the `faifocode-app-icon.png`,
+  `FaifoCode.icns` and `FaifoCode.ico` icons under `assets/` and `core/assets/`, and the Linux
+  icon sets and installer artwork under `packaging/` and `core/assets/linux/`. The FaifoTerm
+  icon is not drawn from the mark and stays under its own licence, as below.
 
 ## What stays under its own licence
 
@@ -38,11 +38,11 @@ change them:
   application and the raster lockups draw the wordmark in Porto Faifo Sans; the font
   licence covers the font, not the lockups.
 - **KÉT Sans** font: SIL Open Font License 1.1, with the Reserved Font Names "KÉT" and "KET".
-  The earlier FaifoCode raster lockups were set in KÉT Sans; the font licence covers the font,
+  The earlier ketPlus raster lockups were set in KÉT Sans; the font licence covers the font,
   not the lockups.
 - **Porto Faifo Symbols** icons, inside FaifoQt: SIL Open Font License 1.1, Copyright 2026
   The Porto Faifo Project Authors.
-- **FaifoTerm icon** (`core/assets/brand/ketplus-terminal.svg` and the icons rendered
+- **FaifoTerm icon** (`core/assets/brand/faifoterm.svg` and the icons rendered
   from it): SIL Open Font License 1.1, Copyright 2026 Két Việt. The Két, Lampion and Két Việt
   names are not licensed by it.
 

@@ -23,7 +23,7 @@ QString loadedPortoFaifoSansFamily() {
         initializeInterfaceFontResources();
         for (const auto* style : {"Light", "Regular", "Medium", "SemiBold", "Bold"}) {
             const auto path =
-                QStringLiteral(":/ketplus/fonts/PortoFaifoSans-%1.ttf").arg(QLatin1String(style));
+                QStringLiteral(":/faifocode/fonts/PortoFaifoSans-%1.ttf").arg(QLatin1String(style));
             const int id = QFontDatabase::addApplicationFont(path);
             if (id < 0 ||
                 !QFontDatabase::applicationFontFamilies(id).contains("Porto Faifo Sans")) {
@@ -33,7 +33,7 @@ QString loadedPortoFaifoSansFamily() {
         }
         // Porto Faifo Mono ships beside it for code and the terminal.
         for (const auto* style : {"Regular", "Medium"}) {
-            const auto path = QStringLiteral(":/ketplus/fonts/TTF/PortoFaifoMono-%1.ttf")
+            const auto path = QStringLiteral(":/faifocode/fonts/TTF/PortoFaifoMono-%1.ttf")
                                   .arg(QLatin1String(style));
             if (QFontDatabase::addApplicationFont(path) < 0)
                 qWarning("Unable to register embedded Porto Faifo Mono %s", style);

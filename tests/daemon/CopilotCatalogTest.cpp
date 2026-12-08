@@ -33,7 +33,7 @@ int count(const QJsonArray& log, const QString& method) {
     return result;
 }
 QJsonObject turn(const QString& model) {
-    return {{"sessionId", "ketplus-fixture"},
+    return {{"sessionId", "faifocode-fixture"},
             {"cwd", QDir::tempPath()},
             {"model", model},
             {"prompt", "fixture"},

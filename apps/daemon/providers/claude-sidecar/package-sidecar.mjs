@@ -7,7 +7,7 @@
 //     runtime.json
 //
 // Node itself is not copied: the daemon runs this tree with the bundled
-// ketplus-browser Node (Contents/Resources/ketplus-browser/bin/node).
+// faifocode-browser Node (Contents/Resources/faifocode-browser/bin/node).
 //
 // Usage: node package-sidecar.mjs --out <dir>
 import { execFileSync } from "node:child_process";
@@ -57,7 +57,7 @@ for (const name of required) {
   }
 }
 
-const staging = fs.mkdtempSync(path.join(os.tmpdir(), "ketplus-claude-sidecar-"));
+const staging = fs.mkdtempSync(path.join(os.tmpdir(), "faifocode-claude-sidecar-"));
 try {
   for (const name of required) {
     fs.copyFileSync(path.join(sidecarDir, name), path.join(staging, name));
@@ -78,7 +78,7 @@ try {
     path.join(staging, "runtime.json"),
     `${JSON.stringify(
       {
-        name: "ketplus-claude-sidecar",
+        name: "faifocode-claude-sidecar",
         version: packageJson.version || "0.1.0",
         sdk: sdkPackage.name,
         sdkVersion: sdkPackage.version,

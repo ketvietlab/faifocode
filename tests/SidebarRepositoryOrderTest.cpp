@@ -403,7 +403,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         if (target.isEmpty())
             QSKIP("Set FAIFOCODE_SIDEBAR_CAPTURE to a folder to write the captures.");
         QVector<SidebarRepository> repositories;
-        for (const QString& name : {"api-server", "atlas", "design-kit", "docs-site", "ketplus"})
+        for (const QString& name : {"api-server", "atlas", "design-kit", "docs-site", "faifocode"})
             repositories.append({.path = folder(name), .name = name, .pinnable = true});
         SidebarTeam golive{.id = "5", .name = "Go Live"};
         golive.members = {member("lead", "leader", 1700), member("dev-4", "developer", 1900),
@@ -413,8 +413,8 @@ class SidebarRepositoryOrderTest final : public QObject {
             row.insert("running", true);
             return row;
         }();
-        repositories.append({.path = folder("ketplus-desktop"),
-                             .name = "ketplus-desktop",
+        repositories.append({.path = folder("faifocode-desktop"),
+                             .name = "faifocode-desktop",
                              .teams = {golive},
                              .pinnable = true});
         faifocode::ActivityBar bar;

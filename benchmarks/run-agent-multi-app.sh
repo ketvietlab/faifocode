@@ -11,10 +11,10 @@ conversations="${2:-6}"
 messages="${3:-200}"
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 result_file="${4:-$results_dir/raw-$timestamp-agent-multi-app.txt}"
-temporary_dir="$(mktemp -d /tmp/ketplus-agent-multi.XXXXXX)"
+temporary_dir="$(mktemp -d /tmp/faifocode-agent-multi.XXXXXX)"
 
 cleanup() {
-    if [[ "$temporary_dir" == /tmp/ketplus-agent-multi.* && -d "$temporary_dir" ]]; then
+    if [[ "$temporary_dir" == /tmp/faifocode-agent-multi.* && -d "$temporary_dir" ]]; then
         rm -rf -- "$temporary_dir"
     fi
 }
@@ -56,7 +56,7 @@ mkdir -p "$(dirname "$result_file")"
     done
 
     pid_csv="$(IFS=,; echo "${pids[*]}")"
-    echo "KetPlus multi-app Agent Workspace raw results"
+    echo "FaifoCode multi-app Agent Workspace raw results"
     echo "timestamp_utc=$timestamp"
     echo "commit=$(git -C "$repository_dir" rev-parse --short HEAD)"
     echo "instances=$instances"

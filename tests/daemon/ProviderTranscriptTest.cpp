@@ -74,10 +74,10 @@ class ProviderTranscriptTest : public QObject {
         const auto moved = daemonEventNotice("conversation.context_changed",
                                              {{"context_revision", 3},
                                               {"branch", "feat/journal-storage"},
-                                              {"worktree_name", "ketplus-journal"}},
+                                              {"worktree_name", "faifocode-journal"}},
                                              "m");
         QCOMPARE(moved.value("title").toString(), "Moved to worktree feat/journal-storage");
-        QCOMPARE(moved.value("body").toString(), "The agent now works in ketplus-journal");
+        QCOMPARE(moved.value("body").toString(), "The agent now works in faifocode-journal");
         const auto forked = daemonEventNotice("session.forked",
                                               {{"from_conversation_number", "5208"},
                                                {"through_turn", 14},
@@ -942,7 +942,7 @@ class ProviderTranscriptTest : public QObject {
                                         {"peer_number", "1093"}}),
                  "@agent/1093 can no longer review (Claude, or Codex with Full access), so it did "
                  "not review this turn.");
-        // ketplus#295: the branch changed during a Codex review.
+        // faifocode#295: the branch changed during a Codex review.
         QCOMPARE(agentMessageStateText({{"state", "review_tampered"},
                                         {"kind", "review"},
                                         {"reason", "review_tampered"},

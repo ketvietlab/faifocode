@@ -55,7 +55,7 @@ every session uses an isolated temporary profile.
 - A damaged or oversized `browser-tools.json` loads with the tools off and
   Settings → Browser shows the error. An origin list containing `*` is shown as
   "All websites", matching the launch.
-- The built-in `ketplus-browser` skill is offered while the tools are enabled,
+- The built-in `faifocode-browser` skill is offered while the tools are enabled,
   now by default.
 
 The stage 0 text below is kept for history; where it says opt-in, `loopback`
@@ -79,7 +79,7 @@ experimental, default-off setting, from a source checkout only.
   (default `loopback`; comma-separated http(s) origins; `*` is rejected),
   an optional browser app path (default: auto-detected `apps/browser` above the
   executable) and the detected Node path in
-  `$GenericDataLocation/Ketsuite/KetPlus/browser-tools.json` (0600). Desktop and
+  `$GenericDataLocation/Ketsuite/FaifoCode/browser-tools.json` (0600). Desktop and
   daemon run as the same user and both read this file; there is no IPC for it.
   The page detects Node >= 22, `node_modules`, and Playwright Chromium (by asking
   the pinned Playwright for its executable path) and disables the toggle with a
@@ -95,7 +95,7 @@ experimental, default-off setting, from a source checkout only.
   `-c mcp_servers.faifocode_browser.args=["<apps/browser/src/mcp.mjs>"]`,
   `-c mcp_servers.faifocode_browser.env={FAIFOCODE_BROWSER_ALLOWED_ORIGINS="…",FAIFOCODE_BROWSER_ARTIFACTS="…"}`
   with TOML-escaped strings. The command, arguments and package environment come
-  from `ToolPackageRegistry::resolve("ketplus.browser", "mcp-stdio")`, which
+  from `ToolPackageRegistry::resolve("faifocode.browser", "mcp-stdio")`, which
   returns a `ToolLaunch` (command, args, env, working directory, package version,
   source); `codexArguments` only adds the policy variables. Stage 0 registers one
   provider, `SourceCheckoutProvider` (the auto-detected or saved `apps/browser`,
@@ -103,7 +103,7 @@ experimental, default-off setting, from a source checkout only.
   provider (a `qapack.json` manifest, signed archives, bundled Node, Chromium
   downloaded on first use) is planned as another provider and will be decided in
   ADR 0009 (not written yet). Artifacts live in the owner-only
-  `$GenericDataLocation/Ketsuite/KetPlus/browser/artifacts`. Settings are read
+  `$GenericDataLocation/Ketsuite/FaifoCode/browser/artifacts`. Settings are read
   at each Codex process start; a running provider keeps its configuration until
   it restarts (restart FaifoCode and the daemon to apply immediately). Any invalid
   origin list or missing runtime file launches Codex without the server.
@@ -128,13 +128,13 @@ experimental, default-off setting, from a source checkout only.
   can be turned off; turning it on is refused (with a message) when prerequisites
   are missing or the origin field is invalid.
 - **Guidance.** Users do not need to name the tools or the skill.
-  - The MCP server sends a compact summary of the `ketplus-browser` skill as its
+  - The MCP server sends a compact summary of the `faifocode-browser` skill as its
     `instructions` at initialize (`apps/browser/src/instructions.mjs`, under 2 KiB):
     the observe/act loop, fencing errors, origin policy, output budget, comparison
     and session cleanup.
-  - While browser tools are enabled, the desktop lists `ketplus-browser` as a
+  - While browser tools are enabled, the desktop lists `faifocode-browser` as a
     built-in skill in every repository. It is not auto-enabled (that would add the
-    full skill to every turn); `$ketplus-browser` adds it to a turn on demand.
+    full skill to every turn); `$faifocode-browser` adds it to a turn on demand.
   - Root `AGENTS.md` still points agents at the skill. No developer instructions
     are injected. A future QAPack manifest ships the skill with its tool.
 

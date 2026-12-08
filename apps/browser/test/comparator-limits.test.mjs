@@ -45,7 +45,7 @@ const idat = (width, height) =>
   chunk("IDAT", zlib.deflateSync(Buffer.alloc((width * 4 + 1) * height)));
 
 test("raster comparison refuses oversized or non-PNG input before decoding", async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-raster-limits-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-raster-limits-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const small = new PNG({ width: 4, height: 4 });
   const reference = path.join(dir, "reference.png");

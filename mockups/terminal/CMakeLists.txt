@@ -53,7 +53,7 @@ qt_add_resources(faifocode_terminal_mock terminal_mock_mono
 qt_add_resources(faifocode_terminal_mock terminal_mock_assets
     PREFIX "/"
     BASE assets
-    FILES assets/ketplus-terminal.svg
+    FILES assets/faifoterm.svg
 )
 qt_add_resources(faifocode_terminal_mock terminal_mock_demo
     PREFIX "/"

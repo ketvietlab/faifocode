@@ -10,7 +10,7 @@
 namespace faifocode::remote {
 namespace {
 QString storageNamespace(const QUrl& origin) {
-    // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
+    // Protocol constant: keeps the FaifoCode name after the FaifoCode rename (ADR 0141).
     return "dev.ketplus.remote.control." +
            QString::fromLatin1(
                QCryptographicHash::hash(origin.toEncoded(), QCryptographicHash::Sha256)
@@ -131,6 +131,8 @@ void ControlV2Client::request(const QByteArray& method, const QString& path, con
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("Content-Type", "application/json");
     request.setRawHeader("X-KetPlus-Control-Version", "2");
+    // ADR 0141: both names until the relay reads the new one.
+    request.setRawHeader("X-FaifoCode-Control-Version", "2");
     if (!bearer.isEmpty())
         request.setRawHeader("Authorization", "Bearer " + bearer.toUtf8());
     const auto encoded = body.isObject()

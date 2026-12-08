@@ -55,34 +55,22 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   JetBrains presets. The Explorer changes reach Pro as well; the rest is Lite only for
   now.
 
-- The applications show the product as FaifoCode (Lite) and FaifoCode Pro: window and
-  About titles, the application display name, the macOS bundle name, the Linux desktop
+- The product is FaifoCode (Lite) and FaifoCode Pro (ADR 0141): window and About
+  titles, the application display name, the macOS bundle name, the Linux desktop
   entries, the `BrandLockup` wordmark ("Faifo" in the text colour, "Code" in the accent),
   the README and DMG lockups, the messages that name the app or its daemon, the Relay
-  (FaifoCode Relay) and the Pro plan. The standalone terminal shows as FaifoTerm and the
-  computer-use helper as FaifoComputer. The bundles are `FaifoCode Pro.app`,
-  `FaifoCode.app`, `FaifoTerm.app` and `FaifoComputer.app`; packages, DMG volumes and
-  update archives are named FaifoCode, and agent message markers read `[FaifoCode …]`
-  (journals with the old `[KetPlus …]` markers still replay). The `faifocode`
-  namespace, `faifocode_*` targets, `FaifoCodeCM::*` and `FAIFOCODE_*` CMake options
-  carry the new name; a configure still reads an old `KETPLUS_*` cache option once,
-  with a deprecation warning (`core/cmake/LegacyCacheNames.cmake`). Environment
-  variables are `FAIFOCODE_*`; each entry point moves an old `KETPLUS_*` variable to
-  its new name at start (`core/src/core/LegacyEnvironment.h`). The MCP servers are
-  `faifocode_agents`, `faifocode_browser` and `faifocode_computer`; journal readers
-  still recognise the old `ketplus_*` names. The daemon shows as FaifoAgent; its
-  executables are `faifoagent` and `faifoctl` and its local endpoint `faifoagent-v0`.
-  The desktop app still reaches a daemon on the old `ketplus-daemon-v0` endpoint, and
-  the SSH installer upgrades runtimes installed under the old executable names.
-  The shared data directory is `Ketsuite/FaifoCode` and settings use the names
-  `FaifoCode Pro`, `FaifoCode Lite` and `FaifoTerm`; each moves or copies what the
-  KetPlus names held on first start, deferring the data directory while a daemon
-  from before still holds it (`core/src/core/LegacyAppData.h`). Bundle identifiers,
-  Linux package and unit names, keychain items and `X-KetPlus-*` headers still use the old
-  name until their migration lands. The relay and session-key protocol constants
-  (`ketplus.control.v2`, `ketplus.atlas.v1`, `ketplus-session-key-v1`) never change.
-  Sparkle updates keep the installed folder name, so an existing `KetPlus.app` stays
-  under that name until it is reinstalled from a DMG.
+  (FaifoCode Relay) and the Pro plan. The standalone terminal is FaifoTerm, the
+  computer-use helper FaifoComputer and the daemon FaifoAgent (`faifoagent`, `faifoctl`,
+  local endpoint `faifoagent-v0`). The bundles are `FaifoCode Pro.app`
+  (`dev.faifocode.pro`), `FaifoCode.app` (`dev.faifocode.lite`), `FaifoTerm.app`
+  (`dev.faifocode.term`) and `FaifoComputer.app` (`dev.faifocode.computer`). Code
+  identifiers, CMake options, environment variables, MCP server names, agent message
+  markers, the data directory (`Ketsuite/FaifoCode`), settings names, credential storage
+  names, Linux packages and units all use the new name. Nothing reads the old names:
+  the rename shipped before the first public release. Relay requests send
+  `X-FaifoCode-*` headers beside the `X-KetPlus-*` ones, and the protocol constants
+  shared with the relay and the mobile app (`ketplus.control.v2`, `ketplus.atlas.v1`,
+  `ketplus-session-key-v1` and the others listed in ADR 0141) keep the old name.
 - Linux Pro build-only AppImage/deb assembly uses native Ubuntu 24.04 Docker
   recipes, Qt/QML/WebEngine deployment, bundled browser/sidecar runtimes, fixed
   production build identity, checksums and an SDK-free offline smoke. Both amd64
@@ -1005,7 +993,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   machines, each shown disabled with its reason (ADR 0119, "Parity of
   conversation operations"): archive through the hosted service. Attachments stage through
   SSH and the encrypted hosted service outbox for existing conversations. Remote transcripts render through This Mac's rich renderer in
-  transcript-only mode (ketplus#598); file actions that need this Mac's disk
+  transcript-only mode (faifocode#598); file actions that need this Mac's disk
   say why they are unavailable.
   `tests/MachineEndToEndTest.cpp` drives this window end to end (#419): over SSH
   against a real daemon behind a loopback sshd with FakeCodex, and over the hosted service
@@ -1092,7 +1080,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   daemon's message socket instead of events stored by the hosted service; an offline host leaves
   clients with their own cache. What the daemon does and the limits clients follow are in
   [serving remote clients](remote-clients.md).
-- Computer use follow-ups ([ADR 0030](decisions/0030-ketplus-computer-agent-app.md)):
+- Computer use follow-ups ([ADR 0030](decisions/0030-faifocomputer-agent-app.md)):
   Codex (per-conversation MCP binding), before/after thumbnails in the
   transcript, minimized windows and other Spaces, shortcuts
   that need a key window in background apps, and Windows.
@@ -1204,7 +1192,7 @@ the transcript at 1.75; focused Qt tests cover Vietnamese single-line sizing and
 
 The design reference is the Qt Quick mock in `mockups/qt` (ADR 0033), built
 from the Két Qt kit. It covers every screen and workflow of the frozen
-`ketplus.ketatlas` with deterministic fixtures, and `--smoke` fails on any QML
+`faifocode.ketatlas` with deterministic fixtures, and `--smoke` fails on any QML
 warning. It is a standalone CMake project, not part of the Lite or Pro build.
 
 FaifoTerm has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
@@ -1225,7 +1213,7 @@ selection moves the existing conversation to the chosen repository, updates its
 header and scope, and promotes the sidebar group while retaining its draft.
 The iPhone variant uses a two-step bottom sheet. Search, failed acknowledgment,
 offline/reconnect and stale-catalog recovery are covered by focused mock tests.
-See `ketplus.ketatlas/README.md` for fixtures and evidence.
+See `faifocode.ketatlas/README.md` for fixtures and evidence.
 The approved flow is implemented in the native Qt picker and SwiftUI companion.
 Acknowledged switches preserve the conversation anchor/draft, regroup the sidebar
 and update Files/Source Control and file search. Local repositories include both

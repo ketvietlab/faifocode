@@ -81,8 +81,8 @@ class RunnerAssemblyLinuxTest : public QObject {
 void RunnerAssemblyLinuxTest::initTestCase() {
     if (qEnvironmentVariable("FAIFOCODE_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
         QSKIP("set FAIFOCODE_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
-    QVERIFY(
-        QFileInfo(QCoreApplication::applicationDirPath() + "/ketplus_job_executor").isExecutable());
+    QVERIFY(QFileInfo(QCoreApplication::applicationDirPath() + "/faifocode_job_executor")
+                .isExecutable());
 }
 
 void RunnerAssemblyLinuxTest::realJobs_data() {

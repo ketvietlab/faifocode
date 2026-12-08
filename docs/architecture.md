@@ -279,7 +279,7 @@ selects the provider. The sidecar is packaged as JavaScript plus production
 `node_modules` in `FaifoCode Pro.app/Contents/Resources/claude-sidecar` (not
 `Contents/Helpers`; codesign treats every file there as nested code). It does
 not ship a second Node: the daemon launches `index.mjs` with the bundled
-`ketplus-browser` Node at `Contents/Resources/ketplus-browser/bin/node`.
+`faifocode-browser` Node at `Contents/Resources/faifocode-browser/bin/node`.
 Every build stages that tree with
 `apps/daemon/providers/claude-sidecar/package-sidecar.mjs` (a build-host Node and
 network access for `npm ci`, or `FAIFOCODE_CLAUDE_SIDECAR_DIR` pointing at a staged
@@ -476,13 +476,13 @@ Accessibility to it. It also enforces per-conversation app grants, app tiers,
 the control lease and the kill switch. Input runs in the background through the
 accessibility tree and keyboard events sent to one process; the real pointer is
 used only on request. Granted apps move to a work display, a secondary
-display by default, which screenshots show. `ketplus-computer-mcp`, inside the
+display by default, which screenshots show. `faifocomputer-mcp`, inside the
 same bundle, is the stdio MCP front that providers launch. It forwards
 `computer.v0` requests over a user-only socket. `modules/computer` owns the
 opt-in settings, the host key and per-conversation tokens, the remote-turn
 markers, and the routing text. Claude receives the server per query, and
 Cursor receives it on session creation and loading. Codex does not receive it
-yet. See [ADR 0030](decisions/0030-ketplus-computer-agent-app.md) and
+yet. See [ADR 0030](decisions/0030-faifocomputer-agent-app.md) and
 [ADR 0031](decisions/0031-background-computer-use.md) and
 [ADR 0032](decisions/0032-computer-use-work-display.md).
 

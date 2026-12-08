@@ -18,7 +18,7 @@
 #include <functional>
 #include <memory>
 
-// `ketplus-runner run`: the job pieces wired into one event-driven loop. Everything that reaches
+// `faifocode-runner run`: the job pieces wired into one event-driven loop. Everything that reaches
 // outside the process (Relay calls and socket, peer transport, command runner, disk, timers,
 // stop signals) comes in through RunnerDeps, so the same loop runs over fakes in tests.
 namespace faifocode::runner::app {

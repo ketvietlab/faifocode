@@ -11,7 +11,7 @@ inline constexpr int maximumImagesPerCall = 4;
 inline constexpr qsizetype maximumImageBytes = 16 * 1024 * 1024;
 // Gallery source for a daemon media_ref whose file is gone; it never loads, so the activity
 // gallery renders its "Screenshot unavailable" placeholder in that slot.
-inline constexpr auto unavailableSourcePrefix = "ketplus-media-unavailable:";
+inline constexpr auto unavailableSourcePrefix = "faifocode-media-unavailable:";
 
 // Owner-only cache directory for images returned inline by MCP tools.
 [[nodiscard]] QString directory();

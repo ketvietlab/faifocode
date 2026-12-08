@@ -7,7 +7,7 @@ import Foundation
 /// whose running turn was started remotely, and per-conversation audit logs.
 /// modules/computer derives the same paths (ADR 0030).
 public struct AgentPaths: Sendable {
-    public static let bundleIdentifier = "dev.ketplus.computer"
+    public static let bundleIdentifier = "dev.faifocode.computer"
     public static let protocolVersion = "computer.v0"
 
     public let directory: URL
@@ -20,13 +20,8 @@ public struct AgentPaths: Sendable {
 
     public static func standard(environment: [String: String] = ProcessInfo.processInfo.environment) -> AgentPaths {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        // productDataDirectory() in core/LegacyAppData.h: Ketsuite/FaifoCode, or Ketsuite/KetPlus
-        // while only the directory from before the rename exists (ADR 0141).
-        let current = support.appendingPathComponent("Ketsuite/FaifoCode", isDirectory: true)
-        let legacy = support.appendingPathComponent("Ketsuite/KetPlus", isDirectory: true)
-        let files = FileManager.default
-        let dataRoot = !files.fileExists(atPath: current.path) && files.fileExists(atPath: legacy.path)
-            ? legacy : current
+        // productDataDirectory() in core/ProductData.h.
+        let dataRoot = support.appendingPathComponent("Ketsuite/FaifoCode", isDirectory: true)
         let directory = environment["FAIFOCODE_COMPUTER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? dataRoot.appendingPathComponent("computer", isDirectory: true)

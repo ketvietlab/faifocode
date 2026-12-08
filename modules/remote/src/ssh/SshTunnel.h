@@ -36,7 +36,7 @@ enum class HostKeyStatus { None, Verified, Mismatch, Unknown };
 struct SshTunnelOptions {
     QString sshProgram{QStringLiteral("ssh")};
     QString keygenProgram{QStringLiteral("ssh-keygen")};
-    // The KetPlus-owned known_hosts file that accepted keys are recorded in; empty uses
+    // The FaifoCode-owned known_hosts file that accepted keys are recorded in; empty uses
     // defaultKnownHostsFile().
     QString knownHostsFile;
     // Options placed before the destination of every ssh call (tests pass {"-F", config}).

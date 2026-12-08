@@ -30,7 +30,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def probe(server, source, executable_name, appcast, allowed):
-    with tempfile.TemporaryDirectory(prefix="ketplus-architecture-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="faifocode-architecture-") as temporary:
         root = Path(temporary)
         bundle = root / source.name
         shutil.copytree(source, bundle, symlinks=True)
@@ -38,7 +38,7 @@ def probe(server, source, executable_name, appcast, allowed):
         info = plistlib.loads(metadata.read_bytes())
         # Sparkle requires a public key even for an information-only check.
         info.update(CFBundleExecutable=executable_name,
-                    CFBundleIdentifier="dev.ketplus.tests.updater-architecture." + uuid.uuid4().hex,
+                    CFBundleIdentifier="dev.faifocode.tests.updater-architecture." + uuid.uuid4().hex,
                     SUFeedURL=f"http://127.0.0.1:{server.server_port}/appcast.xml",
                     SUPublicEDKey=base64.b64encode(bytes(32)).decode("ascii"))
         metadata.write_bytes(plistlib.dumps(info))
@@ -65,7 +65,7 @@ def main(binary):
     wrong = {"arm64": "x86_64", "x86_64": "arm64"}[arch]
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         def item(version, architecture):
-            tag = f"<sparkle:channel>ketplus-{architecture}</sparkle:channel>" if architecture else ""
+            tag = f"<sparkle:channel>faifocode-{architecture}</sparkle:channel>" if architecture else ""
             return (f"<item><sparkle:version>{version}</sparkle:version>{tag}"
                     f'<enclosure url="http://127.0.0.1:{server.server_port}/update.zip" '
                     f'length="1" type="application/zip"/></item>')

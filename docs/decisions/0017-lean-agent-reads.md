@@ -21,7 +21,7 @@ compacted repeatedly.
   `detail: "full"` keeps the previous behaviour.
 - The service stores the full snapshot either way. Refs of nodes left out of a
   summary stay valid, and `visual.compare` still sees computed styles.
-- FaifoCode adds a `[KetPlus reading policy]` block after the browser policy in the
+- FaifoCode adds a `[FaifoCode reading policy]` block after the browser policy in the
   instructions it gives every agent (Codex developer instructions, Claude system
   prompt append, Cursor leading prompt block). It asks agents to search with `rg`
   before reading, read only the line ranges they need, not `cat` several files
@@ -33,7 +33,7 @@ compacted repeatedly.
   asked by a design brief for a screenshot per state, viewport and theme,
   copied that base64 into `.b64` files in the repository. A single Codex
   `turn/diff/updated` message then reached 18 MiB, and FaifoCode dropped it. The
-  FaifoCode browser policy and the `ketplus-browser` skill now say:
+  FaifoCode browser policy and the `faifocode-browser` skill now say:
   - check state and layout by measurement (`observe` bounds, `browser_inspect`)
     before capturing;
   - capture one image per distinct state that needs a visual check, about five

@@ -1,6 +1,6 @@
 #include "CodexBrowserTools.h"
 #include "BrowserToolLaunch.h"
-#include "core/LegacyAppData.h"
+#include "core/ProductData.h"
 
 #include "ToolLocations.h"
 #include "ToolPackageRegistry.h"

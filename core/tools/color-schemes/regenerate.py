@@ -69,7 +69,7 @@ def main():
     prepare_jetbrains(args.cache)
     schemes = ROOT / 'resources/color-schemes'
     reports = REPO / 'docs/theme-import-reports'
-    with tempfile.TemporaryDirectory(prefix='ketplus-schemes-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='faifocode-schemes-') as temporary:
         output = Path(temporary)
         subprocess.run([str(args.generator.resolve()), str(lock_path), str(args.cache.resolve()),
                         str(output / 'schemes'), str(output / 'reports')], check=True)

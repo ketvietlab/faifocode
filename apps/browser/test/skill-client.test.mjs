@@ -4,7 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { connect } from "../.claude/skills/ketplus-browser/scripts/browser-rpc.mjs";
+import { connect } from "../.claude/skills/faifocode-browser/scripts/browser-rpc.mjs";
 
 // Keeps the agent skill's bundled client and its documented flow working.
 test("the agent skill client drives a login flow and a scoped comparison", async (t) => {
@@ -27,7 +27,7 @@ test("the agent skill client drives a login flow and a scoped comparison", async
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-skill-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-skill-"));
   const browser = await connect({ allowedOrigins: [origin], artifactsDir });
   t.after(async () => {
     await browser.close();

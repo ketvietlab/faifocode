@@ -25,7 +25,7 @@ installation, SSH configuration change or service enrolment is included.
 ### Release channel and publisher contract
 
 The release owner's decision is GitHub Releases in **ketvietlab/faifocode**, with a
-dedicated ketPlus Ed25519 release key. The owner holds the private key; a future
+dedicated FaifoCode Ed25519 release key. The owner holds the private key; a future
 Linux packaging/release job signs through repository secret
 `FAIFOCODE_RELEASE_SIGNING_KEY`. This task documents that contract only: it does
 not add a secret, publish a release or enable a signing workflow.
@@ -34,8 +34,8 @@ Desktop resolves its own product version, not `latest`, to tag `v<version>` and
 build-configured `FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL` (default):
 
 ```text
-https://github.com/ketvietlab/faifocode/releases/download/v<version>/ketplus-daemon-linux-manifest.json
-https://github.com/ketvietlab/faifocode/releases/download/v<version>/ketplus-daemon-linux-manifest.json.sig
+https://github.com/ketvietlab/faifocode/releases/download/v<version>/faifoagent-linux-manifest.json
+https://github.com/ketvietlab/faifocode/releases/download/v<version>/faifoagent-linux-manifest.json.sig
 ```
 
 `FAIFOCODE_DAEMON_RELEASE_PUBLIC_KEY` is one CMake cache constant containing exactly
@@ -52,8 +52,8 @@ base64-encode the signature after signing. A publisher can use:
 
 ```sh
 openssl pkeyutl -sign -rawin -inkey "$RELEASE_KEY_FILE" \
-  -in ketplus-daemon-linux-manifest.json \
-  -out ketplus-daemon-linux-manifest.json.sig
+  -in faifoagent-linux-manifest.json \
+  -out faifoagent-linux-manifest.json.sig
 ```
 
 `RELEASE_KEY_FILE` is a permission-restricted temporary file populated by the
@@ -63,7 +63,7 @@ The future job must delete that temporary file. The manifest schema is:
 ```json
 {
   "schema": 1,
-  "product": "ketplus-daemon",
+  "product": "faifoagent",
   "version": "1.2.3",
   "tag": "v1.2.3",
   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -71,8 +71,8 @@ The future job must delete that temporary file. The manifest schema is:
   "artifacts": [{
     "os": "linux",
     "arch": "x86_64",
-    "layout": "ketplus-runtime-v1",
-    "url": "https://github.com/ketvietlab/faifocode/releases/download/v1.2.3/ketplus-daemon-linux-x86_64.tar.gz",
+    "layout": "faifocode-runtime-v1",
+    "url": "https://github.com/ketvietlab/faifocode/releases/download/v1.2.3/faifoagent-linux-x86_64.tar.gz",
     "bytes": 123456,
     "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   }]
@@ -92,7 +92,7 @@ accepted. QA-only constructor injection allows an HTTP server on `127.0.0.1`
 and its exact port; production never reads this setting from the environment.
 
 The package is the **entire `cmake --install` runtime**, including daemon, CLI,
-Qt libraries/plugins, sidecar and notices. `ketplus-runtime-v1` puts `bin/`,
+Qt libraries/plugins, sidecar and notices. `faifocode-runtime-v1` puts `bin/`,
 `lib/`, `plugins/`, etc. directly at the archive root, **without a CPack wrapper
 or `.` root member**. `bin/faifoagent` and `bin/faifoctl` are required.
 Reject traversal/absolute/duplicate names, hard links, special files, privileged
@@ -121,7 +121,7 @@ management. Normal custom/manual installations retain the existing manual-manage
 An installed but stopped managed daemon offers **Start managed daemon** separately.
 
 Versioned complete runtime:
-`~/.local/opt/ketplus/<version>-<revision>-<arch>/`; `current` is an atomic relative
+`~/.local/opt/faifocode/<version>-<revision>-<arch>/`; `current` is an atomic relative
 activation symlink and `ssh-install.json` is the owner-only receipt. Data, socket
 and credential paths follow the existing SSH profile/environment defaults.
 

@@ -83,9 +83,9 @@ int processesWith(const QByteArray& marker) {
 
 QStringList jobUnits() {
     QStringList units;
-    QDirIterator it(QStringLiteral("/sys/fs/cgroup/user.slice"), {QStringLiteral("ketplus-job-*")},
-                    QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks,
-                    QDirIterator::Subdirectories);
+    QDirIterator it(
+        QStringLiteral("/sys/fs/cgroup/user.slice"), {QStringLiteral("faifocode-job-*")},
+        QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString unit = QFileInfo(it.next()).fileName();
         // Only the units of this build's executor: other work on the machine has its own.

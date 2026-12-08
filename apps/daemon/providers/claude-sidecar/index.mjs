@@ -57,7 +57,7 @@ async function scanProjectSkillNames(cwd) {
 async function teamSkillNames(cwd, role) {
   if (!projectSkillCache.has(cwd)) projectSkillCache.set(cwd, scanProjectSkillNames(cwd));
   const projectNames = await projectSkillCache.get(cwd);
-  const names = ["ketplusdev", "ketvietdev", "ketplus-browser"];
+  const names = ["faifocodedev", "ketvietdev", "faifocode-browser"];
   if (role === "leader") names.push(...leaderSkills);
   // The SDK accepts names only, so project names must obey the same role policy.
   for (const name of projectNames) {
@@ -1037,7 +1037,7 @@ rl.on("line", (line) => {
   try {
     message = JSON.parse(trimmed);
   } catch (error) {
-    stderr.write(`ketplus-claude-sidecar: invalid JSON: ${error}\n`);
+    stderr.write(`faifocode-claude-sidecar: invalid JSON: ${error}\n`);
     return;
   }
   handle(message).catch((error) => {

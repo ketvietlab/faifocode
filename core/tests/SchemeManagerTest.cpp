@@ -37,7 +37,7 @@ class SchemeManagerTest : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTests"));
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeTests"));
         QCoreApplication::setApplicationName(QStringLiteral("SchemeManager"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());

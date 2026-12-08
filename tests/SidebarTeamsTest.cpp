@@ -432,7 +432,7 @@ class SidebarTeamsTest final : public QObject {
     void theThemedSidebarHoldsInBothThemes() {
         ThemeManager theme(*qApp);
         SidebarRepository shop = repository("/repo", 1);
-        shop.name = "ketplus";
+        shop.name = "faifocode";
         shop.teams.first().name = "Mobile Refactor";
         int memberNumber = 9420;
         for (QVariant& value : shop.teams.first().members) {

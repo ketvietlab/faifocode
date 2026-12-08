@@ -11,7 +11,7 @@ who signed this Mac in. The app had no such data:
 
 Two sign-in paths enroll a Mac: the browser sign-in and the device code. Both
 redeem a short user session. The hosted service's `UserSession.subject` carries `id`,
-`username` and `displayName` (ketplus-control v2). The daemon used that session once
+`username` and `displayName` (faifocode-control v2). The daemon used that session once
 to enroll and then dropped it, subject included.
 
 The mock also shows "the hosted service this month 3.1 GB of 20 GB". The hosted service reports

@@ -279,7 +279,7 @@ Item {
                             x: screen.px(16)
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: screen.px(8)
-                            Image { source: "qrc:/qt/qml/FaifoCodeMock/assets/ketplus-mark-v2.png"; width: screen.px(18); height: width; sourceSize: Qt.size(width * 2, height * 2) }
+                            Image { source: "qrc:/qt/qml/FaifoCodeMock/assets/faifocode-mark-v2.png"; width: screen.px(18); height: width; sourceSize: Qt.size(width * 2, height * 2) }
                             Text { text: "Ready for your next idea."; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                         }
                         FaifoBadge { anchors.right: parent.right; anchors.rightMargin: screen.px(16); anchors.verticalCenter: parent.verticalCenter; text: "Completed"; tone: FaifoTheme.BadgeTone.Success }
@@ -389,7 +389,7 @@ Item {
             FaifoChoice { width: parent.width; kind: FaifoTheme.ToggleKind.Radio; text: "All websites" }
             FaifoChoice { width: parent.width; kind: FaifoTheme.ToggleKind.Radio; checked: true; text: "Only these origins" }
             SettingRow { label: "Allowed origins"; help: "Separate origins with commas. localhost is always allowed."; FaifoTextField { width: parent.width; text: "https://ketviet.vn" } }
-            SettingRow { label: "Source checkout path"; help: "Only needed for a source checkout"; FaifoTextField { width: parent.width; placeholderText: "~/dev/ketplus" } }
+            SettingRow { label: "Source checkout path"; help: "Only needed for a source checkout"; FaifoTextField { width: parent.width; placeholderText: "~/dev/faifocode" } }
         }
     }
 
@@ -626,7 +626,7 @@ Item {
                 label: "Journal"
                 valueText: storagePage.totalGb.toFixed(1) + " GB of " + storagePage.info.limitGb + " GB"
                 fraction: Math.min(1, storagePage.totalGb / storagePage.info.limitGb)
-                caption: "~/Library/Application Support/Ketsuite/KetPlus/daemon · full detail since "
+                caption: "~/Library/Application Support/Ketsuite/FaifoCode/daemon · full detail since "
                          + storagePage.info.oldest
             }
 

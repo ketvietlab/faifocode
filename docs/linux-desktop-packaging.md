@@ -24,10 +24,10 @@ when recording release provenance.
 ```sh
 docker build --build-arg FAIFOCODE_DESKTOP=1 \
   --build-arg 'QT_MODULES=qt5compat qtwebengine qtwebview qtwebsockets qtwebchannel qtpositioning qtshadertools' \
-  -f packaging/linux/Dockerfile.build -t ketplus-pro-builder .
+  -f packaging/linux/Dockerfile.build -t faifocode-pro-builder .
 mkdir -p "$BUILD_ROOT/home"
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/build/home \
-  -v "$PWD:/src:ro" -v "$BUILD_ROOT:/build" ketplus-pro-builder \
+  -v "$PWD:/src:ro" -v "$BUILD_ROOT:/build" faifocode-pro-builder \
   bash /src/packaging/linux/build-desktop.sh /src /build/desktop
 ```
 
@@ -57,9 +57,9 @@ inherit the build user's browser settings, credentials or Node preloads.
 ## Installed layout and checks
 
 The AppImage has `AppRun` and `usr/`; the deb installs the same runtime under
-`/opt/ketplus-pro`, with a `faifocode-pro` launcher, desktop entry and hicolor icons.
-`ketplus-pro --build-info` reports the bundled daemon's build identity and fixed
-production URL. `ketplus-pro --daemon` starts that daemon. Both formats include
+`/opt/faifocode-pro`, with a `faifocode-pro` launcher, desktop entry and hicolor icons.
+`faifocode-pro --build-info` reports the bundled daemon's build identity and fixed
+production URL. `faifocode-pro --daemon` starts that daemon. Both formats include
 dynamic Qt libraries, QPA/QML plugins, the WebView backend, QtWebEngineProcess,
 WebEngine resources/locales, the browser helper's pinned Node runtime, the Claude
 sidecar, and license inventory. The browser engine follows the existing browser
@@ -78,7 +78,7 @@ an AppImage still needs this supported desktop baseline, not just a bare kernel.
 The ARM Qt WebEngine SDK additionally uses the distribution's Snappy, Opus,
 WebP demux/mux and MiniZip libraries; the common baseline declares these too.
 
-The deb contains `ketplus-pro-daemon.service` as an **optional, disabled user
+The deb contains `faifocode-pro-agent.service` as an **optional, disabled user
 unit**. It has no maintainer script and never starts a daemon at install time.
 Enable it only after a user explicitly chooses to run a background daemon.
 Uninstall/rollback through the package manager; stop a user-enabled unit first.
@@ -86,11 +86,11 @@ AppImage rollback selects the previous complete AppImage. Neither path replaces
 individual files inside an active installed runtime.
 
 ```sh
-docker build -f packaging/linux/Dockerfile.desktop-smoke -t ketplus-pro-smoke .
+docker build -f packaging/linux/Dockerfile.desktop-smoke -t faifocode-pro-smoke .
 docker run --rm --network=none -v "$BUILD_ROOT/desktop/linux-packages:/artifacts:ro" \
-  ketplus-pro-smoke /artifacts/KetPlus-Pro-VERSION-x86_64.AppImage https://api.ketplus.app
+  faifocode-pro-smoke /artifacts/FaifoCode-Pro-VERSION-x86_64.AppImage https://api.ketplus.app
 docker run --rm --network=none -v "$BUILD_ROOT/desktop/linux-packages:/artifacts:ro" \
-  ketplus-pro-smoke /artifacts/ketplus-pro_VERSION_amd64.deb https://api.ketplus.app
+  faifocode-pro-smoke /artifacts/faifocode-pro_VERSION_amd64.deb https://api.ketplus.app
 ```
 
 The clean image has no Qt SDK, account or provider executable. It tests actual

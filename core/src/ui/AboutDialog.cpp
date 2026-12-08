@@ -38,8 +38,8 @@ AboutInformation aboutInformation(const BrandLockup::Edition edition,
         information.source = QUrl(QStringLiteral("https://github.com/ketvietlab/faifocode/tree/") +
                                   match.captured(1));
     const QDir application(applicationDirectory);
-    const QString product = edition == BrandLockup::Edition::Pro ? QStringLiteral("ketplus")
-                                                                 : QStringLiteral("ketplus-cm");
+    const QString product = edition == BrandLockup::Edition::Pro ? QStringLiteral("faifocode")
+                                                                 : QStringLiteral("faifocode-cm");
     const QStringList layouts{QStringLiteral("../Resources/licenses"),
                               QStringLiteral("../share/licenses/") + product,
                               QStringLiteral("licenses")};

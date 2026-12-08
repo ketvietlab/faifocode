@@ -10,15 +10,16 @@
 using namespace faifocode::daemon;
 class SecretServiceTest final : public QObject {
     Q_OBJECT
-    QTemporaryDir busDirectory_{"/tmp/ketplus-dbus-XXXXXX"};
+    QTemporaryDir busDirectory_{"/tmp/faifocode-dbus-XXXXXX"};
     QProcess bus_;
     QProcess service_;
     QString address_;
     QString name_{"synthetic-secret-service-test"};
     QDBusConnection connection_{name_};
     void configure(const QString& mode) {
-        auto message = QDBusMessage::createMethodCall(
-            "org.freedesktop.secrets", "/org/freedesktop/secrets", "dev.ketplus.Test", "Configure");
+        auto message =
+            QDBusMessage::createMethodCall("org.freedesktop.secrets", "/org/freedesktop/secrets",
+                                           "dev.faifocode.Test", "Configure");
         message.setArguments({mode});
         QCOMPARE(connection_.call(message, QDBus::Block, 1000).type(), QDBusMessage::ReplyMessage);
     }
@@ -77,7 +78,7 @@ class SecretServiceTest final : public QObject {
         QVERIFY(!store.write("private-key", "synthetic", &error));
         QVERIFY(error.contains("interactive"));
         auto message = QDBusMessage::createMethodCall(
-            "org.freedesktop.secrets", "/org/freedesktop/secrets", "dev.ketplus.Test", "Counts");
+            "org.freedesktop.secrets", "/org/freedesktop/secrets", "dev.faifocode.Test", "Counts");
         const auto counts = connection_.call(message, QDBus::Block, 1000).arguments();
         QCOMPARE(counts.size(), 2);
         QCOMPARE(counts.at(0).toInt(), 0);

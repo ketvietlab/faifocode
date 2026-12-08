@@ -76,25 +76,25 @@ def verified_runtime(cache, arch, pin):
 
 
 def validate_prefix(prefix):
-    required = ["bin/faifocode-pro", "bin/faifoagent", "bin/faifoctl", "ketplus-pro",
+    required = ["bin/faifocode-pro", "bin/faifoagent", "bin/faifoctl", "faifocode-pro",
                 "bin/qt.conf", "libexec/qt.conf", "lib/libQt6Core.so.6", "lib/libQt6Widgets.so.6",
                 "lib/libQt6PrintSupport.so.6", "lib/libQt6SvgWidgets.so.6",
                 "lib/libQt6Core5Compat.so.6", "libexec/QtWebEngineProcess",
                 "resources/qtwebengine_resources.pak", "qml/QtQuick/qmldir",
                 "plugins/platforms/libqoffscreen.so", "plugins/platforms/libqxcb.so",
                 "plugins/sqldrivers/libqsqlite.so",
-                "share/applications/ketplus-pro.desktop",
-                "share/icons/hicolor/512x512/apps/ketplus-pro.png",
-                "lib/ketplus/ketplus-browser/runtime.json",
-                "lib/ketplus/claude-sidecar/runtime.json"]
+                "share/applications/faifocode-pro.desktop",
+                "share/icons/hicolor/512x512/apps/faifocode-pro.png",
+                "lib/faifocode/faifocode-browser/runtime.json",
+                "lib/faifocode/claude-sidecar/runtime.json"]
     missing = [name for name in required if not (prefix / name).is_file()]
     if missing:
         raise ValueError("Incomplete installed runtime: " + ", ".join(missing))
-    for name in ["bin/faifocode-pro", "bin/faifoagent", "bin/faifoctl", "ketplus-pro",
-                 "libexec/QtWebEngineProcess", "lib/ketplus/ketplus-browser/bin/node"]:
+    for name in ["bin/faifocode-pro", "bin/faifoagent", "bin/faifoctl", "faifocode-pro",
+                 "libexec/QtWebEngineProcess", "lib/faifocode/faifocode-browser/bin/node"]:
         if not os.access(prefix / name, os.X_OK):
             raise ValueError(f"Installed runtime is not executable: {name}")
-    claude = list((prefix / "lib/ketplus/claude-sidecar/node_modules/@anthropic-ai").glob(
+    claude = list((prefix / "lib/faifocode/claude-sidecar/node_modules/@anthropic-ai").glob(
         "claude-agent-sdk-linux-*/claude"))
     if len(claude) != 1 or not os.access(claude[0], os.X_OK):
         raise ValueError("The native Claude sidecar executable is missing or not executable")
@@ -111,7 +111,7 @@ def validate_prefix(prefix):
 
 
 def build_info(prefix, expected_url):
-    result = run(prefix / "ketplus-pro", "--build-info", capture_output=True, text=True)
+    result = run(prefix / "faifocode-pro", "--build-info", capture_output=True, text=True)
     info = json.loads(result.stdout)
     if info.get("control_url") != expected_url or info.get("control_url_overridable") is not False:
         raise ValueError("Installed daemon has the wrong production control policy")
@@ -146,7 +146,7 @@ def write_sbom(prefix, out, info, version, qt_version, arch, pin, epoch):
         "relationships": [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
                            "relatedSpdxElement": "SPDXRef-FaifoCode"}]}
     data = json.dumps(sbom, indent=2, sort_keys=True) + "\n"
-    licenses = prefix / "share/licenses/ketplus"
+    licenses = prefix / "share/licenses/faifocode"
     licenses.mkdir(parents=True, exist_ok=True)
     (licenses / "SBOM.spdx.json").write_text(data)
     (out / "SBOM.spdx.json").write_text(data)
@@ -154,18 +154,18 @@ def write_sbom(prefix, out, info, version, qt_version, arch, pin, epoch):
 
 def make_deb(prefix, work, out, version, deb_arch, epoch):
     root = work / "deb"
-    destination = root / "opt/ketplus-pro"
+    destination = root / "opt/faifocode-pro"
     destination.parent.mkdir(parents=True)
     shutil.copytree(prefix, destination, symlinks=True)
     for directory in ["applications", "icons"]:
         shutil.copytree(prefix / "share" / directory, root / "usr/share" / directory, symlinks=True)
     (root / "usr/bin").mkdir(parents=True)
-    (root / "usr/bin/faifocode-pro").write_text("#!/bin/sh\nexec /opt/ketplus-pro/ketplus-pro \"$@\"\n")
+    (root / "usr/bin/faifocode-pro").write_text("#!/bin/sh\nexec /opt/faifocode-pro/faifocode-pro \"$@\"\n")
     (root / "usr/bin/faifocode-pro").chmod(0o755)
-    unit = root / "usr/lib/systemd/user/ketplus-pro-daemon.service"
+    unit = root / "usr/lib/systemd/user/faifocode-pro-agent.service"
     unit.parent.mkdir(parents=True)
     unit.write_text("[Unit]\nDescription=FaifoCode Pro user daemon\n\n[Service]\n"
-                    "ExecStart=/opt/ketplus-pro/ketplus-pro --daemon\nRestart=on-failure\n"
+                    "ExecStart=/opt/faifocode-pro/faifocode-pro --daemon\nRestart=on-failure\n"
                     "RestartSec=5\nNoNewPrivileges=true\n\n[Install]\nWantedBy=default.target\n")
     packages = [line.strip() for line in (HERE / "runtime-packages.txt").read_text().splitlines()
                 if line.strip() and not line.startswith("#")]
@@ -173,23 +173,23 @@ def make_deb(prefix, work, out, version, deb_arch, epoch):
     control = root / "DEBIAN"
     control.mkdir()
     (control / "control").write_text(
-        f"Package: ketplus-pro\nVersion: {version}\nArchitecture: {deb_arch}\n"
+        f"Package: faifocode-pro\nVersion: {version}\nArchitecture: {deb_arch}\n"
         "Maintainer: FaifoCode maintainers\nSection: devel\nPriority: optional\n"
         f"Depends: {', '.join(packages)}\n"
         "Description: FaifoCode Pro desktop engineering build\n"
         " Agent Workspace, editor, Git and the optional user daemon.\n")
-    artifact = out / f"ketplus-pro_{version}_{deb_arch}.deb"
+    artifact = out / f"faifocode-pro_{version}_{deb_arch}.deb"
     run("dpkg-deb", "--root-owner-group", "--build", root, artifact,
         env={**os.environ, "SOURCE_DATE_EPOCH": str(epoch)})
     return artifact
 
 
 def make_appimage(prefix, appdir, work, out, version, arch, runtime, epoch):
-    (appdir / "AppRun").write_text('#!/bin/sh\nset -eu\nappdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)\nexec "$appdir/usr/ketplus-pro" "$@"\n')
+    (appdir / "AppRun").write_text('#!/bin/sh\nset -eu\nappdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)\nexec "$appdir/usr/faifocode-pro" "$@"\n')
     (appdir / "AppRun").chmod(0o755)
-    shutil.copyfile(prefix / "share/applications/ketplus-pro.desktop", appdir / "ketplus-pro.desktop")
-    icon = "usr/share/icons/hicolor/256x256/apps/ketplus-pro.png"
-    (appdir / "ketplus-pro.png").symlink_to(icon)
+    shutil.copyfile(prefix / "share/applications/faifocode-pro.desktop", appdir / "faifocode-pro.desktop")
+    icon = "usr/share/icons/hicolor/256x256/apps/faifocode-pro.png"
+    (appdir / "faifocode-pro.png").symlink_to(icon)
     (appdir / ".DirIcon").symlink_to(icon)
     squashfs = work / "desktop.squashfs"
     run("mksquashfs", appdir, squashfs, "-noappend", "-comp", "zstd", "-all-root",

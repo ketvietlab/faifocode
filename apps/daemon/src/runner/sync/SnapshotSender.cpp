@@ -8,7 +8,7 @@ namespace faifocode::daemon::runner::sync {
 
 namespace {
 
-Q_LOGGING_CATEGORY(lcSync, "ketplus.runner.sync")
+Q_LOGGING_CATEGORY(lcSync, "faifocode.runner.sync")
 
 constexpr qint64 chunkBytes = protocol::limits::chunkBytes;
 

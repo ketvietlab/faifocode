@@ -8,7 +8,7 @@
 namespace faifocode::daemon::runner::remote {
 
 namespace {
-Q_LOGGING_CATEGORY(lcRemoteRestore, "ketplus.runner.remote")
+Q_LOGGING_CATEGORY(lcRemoteRestore, "faifocode.runner.remote")
 
 // Started, but the runner has not taken the spec: no runner ran any of it.
 bool unsent(const jobs::RemoteJobRecord& record) {

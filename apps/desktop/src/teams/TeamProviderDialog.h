@@ -30,7 +30,7 @@ class Text;
 // for the members left checked, sent as team.provider.set (ADR 0114). Each member's next turn
 // starts a fresh context on the new provider with the conversation so far as a transcript; a
 // member running a turn switches when it ends, and nothing is interrupted. A reviewer runs on
-// Codex only with Full access (ketplus#295): the user may give the team Full access with the
+// Codex only with Full access (faifocode#295): the user may give the team Full access with the
 // switch, acknowledging the risk as Create does; otherwise the reviewer stays where it is.
 class TeamProviderForm final : public QWidget {
     Q_OBJECT

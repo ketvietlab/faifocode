@@ -297,7 +297,7 @@ def main():
     relative = Path("/proc/self/cgroup").read_text().strip().removeprefix("0::")
     base = CGROUP / relative.lstrip("/")
     assert ".service" in str(base), "run in a disposable delegated --user service"
-    with tempfile.TemporaryDirectory(prefix="ketplus-containment-") as work:
+    with tempfile.TemporaryDirectory(prefix="faifocode-containment-") as work:
         emit(uid=os.getuid(), kernel=os.uname().release,
              cgroup_type=(base / "cgroup.type").read_text().strip())
         for case in ("delegation-only", "descriptor-leak", "barrier-crash", "kill-tree",

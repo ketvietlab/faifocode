@@ -79,7 +79,7 @@ bool isGroupableActivity(const QVariantMap& row) {
         QStringLiteral("fileRead"),      QStringLiteral("fileChange"),
         QStringLiteral("command"),       QStringLiteral("codeSearch"),
         QStringLiteral("fileSearch"),    QStringLiteral("webSearch"),
-        QStringLiteral("browser"),       QStringLiteral("ketplusBrowser"),
+        QStringLiteral("browser"),       QStringLiteral("faifocodeBrowser"),
         QStringLiteral("collaboration"), QStringLiteral("subAgent"),
         QStringLiteral("generic"),       QStringLiteral("integration"),
         QStringLiteral("imageView"),     QStringLiteral("imageGeneration"),
@@ -180,11 +180,11 @@ QString activityGroupSummary(const QList<QVariantMap>& rows, const qsizetype fir
             else
                 tally.add(QStringLiteral("fileSearch"), 1);
         } else if (subtype.startsWith(QStringLiteral("browser")) ||
-                   subtype == QStringLiteral("ketplusBrowser") ||
+                   subtype == QStringLiteral("faifocodeBrowser") ||
                    subtype == QStringLiteral("integration")) {
             QString server = facts.value(QStringLiteral("server")).toString();
             // FaifoCode's own browser always goes by its server's name, as in the mock.
-            if (subtype == QStringLiteral("ketplusBrowser"))
+            if (subtype == QStringLiteral("faifocodeBrowser"))
                 server = QStringLiteral("faifocode_browser");
             else if (server.isEmpty() && subtype != QStringLiteral("integration"))
                 server = QStringLiteral("the browser");

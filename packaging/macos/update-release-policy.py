@@ -5,10 +5,10 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
 
-NAMESPACE = "urn:ketplus:release"
+NAMESPACE = "urn:faifocode:release"
 SPARKLE_NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 SPARKLE_CHANNEL = "{" + SPARKLE_NAMESPACE + "}channel"
-ET.register_namespace("ketplus", NAMESPACE)
+ET.register_namespace("faifocode", NAMESPACE)
 
 
 def validate_prefix(prefix, channel, architecture, mode):
@@ -49,7 +49,7 @@ def process_feed(path, channel, architecture, prefix, mode, allow_legacy_arch=Fa
         tags = item.findall(SPARKLE_CHANNEL)
         if allow_legacy_arch and not tags:
             continue
-        if len(tags) != 1 or tags[0].text != "ketplus-" + architecture or len(tags[0]):
+        if len(tags) != 1 or tags[0].text != "faifocode-" + architecture or len(tags[0]):
             raise ValueError("appcast item architecture is missing or mismatched; use a clean scoped directory")
     for enclosure in node.findall(".//enclosure"):
         url = enclosure.get("url", "")

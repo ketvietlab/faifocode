@@ -60,8 +60,8 @@ async function startFixtureServer() {
 
 test("observes, acts, fences stale nodes, and compares structured render output", async (t) => {
   const fixture = await startFixtureServer();
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-test-"));
-  const nativeCaptureRoot = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-native-test-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-test-"));
+  const nativeCaptureRoot = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-native-test-"));
   const service = new BrowserService({ artifactsDir, nativeCaptureRoot });
   t.after(async () => {
     await service.close();
@@ -175,7 +175,7 @@ test("observes, acts, fences stale nodes, and compares structured render output"
 
 test("summary observations stay within the byte budget and full detail returns everything", async (t) => {
   const fixture = await startFixtureServer();
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-test-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-test-"));
   const service = new BrowserService({ artifactsDir });
   t.after(async () => {
     await service.close();
@@ -212,7 +212,7 @@ test("summary observations stay within the byte budget and full detail returns e
 });
 
 test("denies origins outside the session policy before launching a page", async (t) => {
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-policy-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-policy-"));
   const service = new BrowserService({ artifactsDir, allowedOrigins: ["https://example.test"] });
   t.after(async () => {
     await service.close();
@@ -227,7 +227,7 @@ test("denies origins outside the session policy before launching a page", async 
 
 test("session requests establish browser cookies without exposing response secrets", async (t) => {
   const fixture = await startFixtureServer();
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-auth-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-auth-"));
   const service = new BrowserService({ artifactsDir });
   t.after(async () => {
     await service.close();
@@ -256,7 +256,7 @@ test("session requests establish browser cookies without exposing response secre
 
 test("sessions and pages are capped and closing one frees its slot", async (t) => {
   const fixture = await startFixtureServer();
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-limits-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-limits-"));
   const service = new BrowserService({ artifactsDir });
   t.after(async () => {
     await service.close();

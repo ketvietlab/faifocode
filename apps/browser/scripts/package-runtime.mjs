@@ -6,7 +6,7 @@
 //     src/                         browser.v0 server (mcp.mjs, cli.mjs, …)
 //     node_modules/                production dependencies only (npm ci --omit=dev), pruned
 //     package.json, package-lock.json
-//     .claude/skills/ketplus-browser/
+//     .claude/skills/faifocode-browser/
 //     THIRD_PARTY_NOTICES.md, licenses/
 //     runtime.json
 //
@@ -63,7 +63,7 @@ function nodeArchiveName() { return `${nodeDistName()}${windows ? ".zip" : ".tar
 // private copy, so the cache file can change after hashing without effect.
 async function obtainNodeArchive() {
   const name = nodeArchiveName();
-  const cacheDir = path.resolve(values["node-cache"] || path.join(os.tmpdir(), "ketplus-node-cache"));
+  const cacheDir = path.resolve(values["node-cache"] || path.join(os.tmpdir(), "faifocode-node-cache"));
   fs.mkdirSync(cacheDir, { recursive: true });
   const archive = path.join(cacheDir, name);
   if (fs.existsSync(archive)) {
@@ -160,7 +160,7 @@ function writeNotices(stage, nodeLicense) {
     "# FaifoCode browser runtime third-party notices",
     "",
     "This directory is distributed inside FaifoCode Pro.app. The browser.v0 server source",
-    "(`src/`, `.claude/skills/ketplus-browser/`) is proprietary FaifoCode code. The",
+    "(`src/`, `.claude/skills/faifocode-browser/`) is proprietary FaifoCode code. The",
     "components below are redistributed under their own licenses; full texts are in",
     "`licenses/`. No browser binary is included: FaifoCode uses the installed Google",
     "Chrome or Microsoft Edge, or downloads Chrome for Testing into the user's data",
@@ -209,7 +209,7 @@ function checkedOut(value) {
 async function main() {
   const out = checkedOut(values.out);
   const archiveBytes = await obtainNodeArchive();
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "ketplus-browser-runtime-"));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "faifocode-browser-runtime-"));
   try {
     const archive = path.join(work, windows ? "node.zip" : "node.tar.gz");
     fs.writeFileSync(archive, archiveBytes, { mode: 0o600 });
@@ -226,7 +226,7 @@ async function main() {
     for (const item of ["src", "package.json", "package-lock.json"]) {
       fs.cpSync(path.join(appDir, item), path.join(stage, item), { recursive: true });
     }
-    fs.cpSync(path.join(appDir, ".claude", "skills", "ketplus-browser"), path.join(stage, ".claude", "skills", "ketplus-browser"), { recursive: true });
+    fs.cpSync(path.join(appDir, ".claude", "skills", "faifocode-browser"), path.join(stage, ".claude", "skills", "faifocode-browser"), { recursive: true });
 
     log("npm ci --omit=dev with the pinned npm");
     const npmCli = path.join(nodeDist, ...(windows ? [] : ["lib"]), "node_modules", "npm", "bin", "npm-cli.js");
@@ -242,14 +242,14 @@ async function main() {
     const pkg = JSON.parse(fs.readFileSync(path.join(appDir, "package.json"), "utf8"));
     const lockHash = createHash("sha256").update(fs.readFileSync(path.join(appDir, "package-lock.json"))).digest("hex");
     const manifest = {
-      name: "ketplus-browser",
+      name: "faifocode-browser",
       version: pkg.version,
       nodeVersion: pin.version,
       platform: target,
       node: path.relative(stage, stagedNode).split(path.sep).join("/"),
       protocols: ["browser.v0"],
       entrypoints: { mcp: "src/mcp.mjs", jsonrpc: "src/cli.mjs" },
-      skill: ".claude/skills/ketplus-browser/SKILL.md",
+      skill: ".claude/skills/faifocode-browser/SKILL.md",
       playwrightCore: pkg.dependencies["playwright-core"],
       packageLockSha256: lockHash,
       sourceSha256: sourceDigest(appDir),

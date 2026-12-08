@@ -2,7 +2,7 @@
 
 The interactive design reference for FaifoCode Pro, built with the
 [Faifo Qt kit](https://github.com/ketvietlab/faifo-qt) (`Faifo` QML module). It
-replaces `ketplus.ketatlas` ([ADR 0033](../../docs/decisions/0033-qt-design-mock.md)).
+replaces `faifocode.ketatlas` ([ADR 0033](../../docs/decisions/0033-qt-design-mock.md)).
 Every value comes from deterministic fixtures in `qml/Fixtures.qml`; nothing
 talks to the daemon, Git, a provider or the network.
 
@@ -97,7 +97,7 @@ FaifoCodeMock --screen=workspace --open=model --screenshot=model.png  # model, m
 Teams default to English; prefix a team state with `vi-` (or use `vi` for the
 default state) for Vietnamese. Changing Language in the team menu updates the
 page, board, decisions and their team controls live. The mock compiles the product's
-`ketplus_teams_vi.ts` catalog directly; only additional mock copy lives in
+`faifocode_teams_vi.ts` catalog directly; only additional mock copy lives in
 `translations/mock_teams_vi.ts`. Provider/model names and authored fixture
 content stay as supplied. `--smoke` checks the rendered English/Vietnamese
 bindings and switching back; `--screen=teams --state=vi --check-state` runs the
@@ -296,7 +296,7 @@ A concept, not built in the app: several conversations that share one goal. Agen
   model and effort each role uses, from the app's Model & context dialog. The reviewer's dialog
   offers Claude, which keeps a review read-only (ADR 0067); Codex reviews only when the team
   starts members with Full access, and FaifoCode checks the branch after each review
-  (ketplus#295). Create starts every
+  (faifocode#295). Create starts every
   member as a named conversation (Lead *team*, Developer 1, Reviewer 1); developers have no lane
   until the leader gives one. Add member starts one more developer: its lane, its agent and a
   required name. A conversation that already exists joins without a dialog, as a developer:
@@ -460,8 +460,8 @@ without its "Teams (n)" level: a team is a branch of its repository, directly.
 
 `--open=repo-folded` folds every repository for a capture of the labels alone.
 
-The supplied KetPlusMark PNG is the approved mark in the sidebar,
-Settings and transcript (`assets/ketplus-mark-v2.png`). Its 64/128 px derivatives
+The supplied FaifoCodeMark PNG is the approved mark in the sidebar,
+Settings and transcript (`assets/faifocode-mark-v2.png`). Its 64/128 px derivatives
 use explicit `-64` / `-128` names so Qt cannot select a small `@2x` image for the
 1024 px source on Retina displays. The mark, its derivatives and the FaifoCode / FaifoCode
 Pro lockups are trademarks, all rights reserved; no licence is granted (see
@@ -477,7 +477,7 @@ icon tiles. Jay approved the new mark and **`FaifoCode`** casing on 2026-11-12
 (team decision D-5). The wordmark uses Bold 700 and the mark is 1.45× the
 wordmark pixel size so the icon has more presence.
 
-The supplied KetPlusMark PNG is cropped to artwork bounds (alpha ≥ 8/255 ignores
+The supplied FaifoCodeMark PNG is cropped to artwork bounds (alpha ≥ 8/255 ignores
 near-transparent isolated noise), centred in a square with a 4% margin on each
 side of the final square (rounded to whole pixels), and resampled to 1024, 128
 and 64 px. The artwork's hue is shifted from
@@ -496,12 +496,10 @@ The frame and Pro text use the same token; there is no separate brand colour.
 
 The Brand navigation entry retains the approved lockup specimens.
 
-The product is being renamed from FaifoCode to **FaifoCode** (FaifoCode Pro); the mark is
-unchanged. `qml/parts/BrandData.js` holds the branding data: the name and editions, the
+The product is **FaifoCode** (FaifoCode Pro). `qml/parts/BrandData.js` holds the branding data: the name and editions, the
 wordmark parts, typeface and proportions, the light and dark colours, the mark files and the
 rights notice. `BrandLockup` draws from it, and the Brand screen's **Branding data** section
 lists each value with a Copy button and copies all of it as JSON (`Mock.copyText`).
-[TRADEMARKS.md](../../TRADEMARKS.md) still names FaifoCode until the product itself is renamed.
 The badge is centred on the wordmark’s x-height; its fractional
 stroke disables pixel alignment to preserve 1.5 px at 100% zoom. Jay’s direct
 review changed the original Black 900 requirement to Bold 700 and increased the

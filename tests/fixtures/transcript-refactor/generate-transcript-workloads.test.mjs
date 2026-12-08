@@ -52,7 +52,7 @@ test('manifest hashes are deterministic and content-sensitive', () => {
 })
 
 test('materialized scenarios match manifest counts bytes and hashes', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ketplus-transcript-fixtures-'))
+  const dir = mkdtempSync(join(tmpdir(), 'faifocode-transcript-fixtures-'))
   const manifest = await materialize(defaultSeed, 'all', dir)
 
   for (const scenario of manifest.scenarios) {
@@ -75,7 +75,7 @@ test('materialized scenarios match manifest counts bytes and hashes', async () =
 })
 
 test('giant turn materializes a real large body', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ketplus-transcript-giant-'))
+  const dir = mkdtempSync(join(tmpdir(), 'faifocode-transcript-giant-'))
   await materialize(defaultSeed, 'giant-turn', dir)
   const records = jsonlRecords(join(dir, 'giant-turn.events.jsonl'))
   const finalItem = records.at(-1).payload.item

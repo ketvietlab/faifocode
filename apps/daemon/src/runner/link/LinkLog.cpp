@@ -1,6 +1,6 @@
 #include "runner/link/LinkLog.h"
 
-Q_LOGGING_CATEGORY(lcRunnerLink, "ketplus.daemon.runner.link")
+Q_LOGGING_CATEGORY(lcRunnerLink, "faifocode.daemon.runner.link")
 
 #include "protocol/FrameRules.h"
 

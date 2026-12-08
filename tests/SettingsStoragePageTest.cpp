@@ -99,7 +99,7 @@ QJsonObject measuredBreakdown() {
                                                             {"provider", "codex"},
                                                             {"bytes", 349'000'000LL},
                                                             {"note", "318 generated images"}}}},
-                         {"directory", QDir::homePath() + "/Library/KetPlus/daemon"},
+                         {"directory", QDir::homePath() + "/Library/FaifoCode/daemon"},
                          {"oldest_event_at", "2026-09-24T09:00:00.000Z"}}}};
 }
 // A current daemon: every storage area answers; `overrides` replaces single operations.
@@ -230,7 +230,7 @@ class SettingsStoragePageTest final : public QObject {
         auto* journal = page.findChild<faifo::Meter*>("storageJournalMeter");
         QCOMPARE(journal->valueText(), QString("9.0 GB of 5 GB"));
         QCOMPARE(journal->fraction(), 1.0);
-        QVERIFY(journal->caption().startsWith("~/Library/KetPlus/daemon · full detail since "));
+        QVERIFY(journal->caption().startsWith("~/Library/FaifoCode/daemon · full detail since "));
         QVERIFY(journal->caption().contains("2026"));
         const auto parts = page.findChildren<faifo::Meter*>("storagePartMeter");
         QCOMPARE(parts.size(), 4);
@@ -325,12 +325,12 @@ class SettingsStoragePageTest final : public QObject {
         QVERIFY(!button->isEnabled());
         exportStatus = {{"state", "done"},
                         {"exported", 88},
-                        {"directory", "/tmp/exports/KetPlus conversations"}};
+                        {"directory", "/tmp/exports/FaifoCode conversations"}};
         QVERIFY(QMetaObject::invokeMethod(page.findChild<QTimer*>("storageJobsPoll"), "timeout",
                                           Qt::DirectConnection));
         QCOMPARE(text->text(),
                  QString("Exported 88 conversations to %1")
-                     .arg(QDir::toNativeSeparators("/tmp/exports/KetPlus conversations")));
+                     .arg(QDir::toNativeSeparators("/tmp/exports/FaifoCode conversations")));
         QVERIFY(button->isEnabled());
     }
     void accessibleStatusTracksSaveAndRecoveryMessages() {

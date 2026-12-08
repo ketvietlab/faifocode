@@ -16,7 +16,7 @@ applications that have nothing to do with a web browser.
 
 The routing policy from `modules/browser/BrowserAgentInstructions`, the
 `faifocode_browser` MCP initialize instructions and the built-in
-`ketplus-browser` skill allow computer use in two cases:
+`faifocode-browser` skill allow computer use in two cases:
 
 1. **Safari.** When a task specifically needs Safari or WebKit (Safari-only
    behaviour, rendering or bugs, or the user asks for Safari), the agent may

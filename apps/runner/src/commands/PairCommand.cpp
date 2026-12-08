@@ -14,7 +14,7 @@ ExitCode pairDesktop(const CommandOptions& options, const Environment& environme
         return ExitCode::Usage;
     if (token->kind() != pairing::PairingToken::Kind::AddDesktop) {
         environment.err(QStringLiteral("This pairing token registers a new runner; use "
-                                       "`ketplus-runner register`."));
+                                       "`faifocode-runner register`."));
         return ExitCode::Usage;
     }
     if (!relayConfigured(environment))
@@ -24,7 +24,7 @@ ExitCode pairDesktop(const CommandOptions& options, const Environment& environme
         return ExitCode::State;
     const RunnerState state(*directory);
     if (!state.hasIdentity()) {
-        environment.err(QStringLiteral("This runner is not registered; run `ketplus-runner "
+        environment.err(QStringLiteral("This runner is not registered; run `faifocode-runner "
                                        "register` with a token for a new runner first."));
         return ExitCode::Usage;
     }

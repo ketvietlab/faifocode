@@ -21,7 +21,7 @@ usage: publish-update.sh --app "FaifoCode Pro.app" --updates-dir DIR --download-
   --app                  Installed, signed FaifoCode Pro app bundle (cmake --install output).
   --updates-dir          Scoped directory ending in CHANNEL/ARCH, holding archives and appcast.xml.
   --download-url-prefix  HTTPS archive URL (HTTP loopback also allowed in local-qa; ends with /).
-  --sparkle-bin          Sparkle's bin directory (build/<preset>/_deps/ketplus_sparkle-src/bin).
+  --sparkle-bin          Sparkle's bin directory (build/<preset>/_deps/faifocode_sparkle-src/bin).
   --release-notes        Optional HTML or Markdown release notes for this version.
   --ed-key-file          Optional exported EdDSA private key outside the repository, or - for
                          standard input. Without it the login Keychain key is used.
@@ -164,7 +164,7 @@ fi
 # directory sits next to the updates directory, outside the archives Sparkle scans, and on the
 # same filesystem, so installing the new feed is a rename.
 updates_parent="$(cd "$updates_dir/.." && pwd -P)"
-appcast_staging="$(mktemp -d "$updates_parent/.ketplus-appcast.XXXXXX")"
+appcast_staging="$(mktemp -d "$updates_parent/.faifocode-appcast.XXXXXX")"
 if [[ -e "$updates_dir/appcast.xml" ]]; then
     cp -p -- "$updates_dir/appcast.xml" "$appcast_staging/appcast.xml"
 fi
@@ -172,7 +172,7 @@ fi
 /usr/bin/python3 "$policy" seed-feed "${identity_arguments[@]}" --appcast "$appcast_staging/appcast.xml" || fail "cannot seed scoped appcast"
 "$sparkle_bin/generate_appcast" "${key_arguments[@]+"${key_arguments[@]}"}" \
     --download-url-prefix "$download_prefix" \
-    --channel "ketplus-$architecture" \
+    --channel "faifocode-$architecture" \
     --embed-release-notes \
     -o "$appcast_staging/appcast.xml" \
     "$updates_dir"

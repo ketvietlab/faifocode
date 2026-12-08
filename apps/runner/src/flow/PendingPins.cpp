@@ -86,7 +86,7 @@ ExitCode waitForApproval(const pairing::RunnerPin& pin, PairingContext& context)
     while (true) {
         if (environment.stopRequested()) {
             environment.err(QStringLiteral("Stopped waiting. The pairing stays pending; "
-                                           "`ketplus-runner run` keeps checking it."));
+                                           "`faifocode-runner run` keeps checking it."));
             return ExitCode::Failure;
         }
         const PendingCheck check = checkPendingPin(pin, context);
@@ -128,7 +128,7 @@ ExitCode reportTokenFailure(const AccessTokens::Result& result, const Environmen
     case AccessTokens::Outcome::InvalidAccess:
         environment.err(QStringLiteral(
             "The Relay no longer accepts this runner's credential. Register it again with a new "
-            "pairing token: `ketplus-runner deregister --local-only`, then `ketplus-runner "
+            "pairing token: `faifocode-runner deregister --local-only`, then `faifocode-runner "
             "register`."));
         return ExitCode::InvalidAccess;
     case AccessTokens::Outcome::RunnerRemoved:

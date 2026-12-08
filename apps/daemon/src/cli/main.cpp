@@ -1,6 +1,5 @@
 #include "DaemonClient.h"
 #include "SessionCatalogReader.h"
-#include "core/LegacyEnvironment.h"
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QFile>
@@ -11,7 +10,6 @@
 #include <functional>
 
 int main(int argc, char** argv) {
-    faifocode::importLegacyEnvironment();
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("faifoctl");
     QCommandLineParser parser;

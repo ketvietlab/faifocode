@@ -41,7 +41,7 @@ class Peer:
 
     def initialize(self):
         return self.call("initialize", dict(protocolVersion=1, clientCapabilities={},
-                         clientInfo=dict(name="ketplus-capability-probe", version="offline")))
+                         clientInfo=dict(name="faifocode-capability-probe", version="offline")))
 
     def close(self):
         if self.process.poll() is not None:

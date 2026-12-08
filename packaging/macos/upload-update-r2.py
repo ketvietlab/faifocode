@@ -277,7 +277,7 @@ def main():
         POLICY["validate_prefix"](args.download_url_prefix, args.channel, args.arch, "release")
         if not re.fullmatch(r"(/[A-Za-z0-9._~-]+)+/", urlsplit(args.download_url_prefix).path):
             raise ValueError("public prefix must use a plain HTTPS path")
-        with tempfile.TemporaryDirectory(prefix="ketplus-update-r2-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="faifocode-update-r2-") as temporary:
             run(args, Path(temporary))
     except (ValueError, OSError, ET.ParseError) as error:
         parser.exit(1, "upload-update-r2: " + str(error) + "\n")

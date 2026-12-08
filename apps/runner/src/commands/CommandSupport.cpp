@@ -11,7 +11,7 @@ bool supportedPlatform(const Environment& environment) {
     if (platform.os == QStringLiteral("linux") &&
         (platform.arch == QStringLiteral("x86_64") || platform.arch == QStringLiteral("arm64")))
         return true;
-    environment.err(QStringLiteral("ketplus-runner runs on Linux on x86_64 or arm64; this is %1 "
+    environment.err(QStringLiteral("faifocode-runner runs on Linux on x86_64 or arm64; this is %1 "
                                    "on %2.")
                         .arg(platform.os, platform.arch));
     return false;
@@ -63,7 +63,7 @@ std::optional<pairing::PairingToken> readToken(const CommandOptions& options,
 bool relayConfigured(const Environment& environment) {
     if (environment.relayUrl.isValid())
         return true;
-    environment.err(QStringLiteral("This build of ketplus-runner names no Relay."));
+    environment.err(QStringLiteral("This build of faifocode-runner names no Relay."));
     return false;
 }
 

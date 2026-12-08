@@ -122,7 +122,7 @@ Column {
             bottomPadding: intro.px(10)
 
             Text {
-                text: "KETPLUS CONNECTIONS"
+                text: "FAIFOCODE CONNECTIONS"
                 color: FaifoTheme.t.accentText
                 font.family: FaifoTheme.fontFamily
                 font.pixelSize: intro.px(11)

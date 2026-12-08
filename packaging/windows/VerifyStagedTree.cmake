@@ -11,8 +11,8 @@ get_filename_component(STAGE "${STAGE}" ABSOLUTE)
 foreach(required
         bin/faifoagent.exe bin/faifoctl.exe bin/Qt6Core.dll bin/libcrypto-3-x64.dll
         bin/vcruntime140.dll bin/msvcp140.dll plugins/sqldrivers/qsqlite.dll
-        share/licenses/ketplus/LICENSE share/licenses/ketplus/THIRD_PARTY_NOTICES.md
-        lib/ketplus/claude-sidecar/index.mjs)
+        share/licenses/faifocode/LICENSE share/licenses/faifocode/THIRD_PARTY_NOTICES.md
+        lib/faifocode/claude-sidecar/index.mjs)
     if(NOT EXISTS "${STAGE}/${required}")
         message(FATAL_ERROR "Missing from the staged tree: ${required}")
     endif()
@@ -23,20 +23,20 @@ foreach(license_text OpenSSL-Apache-2.0.txt Qt-LGPL-3.0.txt GPL-3.0.txt
         Qt-Third-Party-Notices.txt Scintilla.txt Lexilla.txt KetPlus-Syntax-MPL-2.0.txt
         tree-sitter-MIT.txt tree-sitter-typescript-MIT.txt tree-sitter-javascript-MIT.txt
         libvterm-MIT.txt Porto-Faifo-OFL-1.1.txt FaifoQt-MPL-2.0.txt Faifo-Design-LICENSE.txt)
-    if(NOT EXISTS "${STAGE}/share/licenses/ketplus/${license_text}")
+    if(NOT EXISTS "${STAGE}/share/licenses/faifocode/${license_text}")
         message(FATAL_ERROR "Missing license text in the staged tree: ${license_text}")
     endif()
 endforeach()
-# The Pro desktop carries the browser runtime (lib\ketplus\ketplus-browser) unless the package was
+# The Pro desktop carries the browser runtime (lib\faifocode\faifocode-browser) unless the package was
 # configured without it. Its Node.js and npm licenses must be named in share\licenses.
-set(browser_runtime "${STAGE}/lib/ketplus/ketplus-browser")
+set(browser_runtime "${STAGE}/lib/faifocode/faifocode-browser")
 if(EXISTS "${STAGE}/bin/FaifoCodePro.exe" AND NOT EXISTS "${browser_runtime}")
     # A desktop package without the runtime lacks the agent browser tools: only a deliberate
     # -DALLOW_NO_BROWSER_RUNTIME=ON (a package configured with FAIFOCODE_BUNDLE_BROWSER_RUNTIME=OFF)
     # accepts that.
     if(NOT ALLOW_NO_BROWSER_RUNTIME)
         message(FATAL_ERROR
-            "The staged desktop has no browser runtime (lib/ketplus/ketplus-browser). Pass "
+            "The staged desktop has no browser runtime (lib/faifocode/faifocode-browser). Pass "
             "-DALLOW_NO_BROWSER_RUNTIME=ON only for a package built without it.")
     endif()
     message(STATUS "No browser runtime in the staged tree (allowed)")
@@ -48,12 +48,12 @@ elseif(EXISTS "${browser_runtime}")
         endif()
     endforeach()
     foreach(required Node.js-LICENSE THIRD_PARTY_NOTICES.md)
-        if(NOT EXISTS "${STAGE}/share/licenses/ketplus/browser-runtime/${required}")
+        if(NOT EXISTS "${STAGE}/share/licenses/faifocode/browser-runtime/${required}")
             message(FATAL_ERROR "Missing browser runtime license file: ${required}")
         endif()
     endforeach()
     file(GLOB playwright_licenses
-        "${STAGE}/share/licenses/ketplus/browser-runtime/playwright-core@*")
+        "${STAGE}/share/licenses/faifocode/browser-runtime/playwright-core@*")
     if(NOT playwright_licenses)
         message(FATAL_ERROR "Missing the playwright-core license text in browser-runtime")
     endif()
@@ -84,7 +84,7 @@ endif()
 if(EXISTS "${browser_runtime}/runtime.json")
     # The bundled node.exe must start the entry FaifoCode launches (src/mcp.mjs) and answer an MCP
     # initialize request; stdin ending then stops the server.
-    set(initialize_request "$ENV{TEMP}/ketplus-verify-initialize.json")
+    set(initialize_request "$ENV{TEMP}/faifocode-verify-initialize.json")
     file(WRITE "${initialize_request}"
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"verify\",\"version\":\"0\"}}}\n")
     execute_process(COMMAND "${browser_runtime}/bin/node.exe" src/mcp.mjs

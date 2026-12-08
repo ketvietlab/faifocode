@@ -137,7 +137,7 @@ def probe(executable, source):
     discovered = False
     cleaned = False
     unexpected_calls = False
-    with tempfile.TemporaryDirectory(prefix="ketplus-copilot-control-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="faifocode-copilot-control-") as temporary:
         root = pathlib.Path(temporary).resolve()
         log = root / "workers.jsonl"
         try:
@@ -163,7 +163,7 @@ def probe(executable, source):
                         mcp_config if source == "launch" else None)
             initialized = peer.call("initialize", dict(
                 protocolVersion=1, clientCapabilities={},
-                clientInfo=dict(name="ketplus-t3-control", version="1")))
+                clientInfo=dict(name="faifocode-t3-control", version="1")))
             emit(step="initialize", ok="result" in initialized, capabilities=initialized.get(
                 "result", {}).get("agentCapabilities", {}))
             servers = [dict(name="t3_control", command=command, args=arguments,

@@ -1,5 +1,5 @@
 #include "BundledBrowserRuntime.h"
-#include "core/LegacyAppData.h"
+#include "core/ProductData.h"
 
 #include <QDir>
 #include <QFile>
@@ -83,7 +83,7 @@ QStringList bundledBrowserRuntimeCandidates(const QString& applicationDirPath) {
         QDir::cleanPath(appDir.filePath(QStringLiteral("../Resources/") + name)),
         QDir::cleanPath(appDir.filePath(QStringLiteral("../Helpers/") + name)),
         QDir::cleanPath(appDir.filePath(name)),
-        QDir::cleanPath(appDir.filePath(QStringLiteral("../lib/ketplus/") + name)),
+        QDir::cleanPath(appDir.filePath(QStringLiteral("../lib/faifocode/") + name)),
     };
     candidates.removeDuplicates();
     return candidates;

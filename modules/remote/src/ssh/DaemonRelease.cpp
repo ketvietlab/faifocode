@@ -77,7 +77,7 @@ verifyDaemonRelease(const DaemonReleaseChannel& channel, const QByteArray& manif
         return reject("The signed release manifest is not a JSON object.");
     const auto root = document.object();
     static const QRegularExpression revisionPattern("^[0-9a-f]{12,40}$");
-    if (root.value("schema").toInt() != 1 || root.value("product") != "ketplus-daemon" ||
+    if (root.value("schema").toInt() != 1 || root.value("product") != "faifoagent" ||
         root.value("version").toString() != channel.version ||
         root.value("tag").toString() != "v" + channel.version ||
         !revisionPattern.match(root.value("revision").toString()).hasMatch() ||
@@ -102,7 +102,7 @@ verifyDaemonRelease(const DaemonReleaseChannel& channel, const QByteArray& manif
         if (found || !channel.permits(artifact.url) || artifact.bytes <= 0 ||
             artifact.bytes > daemonArchiveLimit ||
             !hashPattern.match(QString::fromLatin1(artifact.sha256)).hasMatch() ||
-            item.value("layout") != "ketplus-runtime-v1")
+            item.value("layout") != "faifocode-runtime-v1")
             return reject("The signed Linux artifact descriptor is invalid or ambiguous.");
         found = artifact;
     }

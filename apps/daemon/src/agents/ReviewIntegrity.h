@@ -1,6 +1,6 @@
 #pragma once
 
-// ketplus#295 (ADR 0067, ADR 0114 §2): a Codex reviewer reviews with its own Full access, so the
+// faifocode#295 (ADR 0067, ADR 0114 §2): a Codex reviewer reviews with its own Full access, so the
 // daemon records the reviewed branch before each of its review turns and compares it after.
 // Any change voids the verdict; nothing is reverted.
 #include <QJsonArray>

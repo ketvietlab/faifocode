@@ -1,5 +1,5 @@
 #include "ComputerToolLaunch.h"
-#include "core/LegacyAppData.h"
+#include "core/ProductData.h"
 
 #include <QCryptographicHash>
 #include <QDir>

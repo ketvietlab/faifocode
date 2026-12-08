@@ -742,8 +742,8 @@ class WorkReportTest final : public QObject {
         QVERIFY(report.contains("If work_report is unavailable or fails"));
         QVERIFY(!report.contains("End with a concise progress matrix"));
         QVERIFY(report.contains("remaining tasks in the work report"));
-        QVERIFY(report.startsWith("<ketplus_response_preferences>\n"));
-        QVERIFY(report.endsWith("\n</ketplus_response_preferences>"));
+        QVERIFY(report.startsWith("<faifocode_response_preferences>\n"));
+        QVERIFY(report.endsWith("\n</faifocode_response_preferences>"));
         QCOMPARE(withResponseGuidance({}), matrix);
         QCOMPARE(withResponseGuidance("Host", true), QStringLiteral("Host\n\n") + report);
         // Agent-started turns keep their single reply.
@@ -769,7 +769,7 @@ class WorkReportTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(cursor, "turn.completed"), 1, 8000);
         for (const QString& path : {fixture.claudeLog, fixture.codexLog, fixture.cursorLog}) {
             const QByteArray log = logText(path);
-            QVERIFY2(log.contains("ketplus_response_preferences"), qPrintable(path));
+            QVERIFY2(log.contains("faifocode_response_preferences"), qPrintable(path));
             QCOMPARE(log.contains("record them with the work_report tool"), endpoint);
             QCOMPARE(log.contains("End with a concise progress matrix"), !endpoint);
         }

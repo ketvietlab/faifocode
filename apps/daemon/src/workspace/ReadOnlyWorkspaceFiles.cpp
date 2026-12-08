@@ -428,7 +428,7 @@ QString ReadOnlyWorkspaceFiles::revision(QString* errorCode) const {
         return {};
     }
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    hash.addData(QByteArrayView("ketplus-worktree-revision-v2\0", 29));
+    hash.addData(QByteArrayView("faifocode-worktree-revision-v2\0", 29));
     hash.addData(head.trimmed());
     hash.addData(QByteArrayView("\0", 1));
     hash.addData(status);

@@ -14,8 +14,8 @@ option(FAIFOCODE_REQUIRE_UPDATES "Require in-app updates for this release build"
 set(FAIFOCODE_SPARKLE_ARCHIVE "" CACHE FILEPATH
     "Local copy of the pinned Sparkle release archive, for offline builds")
 
-set(ketplus_sparkle_version "2.10.0")
-set(ketplus_sparkle_sha256
+set(faifocode_sparkle_version "2.10.0")
+set(faifocode_sparkle_sha256
     "c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c")
 
 set(FAIFOCODE_UPDATES_ENABLED OFF)
@@ -57,34 +57,34 @@ faifocode_verify_update_scope("${FAIFOCODE_UPDATE_FEED_URL}" "${FAIFOCODE_UPDATE
 
 include(FetchContent)
 if(FAIFOCODE_SPARKLE_ARCHIVE)
-    set(ketplus_sparkle_url "${FAIFOCODE_SPARKLE_ARCHIVE}")
+    set(faifocode_sparkle_url "${FAIFOCODE_SPARKLE_ARCHIVE}")
 else()
-    set(ketplus_sparkle_url
-        "https://github.com/sparkle-project/Sparkle/releases/download/${ketplus_sparkle_version}/Sparkle-${ketplus_sparkle_version}.tar.xz")
+    set(faifocode_sparkle_url
+        "https://github.com/sparkle-project/Sparkle/releases/download/${faifocode_sparkle_version}/Sparkle-${faifocode_sparkle_version}.tar.xz")
 endif()
 # The release archive has no CMake project; SOURCE_SUBDIR only keeps MakeAvailable from
 # looking for one.
-FetchContent_Declare(ketplus_sparkle
-    URL "${ketplus_sparkle_url}"
-    URL_HASH "SHA256=${ketplus_sparkle_sha256}"
+FetchContent_Declare(faifocode_sparkle
+    URL "${faifocode_sparkle_url}"
+    URL_HASH "SHA256=${faifocode_sparkle_sha256}"
     SOURCE_SUBDIR "no-cmake-project"
 )
-FetchContent_MakeAvailable(ketplus_sparkle)
+FetchContent_MakeAvailable(faifocode_sparkle)
 
-set(FAIFOCODE_SPARKLE_DIR "${ketplus_sparkle_SOURCE_DIR}")
+set(FAIFOCODE_SPARKLE_DIR "${faifocode_sparkle_SOURCE_DIR}")
 set(FAIFOCODE_SPARKLE_FRAMEWORK "${FAIFOCODE_SPARKLE_DIR}/Sparkle.framework")
 if(NOT EXISTS "${FAIFOCODE_SPARKLE_FRAMEWORK}/Versions/B/Sparkle")
-    message(FATAL_ERROR "Sparkle ${ketplus_sparkle_version} archive has no Sparkle.framework")
+    message(FATAL_ERROR "Sparkle ${faifocode_sparkle_version} archive has no Sparkle.framework")
 endif()
 
-add_library(ketplus_sparkle INTERFACE)
-target_compile_options(ketplus_sparkle INTERFACE "-F${FAIFOCODE_SPARKLE_DIR}")
-target_link_options(ketplus_sparkle INTERFACE "-F${FAIFOCODE_SPARKLE_DIR}")
-target_link_libraries(ketplus_sparkle INTERFACE "-framework Sparkle")
+add_library(faifocode_sparkle INTERFACE)
+target_compile_options(faifocode_sparkle INTERFACE "-F${FAIFOCODE_SPARKLE_DIR}")
+target_link_options(faifocode_sparkle INTERFACE "-F${FAIFOCODE_SPARKLE_DIR}")
+target_link_libraries(faifocode_sparkle INTERFACE "-framework Sparkle")
 
 # Build-tree executables (including tests) load the unpacked framework; installation replaces
 # this with the bundle's Contents/Frameworks.
 list(APPEND CMAKE_BUILD_RPATH "${FAIFOCODE_SPARKLE_DIR}")
 
 set(FAIFOCODE_UPDATES_ENABLED ON)
-message(STATUS "FaifoCode in-app updates: Sparkle ${ketplus_sparkle_version} (${FAIFOCODE_UPDATE_CHANNEL}/${CMAKE_OSX_ARCHITECTURES})")
+message(STATUS "FaifoCode in-app updates: Sparkle ${faifocode_sparkle_version} (${FAIFOCODE_UPDATE_CHANNEL}/${CMAKE_OSX_ARCHITECTURES})")

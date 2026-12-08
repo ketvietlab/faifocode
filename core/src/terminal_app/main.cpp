@@ -1,5 +1,3 @@
-#include "core/LegacyAppData.h"
-#include "core/LegacyEnvironment.h"
 #include "terminal_app/TerminalApplication.h"
 #include "terminal_app/TerminalWindow.h"
 #include "ui/BundledFonts.h"
@@ -43,17 +41,14 @@ LaunchTarget targetForPath(const QString& path) {
 } // namespace
 
 int main(int argc, char* argv[]) {
-    faifocode::importLegacyEnvironment();
     faifocode::TerminalApplication app(argc, argv);
     // The application name also names the settings domain, so it stays ASCII; users see the
-    // display name (ADR 0029). Before the rename it was "KetPlus Terminal" (ADR 0141).
+    // display name (ADR 0029).
     QCoreApplication::setApplicationName(QStringLiteral("FaifoTerm"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoTerm"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
-    faifocode::importLegacyApplicationData(QStringLiteral("Ketsuite"),
-                                           QStringLiteral("KetPlus Terminal"));
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-terminal-icon.png")));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/faifoterm-icon.png")));
 
     // The kit draws the window: the KÉT fonts (its font-sans and the profile's monospace), the
     // FaifoCode metrics, the saved appearance, then the style.

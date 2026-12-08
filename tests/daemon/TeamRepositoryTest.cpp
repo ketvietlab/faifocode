@@ -131,14 +131,14 @@ class TeamRepositoryTest final : public QObject {
             qPrintable(error));
         reload();
         QVERIFY(!team().sidebarRepository);
-        const auto changed = move(absoluteTestPath("ketplus"), "main");
+        const auto changed = move(absoluteTestPath("faifocode"), "main");
         QVERIFY(changed.ok());
-        QCOMPARE(team().repository, absoluteTestPath("ketplus"));
+        QCOMPARE(team().repository, absoluteTestPath("faifocode"));
         QVERIFY(team().sidebarRepository);
         QCOMPARE(*team().sidebarRepository, absoluteTestPath("repo"));
         reload();
         QCOMPARE(*team().sidebarRepository, absoluteTestPath("repo"));
-        QCOMPARE(team().repository, absoluteTestPath("ketplus"));
+        QCOMPARE(team().repository, absoluteTestPath("faifocode"));
     }
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
@@ -184,17 +184,17 @@ class TeamRepositoryTest final : public QObject {
         const QString worktree = get(started).worktree;
         const QString branch = get(started).branch;
 
-        const TeamResult moved = move(absoluteTestPath("ketplus"), "main");
+        const TeamResult moved = move(absoluteTestPath("faifocode"), "main");
         QVERIFY2(moved.ok(), moved.ok() ? "" : qPrintable(moved.error->message));
-        QCOMPARE(team().repository, absoluteTestPath("ketplus"));
+        QCOMPARE(team().repository, absoluteTestPath("faifocode"));
         QCOMPARE(team().sidebarRepository, std::optional<QString>{absoluteTestPath("repo")});
         const auto persistedPlacement = team().sidebarRepository;
         reload();
         QCOMPARE(team().sidebarRepository, persistedPlacement);
-        QCOMPARE(team().repository, absoluteTestPath("ketplus"));
+        QCOMPARE(team().repository, absoluteTestPath("faifocode"));
         QCOMPARE(team().integrationBranch, QStringLiteral("main"));
         QCOMPARE(host_.repositoryChecks.last(),
-                 std::make_pair(absoluteTestPath("ketplus"), QStringLiteral("main")));
+                 std::make_pair(absoluteTestPath("faifocode"), QStringLiteral("main")));
         // Kept where it began: nothing on disk moved, its branch and worktree are the same.
         QCOMPARE(get(started).repository, absoluteTestPath("repo"));
         QCOMPARE(get(started).integrationBranch, QStringLiteral("integration"));
@@ -205,30 +205,30 @@ class TeamRepositoryTest final : public QObject {
 
         const auto recorded = updates("repository");
         QCOMPARE(recorded.size(), 1);
-        QVERIFY(recorded.first().text.contains(absoluteTestPath("ketplus")));
+        QVERIFY(recorded.first().text.contains(absoluteTestPath("faifocode")));
         QVERIFY(recorded.first().text.contains("The old one is archived."));
         QCOMPARE(recorded.first().data.value("from").toString(), absoluteTestPath("repo"));
-        QCOMPARE(recorded.first().data.value("to").toString(), absoluteTestPath("ketplus"));
+        QCOMPARE(recorded.first().data.value("to").toString(), absoluteTestPath("faifocode"));
         QCOMPARE(recorded.first().data.value("kept").toArray(), QJsonArray{started});
 
         QVERIFY(teams_->assignTask(team_, waiting, "dev2", "lead").ok());
         const QString fresh = create({.title = "Checkout", .lane = "Web"});
         QVERIFY(teams_->assignTask(team_, fresh, "dev1", "lead").ok());
-        QCOMPARE(host_.madeIn, (QStringList{absoluteTestPath("repo"), absoluteTestPath("ketplus"),
-                                            absoluteTestPath("ketplus")}));
+        QCOMPARE(host_.madeIn, (QStringList{absoluteTestPath("repo"), absoluteTestPath("faifocode"),
+                                            absoluteTestPath("faifocode")}));
         QVERIFY(get(waiting).repository.isEmpty());
         QVERIFY(get(fresh).repository.isEmpty());
 
         // Stored: a coordinator loaded again reads the same, and lists the team by its new
         // repository.
         reload();
-        QCOMPARE(team().repository, absoluteTestPath("ketplus"));
+        QCOMPARE(team().repository, absoluteTestPath("faifocode"));
         QCOMPARE(get(started).repository, absoluteTestPath("repo"));
-        QCOMPARE(teams_->teams(absoluteTestPath("ketplus")).size(), 1);
+        QCOMPARE(teams_->teams(absoluteTestPath("faifocode")).size(), 1);
         QVERIFY(teams_->teams(absoluteTestPath("repo")).isEmpty());
 
         // The same repository and branch again is no change and records nothing.
-        QVERIFY(move(absoluteTestPath("ketplus"), "main").ok());
+        QVERIFY(move(absoluteTestPath("faifocode"), "main").ok());
         QCOMPARE(updates("repository").size(), 1);
     }
 
@@ -245,10 +245,10 @@ class TeamRepositoryTest final : public QObject {
         refused = move("  ");
         QCOMPARE(refused.error->code, QStringLiteral("invalid_repository"));
         refused = teams_->update(
-            team_, {{"repository", absoluteTestPath("ketplus")}, {"integration_branch", ""}},
+            team_, {{"repository", absoluteTestPath("faifocode")}, {"integration_branch", ""}},
             "user");
         QCOMPARE(refused.error->code, QStringLiteral("invalid_payload"));
-        refused = move(absoluteTestPath("ketplus"), "bad..branch");
+        refused = move(absoluteTestPath("faifocode"), "bad..branch");
         QVERIFY(!refused.ok());
         QCOMPARE(team().repository, absoluteTestPath("repo"));
         QCOMPARE(team().integrationBranch, QStringLiteral("integration"));
@@ -281,7 +281,7 @@ class TeamRepositoryTest final : public QObject {
         QCOMPARE(team().repository, absoluteTestPath("repo"));
 
         // Moving the team leaves a task's own repository alone.
-        QVERIFY(move(absoluteTestPath("ketplus")).ok());
+        QVERIFY(move(absoluteTestPath("faifocode")).ok());
         QCOMPARE(get(own).repository, absoluteTestPath("mobile"));
         QVERIFY(updates("repository").first().data.value("kept").toArray().isEmpty());
 
@@ -309,7 +309,7 @@ class TeamRepositoryTest final : public QObject {
                       .repository = absoluteTestPath("repo"),
                       .integrationBranch = "integration"});
         QVERIFY(task.repository.isEmpty());
-        stale.repository = absoluteTestPath("ketplus");
+        stale.repository = absoluteTestPath("faifocode");
         Task moved = get(id);
         takeWorktree(stale, moved,
                      {.branch = "team/1/t-1",
@@ -331,7 +331,7 @@ class TeamRepositoryTest final : public QObject {
                     ->moveTask(team_, id, state::done, "user", "Intentional fixture completion", {},
                                true)
                     .ok());
-        QVERIFY(move(absoluteTestPath("ketplus")).ok());
+        QVERIFY(move(absoluteTestPath("faifocode")).ok());
         TeamResult result{.error = TeamError{"unanswered", {}}, .teamId = team_};
         teams_->removeWorktree(team_, id, "user",
                                [&](const TeamResult& r, const QString&) { result = r; });
@@ -468,7 +468,7 @@ class TeamRepositoryTest final : public QObject {
         agent_test::Fixture fixture;
         QVERIFY(fixture.open());
         const QString old = makeRepository(fixture.directory.path(), "legacy");
-        const QString next = makeRepository(fixture.directory.path(), "ketplus");
+        const QString next = makeRepository(fixture.directory.path(), "faifocode");
         const QJsonObject created = fixture.host->handleCommand(
             agent_test::request(
                 "team.create",

@@ -90,7 +90,7 @@ QJsonObject filesystemIdentity(const QString& path) {
 QString linuxBootId() { return QString::fromLatin1(read("/proc/sys/kernel/random/boot_id")); }
 
 QString linuxJobUnit(const QString& task, const QString& lease) {
-    return "ketplus-job-" +
+    return "faifocode-job-" +
            QString::fromLatin1(QCryptographicHash::hash(task.toUtf8() + '\0' + lease.toUtf8(),
                                                         QCryptographicHash::Sha256)
                                    .toHex()
@@ -99,7 +99,7 @@ QString linuxJobUnit(const QString& task, const QString& lease) {
 }
 
 QJsonObject linuxUnitProperties(const QString& unit, QString* error) {
-    if (!unit.startsWith("ketplus-job-") || !unit.endsWith(".service") || unit.contains('/'))
+    if (!unit.startsWith("faifocode-job-") || !unit.endsWith(".service") || unit.contains('/'))
         return {};
     QByteArray output;
     // systemctl show on a missing unit still emits LoadState=not-found. An
@@ -247,7 +247,7 @@ void linuxMountsAvailableAsync(const QString& helper, QObject* owner,
 
 void linuxUnitPropertiesAsync(const QString& unit, QObject* owner,
                               std::function<void(QJsonObject)> done) {
-    if (!unit.startsWith("ketplus-job-") || !unit.endsWith(".service") || unit.contains('/')) {
+    if (!unit.startsWith("faifocode-job-") || !unit.endsWith(".service") || unit.contains('/')) {
         done({});
         return;
     }

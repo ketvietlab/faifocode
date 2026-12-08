@@ -80,11 +80,11 @@ Three implementations:
   `DaemonMachineBackend` operations with the host's machine id and
   `Route::Ssh`, over a remote-mode `DaemonClient` that adopts `SshTunnel`'s
   connection, which `ssh -W` bridges to the Linux user's own daemon socket
-  (`$XDG_RUNTIME_DIR/ketplus-daemon-v0`).
+  (`$XDG_RUNTIME_DIR/faifoagent-v0`).
   The remote-mode client never starts, replaces or reconnects a daemon;
   `SshTunnel` owns reconnects. The wire protocol is the local one;
   only the transport differs (see "SSH trust"). Connection reasons are
-  route-neutral ("The ketPlus daemon is not running."), and only the local
+  route-neutral ("FaifoAgent is not running."), and only the local
   route turns a missing local daemon install into Offline; the SSH route
   reports its own reasons (host unreachable, key changed, not installed on the
   host).
@@ -128,7 +128,7 @@ fork opens once the machine lists it (the hosted service route verifies it first
 reader has moved on since asking. A queued
 Hosted service rename or fork finishes when the host confirms the command.
 
-**Rich renderer (ketplus#598).** A remote conversation renders through This
+**Rich renderer (faifocode#598).** A remote conversation renders through This
 Mac's renderer, `AgentWorkspaceView`, in transcript-only mode
 (`setTranscriptOnly`), hosted by `MachineRichTranscript`
 (`apps/desktop/src/machine`). The rows are projected from the session's cached
@@ -146,7 +146,7 @@ reveal, Source Control, work report, team task) are refused with a reason shown
 under the composer, and remote paths are never checked against this disk.
 Remote routes do not negotiate server-side activity groups, so no group
 expansion is requested over a route that cannot serve it. Images that point at
-files on the other machine do not load on this Mac yet (ketplus#637).
+files on the other machine do not load on this Mac yet (faifocode#637).
 
 ### Machine identity
 
@@ -305,7 +305,7 @@ The code is `ControlV2Client::entitlements()` and `apps/desktop/src/remote/Accou
   (`MachineConversationSession::loadOlder`, `remote::resolveLargeEvents`),
   rename, fork and archive through `MachineConversationActions` with the
   reasons above (`tests/MachineTranscriptPagingTest.cpp`). The rich renderer for
-  remote transcripts (ketplus#598) is covered by
+  remote transcripts (faifocode#598) is covered by
   `tests/MachineRichTranscriptTest.cpp`.
 - Scope item 2 (hosted-service backend) lands as `RelayMachineBackend`, `CommandOutbox`
   and the host's signed worktree scope in `worktree.configuration.read`, tested

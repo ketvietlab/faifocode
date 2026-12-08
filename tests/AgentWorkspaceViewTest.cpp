@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
     QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, settings.path());
     QStandardPaths::setTestModeEnabled(true);
     QApplication app(argc, argv);
-    QCoreApplication::setOrganizationName(QStringLiteral("KetPlusQA"));
+    QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeQA"));
     QCoreApplication::setApplicationName(QStringLiteral("TranscriptCards"));
     AgentWorkspaceViewTest test;
     return QTest::qExec(&test, argc, argv);

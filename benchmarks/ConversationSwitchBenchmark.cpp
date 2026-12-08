@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
     QTemporaryDir settings;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-    app.setOrganizationName("KetPlusDiagnostic");
+    app.setOrganizationName("FaifoCodeDiagnostic");
     app.setApplicationName("ConversationSwitchSynthetic");
     const QString mode = argc > 1 ? argv[1] : "history";
     const int kib = argc > 2 ? QString(argv[2]).toInt() : 8;

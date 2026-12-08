@@ -14,4 +14,4 @@ export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNT
 export FAIFOCODE_RUN_LINUX_JOB_TESTS=1
 export QT_QPA_PLATFORM=offscreen
 ctest --test-dir "$1" --output-on-failure \
-    -R '^ketplus_(linux_job_executor|managed_task_(host|ipc)|background_(output|ledger)|managed_task_spec)_tests$'
+    -R '^faifocode_(linux_job_executor|managed_task_(host|ipc)|background_(output|ledger)|managed_task_spec)_tests$'

@@ -20,7 +20,7 @@ initial routing; a task with review history cannot reclassify itself through it.
 
 ## Findings
 
-A reviewer may include exactly one `ketplus-findings-v1` fenced JSON object before
+A reviewer may include exactly one `faifocode-findings-v1` fenced JSON object before
 the existing verdict line. Version 1 has `version: 1` and `findings`, at most 32
 unique entries. Each entry requires:
 

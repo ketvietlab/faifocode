@@ -18,7 +18,7 @@ class MacOSUpdateBuildPolicyTest(unittest.TestCase):
     cmake = os.environ.get("FAIFOCODE_TEST_CMAKE", "cmake")
 
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="ketplus-update-build-")
+        temporary = tempfile.TemporaryDirectory(prefix="faifocode-update-build-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.sdk = self.root / "sdk"
@@ -55,7 +55,7 @@ class MacOSUpdateBuildPolicyTest(unittest.TestCase):
         env = dict(os.environ, FAIFOCODE_UPDATE_CHANNEL=channel, FAIFOCODE_UPDATE_ARCH=arch,
                    FAIFOCODE_UPDATE_FEED_URL=feed, FAIFOCODE_UPDATE_PUBLIC_ED_KEY=key)
         self.call([self.cmake, "--preset", preset, "--fresh",
-                   f"-DFETCHCONTENT_SOURCE_DIR_KETPLUS_SPARKLE={self.sdk}"],
+                   f"-DFETCHCONTENT_SOURCE_DIR_FAIFOCODE_SPARKLE={self.sdk}"],
                   expected=expected, env=env)
         if expected is None:
             path = self.root / "build" / preset
@@ -69,11 +69,11 @@ class MacOSUpdateBuildPolicyTest(unittest.TestCase):
             shutil.copytree(self.sdk / "Sparkle.framework", framework)
             (framework / "Sparkle").symlink_to("Versions/B/Sparkle")
         (self.contents / "Info.plist").write_bytes(plistlib.dumps({
-            "CFBundleExecutable": "ketplus-fixture", "SUFeedURL": feed,
+            "CFBundleExecutable": "faifocode-fixture", "SUFeedURL": feed,
             "SUPublicEDKey": key,
         }))
         self.call(["/usr/bin/clang", "-arch", arch, "-x", "c", "-c", "/dev/null",
-                   "-o", str(self.contents / "MacOS/ketplus-fixture")])
+                   "-o", str(self.contents / "MacOS/faifocode-fixture")])
 
     def verify(self, feed, arch, channel="production", enabled=True, expected=None):
         self.call([self.cmake, f"-DFAIFOCODE_APP_BUNDLE={self.bundle}",

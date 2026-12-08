@@ -38,7 +38,7 @@ void MainWindow::connectAtlasResults(AgentWorkspaceView* chat) {
                 if (inBrowser)
                     ManagedAtlasViewers::instance()->open(atlas, this);
                 else
-                    editAtlasInKetPlus(atlas);
+                    editAtlasInFaifoCode(atlas);
             });
 }
 } // namespace faifocode

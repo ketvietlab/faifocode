@@ -1611,7 +1611,7 @@ Item {
 
                 AgentWorkspaceHeader {
                     workspace: root
-                    // ketplus#598: a remote conversation's host shows its own title bar. In the
+                    // faifocode#598: a remote conversation's host shows its own title bar. In the
                     // Editor and Git views the shell's header bar spans the window instead.
                     visible: !agentHost.transcriptOnly && agentHost.conversationView === "chat"
                     Layout.fillWidth: true
@@ -1815,7 +1815,7 @@ Item {
                     id: composerArea
                     objectName: "agentBottomComposer"
                     workspace: root
-                    // ketplus#598: a remote conversation keeps the machine view's own composer.
+                    // faifocode#598: a remote conversation keeps the machine view's own composer.
                     visible: !agentHost.transcriptOnly
                     modelPopup: root.modelPicker
                     imagePreview: root.imageViewer

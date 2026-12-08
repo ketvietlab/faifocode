@@ -1,7 +1,5 @@
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
-#include "core/LegacyAppData.h"
-#include "core/LegacyEnvironment.h"
 #include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include <QSettings>
@@ -22,20 +20,18 @@
 #endif
 
 int main(int argc, char* argv[]) {
-    faifocode::importLegacyEnvironment();
     QElapsedTimer startupTimer;
     startupTimer.start();
 
     QApplication app(argc, argv);
-    // The name places settings and per-application data; before the rename it was "KetPlus CM"
-    // (ADR 0141). Users see FaifoCode.
+    // The name places settings and per-application data; users see FaifoCode.
     QCoreApplication::setApplicationName(QStringLiteral("FaifoCode Lite"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
-    // Matches core/assets/linux/ketplus.desktop, so Wayland compositors use its name and icon.
-    QGuiApplication::setDesktopFileName(QStringLiteral("ketplus"));
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-app-icon.png")));
+    // Matches core/assets/linux/faifocode.desktop, so Wayland compositors use its name and icon.
+    QGuiApplication::setDesktopFileName(QStringLiteral("faifocode"));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/faifocode-app-icon.png")));
 
     // Capture/benchmark runs use a clean temporary preference store and cannot
     // overwrite the installed application's session, theme or window state.
@@ -48,9 +44,6 @@ int main(int argc, char* argv[]) {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, captureSettings->path());
         faifocode::prepareReviewCapture();
-    } else {
-        faifocode::importLegacyApplicationData(QStringLiteral("Ketsuite"),
-                                               QStringLiteral("KetPlus CM"));
     }
 
     faifocode::registerBundledFonts();

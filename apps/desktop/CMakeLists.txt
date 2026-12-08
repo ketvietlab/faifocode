@@ -194,7 +194,7 @@ if(FAIFOCODE_UPDATES_ENABLED)
     set_source_files_properties(src/update/SparkleAppUpdater.mm
         PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_compile_definitions(faifocode_app_updater PRIVATE FAIFOCODE_HAS_SPARKLE=1)
-    target_link_libraries(faifocode_app_updater PUBLIC ketplus_sparkle "-framework Foundation")
+    target_link_libraries(faifocode_app_updater PUBLIC faifocode_sparkle "-framework Foundation")
 endif()
 faifocode_enable_warnings(faifocode_app_updater)
 
@@ -345,8 +345,8 @@ qt_add_resources(faifocode_desktop_shell "faifocode_brand"
     PREFIX "/brand"
     BASE "${PROJECT_SOURCE_DIR}/assets/brand"
     FILES
-        "${PROJECT_SOURCE_DIR}/assets/brand/ketplus-app-icon.png"
-        "${PROJECT_SOURCE_DIR}/assets/brand/ketplus-mark-256.png"
+        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-app-icon.png"
+        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
 )
 
 # Finder and Explorer show the bundle name; Linux keeps a lowercase name without spaces.
@@ -361,7 +361,7 @@ endif()
 set_target_properties(faifocode_pro PROPERTIES
     OUTPUT_NAME "${faifocode_pro_output_name}"
     MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode Pro"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "dev.ketplus.editor"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "dev.faifocode.pro"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
 )
@@ -404,7 +404,7 @@ if(APPLE)
     #
     # ADR 0009: JavaScript trees must not live in Contents/Helpers (codesign
     # treats every file there as nested code). The Claude sidecar is JS +
-    # node_modules in Resources; Node is reused from ketplus-browser. It is
+    # node_modules in Resources; Node is reused from faifocode-browser. It is
     # installed after install(TARGETS faifocode_pro), below.
     add_custom_target(faifocode_bundle_daemon ALL
         COMMAND "${CMAKE_COMMAND}" -E make_directory
@@ -413,8 +413,8 @@ if(APPLE)
             "$<TARGET_FILE:faifoagent>"
             "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Helpers/$<TARGET_FILE_NAME:faifoagent>"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "$<TARGET_FILE:ketplus_job_executor>"
-            "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Helpers/$<TARGET_FILE_NAME:ketplus_job_executor>"
+            "$<TARGET_FILE:faifocode_job_executor>"
+            "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Helpers/$<TARGET_FILE_NAME:faifocode_job_executor>"
         COMMAND "${CMAKE_COMMAND}" -E rm -rf
             "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Resources/claude-sidecar"
         COMMAND /bin/cp -R "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}"
@@ -424,7 +424,7 @@ if(APPLE)
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${PROJECT_SOURCE_DIR}/assets/agent-skills"
             "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Resources/agent-skills"
-        DEPENDS faifocode_pro faifoagent ketplus_job_executor faifocode_stage_claude_sidecar
+        DEPENDS faifocode_pro faifoagent faifocode_job_executor faifocode_stage_claude_sidecar
         VERBATIM
     )
     # ADR 0030: FaifoComputer is a separately signed app nested in Contents/Helpers so TCC
@@ -458,7 +458,7 @@ if(APPLE)
         )
     endif()
     # ADR 0009: the browser.v0 runtime (pinned Node + apps/browser production
-    # dependencies + skill) lives in Contents/Resources/ketplus-browser. It is
+    # dependencies + skill) lives in Contents/Resources/faifocode-browser. It is
     # not in Contents/Helpers because codesign treats every file there as nested
     # code and refuses the JavaScript tree. Staging
     # needs a build-host node (>= 22) and network for the pinned, sha256-checked
@@ -470,7 +470,7 @@ if(APPLE)
         set(faifocode_bundle_browser_runtime_default OFF)
     endif()
     option(FAIFOCODE_BUNDLE_BROWSER_RUNTIME
-        "Bundle the browser.v0 runtime in FaifoCode Pro.app/Contents/Resources/ketplus-browser"
+        "Bundle the browser.v0 runtime in FaifoCode Pro.app/Contents/Resources/faifocode-browser"
         ${faifocode_bundle_browser_runtime_default})
     set(FAIFOCODE_BROWSER_RUNTIME_DIR "" CACHE PATH
         "Prebuilt staged browser runtime to bundle instead of running package-runtime.mjs")
@@ -517,11 +517,11 @@ if(APPLE)
                 message(FATAL_ERROR
                     "FAIFOCODE_BUNDLE_BROWSER_RUNTIME needs a build-host node or FAIFOCODE_BROWSER_RUNTIME_DIR")
             endif()
-            set(faifocode_browser_runtime_stage "${CMAKE_BINARY_DIR}/browser-runtime/ketplus-browser")
+            set(faifocode_browser_runtime_stage "${CMAKE_BINARY_DIR}/browser-runtime/faifocode-browser")
             set(faifocode_browser_runtime_stamp "${CMAKE_BINARY_DIR}/browser-runtime/staged.stamp")
             file(GLOB_RECURSE faifocode_browser_runtime_inputs CONFIGURE_DEPENDS
                 "${faifocode_browser_app_dir}/src/*"
-                "${faifocode_browser_app_dir}/.claude/skills/ketplus-browser/*"
+                "${faifocode_browser_app_dir}/.claude/skills/faifocode-browser/*"
             )
             set(faifocode_node_cache_argument)
             if(FAIFOCODE_NODE_CACHE)
@@ -561,7 +561,7 @@ if(APPLE)
             VERBATIM
         )
         set(faifocode_browser_runtime_bundle_dir
-            "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Resources/ketplus-browser")
+            "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Resources/faifocode-browser")
         add_custom_target(faifocode_bundle_browser_runtime ALL
             COMMAND "${CMAKE_COMMAND}" -E rm -rf "${faifocode_browser_runtime_bundle_dir}"
             # cp -R keeps the executable bit of bin/node and never follows links.
@@ -581,7 +581,7 @@ install(TARGETS faifocode_pro
 )
 if(UNIX AND NOT APPLE)
     # The desktop entry and the hicolor icons (assets/icons/generate-app-icons.sh).
-    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/ketplus-pro.desktop"
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/faifocode-pro.desktop"
         DESTINATION share/applications COMPONENT Runtime)
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/packaging/linux/hicolor/"
         DESTINATION share/icons/hicolor COMPONENT Runtime)
@@ -593,7 +593,7 @@ if(APPLE AND FAIFOCODE_BUNDLE_BROWSER_RUNTIME)
     # which can predate the staged one. The staged runtime is checked, replaces the installed one
     # (no files of the older one remain), and what was installed is checked again (#94).
     set(faifocode_installed_browser_runtime
-        "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Resources/ketplus-browser")
+        "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Resources/faifocode-browser")
     foreach(faifocode_browser_runtime_phase IN ITEMS staged installed)
         if(faifocode_browser_runtime_phase STREQUAL "staged")
             set(faifocode_checked_runtime "${faifocode_browser_runtime_stage}")
@@ -618,7 +618,7 @@ if(APPLE AND FAIFOCODE_BUNDLE_BROWSER_RUNTIME)
         COMPONENT Runtime
     )
     install(DIRECTORY "${faifocode_browser_runtime_stage}/"
-        DESTINATION "FaifoCode Pro.app/Contents/Resources/ketplus-browser"
+        DESTINATION "FaifoCode Pro.app/Contents/Resources/faifocode-browser"
         USE_SOURCE_PERMISSIONS
         COMPONENT Runtime
     )
@@ -648,7 +648,7 @@ if(APPLE)
 endif()
 
 if(APPLE)
-    install(TARGETS faifoagent ketplus_job_executor
+    install(TARGETS faifoagent faifocode_job_executor
         RUNTIME DESTINATION "FaifoCode Pro.app/Contents/Helpers"
         COMPONENT Runtime
     )
@@ -746,7 +746,7 @@ qt6_deploy_runtime_dependencies(
     NO_TRANSLATIONS
     DEPLOY_TOOL_OPTIONS
         \"-executable=FaifoCode Pro.app/Contents/Helpers/faifoagent\"
-        \"-executable=FaifoCode Pro.app/Contents/Helpers/ketplus_job_executor\"
+        \"-executable=FaifoCode Pro.app/Contents/Helpers/faifocode_job_executor\"
 )
 set(FAIFOCODE_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/FaifoCode Pro.app\")
 include(\"${PROJECT_SOURCE_DIR}/packaging/macos/SignDeployedFrameworks.cmake\")"

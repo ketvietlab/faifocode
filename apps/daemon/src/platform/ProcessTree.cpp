@@ -23,7 +23,7 @@ HANDLE createKillOnCloseJob() {
     return job;
 }
 
-constexpr auto jobName = "ketplus-process-job";
+constexpr auto jobName = "faifocode-process-job";
 
 // Child of the QProcess, so the job handle closes (killing leftovers) with it.
 class ProcessJob final : public QObject {

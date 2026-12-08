@@ -6,7 +6,7 @@
 
 namespace faifocode::daemon {
 
-void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString& cwd,
+void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
                                   const QString& resume, const QString& model, Callback callback) {
     auto launch =
         browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
@@ -15,7 +15,7 @@ void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString
         // The agent keeps this server across turns; finishTurn signals it to close what the
         // finished turn left open.
         turnEndFile = browser_tools::turnEndSignalFile(
-            launch->env.value(QStringLiteral("FAIFOCODE_BROWSER_ARTIFACTS")), ketplusSessionId);
+            launch->env.value(QStringLiteral("FAIFOCODE_BROWSER_ARTIFACTS")), faifocodeSessionId);
         if (!turnEndFile.isEmpty())
             launch->env.insert(QLatin1String(browser_tools::turnEndFileVariable), turnEndFile);
     }
@@ -23,14 +23,14 @@ void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString
     const bool browserInjected = !browserServers.isEmpty();
     // ADR 0030: the computer front is bound to this conversation by its token.
     const auto computer = computer_tools::launchFromUserSettings(
-        ketplusSessionId, QCoreApplication::applicationDirPath());
+        faifocodeSessionId, QCoreApplication::applicationDirPath());
     QJsonArray servers = computer_tools::withAcpMcpServer(browserServers, computer);
     // ADR 0027: the conversation's own faifocode_agents server, when SessionHost supplied one.
-    const QJsonObject agentServer = agentServers_.value(ketplusSessionId);
+    const QJsonObject agentServer = agentServers_.value(faifocodeSessionId);
     if (!agentServer.isEmpty())
         servers.append(agentServer);
     servers = sessionMcpServers(servers);
-    const auto bind = [this, ketplusSessionId, callback = std::move(callback), model,
+    const auto bind = [this, faifocodeSessionId, callback = std::move(callback), model,
                        browserInjected, agentsInjected = !agentServer.isEmpty(),
                        computerInjected = computer.has_value(),
                        turnEndFile](const QJsonObject& result, const QString& error) {
@@ -47,32 +47,32 @@ void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString
             callback({}, QStringLiteral("%1 ACP returned no session id.").arg(label_));
             return;
         }
-        if (!acpSessionByKetplus_.value(ketplusSessionId).isEmpty())
-            ketplusByAcp_.remove(acpSessionByKetplus_.value(ketplusSessionId));
-        acpSessionByKetplus_.insert(ketplusSessionId, acpId);
+        if (!acpSessionByFaifoCode_.value(faifocodeSessionId).isEmpty())
+            faifocodeByAcp_.remove(acpSessionByFaifoCode_.value(faifocodeSessionId));
+        acpSessionByFaifoCode_.insert(faifocodeSessionId, acpId);
         if (browserInjected)
-            browserSessions_.insert(ketplusSessionId, turnEndFile);
+            browserSessions_.insert(faifocodeSessionId, turnEndFile);
         else
-            browserSessions_.remove(ketplusSessionId);
+            browserSessions_.remove(faifocodeSessionId);
         if (agentsInjected)
-            agentSessions_.insert(ketplusSessionId);
+            agentSessions_.insert(faifocodeSessionId);
         else
-            agentSessions_.remove(ketplusSessionId);
+            agentSessions_.remove(faifocodeSessionId);
         if (computerInjected)
-            computerSessions_.insert(ketplusSessionId);
+            computerSessions_.insert(faifocodeSessionId);
         else
-            computerSessions_.remove(ketplusSessionId);
-        ketplusByAcp_.insert(acpId, ketplusSessionId);
+            computerSessions_.remove(faifocodeSessionId);
+        faifocodeByAcp_.insert(acpId, faifocodeSessionId);
         prepareSessionModel(
             acpId, model, result,
-            [this, callback, acpId, ketplusSessionId, turnEndFile](const QJsonObject&,
-                                                                   const QString& error) {
+            [this, callback, acpId, faifocodeSessionId, turnEndFile](const QJsonObject&,
+                                                                     const QString& error) {
                 if (!error.isEmpty()) {
                     // Model setup can fail before a TurnState exists to finish. End
                     // any browser work attached during session/new/load as well.
                     // failPending also signals registered sessions after callbacks;
                     // remove this one first so timeout/shutdown cannot signal it twice.
-                    browserSessions_.remove(ketplusSessionId);
+                    browserSessions_.remove(faifocodeSessionId);
                     if (!turnEndFile.isEmpty() && !browser_tools::signalTurnEnd(turnEndFile))
                         qWarning(
                             "Unable to signal the browser server after ACP model setup failed");
@@ -80,7 +80,7 @@ void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString
                     return;
                 }
                 const QString mode =
-                    sessionPermissionMode(permissionBySession_.value(ketplusSessionId));
+                    sessionPermissionMode(permissionBySession_.value(faifocodeSessionId));
                 if (mode.isEmpty()) {
                     callback(QJsonObject{{QStringLiteral("sessionId"), acpId}}, {});
                     return;
@@ -94,7 +94,7 @@ void AcpAdapter::ensureAcpSession(const QString& ketplusSessionId, const QString
     };
 
     const QString existing =
-        resume.isEmpty() ? acpSessionByKetplus_.value(ketplusSessionId) : resume;
+        resume.isEmpty() ? acpSessionByFaifoCode_.value(faifocodeSessionId) : resume;
     if (requireSessionLoad_ && !supports(compat::capability::threadResume)) {
         bind({}, "mutation_refresh_unavailable: ACP cannot load the previous session history.");
         return;
@@ -151,7 +151,7 @@ void AcpAdapter::handlePermissionRequest(const QJsonValue& requestId, const QJso
         return;
     }
     const QString acpId = params.value(QStringLiteral("sessionId")).toString();
-    const QString sessionId = ketplusByAcp_.value(acpId);
+    const QString sessionId = faifocodeByAcp_.value(acpId);
     if (sessionId.isEmpty()) {
         respond(requestId, {{QStringLiteral("allow"), false}});
         return;

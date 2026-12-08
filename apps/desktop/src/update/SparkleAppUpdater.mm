@@ -11,9 +11,9 @@
 namespace {
 NSString* updateArchitectureChannel() {
 #if defined(__arm64__)
-    return @"ketplus-arm64";
+    return @"faifocode-arm64";
 #elif defined(__x86_64__)
-    return @"ketplus-x86_64";
+    return @"faifocode-x86_64";
 #else
 #error Unrecognized Sparkle update architecture
 #endif
@@ -101,7 +101,7 @@ bool sparkleQaBundleAllowed(NSString* bundleIdentifier) {
     // Keep the installed Desktop's Sparkle preference domain outside QA. If macOS
     // cannot identify the running bundle, leave the updater disabled.
     return bundleIdentifier.length > 0 &&
-           [bundleIdentifier caseInsensitiveCompare:@"dev.ketplus.editor"] != NSOrderedSame;
+           [bundleIdentifier caseInsensitiveCompare:@"dev.faifocode.pro"] != NSOrderedSame;
 }
 
 bool platformAppUpdaterAllowedInQa() {
@@ -157,7 +157,7 @@ bool platformAppUpdaterAllowedInQa() {
         NSString* reason = item.channel == nil
                                ? @"This update does not declare a supported architecture."
                                : @"This update is for a different architecture.";
-        *error = [NSError errorWithDomain:@"dev.ketplus.updates"
+        *error = [NSError errorWithDomain:@"dev.faifocode.updates"
                                      code:1
                                  userInfo:@{NSLocalizedDescriptionKey : reason}];
     }

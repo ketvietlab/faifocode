@@ -246,7 +246,7 @@ void FakeReceiver::begin(const protocol::JobSpec& spec, const QString&, Send) {
 }
 
 // Run.
-Run::Run() : root(QStringLiteral("/tmp/ketplus-run-XXXXXX")) {
+Run::Run() : root(QStringLiteral("/tmp/faifocode-run-XXXXXX")) {
     hub.start = QDateTime(QDate(2026, 11, 18), QTime(3, 0), QTimeZone::UTC);
     QString error;
     state = StateDirectory::open(QFileInfo(root.path()).canonicalFilePath() + "/state", &error);

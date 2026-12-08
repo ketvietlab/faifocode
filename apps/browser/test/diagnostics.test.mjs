@@ -77,7 +77,7 @@ async function startServer() {
 
 async function setup(t, viewport = { width: 1024, height: 768 }) {
   const fixture = await startServer();
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-diagnostics-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-diagnostics-"));
   const service = new BrowserService({ artifactsDir });
   t.after(async () => {
     await service.close();

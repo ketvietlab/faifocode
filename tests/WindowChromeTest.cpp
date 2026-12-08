@@ -49,8 +49,8 @@ class WindowChromeTest final : public QObject {
   private slots:
     void initTestCase() {
         QVERIFY(settings_.isValid() && repository_.isValid());
-        QCoreApplication::setOrganizationName(QStringLiteral("KetPlusWindowChromeTests"));
-        QCoreApplication::setApplicationName(QStringLiteral("KetPlus"));
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeWindowChromeTests"));
+        QCoreApplication::setApplicationName(QStringLiteral("FaifoCode"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         qputenv("FAIFOCODE_CONVERSATION_WORKTREES",

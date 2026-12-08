@@ -21,7 +21,7 @@ CALL = re.compile(r"^(\d+)\s+(\w+)\(")
 # Phase markers, other writes, and reads of the instrument's CPU clock are
 # excluded even when the supplied trace includes them.
 IGNORED_CALLS = {"clock_gettime", "clock_gettime64", "write"}
-MARKER = re.compile(r'write\(2, "ketplus-phase:(\d+|end)\\n"')
+MARKER = re.compile(r'write\(2, "faifocode-phase:(\d+|end)\\n"')
 
 
 def count(path):

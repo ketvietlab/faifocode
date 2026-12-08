@@ -4,7 +4,7 @@
 #include <QString>
 #include <QStringList>
 
-// Host-key helpers for SshTunnel: OpenSSH output parsing, fingerprints and the KetPlus-owned
+// Host-key helpers for SshTunnel: OpenSSH output parsing, fingerprints and the FaifoCode-owned
 // known_hosts file. Nothing here starts a process.
 namespace faifocode::remote::ssh {
 
@@ -49,9 +49,9 @@ enum class SshFailure { Other, AuthFailed, HostKeyChanged, NoMatchingHostKeyType
 // Appends the key to the FaifoCode known_hosts file (owner-only, directory created owner-only).
 bool recordHostKey(const QString& file, const HostKey& key, QString* error = nullptr);
 // The POSIX sh program run on the host to resolve the daemon socket and local token as the user
-// unit does (docs/linux-headless-daemon.md). It prints "ketplus-socket <present|missing> <path>"
-// and, for a present socket, "ketplus-token <base64>" when the token file is owner-only,
-// "ketplus-token-permissive" when it is not, or "ketplus-token-missing".
+// unit does (docs/linux-headless-daemon.md). It prints "faifocode-socket <present|missing> <path>"
+// and, for a present socket, "faifocode-token <base64>" when the token file is owner-only,
+// "faifocode-token-permissive" when it is not, or "faifocode-token-missing".
 [[nodiscard]] QString remoteSocketProbe();
 struct DaemonProbe {
     enum class Token { Missing, Permissive, Present };

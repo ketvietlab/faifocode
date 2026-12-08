@@ -118,14 +118,14 @@ Windows packages are a ZIP built by `cmake --build --preset daemon-release --tar
 unzipping; see [development](development.md#windows-package). They are unsigned: until
 Authenticode signing exists, sign every `.exe` and `.dll` under `bin\` before the ZIP is
 published, and do not publish an unsigned Windows build as a production release. Windows
-artifacts are audited for the license notices in `share\licenses\ketplus` like the others.
+artifacts are audited for the license notices in `share\licenses\faifocode` like the others.
 The Qt notice file lists each bundled third-party component with the license, copyright and
 source recorded in Qt's SBOM, and includes the texts of the licenses that SBOM defines itself
 (`LicenseRef-*`). Texts of standard SPDX identifiers (MIT, Zlib, BSD, ...) are not in the Qt
 installation and are not copied here: supplying them is left to the legal review before a public
 Windows release.
 The Pro package carries the browser runtime with the pinned `node.exe`; its Node.js and npm
-licenses are in `share\licenses\ketplus\browser-runtime`. The runtime's `node.exe` and the
+licenses are in `share\licenses\faifocode\browser-runtime`. The runtime's `node.exe` and the
 `.exe`/`.dll` files in `node_modules` are signed with the others before publication.
 
 A production desktop release additionally requires:
@@ -234,7 +234,7 @@ packaging/macos/publish-update.sh --app "$STAGED_APP" \
 
 Substitute the approved distribution origin when configuring and preparing the app.
 The command only prepares files; it never uploads or authorizes publishing.
-Existing feeds must carry matching `urn:ketplus:release` channel, architecture
+Existing feeds must carry matching `urn:faifocode:release` channel, architecture
 and release mode metadata and scoped archive URLs. Legacy feeds without mode or
 scope require a clean output directory and an explicit release migration. Keep
 QA and release artifacts in separate directories, even when both use HTTPS.
@@ -246,7 +246,7 @@ The app pins the compiled feed through its delegate: restoring an old `SUFeedURL
 preference cannot switch the build's channel or redirect it to HTTP.
 
 Architecture-aware clients require every appcast item to carry the Sparkle
-channel `ketplus-arm64` or `ketplus-x86_64`, matching its scoped release.
+channel `faifocode-arm64` or `faifocode-x86_64`, matching its scoped release.
 `publish-update.sh` validates the executable and adds the item channel before
 Sparkle generates or signs the feed. R2 validates the tag on every item before
 publishing or restoring an appcast.
@@ -353,7 +353,7 @@ signature is incomplete.
 `packaging/macos/sign-notarize-dmg.sh` turns that DMG into one Gatekeeper opens
 on other Macs. It signs the app inside-out with a Developer ID Application
 identity and the hardened runtime: bundled `node` gets
-`ketplus-browser-node.entitlements`, and nested code already signed by another
+`faifocode-browser-node.entitlements`, and nested code already signed by another
 team's Developer ID keeps that signature. It notarizes and staples the app
 itself, then signs, notarizes and staples the DMG. The app needs its own ticket:
 Gatekeeper assesses the copy in `/Applications`, and without a stapled ticket
@@ -364,7 +364,7 @@ enough to be reported as not responding.
 ```bash
 packaging/macos/sign-notarize-dmg.sh --dmg build/release/FaifoCode-<version>-arm64.dmg \
     --identity "Developer ID Application: <team name> (<team id>)" \
-    --notary-profile ketplus-notary
+    --notary-profile faifocode-notary
 ```
 
 The same tool accepts `--app <staged>/FaifoCode Pro.app --output <signed>/FaifoCode Pro.app`
@@ -378,7 +378,7 @@ replacements merely because strict signature verification succeeds.
 
 The identity's private key stays in the login Keychain. The person holding the
 Apple ID creates the notary profile once per machine with
-`xcrun notarytool store-credentials ketplus-notary --apple-id <id> --team-id <team>`
+`xcrun notarytool store-credentials faifocode-notary --apple-id <id> --team-id <team>`
 and types an app-specific password at its prompt. Neither secret enters this
 repository, the script's arguments, CMake arguments or logs. Each archive is published under a new
 `PROJECT_VERSION`; the EdDSA private key stays in the release Keychain or secret

@@ -87,7 +87,7 @@ QString SchemeLibrary::sourceLabel(const ColorScheme& scheme) {
     const auto app = scheme.metadata.value(QStringLiteral("sourceApp")).toString();
     if (app == u"VS Code" || app == u"JetBrains")
         return app;
-    // Built-in schemes, and schemes saved before the rename that say "KetPlus".
+    // Built-in schemes.
     return QStringLiteral("FaifoCode");
 }
 QString SchemeLibrary::diagnosticText(const QList<SchemeDiagnostic>& diagnostics) {

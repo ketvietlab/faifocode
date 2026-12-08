@@ -17,10 +17,10 @@ namespace {
 // Identity and date are fixed so the same tree always gives the same commit id.
 const QStringList snapshotIdentity{
     QStringLiteral("GIT_AUTHOR_NAME=FaifoCode snapshot"),
-    QStringLiteral("GIT_AUTHOR_EMAIL=snapshot@ketplus.invalid"),
+    QStringLiteral("GIT_AUTHOR_EMAIL=snapshot@faifocode.invalid"),
     QStringLiteral("GIT_AUTHOR_DATE=@1 +0000"),
     QStringLiteral("GIT_COMMITTER_NAME=FaifoCode snapshot"),
-    QStringLiteral("GIT_COMMITTER_EMAIL=snapshot@ketplus.invalid"),
+    QStringLiteral("GIT_COMMITTER_EMAIL=snapshot@faifocode.invalid"),
     QStringLiteral("GIT_COMMITTER_DATE=@1 +0000"),
 };
 
@@ -42,7 +42,7 @@ std::optional<Error> writeFileAtomically(const QString& path, const QByteArray& 
     return std::nullopt;
 }
 
-QString sourceObjectsFile() { return QStringLiteral("ketplus-source-objects"); }
+QString sourceObjectsFile() { return QStringLiteral("faifocode-source-objects"); }
 
 // The read-only view of the repository's objects for a command that writes nothing to it.
 QString readAlternate(const QString& store) {

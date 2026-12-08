@@ -23,7 +23,7 @@ class ColorSchemeTest : public QObject {
     Q_OBJECT
   private slots:
     void initTestCase() {
-        QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTests"));
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeTests"));
         QCoreApplication::setApplicationName(QStringLiteral("ColorScheme"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QVERIFY(settingsDirectory_.isValid());

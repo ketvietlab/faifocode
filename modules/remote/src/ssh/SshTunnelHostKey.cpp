@@ -11,7 +11,7 @@ namespace faifocode::remote::ssh {
 
 void SshTunnel::probe(const QStringList& algorithms, const HostKey& offered) {
     if (!work_) {
-        work_ = std::make_unique<QTemporaryDir>(QDir::tempPath() + "/ketplus-ssh-XXXXXX");
+        work_ = std::make_unique<QTemporaryDir>(QDir::tempPath() + "/faifocode-ssh-XXXXXX");
         if (!work_->isValid() || work_->path().contains('"') || work_->path().contains('\'')) {
             work_.reset();
             fail(State::Offline, "Unable to create a private SSH directory.");

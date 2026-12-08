@@ -27,7 +27,7 @@ class RelayPreparationHostTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        QCoreApplication::setOrganizationName("dev.ketplus.tests.relay-preparation");
+        QCoreApplication::setOrganizationName("dev.faifocode.tests.relay-preparation");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         QVERIFY(QSettings().fileName().startsWith(settings_.path()));

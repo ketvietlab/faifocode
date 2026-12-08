@@ -172,7 +172,7 @@ void JournalStorageJobs::startBreakdown() {
             },
             Qt::QueuedConnection);
     });
-    breakdownThread_->setObjectName(QStringLiteral("ketplus-journal-breakdown"));
+    breakdownThread_->setObjectName(QStringLiteral("faifocode-journal-breakdown"));
     breakdownThread_->start(QThread::LowPriority);
 }
 
@@ -225,7 +225,7 @@ QJsonObject JournalStorageJobs::startExport(const QJsonObject& payload) {
                 },
                 Qt::QueuedConnection);
         });
-        exportThread_->setObjectName(QStringLiteral("ketplus-journal-export"));
+        exportThread_->setObjectName(QStringLiteral("faifocode-journal-export"));
         exportThread_->start(QThread::LowPriority);
     }
     return {{"ok", true}, {"export", exportStatus()}};

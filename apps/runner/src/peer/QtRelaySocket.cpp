@@ -9,7 +9,7 @@
 namespace faifocode::runner::peer {
 namespace {
 
-// Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
+// Protocol constant: keeps the FaifoCode name after the FaifoCode rename (ADR 0141).
 const QString relayProtocol = QStringLiteral("ketplus.control.v2");
 constexpr qint64 messageLimit = 64 * 1024;
 constexpr qint64 writeBacklogLimit = 256 * 1024;
@@ -90,6 +90,8 @@ void QtRelaySocket::open(const QString& accessToken) {
     QNetworkRequest request(m_url);
     request.setRawHeader("Authorization", "Bearer " + accessToken.toUtf8());
     request.setRawHeader("X-KetPlus-Control-Version", "2");
+    // ADR 0141: both names until the relay reads the new one.
+    request.setRawHeader("X-FaifoCode-Control-Version", "2");
     QWebSocketHandshakeOptions options;
     options.setSubprotocols({relayProtocol});
     socket->open(request, options);

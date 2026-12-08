@@ -1,4 +1,4 @@
-add_executable(ketplus_job_executor
+add_executable(faifocode_job_executor
     NativeJobControlAddress.cpp
     NativeJobExecutorMain.cpp
     NativeJobSupervisor.cpp
@@ -10,14 +10,14 @@ add_executable(ketplus_job_executor
     NativeProcessIdentity.cpp
     ../../storage/BackgroundTaskOutput.cpp
 )
-target_include_directories(ketplus_job_executor PRIVATE ../..)
-target_link_libraries(ketplus_job_executor PRIVATE Qt6::Core Qt6::Network Qt6::Sql)
+target_include_directories(faifocode_job_executor PRIVATE ../..)
+target_link_libraries(faifocode_job_executor PRIVATE Qt6::Core Qt6::Network Qt6::Sql)
 if(APPLE)
-    target_sources(ketplus_job_executor PRIVATE ../../service/DaemonApplicationMac.mm)
-    target_link_libraries(ketplus_job_executor PRIVATE proc "-framework Foundation")
+    target_sources(faifocode_job_executor PRIVATE ../../service/DaemonApplicationMac.mm)
+    target_link_libraries(faifocode_job_executor PRIVATE proc "-framework Foundation")
 endif()
 if(COMMAND faifocode_enable_warnings)
-    faifocode_enable_warnings(ketplus_job_executor)
+    faifocode_enable_warnings(faifocode_job_executor)
 endif()
 
 # The client side of the executor, for processes other than the daemon that start and stop jobs

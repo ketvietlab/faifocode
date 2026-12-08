@@ -76,7 +76,7 @@ class Keychain final : public CredentialBackend {
     CFMutableDictionaryRef query(const QString& service, SecKeychainRef keychain) {
         auto values = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
                                                 &kCFTypeDictionaryValueCallBacks);
-        Owned name(string(QStringLiteral("dev.ketplus.credentials.v1.") + service));
+        Owned name(string(QStringLiteral("dev.faifocode.credentials.v1.") + service));
         CFDictionarySetValue(values, kSecClass, kSecClassGenericPassword);
         CFDictionarySetValue(values, kSecAttrService, name.value);
         CFDictionarySetValue(values, kSecAttrAccount, CFSTR("accounts"));

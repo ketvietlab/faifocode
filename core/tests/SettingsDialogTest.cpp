@@ -251,7 +251,7 @@ void SettingsDialogTest::persistsAndNormalizesAppearance() {
 }
 
 void SettingsDialogTest::appliesThemeSelectionAtOnce() {
-    QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTests"));
+    QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeTests"));
     QCoreApplication::setApplicationName(QStringLiteral("SettingsDialogTest"));
     faifocode::ThemeManager theme(*qApp);
     theme.setMode(faifocode::ThemeManager::Mode::Light);

@@ -62,7 +62,7 @@ void RunnerAppStateTest::refusesASecondProcess() {
     std::optional<StateDirectory> first = StateDirectory::open(host.stateDir(), &error);
     QVERIFY(first);
     QCOMPARE(host.run({"deregister", "--local-only"}), 3);
-    QVERIFY(host.output().contains("Another ketplus-runner is using"));
+    QVERIFY(host.output().contains("Another faifocode-runner is using"));
     first.reset(); // the lock goes with the process
     QCOMPARE(host.run({"deregister", "--local-only"}), 0);
 }
@@ -77,7 +77,7 @@ void RunnerAppStateTest::statusWhileAnotherProcessHoldsTheLock() {
     host.err.clear();
     QCOMPARE(host.run({"status"}), 0);
     QVERIFY(host.output().contains("Runner: " + runnerId));
-    QVERIFY(host.output().contains("In use: another ketplus-runner holds the lock"));
+    QVERIFY(host.output().contains("In use: another faifocode-runner holds the lock"));
     // Writing commands still wait for the lock.
     QCOMPARE(host.run({"unpair", "desktop-1"}), 3);
     QVERIFY(QFile::exists(host.stateDir() + "/pins/desktop-1.json"));
@@ -177,11 +177,11 @@ void RunnerAppStateTest::resolvesTheDirectory() {
         return variables.value(QString::fromLatin1(name));
     };
     variables.insert("HOME", "/home/u");
-    QCOMPARE(StateDirectory::resolve({}, environment), "/home/u/.local/state/ketplus-runner");
+    QCOMPARE(StateDirectory::resolve({}, environment), "/home/u/.local/state/faifocode-runner");
     variables.insert("XDG_STATE_HOME", "relative/ignored");
-    QCOMPARE(StateDirectory::resolve({}, environment), "/home/u/.local/state/ketplus-runner");
+    QCOMPARE(StateDirectory::resolve({}, environment), "/home/u/.local/state/faifocode-runner");
     variables.insert("XDG_STATE_HOME", "/xdg");
-    QCOMPARE(StateDirectory::resolve({}, environment), "/xdg/ketplus-runner");
+    QCOMPARE(StateDirectory::resolve({}, environment), "/xdg/faifocode-runner");
     variables.insert("FAIFOCODE_RUNNER_STATE_DIR", "/env/state");
     QCOMPARE(StateDirectory::resolve({}, environment), "/env/state");
     QCOMPARE(StateDirectory::resolve("/option/state", environment), "/option/state");

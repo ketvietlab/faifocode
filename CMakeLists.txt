@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
 
-include("${CMAKE_CURRENT_LIST_DIR}/core/cmake/LegacyCacheNames.cmake")
 
 # One source tree, two editions. Lite is FaifoCode, the editor alone (core/). Pro is FaifoCode
 # Pro: the editor plus Agent Workspace, Atlas, the daemon and remote sessions. Pro on Linux
@@ -105,15 +104,9 @@ include(cmake/OffscreenTests.cmake)
 include(cmake/TestLabels.cmake)
 
 set(faifocode_daemon_release_manifest_url
-    "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json")
+    "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/faifoagent-linux-manifest.json")
 set(FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL "${faifocode_daemon_release_manifest_url}"
     CACHE STRING "Version-matched GitHub Releases manifest URL; empty disables daemon installation")
-# Build trees configured before the repository rename (ADR 0141) cache the old repository URL.
-if(FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL MATCHES "^https://github\\.com/ketvietlab/ketplus/releases/")
-    set_property(CACHE FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL PROPERTY VALUE
-        "${faifocode_daemon_release_manifest_url}")
-    set(FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL "${faifocode_daemon_release_manifest_url}")
-endif()
 if(NOT FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL STREQUAL "" AND
    NOT FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL STREQUAL "${faifocode_daemon_release_manifest_url}")
     message(FATAL_ERROR "Daemon release manifest must use the matching ketvietlab/faifocode GitHub release")
@@ -214,11 +207,11 @@ endif()
 
 if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
     install(FILES LICENSE THIRD_PARTY_NOTICES.md
-        DESTINATION share/licenses/ketplus
+        DESTINATION share/licenses/faifocode
         COMPONENT Runtime
     )
     install(DIRECTORY third_party/licenses/
-        DESTINATION share/licenses/ketplus
+        DESTINATION share/licenses/faifocode
         COMPONENT Runtime
     )
 endif()

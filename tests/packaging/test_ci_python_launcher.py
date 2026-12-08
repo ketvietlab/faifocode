@@ -18,7 +18,7 @@ def cmake_quote(value):
 
 class CiPythonLauncherTest(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="ketplus-ci-python-")
+        temporary = tempfile.TemporaryDirectory(prefix="faifocode-ci-python-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.source = self.root / "source with spaces"

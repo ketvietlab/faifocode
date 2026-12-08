@@ -463,7 +463,7 @@ creates a review manifest, a project-scoped `.cursor/mcp.json`, an ACP
 `session-new.json`, and exact commands in `REVIEW.txt`. It never calls an approval
 API. The fixed fixture source checksum is recorded, and serving refuses a source
 change after review. Its unique server identity starts with
-`ketplus_t3_cursor_discovery_`; the prepared manifest supplies the complete name,
+`faifocode_t3_cursor_discovery_`; the prepared manifest supplies the complete name,
 canonical cwd, executable, args and empty environment. Do not approve the real
 `faifocode_agents` server, a wildcard or another server in its place.
 

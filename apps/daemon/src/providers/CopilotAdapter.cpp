@@ -28,7 +28,7 @@ QString safeExplanation(QString text) {
 } // namespace
 
 struct CopilotAdapter::ManagedMcpFile final {
-    QFile file{QDir::tempPath() + "/ketplus-copilot-mcp-" +
+    QFile file{QDir::tempPath() + "/faifocode-copilot-mcp-" +
                QUuid::createUuid().toString(QUuid::WithoutBraces) + ".json"};
     bool owned{false};
     ~ManagedMcpFile() {

@@ -1838,9 +1838,9 @@ class AgentWorkspaceShellTest final : public QObject {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
 
-        const QString ketplus = directory.filePath(QStringLiteral("ketplus"));
+        const QString faifocode = directory.filePath(QStringLiteral("faifocode"));
         const QString sampleProject = directory.filePath(QStringLiteral("sample-project"));
-        const QString linked = directory.filePath(QStringLiteral("ketplus-refactor"));
+        const QString linked = directory.filePath(QStringLiteral("faifocode-refactor"));
         const auto git = [](const QString& repository, const QStringList& arguments) {
             QProcess process;
             process.start(QStringLiteral("git"),
@@ -1848,7 +1848,7 @@ class AgentWorkspaceShellTest final : public QObject {
             return process.waitForFinished(5000) && process.exitStatus() == QProcess::NormalExit &&
                    process.exitCode() == 0;
         };
-        for (const QString& repository : {ketplus, sampleProject}) {
+        for (const QString& repository : {faifocode, sampleProject}) {
             QVERIFY(QDir().mkpath(repository));
             QVERIFY(git(repository, {QStringLiteral("init"), QStringLiteral("-q"),
                                      QStringLiteral("-b"), QStringLiteral("main")}));
@@ -1860,9 +1860,9 @@ class AgentWorkspaceShellTest final : public QObject {
                                      QStringLiteral("--allow-empty"), QStringLiteral("-m"),
                                      QStringLiteral("initial")}));
         }
-        QVERIFY(
-            git(ketplus, {QStringLiteral("worktree"), QStringLiteral("add"), QStringLiteral("-qb"),
-                          QStringLiteral("refactor"), linked, QStringLiteral("HEAD")}));
+        QVERIFY(git(faifocode,
+                    {QStringLiteral("worktree"), QStringLiteral("add"), QStringLiteral("-qb"),
+                     QStringLiteral("refactor"), linked, QStringLiteral("HEAD")}));
         const QString atlas = QDir(sampleProject).filePath(QStringLiteral("design/crm.ketatlas"));
         QVERIFY(QDir().mkpath(atlas));
         QFile manifest(QDir(atlas).filePath(QStringLiteral("atlas.json")));
@@ -1872,7 +1872,7 @@ class AgentWorkspaceShellTest final : public QObject {
 
         faifocode::ThemeManager theme(*qApp);
         faifocode::MainWindow window(theme);
-        window.openFolder(ketplus);
+        window.openFolder(faifocode);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
@@ -1880,7 +1880,7 @@ class AgentWorkspaceShellTest final : public QObject {
         auto* manager = window.findChild<faifocode::AgentSessionManager*>();
         auto* index = window.findChild<faifocode::AtlasIndex*>();
         QVERIFY(view && manager && index);
-        const QString ketplusPath = QFileInfo(ketplus).canonicalFilePath();
+        const QString faifocodePath = QFileInfo(faifocode).canonicalFilePath();
         const QString sampleProjectPath = QFileInfo(sampleProject).canonicalFilePath();
         const QString linkedPath = QFileInfo(linked).canonicalFilePath();
         manager->activate(linkedPath);
@@ -1901,10 +1901,10 @@ class AgentWorkspaceShellTest final : public QObject {
         QCOMPARE(index->workspaceRoot(), sampleProjectPath);
         QTRY_COMPARE(index->atlases().size(), 1);
 
-        // Still listed under ketplus in the sidebar; that is the row the reader clicks.
+        // Still listed under faifocode in the sidebar; that is the row the reader clicks.
         QTRY_VERIFY(conversationButton() != nullptr);
         conversationButton()->click();
-        QCOMPARE(index->workspaceRoot(), ketplusPath);
+        QCOMPARE(index->workspaceRoot(), faifocodePath);
         QTRY_VERIFY(index->atlases().isEmpty());
         // The conversation itself still opens as history of its deleted worktree.
         QCOMPARE(view->activePath(), linkedPath);
@@ -1930,15 +1930,15 @@ class AgentWorkspaceShellTest final : public QObject {
         QCOMPARE(faifocode::AgentWorktreeCreator::directoryNameForBranch(
                      QStringLiteral(" feature/agent-ui ")),
                  QStringLiteral("feature-agent-ui"));
-        QCOMPARE(faifocode::AgentWorktreeCreator::worktreePath(QStringLiteral("/projects/ketplus"),
-                                                               QStringLiteral("feature/agent-ui")),
-                 QStringLiteral("/projects/ketplus-feature-agent-ui"));
+        QCOMPARE(faifocode::AgentWorktreeCreator::worktreePath(
+                     QStringLiteral("/projects/faifocode"), QStringLiteral("feature/agent-ui")),
+                 QStringLiteral("/projects/faifocode-feature-agent-ui"));
     }
 
     void createsBranchAndWorktree() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString repository = directory.filePath(QStringLiteral("ketplus"));
+        const QString repository = directory.filePath(QStringLiteral("faifocode"));
         QVERIFY(QDir().mkpath(repository));
 
         const auto git = [&repository](const QStringList& arguments) {
@@ -2131,7 +2131,8 @@ class AgentWorkspaceShellTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(created.count(), 1, 5000);
         QCOMPARE(failed.count(), 0);
 
-        const QString expectedPath = directory.filePath(QStringLiteral("ketplus-feature-agent-ui"));
+        const QString expectedPath =
+            directory.filePath(QStringLiteral("faifocode-feature-agent-ui"));
         QCOMPARE(created.constFirst().at(0).toString(),
                  QFileInfo(expectedPath).canonicalFilePath());
         QVERIFY(QFileInfo::exists(QDir(expectedPath).filePath(QStringLiteral("README.md"))));
@@ -2173,7 +2174,8 @@ class AgentWorkspaceShellTest final : public QObject {
         creator.create(repository, repository, QStringLiteral("feature/keep-local"),
                        QStringLiteral("HEAD"));
         QTRY_COMPARE_WITH_TIMEOUT(created.count(), 2, 5000);
-        const QString localPath = directory.filePath(QStringLiteral("ketplus-feature-keep-local"));
+        const QString localPath =
+            directory.filePath(QStringLiteral("faifocode-feature-keep-local"));
         QFile dirty(QDir(localPath).filePath(QStringLiteral("dirty.txt")));
         QVERIFY(dirty.open(QIODevice::WriteOnly));
         dirty.write("keep");

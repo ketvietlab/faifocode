@@ -110,7 +110,7 @@ audit did not edit or clean the real preference domain.
 ### L1 — Low: explanatory update copy still uses the old product spelling
 
 Reference: apps/desktop/src/app/SettingsUpdatesPage.cpp:103,105,108,120,137
-at integration `b5621483033e`. The card titles and bundle metadata use ketPlus Pro,
+at integration `b5621483033e`. The card titles and bundle metadata use FaifoCode Pro,
 but descriptions still say FaifoCode. A user can see inconsistent product names
 on the same Updates page. Verification: source reading; no code fix in this
 change. Include these descriptions in the existing branding follow-up and the
@@ -123,7 +123,7 @@ including the daemon, CLI, computer helper and browser runtime. The daemon's
 compiled control URL was loopback-only and non-overridable. A throwaway Ed25519
 key was generated outside the checkout; neither production keys nor Keychain
 signing entries were used. Every archive case started from a fresh complete N
-copy. The QA bundle identifier was `dev.ketplus.audit.t32`; the installed user
+copy. The QA bundle identifier was `dev.faifocode.audit.t32`; the installed user
 application was never replaced, relaunched or targeted by the updater.
 
 Two external, uncommitted hooks distinguish QA binaries/processes from shipping:

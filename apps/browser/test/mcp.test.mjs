@@ -27,7 +27,7 @@ async function startFixtureServer() {
 
 test("an MCP host can discover and call the canonical browser tools", async (t) => {
   const fixture = await startFixtureServer();
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-mcp-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-mcp-"));
   const client = new Client({ name: "browser-prototype-test", version: "0.1.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -119,7 +119,7 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
   assert.equal(captured.isError, undefined);
   const original = captured.structuredContent.path;
   assert.ok(path.isAbsolute(original));
-  const assetDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-reused-"));
+  const assetDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-reused-"));
   t.after(() => fs.rm(assetDir, { recursive: true, force: true }));
   const asset = path.join(assetDir, "screenshot.png");
   await fs.copyFile(original, asset);
@@ -134,7 +134,7 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
 });
 
 async function connect(t, env = {}) {
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-mcp-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-mcp-"));
   const client = new Client({ name: "browser-prototype-test", version: "0.1.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -178,7 +178,7 @@ test("the host can close every session the agent left open", async (t) => {
 });
 
 test("a turn-end signal closes the sessions opened before it and keeps later ones", async (t) => {
-  const signalDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-turn-"));
+  const signalDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-turn-"));
   t.after(() => fs.rm(signalDir, { recursive: true, force: true }));
   const signal = path.join(signalDir, "turn-end");
   const client = await connect(t, { FAIFOCODE_BROWSER_TURN_END_FILE: signal });

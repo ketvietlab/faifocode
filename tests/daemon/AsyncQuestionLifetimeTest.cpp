@@ -55,7 +55,7 @@ class AsyncQuestionLifetimeTest : public QObject {
              QJsonArray{QJsonObject{{"id", "q"},
                                     {"question", "Which target?"},
                                     {"options", QJsonArray{QJsonObject{{"label", "iOS"}}}}}}}};
-        const QJsonObject tag{{"ketplus_async_question", true}};
+        const QJsonObject tag{{"faifocode_async_question", true}};
         const auto active = broker.request("s", 1, tag, "input", details);
         QVERIFY(!active.isEmpty());
         QVERIFY(!broker.request("s", 2, tag, "input", details).isEmpty());

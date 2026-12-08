@@ -325,7 +325,7 @@ class RelayEventFeedTest final : public QObject {
     }
 
     void credentialCursorsKeepNoConversationIdInTheAccountName() {
-        faifocode::daemon::CredentialStore credentials("ketplus-test");
+        faifocode::daemon::CredentialStore credentials("faifocode-test");
         CredentialEventCursors cursors(&credentials);
         QVERIFY(cursors.save({{"session-secret-name", 2, 9}, {"other", 1, 4}}));
         QCOMPARE(cursors.load("session-secret-name", 2).value_or(-1), 9);
@@ -343,7 +343,7 @@ class RelayEventFeedTest final : public QObject {
     }
 
     void aFailedFirstReadNeverOverwritesTheStoredRecord() {
-        faifocode::daemon::CredentialStore credentials("ketplus-test");
+        faifocode::daemon::CredentialStore credentials("faifocode-test");
         {
             CredentialEventCursors first(&credentials);
             QVERIFY(first.save({{"a", 1, 9}, {"b", 1, 4}}));
@@ -369,7 +369,7 @@ class RelayEventFeedTest final : public QObject {
     }
 
     void aDamagedRecordIsNotReplaced() {
-        faifocode::daemon::CredentialStore credentials("ketplus-test");
+        faifocode::daemon::CredentialStore credentials("faifocode-test");
         QVERIFY(credentials.write("event-cursors", "{not json"));
         const auto record = r03::credentials;
         CredentialEventCursors cursors(&credentials);
@@ -428,7 +428,7 @@ class RelayEventFeedTest final : public QObject {
     }
     void storeAccessDoesNotGrowWithTheNumberOfConversations() {
         QFETCH(int, conversations);
-        faifocode::daemon::CredentialStore credentials("ketplus-test");
+        faifocode::daemon::CredentialStore credentials("faifocode-test");
         CredentialEventCursors cursors(&credentials);
         RelayEventFeed feed(&cursors);
         (void)feed.connected();

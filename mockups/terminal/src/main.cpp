@@ -29,7 +29,7 @@ namespace {
 // The demo script lives in resources; the shell needs it on disk.
 QString extractDemoScript() {
     const QString directory = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-    const QString path = QDir(directory).filePath(QStringLiteral("ketplus-terminal-mock-demo.sh"));
+    const QString path = QDir(directory).filePath(QStringLiteral("faifoterm-mock-demo.sh"));
     QFile::remove(path);
     if (!QFile::copy(QStringLiteral(":/demo/demo.sh"), path))
         return {};
@@ -43,7 +43,7 @@ int main(int argc, char* argv[]) {
     QApplication application(argc, argv);
     QApplication::setApplicationName(QStringLiteral("FaifoTerm Mock"));
     QApplication::setApplicationVersion(QStringLiteral(PROJECT_VERSION));
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/ketplus-terminal.svg")));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/faifoterm.svg")));
 
     QCommandLineParser parser;
     parser.addHelpOption();

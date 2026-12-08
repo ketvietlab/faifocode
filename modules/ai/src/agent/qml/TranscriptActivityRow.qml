@@ -112,7 +112,7 @@ Column {
     readonly property var files: parseArray(fileStats)
     readonly property var images: parseArray(imageSources)
     readonly property string commandOutput: command.length > 0 ? String(details.output || "") : ""
-    readonly property bool browserActivity: subtype === "ketplusBrowser"
+    readonly property bool browserActivity: subtype === "faifocodeBrowser"
     // Inside an open group a multi-file edit lists each file as its own step, as the mock does.
     readonly property bool fileSteps: compact && subtype === "fileChange" && files.length > 1
     readonly property string singleFilePath: subtype === "fileChange" && files.length === 1 ? String(files[0].destination || files[0].path || "") : ""
@@ -345,7 +345,7 @@ Column {
             onExpanded: root.saveExpansion()
             showUnavailable: true
             unavailableText: root.images.some(function (source) {
-                return String(source).indexOf("ketplus-media-unavailable:") === 0;
+                return String(source).indexOf("faifocode-media-unavailable:") === 0;
             }) ? "Screenshot unavailable" : "Image unavailable"
             onImageClicked: function (source) {
                 root.imageClicked(source);

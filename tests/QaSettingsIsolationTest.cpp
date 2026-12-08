@@ -80,7 +80,7 @@ void QaSettingsIsolationTest::rejectsUnusablePaths() {
 void QaSettingsIsolationTest::isolatesNativeSettingsAndIniFallbacks() {
     QTemporaryDir scratch;
     QVERIFY(scratch.isValid());
-    const auto organization = QStringLiteral("dev.ketplus.tests.qa.isolation");
+    const auto organization = QStringLiteral("dev.faifocode.tests.qa.isolation");
     const auto application = QStringLiteral("SettingsProbe");
     QCoreApplication::setOrganizationName(organization);
     QCoreApplication::setApplicationName(application);

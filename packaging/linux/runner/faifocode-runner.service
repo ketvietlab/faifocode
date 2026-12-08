@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MPL-2.0
+# The runner as a system service under its own account. Jobs run in that account's user
+# manager (systemd-run --user), which linger keeps running; postinst adds a drop-in with the
+# account's runtime directory and session bus. The service starts once the runner is
+# registered.
+[Unit]
+Description=FaifoCode runner
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/var/lib/faifocode-runner/state/credential.json
+
+[Service]
+Type=simple
+User=faifocode-runner
+Group=faifocode-runner
+ExecStartPre=+/usr/lib/faifocode-runner/libexec/start-user-manager
+ExecStart=/usr/lib/faifocode-runner/bin/faifocode-runner run --state-dir /var/lib/faifocode-runner/state --work-dir /var/cache/faifocode-runner/work
+StateDirectory=faifocode-runner/state
+StateDirectoryMode=0700
+CacheDirectory=faifocode-runner/work
+CacheDirectoryMode=0700
+WorkingDirectory=/var/lib/faifocode-runner/state
+UMask=0077
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The job supervisor runs in the account's user manager and listens under the host's /tmp, where
+# the runner must reach it, and the runner's Git runs in temporary directories there: no private
+# /tmp, and /tmp writable under ProtectSystem=strict (its usual permissions for an unprivileged
+# account).
+ReadWritePaths=/tmp
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target

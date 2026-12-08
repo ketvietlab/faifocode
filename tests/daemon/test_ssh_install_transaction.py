@@ -33,11 +33,11 @@ class InstallerTransactionTests(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.home / 'data'),
                         XDG_CONFIG_HOME=str(self.home / 'config'),
                         XDG_RUNTIME_DIR=str(self.home / 'runtime'),
-                        FAIFOCODE_DAEMON_DATA_DIR=str(self.home / 'data/Ketsuite/KetPlus'),
-                        FAIFOCODE_DAEMON_STATE=str(self.home / 'data/Ketsuite/KetPlus/daemon/journal.sqlite3'),
+                        FAIFOCODE_DAEMON_DATA_DIR=str(self.home / 'data/Ketsuite/FaifoCode'),
+                        FAIFOCODE_DAEMON_STATE=str(self.home / 'data/Ketsuite/FaifoCode/daemon/journal.sqlite3'),
                         FAIFOCODE_DAEMON_SOCKET=str(self.home / 'daemon.sock'),
-                        FAIFOCODE_DAEMON_TOKEN_FILE=str(self.home / 'data/Ketsuite/KetPlus/daemon/local.token'))
-        self.root = self.home / '.local/opt/ketplus'
+                        FAIFOCODE_DAEMON_TOKEN_FILE=str(self.home / 'data/Ketsuite/FaifoCode/daemon/local.token'))
+        self.root = self.home / '.local/opt/faifocode'
 
     def tearDown(self):
         # Only the QA child whose pid this fixture created; never search for daemon names.
@@ -78,7 +78,7 @@ class InstallerTransactionTests(unittest.TestCase):
                   "if '--build-info' in sys.argv: print(" + repr(json.dumps(info)) + ");sys.exit()\n"
                   "if '--check-runtime' in sys.argv: sys.exit(" + str(int(bad_runtime)) + ")\n"
                   "if (Path(os.environ['HOME'])/'require-clean-stage-on-restart').exists() and "
-                  + repr(version) + "=='1.2.3' and list((Path(os.environ['HOME'])/'.local/opt/ketplus').glob('.ssh-stage-*')): sys.exit(3)\n"
+                  + repr(version) + "=='1.2.3' and list((Path(os.environ['HOME'])/'.local/opt/faifocode').glob('.ssh-stage-*')): sys.exit(3)\n"
                   "p=Path(os.environ['HOME'])/'qa-child.pid'\n"
                   "s=socket.socket(socket.AF_UNIX);path=os.environ['FAIFOCODE_DAEMON_SOCKET']\n"
                   "def stop(*args): raise SystemExit()\n"
@@ -160,7 +160,7 @@ class InstallerTransactionTests(unittest.TestCase):
         self.assertEqual(list(self.home.iterdir()), [])
 
     def test_parent_traversal_in_state_path_is_refused(self):
-        self.env['FAIFOCODE_DAEMON_STATE'] = str(self.home / 'data/Ketsuite/KetPlus/../outside.sqlite')
+        self.env['FAIFOCODE_DAEMON_STATE'] = str(self.home / 'data/Ketsuite/FaifoCode/../outside.sqlite')
         result, rows = self.call({'action': 'preflight', 'socket': str(self.home / 'daemon.sock')})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('parent traversal', rows[0]['error'])
@@ -212,46 +212,6 @@ class InstallerTransactionTests(unittest.TestCase):
         self.assertEqual(json.loads((self.root / 'ssh-install.json').read_text())['version'], '1.2.4')
         self.assertEqual(len(list(self.root.glob('1.2.3-*'))), 1)
         self.assertEqual((data / 'keep').read_text(), 'original')
-        for _ in range(100):
-            if (self.home / 'daemon.sock').exists():
-                break
-            time.sleep(.02)
-        self.assertTrue((self.home / 'daemon.sock').exists())
-
-    def test_upgrade_replaces_a_runtime_from_before_faifoagent(self):
-        # ADR 0141: a runtime installed before the rename names its executables ketplus_daemon
-        # and ketplusctl. Make the installed one look like that, run it under that name, and
-        # upgrade it.
-        self.installed()
-        self.assertEqual(subprocess.run([str(self.root / 'current/bin/faifoctl')], env=self.env,
-                                        stdout=subprocess.DEVNULL, timeout=5).returncode, 0)
-        for _ in range(100):
-            if not (self.home / 'daemon.sock').exists():
-                break
-            time.sleep(.02)
-        runtime = (self.root / 'current').resolve()
-        (runtime / 'bin/faifoagent').rename(runtime / 'bin/ketplus_daemon')
-        (runtime / 'bin/faifoctl').rename(runtime / 'bin/ketplusctl')
-        receipt = json.loads((self.root / 'ssh-install.json').read_text())
-        receipt['inventory'] = transaction.inventory(runtime)
-        receipt['binaries'] = {name: transaction.file_hash(runtime / 'bin' / name)
-                               for name in ('ketplus_daemon', 'ketplusctl')}
-        (self.root / 'ssh-install.json').write_text(json.dumps(receipt))
-        result, rows = self.call(self.request(b'', action='start'), b'commit\n')
-        self.assertEqual(result.returncode, 0, rows)
-        for _ in range(100):
-            if (self.home / 'daemon.sock').exists():
-                break
-            time.sleep(.02)
-        self.assertTrue((self.home / 'daemon.sock').exists())
-
-        archive = self.archive(version='1.2.4')
-        result, rows = self.call(self.request(archive, action='upgrade', version='1.2.4'),
-                                 archive + b'commit\n')
-        self.assertEqual(result.returncode, 0, rows)
-        installed = json.loads((self.root / 'ssh-install.json').read_text())
-        self.assertEqual(installed['version'], '1.2.4')
-        self.assertEqual(sorted(installed['binaries']), ['faifoagent', 'faifoctl'])
         for _ in range(100):
             if (self.home / 'daemon.sock').exists():
                 break

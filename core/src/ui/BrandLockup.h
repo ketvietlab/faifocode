@@ -10,7 +10,7 @@ namespace faifocode {
 // 0.12× the mark, `FaifoCode` in Porto Faifo Sans Bold 700 with "Code" in the accent-text token,
 // and for Pro a framed "Pro" badge (1.5 px stroke, transparent fill) centred on the x-height.
 // Colours come from faifo::Tokens and follow the theme; sizes follow the interface zoom. The mark
-// is read from :/brand/ketplus-mark-256.png, which each application embeds.
+// is read from :/brand/faifocode-mark-256.png, which each application embeds.
 class BrandLockup : public QWidget {
     Q_OBJECT
 

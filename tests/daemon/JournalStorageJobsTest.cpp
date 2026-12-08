@@ -277,7 +277,7 @@ class JournalStorageJobsTest final : public QObject {
 #endif
         QVERIFY(file.open(QIODevice::ReadOnly));
         const auto exported = QJsonDocument::fromJson(file.readAll()).object();
-        QCOMPARE(exported.value("format"), QJsonValue("ketplus.conversation-export/1"));
+        QCOMPARE(exported.value("format"), QJsonValue("faifocode.conversation-export/1"));
         QCOMPARE(exported.value("conversation").toObject().value("title"),
                  QJsonValue("Port the image pipeline"));
         bool image = false;

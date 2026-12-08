@@ -6,8 +6,8 @@
                             [--test-only]
 
 BUILD is a Pro Release tree configured with -DFAIFOCODE_LINUX_RUNNER_PACKAGE=ON. The package holds
-the runner, its job executor and their Qt runtime under /usr/lib/ketplus-runner, the root
-wrapper /usr/bin/ketplus-runner, the system service and the executor's AppArmor profile.
+the runner, its job executor and their Qt runtime under /usr/lib/faifocode-runner, the root
+wrapper /usr/bin/faifocode-runner, the system service and the executor's AppArmor profile.
 A build for an http loopback Relay is a test package: it needs --test-only and is never
 published. SOURCE_DATE_EPOCH must be the source commit's timestamp.
 """
@@ -22,9 +22,9 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent.parent
-INSTALL_ROOT = "usr/lib/ketplus-runner"
+INSTALL_ROOT = "usr/lib/faifocode-runner"
 SYSTEM_LIBRARY_DIRS = ("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")
-REQUIRED = ["bin/ketplus-runner", "bin/ketplus_job_executor", "bin/qt.conf",
+REQUIRED = ["bin/faifocode-runner", "bin/faifocode_job_executor", "bin/qt.conf",
             "lib/libQt6Core.so.6", "lib/libQt6Network.so.6", "lib/libQt6Sql.so.6",
             "plugins/sqldrivers/libqsqlite.so"]
 # Packages the runner needs at run time beyond its shared libraries: the job sandbox runs in
@@ -86,7 +86,7 @@ def check_prefix(prefix, build):
     missing = [name for name in REQUIRED if not (prefix / name).is_file()]
     if missing:
         raise ValueError("Incomplete Runner component: " + ", ".join(missing))
-    for name in ["bin/ketplus-runner", "bin/ketplus_job_executor"]:
+    for name in ["bin/faifocode-runner", "bin/faifocode_job_executor"]:
         if not os.access(prefix / name, os.X_OK):
             raise ValueError(f"Not executable: {name}")
     extra = {path.name for path in (prefix / "plugins/sqldrivers").glob("*.so")} - {"libqsqlite.so"}
@@ -171,25 +171,25 @@ def make_deb(prefix, work, out, version, arch, packages, test_only):
     shutil.copytree(prefix, root / INSTALL_ROOT, symlinks=True)
     copy_file(HERE / "start-user-manager", root / INSTALL_ROOT / "libexec/start-user-manager",
               0o755)
-    copy_file(HERE / "ketplus-runner.wrapper", root / "usr/bin/ketplus-runner", 0o755)
-    copy_file(HERE / "ketplus-runner.service",
-              root / "usr/lib/systemd/system/ketplus-runner.service", 0o644)
-    copy_file(HERE / "ketplus-job-executor.apparmor", root / "etc/apparmor.d/ketplus-job-executor",
+    copy_file(HERE / "faifocode-runner.wrapper", root / "usr/bin/faifocode-runner", 0o755)
+    copy_file(HERE / "faifocode-runner.service",
+              root / "usr/lib/systemd/system/faifocode-runner.service", 0o644)
+    copy_file(HERE / "faifocode-job-executor.apparmor", root / "etc/apparmor.d/faifocode-job-executor",
               0o644)
     control = root / "DEBIAN"
     control.mkdir()
     for script in ["postinst", "prerm", "postrm"]:
         copy_file(HERE / script, control / script, 0o755)
-    (control / "conffiles").write_text("/etc/apparmor.d/ketplus-job-executor\n")
+    (control / "conffiles").write_text("/etc/apparmor.d/faifocode-job-executor\n")
     summary = "FaifoCode runner (TEST ONLY: loopback Relay, never publish)" if test_only \
         else "FaifoCode runner"
     (control / "control").write_text(
-        f"Package: ketplus-runner\nVersion: {version}\nArchitecture: {arch}\n"
+        f"Package: faifocode-runner\nVersion: {version}\nArchitecture: {arch}\n"
         "Maintainer: FaifoCode maintainers\nSection: devel\nPriority: optional\n"
         f"Depends: {', '.join(packages)}\nRecommends: apparmor\n"
         f"Description: {summary}\n"
         " Runs the build and test steps a FaifoCode desktop sends it, each job in its own\n"
-        " sandbox, as a system service under the ketplus-runner account.\n")
+        " sandbox, as a system service under the faifocode-runner account.\n")
     root.chmod(0o755)
     for path in root.rglob("*"):
         if path.is_symlink():
@@ -199,7 +199,7 @@ def make_deb(prefix, work, out, version, arch, packages, test_only):
         else:
             path.chmod(0o644)
     suffix = "_test-only" if test_only else ""
-    artifact = out / f"ketplus-runner_{version}_{arch}{suffix}.deb"
+    artifact = out / f"faifocode-runner_{version}_{arch}{suffix}.deb"
     run("dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, artifact)
     return artifact
 
@@ -224,12 +224,12 @@ def main():
     upstream = project_version()
     arch = output("dpkg", "--print-architecture").strip()
     args.out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="ketplus-runner-package-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="faifocode-runner-package-") as temporary:
         work = Path(temporary)
         prefix = work / "prefix"
         run("cmake", "--install", args.build, "--component", "Runner", "--prefix", prefix)
-        reported = output(prefix / "bin/ketplus-runner", "--version").strip()
-        if reported != f"ketplus-runner {upstream}":
+        reported = output(prefix / "bin/faifocode-runner", "--version").strip()
+        if reported != f"faifocode-runner {upstream}":
             raise ValueError(f"The runner reports {reported!r}, the project is {upstream}")
         check_prefix(prefix, args.build)
         packages = depends(system_libraries(prefix))

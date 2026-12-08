@@ -89,7 +89,7 @@ class SidebarRepositoryList final : public QWidget {
     [[nodiscard]] bool acceptsDrop(const QString& teamId, const QString& repositoryPath,
                                    const QString& sessionId) const;
 
-    static constexpr char kConversationMimeType[] = "application/x-ketplus-conversation";
+    static constexpr char kConversationMimeType[] = "application/x-faifocode-conversation";
 
     // What the tree is built on, as the mock's Sidebar.layoutProblems checks it: a repository's
     // name, its "Conversations" label and its conversations' titles share a left edge; a team's

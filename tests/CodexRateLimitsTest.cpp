@@ -81,7 +81,7 @@ for line in sys.stdin:
                      .toBool());
     }
     void notificationsAndAccountChanges() {
-        CodexAppServer server("/nonexistent/ketplus-test-codex");
+        CodexAppServer server("/nonexistent/faifocode-test-codex");
         CodexRateLimits limits(&server);
         QSignalSpy changed(&limits, &CodexRateLimits::weeklyLimitChanged);
         server.notificationReceived("account/rateLimits/updated", payload());
@@ -99,7 +99,7 @@ for line in sys.stdin:
         QVERIFY(!limits.weeklyLimit().value("available").toBool());
     }
     void unavailableExecutable() {
-        CodexAppServer server("/nonexistent/ketplus-test-codex");
+        CodexAppServer server("/nonexistent/faifocode-test-codex");
         CodexRateLimits limits(&server);
         limits.refresh();
         QTRY_VERIFY(!limits.weeklyLimit().value("loading").toBool());

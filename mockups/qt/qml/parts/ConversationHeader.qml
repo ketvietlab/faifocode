@@ -285,7 +285,7 @@ Rectangle {
             checked: header.reviewer === text
             onTriggered: header.chooseReviewer(text)
         }
-        // As the app (ADR 0067, ketplus#295): Codex reviews only with Full access, and a new
+        // As the app (ADR 0067, faifocode#295): Codex reviews only with Full access, and a new
         // reviewer starts read only, so a new Codex reviewer is listed but disabled.
         FaifoMenuItem {
             text: "Codex · GPT-5.6 Sol"

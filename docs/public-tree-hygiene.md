@@ -99,21 +99,21 @@ recorded digest was refreshed. Existing license/copyright notices are unchanged.
 - `docs/product-architecture.md`
 - `docs/repository-boundaries.md`
 - `docs/testing.md`
-- `ketplus.ketatlas/DESIGN.md`
-- `ketplus.ketatlas/FLOW-CONTRACT.md`
-- `ketplus.ketatlas/README.md`
-- `ketplus.ketatlas/REVIEW-2026-09.md`
-- `ketplus.ketatlas/assets/ket-design-system-contracts.js`
-- `ketplus.ketatlas/atlas.json`
-- `ketplus.ketatlas/atlas.progress.json`
-- `ketplus.ketatlas/design-system.lock.json`
-- `ketplus.ketatlas/screens/connections-intro.css`
-- `ketplus.ketatlas/screens/conversation-tags.js`
-- `ketplus.ketatlas/screens/conversations.js`
-- `ketplus.ketatlas/screens/desktop-alignment.css`
-- `ketplus.ketatlas/screens/provider-controls.js`
-- `ketplus.ketatlas/screens/repository-picker-model.js`
-- `ketplus.ketatlas/screens/repository-picker.js`
+- `faifocode.ketatlas/DESIGN.md`
+- `faifocode.ketatlas/FLOW-CONTRACT.md`
+- `faifocode.ketatlas/README.md`
+- `faifocode.ketatlas/REVIEW-2026-09.md`
+- `faifocode.ketatlas/assets/ket-design-system-contracts.js`
+- `faifocode.ketatlas/atlas.json`
+- `faifocode.ketatlas/atlas.progress.json`
+- `faifocode.ketatlas/design-system.lock.json`
+- `faifocode.ketatlas/screens/connections-intro.css`
+- `faifocode.ketatlas/screens/conversation-tags.js`
+- `faifocode.ketatlas/screens/conversations.js`
+- `faifocode.ketatlas/screens/desktop-alignment.css`
+- `faifocode.ketatlas/screens/provider-controls.js`
+- `faifocode.ketatlas/screens/repository-picker-model.js`
+- `faifocode.ketatlas/screens/repository-picker.js`
 - `mockups/qt/README.md`
 - `mockups/qt/qml/Fixtures.qml`
 - `mockups/qt/qml/Main.qml`
@@ -136,7 +136,7 @@ recorded digest was refreshed. Existing license/copyright notices are unchanged.
 
 - `faifocode_control_crypto` and `faifocode_remote_control`: exported public CMake
   targets in modules/remote and their consumers; these are public API names.
-- `ketplus-app-icon.png`: the public app-icon filename, not a repository link.
+- `faifocode-app-icon.png`: the public app-icon filename, not a repository link.
 - `@ketvietlab/*`, public publisher domains and KETVIET JSC attribution: package
   publisher identity and license notices, not private repository ownership.
 - Network-classification ranges in apps/browser/src/network-address.mjs and

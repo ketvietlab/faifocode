@@ -116,7 +116,7 @@ class DaemonUpgradeTest final : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
-        CodexAdapter adapter(QStringLiteral("/nonexistent/ketplus-codex"));
+        CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-codex"));
         SessionHost host(&journal, &adapter);
         const QByteArray token("local-test-token-with-at-least-32-bytes");
         LocalIpcServer server(&host, directory.filePath(QStringLiteral("daemon.sock")), token);

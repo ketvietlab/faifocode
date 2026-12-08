@@ -1,6 +1,6 @@
 #pragma once
 
-// ADR 0067 and ADR 0114 §2 (ketplus#295): which conversations may review. Claude enforces the
+// ADR 0067 and ADR 0114 §2 (faifocode#295): which conversations may review. Claude enforces the
 // read-only review guard on every tool call. Codex reviews only under the conversation's own
 // Full access, and the daemon checks the reviewed branch after each of its review turns
 // (ReviewIntegrity). Cursor forwards prompts and never reviews.
@@ -20,7 +20,7 @@ namespace faifocode::daemon::reviewer {
 }
 
 // A team reviewer's own policy: a Codex one takes the team's Full access, so it may review
-// (ketplus#295); any other keeps a conversation's default (empty).
+// (faifocode#295); any other keeps a conversation's default (empty).
 [[nodiscard]] inline QString teamReviewerPolicy(const QString& provider,
                                                 const QString& teamPolicy) {
     return checksBranch(provider) && teamPolicy == QStringLiteral("full") ? teamPolicy : QString{};

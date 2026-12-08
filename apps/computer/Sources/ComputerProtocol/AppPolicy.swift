@@ -22,8 +22,8 @@ public enum ActionKind: Sendable {
 public enum AppPolicy {
     /// Every app this repository builds: FaifoCode Pro, FaifoCode (Lite) and FaifoTerm. Each
     /// runs a shell, and Pro could approve its own grants, so all are blocked.
-    public static let ketPlusBundleIdentifiers: Set<String> = [
-        "dev.ketplus.editor", "com.ketsuite.ketplus.cm", "com.ketsuite.ketplus.terminal",
+    public static let faifoCodeBundleIdentifiers: Set<String> = [
+        "dev.faifocode.pro", "dev.faifocode.lite", "dev.faifocode.term",
         AgentPaths.bundleIdentifier,
     ]
 
@@ -54,7 +54,7 @@ public enum AppPolicy {
     ]
 
     public static func tier(for bundleIdentifier: String, denied: Set<String> = []) -> AppTier {
-        if ketPlusBundleIdentifiers.contains(bundleIdentifier) || blocked.contains(bundleIdentifier)
+        if faifoCodeBundleIdentifiers.contains(bundleIdentifier) || blocked.contains(bundleIdentifier)
             || denied.contains(bundleIdentifier) || bundleIdentifier.isEmpty {
             return .blocked
         }

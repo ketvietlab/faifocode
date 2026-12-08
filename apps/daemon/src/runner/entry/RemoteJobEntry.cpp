@@ -14,7 +14,7 @@ namespace faifocode::daemon::runner::entry {
 
 namespace {
 
-Q_LOGGING_CATEGORY(lcRemoteEntry, "ketplus.runner.entry")
+Q_LOGGING_CATEGORY(lcRemoteEntry, "faifocode.runner.entry")
 
 QJsonObject failure(const QString& code, const QString& message) {
     return {{QStringLiteral("ok"), false},

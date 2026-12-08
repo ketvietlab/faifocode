@@ -114,7 +114,7 @@ Result<Applied> checkout(const SealedGit& git, const QString& mirror, const QStr
         return Error{ErrorCode::InvalidArgument, QStringLiteral("mirror and workspace overlap")};
     const WorkspaceState state = workspaceState(mirror, canonical);
     const QString& ref = state.ref;
-    QDir().mkpath(QDir(mirror).filePath(QStringLiteral("ketplus-workspaces")));
+    QDir().mkpath(QDir(mirror).filePath(QStringLiteral("faifocode-workspaces")));
     if (clean)
         if (auto error = cleanWorkspace(git, mirror, canonical))
             return *error;

@@ -66,7 +66,7 @@ MachineWorkspaceView::MachineWorkspaceView(MachineCatalog* catalog, QWidget* par
     heading->addWidget(more_);
     worktrees_ = new QComboBox(this);
     worktrees_->setObjectName(QStringLiteral("machineWorktreePicker"));
-    // ketplus#598: This Mac's rich renderer, fed from the session's cached events.
+    // faifocode#598: This Mac's rich renderer, fed from the session's cached events.
     transcript_ = new MachineRichTranscript(this);
     approvals_ = new MachineApprovalCards(this);
     approvals_->setObjectName(QStringLiteral("machineApprovals"));

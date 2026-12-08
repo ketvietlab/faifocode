@@ -1,5 +1,5 @@
 #include "remote/LinuxRelayMachines.h"
-#include "core/LegacyAppData.h"
+#include "core/ProductData.h"
 
 #include "control/RelayMachineBackend.h"
 

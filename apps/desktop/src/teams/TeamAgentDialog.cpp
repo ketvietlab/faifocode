@@ -149,7 +149,7 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
             continue;
         // The company first, from the one provider table ("Anthropic – Claude").
         providers_->addItem(provider_display::choice(provider), provider);
-        // ketplus#295: listed, so the reviewer sees why it cannot be chosen.
+        // faifocode#295: listed, so the reviewer sees why it cannot be chosen.
         if (choice == AgentChoice::reviewer && provider == codex)
             if (auto* items = qobject_cast<QStandardItemModel*>(providers_->model()))
                 items->item(providers_->count() - 1)->setEnabled(false);

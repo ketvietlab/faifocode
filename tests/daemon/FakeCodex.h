@@ -279,7 +279,7 @@ for line in sys.stdin:
                     'tool': 'browser_pages', 'arguments': {}, 'status': status}}})
             finish(thread_id, turn_id)
         elif 'FaifoCode records the reviewed branch' in text:
-            # ketplus#295: a review with Full access. A test may leave a shell command in
+            # faifocode#295: a review with Full access. A test may leave a shell command in
             # `<log>.review` that the review runs in its worktree (a commit, a dirty file...),
             # and the reply in `<log>.reply`.
             action = log_path + '.review'

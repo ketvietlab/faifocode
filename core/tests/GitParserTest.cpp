@@ -53,7 +53,7 @@ class GitParserTest final : public QObject {
     void diffsUntrackedFilesWithDecomposedNames();
     void stopsPendingCommandsBeforeDestruction();
     void answersOnlyTheNewestDiffRequest();
-    void refreshesWhenGitRunsOutsideKetPlus();
+    void refreshesWhenGitRunsOutsideFaifoCode();
     void diffsFilesBeforeTheFirstCommit();
     void stagesEditedRenameWithoutStagingRecreatedSource();
     void separatesStagedDeletionFromUntrackedReplacement();
@@ -169,7 +169,7 @@ void GitParserTest::discoversWorktreesAndProducesDiffs() {
     QVERIFY(runGit(git, root, {QStringLiteral("add"), QStringLiteral("tracked.txt")}));
     QVERIFY(runGit(git, root,
                    {QStringLiteral("-c"), QStringLiteral("user.name=FaifoCode Test"),
-                    QStringLiteral("-c"), QStringLiteral("user.email=test@ketplus.invalid"),
+                    QStringLiteral("-c"), QStringLiteral("user.email=test@faifocode.invalid"),
                     QStringLiteral("commit"), QStringLiteral("-m"), QStringLiteral("Initial")}));
     QVERIFY(runGit(git, root, {QStringLiteral("branch"), QStringLiteral("feature/worktree")}));
     QVERIFY(runGit(git, root,
@@ -311,7 +311,7 @@ void GitParserTest::diffsSymlinksAsLinks() {
     QVERIFY(runGit(git, root, {QStringLiteral("add"), QStringLiteral(".")}));
     QVERIFY(runGit(git, root,
                    {QStringLiteral("-c"), QStringLiteral("user.name=FaifoCode Test"),
-                    QStringLiteral("-c"), QStringLiteral("user.email=test@ketplus.invalid"),
+                    QStringLiteral("-c"), QStringLiteral("user.email=test@faifocode.invalid"),
                     QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"),
                     QStringLiteral("Initial")}));
 
@@ -527,7 +527,7 @@ void GitParserTest::answersOnlyTheNewestDiffRequest() {
     QVERIFY(answered.isEmpty());
 }
 
-void GitParserTest::refreshesWhenGitRunsOutsideKetPlus() {
+void GitParserTest::refreshesWhenGitRunsOutsideFaifoCode() {
     const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
     if (git.isEmpty())
         QSKIP("Git is not installed.");
@@ -555,7 +555,7 @@ void GitParserTest::refreshesWhenGitRunsOutsideKetPlus() {
 
     QVERIFY(runGit(git, root,
                    {QStringLiteral("-c"), QStringLiteral("user.name=FaifoCode Test"),
-                    QStringLiteral("-c"), QStringLiteral("user.email=test@ketplus.invalid"),
+                    QStringLiteral("-c"), QStringLiteral("user.email=test@faifocode.invalid"),
                     QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("-m"),
                     QStringLiteral("Initial")}));
     QTRY_VERIFY_WITH_TIMEOUT(service.snapshot().files.isEmpty(), 5000);
@@ -578,7 +578,7 @@ void GitParserTest::stagesLiteralPathsAndCommitsOnlyTheIndex() {
     QVERIFY(repo.isValid());
     QVERIFY(runGit(git, repo.path(), {"init", "-q"}));
     QVERIFY(runGit(git, repo.path(), {"config", "user.name", "FaifoCode Test"}));
-    QVERIFY(runGit(git, repo.path(), {"config", "user.email", "test@ketplus.invalid"}));
+    QVERIFY(runGit(git, repo.path(), {"config", "user.email", "test@faifocode.invalid"}));
     QVERIFY(runGit(git, repo.path(), {"config", "commit.gpgsign", "false"}));
     QVERIFY(QDir().mkpath(repo.filePath("empty-hooks")));
     QVERIFY(runGit(git, repo.path(), {"config", "core.hooksPath", repo.filePath("empty-hooks")}));
@@ -627,8 +627,8 @@ bool writeGitFixture(const QString& path, const QByteArray& content) {
 
 bool commitGitFixture(const QString& git, const QDir& root) {
     return runGit(git, root.path(),
-                  {"-c", "user.name=FaifoCode Test", "-c", "user.email=test@ketplus.invalid", "-c",
-                   "commit.gpgsign=false", "commit", "-qm", "Initial"});
+                  {"-c", "user.name=FaifoCode Test", "-c", "user.email=test@faifocode.invalid",
+                   "-c", "commit.gpgsign=false", "commit", "-qm", "Initial"});
 }
 
 } // namespace

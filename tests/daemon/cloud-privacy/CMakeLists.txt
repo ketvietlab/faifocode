@@ -36,7 +36,7 @@ add_library(r03_privacy_core STATIC MemoryCredentials.cpp ${FAIFOCODE_DAEMON_COR
   "${DAEMON}/providers/ClaudeKeychain.cpp")
 set_source_files_properties("${DAEMON}/providers/compat/provider-compatibility.json"
   PROPERTIES QT_RESOURCE_ALIAS "provider-compatibility.json")
-qt_add_resources(r03_privacy_core "r03_daemon_compat" PREFIX "/ketplus/daemon"
+qt_add_resources(r03_privacy_core "r03_daemon_compat" PREFIX "/faifocode/daemon"
   FILES "${DAEMON}/providers/compat/provider-compatibility.json")
 # Only OS key storage is replaced; encryption and HTTP request serialization are production code.
 target_include_directories(r03_privacy_core PUBLIC "${DAEMON}" "${REPO}/modules/ai/src" "${REPO}/modules/atlas/src" "${REPO}/modules/browser/src" "${REPO}/modules/remote/src"

@@ -135,7 +135,7 @@ QStringList processesHolding(const QByteArray& marker) {
 
 int processesWith(const QByteArray& marker) { return int(processesHolding(marker).size()); }
 
-// The ketplus-job-* unit whose cgroup holds the process, from /proc/<pid>/cgroup; empty if none.
+// The faifocode-job-* unit whose cgroup holds the process, from /proc/<pid>/cgroup; empty if none.
 static QString jobUnitOf(const QString& pid) {
     QFile file(QStringLiteral("/proc/%1/cgroup").arg(pid));
     if (!file.open(QIODevice::ReadOnly))
@@ -146,7 +146,7 @@ static QString jobUnitOf(const QString& pid) {
         if (second < 0)
             continue;
         for (const QByteArray& part : line.mid(second + 1).split('/'))
-            if (part.startsWith("ketplus-job-"))
+            if (part.startsWith("faifocode-job-"))
                 return QString::fromUtf8(part);
     }
     return {};

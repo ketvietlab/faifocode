@@ -52,13 +52,13 @@ class SpotlightTest final : public QObject {
         QStandardPaths::setTestModeEnabled(true);
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
-        QCoreApplication::setOrganizationName("KetPlusSpotlightTest");
-        QCoreApplication::setApplicationName("KetPlusSpotlightTest");
+        QCoreApplication::setOrganizationName("FaifoCodeSpotlightTest");
+        QCoreApplication::setApplicationName("FaifoCodeSpotlightTest");
     }
     void searchesAndActivates() {
         faifocode::ThemeManager theme(*qApp);
         faifocode::SpotlightDialog dialog;
-        dialog.setEntries({{"one", "KetPlus.cpp", "/dev/ketplus/src", "Files"},
+        dialog.setEntries({{"one", "FaifoCode.cpp", "/dev/faifocode/src", "Files"},
                            {"two", "Website.md", "/dev/client/website", "Files"},
                            {"missing", "Missing.md", "/old/missing", "Files", false}});
         dialog.show();

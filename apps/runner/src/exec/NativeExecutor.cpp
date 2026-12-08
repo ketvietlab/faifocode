@@ -102,7 +102,7 @@ class NativeSpool final : public OutputSpool {
 NativeExecutor::NativeExecutor(QString program) : m_program(std::move(program)) {}
 
 QString NativeExecutor::installedProgram() {
-    return QCoreApplication::applicationDirPath() + QStringLiteral("/ketplus_job_executor");
+    return QCoreApplication::applicationDirPath() + QStringLiteral("/faifocode_job_executor");
 }
 
 std::unique_ptr<ExecutorJob> NativeExecutor::job(const QString& directory, const QString& taskId,

@@ -9,7 +9,7 @@ import test from "node:test";
 
 test("a review turn stays in plan mode and refuses every write without a prompt", { timeout: 10000 }, async (t) => {
   // Run the real sidecar against a fake SDK; never import or call an authenticated provider.
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-claude-review-"));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-claude-review-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   for (const file of ["authentication.mjs", "index.mjs", "transcript.mjs", "input.mjs", "tasks.mjs", "resume.mjs", "session-delete.mjs", "session-usage.mjs", "review-guard.mjs", "background-policy.mjs", "process-barrier.mjs", "compaction.mjs"])
     await fs.copyFile(new URL(`../${file}`, import.meta.url), path.join(root, file));

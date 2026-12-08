@@ -29,7 +29,7 @@ class SchemeConsumerTest final : public QObject {
     Q_OBJECT
   private slots:
     void initTestCase() {
-        QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTests"));
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeTests"));
         QCoreApplication::setApplicationName(QStringLiteral("SchemeConsumers"));
         QStandardPaths::setTestModeEnabled(true);
         QSettings::setDefaultFormat(QSettings::IniFormat);

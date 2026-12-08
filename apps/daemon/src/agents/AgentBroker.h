@@ -27,7 +27,7 @@ struct AgentConversation final {
     QString provider;
     QString model;
     QString worktree;
-    // "ask", "full" or "read-only": a Codex reviewer needs "full" (ketplus#295).
+    // "ask", "full" or "read-only": a Codex reviewer needs "full" (faifocode#295).
     QString executionPolicy;
     QString state;
     QString lastActivity;
@@ -108,7 +108,7 @@ class AgentHostPort {
         (void)text;
         (void)failure;
     }
-    // ketplus#295: what the team's review request to `reviewerSession` reviews (the task's
+    // faifocode#295: what the team's review request to `reviewerSession` reviews (the task's
     // worktree, branch, head_commit and owner); nothing when it reviews no task now.
     [[nodiscard]] virtual std::optional<review_integrity::Scope>
     teamReviewScope(const QString& reviewerSession, const QString& requestId) const {
@@ -116,7 +116,7 @@ class AgentHostPort {
         (void)requestId;
         return std::nullopt;
     }
-    // ketplus#295: the reviewer changed the branch during its review; the verdict does not count.
+    // faifocode#295: the reviewer changed the branch during its review; the verdict does not count.
     virtual void teamReviewTampered(const QString& reviewerSession,
                                     const AgentMessageRecord& request, const QJsonArray& changes) {
         (void)reviewerSession;
@@ -228,7 +228,7 @@ class AgentBroker final : public QObject {
     void noteReviewerAssigned(const QString& sessionId);
     // ADR 0067: the reviewer's last "Verdict:" line says "no findings".
     [[nodiscard]] static bool verdictHasNoFindings(const QString& text);
-    // ADR 0067, ketplus#295: Claude, or Codex with Full access (agents/ReviewerPolicy.h).
+    // ADR 0067, faifocode#295: Claude, or Codex with Full access (agents/ReviewerPolicy.h).
     [[nodiscard]] static bool canReview(const AgentConversation& conversation);
 
   private:
@@ -245,12 +245,12 @@ class AgentBroker final : public QObject {
         bool review{false};
         // The sequence of the turn the broker started; 0 for the user's own turn.
         qint64 turn{0};
-        // ketplus#295: for each review request of a Codex reviewer, what it reviews and how
+        // faifocode#295: for each review request of a Codex reviewer, what it reviews and how
         // that was before the turn. Empty for any other turn.
         QHash<QString, review_integrity::Scope> scopes;
         QHash<QString, review_integrity::Snapshot> before;
     };
-    // ketplus#295: the reviewed branches recorded for a Codex reviewer's next review turn.
+    // faifocode#295: the reviewed branches recorded for a Codex reviewer's next review turn.
     struct RecordedBranches final {
         QStringList messageIds;
         // The receiver's turn sequence when recorded: a turn between voids the record.
@@ -301,7 +301,7 @@ class AgentBroker final : public QObject {
                     const QString& base, const QString& diff, const QStringList& files);
     // Records a review reply that should not start a turn. False when it is delivered as usual.
     bool recordReviewReply(AgentMessageRecord& reply, const AgentMessageRecord& request);
-    // ketplus#295, in AgentBrokerIntegrity.cpp. True when the turn may start: no Codex review
+    // faifocode#295, in AgentBrokerIntegrity.cpp. True when the turn may start: no Codex review
     // in it, or its reviewed branches are recorded. Otherwise starts recording them and
     // delivers again when done.
     [[nodiscard]] bool branchesRecorded(const QString& sessionId, const AgentConversation& receiver,

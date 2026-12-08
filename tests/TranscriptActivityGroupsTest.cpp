@@ -509,9 +509,9 @@ class TranscriptActivityGroupsTest final : public QObject {
     }
 
     void commandsSearchesAndToolCallsCollapseWithFileSteps() {
-        QList<QVariantMap> rows{activity("c1", "command"),        activity("c2", "command"),
-                                activity("b1", "ketplusBrowser"), activity("s1", "webSearch"),
-                                activity("r1", "fileRead"),       activity("g1", "generic")};
+        QList<QVariantMap> rows{activity("c1", "command"),          activity("c2", "command"),
+                                activity("b1", "faifocodeBrowser"), activity("s1", "webSearch"),
+                                activity("r1", "fileRead"),         activity("g1", "generic")};
         assignActivityGroups(rows);
         QCOMPARE(rows.at(0).value("groupRole").toString(), QStringLiteral("leader"));
         QCOMPARE(rows.at(0).value("groupSize").toInt(), 6);
@@ -528,8 +528,8 @@ class TranscriptActivityGroupsTest final : public QObject {
             row.insert("activityFacts", QVariantMap{{"server", server}});
             return row;
         };
-        QList<QVariantMap> rows{served("b1", "ketplusBrowser", "faifocode_browser"),
-                                served("b2", "ketplusBrowser", "faifocode_browser"),
+        QList<QVariantMap> rows{served("b1", "faifocodeBrowser", "faifocode_browser"),
+                                served("b2", "faifocodeBrowser", "faifocode_browser"),
                                 served("m1", "integration", "node_repl"),
                                 served("m2", "integration", "node_repl"),
                                 activity("w1", "webSearch"),
@@ -692,8 +692,8 @@ class TranscriptActivityGroupsTest final : public QObject {
         for (const bool completed : {false, true}) {
             auto step = activityMessage(item, completed);
             step.insert("turnId", "turn-1");
-            QList<QVariantMap> rows{activity("before", "ketplusBrowser"), step,
-                                    activity("after", "ketplusBrowser")};
+            QList<QVariantMap> rows{activity("before", "faifocodeBrowser"), step,
+                                    activity("after", "faifocodeBrowser")};
             assignActivityGroups(rows);
             QCOMPARE(rows.at(0).value("groupSummary").toString(), "Used faifocode_browser 3 times");
             QCOMPARE(rows.at(0).value("groupSize").toInt(), 3);
@@ -719,12 +719,12 @@ class TranscriptActivityGroupsTest final : public QObject {
                                        false);
         capture.insert("turnId", "turn-1");
         for (const char* event : {"browser.screenshot", "browser.observe", "browser.compare"}) {
-            auto evidence = activity("evidence", "ketplusBrowser");
+            auto evidence = activity("evidence", "faifocodeBrowser");
             evidence.insert("eventType", event);
-            evidence.insert("images", QVariantList{"ketplus-media-unavailable:0"});
-            QList<QVariantMap> rows{activity("before", "ketplusBrowser"), capture,
-                                    activity("middle", "ketplusBrowser"), evidence,
-                                    activity("after", "ketplusBrowser")};
+            evidence.insert("images", QVariantList{"faifocode-media-unavailable:0"});
+            QList<QVariantMap> rows{activity("before", "faifocodeBrowser"), capture,
+                                    activity("middle", "faifocodeBrowser"), evidence,
+                                    activity("after", "faifocodeBrowser")};
             assignActivityGroups(rows);
             QCOMPARE(rows.at(0).value("groupSize").toInt(), 5);
             for (const int member : {1, 2, 3, 4})

@@ -145,7 +145,7 @@ def check(stage, inv, review, evidence, artifacts_dir):
         if role == "artifact" and name.lower().endswith((".deb", ".appimage")):
             layout = evidence.get("payloadLayout", {})
             if name.lower().endswith(".deb"):
-                expected = {"DEBIAN/control", "usr/bin/faifocode-pro", "opt/ketplus-pro/bin/faifocode-pro"}
+                expected = {"DEBIAN/control", "usr/bin/faifocode-pro", "opt/faifocode-pro/bin/faifocode-pro"}
                 if layout.get("format") != "deb-raw-extract" or not expected.issubset(files):
                     errors.add("final-deb-payload-incomplete")
             else:

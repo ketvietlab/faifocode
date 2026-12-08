@@ -84,7 +84,7 @@ class DaemonProtocolTest final : public QObject {
         stored.adapter = QStringLiteral("codex");
         stored.state = QStringLiteral("ready");
         QVERIFY(journal.upsertSession(stored));
-        CodexAdapter adapter(QStringLiteral("/nonexistent/ketplus-test-codex"));
+        CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
         SessionHost host(&journal, &adapter);
         const auto entry = [](const QString& provider, const QString& id, const QString& effort) {
             return QJsonObject{{QStringLiteral("id"), id},
@@ -134,7 +134,7 @@ class DaemonProtocolTest final : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
-        CodexAdapter adapter(QStringLiteral("/nonexistent/ketplus-test-codex"));
+        CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
         SessionHost host(&journal, &adapter);
         // Pending provider callbacks capture the host; drain them before it is destroyed.
         const auto stopProvider = qScopeGuard([&adapter] { adapter.stop(); });
@@ -250,7 +250,7 @@ class DaemonProtocolTest final : public QObject {
         stored.adapter = QStringLiteral("codex");
         stored.state = QStringLiteral("ready");
         QVERIFY(journal.upsertSession(stored));
-        CodexAdapter adapter(QStringLiteral("/nonexistent/ketplus-test-codex"));
+        CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
         SessionHost host(&journal, &adapter);
         const auto request = [](const QString& type, const QJsonObject& payload) {
             return QJsonObject{{QStringLiteral("protocol_version"), 0},
@@ -1563,7 +1563,7 @@ class DaemonProtocolTest final : public QObject {
         const auto events = [&](const QString& id) {
             return journal.compactedEventsAfter(id, 1, 0, 500).events;
         };
-        CodexAdapter adapter(QStringLiteral("/nonexistent/ketplus-test-codex"));
+        CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
         for (int restart = 0; restart < 2; ++restart)
             SessionHost host(&journal, &adapter);
 
@@ -2672,7 +2672,7 @@ class DaemonProtocolTest final : public QObject {
             stored.state = QStringLiteral("ready");
             stored.lastCursor = 7;
             QVERIFY2(journal.upsertSession(stored), qPrintable(journal.errorString()));
-            CodexAdapter adapter(QStringLiteral("/nonexistent/ketplus-test-codex"));
+            CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
             SessionHost host(&journal, &adapter);
             const QJsonObject listed = host.handleCommand(
                 QJsonObject{{QStringLiteral("protocol_version"), 0},
@@ -2750,7 +2750,7 @@ class DaemonProtocolTest final : public QObject {
             QVERIFY(journal.upsertSession(stored));
             QCOMPARE(sessionNamed(journal, stored.id).lastTurnStartedAt, messageSentAt);
 
-            CodexAdapter adapter(QStringLiteral("/nonexistent/ketplus-test-codex"));
+            CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
             SessionHost host(&journal, &adapter);
             const QJsonObject listed = host.handleCommand(
                 QJsonObject{{QStringLiteral("protocol_version"), 0},
@@ -2809,10 +2809,11 @@ class DaemonProtocolTest final : public QObject {
         if (!sharedInfo.isWritable() || sharedInfo.ownerId() == ::getuid())
             QSKIP("Needs a writable directory owned by another user");
         QTemporaryDir directory;
-        const QString name = "ketplus-state-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QString name =
+            "faifocode-state-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
         const DaemonConfiguration configuration{
             shared + '/' + name + ".sqlite3", shared + '/' + name + ".token",
-            directory.filePath("daemon.sock"), QStringLiteral("/nonexistent/ketplus-test-codex")};
+            directory.filePath("daemon.sock"), QStringLiteral("/nonexistent/faifocode-test-codex")};
         const auto cleanup = qScopeGuard([&] {
             for (const auto& suffix :
                  {".sqlite3", ".sqlite3-wal", ".sqlite3-shm", ".sqlite3.lock", ".token"})
@@ -2835,7 +2836,7 @@ class DaemonProtocolTest final : public QObject {
         QVERIFY(directory.isValid());
         const DaemonConfiguration configuration{
             directory.filePath("state/journal.sqlite3"), directory.filePath("state/local.token"),
-            directory.filePath("daemon.sock"), QStringLiteral("/nonexistent/ketplus-test-codex")};
+            directory.filePath("daemon.sock"), QStringLiteral("/nonexistent/faifocode-test-codex")};
         DaemonService service(configuration);
         QVERIFY2(service.start(), qPrintable(service.errorString()));
         // A daemon that has run for an hour: its lock files were written at startup.
@@ -2872,9 +2873,9 @@ class DaemonProtocolTest final : public QObject {
                                              "readsecurity,file_inherit,directory_inherit",
                                              state}),
             0);
-        const DaemonConfiguration configuration{state + "/journal.sqlite3", state + "/local.token",
-                                                directory.filePath("daemon.sock"),
-                                                QStringLiteral("/nonexistent/ketplus-test-codex")};
+        const DaemonConfiguration configuration{
+            state + "/journal.sqlite3", state + "/local.token", directory.filePath("daemon.sock"),
+            QStringLiteral("/nonexistent/faifocode-test-codex")};
         const QByteArray exposedToken(43, 'k');
         QFile token(configuration.tokenPath);
         QVERIFY(token.open(QIODevice::WriteOnly));
@@ -2942,7 +2943,7 @@ class DaemonProtocolTest final : public QObject {
         QVERIFY(directory.isValid());
         const DaemonConfiguration configuration{
             directory.filePath("state/journal.sqlite3"), directory.filePath("state/local.token"),
-            directory.filePath("daemon.sock"), QStringLiteral("/nonexistent/ketplus-test-codex")};
+            directory.filePath("daemon.sock"), QStringLiteral("/nonexistent/faifocode-test-codex")};
         DaemonService running(configuration);
         QVERIFY2(running.start(), qPrintable(running.errorString()));
         const auto readToken = [&configuration] {
@@ -2980,9 +2981,9 @@ class DaemonProtocolTest final : public QObject {
                                              target}),
             0);
         QVERIFY(hasExtendedAclEntries(target));
-        const DaemonConfiguration configuration{alias + "/journal.sqlite3", alias + "/local.token",
-                                                directory.filePath("daemon.sock"),
-                                                QStringLiteral("/nonexistent/ketplus-test-codex")};
+        const DaemonConfiguration configuration{
+            alias + "/journal.sqlite3", alias + "/local.token", directory.filePath("daemon.sock"),
+            QStringLiteral("/nonexistent/faifocode-test-codex")};
         DaemonService service(configuration);
         QVERIFY2(service.start(), qPrintable(service.errorString()));
         QVERIFY(!hasExtendedAclEntries(target));
@@ -2999,9 +3000,9 @@ class DaemonProtocolTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString state = directory.filePath("state");
         QVERIFY(QDir().mkpath(state));
-        const DaemonConfiguration configuration{state + "/journal.sqlite3", state + "/local.token",
-                                                directory.filePath("daemon.sock"),
-                                                QStringLiteral("/nonexistent/ketplus-test-codex")};
+        const DaemonConfiguration configuration{
+            state + "/journal.sqlite3", state + "/local.token", directory.filePath("daemon.sock"),
+            QStringLiteral("/nonexistent/faifocode-test-codex")};
         const QByteArray exposed(43, 'k');
         QFile token(configuration.tokenPath);
         QVERIFY(token.open(QIODevice::WriteOnly));
@@ -3037,7 +3038,7 @@ class DaemonProtocolTest final : public QObject {
         QVERIFY(directory.isValid());
         const DaemonConfiguration configuration{
             directory.filePath("state/journal.sqlite3"), directory.filePath("state/local.token"),
-            directory.filePath("daemon.sock"), QStringLiteral("/nonexistent/ketplus-test-codex")};
+            directory.filePath("daemon.sock"), QStringLiteral("/nonexistent/faifocode-test-codex")};
         DaemonService service(configuration);
         QVERIFY2(service.start(), qPrintable(service.errorString()));
         QVERIFY(QFile::exists(configuration.statePath));

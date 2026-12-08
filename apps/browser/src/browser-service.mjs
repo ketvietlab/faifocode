@@ -75,12 +75,12 @@ function summarizeSnapshot(snapshot) {
 
 export class BrowserService {
   constructor({
-    artifactsDir = path.join(os.tmpdir(), `ketplus-browser-${process.pid}`),
+    artifactsDir = path.join(os.tmpdir(), `faifocode-browser-${process.pid}`),
     launchOptions = {},
     allowedOrigins = ["loopback"],
     exposeArtifactPaths = true,
     retainArtifacts = false,
-    nativeCaptureRoot = path.join(os.tmpdir(), `ketplus-browser-native-${process.getuid?.() ?? "user"}`),
+    nativeCaptureRoot = path.join(os.tmpdir(), `faifocode-browser-native-${process.getuid?.() ?? "user"}`),
     // { preference, cacheDir, allowDownload, probes }; defaults come from
     // FAIFOCODE_BROWSER_ENGINE, FAIFOCODE_BROWSER_CACHE and FAIFOCODE_BROWSER_DOWNLOAD.
     engine = {},
@@ -125,7 +125,7 @@ export class BrowserService {
         // "auto" | "chrome" | "msedge" | "bundled" | "playwright" as requested by the host.
         preference: this.safePreference(),
         // Resolved at the first session: chrome/msedge (system install), bundled
-        // (KetPlus-managed Chrome for Testing) or playwright (development cache).
+        // (FaifoCode-managed Chrome for Testing) or playwright (development cache).
         name: this.engine?.name ?? null,
         source: this.engine?.source ?? null,
         browserVersion: this.browser?.version() ?? null,

@@ -108,7 +108,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_gui_test(faifocode_managed_background_e2e_tests ManagedBackgroundEndToEndTest.cpp)
     target_link_libraries(faifocode_managed_background_e2e_tests PRIVATE
         Qt6::Test faifocode_ai faifocode_daemon_core)
-    add_dependencies(faifocode_managed_background_e2e_tests ketplus_job_executor)
+    add_dependencies(faifocode_managed_background_e2e_tests faifocode_job_executor)
 endif()
 
 faifocode_add_gui_test(faifocode_agent_tests
@@ -224,7 +224,7 @@ target_link_libraries(faifocode_team_page_refresh_tests PRIVATE Qt6::Test faifoc
 faifocode_add_gui_test(faifocode_team_page_language_tests TeamPageLanguageTest.cpp)
 target_link_libraries(faifocode_team_page_language_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 target_compile_definitions(faifocode_team_page_language_tests PRIVATE
-    FAIFOCODE_TEAM_TS="${PROJECT_SOURCE_DIR}/modules/remote/translations/ketplus_teams_vi.ts")
+    FAIFOCODE_TEAM_TS="${PROJECT_SOURCE_DIR}/modules/remote/translations/faifocode_teams_vi.ts")
 # Historical catalogs remain complete; new English UI text needs no Vietnamese translation.
 # Needs a Python 3 interpreter; without one the test is not registered.
 if(NOT TARGET Python3::Interpreter)
@@ -235,7 +235,7 @@ if(TARGET Python3::Interpreter)
         COMMAND Python3::Interpreter
             "${PROJECT_SOURCE_DIR}/modules/remote/translations/update_team_translations.py"
             --check-preserved "$<TARGET_FILE:Qt6::lupdate>" "${PROJECT_SOURCE_DIR}"
-            "${PROJECT_SOURCE_DIR}/modules/remote/translations/ketplus_teams_vi.ts")
+            "${PROJECT_SOURCE_DIR}/modules/remote/translations/faifocode_teams_vi.ts")
 else()
     message(STATUS "faifocode_team_translation_catalog_tests: no Python 3 interpreter, not registered")
 endif()

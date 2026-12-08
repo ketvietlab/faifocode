@@ -25,8 +25,8 @@ posting reproduction steps in a public issue or pull request.
 Fork this repository, clone your fork, and add this repository as `upstream`:
 
 ```sh
-git clone https://github.com/YOUR-USERNAME/ketplus.git
-cd ketplus
+git clone https://github.com/YOUR-USERNAME/faifocode.git
+cd faifocode
 git remote add upstream https://github.com/ketvietlab/faifocode.git
 git fetch upstream integration
 git switch -c fix/describe-your-change upstream/integration

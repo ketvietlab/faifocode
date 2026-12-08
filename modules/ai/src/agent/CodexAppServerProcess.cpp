@@ -170,7 +170,7 @@ void CodexAppServer::initialize() {
     sendCall(
         QStringLiteral("initialize"),
         {{QStringLiteral("clientInfo"),
-          QJsonObject{{QStringLiteral("name"), QStringLiteral("ketplus")},
+          QJsonObject{{QStringLiteral("name"), QStringLiteral("faifocode")},
                       {QStringLiteral("title"), QStringLiteral("FaifoCode")},
                       {QStringLiteral("version"), QStringLiteral("0.1.0")}}},
          {QStringLiteral("capabilities"), QJsonObject{{QStringLiteral("experimentalApi"), true}}}},

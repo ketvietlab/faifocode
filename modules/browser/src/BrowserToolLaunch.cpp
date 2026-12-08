@@ -110,7 +110,7 @@ QString browserSkillFile(const Settings& settings, const QString& applicationDir
     if (appPath.isEmpty())
         return {};
     const QString skill =
-        QDir(appPath).filePath(QStringLiteral(".claude/skills/ketplus-browser/SKILL.md"));
+        QDir(appPath).filePath(QStringLiteral(".claude/skills/faifocode-browser/SKILL.md"));
     return QFileInfo(skill).isFile() ? skill : QString();
 }
 

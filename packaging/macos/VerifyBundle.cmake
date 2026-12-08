@@ -37,9 +37,9 @@ endif()
 
 # The job executor is a separate helper with its own plugin lookup. It opens its output spool
 # with QSQLITE before it writes a receipt, so a missing driver fails every background job.
-set(job_executor "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/ketplus_job_executor")
+set(job_executor "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/faifocode_job_executor")
 if(NOT EXISTS "${job_executor}")
-    message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/ketplus_job_executor")
+    message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/faifocode_job_executor")
 endif()
 execute_process(
     COMMAND "${job_executor}" --check-runtime
@@ -53,7 +53,7 @@ if(NOT executor_runtime_result EQUAL 0)
         "Bundled job executor cannot load its required Qt plugins: ${executor_runtime_error}"
     )
 endif()
-if(NOT executor_runtime_output STREQUAL "ketplus-job-executor runtime ok")
+if(NOT executor_runtime_output STREQUAL "faifocode-job-executor runtime ok")
     message(FATAL_ERROR "Unexpected bundled job executor runtime check: ${executor_runtime_output}")
 endif()
 
@@ -157,7 +157,7 @@ if(FAIFOCODE_REQUIRE_DEPLOYED_RUNTIME)
         COMMAND /usr/bin/otool -L
             "${FAIFOCODE_APP_BUNDLE}/Contents/MacOS/FaifoCode Pro"
             "${daemon}"
-            "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/ketplus_job_executor"
+            "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/faifocode_job_executor"
             "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/qml/QtQuick/Controls/libqtquickcontrols2plugin.dylib"
         RESULT_VARIABLE otool_result
         OUTPUT_VARIABLE dependency_output

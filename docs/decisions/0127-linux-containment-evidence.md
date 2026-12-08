@@ -95,9 +95,9 @@ Create an exclusively owned test profile on the host, reusing an existing
 profile only after its owner's explicit handoff:
 
 ```sh
-colima start --profile ketplus-background-t2 --cpu 2 --memory 2 --disk 8 \
+colima start --profile faifocode-background-t2 --cpu 2 --memory 2 --disk 8 \
   --runtime containerd --vm-type vz
-colima ssh --profile ketplus-background-t2
+colima ssh --profile faifocode-background-t2
 ```
 
 Inside that guest, record the initial state and perform the guest-only setup:
@@ -134,10 +134,10 @@ arguments, so a saved guest shell script is preferable to nested `sh -c` quoting
 
 ```sh
 # REPO is the absolute path of this checkout as visible inside this guest.
-mkdir -p "$HOME/ketplus-t7-probes"
-cp "$REPO"/tests/daemon/linux-containment/{probe,user_unit}.py "$HOME/ketplus-t7-probes/"
-cd "$HOME/ketplus-t7-probes"
-systemd-run --user --wait --collect --pipe --unit=ketplus-t7-containment \
+mkdir -p "$HOME/faifocode-t7-probes"
+cp "$REPO"/tests/daemon/linux-containment/{probe,user_unit}.py "$HOME/faifocode-t7-probes/"
+cd "$HOME/faifocode-t7-probes"
+systemd-run --user --wait --collect --pipe --unit=faifocode-t7-containment \
   -p Delegate=yes python3 "$PWD/probe.py"
 python3 "$PWD/user_unit.py"
 ```
@@ -218,7 +218,7 @@ per-user services; no claim here relies on those settings working in this route.
 
 The probes reclaim their own job/sibling domains, stop their unique transient
 units, remove temporary worker files, and do not restart any command. Confirm
-there are no remaining `ketplus-t7-*` units/workloads before handing off the
+there are no remaining `faifocode-t7-*` units/workloads before handing off the
 profile. The guest-only sysctl setting is not persisted across reboot; the
 installed package and lingering setting remain until the guest is deleted.
 The final task handoff records whether the exclusively owned test profile is
@@ -228,7 +228,7 @@ At the final T-7 handoff, the profile was retained running for the T-2 developer
 who became its sole mutation owner. A final rerun from the private guest copy
 completed, with zero remaining test transient units and zero live probe
 workloads; user bus and unshare capability checks still succeeded. The guest
-copy at `~/ketplus-t7-probes` contains both scripts, normalized evidence and logs,
+copy at `~/faifocode-t7-probes` contains both scripts, normalized evidence and logs,
 so removal of T-7's host worktree does not break the recipient's fixtures.
 One final injected-kill run printed an `unshare` signal-mask diagnostic;
 the assertions and final empty-workload checks still passed. It is not counted
@@ -237,7 +237,7 @@ as a new capability or hidden as an executor result.
 To discard an exclusively owned profile after its recipient is finished:
 
 ```sh
-colima delete --profile ketplus-background-t2 --force --data
+colima delete --profile faifocode-background-t2 --force --data
 ```
 
 Do not run that command after another developer has taken ownership without a

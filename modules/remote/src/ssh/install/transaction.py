@@ -24,19 +24,12 @@ class Refused(Exception):
     pass
 
 
-# ADR 0141: hosts set up before FaifoAgent use KETPLUS_ variables, and runtimes installed then
-# name their executables ketplus_daemon and ketplusctl. Remove one release after the rename.
-LEGACY_EXECUTABLES = {'faifoagent': 'ketplus_daemon', 'faifoctl': 'ketplusctl'}
-
-
 def environment(name):
-    return os.environ.get('FAIFOCODE_' + name) or os.environ.get('KETPLUS_' + name)
+    return os.environ.get('FAIFOCODE_' + name)
 
 
 def executable(runtime, name):
-    path = runtime / 'bin' / name
-    legacy = runtime / 'bin' / LEGACY_EXECUTABLES[name]
-    return legacy if not path.exists() and legacy.exists() else path
+    return runtime / 'bin' / name
 
 
 def require(ok, message):
@@ -174,18 +167,18 @@ class Transaction:
         self.description = description
         self.home = Path(os.environ['HOME'])
         owned(self.home, True)
-        self.root = self.home / '.local/opt/ketplus'
+        self.root = self.home / '.local/opt/faifocode'
         self.current = self.root / 'current'
         self.receipt = self.root / 'ssh-install.json'
         self.data = Path(environment('DAEMON_DATA_DIR') or
                          str(Path(os.environ.get('XDG_DATA_HOME') or self.home / '.local/share') /
-                             'Ketsuite/KetPlus'))
+                             'Ketsuite/FaifoCode'))
         # Custom daemon.env needs manual installation: do not reinterpret shell/environment
         # syntax, and do not silently replace an existing service's configuration.
-        require(not (self.home / '.config/ketplus/daemon.env').exists(),
+        require(not (self.home / '.config/faifocode/daemon.env').exists(),
                 'Custom daemon.env is present. Manage this installation manually.')
         for config in {self.home / '.config', Path(os.environ.get('XDG_CONFIG_HOME') or self.home / '.config')}:
-            require(not (config / 'systemd/user/ketplus-daemon.service').exists(),
+            require(not (config / 'systemd/user/faifoagent.service').exists(),
                     'An existing user service must be managed manually, not replaced by an SSH process.')
         self.socket = Path(description['socket'])
         self.token = Path(environment('DAEMON_TOKEN_FILE') or
@@ -195,9 +188,7 @@ class Transaction:
         settings = {'DAEMON_DATA_DIR': str(self.data), 'DAEMON_SOCKET': str(self.socket),
                     'DAEMON_TOKEN_FILE': str(self.token), 'DAEMON_STATE': str(self.state),
                     'DISABLE_DAEMON_AUTOSTART': '1'}
-        # Both names: the previous runtime's control tool may predate FaifoAgent.
-        self.env = dict(os.environ, **{prefix + name: value for name, value in settings.items()
-                                       for prefix in ('FAIFOCODE_', 'KETPLUS_')})
+        self.env = dict(os.environ, **{'FAIFOCODE_' + name: value for name, value in settings.items()})
         # A profile is identified during preflight and must not change after consent.
         self.profile = hashlib.sha256(json.dumps([str(self.home), str(self.root), str(self.data),
                          str(self.socket), str(self.token), str(self.state)]).encode()).hexdigest()

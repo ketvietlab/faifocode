@@ -14,7 +14,7 @@ function usage() {
 
 Options:
   --out <path>                    Write diagnostic report JSON.
-  --seed <value>                  Fixture seed. Default: ketplus-transcript-refactor-wave1
+  --seed <value>                  Fixture seed. Default: faifocode-transcript-refactor-wave1
   --manifest <path>               Fixture manifest path.
   --generator-script <path>       Fixture generator script.
   --run-daemon-restore            Run legacy daemon restore benchmark after fixture generation succeeds.
@@ -65,7 +65,7 @@ function validateArgs() {
   }
   return {
     out: argValue('--out', `benchmarks/results/raw-${new Date().toISOString().replaceAll(/[-:]/g, '').replace(/\..*/, 'Z')}-transcript-refactor-baseline.json`),
-    seed: argValue('--seed', 'ketplus-transcript-refactor-wave1'),
+    seed: argValue('--seed', 'faifocode-transcript-refactor-wave1'),
     manifest: argValue('--manifest', 'benchmarks/results/transcript-refactor-fixture-manifest.json'),
     generatorScript: argValue('--generator-script', 'tests/fixtures/transcript-refactor/generate-transcript-workloads.mjs'),
     daemonRestoreScript: argValue('--daemon-restore-script', 'benchmarks/run-daemon-restore.sh'),
@@ -165,7 +165,7 @@ function runHarness(args) {
     return { report, exitCode: 2 }
   }
   // A fresh output path prevents an old manifest from satisfying this invocation.
-  const freshManifest = resolve(mkdtempSync(`${tmpdir()}/ketplus-baseline-`), 'manifest.json')
+  const freshManifest = resolve(mkdtempSync(`${tmpdir()}/faifocode-baseline-`), 'manifest.json')
   const generator = run(process.execPath, [
     args.generatorScript,
     '--seed',

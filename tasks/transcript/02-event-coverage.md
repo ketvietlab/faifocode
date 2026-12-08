@@ -1,6 +1,6 @@
 # Transcript V2 — event contract và coverage ledger
 
-Baseline triển khai: `ketplus-desktop` tại `8d464fbc2fe9` trên nhánh
+Baseline triển khai: `faifocode-desktop` tại `8d464fbc2fe9` trên nhánh
 `feat/worktree-base-and-delete`. Ledger phải được audit lại khi baseline thay đổi.
 
 ## 1. Nguyên tắc
