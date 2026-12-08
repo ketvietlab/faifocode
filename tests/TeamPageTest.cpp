@@ -860,7 +860,7 @@ class TeamPageTest final : public QObject {
         QCOMPARE(daemon_.count("team.task.criteria.set"), 0);
         QVERIFY(!labels(edit, "teamTaskFormError").first().isEmpty());
         for (auto* field : edit->findChildren<faifo::TextField*>("teamTaskFormCriterionText"))
-            if (field->isVisibleTo(edit) && field->text().isEmpty())
+            if (field->text().isEmpty())
                 field->setText("Documented");
         edit->findChild<faifo::Button*>("teamTaskFormSave")->click();
         QCOMPARE(daemon_.last("team.task.criteria.set").value("criteria").toArray(),

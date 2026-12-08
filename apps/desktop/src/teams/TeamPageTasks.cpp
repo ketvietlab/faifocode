@@ -60,14 +60,8 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     // Both are made inside the column: a widget without a parent that is shown becomes a
     // window of its own for a moment (T-6, finding A3).
     QWidget* filter = nullptr;
-    // The user adds a task of their own beside the filter, which leaves it room.
-    auto* create = new faifo::Button(tr("New task…"), faifo::ButtonVariant::Ghost, column_);
-    create->setObjectName(QStringLiteral("teamTaskCreateOpen"));
-    create->setControlSize(faifo::ControlSize::Small);
-    connect(create, &QAbstractButton::clicked, this,
-            [this] { TeamTaskForms::openCreate(this, teams_, teamId_); });
     auto* segments = new faifo::SegmentedControl(labels, column_);
-    segmentedWidth_ = segments->sizeHint().width() + px(8) + create->sizeHint().width();
+    segmentedWidth_ = segments->sizeHint().width();
     segmented_ = filterFits();
     if (segmented_) {
         segments->setCurrentIndex(current);
@@ -84,18 +78,11 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     filter->setObjectName(QStringLiteral("teamTaskFilter"));
     filter->setAccessibleName(tr("Show tasks"));
     filter->setVisible(!tasks.isEmpty());
-    auto* trailing = new QWidget(column_);
-    auto* tools = new QHBoxLayout(trailing);
-    tools->setContentsMargins(0, 0, 0, 0);
-    tools->setSpacing(px(8));
-    tools->addWidget(filter);
-    create->setParent(trailing);
-    tools->addWidget(create);
     addSection(tr("Tasks"),
                tasks.isEmpty()
                    ? QString{}
                    : tr("%1 of %2 done").arg(counted(QStringLiteral("done"))).arg(tasks.size()),
-               "teamTasksHeading", trailing);
+               "teamTasksHeading", filter);
 
     auto* panel = new team_page::Panel(column_);
     panel->setObjectName(QStringLiteral("teamTasksPanel"));
@@ -154,6 +141,13 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     box->addWidget(taskHint_);
     fillTasks();
     layout_->addWidget(panel);
+    // The user adds a task of their own under the list.
+    auto* create = new faifo::Button(tr("New task…"), faifo::ButtonVariant::Ghost, column_);
+    create->setObjectName(QStringLiteral("teamTaskCreateOpen"));
+    create->setControlSize(faifo::ControlSize::Small);
+    connect(create, &QAbstractButton::clicked, this,
+            [this] { TeamTaskForms::openCreate(this, teams_, teamId_); });
+    layout_->addWidget(create, 0, Qt::AlignLeft);
 }
 
 void TeamPage::fillTasks() {
