@@ -946,5 +946,57 @@
             <source>here</source>
             <translation>ở đây</translation>
         </message>
+        <message>
+            <source>Epics</source>
+            <translation>Epic</translation>
+        </message>
+        <message>
+            <source>Every step done</source>
+            <translation>Đã xong mọi bước</translation>
+        </message>
+        <message>
+            <source>Step </source>
+            <translation>Bước </translation>
+        </message>
+        <message>
+            <source> · waits for </source>
+            <translation> · chờ </translation>
+        </message>
+        <message>
+            <source>Steps</source>
+            <translation>Các bước</translation>
+        </message>
+        <message>
+            <source>A separate epic</source>
+            <translation>Epic riêng</translation>
+        </message>
+        <message>
+            <source>Now</source>
+            <translation>Đang làm</translation>
+        </message>
+        <message>
+            <source>Follow-up</source>
+            <translation>Bổ sung</translation>
+        </message>
+        <message>
+            <source>Verification</source>
+            <translation>Kiểm chứng</translation>
+        </message>
+        <message>
+            <source>The owner works through these on one branch and one pull request. Only the leader changes a step&apos;s criteria; the reviewer checks every step against them, once when the steps are done or earlier at a checkpoint the owner asks for.</source>
+            <translation>Người nhận làm lần lượt các bước này trên một nhánh và một pull request. Chỉ leader đổi tiêu chí của bước; reviewer đối chiếu mọi bước với tiêu chí, một lần khi xong các bước hoặc sớm hơn ở điểm kiểm tra người nhận yêu cầu.</translation>
+        </message>
+        <message>
+            <source>Epic</source>
+            <translation>Epic</translation>
+        </message>
+        <message>
+            <source>Hide criteria</source>
+            <translation>Ẩn tiêu chí</translation>
+        </message>
+        <message>
+            <source>Show criteria</source>
+            <translation>Hiện tiêu chí</translation>
+        </message>
     </context>
 </TS>
