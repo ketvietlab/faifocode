@@ -30,6 +30,7 @@ Run `assets/icons/generate-app-icons.sh` on macOS (swiftc with AppKit/CoreText,
 | Widget lockup mark, 256 px | `core/assets/brand/faifocode-mark-256.png` | `assets/brand/faifocode-mark-256.png` |
 | README lockup, light/dark | `core/assets/brand/faifocode-lockup-*.png` | `assets/brand/faifocode-pro-lockup-*.png` |
 | DMG lockup | | `packaging/macos/dmg-lockup.png` |
+| MSIX logos, 44/50/150 px | | `packaging/windows/msix/Assets` |
 
 The Linux desktop entries are `core/assets/linux/faifocode.desktop` and
 `packaging/linux/faifocode-pro.desktop`; each edition installs its entry and icons

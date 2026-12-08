@@ -4,7 +4,8 @@
 #   macOS .icns (16–512 @1x/@2x), a PNG-backed Windows .ico, the 1024 px window icon PNG and
 #   the Linux hicolor set (16–512): core/assets/linux/hicolor (Lite), packaging/linux/hicolor
 #   (Pro). Jay's decision: both editions share one icon; "Pro" appears only in the lockup.
-# Pro also gets the DMG lockup (packaging/macos/dmg-lockup.png).
+# Pro also gets the DMG lockup (packaging/macos/dmg-lockup.png) and the MSIX logos
+# (packaging/windows/msix/Assets).
 # macOS tools: swiftc (AppKit/CoreText), sips, iconutil; Python 3 writes the ICOs.
 # WORDMARK_FONT=/path/PortoFaifoSans-Bold.ttf skips the download of the pinned Porto Faifo release.
 # Terminal keeps its own icon: core/assets/icons/generate-terminal-icon.sh.
@@ -77,6 +78,12 @@ export_edition lite "$root/core/assets/brand" "$root/core/assets/icons" faifocod
     "$root/core/assets/linux/hicolor"
 export_edition pro "$root/assets/brand" "$root/assets/icons" faifocode-pro \
     "$root/packaging/linux/hicolor"
+# MSIX logos for the Microsoft Store package (packaging/windows/msix): scale-100 sizes, without
+# resource qualifiers, since the package has no resources.pri.
+for logo in StoreLogo:50 Square44x44Logo:44 Square150x150Logo:150; do
+    render icon pro "$mark" "$WORDMARK_FONT" "${logo#*:}" \
+        "$root/packaging/windows/msix/Assets/${logo%%:*}.png"
+done
 # README lockups, @2x of a 48 px wordmark, one per GitHub colour scheme.
 for theme in light dark; do
     render lockup lite "$mark" "$WORDMARK_FONT" 96 "$theme" \

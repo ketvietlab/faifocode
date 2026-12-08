@@ -145,6 +145,31 @@ on first need or reports `BROWSER_UNAVAILABLE` with the reason. The runtime's no
 installed in `share\licenses\faifocode\browser-runtime`, and `VerifyStagedTree` checks them by name
 and starts the bundled `node.exe` against the browser server.
 
+#### Microsoft Store package (MSIX)
+
+The Pro desktop is also packed as an MSIX for the Microsoft Store, after a full build:
+
+```sh
+cmake --build --preset release
+cmake --build --preset release --target msix
+```
+
+`msix` installs the `Runtime` component into `build\release\msix\stage` (the tree the ZIP
+carries), adds `AppxManifest.xml` and the logos from `packaging/windows/msix`, and runs
+`makeappx pack` into `FaifoCode-<version>-windows-x64.msix`. The target exists only when
+`makeappx` is found (Windows SDK; the Visual Studio developer environment puts it on `PATH`). The
+manifest carries the identity the Store assigned to the product (`FAIFOCODE_MSIX_*` cache
+variables in `packaging/windows/Msix.cmake`), the version as `<project version>.0`, and
+`faifoctl.exe` as an execution alias. File system and registry write virtualization are off
+(`unvirtualizedResources`), so agents and tools started by the app write to the user's real
+`AppData` (ADR [2026-12-08](decisions/2026-12-08-windows-store-msix.md)). The logos are exported
+by `assets/icons/generate-app-icons.sh`.
+
+The package is unsigned; the Store signs it on submission. To install it locally first, sign it
+with a test certificate whose subject equals the manifest `Publisher`, or register the staged
+folder with `Add-AppxPackage -Register build\release\msix\stage\AppxManifest.xml` with
+Developer Mode on.
+
 Not done yet: code signing, an installer (NSIS/WiX), a bundled Node for the Claude sidecar (the
 daemon needs `node` on `PATH` for Claude sessions; it could reuse the browser runtime's `node.exe`
 as on macOS), and a check of the Pro window on a real Windows desktop.
