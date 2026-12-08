@@ -642,6 +642,11 @@ Item {
         color: "transparent"
         transientParent: null
         visible: false
+        // Whether the window covers the desktop's window. macOS can show the window a little
+        // smaller than asked; until it is put right the viewer is not drawn, so it never
+        // opens short of the right and bottom edges and then jumps to full size.
+        property bool placed: false
+        property int refollows: 0
         function follow() {
             const area = agentHost.hostWindowGeometry()
             if (area.width <= 0 || area.height <= 0)
@@ -651,18 +656,59 @@ Item {
             width = area.width
             height = area.height
         }
+        function covers() {
+            const area = agentHost.hostWindowGeometry()
+            return area.width <= 0 || area.height <= 0
+                || (x === area.x && y === area.y && width === area.width && height === area.height)
+        }
+        // Puts a window that drifted off the desktop's window back at once, a few times per
+        // drift so the window manager cannot hold it in a loop; the timer below covers the rest.
+        function settle() {
+            if (!visible)
+                return
+            if (covers()) {
+                placed = true
+                refollows = 0
+            } else if (refollows < 3) {
+                refollows++
+                follow()
+            }
+        }
         function present() {
+            placed = false
+            refollows = 0
             follow()
             show()
             raise()
             requestActivate()
+            settle()
+            placeLimit.restart()
+        }
+        onXChanged: if (visible) Qt.callLater(settle)
+        onYChanged: if (visible) Qt.callLater(settle)
+        onWidthChanged: if (visible) Qt.callLater(settle)
+        onHeightChanged: if (visible) Qt.callLater(settle)
+        onVisibleChanged: if (!visible) placed = false
+        Binding {
+            target: imageWindow.contentItem
+            property: "opacity"
+            value: imageWindow.placed ? 1 : 0
+        }
+        // A window the window manager keeps smaller still shows the viewer.
+        Timer {
+            id: placeLimit
+            interval: 200
+            onTriggered: imageWindow.placed = true
         }
         // The desktop's window can move, resize or turn full screen while the viewer is open.
         Timer {
             interval: 250
             repeat: true
             running: imageWindow.visible
-            onTriggered: imageWindow.follow()
+            onTriggered: {
+                imageWindow.refollows = 0
+                imageWindow.follow()
+            }
         }
         Kit.FaifoLightbox {
             id: imagePreview
