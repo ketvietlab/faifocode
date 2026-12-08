@@ -715,7 +715,11 @@ if(APPLE)
     ketplus_install_qt_plugin(Qt6::QSecureTransportBackendPlugin tls)
     ketplus_install_qt_plugin(Qt6::QMacStylePlugin styles)
     ketplus_install_qt_plugin(Qt6::QDarwinWebViewPlugin webview)
-    list(JOIN ketplus_installed_qt_plugins " " ketplus_installed_qt_plugin_arguments)
+    # Quoted one by one: the bundle name has a space.
+    set(ketplus_installed_qt_plugin_arguments "")
+    foreach(ketplus_plugin IN LISTS ketplus_installed_qt_plugins)
+        string(APPEND ketplus_installed_qt_plugin_arguments " \"${ketplus_plugin}\"")
+    endforeach()
 
     set_property(TARGET ketplus PROPERTY QT_QML_IMPORT_SCANNER_EXTRA_ROOT_PATHS
         "${PROJECT_SOURCE_DIR}/modules/ai/src/agent/qml"
