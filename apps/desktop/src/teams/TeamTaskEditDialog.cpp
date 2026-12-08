@@ -259,6 +259,8 @@ faifo::Dialog* openForm(QWidget* anchor, TeamDirectory* teams, const QString& te
     dialog->setObjectName(editing ? QStringLiteral("teamTaskEditDialog")
                                   : QStringLiteral("teamTaskCreateDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // A finished dialog only hides: it goes, and the next opening builds a new one.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     dialog->setCardWidth(640);
     auto form = std::make_shared<Form>();
     form->marks = editing;

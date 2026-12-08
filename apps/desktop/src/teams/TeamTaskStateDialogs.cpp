@@ -88,6 +88,8 @@ faifo::Dialog* TeamTaskForms::openState(QWidget* anchor, TeamDirectory* teams,
     auto* dialog = new faifo::Dialog(tr("Change the state of %1").arg(taskId), anchor);
     dialog->setObjectName(QStringLiteral("teamTaskStateDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // A finished dialog only hides: it goes, and the next opening builds a new one.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new QWidget;
     auto* fields = new QVBoxLayout(body);
     fields->setContentsMargins(0, 0, 0, 0);
@@ -181,6 +183,8 @@ faifo::Dialog* TeamTaskForms::openFindings(QWidget* anchor, TeamDirectory* teams
     auto* dialog = new faifo::Dialog(tr("Close the findings of %1").arg(taskId), anchor);
     dialog->setObjectName(QStringLiteral("teamTaskFindingsDialog"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // A finished dialog only hides: it goes, and the next opening builds a new one.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     dialog->setCardWidth(640);
     auto* body = new QWidget;
     auto* fields = new QVBoxLayout(body);
